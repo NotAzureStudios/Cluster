@@ -1,9 +1,13 @@
 import { commitSavedCardUpdate } from "./card-saved-history.js";
 import type { CreateCardInput, UpdateCardInput } from "./card-schemas.js";
 
+// Comment authors are shown to everyone who can view the Card: never load
+// credentials, lockout counters or permissions alongside them.
+const commentAuthor = { select: { id: true, username: true, displayName: true, preferredName: true, avatarUrl: true, personalAccentColor: true } };
+
 const cardDetailInclude = {
   checklistItems: { orderBy: { position: "asc" } },
-  comments: { orderBy: { createdAt: "desc" }, include: { user: true } },
+  comments: { orderBy: { createdAt: "desc" }, include: { user: commentAuthor } },
   activity: { orderBy: { createdAt: "desc" }, take: 25 },
   assignee: true,
   list: { include: { board: true } },
@@ -103,7 +107,7 @@ export function createCardRepository(prisma: any) {
     findCardForMove(cardId: string) {
       return prisma.card.findUnique({
         where: { id: cardId },
-        include: { list: true, checklistItems: true, comments: { include: { user: true } }, activity: true, assignee: true },
+        include: { list: true, checklistItems: true, comments: { include: { user: commentAuthor } }, activity: true, assignee: true },
       });
     },
     moveCard(cardId: string, revision: number, listId: string, position: number) {
@@ -216,7 +220,7 @@ export function createCardRepository(prisma: any) {
     createComment(cardId: string, userId: string | null, body: string) {
       return prisma.cardComment.create({
         data: { cardId, userId, body },
-        include: { user: true, card: { include: { list: { include: { board: true } } } } },
+        include: { user: commentAuthor, card: { include: { list: { include: { board: true } } } } },
       });
     },
   };

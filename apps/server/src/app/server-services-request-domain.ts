@@ -1055,6 +1055,7 @@ export function createRequestDomainServices(deps: Record<string, any>) {
       memberIds: parseLabels(card.memberIds),
       watcherIds: parseLabels(card.watcherIds),
       assignee: serializeUserLite(card.assignee),
+      ...(Array.isArray(card.comments) ? { comments: card.comments.map((comment: any) => ({ ...comment, user: serializeUserLite(comment.user) })) } : {}),
     };
   }
   
