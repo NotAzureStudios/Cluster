@@ -43,7 +43,7 @@ struct ProjectRow: View {
             ProjectBadge(name: project.name, color: project.color)
             VStack(alignment: .leading, spacing: 3) {
                 Text(project.name).font(.cHeadline).lineLimit(1)
-                let detail = [project.clientName, project.projectType.map(Self.typeLabel), project.status.map { $0.capitalized }]
+                let detail = [project.clientName, project.projectType.map(Self.typeLabel), project.status.map(Self.typeLabel)]
                     .compactMap { $0?.nonEmpty }
                     .joined(separator: " · ")
                 if !detail.isEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }

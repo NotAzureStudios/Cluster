@@ -115,7 +115,7 @@ struct BoardCardRow: View {
                 }
                 Spacer(minLength: 0)
                 if let person = card.assignee {
-                    Avatar(name: person.name, url: person.avatarUrl, accent: person.personalAccentColor, size: 22)
+                    Avatar(name: person.name, url: person.avatarUrl, accent: person.personalAccentColor, size: 26)
                 }
             }
         }
