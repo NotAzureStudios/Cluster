@@ -368,6 +368,19 @@ function ProvisionServiceAndUpdater([string]$root) {
   }
 }
 
+# Failed builds, superseded source archives and build temp files have no use
+# after a successful install. Rollback\ and UpdateRecovery\ are pruned by the
+# Server Manager, which never follows the junctions those snapshots contain.
+function RemoveInstallLeftovers([string]$installedArchive) {
+  # rmdir /s unlinks junctions instead of following them.
+  $dropTree = { param($path) if (Test-Path -LiteralPath $path -PathType Container) { cmd.exe /d /c rmdir /s /q ('"' + $path + '"') 2>$null | Out-Null } else { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue } }
+  foreach ($old in @(Get-ChildItem -LiteralPath $buildRoot -Directory -Filter 'revision-*' -ErrorAction SilentlyContinue)) { & $dropTree $old.FullName }
+  foreach ($zip in @(Get-ChildItem -LiteralPath $incoming -File -Filter '*Source*.zip' -ErrorAction SilentlyContinue)) {
+    if ($zip.FullName -ine $installedArchive) { Remove-Item -LiteralPath $zip.FullName -Force -ErrorAction SilentlyContinue }
+  }
+  foreach ($item in @(Get-ChildItem -LiteralPath (Join-Path $WorkRoot 'Temp') -Force -ErrorAction SilentlyContinue)) { & $dropTree $item.FullName }
+}
+
 function LaunchClusterServer([string]$root) {
   ProvisionServiceAndUpdater $root
   # The current Cluster 0.546 native launcher uses default PostgreSQL
@@ -707,6 +720,9 @@ try {
   $env:TMP = $tempPath
   $env:TMPDIR = $tempPath
   $log = Join-Path $WorkRoot 'installer.log'
+  if ((Test-Path -LiteralPath $log -PathType Leaf) -and (Get-Item -LiteralPath $log).Length -gt 5MB) {
+    Move-Item -LiteralPath $log -Destination "$log.1" -Force
+  }
   Say "Cluster installation: $target"
   if ($StartInstalled) {
     $currentMarker = Join-Path $target $ownerMarker
@@ -907,6 +923,7 @@ try {
   if (Test-Path -LiteralPath $stage -PathType Container) {
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
   }
+  RemoveInstallLeftovers $Archive
   # A copy of the tiny entry point is placed in the portable root only after
   # successful verified deployment. Never overwrite an unrelated root EXE.
   PublishRootServerLauncher $target

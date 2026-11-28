@@ -250,6 +250,8 @@ func ensureDatabase(root string) (databaseConfig, cleanupFunc, error) {
 		return databaseConfig{}, nil, err
 	}
 	logFile := filepath.Join(logs, "postgresql.log")
+	// pg_ctl appends forever; start each run with a bounded log.
+	_ = rotateNativeSessionLog(logFile, 16*1024*1024, 3)
 	fmt.Printf("Starting private PostgreSQL on 127.0.0.1:%d...\n", port)
 	// pg_ctl exits after spawning the persistent postmaster. Its children must
 	// remain under a long-lived kernel job, not become orphaned subprocesses.

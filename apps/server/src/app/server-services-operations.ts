@@ -910,11 +910,19 @@ export function createOperationsServices(deps: Record<string, any>) {
 
 
   async function pruneOldBackups(settings: SettingPayload) {
-    const retentionDays = Number(settings.backupRetentionDays || 0);
+    const retentionDays = Number(settings.backupRetentionDays || 14);
     const cutoff = retentionDays >= 1 ? Date.now() - retentionDays * 24 * 60 * 60 * 1000 : null;
     const orphanCutoff = Date.now() - 24 * 60 * 60 * 1000;
     const backupDir = DATA_LAYOUT.backupsRoot;
     try {
+      // Restores and verification decrypt artifacts into .restore-cache;
+      // nothing reads them after the operation, so drop day-old copies.
+      const restoreCache = path.join(backupDir, ".restore-cache");
+      for (const entry of await fs.readdir(restoreCache).catch(() => [] as string[])) {
+        const cached = path.join(restoreCache, entry);
+        const stat = await fs.stat(cached).catch(() => null);
+        if (stat && stat.mtime.getTime() < orphanCutoff) await fs.rm(cached, { recursive: true, force: true });
+      }
       const allEntries = await fs.readdir(backupDir);
       const manifests = allEntries
         .filter((name) => name.startsWith("cluster-backup-") && name.endsWith(".json") && !name.endsWith(".config.json"))

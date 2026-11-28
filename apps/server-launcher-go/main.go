@@ -810,6 +810,7 @@ func fatal(err error) {
 		logs := filepath.Join(launcherRoot, "data", "system", "logs")
 		if mkErr := os.MkdirAll(logs, 0o755); mkErr == nil {
 			logPath = filepath.Join(logs, "bootstrap.log")
+			_ = rotateNativeSessionLog(logPath, 1024*1024, 1)
 			if file, openErr := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); openErr == nil {
 				fmt.Fprintf(file, "%s Cluster Server v%s bootstrap failure: %v\n", time.Now().Format(time.RFC3339), version, err)
 				_ = file.Close()
