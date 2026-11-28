@@ -3,16 +3,16 @@
   "product": "cluster-server",
   "target": "server-windows-x64",
   "channel": "main",
-  "release": "2.1.64",
-  "sequence": 200100064,
-  "sourceVersion": "2.1.64",
-  "commit": "629fcd40e73d54c9aa55b522c40495bd48470b50",
+  "release": "2.1.65",
+  "sequence": 200100065,
+  "sourceVersion": "2.1.65",
+  "commit": "4ec65bac370f475d8a29ab781981aaad1e424602",
   "artifact": {
     "kind": "installer",
     "filename": "Cluster-Installer.exe",
-    "url": "https://github.com/NotAzureStudios/Cluster/releases/download/server-v2.1.64/Cluster-Installer.exe",
-    "sha256": "9eae025cc9cff77d29750986d6803c9739a3ac2c13ba589ba9256adfde924414",
-    "size": 279349248
+    "url": "https://github.com/NotAzureStudios/Cluster/releases/download/server-v2.1.65/Cluster-Installer.exe",
+    "sha256": "69311b15c3fd11a0ecf6d419fc6901c41307b81400a5f9a2b299dbc95baed73c",
+    "size": 279349760
   },
-  "signature": "wxDKX3RHBzJISZpdnWH8ktAQ+UQVNO1+sRBhJqmCqfcr3l0E6tAYfzsqyPpl04PeY4N6JJPeuZTOq27FgntMDA=="
+  "signature": "XdbB/j7V1Zprx7cSradT4GykFaI1Z56t7U+ScYtjCOUANi3dL9iv8SuVmXvwRAb71+dQMGycRe0x6LPEbV2WDQ=="
 }
