@@ -100,7 +100,7 @@ private struct CalendarList: View {
             List {
                 if entries.isEmpty { EmptyNote(text: "Nothing in the next two weeks") }
                 ForEach(days.keys.sorted(), id: \.self) { day in
-                    Section(Format.due(day) + (calendar.isDateInToday(day) || calendar.isDateInTomorrow(day) ? "" : ", " + day.formatted(.dateTime.month(.abbreviated).day()))) {
+                    Section(calendar.isDateInToday(day) || calendar.isDateInTomorrow(day) ? Format.due(day) : day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) {
                         ForEach(days[day]!.sorted { ($0.allDay ? 0 : 1, $0.date) < ($1.allDay ? 0 : 1, $1.date) }) { entry in
                             if let card = entry.cardId {
                                 NavigationLink(value: Route.card(id: card)) { row(entry) }

@@ -247,7 +247,7 @@ struct LibraryRow: View {
     }
 
     private var symbol: some View {
-        let (name, tint): (String, Color) = switch item.isFolder ? "folder" : (item.mimeGroup ?? item.type) {
+        let (name, tint): (String, Color) = switch item.isFolder ? "folder" : item.type == "file" ? (item.mimeGroup ?? "file") : item.type {
         case "folder": ("folder.fill", .clusterAccent)
         case "image": ("photo", .teal)
         case "video": ("film", .purple)
