@@ -36,6 +36,15 @@ enum Brand {
     }
 
     static func applyAppearance() {
+        let tab = [NSAttributedString.Key.font: uiFont(10, .semibold, .caption2)]
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: uiFont(13, .semibold, .footnote)], for: .normal)
+        if #available(iOS 26.0, *) {
+            // Fonts only: a custom bar appearance would replace Liquid Glass.
+            UINavigationBar.appearance().titleTextAttributes = [.font: uiFont(17, .bold, .headline)]
+            UINavigationBar.appearance().largeTitleTextAttributes = [.font: uiFont(34, .bold, .largeTitle)]
+            UITabBarItem.appearance().setTitleTextAttributes(tab, for: .normal)
+            return
+        }
         let standard = UINavigationBarAppearance()
         standard.configureWithDefaultBackground()
         let edge = UINavigationBarAppearance()
@@ -47,8 +56,7 @@ enum Brand {
         UINavigationBar.appearance().standardAppearance = standard
         UINavigationBar.appearance().compactAppearance = standard
         UINavigationBar.appearance().scrollEdgeAppearance = edge
-        UITabBarItem.appearance().setTitleTextAttributes([.font: uiFont(10, .semibold, .caption2)], for: .normal)
-        UISegmentedControl.appearance().setTitleTextAttributes([.font: uiFont(13, .semibold, .footnote)], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes(tab, for: .normal)
     }
 }
 

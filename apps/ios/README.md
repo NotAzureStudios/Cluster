@@ -1,6 +1,6 @@
 # Cluster for iOS
 
-A native SwiftUI app (iOS 17+) for Cluster. It signs in to your studio's
+A native SwiftUI app (iOS 17+, Liquid Glass on iOS 26) for Cluster. It signs in to your studio's
 server with the same session, CSRF and 2FA rules as the web app.
 
 - **Home**: Home banners, unread announcements, today's schedule, your next tasks.
@@ -11,7 +11,7 @@ server with the same session, CSRF and 2FA rules as the web app.
 
 ## Run it
 
-1. Open `apps/ios/Cluster.xcodeproj` in Xcode 16 or later.
+1. Open `apps/ios/Cluster.xcodeproj` in Xcode 26 or later (Liquid Glass needs the iOS 26 SDK; the app still runs on iOS 17+).
 2. Select the **Cluster** target › Signing & Capabilities › choose your team.
 3. Pick your iPhone or a simulator and Run.
 

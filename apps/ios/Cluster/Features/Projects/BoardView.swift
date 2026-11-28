@@ -15,25 +15,29 @@ struct BoardView: View {
             let current = lists.first { $0.id == selectedList } ?? lists.first
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(lists) { list in
-                            Button {
-                                selectedList = list.id
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Text(list.title).font(.cFootnote)
-                                    Text("\(list.openCards.count)").font(.cCaption).foregroundStyle(.secondary)
+                    GlassGroup(spacing: 6) {
+                        HStack(spacing: 6) {
+                            ForEach(lists) { list in
+                                let selected = list.id == current?.id
+                                Button {
+                                    withAnimation(.snappy) { selectedList = list.id }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(list.title).font(Brand.font(14, selected ? .bold : .semibold, relativeTo: .subheadline))
+                                        Text("\(list.openCards.count)").font(.cCaption).opacity(0.7)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .foregroundStyle(selected ? Color.white : Color.primary)
+                                    .clusterGlass(in: Capsule(), tint: selected ? .clusterAccent : nil, interactive: true)
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(list.id == current?.id ? Color.clusterAccent.opacity(0.2) : Color(.secondarySystemBackground), in: Capsule())
-                                .foregroundStyle(list.id == current?.id ? Color.clusterAccent : Color.primary)
+                                .buttonStyle(.plain)
+                                .sensoryFeedback(.selection, trigger: selected)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.horizontal)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
                 }
                 List {
                     if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
@@ -58,7 +62,6 @@ struct BoardView: View {
                             }
                     }
                 }
-                .listStyle(.plain)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

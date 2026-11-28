@@ -5,6 +5,9 @@ private struct HomeSnapshot {
     let upNext: [AssignedCard]
     let today: [ScheduledItem]
     let unread: Int
+    let dueToday: Int
+    let overdue: Int
+    let open: Int
 }
 
 struct HomeView: View {
@@ -14,6 +17,21 @@ struct HomeView: View {
         NavigationStack {
             Loader(load: load) { home, _ in
                 List {
+                    Section {
+                        GlassGroup(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Glance(value: home.dueToday, label: "Due today", icon: "sun.max.fill", tint: .clusterAccent)
+                                Glance(value: home.overdue, label: "Overdue", icon: "exclamationmark.circle.fill", tint: home.overdue > 0 ? .red : nil)
+                                Glance(value: home.unread, label: "Unread", icon: "megaphone.fill", tint: home.unread > 0 ? .purple : nil)
+                            }
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    } header: {
+                        Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                            .font(.cFootnote)
+                            .textCase(nil)
+                    }
                     if !home.banners.isEmpty {
                         Section { ForEach(home.banners) { BannerRow(banner: $0) } }
                     }
@@ -60,7 +78,30 @@ struct HomeView: View {
             .sorted { $0.startsAt < $1.startsAt }
         let open = assignments.flatMap(\.cards).filter { $0.done != true }
         let upNext = open.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }.prefix(5)
-        return HomeSnapshot(banners: bannerList.banners, upNext: Array(upNext), today: today, unread: announcements.unread.count)
+        let startOfToday = calendar.startOfDay(for: .now)
+        return HomeSnapshot(banners: bannerList.banners, upNext: Array(upNext), today: today, unread: announcements.unread.count,
+                            dueToday: open.filter { $0.dueDate.map(calendar.isDateInToday) ?? false }.count,
+                            overdue: open.filter { ($0.dueDate ?? .distantFuture) < startOfToday }.count,
+                            open: open.count)
+    }
+}
+
+private struct Glance: View {
+    let value: Int
+    let label: String
+    let icon: String
+    let tint: Color?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint ?? .secondary)
+            Text("\(value)").font(Brand.font(26, .bold, relativeTo: .title)).contentTransition(.numericText())
+            Text(label).font(.cCaption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .clusterGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: tint?.opacity(0.18))
+        .accessibilityElement(children: .combine)
     }
 }
 

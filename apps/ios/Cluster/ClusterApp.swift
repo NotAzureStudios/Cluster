@@ -46,5 +46,6 @@ struct MainTabView: View {
             ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
             MeView().tabItem { Label("Me", systemImage: "person.crop.circle") }
         }
+        .minimizingTabBar()
     }
 }

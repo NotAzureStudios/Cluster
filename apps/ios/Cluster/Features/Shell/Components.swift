@@ -25,6 +25,7 @@ struct Loader<Value, Content: View>: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .clusterScreen()
         .task { await reload() }
         // A detached task: a list redrawing mid-pull would cancel the refresh.
         .refreshable { await Task { await reload() }.value }
@@ -108,26 +109,31 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let error { Text(error).font(.cCaption).foregroundStyle(.red) }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField(placeholder, text: $text, axis: .vertical)
-                    .font(.cBody)
-                    .lineLimit(1...5)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
-                Button {
-                    submit()
-                } label: {
-                    Image(systemName: busy ? "ellipsis.circle.fill" : "arrow.up.circle.fill").font(.system(size: 30))
+            if let error { Text(error).font(.cCaption).foregroundStyle(.red).padding(.horizontal, 8) }
+            GlassGroup(spacing: 10) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField(placeholder, text: $text, axis: .vertical)
+                        .font(.cBody)
+                        .lineLimit(1...5)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                        .clusterGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true)
+                    Button {
+                        submit()
+                    } label: {
+                        Image(systemName: busy ? "ellipsis" : "arrow.up")
+                            .font(.system(size: 17, weight: .bold))
+                            .frame(width: 30, height: 30)
+                    }
+                    .glassButton(prominent: true)
+                    .buttonBorderShape(.circle)
+                    .disabled(text.nonEmpty == nil || busy)
+                    .accessibilityLabel("Send")
                 }
-                .disabled(text.nonEmpty == nil || busy)
-                .accessibilityLabel("Send")
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.bar)
     }
 
     private func submit() {

@@ -142,7 +142,7 @@ private struct AnnouncementBubble: View {
                     } label: {
                         Label("Acknowledge", systemImage: "checkmark.seal")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .glassButton(prominent: true)
                     .controlSize(.small)
                     .disabled(busy)
                 } else if item.requiresAcknowledgement, item.acknowledgedAt != nil {

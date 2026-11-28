@@ -28,6 +28,8 @@ struct User: Decodable, Identifiable {
     let status: String?
     let statusMessage: String?
     let nextAuthStep: String?
+    let profileBanner: String?
+    let profileBio: String?
 
     var name: String { preferredName?.nonEmpty ?? displayName?.nonEmpty ?? username }
 }

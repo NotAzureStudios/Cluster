@@ -1,38 +1,82 @@
 import SwiftUI
 
-private struct AuthHeader: View {
+/// Every sign-in step shares one layout: the drifting brand glow, the logo,
+/// and a glass panel holding the step's fields and its one primary action.
+private struct AuthScreen<Fields: View, Footer: View>: View {
     let title: String
     let subtitle: String
+    @ViewBuilder let fields: Fields
+    @ViewBuilder let footer: Footer
+
     var body: some View {
-        VStack(spacing: 10) {
-            Image("Logo")
-                .resizable()
-                .frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Text(title).font(.cTitle)
-            Text(subtitle).font(.cFootnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        ScrollView {
+            VStack(spacing: 28) {
+                VStack(spacing: 14) {
+                    Image("Logo")
+                        .resizable()
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: Color.clusterAccent.opacity(0.45), radius: 24, y: 8)
+                    Text(title).font(Brand.font(28, .bold, relativeTo: .largeTitle))
+                    Text(subtitle).font(.cFootnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .padding(.top, 72)
+                VStack(spacing: 14) { fields }
+                    .padding(18)
+                    .clusterGlass(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                footer
+            }
+            .padding(.horizontal, 22)
+            .frame(maxWidth: 460)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .listRowBackground(Color.clear)
-        .padding(.vertical, 8)
+        .scrollDismissesKeyboard(.interactively)
+        .background(ClusterBackdrop(animated: true))
     }
 }
 
-private struct PrimaryButton: View {
+private struct AuthField<Field: View>: View {
+    let icon: String
+    @ViewBuilder let field: Field
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
+            field.font(.cBody)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private struct PrimaryAction: View {
     let title: String
     let busy: Bool
     let enabled: Bool
     let action: () -> Void
     var body: some View {
-        Section {
-            Button(action: action) {
-                HStack {
-                    Spacer()
-                    if busy { ProgressView() } else { Text(title).font(.cHeadline) }
-                    Spacer()
-                }
+        Button(action: action) {
+            ZStack {
+                Text(title).font(.cHeadline).opacity(busy ? 0 : 1)
+                if busy { ProgressView().tint(.white) }
             }
-            .disabled(!enabled || busy)
+            .frame(maxWidth: .infinity, minHeight: 30)
+        }
+        .glassButton(prominent: true)
+        .controlSize(.large)
+        .disabled(!enabled || busy)
+    }
+}
+
+private struct ErrorLine: View {
+    let error: String?
+    var body: some View {
+        if let error {
+            Label(error, systemImage: "exclamationmark.circle.fill")
+                .font(.cFootnote)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity)
         }
     }
 }
@@ -44,9 +88,8 @@ struct ConnectView: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
-            AuthHeader(title: "Connect to your studio", subtitle: "Enter the address of your Cluster server.")
-            Section {
+        AuthScreen(title: "Cluster", subtitle: "Connect to your studio's server.") {
+            AuthField(icon: "server.rack") {
                 TextField("studio.example.com", text: $address)
                     .textContentType(.URL)
                     .keyboardType(.URL)
@@ -54,16 +97,23 @@ struct ConnectView: View {
                     .autocorrectionDisabled()
                     .submitLabel(.go)
                     .onSubmit(connect)
-            } footer: {
-                if let error { Text(error).foregroundStyle(.red) }
             }
-            PrimaryButton(title: "Connect", busy: busy, enabled: address.nonEmpty != nil, action: connect)
+            ErrorLine(error: error)
+            PrimaryAction(title: "Connect", busy: busy, enabled: address.nonEmpty != nil, action: connect)
+        } footer: {
             if !model.recentServers.isEmpty {
-                Section("Recent") {
-                    ForEach(model.recentServers, id: \.self) { server in
-                        Button(URL(string: server)?.host ?? server) {
-                            address = server
-                            connect()
+                VStack(spacing: 10) {
+                    Text("Recent").font(.cCaption).foregroundStyle(.secondary)
+                    GlassGroup(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(model.recentServers, id: \.self) { server in
+                                Button(URL(string: server)?.host ?? server) {
+                                    address = server
+                                    connect()
+                                }
+                                .font(.cFootnote)
+                                .glassButton()
+                            }
                         }
                     }
                 }
@@ -76,7 +126,7 @@ struct ConnectView: View {
         busy = true
         error = nil
         Task {
-            do { try await model.connect(to: address) } catch { self.error = error.localizedDescription }
+            do { try await model.connect(to: address) } catch { withAnimation { self.error = error.localizedDescription } }
             busy = false
         }
     }
@@ -91,29 +141,27 @@ struct SignInView: View {
     @FocusState private var passwordFocused: Bool
 
     var body: some View {
-        Form {
-            AuthHeader(title: "Sign in", subtitle: model.serverHost)
-            Section {
+        AuthScreen(title: "Welcome back", subtitle: model.serverHost) {
+            AuthField(icon: "person") {
                 TextField("Username or email", text: $username)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.next)
                     .onSubmit { passwordFocused = true }
+            }
+            AuthField(icon: "lock") {
                 SecureField("Password", text: $password)
                     .textContentType(.password)
                     .focused($passwordFocused)
                     .submitLabel(.go)
                     .onSubmit(signIn)
-            } footer: {
-                if let error { Text(error).foregroundStyle(.red) }
             }
-            PrimaryButton(title: "Sign in", busy: busy, enabled: username.nonEmpty != nil && !password.isEmpty, action: signIn)
-            Section {
-                Button("Use a different server") { Task { await model.switchServer() } }
-                    .frame(maxWidth: .infinity)
-            }
-            .listRowBackground(Color.clear)
+            ErrorLine(error: error)
+            PrimaryAction(title: "Sign in", busy: busy, enabled: username.nonEmpty != nil && !password.isEmpty, action: signIn)
+        } footer: {
+            Button("Use a different server") { Task { await model.switchServer() } }
+                .font(.cFootnote)
         }
     }
 
@@ -122,7 +170,7 @@ struct SignInView: View {
         busy = true
         error = nil
         Task {
-            do { try await model.signIn(username: name, password: password) } catch { self.error = error.localizedDescription }
+            do { try await model.signIn(username: name, password: password) } catch { withAnimation { self.error = error.localizedDescription } }
             busy = false
         }
     }
@@ -137,31 +185,31 @@ struct MFAView: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
-            if challenge.passkeyOnly {
-                AuthHeader(title: "Security key required", subtitle: "Your studio requires a passkey or security key. Sign in to Cluster on the web for now.")
-            } else {
-                AuthHeader(title: "Two-step verification", subtitle: recovery ? "Enter one of your recovery codes." : "Enter the code from your authenticator app.")
-                Section {
-                    TextField(recovery ? "Recovery code" : "123456", text: $code)
-                        .textContentType(.oneTimeCode)
-                        .keyboardType(recovery ? .asciiCapable : .numberPad)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(Brand.font(22, .bold))
-                        .multilineTextAlignment(.center)
-                } footer: {
-                    if let error { Text(error).foregroundStyle(.red) }
-                }
-                PrimaryButton(title: "Verify", busy: busy, enabled: code.nonEmpty != nil, action: verify)
+        AuthScreen(title: challenge.passkeyOnly ? "Security key required" : "Two-step verification",
+                   subtitle: challenge.passkeyOnly ? "Your studio requires a passkey or security key. Sign in to Cluster on the web for now."
+                       : recovery ? "Enter one of your recovery codes." : "Enter the code from your authenticator app.") {
+            if !challenge.passkeyOnly {
+                TextField(recovery ? "Recovery code" : "000000", text: $code)
+                    .textContentType(.oneTimeCode)
+                    .keyboardType(recovery ? .asciiCapable : .numberPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(Brand.font(30, .bold, relativeTo: .title))
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 12)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                ErrorLine(error: error)
+                PrimaryAction(title: "Verify", busy: busy, enabled: code.nonEmpty != nil, action: verify)
                 if challenge.recoveryAvailable {
-                    Toggle("Use a recovery code", isOn: $recovery)
+                    Toggle("Use a recovery code", isOn: $recovery.animation()).font(.cFootnote)
                 }
+            } else {
+                PrimaryAction(title: "Back to sign in", busy: false, enabled: true) { model.phase = .signIn }
             }
-            Section {
-                Button("Back to sign in") { model.phase = .signIn }.frame(maxWidth: .infinity)
+        } footer: {
+            if !challenge.passkeyOnly {
+                Button("Back to sign in") { model.phase = .signIn }.font(.cFootnote)
             }
-            .listRowBackground(Color.clear)
         }
     }
 
@@ -171,7 +219,7 @@ struct MFAView: View {
         error = nil
         Task {
             do { try await model.verify(challenge, code: value.replacingOccurrences(of: " ", with: ""), recovery: recovery) }
-            catch { self.error = error.localizedDescription }
+            catch { withAnimation { self.error = error.localizedDescription } }
             busy = false
         }
     }
@@ -182,13 +230,16 @@ struct BlockedView: View {
     let message: String
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Continue on the web", systemImage: "safari")
-        } description: {
-            Text(message)
-        } actions: {
-            if let url = model.api?.baseURL { Link("Open \(model.serverHost)", destination: url) }
-            Button("Sign out") { Task { await model.signOut() } }
+        AuthScreen(title: "Continue on the web", subtitle: message) {
+            if let url = model.api?.baseURL {
+                Link(destination: url) {
+                    Text("Open \(model.serverHost)").font(.cHeadline).frame(maxWidth: .infinity, minHeight: 30)
+                }
+                .glassButton(prominent: true)
+                .controlSize(.large)
+            }
+        } footer: {
+            Button("Sign out") { Task { await model.signOut() } }.font(.cFootnote)
         }
     }
 }
