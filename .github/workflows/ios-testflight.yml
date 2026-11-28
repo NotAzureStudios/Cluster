@@ -60,7 +60,13 @@ jobs:
           ASC_KEY_ID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
           ASC_ISSUER_ID=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')
           APPLE_TEAM_ID=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
-          echo "Team ID length ${#APPLE_TEAM_ID}, key ID length ${#ASC_KEY_ID}, issuer ID length ${#ASC_ISSUER_ID}"
+          # Catch secrets pasted into the wrong slot without printing them.
+          bad=0
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::APPLE_TEAM_ID should be the 10-character Team ID from developer.apple.com › Membership."; bad=1; }
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::ASC_KEY_ID should be the 10-character Key ID of the API key."; bad=1; }
+          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::ASC_ISSUER_ID should be the Issuer ID (a UUID) above the API keys list."; bad=1; }
+          [[ "$ASC_KEY_P8" == *"BEGIN PRIVATE KEY"* ]] || { echo "::error::ASC_KEY_P8 should be the full contents of the AuthKey_….p8 file."; bad=1; }
+          [ "$bad" = 0 ] || exit 1
           key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$key"
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
