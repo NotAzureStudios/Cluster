@@ -29,6 +29,13 @@ final class AppModel {
     var recentServers: [String] { UserDefaults.standard.stringArray(forKey: recentKey) ?? [] }
 
     func start() async {
+        #if DEBUG
+        if Demo.isOn {
+            use(Demo.url)
+            await restoreSession()
+            return
+        }
+        #endif
         guard let saved = UserDefaults.standard.string(forKey: serverKey), let url = URL(string: saved) else {
             phase = .connect
             return

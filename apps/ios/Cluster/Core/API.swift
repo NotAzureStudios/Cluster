@@ -42,6 +42,9 @@ final class ClusterAPI: @unchecked Sendable {
         configuration.httpCookieAcceptPolicy = .always
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 30
+        #if DEBUG
+        if Demo.isOn { configuration.protocolClasses = [DemoURLProtocol.self] }
+        #endif
         session = URLSession(configuration: configuration)
     }
 

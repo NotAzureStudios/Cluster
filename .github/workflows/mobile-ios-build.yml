@@ -29,8 +29,22 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug \
-            -destination "id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*Cluster/|Test Case|TEST|BUILD" || true
+            -destination "id=$SIM" -derivedDataPath build -resultBundlePath build/Results.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*Cluster/|Test Case|TEST|BUILD" || true
           grep -q "TEST SUCCEEDED" xcodebuild.log
+      - name: Collect screenshots
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path build/Results.xcresult --output-path shots || true
+          python3 - <<'PY'
+          import json, os
+          manifest = os.path.join("shots", "manifest.json")
+          if os.path.exists(manifest):
+              for test in json.load(open(manifest)):
+                  for item in test.get("attachments", []):
+                      name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
+                      os.rename(os.path.join("shots", item["exportedFileName"]), os.path.join("shots", name.split("_0_")[0] + ".png"))
+          PY
       - name: Package Simulator app
         if: always()
         run: |
@@ -43,4 +57,5 @@ jobs:
           path: |
             cluster-ios-simulator.zip
             apps/ios/xcodebuild.log
+            apps/ios/shots/*.png
           retention-days: 14
