@@ -294,12 +294,13 @@ func runNativeServerUpdateInstall(root,channel string, brokerAuthorized bool)err
  if journalError!=nil{return journalError}
  if transaction.Phase!=updatePhaseCommitted{return errors.New("native update transaction did not commit")}
  // Only after the candidate has been committed and access reopened may
- // this installer leave active staging. Preserve all independent rollback
- // and journal evidence. Failure is maintenance debt, NOT a failed update.
+ // this installer leave active staging and prune old update history.
+ // Failure is maintenance debt, NOT a failed update.
  if err:=retireAppliedServerUpdate(root,claimed.Candidate);err!=nil{
   fmt.Fprintln(os.Stderr,"Signed Server update installed, but old staging files need local review:",err)
  }
  _=os.Remove(claimed.ClaimPath)
+ if err:=pruneUpdateHistory(root,id);err!=nil{fmt.Fprintln(os.Stderr,"Old update files were not all removed:",err)}
  _=publishWebUpdateStatus(root,webServerUpdateStatus{OK:true,State:"installed",Release:claimed.Candidate.Release,
   Sequence:claimed.Candidate.Sequence,Step:"Done",Progress:100,
   Message:"Cluster "+claimed.Candidate.Release+" is installed and running."})

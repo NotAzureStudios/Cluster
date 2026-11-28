@@ -27,9 +27,6 @@ import (
 const clusterUpdateBrokerServiceName = "ClusterStudioUpdateBroker"
 const brokerPollInterval = 3 * time.Second
 
-func updateBrokerDirectory(root string) string {
-	return filepath.Join(filepath.Dir(root), "UpdateBroker")
-}
 func updateBrokerExecutable(root string) string {
 	return filepath.Join(updateBrokerDirectory(root), "ClusterUpdateBroker.exe")
 }
@@ -193,6 +190,8 @@ func installUpdateBroker(root string) error {
 	if ok, _, callErr := apiStartService.Call(service, 0, 0); ok == 0 && !errors.Is(callErr, syscall.Errno(1056)) {
 		return serviceError("start update broker", callErr)
 	}
+	// Every elevated install passes through here, so clear old history too.
+	if err := pruneUpdateHistory(root, ""); err != nil { fmt.Fprintln(os.Stderr, "Old update files were not all removed:", err) }
 	return nil
 }
 
