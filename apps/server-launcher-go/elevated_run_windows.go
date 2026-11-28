@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -53,6 +54,7 @@ var errElevationDeclined = errors.New("administrator approval was declined")
 // UAC prompt and waits for it to finish, returning an error for a non-zero
 // exit or a declined prompt.
 func runSelfElevatedAndWait(owner uintptr, args ...string) error {
+	started := time.Now().Add(-2 * time.Second)
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -94,7 +96,24 @@ func runSelfElevatedAndWait(owner uintptr, args ...string) error {
 		return fmt.Errorf("could not read the administrator step result: %v", err)
 	}
 	if code != 0 {
+		if reason := lastBootstrapFailure(started); reason != "" { return errors.New(reason) }
 		return fmt.Errorf("the administrator step exited with code %d", code)
 	}
 	return nil
+}
+
+// lastBootstrapFailure returns the error a child launcher logged after
+// started, so an elevated step reports its reason instead of an exit code.
+func lastBootstrapFailure(started time.Time) string {
+	if launcherRoot == "" { return "" }
+	data, err := os.ReadFile(filepath.Join(launcherRoot, "data", "system", "logs", "bootstrap.log"))
+	if err != nil { return "" }
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	for i := len(lines) - 1; i >= 0 && i >= len(lines)-20; i-- {
+		stamp, rest, found := strings.Cut(strings.TrimSpace(lines[i]), " ")
+		at, err := time.Parse(time.RFC3339, stamp)
+		if !found || err != nil || at.Before(started) { continue }
+		if _, reason, ok := strings.Cut(rest, "bootstrap failure: "); ok { return reason }
+	}
+	return ""
 }

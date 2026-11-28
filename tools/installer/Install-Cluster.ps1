@@ -334,8 +334,14 @@ function TestPrebuiltRuntime([string]$source) {
 # Run the launcher in one of its administrator modes and wait for it.
 function RunLauncherMode([string]$root, [string]$mode) {
   $exe = Join-Path $root 'bin/ClusterServer.exe'
-  $process = Start-Process -FilePath $exe -ArgumentList @('--root',('"' + $root + '"'),$mode) -WorkingDirectory $root -Wait -PassThru
-  return $process.ExitCode -eq 0
+  $env:CLUSTER_NONINTERACTIVE = '1'
+  try {
+    $process = Start-Process -FilePath $exe -ArgumentList @('--root',('"' + $root + '"'),$mode) -WorkingDirectory $root -Wait -PassThru -WindowStyle Hidden
+  } finally { Remove-Item Env:CLUSTER_NONINTERACTIVE -ErrorAction SilentlyContinue }
+  if ($process.ExitCode -eq 0) { return $true }
+  $log = Join-Path $root 'data/system/logs/bootstrap.log'
+  if (Test-Path -LiteralPath $log) { Say ('Reason: ' + ((Get-Content -LiteralPath $log -Tail 1) -replace '^.*bootstrap failure: ','')) }
+  return $false
 }
 
 # An elevated install finishes the Windows Service setup and the protected

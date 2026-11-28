@@ -142,26 +142,94 @@ func requireOwnedUpdateBroker(root string) error {
 	return nil
 }
 
-func copyUpdateBrokerBinary(root string) error {
-	installed, err := os.Executable()
+// installUpdateBroker installs, repairs or refreshes the broker in one pass:
+// leftovers from an interrupted setup, a registration that points at an old
+// location and stale broker code are all fixed under the same admin approval.
+func installUpdateBroker(root string) error {
+	if err := validateManagedRepairRoot(root); err != nil { return err }
+	if err := requireOwnedClusterUpdateService(root); err != nil { return err }
+	elevated, err := windowsProcessElevated()
 	if err != nil { return err }
-	installed, err = filepath.Abs(installed)
+	if !elevated { return errors.New("privileged Update Broker provisioning requires local Windows administrator approval") }
+	source, err := installedBrokerSource(root)
 	if err != nil { return err }
-	trusted := false
-	for _, path := range nativeServerServicePaths(root) {
-		if strings.EqualFold(installed, path) { trusted = true; break }
+	info, image, err := queryBrokerService()
+	if err != nil { return err }
+	manager, _, callErr := apiOpenSCManager.Call(0, 0, scManagerConnect|scManagerCreateService)
+	if manager == 0 { return serviceError("open SCM for update broker", callErr) }
+	defer closeServiceHandle(manager)
+	name := syscall.StringToUTF16Ptr(clusterUpdateBrokerServiceName)
+	var service uintptr
+	if info.Installed {
+		service, _, callErr = apiOpenService.Call(manager, uintptr(unsafe.Pointer(name)),
+			serviceQueryStatus|serviceStartAccess|serviceStopAccess|serviceChangeConfig)
+		if service == 0 { return serviceError("open update broker", callErr) }
+		defer closeServiceHandle(service)
+		if err := stopUpdateBroker(service); err != nil { return err }
 	}
-	if !trusted { return errors.New("broker must be provisioned by the installed native Server Manager") }
-	source, err := os.Open(installed)
-	if err != nil { return err }
-	defer source.Close()
-	info, err := source.Stat()
-	if err != nil { return err }
-	if !info.Mode().IsRegular() || info.Size()<128*1024 || info.Size()>200*1024*1024 {
-		return errors.New("native broker executable size is invalid")
+	if err := placeUpdateBrokerBinary(root, source); err != nil { return err }
+	command := syscall.StringToUTF16Ptr(updateBrokerCommand(root))
+	defer runtime.KeepAlive(command)
+	if info.Installed {
+		if !strings.EqualFold(strings.TrimSpace(image), updateBrokerCommand(root)) {
+			ok, _, callErr := apiChangeServiceConfig.Call(service, serviceNoChange, serviceAutoStart, serviceNoChange,
+				uintptr(unsafe.Pointer(command)), 0, 0, 0, 0, 0, 0)
+			if ok == 0 { return serviceError("repoint update broker", callErr) }
+		}
+	} else {
+		display := syscall.StringToUTF16Ptr("Cluster Studio Verified Update Broker")
+		defer runtime.KeepAlive(display)
+		// NULL account selects LocalSystem. This is a separately provisioned
+		// service, never an elevation of the web-facing LocalService Host.
+		service, _, callErr = apiCreateService.Call(manager,
+			uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(display)),
+			serviceQueryStatus | serviceStartAccess | serviceStopAccess | serviceDeleteAccess,
+			serviceWin32OwnProcess, serviceAutoStart, serviceErrorNormal,
+			uintptr(unsafe.Pointer(command)), 0, 0, 0, 0, 0)
+		if service == 0 { return serviceError("register update broker", callErr) }
+		defer closeServiceHandle(service)
 	}
+	runtime.KeepAlive(name)
+	if ok, _, callErr := apiStartService.Call(service, 0, 0); ok == 0 && !errors.Is(callErr, syscall.Errno(1056)) {
+		return serviceError("start update broker", callErr)
+	}
+	return nil
+}
+
+// The broker runs a copy of the installed Server Manager, never of whatever
+// executable happens to be asking.
+func installedBrokerSource(root string) (string, error) {
+	if self, err := os.Executable(); err == nil {
+		for _, path := range nativeServerServicePaths(root) {
+			if strings.EqualFold(self, path) { return self, nil }
+		}
+	}
+	for _, path := range nativeServerServicePaths(root)[:2] {
+		if fileExists(path) { return path, nil }
+	}
+	return "", errors.New("the installed Server Manager is missing from bin; run the Cluster installer again")
+}
+
+func stopUpdateBroker(service uintptr) error {
+	var status windowsServiceStatus
+	if ok, _, callErr := apiControlService.Call(service, serviceControlStop, uintptr(unsafe.Pointer(&status))); ok == 0 &&
+		!errors.Is(callErr, syscall.Errno(1062)) {
+		return serviceError("stop update broker", callErr)
+	}
+	for deadline := time.Now().Add(60 * time.Second); ; {
+		info, _, err := queryBrokerService()
+		if err != nil { return err }
+		if info.State == serviceStopped { return nil }
+		if time.Now().After(deadline) { return errors.New("the Update Broker did not stop; an update may be running") }
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// placeUpdateBrokerBinary secures the broker directory (creating it or
+// reusing one left by an interrupted setup) and swaps in verified code.
+func placeUpdateBrokerBinary(root, source string) error {
 	dir := updateBrokerDirectory(root)
-	if err := os.Mkdir(dir, 0700); err != nil { return err }
+	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) { return err }
 	if err := checkServiceProvisionPath(dir, true); err != nil { return err }
 	// Remove inherited write permissions: LocalService and ordinary users may
 	// submit an authorized request, but must never replace the privileged code.
@@ -170,69 +238,21 @@ func copyUpdateBrokerBinary(root string) error {
 	if output, err := acl.CombinedOutput(); err != nil {
 		return fmt.Errorf("cannot secure broker directory: %w (%s)", err, strings.TrimSpace(string(output)))
 	}
-	destination := updateBrokerExecutable(root)
-	target, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil { return fmt.Errorf("broker binary already exists or cannot be protected: %w", err) }
-	success := false
-	defer func() { if !success { _ = os.Remove(destination) } }()
-	hasher := sha256.New()
-	n, err := io.Copy(io.MultiWriter(target, hasher), io.LimitReader(source, info.Size()+1))
-	if err == nil { err = target.Sync() }
-	closeErr := target.Close()
-	if err != nil { return err }
-	if closeErr != nil { return closeErr }
-	if n != info.Size() { return errors.New("broker binary copy was truncated") }
-	copied, err := os.Open(destination)
-	if err != nil { return err }
-	second := sha256.New()
-	m, err := io.Copy(second, copied)
-	closeErr = copied.Close()
-	if err != nil { return err }
-	if closeErr != nil { return closeErr }
-	if m != n || !strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), hex.EncodeToString(second.Sum(nil))) {
-		return errors.New("broker executable failed post-copy digest verification")
+	current := updateBrokerExecutable(root)
+	next := strings.TrimSuffix(current, ".exe") + ".next.exe"
+	_ = os.Remove(next)
+	if err := copyBrokerWorkerExecutable(source, next); err != nil { return err }
+	_ = os.Remove(current + ".old")
+	if fileExists(current) {
+		if err := os.Rename(current, current+".old"); err != nil { _ = os.Remove(next); return err }
 	}
-	success = true
+	if err := os.Rename(next, current); err != nil {
+		_ = os.Rename(current+".old", current)
+		return err
+	}
 	return nil
 }
 
-func installUpdateBroker(root string) error {
-	if err := validateManagedRepairRoot(root); err != nil { return err }
-	if err := requireOwnedClusterUpdateService(root); err != nil { return err }
-	elevated, err := windowsProcessElevated()
-	if err != nil { return err }
-	if !elevated { return errors.New("privileged Update Broker provisioning requires local Windows administrator approval") }
-	info, image, err := queryBrokerService()
-	if err != nil { return err }
-	if info.Installed {
-		if !strings.EqualFold(strings.TrimSpace(image), updateBrokerCommand(root)) {
-			return errors.New("an Update Broker for another installation is registered")
-		}
-		return refreshUpdateBroker(root)
-	}
-	if err := copyUpdateBrokerBinary(root); err != nil { return err }
-	manager, _, callErr := apiOpenSCManager.Call(0, 0, scManagerCreateService)
-	if manager == 0 { return serviceError("open SCM for update broker", callErr) }
-	defer closeServiceHandle(manager)
-	name := syscall.StringToUTF16Ptr(clusterUpdateBrokerServiceName)
-	display := syscall.StringToUTF16Ptr("Cluster Studio Verified Update Broker")
-	command := syscall.StringToUTF16Ptr(updateBrokerCommand(root))
-	// NULL account selects LocalSystem. This is a separately provisioned
-	// service, never an elevation of the web-facing LocalService Host.
-	service, _, callErr := apiCreateService.Call(manager,
-		uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(display)),
-		serviceQueryStatus | serviceStartAccess | serviceStopAccess | serviceDeleteAccess,
-		serviceWin32OwnProcess, serviceAutoStart, serviceErrorNormal,
-		uintptr(unsafe.Pointer(command)), 0, 0, 0, 0, 0)
-	runtime.KeepAlive(name)
-	runtime.KeepAlive(display)
-	runtime.KeepAlive(command)
-	if service == 0 { return serviceError("register update broker", callErr) }
-	defer closeServiceHandle(service)
-	ok, _, callErr := apiStartService.Call(service, 0, 0)
-	if ok == 0 { return serviceError("start update broker", callErr) }
-	return nil
-}
 func removeUpdateBroker(root string) error {
 	elevated, err := windowsProcessElevated()
 	if err != nil { return err }
@@ -524,41 +544,4 @@ func updateBrokerStale(root string) bool {
 	return errA == nil && errB == nil && !strings.EqualFold(a, b)
 }
 
-// refreshUpdateBroker replaces an installed broker's code with this
-// launcher (administrator approval required): stop, swap, start.
-func refreshUpdateBroker(root string) error {
-	manager, _, callErr := apiOpenSCManager.Call(0, 0, scManagerConnect)
-	if manager == 0 { return serviceError("open SCM for update broker", callErr) }
-	defer closeServiceHandle(manager)
-	service, _, callErr := apiOpenService.Call(manager,
-		uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(clusterUpdateBrokerServiceName))),
-		serviceQueryStatus|serviceStartAccess|serviceStopAccess)
-	if service == 0 { return serviceError("open update broker", callErr) }
-	defer closeServiceHandle(service)
-	var status windowsServiceStatus
-	if ok, _, callErr := apiControlService.Call(service, serviceControlStop, uintptr(unsafe.Pointer(&status))); ok == 0 && !errors.Is(callErr, syscall.Errno(1062)) {
-		return serviceError("stop update broker", callErr)
-	}
-	for deadline := time.Now().Add(60 * time.Second); ; {
-		info, _, err := queryBrokerService()
-		if err != nil { return err }
-		if info.State == serviceStopped { break }
-		if time.Now().After(deadline) { return errors.New("the Update Broker did not stop; an update may be running") }
-		time.Sleep(500 * time.Millisecond)
-	}
-	self, err := os.Executable()
-	if err != nil { return err }
-	trusted := false
-	for _, path := range nativeServerServicePaths(root) { if strings.EqualFold(self, path) { trusted = true; break } }
-	if !trusted { return errors.New("the updater can be refreshed only from the installed Server Manager") }
-	next := filepath.Join(updateBrokerDirectory(root), "ClusterUpdateBroker.next.exe")
-	_ = os.Remove(next)
-	if err := copyBrokerWorkerExecutable(self, next); err != nil { return err }
-	current := updateBrokerExecutable(root)
-	_ = os.Remove(current + ".old")
-	if err := os.Rename(current, current+".old"); err != nil { return err }
-	if err := os.Rename(next, current); err != nil { _ = os.Rename(current+".old", current); return err }
-	if ok, _, callErr := apiStartService.Call(service, 0, 0); ok == 0 { return serviceError("start update broker", callErr) }
-	return nil
-}
 

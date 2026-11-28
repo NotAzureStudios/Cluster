@@ -24,6 +24,8 @@ const clusterServiceName = "ClusterStudioServer"
 const (
 	scManagerConnect         = 0x0001
 	scManagerCreateService   = 0x0002
+	serviceChangeConfig      = 0x0002
+	serviceNoChange          = 0xffffffff
 	serviceQueryStatus       = 0x0004
 	serviceStartAccess       = 0x0010
 	serviceStopAccess        = 0x0020
@@ -52,6 +54,7 @@ var (
 	apiCreateService              = serviceDLL.NewProc("CreateServiceW")
 	apiStartService               = serviceDLL.NewProc("StartServiceW")
 	apiControlService             = serviceDLL.NewProc("ControlService")
+	apiChangeServiceConfig        = serviceDLL.NewProc("ChangeServiceConfigW")
 	apiQueryServiceStatusEx       = serviceDLL.NewProc("QueryServiceStatusEx")
 	apiDeleteService              = serviceDLL.NewProc("DeleteService")
 	apiCloseServiceHandle         = serviceDLL.NewProc("CloseServiceHandle")
