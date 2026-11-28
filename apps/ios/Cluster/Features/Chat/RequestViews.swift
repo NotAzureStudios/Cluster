@@ -125,7 +125,7 @@ private struct MessageBubble: View {
                 .font(.cCallout)
                 .padding(10)
                 .foregroundStyle(fromStudio ? Color.white : Color.primary)
-                .background(fromStudio ? Color.clusterAccent : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(fromStudio ? Color.clusterAccent : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: fromStudio ? .trailing : .leading)
         .padding(fromStudio ? .leading : .trailing, 40)

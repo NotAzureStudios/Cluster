@@ -35,6 +35,19 @@ final class ScreenshotTour: XCTestCase {
         tab("Me"); snap("11 Me")
     }
 
+    /// A fresh install opens on the connect screen.
+    func testConnectScreen() {
+        let fresh = XCUIApplication()
+        fresh.launchArguments = ["-cluster.server", ""]
+        app.terminate()
+        fresh.launch()
+        sleep(3)
+        let shot = XCTAttachment(screenshot: fresh.screenshot())
+        shot.name = "00 Connect"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     private func tab(_ name: String) { _ = tap(app.tabBars.buttons[name]) }
 
     @discardableResult
