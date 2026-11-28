@@ -71,6 +71,7 @@ export function buildTeamAssignmentResourceIndexes(input: {
       boardName: card.list.board.name,
       projectName: card.list.board.project.name,
       isTicket: ticket,
+      done: Boolean(card.completedAt || card.list.isDone),
       relationshipSummary: relationshipSummary(`card:${card.id}`, `ticket:${card.id}`),
     });
   }

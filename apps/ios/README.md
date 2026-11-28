@@ -1,0 +1,24 @@
+# Cluster for iOS
+
+A native SwiftUI app (iOS 17+) for Cluster. It signs in to your studio's
+server with the same session, CSRF and 2FA rules as the web app.
+
+- **Home**: Home banners, unread announcements, today's schedule, your next tasks.
+- **Tasks**: everything assigned to you, grouped by when it's due.
+- **Projects**: progress, boards, cards. Move cards, tick checklists, comment.
+- **Chat**: announcements (acknowledge, post if you manage them) and player/client requests.
+- **Me**: profile, server, sign out.
+
+## Run it
+
+1. Open `apps/ios/Cluster.xcodeproj` in Xcode 16 or later.
+2. Select the **Cluster** target › Signing & Capabilities › choose your team.
+3. Pick your iPhone or a simulator and Run.
+
+New Swift files dropped into `Cluster/` are picked up automatically; the
+project uses folder-synced groups, so there is no file list to maintain.
+
+The **iOS app** workflow builds the app and runs `ClusterTests` on a
+Simulator for every change under `apps/ios`.
+
+Comfortaa is bundled under the SIL Open Font License (`Resources/Fonts`).

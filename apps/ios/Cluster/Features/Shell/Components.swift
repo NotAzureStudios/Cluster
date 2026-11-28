@@ -1,0 +1,171 @@
+import SwiftUI
+
+/// Loads once, refreshes on pull, and shows a plain centered message on
+/// failure. `content` gets a reload action for after a change.
+struct Loader<Value, Content: View>: View {
+    let load: () async throws -> Value
+    @ViewBuilder let content: (Value, @escaping () async -> Void) -> Content
+
+    @State private var value: Value?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let value {
+                content(value, reload)
+            } else if let error {
+                ContentUnavailableView {
+                    Label("Couldn't load", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Try again") { Task { await reload() } }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task { await reload() }
+        // A detached task: a list redrawing mid-pull would cancel the refresh.
+        .refreshable { await Task { await reload() }.value }
+    }
+
+    private func reload() async {
+        do {
+            value = try await load()
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            if value == nil { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// Centered text for an empty list. No card, no illustration.
+struct EmptyNote: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.cFootnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .listRowBackground(Color.clear)
+    }
+}
+
+struct Pill: View {
+    let text: String
+    var color: Color = .clusterAccent
+    var body: some View {
+        Text(text)
+            .font(.cCaption)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .foregroundStyle(color)
+            .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
+struct Avatar: View {
+    @Environment(AppModel.self) private var model
+    let name: String
+    let url: String?
+    var accent: String? = nil
+    var size: CGFloat = 32
+
+    var body: some View {
+        Group {
+            if let url, let api = model.api {
+                AsyncImage(url: api.url(for: url)) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: { initials }
+            } else {
+                initials
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+
+    private var initials: some View {
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
+        return ZStack {
+            Circle().fill((Color(hex: accent) ?? .clusterAccent).opacity(0.22))
+            Text(letters.uppercased()).font(Brand.font(size * 0.38, .bold)).foregroundStyle(Color(hex: accent) ?? .clusterAccent)
+        }
+    }
+}
+
+/// A one-line text field with a send button, pinned above the keyboard.
+struct Composer: View {
+    let placeholder: String
+    let send: (String) async throws -> Void
+    @State private var text = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let error { Text(error).font(.cCaption).foregroundStyle(.red) }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .font(.cBody)
+                    .lineLimit(1...5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+                Button {
+                    submit()
+                } label: {
+                    Image(systemName: busy ? "ellipsis.circle.fill" : "arrow.up.circle.fill").font(.system(size: 30))
+                }
+                .disabled(text.nonEmpty == nil || busy)
+                .accessibilityLabel("Send")
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func submit() {
+        guard let value = text.nonEmpty, !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            do {
+                try await send(value)
+                text = ""
+            } catch {
+                self.error = error.localizedDescription
+            }
+            busy = false
+        }
+    }
+}
+
+enum Route: Hashable {
+    case project(id: String, name: String)
+    case board(id: String, name: String)
+    case card(id: String)
+    case announcements
+    case requests
+    case request(id: String)
+}
+
+extension View {
+    func clusterRoutes() -> some View {
+        navigationDestination(for: Route.self) { route in
+            switch route {
+            case let .project(id, name): ProjectDetailView(projectId: id, name: name)
+            case let .board(id, name): BoardView(boardId: id, name: name)
+            case let .card(id): CardDetailView(cardId: id)
+            case .announcements: AnnouncementsView()
+            case .requests: RequestsView()
+            case let .request(id): RequestDetailView(requestId: id)
+            }
+        }
+    }
+}

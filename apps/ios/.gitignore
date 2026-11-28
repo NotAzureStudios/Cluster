@@ -1,0 +1,5 @@
+build/
+xcodebuild.log
+xcuserdata/
+*.xcuserstate
+DerivedData/

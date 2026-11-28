@@ -1,0 +1,128 @@
+import SwiftUI
+
+private struct HomeSnapshot {
+    let banners: [Banner]
+    let upNext: [AssignedCard]
+    let today: [ScheduledItem]
+    let unread: Int
+}
+
+struct HomeView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationStack {
+            Loader(load: load) { home, _ in
+                List {
+                    if !home.banners.isEmpty {
+                        Section { ForEach(home.banners) { BannerRow(banner: $0) } }
+                    }
+                    if home.unread > 0 {
+                        Section {
+                            NavigationLink(value: Route.announcements) {
+                                Label(home.unread == 1 ? "1 unread announcement" : "\(home.unread) unread announcements", systemImage: "megaphone.fill")
+                                    .font(.cHeadline)
+                            }
+                        }
+                    }
+                    Section("Today") {
+                        if home.today.isEmpty {
+                            EmptyNote(text: "Nothing scheduled")
+                        } else {
+                            ForEach(home.today) { ScheduleRow(item: $0) }
+                        }
+                    }
+                    Section("Up next") {
+                        if home.upNext.isEmpty {
+                            EmptyNote(text: "No open tasks")
+                        } else {
+                            ForEach(home.upNext) { card in
+                                NavigationLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(Format.greeting(model.user?.name))
+            .clusterRoutes()
+        }
+    }
+
+    private func load() async throws -> HomeSnapshot {
+        let api = model.client
+        async let banners = api.get("/api/announcements/banners", as: BannerList.self)
+        async let work = api.get("/api/team/assignments?scope=mine", as: [Assignment].self)
+        async let feed = api.get("/api/announcements", as: AnnouncementFeed.self)
+        let (bannerList, assignments, announcements) = try await (banners, work, feed)
+        let calendar = Calendar.current
+        let today = assignments.flatMap { ($0.calendarEvents ?? []) + ($0.scheduleBlocks ?? []) }
+            .filter { calendar.isDateInToday($0.startsAt) }
+            .sorted { $0.startsAt < $1.startsAt }
+        let open = assignments.flatMap(\.cards).filter { $0.done != true }
+        let upNext = open.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }.prefix(5)
+        return HomeSnapshot(banners: bannerList.banners, upNext: Array(upNext), today: today, unread: announcements.unread.count)
+    }
+}
+
+struct BannerRow: View {
+    let banner: Banner
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: banner.priority == "urgent" ? "exclamationmark.triangle.fill" : "megaphone.fill")
+                .foregroundStyle(Priority.color(banner.priority))
+                .font(.system(size: 18))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(banner.title).font(.cHeadline)
+                Text(Format.markdown(banner.body)).font(.cFootnote).foregroundStyle(.secondary)
+                if let ends = banner.bannerEndsAt {
+                    Text("Until \(ends.formatted(date: .abbreviated, time: .shortened))").font(.cCaption).foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Priority.color(banner.priority).opacity(0.12))
+    }
+}
+
+struct ScheduleRow: View {
+    let item: ScheduledItem
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Format.time(item.startsAt)).font(.cFootnote)
+                if let ends = item.endsAt { Text(Format.time(ends)).font(.cCaption).foregroundStyle(.secondary) }
+            }
+            .frame(width: 64, alignment: .trailing)
+            RoundedRectangle(cornerRadius: 2).fill(Color.clusterAccent).frame(width: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.cBody)
+                if let project = item.projectName { Text(project).font(.cCaption).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct TaskRow: View {
+    let card: AssignedCard
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                if card.isTicket == true { Image(systemName: "ticket").font(.system(size: 12)).foregroundStyle(.secondary) }
+                Text(card.title).font(.cBody).strikethrough(card.done == true).lineLimit(2)
+            }
+            HStack(spacing: 8) {
+                if let label = Priority.label(card.priority) { Pill(text: label, color: Priority.color(card.priority)) }
+                if let due = card.dueDate {
+                    Label(Format.due(due), systemImage: "calendar")
+                        .font(.cCaption)
+                        .foregroundStyle(due < Calendar.current.startOfDay(for: .now) && card.done != true ? Color.red : Color.secondary)
+                }
+                if let project = card.projectName {
+                    Text(project).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}

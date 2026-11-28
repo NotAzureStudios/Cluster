@@ -52,7 +52,7 @@ export function createUserRepository(prisma: any) {
         }),
         prisma.card.findMany({
           where: { archived: false, ...(userId ? { assigneeId: userId } : {}) },
-          select: { id: true, title: true, priority: true, dueDate: true, assigneeId: true, workItemKind: true, labels: true, list: { select: { board: { select: { id: true, name: true, project: { select: { id: true, name: true } } } } } } },
+          select: { id: true, title: true, priority: true, dueDate: true, completedAt: true, assigneeId: true, workItemKind: true, labels: true, list: { select: { isDone: true, board: { select: { id: true, name: true, project: { select: { id: true, name: true } } } } } } },
           orderBy: { updatedAt: "desc" },
         }),
         prisma.calendarEvent.findMany({

@@ -1,12 +1,12 @@
-name: Mobile iOS build
+name: iOS app
 
-# Compiles the Cluster mobile shell for the iOS Simulator (unsigned) when the
-# app changes. Signing and device builds happen in Xcode with your team.
+# Builds and tests the native SwiftUI app (apps/ios) on the iOS Simulator.
+# Signing and device builds happen in Xcode with your team.
 on:
   workflow_dispatch:
   push:
     branches: [main, development]
-    paths: ["apps/mobile/**", ".github/workflows/mobile-ios-build.yml"]
+    paths: ["apps/ios/**", ".github/workflows/mobile-ios-build.yml"]
 
 permissions:
   contents: read
@@ -17,22 +17,30 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: apps/mobile
+        working-directory: apps/ios
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      - run: npm ci --no-audit --no-fund
-      - run: npx cap sync ios
-      - name: Build for the iOS Simulator
+      - name: Pick a simulator
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          cd build/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/cluster-ios-simulator.zip" App.app
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "SIM=$udid" >> "$GITHUB_ENV"
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug \
+            -destination "id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*Cluster/|Test Case|TEST|BUILD" || true
+          grep -q "TEST SUCCEEDED" xcodebuild.log
+      - name: Package Simulator app
+        if: always()
+        run: |
+          app=$(find build/Build/Products -name Cluster.app -maxdepth 3 | head -1)
+          [ -n "$app" ] && (cd "$(dirname "$app")" && zip -qry "$GITHUB_WORKSPACE/cluster-ios-simulator.zip" Cluster.app) || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
-          name: cluster-ios-simulator
-          path: cluster-ios-simulator.zip
+          name: cluster-ios
+          path: |
+            cluster-ios-simulator.zip
+            apps/ios/xcodebuild.log
           retention-days: 14

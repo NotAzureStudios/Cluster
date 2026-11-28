@@ -1,0 +1,119 @@
+import Foundation
+import Observation
+
+struct MFAChallenge: Equatable {
+    let token: String
+    let recoveryAvailable: Bool
+    /// The studio requires a passkey or security key, which this app can't do yet.
+    let passkeyOnly: Bool
+}
+
+@Observable @MainActor
+final class AppModel {
+    enum Phase: Equatable {
+        case launching, connect, signIn, ready
+        case mfa(MFAChallenge)
+        case blocked(String)
+    }
+
+    var phase: Phase = .launching
+    var user: User?
+    private(set) var api: ClusterAPI?
+
+    private let serverKey = "cluster.server"
+    private let recentKey = "cluster.recent"
+
+    /// Views below the tab bar exist only once signed in.
+    var client: ClusterAPI { api! }
+    var serverHost: String { api?.baseURL.host ?? "" }
+    var recentServers: [String] { UserDefaults.standard.stringArray(forKey: recentKey) ?? [] }
+
+    func start() async {
+        guard let saved = UserDefaults.standard.string(forKey: serverKey), let url = URL(string: saved) else {
+            phase = .connect
+            return
+        }
+        use(url)
+        await restoreSession()
+    }
+
+    func connect(to input: String) async throws {
+        let url = try ClusterAPI.normalize(input)
+        try await ClusterAPI.probe(url)
+        UserDefaults.standard.set(url.absoluteString, forKey: serverKey)
+        let recent = [url.absoluteString] + recentServers.filter { $0 != url.absoluteString }
+        UserDefaults.standard.set(Array(recent.prefix(4)), forKey: recentKey)
+        use(url)
+        await restoreSession()
+    }
+
+    func signIn(username: String, password: String) async throws {
+        let result = try await client.call("POST", "/api/auth/login", ["identifier": username, "password": password], as: LoginResponse.self)
+        if result.mfaRequired == true, let token = result.challenge {
+            phase = .mfa(MFAChallenge(token: token, recoveryAvailable: result.recoveryAvailable == true,
+                                      passkeyOnly: (result.minimumFactorStrength ?? "mfa") != "mfa"))
+            return
+        }
+        try accept(result)
+    }
+
+    func verify(_ challenge: MFAChallenge, code: String, recovery: Bool) async throws {
+        let body: [String: Any] = ["challenge": challenge.token, (recovery ? "recoveryCode" : "code"): code]
+        try accept(try await client.call("POST", "/api/auth/mfa/challenge", body, as: LoginResponse.self))
+    }
+
+    func refreshUser() async {
+        if let me = try? await api?.get("/api/me", as: MeResponse.self) { user = me.user }
+    }
+
+    func signOut() async {
+        try? await api?.call("POST", "/api/auth/logout")
+        endSession()
+    }
+
+    func switchServer() async {
+        await signOut()
+        UserDefaults.standard.removeObject(forKey: serverKey)
+        api = nil
+        phase = .connect
+    }
+
+    private func use(_ url: URL) {
+        let api = ClusterAPI(baseURL: url)
+        api.onSignedOut = { [weak self] in
+            Task { @MainActor in if self?.phase == .ready { self?.endSession() } }
+        }
+        self.api = api
+    }
+
+    private func restoreSession() async {
+        do { try accept(user: try await client.get("/api/me", as: MeResponse.self).user, nextStep: nil) }
+        catch { phase = .signIn }
+    }
+
+    private func accept(_ result: LoginResponse) throws {
+        guard let user = result.user else {
+            throw APIError(status: 0, code: "NO_SESSION", message: "Sign-in didn't finish. Try again.")
+        }
+        try accept(user: user, nextStep: result.nextStep)
+    }
+
+    private func accept(user: User, nextStep: String?) throws {
+        self.user = user
+        if let step = nextStep ?? user.nextAuthStep, step != "NONE" {
+            phase = .blocked("Finish setting up your account in Cluster on the web, then sign in here.")
+        } else if let type = user.accountType, type != "employee" {
+            phase = .blocked("This account uses the Cluster portal. Open it in your browser to continue.")
+        } else {
+            phase = .ready
+        }
+    }
+
+    private func endSession() {
+        if let url = api?.baseURL, let cookies = HTTPCookieStorage.shared.cookies(for: url) {
+            cookies.forEach(HTTPCookieStorage.shared.deleteCookie)
+        }
+        user = nil
+        phase = .signIn
+    }
+}
