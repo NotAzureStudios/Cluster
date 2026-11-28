@@ -12,6 +12,8 @@ private struct HomeSnapshot {
 
 struct HomeView: View {
     @Environment(AppModel.self) private var model
+    @State private var showingMe = false
+    @State private var unreadNotifications = 0
 
     var body: some View {
         NavigationStack {
@@ -62,6 +64,27 @@ struct HomeView: View {
                 }
             }
             .navigationTitle(Format.greeting(model.user?.name))
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink(value: Route.notifications) {
+                        Image(systemName: unreadNotifications > 0 ? "bell.badge" : "bell")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(unreadNotifications > 0 ? Color.red : Color.primary, Color.primary)
+                    }
+                    .accessibilityLabel(unreadNotifications > 0 ? "Notifications, \(unreadNotifications) unread" : "Notifications")
+                    Button { showingMe = true } label: {
+                        if let user = model.user {
+                            Avatar(name: user.name, url: user.avatarUrl, accent: user.personalAccentColor, size: 30)
+                        }
+                    }
+                    .accessibilityLabel("Your profile")
+                }
+            }
+            .onAppear {
+                // Also refreshes after returning from Notifications.
+                Task { unreadNotifications = (try? await model.client.get("/api/notifications/summary", as: NotificationSummary.self))?.summary.unread ?? 0 }
+            }
+            .sheet(isPresented: $showingMe) { MeView() }
             .clusterRoutes()
         }
     }

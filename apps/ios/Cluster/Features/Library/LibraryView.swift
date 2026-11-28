@@ -1,0 +1,371 @@
+import AVKit
+import PhotosUI
+import QuickLook
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct LibraryView: View {
+    var body: some View {
+        NavigationStack {
+            LibraryFolderView(folderId: nil, title: "Library")
+                .clusterRoutes()
+        }
+    }
+}
+
+/// One folder: subfolders, then files, newest first. Search covers the whole
+/// Library. Files open in Quick Look; videos stream.
+struct LibraryFolderView: View {
+    @Environment(AppModel.self) private var model
+    let folderId: String?
+    let title: String
+
+    @State private var query = ""
+    @State private var preview: URL?
+    @State private var video: LibraryItem?
+    @State private var note: LibraryItem?
+    @State private var opening: String?
+    @State private var error: String?
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var showingPhotos = false
+    @State private var showingCamera = false
+    @State private var showingFiles = false
+    @State private var upload: (name: String, progress: Double)?
+    @State private var reloadToken = 0
+
+    var body: some View {
+        Loader(load: load) { items, reload in
+            List {
+                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+                if items.isEmpty { EmptyNote(text: query.isEmpty ? "This folder is empty" : "No matches") }
+                let folders = items.filter(\.isFolder)
+                let files = items.filter { !$0.isFolder }
+                if !folders.isEmpty {
+                    Section {
+                        ForEach(folders) { folder in
+                            NavigationLink(value: Route.folder(id: folder.id, title: folder.title)) { LibraryRow(item: folder) }
+                        }
+                    }
+                }
+                if !files.isEmpty {
+                    Section {
+                        ForEach(files) { item in
+                            Button { open(item) } label: {
+                                LibraryRow(item: item, busy: opening == item.id)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Search the Library")
+            .onSubmit(of: .search) { reloadToken += 1 }
+            .onChange(of: query) { _, value in if value.isEmpty { reloadToken += 1 } }
+            .task(id: reloadToken) { if reloadToken > 0 { await reload() } }
+            .onChange(of: photos) { _, picked in
+                guard !picked.isEmpty else { return }
+                let items = picked
+                photos = []
+                Task { for item in items { await uploadPhoto(item) }; await settle(reload) }
+            }
+            .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                guard case let .success(urls) = result else { return }
+                Task { for url in urls { await uploadFile(url) }; await settle(reload) }
+            }
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPicker { url in
+                    showingCamera = false
+                    guard let url else { return }
+                    Task { await send(url, name: url.lastPathComponent); await settle(reload) }
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .navigationTitle(title)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Photos and videos", systemImage: "photo.on.rectangle") { showingPhotos = true }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("Take photo or video", systemImage: "camera") { showingCamera = true }
+                    }
+                    Button("Files", systemImage: "folder") { showingFiles = true }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .disabled(upload != nil)
+                .accessibilityLabel("Upload")
+            }
+        }
+        .photosPicker(isPresented: $showingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
+        .quickLookPreview($preview)
+        .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
+        .sheet(item: $note) { item in NoteReader(item: item) }
+        .safeAreaInset(edge: .bottom) {
+            if let upload {
+                HStack(spacing: 12) {
+                    ProgressView(value: upload.progress).frame(width: 60)
+                    Text("Uploading \(upload.name)").font(.cFootnote).lineLimit(1)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .clusterGlass(in: Capsule())
+                .padding(.bottom, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: upload == nil)
+    }
+
+    private func load() async throws -> [LibraryItem] {
+        var parameters = ["section": "folder", "includeContext": "0", "sort": "updated-desc", "limit": "200", "status": "active"]
+        if let term = query.nonEmpty {
+            parameters["scope"] = "all"
+            parameters["q"] = term
+        } else {
+            parameters["scope"] = "folder"
+            parameters["parentId"] = folderId ?? "root"
+        }
+        var components = URLComponents()
+        components.queryItems = parameters.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let page = try await model.client.get("/api/library/workspace?\(components.percentEncodedQuery ?? "")", as: LibraryPage.self)
+        return page.items.sorted { a, b in a.isFolder != b.isFolder ? a.isFolder : (a.updatedAt ?? .distantPast) > (b.updatedAt ?? .distantPast) }
+    }
+
+    private func open(_ item: LibraryItem) {
+        error = nil
+        if item.type == "link", let link = item.externalUrl, let url = URL(string: link) {
+            UIApplication.shared.open(url)
+            return
+        }
+        if item.type == "note" { note = item; return }
+        if item.mimeGroup == "video", item.fileUrl != nil { video = item; return }
+        guard let path = item.fileUrl else {
+            error = "Open \(item.title) in Cluster on the web."
+            return
+        }
+        opening = item.id
+        Task {
+            do { preview = try await model.client.download(path, fileName: item.fileName) }
+            catch { self.error = error.localizedDescription }
+            opening = nil
+        }
+    }
+
+    private func uploadPhoto(_ item: PhotosPickerItem) async {
+        do {
+            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }),
+               let movie = try await item.loadTransferable(type: PickedMovie.self) {
+                await send(movie.url, name: movie.url.lastPathComponent)
+            } else if let data = try await item.loadTransferable(type: Data.self) {
+                // HEIC doesn't preview in most browsers; store photos as JPEG.
+                let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) ?? data
+                let url = FileManager.default.temporaryDirectory.appending(path: "Photo \(Format.fileStamp()).jpg")
+                try jpeg.write(to: url)
+                await send(url, name: url.lastPathComponent)
+            }
+        } catch {
+            self.error = "Couldn't read that item from Photos."
+        }
+    }
+
+    private func uploadFile(_ url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: url.lastPathComponent)
+            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+            await send(copy, name: url.lastPathComponent)
+        } catch {
+            self.error = "Couldn't read \(url.lastPathComponent)."
+        }
+    }
+
+    private func send(_ url: URL, name: String) async {
+        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        upload = (name, 0)
+        do {
+            let id = try await model.client.upload(url, name: name, mimeType: mime) { value in
+                Task { @MainActor in upload = (name, value) }
+            }
+            try await model.client.call("POST", "/api/library/transfers/finalize", [
+                "uploadId": id, "parentId": (folderId as Any?) ?? NSNull(), "ownerId": (model.user?.id as Any?) ?? NSNull(),
+                "originalName": name, "mimeType": mime, "conflictPolicy": "rename", "classification": "internal", "tags": [String](),
+            ])
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+        upload = nil
+    }
+
+    /// The server files uploads in the background; give it a moment.
+    private func settle(_ reload: () async -> Void) async {
+        try? await Task.sleep(for: .seconds(1.5))
+        await reload()
+    }
+}
+
+struct LibraryRow: View {
+    @Environment(AppModel.self) private var model
+    let item: LibraryItem
+    var busy = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            thumbnail
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).font(.cBody).lineLimit(2)
+                Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if busy { ProgressView() }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+
+    private var detail: String {
+        if item.isFolder { return item.childCount.map { $0 == 1 ? "1 item" : "\($0) items" } ?? "Folder" }
+        var parts: [String] = []
+        if let size = item.sizeBytes, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
+        if let ext = item.extension?.nonEmpty { parts.append(ext.uppercased()) } else if item.type != "file" { parts.append(item.type.capitalized) }
+        if let updated = item.updatedAt { parts.append(Format.relative(updated)) }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        if item.mimeGroup == "image", let path = item.fileUrl, let api = model.api {
+            AsyncImage(url: api.url(for: path)) { image in image.resizable().scaledToFill() } placeholder: { symbol }
+        } else {
+            symbol
+        }
+    }
+
+    private var symbol: some View {
+        let (name, tint): (String, Color) = switch item.isFolder ? "folder" : (item.mimeGroup ?? item.type) {
+        case "folder": ("folder.fill", .clusterAccent)
+        case "image": ("photo", .teal)
+        case "video": ("film", .purple)
+        case "audio": ("waveform", .pink)
+        case "pdf": ("doc.richtext", .red)
+        case "note": ("note.text", .orange)
+        case "link": ("link", .blue)
+        case "whiteboard": ("scribble.variable", .indigo)
+        case "form": ("list.bullet.rectangle", .green)
+        case "archive": ("archivebox", .brown)
+        default: ("doc", .gray)
+        }
+        return ZStack {
+            tint.opacity(0.15)
+            Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(tint)
+        }
+    }
+}
+
+private struct PickedMovie: Transferable {
+    let url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in SentTransferredFile(movie.url) } importing: { received in
+            let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: received.file.lastPathComponent)
+            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: received.file, to: copy)
+            return PickedMovie(url: copy)
+        }
+    }
+}
+
+/// Streams a Library video with the session cookie.
+private struct StreamingVideo: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let item: LibraryItem
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.ignoresSafeArea()
+            if let player { VideoPlayer(player: player).ignoresSafeArea() }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 30, height: 30)
+            }
+            .glassButton()
+            .buttonBorderShape(.circle)
+            .padding()
+            .accessibilityLabel("Close")
+        }
+        .onAppear {
+            guard let api = model.api, let path = item.fileUrl else { return }
+            let asset = AVURLAsset(url: api.url(for: path), options: [AVURLAssetHTTPCookiesKey: api.cookies])
+            let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+            self.player = player
+            player.play()
+        }
+        .onDisappear { player?.pause() }
+    }
+}
+
+private struct NoteReader: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let item: LibraryItem
+
+    var body: some View {
+        NavigationStack {
+            Loader(load: { try await model.client.get("/api/library/\(item.id)", as: LibraryNote.self) }) { note, _ in
+                ScrollView {
+                    Text(Format.markdown(note.body?.nonEmpty ?? "This note is empty."))
+                        .font(.cCallout)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+            }
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// The system camera for a photo or video, saved to a temporary file.
+private struct CameraPicker: UIViewControllerRepresentable {
+    let done: (URL?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+        picker.videoQuality = .typeHigh
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let done: (URL?) -> Void
+        init(done: @escaping (URL?) -> Void) { self.done = done }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            let stamp = Format.fileStamp()
+            if let movie = info[.mediaURL] as? URL {
+                let copy = FileManager.default.temporaryDirectory.appending(path: "Video \(stamp).\(movie.pathExtension)")
+                try? FileManager.default.copyItem(at: movie, to: copy)
+                done(copy)
+            } else if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) {
+                let url = FileManager.default.temporaryDirectory.appending(path: "Photo \(stamp).jpg")
+                done((try? data.write(to: url)) != nil ? url : nil)
+            } else {
+                done(nil)
+            }
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { done(nil) }
+    }
+}

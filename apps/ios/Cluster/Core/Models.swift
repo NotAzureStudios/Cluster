@@ -232,10 +232,10 @@ struct CardSummary: Decodable, Identifiable, Hashable {
     let workItemKind: String?
 }
 
-struct CardDetail: Decodable, Identifiable {
-    struct ListRef: Decodable { let id: String; let title: String; let boardId: String; let isDone: Bool? }
-    struct ChecklistItem: Decodable, Identifiable { let id: String; let text: String; let completed: Bool }
-    struct Comment: Decodable, Identifiable { let id: String; let body: String; let createdAt: Date?; let user: Person? }
+struct CardDetail: Decodable, Identifiable, Hashable {
+    struct ListRef: Decodable, Hashable { let id: String; let title: String; let boardId: String; let isDone: Bool? }
+    struct ChecklistItem: Decodable, Identifiable, Hashable { let id: String; let text: String; let completed: Bool }
+    struct Comment: Decodable, Identifiable, Hashable { let id: String; let body: String; let createdAt: Date?; let user: Person? }
 
     let id: String
     let listId: String
@@ -249,4 +249,126 @@ struct CardDetail: Decodable, Identifiable {
     let list: ListRef?
     let checklistItems: [ChecklistItem]?
     let comments: [Comment]?
+}
+
+// MARK: Notifications
+
+struct NotificationItem: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let message: String?
+    let category: String?
+    let priority: String?
+    let read: Bool
+    let createdAt: Date?
+    let projectId: String?
+    let projectName: String?
+    let cardId: String?
+    let actor: String?
+    let requiresAction: Bool?
+    let acknowledgedAt: Date?
+    let tool: String?
+}
+
+struct NotificationPage: Decodable {
+    struct Summary: Decodable { let unread: Int }
+    let items: [NotificationItem]
+    let hasMore: Bool?
+    let nextCursor: String?
+    let summary: Summary?
+}
+
+struct NotificationSummary: Decodable { let summary: NotificationPage.Summary }
+
+// MARK: Library
+
+struct LibraryItem: Decodable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let type: String
+    let mimeType: String?
+    let mimeGroup: String?
+    let previewKind: String?
+    let `extension`: String?
+    let sizeBytes: Int64?
+    let fileUrl: String?
+    let externalUrl: String?
+    let childCount: Int?
+    let updatedAt: Date?
+    let snippet: String?
+    let owner: Person?
+
+    var isFolder: Bool { type == "folder" }
+    var fileName: String {
+        guard let ext = self.extension, !ext.isEmpty, !title.lowercased().hasSuffix("." + ext.lowercased()) else { return title }
+        return "\(title).\(ext)"
+    }
+}
+
+struct LibraryPage: Decodable {
+    struct Pagination: Decodable { let cursor: String?; let hasMore: Bool }
+    let items: [LibraryItem]
+    let pagination: Pagination?
+}
+
+struct LibraryNote: Decodable { let id: String; let title: String; let body: String? }
+
+// MARK: People
+
+struct Profile: Decodable, Identifiable, Hashable {
+    struct Link: Decodable, Hashable { let label: String?; let url: String }
+    struct Activity: Decodable, Hashable, Identifiable { let id: String; let title: String?; let message: String?; let createdAt: Date? }
+
+    let id: String
+    let username: String
+    let displayName: String?
+    let preferredName: String?
+    let avatarUrl: String?
+    let personalAccentColor: String?
+    let title: String?
+    let department: String?
+    let teamName: String?
+    let pronouns: String?
+    let accountType: String?
+    let status: String?
+    let statusMessage: String?
+    let profileBio: String?
+    let profileBanner: String?
+    let profileWebsite: String?
+    let profileLinks: [Link]?
+    let email: String?
+    let phoneNumber: String?
+    let timezone: String?
+    let joinedAt: Date?
+    let archived: Bool?
+    let recentActivity: [Activity]?
+
+    var name: String { preferredName?.nonEmpty ?? displayName?.nonEmpty ?? username }
+    var role: String { [title, department ?? teamName, pronouns].compactMap { $0?.nonEmpty }.joined(separator: " · ") }
+}
+
+// MARK: Calendar
+
+struct CalendarEvent: Decodable, Identifiable {
+    struct ProjectRef: Decodable { let id: String; let name: String }
+    let id: String
+    let title: String
+    let startsAt: Date
+    let endsAt: Date?
+    let allDay: Bool?
+    let color: String?
+    let location: String?
+    let project: ProjectRef?
+}
+
+struct UpcomingWork: Decodable {
+    struct DueCard: Decodable, Identifiable {
+        struct Ref: Decodable { let id: String; let name: String? }
+        let id: String
+        let title: String
+        let dueDate: Date?
+        let priority: String?
+        let project: Ref?
+    }
+    let dueCards: [DueCard]
 }

@@ -21,6 +21,9 @@ struct ChatView: View {
                             ChannelRow(title: "Requests", icon: "tray.full.fill", detail: "Players and clients", badge: chat.awaiting)
                         }
                     }
+                    NavigationLink(value: Route.people) {
+                        ChannelRow(title: "People", icon: "person.2.fill", detail: "Your studio, contractors and clients", badge: 0)
+                    }
                 }
             }
             .navigationTitle("Chat")

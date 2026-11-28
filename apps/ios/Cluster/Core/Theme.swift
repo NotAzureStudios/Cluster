@@ -108,6 +108,14 @@ enum Format {
 
     static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
+    /// "2026-11-28 18.04.31", for naming photos and videos taken in the app.
+    static func fileStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return formatter.string(from: .now)
+    }
+
     static func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }

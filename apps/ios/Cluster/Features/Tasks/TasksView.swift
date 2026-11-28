@@ -30,33 +30,122 @@ struct TaskGroup: Identifiable {
 struct TasksView: View {
     @Environment(AppModel.self) private var model
     @State private var showDone = false
+    @State private var mode = "tasks"
 
     var body: some View {
         NavigationStack {
-            Loader(load: { try await model.client.get("/api/team/assignments?scope=mine", as: [Assignment].self).flatMap(\.cards) }) { cards, _ in
-                let groups = TaskGroup.group(showDone ? cards : cards.filter { $0.done != true })
-                List {
-                    if groups.isEmpty { EmptyNote(text: "You're all caught up") }
-                    ForEach(groups) { group in
-                        Section(group.title) {
-                            ForEach(group.cards) { card in
-                                NavigationLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
-                            }
-                        }
-                    }
-                }
+            Group {
+                if mode == "tasks" { taskList } else { CalendarList() }
             }
-            .navigationTitle("Tasks")
+            .safeAreaInset(edge: .top) {
+                Picker("View", selection: $mode.animation(.snappy)) {
+                    Text("Tasks").tag("tasks")
+                    Text("Calendar").tag("calendar")
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.bottom, 6)
+            }
+            .navigationTitle(mode == "tasks" ? "Tasks" : "Calendar")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Toggle("Show done", isOn: $showDone)
-                    } label: {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
+                if mode == "tasks" {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Toggle("Show done", isOn: $showDone)
+                        } label: {
+                            Image(systemName: "line.3.horizontal.decrease")
+                        }
                     }
                 }
             }
             .clusterRoutes()
         }
+    }
+
+    private var taskList: some View {
+        Loader(load: { try await model.client.get("/api/team/assignments?scope=mine", as: [Assignment].self).flatMap(\.cards) }) { cards, _ in
+            let groups = TaskGroup.group(showDone ? cards : cards.filter { $0.done != true })
+            List {
+                if groups.isEmpty { EmptyNote(text: "You're all caught up") }
+                ForEach(groups) { group in
+                    Section(group.title) {
+                        ForEach(group.cards) { card in
+                            NavigationLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The next two weeks: events and due cards, by day.
+private struct CalendarList: View {
+    @Environment(AppModel.self) private var model
+
+    private struct Entry: Identifiable {
+        let id: String
+        let date: Date
+        let title: String
+        let detail: String?
+        let allDay: Bool
+        let color: Color
+        let cardId: String?
+    }
+
+    var body: some View {
+        Loader(load: load) { entries, _ in
+            let calendar = Calendar.current
+            let days = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
+            List {
+                if entries.isEmpty { EmptyNote(text: "Nothing in the next two weeks") }
+                ForEach(days.keys.sorted(), id: \.self) { day in
+                    Section(Format.due(day) + (calendar.isDateInToday(day) || calendar.isDateInTomorrow(day) ? "" : ", " + day.formatted(.dateTime.month(.abbreviated).day()))) {
+                        ForEach(days[day]!.sorted { ($0.allDay ? 0 : 1, $0.date) < ($1.allDay ? 0 : 1, $1.date) }) { entry in
+                            if let card = entry.cardId {
+                                NavigationLink(value: Route.card(id: card)) { row(entry) }
+                            } else {
+                                row(entry)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ entry: Entry) -> some View {
+        HStack(spacing: 12) {
+            Text(entry.allDay ? "All day" : Format.time(entry.date))
+                .font(.cFootnote)
+                .foregroundStyle(.secondary)
+                .frame(width: 64, alignment: .trailing)
+            RoundedRectangle(cornerRadius: 2).fill(entry.color).frame(width: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title).font(.cBody).lineLimit(2)
+                if let detail = entry.detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func load() async throws -> [Entry] {
+        let start = Calendar.current.startOfDay(for: .now)
+        let end = Calendar.current.date(byAdding: .day, value: 14, to: start)!
+        let api = model.client
+        async let events = api.get("/api/calendar/events?start=\(ClusterDate.string(start))&end=\(ClusterDate.string(end))", as: [CalendarEvent].self)
+        async let work = api.get("/api/team/assignments?scope=mine", as: [Assignment].self)
+        let (calendarEvents, assignments) = try await (events, work)
+        let eventEntries = calendarEvents.filter { $0.startsAt >= start && $0.startsAt < end }.map {
+            Entry(id: "event-\($0.id)", date: $0.startsAt, title: $0.title,
+                  detail: [$0.location?.nonEmpty, $0.project?.name].compactMap { $0 }.joined(separator: " · ").nonEmpty,
+                  allDay: $0.allDay == true, color: Color(hex: $0.color) ?? .clusterAccent, cardId: nil)
+        }
+        let dueEntries = assignments.flatMap(\.cards).filter { $0.done != true }.compactMap { card -> Entry? in
+            guard let due = card.dueDate, due >= start, due < end else { return nil }
+            return Entry(id: "card-\(card.id)", date: due, title: card.title, detail: ["Due", card.projectName].compactMap { $0 }.joined(separator: " · "),
+                         allDay: true, color: Priority.color(card.priority), cardId: card.id)
+        }
+        return eventEntries + dueEntries
     }
 }

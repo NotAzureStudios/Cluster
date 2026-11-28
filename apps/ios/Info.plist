@@ -11,8 +11,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Take photos and videos to add to your studio Library.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Cluster connects to your studio's server on your local network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record sound with videos you add to your studio Library.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Comfortaa-Regular.ttf</string>

@@ -159,6 +159,10 @@ enum Route: Hashable {
     case announcements
     case requests
     case request(id: String)
+    case notifications
+    case folder(id: String, title: String)
+    case people
+    case person(id: String)
 }
 
 extension View {
@@ -171,6 +175,10 @@ extension View {
             case .announcements: AnnouncementsView()
             case .requests: RequestsView()
             case let .request(id): RequestDetailView(requestId: id)
+            case .notifications: NotificationsView()
+            case let .folder(id, title): LibraryFolderView(folderId: id, title: title)
+            case .people: PeopleView()
+            case let .person(id): ProfileView(userId: id)
             }
         }
     }

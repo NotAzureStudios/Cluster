@@ -43,8 +43,8 @@ struct MainTabView: View {
             HomeView().tabItem { Label("Home", systemImage: "house") }
             TasksView().tabItem { Label("Tasks", systemImage: "checklist") }
             ProjectsView().tabItem { Label("Projects", systemImage: "folder") }
+            LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }
             ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-            MeView().tabItem { Label("Me", systemImage: "person.crop.circle") }
         }
         .minimizingTabBar()
     }

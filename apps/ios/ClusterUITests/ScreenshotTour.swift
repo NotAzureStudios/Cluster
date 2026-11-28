@@ -14,25 +14,48 @@ final class ScreenshotTour: XCTestCase {
 
     func testTour() {
         snap("01 Home")
-        tab("Tasks"); snap("02 Tasks")
-        tab("Projects"); snap("03 Projects")
+        if tap(app.buttons["Notifications, 3 unread"]) {
+            snap("02 Notifications")
+            back()
+        }
+        if tap(app.buttons["Your profile"]) {
+            snap("03 Me")
+            _ = tap(app.buttons["Done"])
+        }
+        tab("Tasks"); snap("04 Tasks")
+        if tap(app.buttons["Calendar"]) { snap("05 Calendar") }
+        tab("Projects"); snap("06 Projects")
         if tap(app.collectionViews.cells.firstMatch) {
-            snap("04 Project")
+            snap("07 Project")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project Delivery'")).firstMatch) {
-                snap("05 Board")
-                if tap(app.collectionViews.cells.element(boundBy: 0)) { snap("06 Card") }
+                snap("08 Board")
+                if tap(app.collectionViews.cells.element(boundBy: 0)) {
+                    snap("09 Card")
+                    if tap(app.buttons["Edit"]) { snap("10 Edit card"); _ = tap(app.buttons["Cancel"]) }
+                }
             }
         }
-        tab("Chat"); snap("07 Chat")
+        tab("Library"); snap("11 Library")
+        tab("Chat"); snap("12 Chat")
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Announcements'")).firstMatch) {
-            snap("08 Announcements")
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            snap("13 Announcements")
+            back()
+        }
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'People'")).firstMatch) {
+            snap("14 People")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mara'")).firstMatch) { snap("15 Profile") }
+            back()
+            back()
         }
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Requests'")).firstMatch) {
-            snap("09 Requests")
-            if tap(app.collectionViews.cells.element(boundBy: 1)) { snap("10 Request") }
+            snap("16 Requests")
+            if tap(app.collectionViews.cells.element(boundBy: 1)) { snap("17 Request") }
         }
-        tab("Me"); snap("11 Me")
+    }
+
+    private func back() {
+        let button = app.navigationBars.buttons.element(boundBy: 0)
+        if button.waitForExistence(timeout: 3) { button.tap() }
     }
 
     /// A fresh install opens on the connect screen.

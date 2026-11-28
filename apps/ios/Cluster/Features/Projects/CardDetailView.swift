@@ -11,6 +11,7 @@ struct CardDetailView: View {
     let cardId: String
     @State private var newItem = ""
     @State private var error: String?
+    @State private var editing: CardDetail?
 
     var body: some View {
         Loader(load: load) { snapshot, reload in
@@ -97,6 +98,14 @@ struct CardDetailView: View {
                     await reload()
                 }
             }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit") { editing = card }
+                }
+            }
+            .sheet(item: $editing) { card in
+                CardEditor(card: card) { await reload() }
+            }
         }
         .navigationTitle("Card")
         .navigationBarTitleDisplayMode(.inline)
@@ -117,5 +126,102 @@ struct CardDetailView: View {
             self.error = error.localizedDescription
         }
         await reload()
+    }
+}
+
+/// Title, priority, due date, assignee and description in one sheet.
+struct CardEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let card: CardDetail
+    let saved: () async -> Void
+
+    @State private var title: String
+    @State private var priority: String
+    @State private var hasDue: Bool
+    @State private var due: Date
+    @State private var assigneeId: String
+    @State private var details: String
+    @State private var people: [Profile] = []
+    @State private var busy = false
+    @State private var error: String?
+
+    init(card: CardDetail, saved: @escaping () async -> Void) {
+        self.card = card
+        self.saved = saved
+        _title = State(initialValue: card.title)
+        _priority = State(initialValue: card.priority ?? "medium")
+        _hasDue = State(initialValue: card.dueDate != nil)
+        _due = State(initialValue: card.dueDate ?? Calendar.current.date(byAdding: .day, value: 1, to: .now)!)
+        _assigneeId = State(initialValue: card.assignee?.id ?? "")
+        _details = State(initialValue: card.description ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Title", text: $title, axis: .vertical).font(.cHeadline)
+                }
+                Section {
+                    Picker("Priority", selection: $priority) {
+                        Text("Low").tag("low")
+                        Text("Medium").tag("medium")
+                        Text("High").tag("high")
+                        Text("Urgent").tag("urgent")
+                    }
+                    Toggle("Due date", isOn: $hasDue.animation())
+                    if hasDue { DatePicker("Due", selection: $due, displayedComponents: [.date]) }
+                    Picker("Assignee", selection: $assigneeId) {
+                        Text("Unassigned").tag("")
+                        ForEach(people) { person in Text(person.name).tag(person.id) }
+                        if !assigneeId.isEmpty, !people.contains(where: { $0.id == assigneeId }), let current = card.assignee {
+                            Text(current.name).tag(current.id)
+                        }
+                    }
+                }
+                Section("Description") {
+                    TextField("Add details", text: $details, axis: .vertical).lineLimit(4...16)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Edit card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView() } else { Button("Save", action: save).disabled(title.nonEmpty == nil) }
+                }
+            }
+            .task {
+                let everyone = (try? await model.client.get("/api/users", as: [Profile].self)) ?? []
+                people = everyone.filter { $0.archived != true && ($0.accountType ?? "employee") != "client" }
+                    .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+            }
+        }
+    }
+
+    private func save() {
+        guard let name = title.nonEmpty else { return }
+        busy = true
+        error = nil
+        Task {
+            var body: [String: Any] = [
+                "title": name, "priority": priority, "description": details,
+                "dueDate": hasDue ? ClusterDate.string(Calendar.current.startOfDay(for: due).addingTimeInterval(12 * 3600)) as Any : NSNull() as Any,
+                "assigneeId": assigneeId.isEmpty ? NSNull() as Any : assigneeId as Any,
+            ]
+            if let revision = card.revision { body["expectedRevision"] = revision }
+            do {
+                try await model.client.call("PATCH", "/api/cards/\(card.id)", body)
+                await saved()
+                dismiss()
+            } catch let failure as APIError where failure.status == 409 {
+                error = "Someone else changed this card. Close and reopen it, then try again."
+            } catch {
+                self.error = error.localizedDescription
+            }
+            busy = false
+        }
     }
 }

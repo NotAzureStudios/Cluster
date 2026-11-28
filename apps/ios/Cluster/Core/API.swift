@@ -101,8 +101,7 @@ final class ClusterAPI: @unchecked Sendable {
         }
     }
 
-    private func send(_ method: String, _ path: String, _ body: [String: Any]?, retried: Bool = false) async throws -> Data {
-        let route = String(path.split(separator: "?", maxSplits: 1).first ?? "")
+    private func makeRequest(_ method: String, _ path: String) -> URLRequest {
         var request = URLRequest(url: url(for: path))
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -110,9 +109,20 @@ final class ClusterAPI: @unchecked Sendable {
         request.setValue("2", forHTTPHeaderField: "X-Cluster-Client-Protocol")
         request.setValue(Self.deviceID, forHTTPHeaderField: "X-Cluster-Device-Id")
         request.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: "X-Client-Request-Id")
+        return request
+    }
+
+    private func send(_ method: String, _ path: String, _ body: [String: Any]?, raw: Data? = nil,
+                      headers: [String: String] = [:], retried: Bool = false) async throws -> Data {
+        let route = String(path.split(separator: "?", maxSplits: 1).first ?? "")
+        var request = makeRequest(method, path)
         if method != "GET" {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body ?? [:])
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let raw {
+                request.httpBody = raw
+            } else {
+                request.httpBody = try JSONSerialization.data(withJSONObject: body ?? [:])
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             if route.hasPrefix("/api/") && !Self.csrfExempt.contains(route) {
                 request.setValue(try await csrf(), forHTTPHeaderField: "X-Cluster-CSRF")
             }
@@ -120,6 +130,8 @@ final class ClusterAPI: @unchecked Sendable {
                 request.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: "X-Cluster-Idempotency-Key")
             }
         }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if raw != nil { request.timeoutInterval = 120 }
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: request) }
@@ -131,7 +143,7 @@ final class ClusterAPI: @unchecked Sendable {
         let status = http?.statusCode ?? 0
         if status == 403, !retried, http?.value(forHTTPHeaderField: "x-cluster-csrf-invalid") == "1" {
             setCSRF(nil)
-            return try await send(method, path, body, retried: true)
+            return try await send(method, path, body, raw: raw, headers: headers, retried: true)
         }
         if Self.sessionChanging.contains(route) { setCSRF(nil) }
         guard (200..<300).contains(status) else {
@@ -140,6 +152,55 @@ final class ClusterAPI: @unchecked Sendable {
         }
         return data
     }
+
+    /// Downloads a server file to a temporary location named like the original.
+    func download(_ path: String, fileName: String) async throws -> URL {
+        let (temporary, response) = try await session.download(for: makeRequest("GET", path))
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw APIError(status: (response as? HTTPURLResponse)?.statusCode ?? 0, code: "DOWNLOAD", message: "Couldn't download that file.")
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appending(path: fileName)
+        try FileManager.default.moveItem(at: temporary, to: destination)
+        return destination
+    }
+
+    /// Stages a local file with the server's resumable upload sessions and
+    /// returns the upload ID to attach to a Library item.
+    func upload(_ file: URL, name: String, mimeType: String, progress: @escaping (Double) -> Void) async throws -> String {
+        struct Session: Decodable { let uploadId: String; let receivedBytes: Int64?; let chunkSize: Int?; let transferMode: String? }
+        struct Received: Decodable { let receivedBytes: Int64 }
+        let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let session = try await call("POST", "/api/uploads", ["fileName": name, "totalBytes": size, "contentType": mimeType], as: Session.self)
+        guard (session.transferMode ?? "cluster") == "cluster" else {
+            throw APIError(status: 0, code: "DIRECT_UPLOAD", message: "This server uploads straight to object storage, which the iOS app doesn't support yet.")
+        }
+        let chunkSize = max(256 * 1024, min(8 * 1024 * 1024, session.chunkSize ?? 4 * 1024 * 1024))
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var offset = session.receivedBytes ?? 0
+        while offset < size {
+            try Task.checkCancellation()
+            try handle.seek(toOffset: UInt64(offset))
+            let chunk = try handle.read(upToCount: chunkSize) ?? Data()
+            guard !chunk.isEmpty else { break }
+            let end = offset + Int64(chunk.count)
+            let data = try await send("PUT", "/api/uploads/\(session.uploadId)/chunks", nil, raw: chunk, headers: [
+                "Content-Type": "application/octet-stream",
+                "Content-Range": "bytes \(offset)-\(end - 1)/\(size)",
+            ])
+            let received = try decode(data, as: Received.self).receivedBytes
+            guard received > offset else { throw APIError(status: 0, code: "UPLOAD_OFFSET", message: "The upload stalled. Try again.") }
+            offset = received
+            progress(Double(offset) / Double(max(size, 1)))
+        }
+        try await call("POST", "/api/uploads/\(session.uploadId)/complete")
+        return session.uploadId
+    }
+
+    /// Cookies for players (AVFoundation) that don't share the URL session.
+    var cookies: [HTTPCookie] { HTTPCookieStorage.shared.cookies(for: baseURL) ?? [] }
 
     private func csrf() async throws -> String {
         if let token = lock.withLock({ csrfToken }) { return token }
