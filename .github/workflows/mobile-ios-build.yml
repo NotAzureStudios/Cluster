@@ -9,7 +9,7 @@ on:
     paths: ["apps/ios/**", ".github/workflows/mobile-ios-build.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   ios:
@@ -45,6 +45,18 @@ jobs:
                       name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
                       os.rename(os.path.join("shots", item["exportedFileName"]), os.path.join("shots", name.split("_0_")[0] + ".png"))
           PY
+      - name: Publish screenshots to the ios-screenshots branch
+        if: always() && github.event_name == 'push'
+        working-directory: apps/ios/shots
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          ls ./*.png >/dev/null 2>&1 || exit 0
+          rm -f manifest.json
+          git init -q -b ios-screenshots
+          git add ./*.png
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "iOS screenshots for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ios-screenshots
       - name: Package Simulator app
         if: always()
         run: |
