@@ -331,7 +331,39 @@ function TestPrebuiltRuntime([string]$source) {
   }
   Say "Validated $($required.Count) prebuilt artifact digests for $($metadata.commit)."
 }
+# Run the launcher in one of its administrator modes and wait for it.
+function RunLauncherMode([string]$root, [string]$mode) {
+  $exe = Join-Path $root 'bin/ClusterServer.exe'
+  $process = Start-Process -FilePath $exe -ArgumentList @('--root',('"' + $root + '"'),$mode) -WorkingDirectory $root -Wait -PassThru
+  return $process.ExitCode -eq 0
+}
+
+# An elevated install finishes the Windows Service setup and the protected
+# updater in the same step, so Admin > Updates can install releases without
+# anyone opening the panel on the server.
+function ProvisionServiceAndUpdater([string]$root) {
+  $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+  if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Say 'Not running as administrator: open the Cluster Server panel once to finish setting up updates.'
+    return
+  }
+  $service = Get-CimInstance Win32_Service -Filter "Name='ClusterStudioServer'" -ErrorAction SilentlyContinue
+  $escaped = [regex]::Escape($root.TrimEnd('\'))
+  try {
+    if (-not $service) {
+      Say 'Installing the ClusterStudioServer Windows Service and the updater.'
+      if (-not (RunLauncherMode $root '--service-install')) { Say 'The Windows Service was not installed. The panel will offer it.' }
+    } elseif ($service.PathName -match $escaped) {
+      Say 'Setting up the protected updater.'
+      if (-not (RunLauncherMode $root '--update-broker-install')) { Say 'The updater was not set up. The panel will offer it.' }
+    }
+  } catch {
+    Say ('Updater setup skipped: ' + $_.Exception.Message)
+  }
+}
+
 function LaunchClusterServer([string]$root) {
+  ProvisionServiceAndUpdater $root
   # The current Cluster 0.546 native launcher uses default PostgreSQL
   # 54321 and may attach to the global ClusterStudioServer service.
   # Do not launch a test build into an already-running production instance.

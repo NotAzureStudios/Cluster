@@ -654,6 +654,21 @@ func runWindowsControlPanel(options launcherOptions) error {
 		}()
 	}
 
+	// Service installs that never got the protected updater (or have an older
+	// one) can't install updates from the web. Offer the one-time setup now
+	// instead of waiting for someone to press Install.
+	if controller.serviceManaged && (requireOwnedUpdateBroker(options.root) != nil || updateBrokerStale(options.root)) {
+		go func() {
+			time.Sleep(1500 * time.Millisecond)
+			if messageBox(hwnd, "Cluster Server", "Finish setting up automatic updates? After this, updates install from Admin › Updates or overnight with no prompts.\r\n\r\nWindows will ask for administrator approval once.", mbYesNo|mbIconQuestion) != idYes { return }
+			if err := runSelfElevatedAndWait(hwnd, "--root", options.root, "--update-broker-install"); err != nil {
+				controller.reportServerUpdateResult("The updater was not set up: " + err.Error())
+				return
+			}
+			controller.reportServerUpdateResult("Automatic updates are set up.")
+		}()
+	}
+
 	var msg winMsg
 	for {
 		result, _, getErr := procGetMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)

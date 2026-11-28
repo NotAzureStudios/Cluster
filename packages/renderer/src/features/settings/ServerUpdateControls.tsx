@@ -130,7 +130,7 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
         </ClusterButton> : <ClusterButton variant="secondary" busy={busy} disabled={busy || state === "staging"} onClick={() => void check()}>
           Check for updates
         </ClusterButton>}
-        {(state === "verified" || state === "recovered") && !status?.installSupported ? <span className="muted">Open the Cluster Server panel on the server once to finish setting up the updater.</span> : null}
+        {(state === "verified" || state === "recovered") && !status?.installSupported ? <span className="muted">One-time setup: on the server, open Cluster Server and choose Yes when it offers to finish setting up updates. After that, Install works from here.</span> : null}
       </div> : null}
       {error ? <p className="muted tight" role="status">{error}</p> : null}
     </section>
