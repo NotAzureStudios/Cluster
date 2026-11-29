@@ -30,7 +30,6 @@ final class AppModel {
     var recentServers: [String] { UserDefaults.standard.stringArray(forKey: recentKey) ?? [] }
 
     func start() async {
-        SharedStore.migrate()
         #if DEBUG
         if Demo.isOn {
             use(Demo.url)
@@ -38,7 +37,7 @@ final class AppModel {
             return
         }
         #endif
-        guard let url = SharedStore.serverURL, !url.absoluteString.isEmpty else {
+        guard let url = SharedStore.serverURL else {
             phase = .connect
             return
         }
@@ -49,7 +48,7 @@ final class AppModel {
     func connect(to input: String) async throws {
         let url = try ClusterAPI.normalize(input)
         try await ClusterAPI.probe(url)
-        SharedStore.defaults.set(url.absoluteString, forKey: serverKey)
+        UserDefaults.standard.set(url.absoluteString, forKey: serverKey)
         let recent = [url.absoluteString] + recentServers.filter { $0 != url.absoluteString }
         UserDefaults.standard.set(Array(recent.prefix(4)), forKey: recentKey)
         use(url)
@@ -75,6 +74,9 @@ final class AppModel {
         if let me = try? await api?.get("/api/me", as: MeResponse.self) { user = me.user }
     }
 
+    /// Keeps the widgets' copy of the session current (cookies can rotate).
+    func shareSession() { if phase == .ready { SharedStore.save(server: api?.baseURL) } }
+
     func signOut() async {
         try? await api?.call("POST", "/api/auth/logout")
         endSession()
@@ -82,7 +84,7 @@ final class AppModel {
 
     func switchServer() async {
         await signOut()
-        SharedStore.defaults.removeObject(forKey: serverKey)
+        UserDefaults.standard.removeObject(forKey: serverKey)
         api = nil
         phase = .connect
     }
@@ -115,13 +117,15 @@ final class AppModel {
             phase = .blocked("This account uses the Cluster portal. Open it in your browser to continue.")
         } else {
             phase = .ready
+            SharedStore.save(server: api?.baseURL)
         }
     }
 
     private func endSession() {
-        if let url = api?.baseURL, let cookies = SharedStore.cookies.cookies(for: url) {
-            cookies.forEach(SharedStore.cookies.deleteCookie)
+        if let url = api?.baseURL, let cookies = HTTPCookieStorage.shared.cookies(for: url) {
+            cookies.forEach(HTTPCookieStorage.shared.deleteCookie)
         }
+        SharedStore.save(server: nil)
         user = nil
         phase = .signIn
     }

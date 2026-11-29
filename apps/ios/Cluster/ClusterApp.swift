@@ -24,7 +24,10 @@ struct ClusterApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { WidgetCenter.shared.reloadAllTimelines() }
+            if phase == .background {
+                model.shareSession()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 }

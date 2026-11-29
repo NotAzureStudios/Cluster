@@ -35,10 +35,17 @@ final class ClusterAPI: @unchecked Sendable {
         return created
     }()
 
-    init(baseURL: URL) {
+    /// `cookies` gives a private, in-memory session (widgets); otherwise the
+    /// app's shared cookie store is used.
+    init(baseURL: URL, cookies: [HTTPCookie]? = nil) {
         self.baseURL = baseURL
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = SharedStore.cookies
+        let configuration = cookies == nil ? URLSessionConfiguration.default : URLSessionConfiguration.ephemeral
+        if let cookies {
+            configuration.httpCookieStorage?.cookieAcceptPolicy = .always
+            cookies.forEach { configuration.httpCookieStorage?.setCookie($0) }
+        } else {
+            configuration.httpCookieStorage = .shared
+        }
         configuration.httpCookieAcceptPolicy = .always
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 30
@@ -200,7 +207,7 @@ final class ClusterAPI: @unchecked Sendable {
     }
 
     /// Cookies for players (AVFoundation) that don't share the URL session.
-    var cookies: [HTTPCookie] { SharedStore.cookies.cookies(for: baseURL) ?? [] }
+    var cookies: [HTTPCookie] { HTTPCookieStorage.shared.cookies(for: baseURL) ?? [] }
 
     private func csrf() async throws -> String {
         if let token = lock.withLock({ csrfToken }) { return token }
@@ -213,26 +220,64 @@ final class ClusterAPI: @unchecked Sendable {
     private func setCSRF(_ token: String?) { lock.withLock { csrfToken = token } }
 }
 
-/// Storage the app shares with its widgets: the server address and the
-/// session cookie, so widgets can load the same data the app shows.
+/// What the app shares with its widgets: the server address and session
+/// cookie, kept in a keychain group both targets can read. No App Group or
+/// portal setup is needed for a team-prefixed keychain group.
 enum SharedStore {
-    static let group = "group.dev.azurestudios.cluster"
-    static let hasGroup = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil
-    static let defaults: UserDefaults = hasGroup ? UserDefaults(suiteName: group) ?? .standard : .standard
-    static let cookies: HTTPCookieStorage = hasGroup ? HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: group) : .shared
     static let serverKey = "cluster.server"
+    static var serverURL: URL? { UserDefaults.standard.string(forKey: serverKey).flatMap(URL.init(string:)) }
 
-    static var serverURL: URL? { defaults.string(forKey: serverKey).flatMap(URL.init(string:)) }
+    private static let accessGroup: String? = {
+        guard let prefix = Bundle.main.object(forInfoDictionaryKey: "ClusterKeychainPrefix") as? String,
+              prefix.count > 1, !prefix.contains("$") else { return nil }
+        return prefix + "dev.azurestudios.cluster.shared"
+    }()
 
-    /// Builds before widgets kept the session and address app-only.
-    static func migrate() {
-        guard hasGroup else { return }
-        if defaults.string(forKey: serverKey) == nil, let old = UserDefaults.standard.string(forKey: serverKey) {
-            defaults.set(old, forKey: serverKey)
+    private struct Session: Codable { let server: String; let cookies: [[String: String]] }
+
+    private static func query() -> [String: Any]? {
+        guard let accessGroup else { return nil }
+        return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "cluster.session",
+                kSecAttrAccount as String: "current", kSecAttrAccessGroup as String: accessGroup]
+    }
+
+    /// Called by the app whenever its session changes.
+    static func save(server: URL?) {
+        guard let base = query() else { return }
+        SecItemDelete(base as CFDictionary)
+        guard let server else { return }
+        let cookies = (HTTPCookieStorage.shared.cookies(for: server) ?? []).map { cookie in
+            Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).compactMap { entry -> (String, String)? in
+                let text = entry.value as? String ?? (entry.value as? Date).map(ClusterDate.string)
+                return text.map { (entry.key.rawValue, $0) }
+            })
         }
-        if let url = serverURL, (cookies.cookies(for: url) ?? []).isEmpty {
-            for cookie in HTTPCookieStorage.shared.cookies(for: url) ?? [] { cookies.setCookie(cookie) }
+        guard let data = try? JSONEncoder().encode(Session(server: server.absoluteString, cookies: cookies)) else { return }
+        var item = base
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    /// The widget's view of the session, if the app has signed in.
+    static func load() -> (server: URL, cookies: [HTTPCookie])? {
+        guard var item = query() else { return nil }
+        item[kSecReturnData as String] = true
+        var result: AnyObject?
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
+              let session = try? JSONDecoder().decode(Session.self, from: data), let server = URL(string: session.server) else { return nil }
+        let cookies = session.cookies.compactMap { fields -> HTTPCookie? in
+            var properties: [HTTPCookiePropertyKey: Any] = [:]
+            for (key, value) in fields {
+                if key == HTTPCookiePropertyKey.expires.rawValue {
+                    if let date = ClusterDate.parse(value) { properties[.expires] = date }
+                } else {
+                    properties[HTTPCookiePropertyKey(key)] = value
+                }
+            }
+            return HTTPCookie(properties: properties)
         }
+        return (server, cookies)
     }
 }
 
