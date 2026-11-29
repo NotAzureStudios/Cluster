@@ -30,6 +30,7 @@ struct User: Decodable, Identifiable {
     let nextAuthStep: String?
     let profileBanner: String?
     let profileBio: String?
+    let pinConfigured: Bool?
 
     var name: String { preferredName?.nonEmpty ?? displayName?.nonEmpty ?? username }
 }
@@ -372,3 +373,18 @@ struct UpcomingWork: Decodable {
     }
     let dueCards: [DueCard]
 }
+
+// MARK: Time tracking
+
+struct TimeEntry: Decodable, Identifiable, Equatable {
+    struct Ref: Decodable, Equatable { let id: String; let name: String? }
+    struct CardRef: Decodable, Equatable { let id: String; let title: String? }
+    let id: String
+    let title: String?
+    let startedAt: Date
+    let endedAt: Date?
+    let project: Ref?
+    let card: CardRef?
+}
+
+struct ActiveTime: Decodable { let active: TimeEntry? }

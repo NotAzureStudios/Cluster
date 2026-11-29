@@ -6,7 +6,18 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C1A000000000000000000E01 /* ClusterWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000105 /* ClusterWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
+		C1A000000000000000000B03 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C1A000000000000000000A01 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C1A000000000000000000504;
+			remoteInfo = ClusterWidgets;
+		};
 		C1A000000000000000000B01 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C1A000000000000000000A01 /* Project object */;
@@ -23,7 +34,25 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		C1A000000000000000000D01 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C1A000000000000000000E01 /* ClusterWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		C1A000000000000000000105 /* ClusterWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClusterWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1A000000000000000000106 /* Cluster.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Cluster.entitlements; sourceTree = "<group>"; };
+		C1A000000000000000000107 /* ClusterWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClusterWidgets.entitlements; sourceTree = "<group>"; };
+		C1A000000000000000000108 /* ClusterWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "ClusterWidgets-Info.plist"; sourceTree = "<group>"; };
 		C1A000000000000000000101 /* Cluster.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cluster.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A000000000000000000102 /* ClusterTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A000000000000000000104 /* ClusterUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClusterUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -31,12 +60,21 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		C1A000000000000000000204 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		C1A000000000000000000205 /* ClusterWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ClusterWidgets; sourceTree = "<group>"; };
 		C1A000000000000000000201 /* Cluster */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Cluster; sourceTree = "<group>"; };
 		C1A000000000000000000202 /* ClusterTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ClusterTests; sourceTree = "<group>"; };
 		C1A000000000000000000203 /* ClusterUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ClusterUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		C1A000000000000000000304 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C1A000000000000000000303 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -65,7 +103,12 @@
 			isa = PBXGroup;
 			children = (
 				C1A000000000000000000103 /* Info.plist */,
+				C1A000000000000000000106 /* Cluster.entitlements */,
+				C1A000000000000000000107 /* ClusterWidgets.entitlements */,
+				C1A000000000000000000108 /* ClusterWidgets-Info.plist */,
 				C1A000000000000000000201 /* Cluster */,
+				C1A000000000000000000204 /* Shared */,
+				C1A000000000000000000205 /* ClusterWidgets */,
 				C1A000000000000000000202 /* ClusterTests */,
 				C1A000000000000000000203 /* ClusterUITests */,
 				C1A000000000000000000402 /* Products */,
@@ -78,6 +121,7 @@
 				C1A000000000000000000101 /* Cluster.app */,
 				C1A000000000000000000102 /* ClusterTests.xctest */,
 				C1A000000000000000000104 /* ClusterUITests.xctest */,
+				C1A000000000000000000105 /* ClusterWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -85,6 +129,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		C1A000000000000000000504 /* ClusterWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1A000000000000000000805 /* Build configuration list for PBXNativeTarget "ClusterWidgets" */;
+			buildPhases = (
+				C1A000000000000000000604 /* Sources */,
+				C1A000000000000000000304 /* Frameworks */,
+				C1A000000000000000000704 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C1A000000000000000000204 /* Shared */,
+				C1A000000000000000000205 /* ClusterWidgets */,
+			);
+			name = ClusterWidgets;
+			productName = ClusterWidgets;
+			productReference = C1A000000000000000000105 /* ClusterWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		C1A000000000000000000503 /* ClusterUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = C1A000000000000000000804 /* Build configuration list for PBXNativeTarget "ClusterUITests" */;
@@ -113,13 +178,16 @@
 				C1A000000000000000000601 /* Sources */,
 				C1A000000000000000000301 /* Frameworks */,
 				C1A000000000000000000701 /* Resources */,
+				C1A000000000000000000D01 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C1A000000000000000000C03 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C1A000000000000000000201 /* Cluster */,
+				C1A000000000000000000204 /* Shared */,
 			);
 			name = Cluster;
 			productName = Cluster;
@@ -168,6 +236,9 @@
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = C1A000000000000000000501;
 					};
+					C1A000000000000000000504 = {
+						CreatedOnToolsVersion = 16.0;
+					};
 				};
 			};
 			buildConfigurationList = C1A000000000000000000801 /* Build configuration list for PBXProject "Cluster" */;
@@ -187,11 +258,19 @@
 				C1A000000000000000000501 /* Cluster */,
 				C1A000000000000000000502 /* ClusterTests */,
 				C1A000000000000000000503 /* ClusterUITests */,
+				C1A000000000000000000504 /* ClusterWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		C1A000000000000000000704 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C1A000000000000000000703 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -216,6 +295,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		C1A000000000000000000604 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C1A000000000000000000603 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -240,6 +326,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		C1A000000000000000000C03 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C1A000000000000000000504 /* ClusterWidgets */;
+			targetProxy = C1A000000000000000000B03 /* PBXContainerItemProxy */;
+		};
 		C1A000000000000000000C02 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = C1A000000000000000000501 /* Cluster */;
@@ -253,6 +344,58 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		C1A00000000000000000090A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClusterWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "ClusterWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Cluster;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.azurestudios.cluster.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C1A000000000000000000909 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClusterWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "ClusterWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Cluster;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.azurestudios.cluster.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		C1A000000000000000000908 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -385,6 +528,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Cluster.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -392,6 +536,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Cluster;
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -416,6 +561,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Cluster.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -423,6 +569,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Cluster;
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -479,6 +626,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		C1A000000000000000000805 /* Build configuration list for PBXNativeTarget "ClusterWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1A000000000000000000909 /* Debug */,
+				C1A00000000000000000090A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		C1A000000000000000000804 /* Build configuration list for PBXNativeTarget "ClusterUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

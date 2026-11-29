@@ -1,8 +1,10 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct ClusterApp: App {
     @State private var model = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     init() { Brand.applyAppearance() }
 
@@ -12,6 +14,17 @@ struct ClusterApp: App {
                 .environment(model)
                 .font(.cBody)
                 .tint(.clusterAccent)
+                // Widget taps: cluster://tasks, cluster://time.
+                .onOpenURL { url in
+                    switch url.host {
+                    case "tasks": model.tab = "tasks"
+                    case "time": model.tab = "home"
+                    default: break
+                    }
+                }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { WidgetCenter.shared.reloadAllTimelines() }
         }
     }
 }
@@ -38,13 +51,15 @@ struct RootView: View {
 }
 
 struct MainTabView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        TabView {
-            HomeView().tabItem { Label("Home", systemImage: "house") }
-            TasksView().tabItem { Label("Tasks", systemImage: "checklist") }
-            ProjectsView().tabItem { Label("Projects", systemImage: "folder") }
-            LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }
-            ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+        TabView(selection: Bindable(model).tab) {
+            HomeView().tabItem { Label("Home", systemImage: "house") }.tag("home")
+            TasksView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
+            ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
+            LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag("library")
+            ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
         }
         .minimizingTabBar()
     }

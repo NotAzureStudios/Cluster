@@ -38,7 +38,7 @@ final class ClusterAPI: @unchecked Sendable {
     init(baseURL: URL) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = .shared
+        configuration.httpCookieStorage = SharedStore.cookies
         configuration.httpCookieAcceptPolicy = .always
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 30
@@ -200,7 +200,7 @@ final class ClusterAPI: @unchecked Sendable {
     }
 
     /// Cookies for players (AVFoundation) that don't share the URL session.
-    var cookies: [HTTPCookie] { HTTPCookieStorage.shared.cookies(for: baseURL) ?? [] }
+    var cookies: [HTTPCookie] { SharedStore.cookies.cookies(for: baseURL) ?? [] }
 
     private func csrf() async throws -> String {
         if let token = lock.withLock({ csrfToken }) { return token }
@@ -211,6 +211,29 @@ final class ClusterAPI: @unchecked Sendable {
     }
 
     private func setCSRF(_ token: String?) { lock.withLock { csrfToken = token } }
+}
+
+/// Storage the app shares with its widgets: the server address and the
+/// session cookie, so widgets can load the same data the app shows.
+enum SharedStore {
+    static let group = "group.dev.azurestudios.cluster"
+    static let hasGroup = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil
+    static let defaults: UserDefaults = hasGroup ? UserDefaults(suiteName: group) ?? .standard : .standard
+    static let cookies: HTTPCookieStorage = hasGroup ? HTTPCookieStorage.sharedCookieStorage(forGroupContainerIdentifier: group) : .shared
+    static let serverKey = "cluster.server"
+
+    static var serverURL: URL? { defaults.string(forKey: serverKey).flatMap(URL.init(string:)) }
+
+    /// Builds before widgets kept the session and address app-only.
+    static func migrate() {
+        guard hasGroup else { return }
+        if defaults.string(forKey: serverKey) == nil, let old = UserDefaults.standard.string(forKey: serverKey) {
+            defaults.set(old, forKey: serverKey)
+        }
+        if let url = serverURL, (cookies.cookies(for: url) ?? []).isEmpty {
+            for cookie in HTTPCookieStorage.shared.cookies(for: url) ?? [] { cookies.setCookie(cookie) }
+        }
+    }
 }
 
 enum ClusterDate {

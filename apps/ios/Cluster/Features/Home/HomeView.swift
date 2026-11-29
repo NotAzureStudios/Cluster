@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 private struct HomeSnapshot {
     let banners: [Banner]
@@ -8,6 +9,8 @@ private struct HomeSnapshot {
     let dueToday: Int
     let overdue: Int
     let open: Int
+    let active: TimeEntry?
+    let timeTracking: Bool
 }
 
 struct HomeView: View {
@@ -17,7 +20,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            Loader(load: load) { home, _ in
+            Loader(load: load) { home, reload in
                 List {
                     Section {
                         GlassGroup(spacing: 8) {
@@ -33,6 +36,9 @@ struct HomeView: View {
                         Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                             .font(.cFootnote)
                             .textCase(nil)
+                    }
+                    if home.timeTracking {
+                        Section { TimeClockRow(active: home.active, reload: reload) }
                     }
                     if !home.banners.isEmpty {
                         Section { ForEach(home.banners) { BannerRow(banner: $0) } }
@@ -94,7 +100,11 @@ struct HomeView: View {
         async let banners = api.get("/api/announcements/banners", as: BannerList.self)
         async let work = api.get("/api/team/assignments?scope=mine", as: [Assignment].self)
         async let feed = api.get("/api/announcements", as: AnnouncementFeed.self)
+        async let time = try? api.get("/api/time/active", as: ActiveTime.self)
         let (bannerList, assignments, announcements) = try await (banners, work, feed)
+        let clock = await time
+        await LiveTimer.sync(clock?.active)
+        WidgetCenter.shared.reloadAllTimelines()
         let calendar = Calendar.current
         let today = assignments.flatMap { ($0.calendarEvents ?? []) + ($0.scheduleBlocks ?? []) }
             .filter { calendar.isDateInToday($0.startsAt) }
@@ -105,7 +115,7 @@ struct HomeView: View {
         return HomeSnapshot(banners: bannerList.banners, upNext: Array(upNext), today: today, unread: announcements.unread.count,
                             dueToday: open.filter { $0.dueDate.map(calendar.isDateInToday) ?? false }.count,
                             overdue: open.filter { ($0.dueDate ?? .distantFuture) < startOfToday }.count,
-                            open: open.count)
+                            open: open.count, active: clock?.active, timeTracking: clock != nil)
     }
 }
 
