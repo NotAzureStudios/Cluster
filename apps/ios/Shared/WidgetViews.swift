@@ -219,10 +219,12 @@ struct TimerLockScreenView: View {
             }
             Spacer(minLength: 8)
             Text(timerInterval: startedAt...Date.distantFuture, countsDown: false)
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .font(.system(size: 26, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 120, alignment: .trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 118, alignment: .trailing)
         }
         .padding(16)
     }
