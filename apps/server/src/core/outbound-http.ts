@@ -193,7 +193,7 @@ export async function secureOutboundFetch(rawUrl: string, init: RequestInit = {}
         path: `${url.pathname}${url.search}`,
         method,
         headers: headersToNode(headers),
-        lookup: (_hostname, _options, callback) => callback(null, pinned.address, pinned.family as 4 | 6),
+        lookup: pinnedLookup(pinned.address, pinned.family as 4 | 6),
         servername: url.protocol === "https:" && net.isIP(url.hostname) === 0 ? url.hostname : undefined,
         ...(url.protocol === "https:" && policy.trustedCaPem ? { ca: policy.trustedCaPem } : {}),
         ...(url.protocol === "https:" && policy.pinnedCertificateSha256?.length ? { checkServerIdentity: certificateIdentityPolicy(policy) } : {}),
@@ -245,4 +245,14 @@ export async function secureOutboundFetch(rawUrl: string, init: RequestInit = {}
 
     return new Response(new Uint8Array(result.body), { status: result.status, statusText: result.statusText, headers: result.headers });
   }
+}
+
+/** A DNS lookup that always answers with the address already validated.
+ * Node 20+ asks with `all: true` (Happy Eyeballs) and expects an array;
+ * answering with a bare address there fails with "Invalid IP address". */
+export function pinnedLookup(address: string, family: 4 | 6) {
+  return (_hostname: string, options: { all?: boolean } | number | undefined, callback: (...args: any[]) => void) => {
+    if (typeof options === "object" && options?.all) callback(null, [{ address, family }]);
+    else callback(null, address, family);
+  };
 }

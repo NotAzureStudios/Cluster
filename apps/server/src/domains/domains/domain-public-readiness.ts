@@ -39,7 +39,9 @@ export async function publicHttpsReadiness(host: string, dependencies: { resolve
       resolve({ dns: "public_ipv4", tls: value.tls, http: value.http, ...(value.status ? { status: value.status } : {}), vantage: "cluster_server" });
     };
     const req = request({ protocol: "https:", hostname: host, port: 443, path: "/health", method: "GET", servername: host, agent: false, rejectUnauthorized: true,
-      timeout: 3500, maxHeaderSize: 8192, lookup: (_host: string, _options: any, callback: any) => callback(null, address, 4),
+      timeout: 3500, maxHeaderSize: 8192,
+      // Node 20+ asks with all: true and expects an array.
+      lookup: (_host: string, options: any, callback: any) => options?.all ? callback(null, [{ address, family: 4 }]) : callback(null, address, 4),
       headers: { Host: host, Accept: "application/json", "User-Agent": "Cluster-Domain-Readiness/1" },
     }, response => {
       const status = response.statusCode || 0;
