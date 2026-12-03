@@ -33,11 +33,15 @@ function writeProjectTabToLocation(projectId: string, tab: ProjectWorkspaceTabId
 
 export function useProjectDetailWorkspace(projectId?: string | null) {
   const workflowProjectId = projectId || "";
+  const [storedTabs, setStoredTabs, storedTabsState] = useServerState<Record<string, ProjectWorkspaceTabId>>("user", "projects.last-tabs", {});
+  // Open on the tab this person last used here. Until the remembered tabs
+  // load, nobody owns the tab, so the placeholder is never saved over them.
   const [tab, setTabState] = useState<ProjectWorkspaceTabId>(() => projectTabForWorkspace(
-    typeof window === "undefined" ? null : window.location.href, projectId, null, PROJECT_WORKSPACE_TABS,
+    typeof window === "undefined" ? null : window.location.href, projectId,
+    projectId && storedTabsState.hydrated ? storedTabs[projectId] : null, PROJECT_WORKSPACE_TABS,
   ));
   const tabRef = useRef(tab);
-  const [tabOwner, setTabOwner] = useState(projectId || "");
+  const [tabOwner, setTabOwner] = useState(storedTabsState.hydrated ? projectId || "" : "");
   const activeProjectRef = useRef(projectId);
   activeProjectRef.current = projectId;
   // History changes are event effects, never side effects in a React state
@@ -51,7 +55,6 @@ export function useProjectDetailWorkspace(projectId?: string | null) {
     setTabState(resolved);
     writeProjectTabToLocation(projectId, resolved, "push");
   }, [projectId, tabOwner]);
-  const [storedTabs, setStoredTabs, storedTabsState] = useServerState<Record<string, ProjectWorkspaceTabId>>("user", "projects.last-tabs", {});
   const [media, setMedia] = useState<ProjectMediaPayload>({ reviewAssets: [], files: [] });
   const [mediaStatus, setMediaStatus] = useState("");
   const [dashboard, setDashboard] = useState<ProjectDashboardPayload | null>(null);

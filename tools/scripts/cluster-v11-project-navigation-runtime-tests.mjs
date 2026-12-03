@@ -77,7 +77,7 @@ test("Primary selection remains unique, bounded and handles empty or disabled ch
 });
 test("Hook never writes browser history from a React updater", () => {
   const hook = read(src("useProjectDetailWorkspace.ts"));
-  const writer = hook.slice(hook.indexOf("const setTab = useCallback"), hook.indexOf("const [storedTabs,"));
+  const writer = hook.slice(hook.indexOf("const setTab = useCallback"), hook.indexOf("const [media,"));
   assert.match(writer, /const current = tabRef\.current/);
   assert.match(writer, /setTabState\(resolved\)/);
   assert.match(writer, /writeProjectTabToLocation\(projectId, resolved, "push"\)/);

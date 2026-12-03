@@ -234,7 +234,9 @@ export function registerProjectControlIntegrationRoutes({ app, prisma, getCurren
     if (!external) throw createHttpError("SOURCE_REPOSITORY_URL_INVALID", "Paste the repository's https address, like https://github.com/org/repo.", 400);
     let repository = await prisma.sourceRepository.findFirst({ where: { workspaceId: project.workspaceId, archived: false, OR: [{ remoteUrl: external.web }, { cloneUrl: external.clone }] } });
     if (!repository) {
-      const connections = await prisma.integrationConnection.findMany({ where: { workspaceId: project.workspaceId, category: "source-control", archived: false, status: { not: "disabled" } } });
+      // With several connections for one host, prefer one that last checked healthy.
+      const connections = (await prisma.integrationConnection.findMany({ where: { workspaceId: project.workspaceId, category: "source-control", archived: false, status: { not: "disabled" } }, orderBy: { updatedAt: "desc" } }))
+        .sort((a: any, b: any) => Number(b.healthState === "healthy") - Number(a.healthState === "healthy"));
       const connection = connections.find((row: any) => connectionHost(row) === external.host)
         || connections.find((row: any) => !connectionHost(row) && ((row.providerId === "source.github" && external.host === "github.com") || (row.providerId === "source.gitlab" && external.host === "gitlab.com")));
       const base = body.name || external.path;

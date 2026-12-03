@@ -19,6 +19,9 @@ import { readFocusedSourceReview, readFocusedSourceCommit } from "./source-revie
 import "./project-source.css";
 import { useGitCloneUrl } from "../settings/GitAccessPanel";
 
+// The connection is an admin-named credential, not the repository; name the host instead.
+const SOURCE_HOSTS: Record<string, string> = { "source.github": "GitHub", "source.gitlab": "GitLab", "source.gitea": "Gitea", "source.forgejo": "Forgejo" };
+
 /* Project → Source Control. One bar (repository, branch, head, sync) and
    five views: Work, Reviews, History, Branches, Policy. Rows, not cards;
    styled only by project-source.css (sx-*). */
@@ -492,10 +495,10 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
   return (
     <section className="sx">
       <header className="sx-bar">
-        <span className="sx-repo" data-state={syncState} title={repository.healthMessage || undefined}>
+        <span className="sx-repo" data-state={syncState} title={[repository.connection ? `Connected through ${repository.connection.displayName}` : "", repository.healthMessage || ""].filter(Boolean).join("\n") || undefined}>
           <i aria-hidden="true" />
           <b>{repository.name}</b>
-          <small>{repository.connection?.displayName || "Cluster native"}</small>
+          <small>{repository.connection ? SOURCE_HOSTS[repository.connection.providerId] || "Remote" : "Cluster native"}</small>
         </span>
         <span className="sx-fact" title="Default branch"><ClusterIcon name="timeline" aria-hidden="true" />{repository.defaultBranch || "main"}</span>
         <code className="sx-fact" title={repository.headRevision || "No commits yet"}>{repository.headRevision?.slice(0, 8) || "no commits"}</code>

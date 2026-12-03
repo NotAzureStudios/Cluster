@@ -500,7 +500,7 @@ export function createSourceControlService(input: SourceControlServiceInput) {
         orderBy: [{ committedAt: "desc" }, { createdAt: "desc" }],
         take: 60,
       }),
-      input.prisma.sourceOperation.findMany({ where: { repositoryId }, orderBy: { createdAt: "desc" }, take: 30 }),
+      input.prisma.sourceOperation.findMany({ where: { repositoryId }, orderBy: { createdAt: "desc" }, take: 30 }).then(closeOrphanedOperations),
       input.gitRuntime ? managedRepositoryPath(repository).then((repositoryPath) => input.gitRuntime!.status(repositoryId, repositoryPath)) : Promise.resolve(null),
     ]);
     return {
@@ -895,6 +895,25 @@ export function createSourceControlService(input: SourceControlServiceInput) {
       },
     });
     return { repository, operation, reused: false };
+  }
+
+  /* An operation whose background job already ended (or vanished, e.g. across a
+     server update) would otherwise stay "queued" forever and block new syncs. */
+  async function closeOrphanedOperations(operations: any[]) {
+    const open = operations.filter((operation) => (operation.status === "queued" || operation.status === "running") && operation.backgroundJobId);
+    if (!open.length) return operations;
+    const jobs = await input.prisma.backgroundJob.findMany({ where: { id: { in: open.map((operation) => operation.backgroundJobId) } }, select: { id: true, status: true, lastError: true } });
+    const byId = new Map(jobs.map((job: any) => [job.id, job]));
+    const closed = new Map<string, string>();
+    for (const operation of open) {
+      const job: any = byId.get(operation.backgroundJobId);
+      if (job && !["SUCCEEDED", "DEAD_LETTER", "CANCELLED"].includes(job.status)) continue;
+      const message = cleanText(job?.lastError, 1_000) || "This run stopped before it finished, likely during a server restart. Run it again.";
+      const updated = await input.prisma.sourceOperation.updateMany({ where: { id: operation.id, status: { in: ["queued", "running"] } }, data: { status: "failed", lastError: message, progressMessage: "Stopped", completedAt: new Date() } });
+      if (updated.count) closed.set(operation.id, message);
+    }
+    if (!closed.size) return operations;
+    return operations.map((operation) => closed.has(operation.id) ? { ...operation, status: "failed", lastError: closed.get(operation.id), progressMessage: "Stopped", completedAt: new Date() } : operation);
   }
 
   async function attachBackgroundJob(operationId: string, backgroundJobId: string) {

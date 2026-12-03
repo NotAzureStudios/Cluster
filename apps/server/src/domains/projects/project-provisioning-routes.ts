@@ -87,6 +87,21 @@ export function registerProjectProvisioningRoutes(input: {
   app.post("/api/projects/provision", async (request, reply) => {
     const validated = await validateRequest(request, reply);
     if (!validated || reply.sent) return;
+    // Retrying after a failed setup (often from a fresh form) must resume that
+    // project, not create another one with the same name.
+    const unfinished = await prisma.project.findFirst({
+      where: { workspaceId: validated.workspace.id, archived: false, provisioningKey: { not: null }, name: { equals: validated.body.name, mode: "insensitive" } },
+      select: { provisioningKey: true },
+      orderBy: { createdAt: "desc" },
+    });
+    if (unfinished?.provisioningKey && unfinished.provisioningKey !== validated.body.provisioningKey) {
+      const lastSetup = await prisma.backgroundJob.findFirst({
+        where: { type: "project.provision", workspaceId: validated.workspace.id, dedupeKey: `project-provision:${unfinished.provisioningKey}` },
+        select: { status: true, createdById: true },
+        orderBy: { createdAt: "desc" },
+      });
+      if (lastSetup && lastSetup.status !== "SUCCEEDED" && lastSetup.createdById === validated.user.id) validated.body.provisioningKey = unfinished.provisioningKey;
+    }
     const operation = await operationRuntime.enqueue({
       type: "project.provision",
       queue: "default",
