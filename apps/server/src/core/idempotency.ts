@@ -101,12 +101,18 @@ function validIdempotencyKey(key: string) {
 }
 
 function requestFingerprint(request: FastifyRequest) {
-  const serialized = canonicalJson({
-    method: request.method.toUpperCase(),
-    target: canonicalRequestTarget(request),
-    body: request.body ?? null,
-  });
-  return crypto.createHash("sha256").update(serialized).digest("hex");
+  const body = request.body;
+  const hash = crypto.createHash("sha256");
+  // Binary bodies (upload chunks) are hashed as bytes. As JSON, a 4 MB
+  // Buffer becomes 4 million sorted keys: seconds of blocked event loop
+  // per chunk, which stalled every request on the server.
+  if (body instanceof Uint8Array) {
+    hash.update(canonicalJson({ method: request.method.toUpperCase(), target: canonicalRequestTarget(request), bodyBytes: body.length }));
+    hash.update(body);
+  } else {
+    hash.update(canonicalJson({ method: request.method.toUpperCase(), target: canonicalRequestTarget(request), body: body ?? null }));
+  }
+  return hash.digest("hex");
 }
 
 function requestIdentity(request: FastifyRequest): RequestIdentity | null {

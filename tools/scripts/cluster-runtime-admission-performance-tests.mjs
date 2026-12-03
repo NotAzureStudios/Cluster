@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RuntimeTelemetry } from "../../apps/server/src/core/runtime-telemetry.ts";
+import { isTransferRequest } from "../../apps/server/src/core/request-workload.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
@@ -41,6 +42,21 @@ try {
   check(requestSource.includes("const governorMode = resourceGovernor.currentMode()"), "request hook avoids full governor snapshot");
   check(governorSource.includes("currentMode(): ResourceGovernorMode"), "governor provides cheap mode read");
   check(healthSource.includes("runtime: RuntimeSaturationSignals"), "overload semantics consume only required signals");
+  // Uploads and downloads take as long as the user's network does. If they
+  // count as server latency, one large transfer reads as overload and the
+  // governor starts shedding the very uploads it is measuring.
+  check(isTransferRequest("/api/uploads/abc/chunks", "PUT") && isTransferRequest("/api/library/abc/file", "GET")
+    && isTransferRequest("/api/portal/files/abc", "GET") && isTransferRequest("/git/studio/game.git/info/lfs/objects/batch", "POST"),
+    "chunk uploads, file downloads and Git transfers are transfers");
+  check(!isTransferRequest("/api/library/workspace", "GET") && !isTransferRequest("/api/uploads", "POST") && !isTransferRequest("/api/library/abc/file", "DELETE"),
+    "ordinary API reads and writes still count");
+  const transfers = new RuntimeTelemetry({ maxSamples: 32, maxRoutes: 8 });
+  try {
+    const slow = process.hrtime.bigint() - 9_000_000_000n;
+    for (let i = 0; i < 30; i++) transfers.complete(slow, "/api/uploads/:uploadId/chunks", 200, undefined, { transfer: true });
+    transfers.complete(transfers.begin(), "/api/me", 200);
+    check(transfers.snapshot().requests.p99Ms < 1_000, "a nine-second upload chunk does not raise request latency");
+  } finally { transfers.stop(); }
   console.log(checks + "/" + checks + " runtime admission hot-path regression tests passed");
 } finally {
   telemetry.stop();

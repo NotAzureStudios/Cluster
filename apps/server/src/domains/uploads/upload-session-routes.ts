@@ -154,6 +154,11 @@ export function registerUploadSessionRoutes(deps: UploadSessionDependencies) {
   // through this route.
   app.put("/api/uploads/:uploadId/chunks", {
     onRequest: async (request, reply) => {
+      // A global hook may already have answered (saturation, rate limit,
+      // maintenance). Its async onSend means Fastify still runs this hook;
+      // taking an admission slot now would leak it, since that request's
+      // onResponse has already fired.
+      if (reply.sent || reply.statusCode !== 200) return reply;
       const params = z.object({ uploadId: z.string().uuid() }).parse(request.params);
       const resolved = await requireOwner(request, reply, deps, params.uploadId, false);
       if (!resolved) return reply;

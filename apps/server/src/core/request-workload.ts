@@ -191,6 +191,21 @@ export function requestWorkPolicy(input: {
   return { cost: method === "DELETE" ? 2 : 2, workClass: "normal", bodyLimitBytes: Math.min(globalLimit, 2 * MIB) };
 }
 
+/**
+ * Requests whose duration is set by the network, not by the server: upload
+ * chunks, file downloads and Git transfers. A 4 MB chunk over a home uplink
+ * or a large download takes seconds by design. They are kept out of request
+ * latency (which drives the resource governor) and out of response
+ * compression (files are streamed as stored, ranges intact).
+ */
+export function isTransferRequest(pathname: string, method: string) {
+  const verb = upper(method);
+  if (pathname.startsWith("/git/")) return true;
+  if (verb === "PUT" && /^\/api\/uploads\/[^/]+\/chunks$/.test(pathname)) return true;
+  if (verb !== "GET" && verb !== "HEAD") return false;
+  return /^\/api\/.+\/(?:file|download)$/.test(pathname) || /^\/api\/portal\/files\/[^/]+$/.test(pathname);
+}
+
 export class ConcurrentWorkLimiter {
   private heavyGlobal = 0;
   private criticalGlobal = 0;

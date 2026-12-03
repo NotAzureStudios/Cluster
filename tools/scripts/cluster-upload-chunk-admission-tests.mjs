@@ -58,6 +58,15 @@ await check("per-session admission serializes offsets while allowing independent
   assert.equal(gate.snapshot().active, 0);
 });
 
+await check("a leaked permit is reclaimed instead of wedging uploads forever", () => {
+  let clock = 0;
+  const gate = createBufferedUploadAdmission(1, () => clock);
+  assert.equal(typeof gate.acquire("upload-a", () => false), "function");
+  assert.equal(gate.acquire("upload-a"), null, "a live holder still blocks its own session");
+  assert.equal(gate.acquire("upload-b"), null, "and the global slot");
+  clock = 2 * 60_000 + 1;
+  assert.equal(typeof gate.acquire("upload-a"), "function", "a holder older than two minutes was leaked");
+});
 function admissionApp({ user = true, mode = "cluster", status = "OPEN", receivedBytes = 0n, totalBytes = 1n, byteLimit } = {}) {
   const app = Fastify({ logger: false });
   let sessionReads = 0, byteReads = 0;
@@ -130,6 +139,30 @@ await check("Fastify bounds simultaneous buffered uploads before reading body; r
     await ctx.app.close();
     if(previous===undefined)delete process.env.CLUSTER_UPLOAD_BUFFERED_CHUNKS_MAX;
     else process.env.CLUSTER_UPLOAD_BUFFERED_CHUNKS_MAX=previous;
+  }
+});
+await check("a chunk already answered by a global hook never takes an admission slot", async () => {
+  const previous = process.env.CLUSTER_UPLOAD_BUFFERED_CHUNKS_MAX;
+  process.env.CLUSTER_UPLOAD_BUFFERED_CHUNKS_MAX = "1";
+  const ctx = admissionApp();
+  let shed = true;
+  // Like the server's governor: answer from an onRequest hook, with an async
+  // onSend so the reply isn't finished when route hooks run.
+  ctx.app.addHook("onRequest", async (_request, reply) => {
+    if (!shed) return;
+    reply.code(503).send({ ok: false, code: "SERVER_SATURATED" });
+  });
+  ctx.app.addHook("onSend", async (_request, _reply, payload) => { await new Promise((resolve) => setTimeout(resolve, 5)); return payload; });
+  try {
+    const rejected = await ctx.app.inject({ method: "PUT", url: chunkUrl, headers, payload: Buffer.from("x") });
+    assert.equal(JSON.parse(rejected.body).code, "SERVER_SATURATED");
+    shed = false;
+    const next = await ctx.app.inject({ method: "PUT", url: chunkUrl, headers, payload: Buffer.from("x") });
+    assert.notEqual(JSON.parse(next.body).code, "UPLOAD_CHUNK_ADMISSION_BUSY", "the shed request must not hold the only slot");
+  } finally {
+    await ctx.app.close();
+    if (previous === undefined) delete process.env.CLUSTER_UPLOAD_BUFFERED_CHUNKS_MAX;
+    else process.env.CLUSTER_UPLOAD_BUFFERED_CHUNKS_MAX = previous;
   }
 });
 await check("chunked body larger than its claimed range is rejected and fully rate-budgeted", async () => {

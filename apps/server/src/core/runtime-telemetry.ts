@@ -214,9 +214,11 @@ export class RuntimeTelemetry {
     };
   }
 
-  complete(startedAt: bigint, route: string, statusCode: number, rateLimitBucket?: unknown) {
+  complete(startedAt: bigint, route: string, statusCode: number, rateLimitBucket?: unknown, options: { transfer?: boolean } = {}) {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
     this.inFlight = Math.max(0, this.inFlight - 1);
+    // Network-bound transfers say nothing about server latency.
+    if (options.transfer) return;
     this.total += 1; this.totalMs += durationMs; this.maxMs = Math.max(this.maxMs, durationMs);
     if (statusCode >= 500) this.errors += 1;
     if (durationMs >= (this.options.slowRequestMs ?? 750)) this.slow += 1;
@@ -236,7 +238,7 @@ export class RuntimeTelemetry {
     return durationMs;
   }
 
-  abandon(startedAt: bigint, route: string) { return this.complete(startedAt, route, 499); }
+  abandon(startedAt: bigint, route: string, options: { transfer?: boolean } = {}) { return this.complete(startedAt, route, 499, undefined, options); }
 
   /** API Tool Manager needs every bounded route, not only the 20 slowest. */
   routeMetricsSnapshot(): RuntimeTelemetrySnapshot["routes"] {

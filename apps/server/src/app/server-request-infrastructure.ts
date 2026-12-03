@@ -10,7 +10,7 @@ import { ACCOUNT_SETUP_PATHS, accountNextStep, accountStateAllowsWorkspace, REAU
 import { normalizeHttpError } from "../core/http-errors.js";
 import { assessRuntimeSaturation } from "../core/operational-health.js";
 import type { ResourceGovernor } from "../core/resource-governor.js";
-import { apiTransportRateLimitPolicy, authTransportRateLimitPolicy, boundedPayloadStream, requestWorkPolicy, userScopedRateLimitPolicy } from "../core/request-workload.js";
+import { apiTransportRateLimitPolicy, authTransportRateLimitPolicy, boundedPayloadStream, isTransferRequest, requestWorkPolicy, userScopedRateLimitPolicy } from "../core/request-workload.js";
 import { hasValidSecurityVerification, highRiskSecurityVerificationPurpose, strongerVerificationStrength } from "../core/security-verification.js";
 import { normalizeStudioSecurityPolicy, securityPolicyHighRiskVerificationStrength } from "../core/studio-security-policy.js";
 import { enterReliabilityContext, updateReliabilityContext } from "../core/reliability-context.js";
@@ -89,6 +89,7 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
 
   const requestWarningGate = new BoundedWarningGate(60_000, 256);
   const requestTelemetryStarts = new WeakMap<FastifyRequest, bigint>();
+  const transferRequests = new WeakSet<FastifyRequest>();
   const requestWorkPolicies = new WeakMap<FastifyRequest, ReturnType<typeof requestWorkPolicy>>();
   const requestWorkReleases = new WeakMap<FastifyRequest, () => void>();
 
@@ -185,6 +186,10 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
       }
     }
 
+    if (isTransferRequest(pathname, request.method)) {
+      transferRequests.add(request);
+      request.headers["x-no-compression"] = "1";
+    }
     const workPolicy = requestWorkPolicy({ pathname, method: request.method, globalBodyLimitBytes: runtimeConfig.bodyLimit, uploadLimitBytes, avatarUploadLimitBytes });
     requestWorkPolicies.set(request, workPolicy);
     reply.header("X-Cluster-Request-Cost", String(workPolicy.cost));
@@ -341,6 +346,7 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
       runtimeTelemetry.complete(
         startedAt, request.routeOptions.url || "/unmatched", reply.statusCode,
         reply.statusCode === 429 ? reply.getHeader("X-Cluster-Rate-Limit-Bucket") : undefined,
+        { transfer: transferRequests.has(request) },
       );
     }
     const querySample = databaseDiagnostics.completeRequest(String(request.id));
@@ -386,7 +392,7 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
     const startedAt = requestTelemetryStarts.get(request);
     if (!startedAt) return;
     requestTelemetryStarts.delete(request);
-    runtimeTelemetry.abandon(startedAt, request.routeOptions.url || "/unmatched");
+    runtimeTelemetry.abandon(startedAt, request.routeOptions.url || "/unmatched", { transfer: transferRequests.has(request) });
     databaseDiagnostics.completeRequest(String(request.id));
   });
 
