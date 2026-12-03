@@ -1517,13 +1517,63 @@ export function registerLibraryRoutes({
     return sendPrivateRevalidated(request, reply, { ok: true, ...summarizeLibraryFolder(params.itemId, rows), truncated: candidates.length > FOLDER_SUMMARY_ROW_LIMIT });
   });
 
+  async function canManageFolder(context: Awaited<ReturnType<typeof accessContext>>, folder: any) {
+    return Boolean(context.decorated?.isAdmin || folder.ownerId === context.user?.id || folderAccessRank[String(folderPermissionFor(context, folder)?.access || "none")] >= folderAccessRank.manage);
+  }
+
+  // People management: the folders one person has been added to.
+  app.get("/api/library/people/:userId/folder-grants", async (request, reply) => {
+    const params = z.object({ userId: z.string().min(1).max(200) }).parse(request.params);
+    const context = await accessContext(request);
+    if (!context.user) return reply.code(401).send({ ok: false, error: "Sign in required." });
+    if (!context.decorated?.isAdmin && context.user.id !== params.userId) return reply.code(403).send({ ok: false, error: "Only administrators can review someone else's folder access." });
+    const [grants, folders] = await Promise.all([
+      (prisma as any).folderPermission.findMany({ where: { userId: params.userId, access: { not: "none" } }, select: { folderId: true, access: true, createdAt: true } }),
+      prisma.libraryItem.findMany({ where: { type: "folder", status: { notIn: ["archived", "trashed"] } }, select: { id: true, parentId: true, title: true, metadata: true } }),
+    ]);
+    const byId = new Map(folders.map((folder: any) => [folder.id, folder]));
+    const rows = grants.filter((grant: any) => byId.has(grant.folderId)).map((grant: any) => {
+      const folder: any = byId.get(grant.folderId);
+      let look: any = {};
+      try { look = typeof folder.metadata === "string" ? JSON.parse(folder.metadata) : folder.metadata || {}; } catch { look = {}; }
+      return { folderId: folder.id, title: folder.title, access: grant.access, path: buildLibraryFolderPath(folders as any, folder.parentId).map((entry: any) => entry.title), folderColor: look.folderColor || null, folderIcon: look.folderIcon || null };
+    }).sort((a: any, b: any) => a.title.localeCompare(b.title));
+    return { ok: true, userId: params.userId, grants: rows };
+  });
+
+  // Add, change or remove one person's grant on a folder without touching anyone else's.
+  app.put("/api/library/:itemId/permissions/:userId", async (request, reply) => {
+    const params = z.object({ itemId: z.string(), userId: z.string() }).parse(request.params);
+    const body = z.object({ access: z.enum(["view", "contribute", "edit", "manage"]) }).parse(request.body);
+    const accessible = await findAccessibleItem(request, reply, params.itemId, "view");
+    if (!accessible) return;
+    if (accessible.item.type !== "folder") return reply.code(400).send({ ok: false, error: "People are added to folders." });
+    if (!await canManageFolder(accessible.context, accessible.item)) return reply.code(403).send({ ok: false, error: "Folder management access required." });
+    const user = await prisma.user.findFirst({ where: { id: params.userId, archived: false }, select: { id: true } });
+    if (!user) return reply.code(404).send({ ok: false, error: "That person isn't an active member of the studio." });
+    await (prisma as any).folderPermission.upsert({ where: { folderId_userId: { folderId: params.itemId, userId: params.userId } }, update: { access: body.access }, create: { folderId: params.itemId, userId: params.userId, access: body.access } });
+    clearLibraryContextCache();
+    await logActivity({ userId: accessible.context.user.id, projectId: accessible.item.projectId, type: "permissions_updated", entityType: "library", entityId: params.itemId, title: "Folder access granted", message: accessible.item.title });
+    return { ok: true };
+  });
+
+  app.delete("/api/library/:itemId/permissions/:userId", async (request, reply) => {
+    const params = z.object({ itemId: z.string(), userId: z.string() }).parse(request.params);
+    const accessible = await findAccessibleItem(request, reply, params.itemId, "view");
+    if (!accessible) return;
+    if (!await canManageFolder(accessible.context, accessible.item)) return reply.code(403).send({ ok: false, error: "Folder management access required." });
+    await (prisma as any).folderPermission.deleteMany({ where: { folderId: params.itemId, userId: params.userId } });
+    clearLibraryContextCache();
+    await logActivity({ userId: accessible.context.user.id, projectId: accessible.item.projectId, type: "permissions_updated", entityType: "library", entityId: params.itemId, title: "Folder access removed", message: accessible.item.title });
+    return { ok: true };
+  });
+
   app.get("/api/library/:itemId/permissions", async (request, reply) => {
     const params = z.object({ itemId: z.string() }).parse(request.params);
     const accessible = await findAccessibleItem(request, reply, params.itemId, "view");
     if (!accessible) return;
     if (accessible.item.type !== "folder") return reply.code(400).send({ ok: false, error: "Folder permissions are only available for folders." });
-    const canManage = Boolean(accessible.context.decorated?.isAdmin || accessible.item.ownerId === accessible.context.user?.id || folderAccessRank[String(folderPermissionFor(accessible.context, accessible.item)?.access || "none")] >= folderAccessRank.manage);
-    if (!canManage) return reply.code(403).send({ ok: false, error: "Folder management access required." });
+    if (!await canManageFolder(accessible.context, accessible.item)) return reply.code(403).send({ ok: false, error: "Folder management access required." });
     const [users, permissions] = await Promise.all([
       prisma.user.findMany({ where: { archived: false }, orderBy: [{ displayName: "asc" }, { username: "asc" }] }),
       (prisma as any).folderPermission.findMany({ where: { folderId: params.itemId }, orderBy: { userId: "asc" } }),
@@ -1537,8 +1587,7 @@ export function registerLibraryRoutes({
     const accessible = await findAccessibleItem(request, reply, params.itemId, "view");
     if (!accessible) return;
     if (accessible.item.type !== "folder") return reply.code(400).send({ ok: false, error: "Folder permissions are only available for folders." });
-    const canManage = Boolean(accessible.context.decorated?.isAdmin || accessible.item.ownerId === accessible.context.user?.id || folderAccessRank[String(folderPermissionFor(accessible.context, accessible.item)?.access || "none")] >= folderAccessRank.manage);
-    if (!canManage) return reply.code(403).send({ ok: false, error: "Folder management access required." });
+    if (!await canManageFolder(accessible.context, accessible.item)) return reply.code(403).send({ ok: false, error: "Folder management access required." });
     const activeUserIds = new Set((await prisma.user.findMany({ where: { id: { in: body.entries.map((entry) => entry.userId) }, archived: false }, select: { id: true } })).map((user: any) => user.id));
     // Folder grants are additive: only real grants are stored.
     const valid = body.entries.filter((entry) => entry.access !== "none" && activeUserIds.has(entry.userId));

@@ -191,7 +191,7 @@ export function loadRuntimeConfig(
 ): RuntimeConfig {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
-  const clusterVersion = options.version ?? "2.1.0";
+  const clusterVersion = options.version ?? "2.2.91";
   const nodeEnv =
     String(env.NODE_ENV || "development")
       .trim()

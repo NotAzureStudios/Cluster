@@ -109,7 +109,7 @@ await check('preview contains no secret access and discloses explicit non-restor
   assert.ok(result.body.willNotRestore.includes('project_memberships'));assert.ok(!JSON.stringify(result.body).includes('old-hash'));
 });
 await check('atomic return preserves person ID, revokes secrets, writes confidential personnel evidence',async()=>{
-  const f=fixture();const r=await f.request('POST','return',{expectedRevision:3,confirmation:'RETURN',reason:'Return for approved project',accountType:'contractor',accessExpiresAt:new Date('2026-12-01T00:00:00Z')});
+  const f=fixture();const r=await f.request('POST','return',{expectedRevision:3,confirmation:'RETURN',reason:'Return for approved project',accountType:'contractor',accessExpiresAt:new Date('2030-12-01T00:00:00Z')});
   assert.equal(r.body.ok,true);assert.equal(r.body.needsPermissions,true);assert.equal(r.body.accountState,'DISABLED');
   const s=f.view();assert.equal(s.user.id,'u1');assert.equal(s.user.archived,false);assert.equal(s.user.accountState,'DISABLED');assert.equal(s.user.passwordHash,null);assert.equal(s.user.discordUserId,null);assert.equal(s.user.pinHash,null);
   assert.equal(s.user.toolPermissions,'{}');assert.equal(s.user.projectPermissions,'{}');assert.equal(s.user.authenticationGeneration,4);assert.equal(s.user.profileRevision,11);

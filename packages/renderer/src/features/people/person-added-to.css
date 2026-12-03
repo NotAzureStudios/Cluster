@@ -1,0 +1,18 @@
+/* Person › Access › Added to: projects and folders this person was added to. */
+.pat { display: grid; gap: 14px; }
+.pat__group { display: grid; gap: 2px; }
+.pat__group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.pat__group-head h4 { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: var(--cluster-font-size-xs); font-weight: 600; }
+.pat__group-head small { font-weight: 400; color: var(--muted); }
+.pat__add { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 6px; align-items: center; padding: 8px; margin-bottom: 4px; border-radius: 10px; background: var(--cluster-recess, var(--surface-2)); }
+.pat__row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 150px 32px; align-items: center; gap: 10px; min-height: 40px; padding: 2px 6px; border-radius: 8px; }
+.pat__row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.pat__icon { display: inline-flex; color: var(--accent); }
+.pat__icon svg { width: 16px; height: 16px; }
+.pat__name { display: grid; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+button.pat__name:hover { text-decoration: underline; }
+.pat__name.is-static { cursor: default; }
+.pat__name small { font-size: var(--cluster-font-size-2xs, 11px); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.pat__level { font-size: var(--cluster-font-size-xs); color: var(--muted); }
+.pat__empty { margin: 4px 6px; font-size: var(--cluster-font-size-xs); color: var(--muted); }
+@media (max-width: 640px) { .pat__add { grid-template-columns: minmax(0, 1fr); } .pat__row { grid-template-columns: 22px minmax(0, 1fr) 32px; } .pat__row > :nth-child(3) { grid-column: 2; } }

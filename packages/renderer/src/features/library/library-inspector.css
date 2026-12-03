@@ -94,20 +94,4 @@
 .lib-insp__derived article strong { text-transform: capitalize; font-weight: 500; }
 .lib-insp__derived article span { flex: 1; color: var(--muted); }
 
-/* Move dialog */
-.lib-move { width: min(440px, 94vw); max-height: min(78vh, 640px); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: 0; overflow: hidden; }
-.lib-move__head { padding: 14px 16px 8px; }
-.lib-move__head strong { font-size: var(--cluster-font-size-sm); }
-.lib-move__search { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 10px; height: 34px; border-radius: var(--cluster-radius-control, 8px); background: var(--cluster-recess, var(--surface-2)); color: var(--muted); }
-.lib-move__search input.cl-bare { flex: 1; font-size: var(--cluster-font-size-xs) !important; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); outline: none; }
-.lib-move__list { overflow-y: auto; padding: 0 6px 6px; display: grid; align-content: start; }
-.lib-move__row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); text-align: left; cursor: pointer; }
-.lib-move__row:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.lib-move__row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.lib-move__row:disabled { color: var(--muted); cursor: default; }
-.lib-move__row > span:nth-last-child(2), .lib-move__row > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-move__row small { margin-left: auto; font-size: var(--cluster-font-size-2xs, 11px); color: var(--muted); }
-.lib-move__glyph { display: inline-flex; color: var(--library-folder-color, var(--accent)); }
-.lib-move__empty { margin: 12px; font-size: var(--cluster-font-size-xs); color: var(--muted); }
-.lib-move__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; box-shadow: inset 0 1px color-mix(in srgb, var(--border) 55%, transparent); }
 .lib-insp__about { margin: 0; font-size: var(--cluster-font-size-xs); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }

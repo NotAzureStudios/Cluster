@@ -57,6 +57,7 @@ import { PersonnelRecordsPanel } from "./PersonnelRecordsPanel";
 import { WorkforceAvailabilityExceptions, type WorkforceAvailabilityException } from "./WorkforceAvailabilityExceptions";
 import { CompanyGraphPanel } from "./CompanyGraphPanel";
 import { PersonEffectiveAccessPanel } from "./PersonEffectiveAccessPanel";
+import { PersonAddedToPanel } from "./PersonAddedToPanel";
 import { PeopleUserEditor } from "./PeopleUserEditor";
 import { AccountCredentialHandoff } from "./AccountCredentialHandoff";
 import { AccountInvitationHandoff } from "./AccountInvitationHandoff";
@@ -124,7 +125,7 @@ function workingHoursSummary(hours?: User["workingHours"]) {
   return `${days.length} days${same && first?.[0] ? ` · ${first[0].start}–${first[0].end}` : " configured"}`;
 }
 
-export function ProfilesPage({ currentUser, projects, onOpenProject, onEditProfile, adminMode = false, onCreateAccount, onBack }: { onBack?: () => void; onCreateAccount?: () => void; currentUser: User; projects: Project[]; onOpenProject: (projectId: string) => void; onEditProfile?: () => void; adminMode?: boolean }) {
+export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenProject, onEditProfile, adminMode = false, onCreateAccount, onBack }: { onBack?: () => void; onCreateAccount?: () => void; currentUser: User; projects: Project[]; onReloadProjects?: () => unknown; onOpenProject: (projectId: string) => void; onEditProfile?: () => void; adminMode?: boolean }) {
   const [assignments, setAssignments] = useState<TeamAssignment[]>([]);
   const [selectedUserId, setSelectedUserId] = useState(currentUser.id);
   const [selectedPeopleIds, setSelectedPeopleIds] = useState<Set<string>>(() => new Set());
@@ -1224,6 +1225,7 @@ export function ProfilesPage({ currentUser, projects, onOpenProject, onEditProfi
                       </div>)}</div>
                       {!effectiveAdminMode && !profileAccess.length ? <p className="muted">No tool access.</p> : null}
                     </section>
+                    {(self || effectiveAdminMode) && <PersonAddedToPanel personId={profile.id} personName={displayUserName(profile)} projects={projects} canManage={effectiveAdminMode} onOpenProject={onOpenProject} onProjectsChanged={() => void onReloadProjects?.()} />}
                     {(self || effectiveAdminMode) && <PersonEffectiveAccessPanel personId={profile.id} selfId={currentUser.id} />}
                   </div>;
                 })()}

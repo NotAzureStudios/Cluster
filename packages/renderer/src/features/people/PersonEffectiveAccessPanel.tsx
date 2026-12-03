@@ -31,7 +31,7 @@ export function PersonEffectiveAccessPanel({ personId, selfId }: { personId: str
     finally { if (id === sequence.current) setBusy(false); }
   }
   return <section className="pp-card" aria-label="Check access">
-    <header><h3>Check access</h3><span>Live decision for tool access; projects and folders can restrict further</span></header>
+    <header><h3>Check access</h3><span>Live decision for tool access. Projects and folders they're added to add access on top.</span></header>
     <div className="pp-check">
       <ClusterSelect ariaLabel="Tool" value={tool} onChange={setTool} options={TOOL_PERMISSION_OPTIONS.map(entry => ({ value: entry.key, label: entry.label }))} />
       <ClusterSelect ariaLabel="Action" value={action} onChange={value => setAction(value as typeof action)} options={[{ value: "view", label: "View" }, { value: "contribute", label: "Edit" }, { value: "manage", label: "Manage" }]} />
