@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { planLibraryBulkRename, LibraryBulkRenameError } from '../../apps/server/src/domains/library/library-bulk-rename.ts';
 
 const library = readFileSync(new URL('../../apps/server/src/domains/library/library-routes.ts', import.meta.url), 'utf8');
-const ui = readFileSync(new URL('../../packages/renderer/src/features/library/LibraryWorkspacePage.tsx', import.meta.url), 'utf8');
+const ui = readFileSync(new URL('../../packages/renderer/src/features/library/LibraryWorkspacePage.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../../packages/renderer/src/features/library/LibraryInspector.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../../packages/renderer/src/features/library/library-workspace.css', import.meta.url), 'utf8');
 let checks = 0;
 function check(name, fn) { fn(); checks++; console.log(`PASS ${name}`); }
@@ -54,9 +54,9 @@ check('UI lists all rename results, no truncated preview',()=>{
 });
 check('UI invalidates preview on changing rules',()=>assert.ok(ui.includes('setRenamePreview(null); // a changed rule always requires a new server preview')));
 check('UI submits only confirmed title mappings',()=>assert.ok(ui.includes('confirmedTitles: Object.fromEntries')));
-check('Inspector metadata save has actual expectedRevision in mutation body',()=>assert.ok(ui.includes('body: { ...patch, expectedRevision: inspectedItem.revision }')));
+check('Inspector metadata save has actual expectedRevision in mutation body',()=>assert.ok(readFileSync(new URL('../../packages/renderer/src/features/library/library-item-save.ts', import.meta.url), 'utf8').includes('body: { ...patch, expectedRevision: item.revision }')));
 check('Restore requires client reviewed revision',()=>{
- assert.ok(ui.includes('JSON.stringify({ expectedRevision: item.revision })'));
+ assert.ok(readFileSync(new URL('../../packages/renderer/src/features/library/LibraryInspector.tsx', import.meta.url), 'utf8').includes('JSON.stringify({ expectedRevision: current.revision })'));
  assert.ok(library.includes('current.revision !== body.expectedRevision'));
  assert.ok(library.includes('where: { id: params.itemId, revision: current.revision }, data: restoreData'));
 });
@@ -69,7 +69,7 @@ check('CSV selection prevents spreadsheet formula execution',()=>{
  assert.ok(ui.includes('exportSelectedLibraryMetadata()'));
 });
 check('comparison does not claim unknown hash equality',()=>{
- assert.ok(ui.includes('Comparison is metadata-only'));
- assert.ok(ui.includes('compareAttributes.map('));
+ assert.ok(ui.includes('a == null || b == null ? "Unknown"'));
+ assert.ok(ui.includes('differs(compared.checksumSha256, item.checksumSha256)'));
 });
 console.log(`Cluster 0.533 Library closeout checks: ${checks}/${checks} passed`);

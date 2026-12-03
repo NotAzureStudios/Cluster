@@ -31,7 +31,7 @@ check('Whiteboard restore and activity controls preserved',()=>{
  const src=read('packages/renderer/src/features/whiteboards/WhiteboardWorkspacePanels.tsx');for(const c of ['captureSnapshot','restoreSnapshot','<SharedWorkEvidencePanel','<SharedWorkActivityPanel']) assert.ok(src.includes(c),c);
 });
 check('Project snapshot destructive confirmation retained',()=>assert.match(read('packages/renderer/src/features/projects/ProjectMetadataPanels.tsx'),/await confirmCluster\(\{ title: "Delete snapshot history\?"/));
-check('Library metadata retains the JSON field editing state',()=>assert.match(read('packages/renderer/src/features/library/LibraryWorkspacePage.tsx'),/title="Custom metadata"[\s\S]*?value=\{draft\.metadata\}/));
+check('Library metadata retains the JSON field editing state',()=>assert.match(read('packages/renderer/src/features/library/LibraryInspector.tsx'),/<h3>Custom metadata<\/h3>[\s\S]*?value=\{draft\.metadata\}/));
 const nav=read('packages/renderer/src/components/CompactSectionNav.tsx');
 const sw=read('packages/renderer/src/components/ProjectResourceSwitcher.tsx');
 check('section nav does not query every details element to dismiss',()=>assert.doesNotMatch(nav,/document\.querySelectorAll<HTMLDetailsElement>/));

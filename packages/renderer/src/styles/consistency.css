@@ -1,7 +1,7 @@
 /* v0.227 application-wide visual and interaction consistency */
 /* Stop five workspaces from each inventing a slightly different dark blue. */
 .library-workspace-v217, .time-workspace-v212, .calendar-page-v189, .tickets-workspace-v186, .timeline-page-v156 { --panel: var(--cluster-surface-1); --surface: var(--cluster-surface-1); --surface-soft: var(--cluster-surface-2); --surface-strong: var(--cluster-surface-3); --border: var(--cluster-border); --line: var(--cluster-border); color: var(--text); }
-.panel, .modal, .dialog, [role="dialog"], .library-inspector-v217, .time-summary-card-v212, .calendar-workspace-v189, .tickets-queue-v184, .tickets-detail-v184, .timeline-map-panel-v153, .timeline-board-panel-v153, .timeline-list-panel-v153 { border-radius: var(--cluster-radius-panel) !important; border-color: var(--cluster-border) !important; }
+.panel, .modal, .dialog, [role="dialog"], .time-summary-card-v212, .calendar-workspace-v189, .tickets-queue-v184, .tickets-detail-v184, .timeline-map-panel-v153, .timeline-board-panel-v153, .timeline-list-panel-v153 { border-radius: var(--cluster-radius-panel) !important; border-color: var(--cluster-border) !important; }
 /* Profile identity and presence always travel together. */
 
 

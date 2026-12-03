@@ -9,12 +9,12 @@ const check = (label, condition) => checks.push({ label, condition: Boolean(cond
 const packageJson = JSON.parse(read("package.json"));
 const libraryPage = read("packages/renderer/src/features/library/LibraryWorkspacePage.tsx");
 const libraryGovernance = read("packages/renderer/src/features/library/LibraryGovernancePanel.tsx");
-const libraryTypes = read("packages/renderer/src/features/library/library-types.ts");
+const libraryInspector = read("packages/renderer/src/features/library/LibraryInspector.tsx");
 const libraryRoutes = read("apps/server/src/domains/library/library-routes.ts");
 const projectAccess = read("packages/renderer/src/features/projects/ProjectAccessPanel.tsx");
 
-check("Library inspector has first-class lifecycle tab", libraryTypes.includes('"lifecycle"') && libraryPage.includes('tab === "lifecycle"'));
-check("Library lifecycle tab uses dedicated governance surface", libraryPage.includes("LibraryGovernancePanel") && libraryGovernance.includes("Retention & hold"));
+check("Library inspector reaches lifecycle from Manage", libraryInspector.includes("<h3>Lifecycle and retention</h3><LibraryGovernancePanel") && libraryPage.includes("<LibraryInspector"));
+check("Library lifecycle uses dedicated governance surface", libraryInspector.includes("LibraryGovernancePanel") && libraryGovernance.includes("Retention & hold"));
 check("Library governance exposes actual backlink listing", libraryGovernance.includes(`/api/library/${"${item.id}"}/backlinks`) && libraryGovernance.includes("References & backlinks"));
 check("Library governance exposes retention authority", libraryGovernance.includes(`/api/library/${"${item.id}"}/retention`) && libraryGovernance.includes("Save lifecycle policy"));
 check("Library governance exposes legal hold control", libraryGovernance.includes("Legal / administrative hold") && libraryGovernance.includes("legalHold"));

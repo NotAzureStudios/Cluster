@@ -4,7 +4,7 @@ import { downloadAuthenticatedClusterFile } from "../../core/browser-download-tr
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteDocument } from "../notes/NoteDocument";
@@ -15,25 +15,25 @@ import { ApiError, api, mutateApi, queryApi, setApiQueryData, uploadApi } from "
 import { useServerState } from "../../core/server-state";
 import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh";
 import { startVisibleJobPolling } from "../../core/visible-job-polling";
-import { LibraryGlyph, LibraryIcon, LibraryItemGlyph, isLibraryIconId, itemIconName, linkBrandIcon, linkDomain, projectFolderIdentity, setLibraryProjectIdentities } from "./LibraryIcons";
+import { LibraryGlyph, LibraryIcon, LibraryItemGlyph, itemIconName, linkDomain, setLibraryProjectIdentities } from "./LibraryIcons";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
-import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryPreview, LibraryTextPreview, LibraryVideoThumbnail, LibraryViewerModal } from "./LibraryMediaPreview";
+import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, LibraryVideoThumbnail, LibraryViewerModal } from "./LibraryMediaPreview";
 import { libraryFileUrl } from "./library-file-url";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
 import { LibraryGovernanceBulkModal } from "./LibraryGovernanceBulkModal";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
-import { ClusterButton, ClusterIconButton, ClusterLinkButton } from "../../components/ClusterButton";
+import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterModal } from "../../components/ClusterModal";
 import { ClusterActionMenu, ClusterBulkActionBar, type ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { ClusterContextMenuSurface } from "../../components/ClusterContextMenu";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { SavedViewsToolbar } from "../../components/SavedViewsToolbar";
-import { ColorField } from "../../components/ColorField";
+
 import { ClusterMasterDetail, useClusterDetailHistory } from "../../components/ClusterMasterDetail";
 import { ClusterResizableRail } from "../../components/ClusterResizableRail";
-import type { InspectorTab, LayoutMode, LibraryCollection, LibraryDerivativesPayload, LibraryFilters, LibraryGroupMode, LibraryItem, LibraryMetadata, LibraryOperation, LibraryReviewPayload, LibrarySearchScope, LibraryTransferFinalizeResponse, LibraryTransferOperationResponse, LibraryWorkspace, Project, User } from "./library-types";
+import type { LayoutMode, LibraryCollection, LibraryFilters, LibraryGroupMode, LibraryItem, LibraryMetadata, LibraryOperation, LibrarySearchScope, LibraryTransferFinalizeResponse, LibraryTransferOperationResponse, LibraryWorkspace, Project, User } from "./library-types";
 import { mergeLibraryItems } from "./library-workspace-state";
 import { describeLibraryBulkImpact, captureLibraryBulkRevisions, MAX_LIBRARY_BULK_IDS, type LibraryBulkScopePreview } from "./library-bulk-impact";
 import { copyClusterText } from "../../core/clipboard";
@@ -44,82 +44,37 @@ import { CardGridLoadingState, TableLoadingState } from "../../components/Loadin
 import { ClusterStatus } from "../../components/ClusterStatus";
 import { RequestErrorState } from "../../components/RequestState";
 import { recoverClusterDetailNavigation } from "../workflow/work-navigation";
-import { LinkedWorkPanel } from "../workflow/LinkedWorkPanel";
-import { WorkActionMenu } from "../workflow/WorkActionMenu";
-import { ProjectCollaborationStrip } from "../collaboration";
-import { CollaborationPanel } from "../../components/CollaborationPanel";
-import { LibraryGovernancePanel } from "./LibraryGovernancePanel";
-import { LibraryUploadRecoveryPanel } from "./LibraryUploadRecoveryPanel";
-import { LibraryResourceReferencesPanel } from "./LibraryResourceReferencesPanel";
 
+import { ProjectCollaborationStrip } from "../collaboration";
+
+import { LibraryUploadRecoveryPanel } from "./LibraryUploadRecoveryPanel";
+import { LibraryInspector } from "./LibraryInspector";
+import { LibraryMoveDialog } from "./LibraryMoveDialog";
+import { LibraryFolderManager, type FolderManagerSection } from "./LibraryFolderManager";
+
+import { FOLDER_COLORS, FolderAppearancePicker, folderStyle, formatBytes, formatDate, isProtectedLibraryFolder, isWebLink, LibraryLinkPreview, userName } from "./library-ui";
 import "./library-page.css";
 import "./library-shell.css";
 import { ClusterInput } from "../../components/ClusterNativeControls";
 
 const PAGE_SIZE = 80;
-const FOLDER_COLORS = ["#7aa8ff", "#67d7b0", "#e7b45c", "#d18cff", "#ff8585", "#69c7e8", "#a7b0c2"];
-const FOLDER_ICONS = ["folder", "game", "image", "video", "model", "code", "note", "archive", "star", "palette"] as const;
-const FOLDER_ICON_LABELS: Record<(typeof FOLDER_ICONS)[number], string> = { folder: "Folder", game: "Game", image: "Images", video: "Video", model: "Models", code: "Code", note: "Notes", archive: "Archive", star: "Favorite", palette: "Creative" };
 
 type LibraryCollectionGrant = { userId: string; role: "viewer" | "editor"; user: { id: string; username: string; displayName?: string | null; archived?: boolean } };
 type LibraryBulkRenameMode = "replace" | "prefix" | "suffix" | "number" | "case" | "regex" | "unreal-prefix";
 type LibraryBulkRenameRule = { mode: LibraryBulkRenameMode; text: string; replacement: string; start: number; padding: number };
 type LibraryBulkRenamePreview = { ok: true; renames: Array<{ id: string; from: string; to: string; revision: number }>; changedCount: number };
 type CreateDraft = { kind: "folder" | "link" | "youtube-video" | "youtube-playlist"; title: string; body: string; externalUrl: string; folderColor: string; folderIcon: string; parentId?: string | null };
-type FolderAccess = "none" | "view" | "contribute" | "edit" | "manage";
 type LibrarySection = "folder" | "projects" | "recent" | "favorites" | "shared" | "created" | "generated" | "archived" | "trash" | "collection";
-type FolderPermissionPayload = { ok: boolean; folderId: string; users: User[]; permissions: Array<{ userId: string; access: FolderAccess }> };
-type LibraryAccessExplanation = { allowed: boolean; required: FolderAccess | "view"; effectiveAccess: FolderAccess | "none"; reasonCode: string; contributors: Array<{ kind: string; id?: string | null; access?: string | null; inherited?: boolean; detail: string }> };
-type LibraryAccessExplanationPayload = { ok: boolean; itemId: string; currentUser: LibraryAccessExplanation; roster: Array<{ user: User; explanation: LibraryAccessExplanation }> | null };
-type LibraryVersionRow = { id: string; versionNumber: number; actorId?: string | null; note?: string | null; title: string; originalName?: string | null; mimeType?: string | null; sizeBytes?: number | null; checksumSha256?: string | null; createdAt: string; downloadUrl?: string | null };
-type LibraryVersionsPayload = { ok: boolean; itemId: string; versions: LibraryVersionRow[] };
 type LibraryUploadState = { active: boolean; current: number; total: number; name: string; percent: number; message: string; uploadId: string | null; operationId: string | null };
 
-function formatBytes(value?: number | null) {
-  const bytes = Number(value || 0);
-  if (!bytes) return "—";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  return `${(bytes / (1024 ** index)).toFixed(index ? 1 : 0)} ${units[index]}`;
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: date.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined, hour: "numeric", minute: "2-digit" }).format(date);
-}
-
-function userName(user?: User | null) { return user?.displayName || user?.username || "Unassigned"; }
-function metadataToText(metadata?: LibraryMetadata) { return JSON.stringify(metadata || {}, null, 2); }
-function parseMetadataText(value: string) {
-  const parsed = value.trim() ? JSON.parse(value) : {};
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Custom metadata must be a JSON object.");
-  return parsed as LibraryMetadata;
-}
 const MODEL_FILE_EXTENSIONS = new Set(["obj", "stl", "ply", "gltf", "glb", "fbx", "dae", "3ds", "blend"]);
 const MODEL_COMPANION_EXTENSIONS = new Set(["mtl", "png", "jpg", "jpeg", "webp", "avif", "bmp", "gif", "bin", "tga", "dds", "hdr", "exr"]);
 function fileExtension(name: string) { return name.split(".").pop()?.trim().toLowerCase() || ""; }
 function fileBundleName(file: File) { return file.webkitRelativePath || file.name; }
 // Notes are Markdown; list rows show their text without the syntax.
 const plainSnippet = (text?: string | null) => (text || "").replace(/\[[ xX]\]/g, "").replace(/[#*_>`~]|^\s*-\s/gm, "").replace(/\s+-\s/g, " · ").replace(/\s+/g, " ").trim();
-function folderStyle(item: LibraryItem): CSSProperties { return { "--library-folder-color": projectFolderIdentity(item)?.color || item.folderColor || "#7aa8ff" } as CSSProperties; }
-function isProtectedLibraryFolder(item?: LibraryItem | null) { return Boolean(item?.type === "folder" && ["packets-root", "project-folder"].includes(String(item.source || ""))); }
 
-function FolderAppearancePicker({ color, icon, onColor, onIcon, compact = false }: { color: string; icon: string; onColor: (value: string) => void; onIcon: (value: string) => void; compact?: boolean }) {
-  return <div className={`library-folder-style-v217 library-folder-style-v224${compact ? " compact" : ""}`}>
-    <ColorField value={color} onChange={onColor} label="Folder color" swatches={FOLDER_COLORS} />
-    <fieldset className="library-folder-icon-field-v227"><legend>Folder icon</legend>
-      <div className="library-folder-icons-v224">
-        {FOLDER_ICONS.map((value) => <ClusterButton unstyled type="button" key={value} className={icon === value ? "active" : ""} onClick={() => onIcon(value)} aria-label={`Use ${FOLDER_ICON_LABELS[value]} folder icon`}><LibraryIcon name={value} size={18} /><small>{FOLDER_ICON_LABELS[value]}</small></ClusterButton>)}
-      </div>
-      {/* Any icon from the shared library, including brand marks. */}
-      <ResourceIconPicker label="Folder" value={isLibraryIconId(icon) ? icon : null} onChange={(id) => onIcon(id || "folder")} />
-    </fieldset>
-  </div>;
-}
-
-function FolderTree({ folders, files, activeId, showFiles, onShowFiles, onOpenFolder, onOpenItem, onCreateFolder, onManagePermissions, onDropInto, footer }: {
+function FolderTree({ folders, files, activeId, showFiles, onShowFiles, onOpenFolder, onOpenItem, onCreateFolder, onManageFolder, onDropInto, footer }: {
   footer?: ReactNode;
   onDropInto?: (folder: LibraryItem, ids: string[]) => void;
   folders: LibraryItem[];
@@ -130,7 +85,7 @@ function FolderTree({ folders, files, activeId, showFiles, onShowFiles, onOpenFo
   onOpenFolder: (id: string | null) => void;
   onOpenItem: (item: LibraryItem) => void;
   onCreateFolder: (parentId: string | null) => void;
-  onManagePermissions: (item: LibraryItem) => void;
+  onManageFolder: (item: LibraryItem, section?: FolderManagerSection) => void;
 }) {
   const [expandedIds, setExpandedIds] = useServerState<string[]>("user", "library.explorer.expanded-folders", ["root"], { merge: (value) => Array.isArray(value) ? [...new Set(value.map(String).filter(Boolean))] : ["root"] });
   const expanded = useMemo(() => new Set(expandedIds.length ? expandedIds : ["root"]), [expandedIds]);
@@ -194,7 +149,8 @@ function FolderTree({ folders, files, activeId, showFiles, onShowFiles, onOpenFo
               items={[
                 { id: "open", label: "Open folder", icon: "folder", onSelect: () => onOpenFolder(folder.id) },
                 { id: "new-subfolder", label: "New subfolder", icon: "plus", onSelect: () => onCreateFolder(folder.id) },
-                { id: "permissions", label: "Folder permissions", icon: "lock", onSelect: () => onManagePermissions(folder) },
+                { id: "manage", label: "Manage folder…", icon: "settings", onSelect: () => onManageFolder(folder) },
+                { id: "sharing", label: "Sharing…", icon: "users", onSelect: () => onManageFolder(folder, "sharing") },
               ]}
             />
           </div>
@@ -314,20 +270,6 @@ function LibraryListRows({ items, activeId, selectedIds, onSelect, interact, reo
   </div>;
 }
 
-function isWebLink(item: LibraryItem) { return (item.type === "link" || item.type === "reference") && Boolean(linkDomain(item.externalUrl)); }
-
-// A link card: the site's brand mark (or a globe), its domain and the note.
-function LibraryLinkPreview({ item }: { item: LibraryItem }) {
-  const domain = linkDomain(item.externalUrl);
-  const brand = linkBrandIcon(domain);
-  const hue = [...domain].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 7);
-  return <span className="lib-link-card" style={{ "--lib-link-hue": hue } as CSSProperties}>
-    <span className="lib-link-card__mark">{brand ? <LibraryGlyph icon={brand} size={30} label={domain} /> : <ClusterIcon name="globe" width={28} height={28} />}</span>
-    <span className="lib-link-card__domain">{domain}</span>
-    {item.body ? <span className="lib-link-card__desc">{item.body}</span> : null}
-  </span>;
-}
-
 function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEnabled = false, onReorder }: { item: LibraryItem; active: boolean; selected: boolean; onSelect: (checked: boolean) => void; interact: LibraryItemInteraction; reorderEnabled?: boolean; onReorder?: (sourceId: string, targetId: string) => void }) {
   const isText = item.previewKind === "text";
   return <article data-library-item-id={item.id} className={`library-grid-card-v219${active ? " active" : ""}${selected ? " selected" : ""}${reorderEnabled ? " is-reorderable-v11" : ""}`} style={item.type === "folder" ? folderStyle(item) : undefined} aria-selected={selected || active}
@@ -372,283 +314,6 @@ function groupLibraryItems(items: LibraryItem[], mode: LibraryGroupMode, mixed =
     const list = groups.get(label) || []; list.push(item); groups.set(label, list);
   }
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, entries]) => ({ key: label, label, items: entries }));
-}
-
-function LibraryFileFacts({ item }: { item: LibraryItem }) {
-  return <div className="lib-facts">
-    <dl>
-      <div><dt>Type</dt><dd>{item.type === "file" ? (item.extension?.toUpperCase() || item.mimeType || "File") : item.type}</dd></div>
-      {item.type === "file" ? <div><dt>Size</dt><dd>{formatBytes(item.sizeBytes)}</dd></div> : null}
-      <div><dt>Modified</dt><dd>{formatDate(item.fileModifiedAt || item.updatedAt)}</dd></div>
-      <div><dt>Owner</dt><dd>{userName(item.owner)}</dd></div>
-      <div><dt>Project</dt><dd>{item.project?.name || "Workspace"}</dd></div>
-      <div><dt>Status</dt><dd>{item.lifecycleState}</dd></div>
-      {item.versionCount ? <div><dt>Versions</dt><dd>{item.versionCount}</dd></div> : null}
-      {item.legalHold ? <div><dt>Retention</dt><dd>Legal hold</dd></div> : null}
-    </dl>
-    <ClusterDisclosureGroup title="More details" className="lib-facts-more">
-      <dl>
-        <div><dt>Review</dt><dd>{String(item.reviewState || "draft").replace(/-/g, " ")}</dd></div>
-        <div><dt>Classification</dt><dd>{item.classification}</dd></div>
-        <div><dt>Integrity</dt><dd>{item.integrityState || (item.checksumSha256 ? "verified" : "unverified")}</dd></div>
-        <div><dt>Backlinks</dt><dd>{item.backlinkCount || 0}</dd></div>
-        {item.retentionUntil ? <div><dt>Retain until</dt><dd>{formatDate(item.retentionUntil)}</dd></div> : null}
-        {item.originalName ? <div><dt>Original file</dt><dd>{item.originalName}</dd></div> : null}
-        {item.checksumSha256 ? <div><dt>SHA-256</dt><dd className="library-checksum-v217">{item.checksumSha256}</dd></div> : null}
-      </dl>
-    </ClusterDisclosureGroup>
-  </div>;
-}
-
-function LibraryInspector({ item, folders, projects, users, currentUser, tab, onTab, onSaved, onOpenFolder, onExpand, onManagePermissions, favorite, onToggleFavorite, onClose }: {
-  item: LibraryItem | null; folders: LibraryItem[]; projects: Project[]; users: User[]; currentUser: User; tab: InspectorTab; onTab: (tab: InspectorTab) => void;
-  onSaved: (item: LibraryItem) => void; onOpenFolder: (id: string) => void; onExpand: (item: LibraryItem) => void; onManagePermissions: (item: LibraryItem) => void;
-  favorite: boolean; onToggleFavorite: (item: LibraryItem) => void; onClose: () => void;
-}) {
-  const [draft, setDraft] = useState({ title: "", body: "", parentId: "", projectId: "", ownerId: "", status: "active", visibility: "internal", tags: "", externalUrl: "", metadata: "{}", folderColor: FOLDER_COLORS[0], folderIcon: "folder" });
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const [versions, setVersions] = useState<LibraryVersionRow[]>([]);
-  const [versionsLoading, setVersionsLoading] = useState(false);
-  const [compareOlder, setCompareOlder] = useState("");
-  const [compareNewer, setCompareNewer] = useState("current");
-  const [review, setReview] = useState<LibraryReviewPayload["review"] | null>(null);
-  const [reviewLoading, setReviewLoading] = useState(false);
-  const [reviewBusy, setReviewBusy] = useState(false);
-  const [derivatives, setDerivatives] = useState<LibraryDerivativesPayload["derivatives"]>([]);
-  const [derivativesLoading, setDerivativesLoading] = useState(false);
-  const protectedFolder = isProtectedLibraryFolder(item);
-
-  useEffect(() => {
-    if (!item) return;
-    setDraft({ title: item.title, body: item.body || "", parentId: item.parentId || "", projectId: item.projectId || "", ownerId: item.ownerId || "", status: item.status || "active", visibility: item.visibility || "internal", tags: (item.tags || []).join(", "), externalUrl: item.externalUrl || "", metadata: metadataToText(item.metadata), folderColor: item.folderColor || FOLDER_COLORS[0], folderIcon: item.folderIcon || "folder" });
-    setMessage("");
-  }, [item?.id, item?.updatedAt]);
-  useEffect(() => {
-    if (!item || tab !== "activity" || item.type !== "file") { setVersions([]); return; }
-    let cancelled = false;
-    setVersionsLoading(true);
-    void queryApi<LibraryVersionsPayload>(`/api/library/${item.id}/versions`, { staleMs: 15_000, maxAgeMs: 5 * 60_000, tags: ["library", `library:${item.id}:versions`] })
-      .then((result) => { if (!cancelled) setVersions(result.versions || []); })
-      .catch(() => { if (!cancelled) setVersions([]); })
-      .finally(() => { if (!cancelled) setVersionsLoading(false); });
-    return () => { cancelled = true; };
-  }, [item?.id, item?.updatedAt, item?.type, tab]);
-  useEffect(() => {
-    if (!item || item.type === "folder") { setReview(null); return; }
-    let cancelled = false;
-    setReviewLoading(true);
-    void queryApi<LibraryReviewPayload>(`/api/library/${item.id}/review`, { staleMs: 5_000, maxAgeMs: 60_000, tags: ["library", `library:${item.id}:review`] })
-      .then((result) => { if (!cancelled) setReview(result.review); })
-      .catch(() => { if (!cancelled) setReview(null); })
-      .finally(() => { if (!cancelled) setReviewLoading(false); });
-    return () => { cancelled = true; };
-  }, [item?.id, item?.updatedAt, item?.type]);
-  useEffect(() => {
-    if (!item || tab !== "activity" || item.type !== "file") { setDerivatives([]); return; }
-    let cancelled = false;
-    setDerivativesLoading(true);
-    void queryApi<LibraryDerivativesPayload>(`/api/library/${item.id}/derivatives`, { staleMs: 10_000, maxAgeMs: 5 * 60_000, tags: ["library", `library:${item.id}:derivatives`] })
-      .then((result) => { if (!cancelled) setDerivatives(result.derivatives || []); })
-      .catch(() => { if (!cancelled) setDerivatives([]); })
-      .finally(() => { if (!cancelled) setDerivativesLoading(false); });
-    return () => { cancelled = true; };
-  }, [item?.id, item?.updatedAt, item?.type, tab]);
-
-  if (!item) return <aside className="library-inspector-v217 empty"><div className="library-preview-empty-v217"><LibraryIcon name="file" size={42} /><strong>Select an item</strong><p>Preview it, edit its description, or inspect technical details here.</p></div></aside>;
-
-  const inspectedItem = item;
-  const currentVersionSnapshot = { id: "current", versionNumber: (versions[0]?.versionNumber || 0) + 1,
-    title: item.title, originalName: item.originalName, sizeBytes: item.sizeBytes,
-    checksumSha256: item.checksumSha256, mimeType: item.mimeType };
-  const comparableVersions = [currentVersionSnapshot, ...versions];
-  const olderSnapshot = comparableVersions.find((version) => version.id === compareOlder) || versions[0] || null;
-  const newerSnapshot = comparableVersions.find((version) => version.id === compareNewer) || currentVersionSnapshot;
-  const compareAttributes: Array<{ label: string; older: string; newer: string; equal: boolean | null }> = olderSnapshot ? [
-    { label: "SHA-256", older: olderSnapshot.checksumSha256 || "Unknown", newer: newerSnapshot.checksumSha256 || "Unknown", equal: olderSnapshot.checksumSha256 && newerSnapshot.checksumSha256 ? olderSnapshot.checksumSha256 === newerSnapshot.checksumSha256 : null },
-    { label: "File size", older: olderSnapshot.sizeBytes == null ? "Unknown" : formatBytes(olderSnapshot.sizeBytes), newer: newerSnapshot.sizeBytes == null ? "Unknown" : formatBytes(newerSnapshot.sizeBytes), equal: olderSnapshot.sizeBytes != null && newerSnapshot.sizeBytes != null ? olderSnapshot.sizeBytes === newerSnapshot.sizeBytes : null },
-    { label: "Source filename", older: olderSnapshot.originalName || "Unknown", newer: newerSnapshot.originalName || "Unknown", equal: olderSnapshot.originalName && newerSnapshot.originalName ? olderSnapshot.originalName === newerSnapshot.originalName : null },
-    { label: "Media type", older: olderSnapshot.mimeType || "Unknown", newer: newerSnapshot.mimeType || "Unknown", equal: olderSnapshot.mimeType && newerSnapshot.mimeType ? olderSnapshot.mimeType === newerSnapshot.mimeType : null },
-  ] : [];
-
-
-  async function save() {
-    setSaving(true); setMessage("");
-    try {
-      const metadata = parseMetadataText(draft.metadata);
-      if (inspectedItem.type === "folder") { metadata.folderColor = draft.folderColor; metadata.folderIcon = draft.folderIcon; }
-      // Relocation and Project transfer are policy-sensitive lifecycle operations.
-      // Do not resubmit those identifiers through the metadata PATCH shortcut.
-      const patch = { title: draft.title, body: draft.body || null, ownerId: draft.ownerId || null, status: draft.status, visibility: draft.visibility, tags: draft.tags.split(",").map((tag) => tag.trim()).filter(Boolean), externalUrl: draft.externalUrl || null, metadata, changelogNote: "Library details updated." };
-      const optimistic = { ...inspectedItem, ...patch, updatedAt: new Date().toISOString() } as LibraryItem;
-      const result = await mutateApi<LibraryItem>(`/api/library/${inspectedItem.id}`, {
-        method: "PATCH",
-        body: { ...patch, expectedRevision: inspectedItem.revision },
-        label: `Update ${inspectedItem.title}`,
-        dedupeKey: `library:${inspectedItem.id}:metadata`,
-        entityType: "library",
-        entityId: inspectedItem.id,
-        resourceKind: "library",
-        resourceId: inspectedItem.parentId || inspectedItem.id,
-        baseRevision: inspectedItem.revision,
-        optimisticResult: optimistic,
-        invalidate: ["/api/library"],
-      });
-      const saved = result.result || optimistic;
-      const repair = saved as LibraryItem & { reconciled?: boolean; warning?: string };
-      setMessage(result.queued ? "Saved on this device. Changes will sync when connected."
-        : repair.reconciled === false ? repair.warning || "Changes committed; storage repair is required. Do not repeat the edit."
-        : "Changes saved.");
-      onSaved(saved);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save changes."); }
-    finally { setSaving(false); }
-  }
-
-  async function restoreVersion(version: LibraryVersionRow) {
-    if (!item || saving) return;
-    const approved = await confirmCluster({
-      title: `Restore v${version.versionNumber}?`,
-      message: `This will replace the current file contents of ${item.title} with the saved version. The current file will be preserved in version history. Concurrent changes prevent the restore.`,
-      confirmLabel: "Restore version",
-    });
-    if (!approved) return;
-    setSaving(true); setMessage("");
-    try {
-      const result = await api<{ ok: boolean; item: LibraryItem }>(`/api/library/${item.id}/versions/${version.id}/restore`, { method: "POST", body: JSON.stringify({ expectedRevision: item.revision }) });
-      onSaved(result.item);
-      setMessage(`Restored v${version.versionNumber} as the current file.`);
-      const refreshed = await queryApi<LibraryVersionsPayload>(`/api/library/${item.id}/versions`, { force: true, tags: ["library", `library:${item.id}:versions`] });
-      setVersions(refreshed.versions || []);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not restore this version."); }
-    finally { setSaving(false); }
-  }
-
-  async function updateReviewState(state: string) {
-    if (!item) return;
-    setReviewBusy(true); setMessage("");
-    try {
-      const result = await api<{ ok: true; item: LibraryItem }>(`/api/library/${item.id}/review`, { method: "PATCH", body: JSON.stringify({ state, expectedRevision: item.revision }) });
-      const next = { ...item, ...result.item, reviewState: result.item.reviewState || state } as LibraryItem;
-      onSaved(next);
-      setReview((current) => current ? { ...current, state, approvedAt: state === "approved" ? (result.item.approvedAt || new Date().toISOString()) : null } : current);
-      setMessage(`Review state changed to ${state.replace(/-/g, " ")}.`);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update review state."); }
-    finally { setReviewBusy(false); }
-  }
-
-  async function updateReviewer(reviewerId: string) {
-    if (!item) return;
-    setReviewBusy(true); setMessage("");
-    try {
-      const result = await api<{ ok: true; item: LibraryItem }>(`/api/library/${item.id}/review`, { method: "PATCH", body: JSON.stringify({ reviewerId: reviewerId || null, expectedRevision: item.revision }) });
-      const next = { ...item, ...result.item, reviewerId: reviewerId || null } as LibraryItem;
-      onSaved(next);
-      setReview((current) => current ? { ...current, reviewerId: reviewerId || null } : current);
-      setMessage(reviewerId ? "Reviewer assigned." : "Reviewer cleared.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update reviewer."); }
-    finally { setReviewBusy(false); }
-  }
-
-  async function toggleReviewWatch() {
-    if (!item || !review) return;
-    setReviewBusy(true); setMessage("");
-    try {
-      await api(`/api/library/${item.id}/watch`, { method: review.watched ? "DELETE" : "POST", body: review.watched ? JSON.stringify({}) : undefined });
-      setReview((current) => current ? { ...current, watched: !current.watched, watcherCount: Math.max(0, current.watcherCount + (current.watched ? -1 : 1)) } : current);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update watch state."); }
-    finally { setReviewBusy(false); }
-  }
-
-  async function toggleAssetLock() {
-    if (!item || !review) return;
-    setReviewBusy(true); setMessage("");
-    try {
-      if (review.lock?.active && review.lock.ownerId === currentUser.id && (!review.lock.deviceBound || review.lock.ownedByCurrentDevice)) {
-        const result = await api<{ ok: true; lock: LibraryReviewPayload["review"]["lock"] }>(`/api/library/${item.id}/lock`, { method: "DELETE", body: JSON.stringify({ force: false }) });
-        setReview((current) => current ? { ...current, lock: result.lock || null } : current);
-      } else {
-        const result = await api<{ ok: true; lock: NonNullable<LibraryReviewPayload["review"]["lock"]> }>(`/api/library/${item.id}/lock`, { method: "POST", body: JSON.stringify({ ttlSeconds: 1800, sourceKind: "cluster", reason: "Editing from Library inspector" }) });
-        setReview((current) => current ? { ...current, lock: result.lock } : current);
-      }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update asset lock."); }
-    finally { setReviewBusy(false); }
-  }
-
-  async function rebuildDerivatives() {
-    if (!item) return;
-    setReviewBusy(true); setMessage("");
-    try {
-      await api(`/api/library/${item.id}/derivatives/rebuild`, { method: "POST", body: JSON.stringify({}) });
-      setMessage("Preview rebuild queued. Existing previews are not valid for the new version until processing completes.");
-      setDerivatives((current) => current.map((entry) => ({ ...entry, status: "stale", invalidatedAt: new Date().toISOString() })));
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not queue derivative rebuild."); }
-    finally { setReviewBusy(false); }
-  }
-
-  const tabs: Array<[InspectorTab, string]> = item.type === "folder"
-    ? [["preview", "Folder"], ["references", "Links"], ["lifecycle", "Lifecycle"], ["activity", "History"]]
-    : [["preview", "Preview"], ["description", "Info"], ["references", "Links"], ["lifecycle", "Lifecycle"], ["activity", "History"]];
-  return <aside className="library-inspector-v217">
-    <div className="library-inspector-head-v217" style={item.type === "folder" ? folderStyle(item) : undefined}><div><LibraryItemGlyph item={item} size={22} /><span>{item.type === "folder" ? `Folder · ${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : item.type === "file" ? `${item.extension?.toUpperCase() || "File"} · ${formatBytes(item.sizeBytes)}` : item.type.replace(/-/g, " ")}</span><strong title={item.title}>{item.title}</strong></div><div className="button-row"><ClusterIconButton type="button" className={favorite ? "library-favorite-toggle-v504 active" : "library-favorite-toggle-v504"} onClick={() => onToggleFavorite(item)} label={favorite ? "Remove from favorites" : "Add to favorites"}><LibraryIcon name="star" size={20} /></ClusterIconButton><WorkActionMenu iconOnly context={{ source: { kind: "library", id: item.id, projectId: item.projectId || item.project?.id || null, label: item.title }, navigation: { screen: "library", projectId: item.projectId || item.project?.id || null, inspectScope: "library-item", inspectId: item.id }, projectId: item.projectId || item.project?.id || null }} label={`${item.title} work actions`} /><ClusterIconButton className="library-inspector-close-v220" onClick={onClose} label="Close inspector"><LibraryIcon name="close" size={21} /></ClusterIconButton></div></div>
-    <div className="library-inspector-tabs-v217" role="tablist" style={runtimeStyle({ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` })}>{tabs.map(([value, label]) => <ClusterButton unstyled type="button" key={value} className={tab === value ? "active" : ""} onClick={() => onTab(value)}>{label}</ClusterButton>)}</div>
-    {item.projectId || item.project?.id ? <LinkedWorkPanel projectId={item.projectId || item.project!.id} kind="library" entityId={item.id} compact /> : null}
-
-    {tab === "preview" && item.type !== "folder" && <div className="library-inspector-scroll-v217">{isWebLink(item) ? <div className="lib-link-inspect"><div className="library-grid-preview-v219"><LibraryLinkPreview item={item} /></div><a href={String(item.externalUrl)} target="_blank" rel="noreferrer noopener" className="lib-link-inspect__url">{item.externalUrl}</a><div className="library-preview-actions-v217"><ClusterButton type="button" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(String(item.externalUrl)); setMessage("Link copied."); }}>Copy link</ClusterButton><ClusterButton type="button" variant="primary" onClick={() => window.open(String(item.externalUrl), "_blank", "noopener,noreferrer")}>Open link</ClusterButton></div></div> : <LibraryPreview item={item} />}{item.hasFile && <div className="library-preview-actions-v217"><ClusterLinkButton className="" href={libraryFileUrl(item, true)} variant="secondary" onClick={(event) => { event.preventDefault(); void downloadAuthenticatedClusterFile({ url: libraryFileUrl(item, true), fileName: item.originalName || item.title, sizeBytes: item.sizeBytes, expectedSha256: item.checksumSha256, preferDiskStreaming: true }).then(() => setMessage("Download requested. View Transfer Center for progress or browser handoff." )).catch((error) => setMessage(error instanceof Error ? error.message : "Download failed.")); }}>Download</ClusterLinkButton><ClusterButton type="button" className="" onClick={() => onExpand(item)} variant="primary">Open</ClusterButton></div>}<LibraryFileFacts item={item} /></div>}
-
-    {tab === "preview" && item.type === "folder" && <div className="library-inspector-scroll-v217 library-folder-editor-v220">
-      <div className="library-folder-hero-v220" style={runtimeStyle({ "--library-folder-color": draft.folderColor || item.folderColor || "#7aa8ff" })}><div><LibraryGlyph icon={draft.folderIcon} size={44} label={draft.title} /></div><span>{protectedFolder ? "Managed folder" : "Folder"}</span><strong>{draft.title || item.title}</strong><small>{item.childCount || 0} item{item.childCount === 1 ? "" : "s"}</small></div>
-      <div className="library-folder-actions-v220"><ClusterButton type="button" className="" onClick={() => onOpenFolder(item.id)} variant="primary">Open folder</ClusterButton><ClusterButton type="button" className="" onClick={() => onManagePermissions(item)} variant="secondary">Permissions</ClusterButton><ClusterButton type="button" className="" onClick={save} disabled={saving || !draft.title.trim()} variant="secondary">{saving ? "Saving…" : "Save folder"}</ClusterButton></div>
-      <label><span>Name</span><ClusterTextInput value={draft.title} onChange={(event) => setDraft((value) => ({ ...value, title: event.target.value }))} /></label>
-      <label><span>Description</span><ClusterTextArea className="library-description-v217" value={draft.body} onChange={(event) => setDraft((value) => ({ ...value, body: event.target.value }))} placeholder="What belongs in this folder?" /></label>
-      <label><span>Parent folder</span><ClusterSelect value={draft.parentId} onChange={() => {}} ariaLabel="Parent folder" disabled options={[{ value: "", label: "Library root" }, ...folders.filter((folder) => folder.id !== item.id).map((folder) => ({ value: folder.id, label: folder.title }))]} /></label>{protectedFolder ? <p className="library-managed-folder-note-v271">Managed by Cluster; can't be moved.</p> : null}
-      <FolderAppearancePicker color={draft.folderColor} icon={draft.folderIcon} onColor={(folderColor) => setDraft((value) => ({ ...value, folderColor }))} onIcon={(folderIcon) => setDraft((value) => ({ ...value, folderIcon }))} compact />
-      {message && <div className={message.includes("saved") ? "status-box slim" : "error-box slim"}>{message}</div>}
-      <LibraryFileFacts item={item} />
-    </div>}
-
-    {tab === "description" && <div className="library-inspector-scroll-v217 library-editor-v217">
-      <label><span>Name</span><ClusterTextInput value={draft.title} onChange={(event) => setDraft((value) => ({ ...value, title: event.target.value }))} /></label>
-      <label><span>Description</span><ClusterTextArea className="library-description-v217" value={draft.body} onChange={(event) => setDraft((value) => ({ ...value, body: event.target.value }))} placeholder="Describe the file, context, usage, or decision…" /></label>
-      <label><span>Tags</span><ClusterTextInput value={draft.tags} onChange={(event) => setDraft((value) => ({ ...value, tags: event.target.value }))} placeholder="environment, reference, approved" /></label>
-      {item.externalUrl && <label><span>Link URL</span><ClusterTextInput value={draft.externalUrl} onChange={(event) => setDraft((value) => ({ ...value, externalUrl: event.target.value }))} /></label>}
-      <div className="library-field-pair-v217"><label><span>Folder</span><ClusterSelect value={draft.parentId} onChange={() => {}} ariaLabel="Library folder" disabled options={[{ value: "", label: "Library root" }, ...folders.filter((folder) => folder.id !== item.id).map((folder) => ({ value: folder.id, label: folder.title }))]} /></label><label><span>Project</span><ClusterSelect value={draft.projectId} onChange={() => {}} ariaLabel="Library project" disabled options={[{ value: "", label: "Workspace" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]} /></label></div><p className="library-managed-folder-note-v271">Use Move to change folder or project.</p>
-      <div className="library-field-pair-v217"><label><span>Owner</span><ClusterSelect value={draft.ownerId} onChange={(ownerId) => setDraft((value) => ({ ...value, ownerId }))} ariaLabel="Library owner" options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} /></label><label><span>Status</span><ClusterSelect value={draft.status} onChange={(status) => setDraft((value) => ({ ...value, status }))} ariaLabel="Library status" options={[{ value: "active", label: "Active" }, { value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "needs-update", label: "Needs update" }, { value: "deprecated", label: "Deprecated" }, { value: "archived", label: "Archived" }]} /></label></div>
-      <label><span>Visibility</span><ClusterSelect value={draft.visibility} onChange={(visibility) => setDraft((value) => ({ ...value, visibility }))} ariaLabel="Library visibility" options={[{ value: "internal", label: "Internal" }, { value: "project", label: "Project members" }, { value: "private", label: "Private" }]} /></label>
-      {item.type === "folder" && <FolderAppearancePicker color={draft.folderColor} icon={draft.folderIcon} onColor={(folderColor) => setDraft((value) => ({ ...value, folderColor }))} onIcon={(folderIcon) => setDraft((value) => ({ ...value, folderIcon }))} compact />}
-      <ClusterDisclosureGroup title="Custom metadata" className="library-metadata-editor-v219"><label><span>Metadata JSON</span><ClusterTextArea className="library-json-v217" value={draft.metadata} onChange={(event) => setDraft((value) => ({ ...value, metadata: event.target.value }))} spellCheck={false} /></label></ClusterDisclosureGroup>
-      {message && <div className={message.includes("saved") ? "status-box slim" : "error-box slim"}>{message}</div>}<ClusterButton type="button" className="wide" onClick={save} disabled={saving || !draft.title.trim()} variant="primary">{saving ? "Saving…" : "Save changes"}</ClusterButton>
-    </div>}
-
-
-    {tab === "references" && <LibraryResourceReferencesPanel itemId={item.id} projectId={item.projectId || item.project?.id || null} />}
-    {tab === "lifecycle" && <LibraryGovernancePanel item={item} onSaved={onSaved} onDestroyed={() => onClose()} />}
-
-    {tab === "activity" && <div className="library-inspector-scroll-v217">
-      {item.type !== "folder" && <section className="library-review-workflow-v504">
-        <div className="library-section-title-v504"><strong>Review workflow</strong><span>{reviewLoading ? "Loading…" : review ? `${review.openAnnotations} open note${review.openAnnotations === 1 ? "" : "s"} · ${review.watcherCount} watching` : "Unavailable"}</span></div>
-        {review && <><div className="library-field-pair-v217"><label><span>State</span><ClusterSelect value={review.state} onChange={(state) => void updateReviewState(state)} disabled={reviewBusy} ariaLabel="Library review state" options={[{ value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "changes-requested", label: "Changes requested" }, { value: "archived", label: "Archived" }]} /></label><label><span>Reviewer</span><ClusterSelect value={review.reviewerId || ""} onChange={(reviewerId) => void updateReviewer(reviewerId)} disabled={reviewBusy} ariaLabel="Library reviewer" options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} /></label></div>
-          <div className="button-row"><ClusterButton type="button" variant="secondary" disabled={reviewBusy} onClick={() => void toggleReviewWatch()}>{review.watched ? "Stop watching" : "Watch changes"}</ClusterButton><ClusterButton type="button" variant="secondary" disabled={reviewBusy || Boolean(review.lock?.active && (review.lock.ownerId !== currentUser.id || (review.lock.deviceBound && !review.lock.ownedByCurrentDevice)))} onClick={() => void toggleAssetLock()}>{review.lock?.active && review.lock.ownerId === currentUser.id && (!review.lock.deviceBound || review.lock.ownedByCurrentDevice) ? "Release edit lock" : review.lock?.active && review.lock.ownerId === currentUser.id ? "Locked on another device" : review.lock?.active ? "Locked by another user" : "Lock for editing"}</ClusterButton></div>
-          {review.lock?.active && <p className="muted">{review.lock.ownerId === currentUser.id ? (review.lock.deviceBound && !review.lock.ownedByCurrentDevice ? "Your account holds the edit lock on another device" : "You hold the edit lock on this device") : "Another user holds the edit lock"}{review.lock.expiresAt ? ` until ${formatDate(review.lock.expiresAt)}` : ""}{review.lock.sourceKind ? ` · ${review.lock.sourceKind}` : ""}.</p>}
-          {review.approvedAt && <p className="muted">Approved {formatDate(review.approvedAt)}.</p>}
-        </>}
-      </section>}
-      {item.type === "file" && <section className="library-version-history-v504"><div className="library-section-title-v504"><strong>Derived previews</strong><span>{derivativesLoading ? "Loading…" : `${derivatives.filter((entry) => entry.available).length}/${derivatives.length} current and ready`}</span></div>{derivatives.map((entry) => <article key={entry.id}><div><strong>{entry.kind.replace(/-/g, " ")}</strong><span>{entry.currentVersion === false ? "Previous file version" : entry.invalidatedAt ? "Invalidated" : entry.available ? "Ready" : entry.status}</span></div><p>{entry.variantKey}{entry.mimeType ? ` · ${entry.mimeType}` : ""}{entry.currentVersion === false ? " · Preview must be rebuilt for the current file" : ""}</p><small>{formatBytes(entry.sizeBytes)}{entry.builtAt ? ` · built ${formatDate(entry.builtAt)}` : ""}</small>{entry.fileUrl && <div className="button-row"><ClusterLinkButton href={entry.fileUrl} variant="secondary">Open derivative</ClusterLinkButton></div>}</article>)}{!derivativesLoading && !derivatives.length && <p className="muted">No derivative records yet.</p>}<ClusterButton type="button" variant="secondary" disabled={reviewBusy || !item.checksumSha256} onClick={() => void rebuildDerivatives()}>Rebuild previews</ClusterButton></section>}
-      {item.type === "file" && versions.length > 0 && <section className="library-version-compare-v533">
-        <div className="library-section-title-v504"><strong>Compare file revisions</strong><span>Metadata and checksum</span></div>
-        <div className="library-version-compare-pickers-v533">
-          <label className="field"><span>Earlier version</span><ClusterSelect ariaLabel="Earlier Library version" value={olderSnapshot?.id || ""} onChange={setCompareOlder} options={comparableVersions.map((version) => ({ value: version.id, label: version.id === "current" ? "Current" : `v${version.versionNumber}` }))} /></label>
-          <label className="field"><span>Compare against</span><ClusterSelect ariaLabel="Later Library version" value={newerSnapshot.id} onChange={setCompareNewer} options={comparableVersions.map((version) => ({ value: version.id, label: version.id === "current" ? "Current" : `v${version.versionNumber}` }))} /></label>
-        </div>
-        {olderSnapshot?.id === newerSnapshot.id ? <p className="muted">Select two different revisions to compare.</p> : <div className="library-version-diff-v533">
-          {compareAttributes.map((attribute) => <div key={attribute.label}><strong>{attribute.label}</strong><span title={attribute.older}>{attribute.older}</span><span aria-hidden="true">→</span><span title={attribute.newer}>{attribute.newer}</span><small>{attribute.equal == null ? "Unknown" : attribute.equal ? "Unchanged" : "Changed"}</small></div>)}
-        </div>}
-        <p className="muted tight">Comparison is metadata-only. It does not claim binary or visual content is identical unless matching hashes are available.</p>
-      </section>}
-      {item.type === "file" && <section className="library-version-history-v504"><div className="library-section-title-v504"><strong>File versions</strong><span>{versionsLoading ? "Loading…" : `${versions.length} saved`}</span></div>{versions.map((version) => <article key={version.id}><div><strong>v{version.versionNumber}</strong><span>{formatDate(version.createdAt)}</span></div><p>{version.note || version.originalName || "Previous file version"}</p><small>{formatBytes(version.sizeBytes)}{version.checksumSha256 ? ` · ${version.checksumSha256.slice(0, 12)}…` : ""}</small><div className="button-row">{version.downloadUrl && <ClusterLinkButton href={version.downloadUrl} variant="secondary" onClick={(event) => { event.preventDefault(); void downloadAuthenticatedClusterFile({ url: version.downloadUrl!, fileName: version.originalName || item.originalName || `library-version-${version.versionNumber}`, sizeBytes: version.sizeBytes, expectedSha256: version.checksumSha256, preferDiskStreaming: true }).then(() => setMessage(`Download requested for v${version.versionNumber}.`)).catch((error) => setMessage(error instanceof Error ? error.message : "Version download failed.")); }}>Download v{version.versionNumber}</ClusterLinkButton>}<ClusterButton type="button" variant="secondary" disabled={saving} onClick={() => void restoreVersion(version)}>Restore</ClusterButton></div></article>)}{!versionsLoading && !versions.length && <p className="muted">No prior file versions yet.</p>}</section>}
-      {item.type !== "folder" && <CollaborationPanel entityType="library" entityId={item.id} currentUser={currentUser} users={users} title="Review notes" compact />}
-      {message && <div className={message.includes("Could not") || message.includes("conflict") ? "error-box slim" : "status-box slim"}>{message}</div>}
-      <div className="library-history-v217">{(item.changelog || []).map((entry, index) => <article key={`${entry.at}-${index}`}><span>{formatDate(entry.at)}</span><strong>{entry.note || `${entry.from || "new"} → ${entry.to || item.status}`}</strong></article>)}{!(item.changelog || []).length && <p>No recorded changes yet.</p>}</div><dl className="library-technical-v217"><div><dt>Created</dt><dd>{formatDate(item.createdAt)}</dd></div><div><dt>Updated</dt><dd>{formatDate(item.updatedAt)}</dd></div><div><dt>Owner</dt><dd>{userName(item.owner)}</dd></div><div><dt>Project</dt><dd>{item.project?.name || "Workspace"}</dd></div></dl></div>}
-  </aside>;
 }
 
 // embedded: runs inside another page (a project's Files tab), opened at
@@ -771,7 +436,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const [renamePreview, setRenamePreview] = useState<(LibraryBulkRenamePreview & { ids: string[]; expectedRevisions: Record<string, number>; rule: LibraryBulkRenameRule }) | null>(null);
   const [renameBusy, setRenameBusy] = useState(false);
   const bulkPendingRef = useRef(false);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("preview");
+  const [moveTargets, setMoveTargets] = useState<LibraryItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -783,12 +448,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const uploadProgressUiRef = useRef({ at: 0, percent: -1, message: "" });
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [bulkFolderId, setBulkFolderId] = useState("");
-  const [permissionFolder, setPermissionFolder] = useState<LibraryItem | null>(null);
-  const [permissionUsers, setPermissionUsers] = useState<User[]>([]);
-  const [folderPermissions, setFolderPermissions] = useState<Record<string, FolderAccess>>({});
-  const [permissionBusy, setPermissionBusy] = useState(false);
-  const [permissionMessage, setPermissionMessage] = useState("");
-  const [permissionAccess, setPermissionAccess] = useState<LibraryAccessExplanationPayload | null>(null);
+  const [folderManager, setFolderManager] = useState<{ folder: LibraryItem | null; section: FolderManagerSection } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const modelBundleInput = useRef<HTMLInputElement>(null);
   const requestSerial = useRef(0);
@@ -939,7 +599,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   async function fetchDetail(item: LibraryItem, force = false) { return queryApi<LibraryItem>(`/api/library/${item.id}`, { staleMs: 15_000, maxAgeMs: 5 * 60_000, staleWhileRevalidate: true, force, tags: ["library", `library:${item.id}`] }); }
   const restoreLibraryDetail = useCallback((id: string | null) => {
     if (!id) { setActiveId(null); setActiveItem(null); return; }
-    setActiveId(id); setInspectorTab("preview");
+    setActiveId(id);
     const sequence = ++detailRequestSequence.current;
     void queryApi<LibraryItem>(`/api/library/${id}`, { staleMs: 15_000, maxAgeMs: 5 * 60_000, staleWhileRevalidate: true, tags: ["library", `library:${id}`] }).then((item) => {
       if (sequence !== detailRequestSequence.current) return;
@@ -959,12 +619,11 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   }, []);
   const libraryDetailHistory = useClusterDetailHistory("library-item", activeId, restoreLibraryDetail);
   async function selectItem(item: LibraryItem) {
-    setInspectorTab("preview");
     libraryDetailHistory.openDetail(item.id);
   }
   async function openItemViewer(item: LibraryItem) {
     if (item.type === "folder") { setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); return; }
-    setActiveId(item.id); setInspectorTab("preview");
+    setActiveId(item.id);
     const sequence = ++detailRequestSequence.current;
     try { const detail = await fetchDetail(item); if (sequence !== detailRequestSequence.current) return; setActiveItem(detail); setViewerItem(detail); } catch (reason) { if (sequence === detailRequestSequence.current) setError(reason instanceof Error ? reason : new Error("Could not open preview.")); }
   }
@@ -979,42 +638,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       setActiveId(detail.id);
       setActiveItem(detail);
       setViewerItem(detail);
-      setInspectorTab("preview");
     } catch (reason) { if (sequence === detailRequestSequence.current) setError(reason instanceof Error ? reason : new Error("Could not open the next preview.")); }
-  }
-  async function openFolderPermissions(item: LibraryItem) {
-    setPermissionFolder(item);
-    setPermissionBusy(true);
-    setPermissionMessage("");
-    try {
-      const [result, access] = await Promise.all([
-        api<FolderPermissionPayload>(`/api/library/${item.id}/permissions`),
-        queryApi<LibraryAccessExplanationPayload>(`/api/library/${item.id}/access-explanation`, { force: true, tags: ["library", `library:${item.id}:access`] }),
-      ]);
-      setPermissionUsers(result.users || []);
-      setFolderPermissions(Object.fromEntries((result.permissions || []).map((entry) => [entry.userId, entry.access])));
-      setPermissionAccess(access);
-    } catch (reason) {
-      setPermissionMessage(reason instanceof Error ? reason.message : "Folder permissions could not be loaded.");
-    } finally {
-      setPermissionBusy(false);
-    }
-  }
-  async function saveFolderPermissions() {
-    if (!permissionFolder) return;
-    setPermissionBusy(true);
-    setPermissionMessage("");
-    try {
-      await api(`/api/library/${permissionFolder.id}/permissions`, { method: "PUT", body: JSON.stringify({ entries: permissionUsers.map((user) => ({ userId: user.id, access: folderPermissions[user.id] || "none" })) }) });
-      setPermissionMessage("Folder permissions saved.");
-      const access = await queryApi<LibraryAccessExplanationPayload>(`/api/library/${permissionFolder.id}/access-explanation`, { force: true, tags: ["library", `library:${permissionFolder.id}:access`] });
-      setPermissionAccess(access);
-      scheduleWorkspaceRevalidation();
-    } catch (reason) {
-      setPermissionMessage(reason instanceof Error ? reason.message : "Folder permissions could not be saved.");
-    } finally {
-      setPermissionBusy(false);
-    }
   }
   function toggleSelection(item: LibraryItem, checked: boolean) {
     if (checked && !selectedIds.has(item.id) && selectedIds.size >= MAX_LIBRARY_BULK_IDS) {
@@ -1135,11 +759,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           { id: "open-link", label: "Open link", icon: "globe", onSelect: () => { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); } } as ClusterActionMenuItem,
           { id: "copy-link", label: "Copy link", icon: "link", onSelect: () => { void navigator.clipboard?.writeText(String(item.externalUrl)); setStatus("Link copied."); } } as ClusterActionMenuItem,
         ] : []),
+        ...(item.type === "folder" && !inTrash ? [{ id: "manage", label: "Manage folder…", icon: "settings", onSelect: () => setFolderManager({ folder: item, section: "overview" }) } as ClusterActionMenuItem] : []),
         { id: "rename", label: "Rename…", icon: "note", separatorBefore: true, disabled: inTrash, onSelect: () => void renameLibraryItem(item) } as ClusterActionMenuItem,
         { id: "favorite", label: favoriteIds.has(item.id) ? "Remove from favorites" : "Add to favorites", icon: "star", onSelect: () => void toggleFavorite(item) } as ClusterActionMenuItem,
       ] : []),
       { id: "pin", label: allPinned ? (many ? `Unpin ${ids.length} items` : "Unpin") : (many ? `Pin ${ids.length} items` : "Pin"), icon: "pin", separatorBefore: many, disabled: inTrash, onSelect: () => bulkOn(ids, "pin", { pinned: !allPinned }) },
-      { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", disabled: inTrash, onSelect: () => { setSelectedIds(new Set(ids)); window.setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Move selected Library items"]')?.focus(), 60); } },
+      { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", disabled: inTrash, onSelect: () => setMoveTargets(items.filter((entry) => ids.includes(entry.id))) },
       ...(inTrash ? [] : collections.filter((collection) => collection.kind === "manual" && !collection.archived && collection.accessRole !== "viewer").map((collection, index) => ({ id: `collection-${collection.id}`, label: `Add to ${collection.name}`, icon: "folder" as const, separatorBefore: index === 0, onSelect: () => void addSelectedToCollection(collection, ids) }) as ClusterActionMenuItem)),
       ...(inTrash
         ? [{ id: "restore", label: many ? `Restore ${ids.length} items` : "Restore", icon: "refresh", separatorBefore: true, onSelect: () => bulkOn(ids, "restore") } as ClusterActionMenuItem]
@@ -1374,7 +999,6 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     event.target.value = "";
     await uploadSelection(files, true);
   }
-
 
   async function createItem() {
     if (!createDraft?.title.trim()) return;
@@ -2272,7 +1896,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         </section>
       <section className="library-explorer-section-v10">
           <div className="library-explorer-section-actions-v10"><ClusterButton unstyled type="button" className="library-explorer-section-head-v10" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}><LibraryIcon name="chevron" size={14} className={foldersOpen ? "open" : ""} /><strong>Folders</strong><small>{folders.length}</small></ClusterButton><ClusterIconButton label="Create folder" type="button" size="compact" onClick={() => beginCreateFolder(folderId)}><ClusterIcon name="plus" /></ClusterIconButton></div>
-          {foldersOpen ? <FolderTree folders={treeFolders} files={treeFiles} activeId={folderId} showFiles={showTreeFiles} onShowFiles={setShowTreeFiles} onOpenFolder={(id) => { setLibrarySection("folder"); setFolderId(id); setActiveItem(null); setActiveId(null); }} onOpenItem={(item) => void selectItem(item)} onCreateFolder={beginCreateFolder} onManagePermissions={(item) => void openFolderPermissions(item)} onDropInto={itemInteraction.dropInto}
+          {foldersOpen ? <FolderTree folders={treeFolders} files={treeFiles} activeId={folderId} showFiles={showTreeFiles} onShowFiles={setShowTreeFiles} onOpenFolder={(id) => { setLibrarySection("folder"); setFolderId(id); setActiveItem(null); setActiveId(null); }} onOpenItem={(item) => void selectItem(item)} onCreateFolder={beginCreateFolder} onManageFolder={(item, section) => setFolderManager({ folder: item, section: section || "overview" })} onDropInto={itemInteraction.dropInto}
             footer={projectFolderCount ? <div className={`library-tree-row-v229 root${librarySection === "projects" ? " active" : ""}`}><span className="library-tree-disclosure-v229" aria-hidden="true" /><ClusterButton unstyled type="button" className="library-tree-target-v229" onClick={() => openLibrarySection("projects")}><ClusterIcon name="project" /><strong>Projects</strong><em>{projectFolderCount}</em></ClusterButton></div> : null} /> : null}
         </section>
     </aside>}>
@@ -2289,7 +1913,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
             {refreshing ? <ClusterStatus state="loading" compact>Refreshing</ClusterStatus> : null}
             {librarySection === "folder" ? <ClusterActionMenu label={currentFolder ? `${currentFolder.title} folder actions` : "Library root actions"} iconOnly className="library-breadcrumb-actions-v14" items={[
               ...newItems,
-              ...(currentFolder ? [{ id: "permissions", label: "Folder permissions", icon: "lock" as const, onSelect: () => void openFolderPermissions(currentFolder) }] : []),
+              currentFolder
+                ? { id: "manage", label: "Manage folder…", icon: "settings" as const, separatorBefore: true, onSelect: () => setFolderManager({ folder: currentFolder, section: "overview" }) }
+                : { id: "storage", label: "Storage & cleanup…", icon: "inventory" as const, separatorBefore: true, onSelect: () => setFolderManager({ folder: null, section: "overview" }) },
             ]} /> : null}
           </nav>
           <div className="library-search-v217 lib-search"><LibraryIcon name="search" size={16} /><ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${searchScopeLabel.toLowerCase()}`} aria-label={`Search Library · ${searchScopeLabel}`} />{query && <ClusterButton unstyled type="button" onClick={() => setQuery("")} aria-label="Clear search"><LibraryIcon name="close" size={14} /></ClusterButton>}</div>
@@ -2390,8 +2016,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
             {!(["SUCCEEDED", "CANCELLED", "DEAD_LETTER"].includes(backgroundBulkJob.status)) ? <ClusterButton size="compact" variant="quiet" onClick={() => void cancelBackgroundBulk()}>Cancel remaining</ClusterButton> : <ClusterButton size="compact" variant="quiet" onClick={() => setBackgroundBulkJob(null)}>Dismiss</ClusterButton>}
           </div> : null}
           <ClusterBulkActionBar selectionCount={selectedIds.size} label="Selected Library item actions" onClear={() => { if (!bulkPendingRef.current) { matchingSelectionRef.current = null; setSelectedIds(new Set()); } }} className="library-bulk-v217">
-            <ClusterSelect value={bulkFolderId} onChange={setBulkFolderId} ariaLabel="Move selected Library items" disabled={bulkBusy || selectedProtectedFolders.length > 0} options={[{ value: "", label: "Move to Library root" }, ...folders.filter((folder) => !selectedIds.has(folder.id)).map((folder) => ({ value: folder.id, label: folder.title }))]} />
-            <ClusterButton size="compact" disabled={bulkBusy || selectedProtectedFolders.length > 0} busy={bulkBusy} title={selectedProtectedFolders.length ? "Managed folders cannot be moved." : undefined} onClick={() => void runBulk("move", { parentId: bulkFolderId || null })}>Move</ClusterButton>
+            <ClusterButton size="compact" aria-label="Move selected Library items" disabled={bulkBusy || selectedProtectedFolders.length > 0} busy={bulkBusy} title={selectedProtectedFolders.length ? "Managed folders cannot be moved." : undefined} onClick={() => setMoveTargets(items.filter((item) => selectedIds.has(item.id)))}>Move…</ClusterButton>
             <ClusterActionMenu label="Organize selected Library items" triggerLabel="Organize" align="start" items={[
               { id: "bulk-rename", label: "Bulk rename…", icon: "note", disabled: bulkBusy || items.some((item) => selectedIds.has(item.id) && (item.type === "folder" || item.status === "trashed")), onSelect: () => { setRenameRule({ mode: "replace", text: "", replacement: "", start: 1, padding: 3 }); setRenamePreview(null); } },
               ...(currentUser.isAdmin ? [{ id: "bulk-governance", label: "Review retention / legal hold…", icon: "archive" as const, disabled: bulkBusy, onSelect: () => openBulkGovernance() }] : []),
@@ -2429,7 +2054,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           </div>
           {pagination.hasMore && !loading ? <div ref={loadMoreSentinelRef} className="library-load-sentinel-v10" aria-live="polite"><span>{loadingMore ? "Loading more…" : "More items load as you scroll"}</span><ClusterButton unstyled type="button" className="library-load-more-v217" disabled={loadingMore} onClick={() => void loadWorkspace(false)}>{loadingMore ? "Loading…" : "Load more now"}</ClusterButton></div> : null}
         </main>}
-        detail={<LibraryInspector item={activeItem} folders={folders} projects={projects} users={users} currentUser={currentUser} tab={inspectorTab} onTab={setInspectorTab} onSaved={handleSaved} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={setViewerItem} onManagePermissions={(item) => void openFolderPermissions(item)} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} />} />
+        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={setViewerItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} />} />
     </ClusterResizableRail>
     <div ref={itemMenuAnchorRef} className="library-menu-anchor" aria-hidden="true" style={runtimeStyle({ left: `${itemMenu?.x || 0}px`, top: `${itemMenu?.y || 0}px` })} />
     <ClusterContextMenuSurface id={itemMenuId} open={Boolean(itemMenu)} label={itemMenu?.item ? `${itemMenu.item.title} actions` : "Library actions"} items={itemMenu ? libraryMenuItems(itemMenu.item) : []} anchorRef={itemMenuAnchorRef} surfaceRef={itemMenuSurfaceRef} onDismiss={() => setItemMenu(null)} />
@@ -2445,6 +2070,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       position={viewerIndex >= 0 ? viewerIndex + 1 : undefined}
       total={viewerIndex >= 0 ? viewerSequence.length : undefined}
     />
+    {moveTargets?.length ? <LibraryMoveDialog items={moveTargets} folders={folders} onClose={() => setMoveTargets(null)} onMove={(parentId) => {
+      const ids = moveTargets.map((item) => item.id);
+      setMoveTargets(null);
+      setBulkFolderId(parentId || "");
+      bulkOn(ids, "move", { parentId });
+    }} /> : null}
     {sharingCollection && <ClusterModal open onClose={() => { if (!sharingBusy) setSharingCollection(null); }} className="modal panel library-collection-sharing-vtd4" ariaLabel={`Share collection ${sharingCollection.name}`}>
       <div className="modal-header"><div><p className="eyebrow">Library · collection access</p><h2>Share {sharingCollection.name}</h2></div><ClusterIconButton label="Close collection sharing" disabled={sharingBusy} onClick={() => setSharingCollection(null)}><LibraryIcon name="close" size={20} /></ClusterIconButton></div>
       <p className="muted">Sharing lets people organize or browse this collection. It never gives them access to protected Library files, folders, or Personnel Records.</p>
@@ -2470,14 +2101,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       <div className="modal-header"><h2>Icon for {iconCollection.name}</h2><ClusterIconButton label="Close" onClick={() => setIconCollection(null)}><LibraryIcon name="close" size={20} /></ClusterIconButton></div>
       <ResourceIconPicker label={iconCollection.name} value={iconCollection.icon || null} onChange={(id) => void setLibraryCollectionIcon(iconCollection, id)} />
     </ClusterModal>}
-    {permissionFolder && <ClusterModal open onClose={() => setPermissionFolder(null)} backdropClassName="library-permission-backdrop-v270" className="modal panel library-permission-dialog-v270" ariaLabel={`Folder access ${permissionFolder.title}`}>
-      <div className="modal-header"><div><p className="eyebrow">Folder access</p><h2>{permissionFolder.title}</h2></div><ClusterIconButton label="Close folder permissions" type="button" onClick={() => setPermissionFolder(null)}><LibraryIcon name="close" size={22} /></ClusterIconButton></div>
-      <p className="muted tight">Choose explicit folder grants. Effective access also includes ownership, inherited grants, Studio policy and administrative authority.</p>
-      {permissionAccess?.roster && <section className="library-effective-access-v504"><div className="library-section-title-v504"><strong>Effective access</strong><span>{permissionAccess.roster.length} people</span></div>{permissionAccess.roster.map(({ user, explanation }) => <article key={user.id}><span><strong>{userName(user)}</strong><small>{explanation.effectiveAccess}</small></span><p>{explanation.contributors[0]?.detail || explanation.reasonCode}</p>{explanation.contributors.some((entry) => entry.inherited) && <em>Inherited</em>}</article>)}</section>}
-      <div className="library-permission-list-v270">{permissionUsers.map((user) => <label key={user.id}><span><strong>{userName(user)}</strong><small>@{user.username}</small></span><ClusterSelect ariaLabel={`${userName(user)} folder access`} value={folderPermissions[user.id] || "none"} onChange={(access) => setFolderPermissions((current) => ({ ...current, [user.id]: access as FolderAccess }))} options={[{ value: "none", label: "No access" }, { value: "view", label: "View" }, { value: "contribute", label: "Contribute" }, { value: "edit", label: "Edit" }, { value: "manage", label: "Manage" }]} /></label>)}</div>
-      {permissionMessage && <div className={permissionMessage.includes("saved") ? "status-box slim" : "error-box slim"}>{permissionMessage}</div>}
-      <div className="modal-actions"><ClusterButton type="button" className="" onClick={() => setPermissionFolder(null)} variant="secondary">Cancel</ClusterButton><ClusterButton type="button" className="" onClick={() => void saveFolderPermissions()} disabled={permissionBusy} variant="primary">{permissionBusy ? "Saving…" : "Save permissions"}</ClusterButton></div>
-    </ClusterModal>}
+    {folderManager ? <LibraryFolderManager folder={folderManager.folder} initialSection={folderManager.section} users={users} refreshKey={items}
+      onClose={() => setFolderManager(null)} onSaved={handleSaved} onChanged={scheduleWorkspaceRevalidation}
+      onOpenFolder={(id) => { setLibrarySection("folder"); setFolderId(id); setActiveItem(null); setActiveId(null); }}
+      onOpenItem={(id) => { setFolderManager(null); libraryDetailHistory.openDetail(id); }}
+      onMove={(targets) => setMoveTargets(targets)}
+      onBulk={(ids, action) => bulkOn(ids, action)} /> : null}
     {governanceSelected && <LibraryGovernanceBulkModal
       selected={governanceSelected}
       onClose={() => setGovernanceSelected(null)}

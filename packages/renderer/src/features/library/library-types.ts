@@ -120,7 +120,6 @@ export type LibraryWorkspace = {
 export type LayoutMode = "grid" | "compact-grid" | "list" | "details";
 export type LibrarySearchScope = "folder" | "descendants" | "project" | "library";
 export type LibraryGroupMode = "none" | "type" | "project" | "review";
-export type InspectorTab = "preview" | "description" | "references" | "activity" | "lifecycle";
 
 export type LibraryFilters = {
   projectId: string;

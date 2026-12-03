@@ -89,10 +89,10 @@ check(overview.includes('canWorkflowEntity(deps, request, project, { kind: candi
 check(overview.includes('records: visibleRecords') && overview.includes('linkCandidates: enriched.candidates'), 'Control Center never returns raw candidate names or linked IDs');
 
 const page = read('packages/renderer/src/features/library/LibraryWorkspacePage.tsx');
-const types = read('packages/renderer/src/features/library/library-types.ts');
+const inspector = read('packages/renderer/src/features/library/LibraryInspector.tsx');
 const panel = read('packages/renderer/src/features/library/LibraryResourceReferencesPanel.tsx');
-check(types.includes('"references"'), 'Library inspector reference tab is typed');
-check(page.includes('tab === "references" && <LibraryResourceReferencesPanel') && page.includes('item.projectId || item.project?.id || null'), 'Library inspector mounts References tab with current project scope');
+check(page.includes('<LibraryInspector item={activeItem}'), 'Library page mounts the inspector');
+check(inspector.includes('<LibraryResourceReferencesPanel itemId={item.id} projectId={projectId} />') && inspector.includes('const projectId = item.projectId || item.project?.id || null;'), 'Library inspector mounts References with current project scope');
 check(panel.includes('kind: "library", id: itemId') && panel.includes('depth: "1"') && panel.includes('maxEdges: "100"'), 'Library references use bounded canonical graph route');
 check(panel.includes('setGraph(null)') && panel.includes('if (active) setGraph(result)') && panel.includes('return () => { active = false; };'), 'Library references drop stale/cross-item responses');
 check(panel.includes('!projectId') && panel.includes('no Project scope'), 'Global Library items do not invent graph access outside a project');

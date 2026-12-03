@@ -48,7 +48,7 @@ await test('Failed enqueue reports committed but requiring administrator repair,
 });
 const routes=src('apps/server/src/domains/library/library-routes.ts');
 const mounted=src('apps/server/src/domains/library/mounted-library-routes.ts');
-const ui=src('packages/renderer/src/features/library/LibraryWorkspacePage.tsx');
+const ui=src('packages/renderer/src/features/library/LibraryWorkspacePage.tsx')+src('packages/renderer/src/features/library/LibraryInspector.tsx')+src('packages/renderer/src/features/library/library-item-save.ts');
 await test('Normal Library item PATCH queues only true hierarchy/path changes after committed update',async()=>{
  const block=routes.slice(routes.indexOf('app.patch("/api/library/:itemId"'),routes.indexOf('app.get("/api/library/',routes.indexOf('app.patch("/api/library/:itemId"')));
  assert.match(block,/const storageChange = .*body\.parentId/s);
@@ -77,11 +77,11 @@ await test('One route injects one job authority into mounted Library',async()=>{
  assert.match(mounted,/sha256File, jobQueue/);
 });
 await test('Library inspector preserves partial outcome, stores repair job and shows progress',async()=>{
- assert.match(ui,/repair\.reconciled === false/);
+ assert.match(ui,/saved\.reconciled === false/);
  assert.match(ui,/cluster\.library\.storageRepairJob/);
  assert.match(ui,/setStorageRepair\(\{ id: repair\.reconciliationJobId/);
- assert.match(ui,/repair\.warning/);
- assert.match(ui,/setMessage\(result\.queued/);
+ assert.match(ui,/saved\.warning/);
+ assert.match(ui,/message: result\.queued \?/);
 });
 await test('No remaining synchronous repair call in request-side Library edits',async()=>{
  assert.doesNotMatch(routes,/await reconcileLibraryStoredFiles\(/);

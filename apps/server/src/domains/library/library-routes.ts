@@ -1,4 +1,5 @@
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
+import { summarizeLibraryFolder } from "./library-folder-summary.js";
 import { adoptLibraryProject, resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
 import { isLibraryRetentionActive, libraryMetadataMutationDenial } from "./library-retention-relocation.js";
 import { createHash } from "node:crypto";
@@ -190,6 +191,7 @@ export function registerLibraryRoutes({
   const serializeLibraryItem = createLibraryItemSerializer(serializeUserLite);
   const clo = createCloService({ prisma, resolveStoredLibraryFile: (item: any) => resolveStoredLibraryFile(item) });
   const PROJECT_FOLDER_SOURCE = "project-folder";
+  const FOLDER_SUMMARY_ROW_LIMIT = 20_000;
   const libraryContextSelect = {
     id: true, projectId: true, ownerId: true, reviewerId: true, parentId: true, creatorId: true, uploaderId: true, lastEditorId: true, generatedForUserId: true,
     title: true, type: true, status: true, priority: true, tags: true, externalUrl: true, pinned: true, versionLabel: true, reviewDueAt: true, approvedAt: true,
@@ -1487,6 +1489,32 @@ export function registerLibraryRoutes({
     await logActivity({ userId: user.id, projectId: item.projectId, type: "created", entityType: "library", entityId: item.id, title: "Library item created", message: item.title, metadata: { type: item.type, status: item.status } });
     clearLibraryContextCache();
     return serializeLibraryItem(item, true);
+  });
+
+  // Folder manager: totals, space by kind, subfolders, largest, duplicate and
+  // long-untouched files. Without folderId it summarizes everything the caller can see.
+  app.get("/api/library/folder-summary", async (request, reply) => {
+    const params = z.object({ itemId: z.string().min(1).max(200).default("root") }).parse({ itemId: (request.query as any)?.folderId || undefined });
+    let context: Awaited<ReturnType<typeof accessContext>>;
+    if (params.itemId === "root") context = await accessContext(request);
+    else {
+      const found = await findAccessibleItem(request, reply, params.itemId);
+      if (!found) return;
+      if (found.item.type !== "folder") return reply.code(400).send({ ok: false, error: "Only folders have a folder summary." });
+      context = found.context;
+    }
+    const candidates = await prisma.libraryItem.findMany({
+      where: { status: { notIn: ["archived", "trashed"] } },
+      select: libraryContextSelect,
+      orderBy: { id: "asc" },
+      take: FOLDER_SUMMARY_ROW_LIMIT + 1,
+    });
+    const visible = candidates.slice(0, FOLDER_SUMMARY_ROW_LIMIT).filter((item: any) => visibleFor(context, item));
+    const ids = new Set(visible.map((item: any) => item.id));
+    const rows = params.itemId === "root"
+      ? visible.map((item: any) => ({ ...item, parentId: item.parentId && ids.has(item.parentId) ? item.parentId : "root" }))
+      : visible;
+    return sendPrivateRevalidated(request, reply, { ok: true, ...summarizeLibraryFolder(params.itemId, rows), truncated: candidates.length > FOLDER_SUMMARY_ROW_LIMIT });
   });
 
   app.get("/api/library/:itemId/permissions", async (request, reply) => {

@@ -316,6 +316,7 @@
     "cluster:g26:streaming-diagnostic": "node tools/scripts/cluster-g26-streaming-diagnostic-contract-tests.mjs && go -C tools/native/package-stager-go test ./...",
     "cluster:g26:qt-download-continuity": "node tools/scripts/cluster-g26-qt-download-continuity-tests.mjs",
     "cluster:g26:desktop-queue-custody": "node tools/scripts/cluster-g26-desktop-queue-custody-tests.mjs",
+    "cluster:library:folder-summary": "node tools/scripts/cluster-library-folder-summary-tests.mjs",
     "cluster:g26:transfer-journal-status": "node tools/scripts/cluster-g26-transfer-journal-status-tests.mjs",
     "cluster:g26:multiwindow-transfer-ownership": "node tools/scripts/cluster-g26-multiwindow-transfer-ownership-tests.mjs",
     "cluster:g26:qt-canonical-upload": "node tools/scripts/cluster-g26-qt-canonical-upload-contract-tests.mjs && node tools/scripts/cluster-g26-qt-download-continuity-tests.mjs && node tools/scripts/cluster-g26-multiwindow-transfer-ownership-tests.mjs",

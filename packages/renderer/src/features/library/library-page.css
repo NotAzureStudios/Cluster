@@ -55,13 +55,8 @@
 .cluster-library-workspace .library-bulk-v217 > .cluster-button-v425:last-child { margin-left: auto; }
 /* Inspector: a fixed, narrower column so the grid keeps its width. */
 .cluster-library-workspace .cluster-master-detail-v429.detail-open:not(.detail-resizable) { grid-template-columns: minmax(0, 1fr) 360px; }
-.cluster-library-workspace .library-inspector-v217 [role="tablist"] { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.cluster-library-workspace .library-inspector-v217 [role="tablist"] > * { flex: none; white-space: nowrap; }
 /* The panel frame already has a close button. */
 .cluster-library-workspace .cluster-master-detail-v429 .library-inspector-close-v220 { display: none; }
-.cluster-library-workspace .library-inspector-tabs-v217 { display: flex !important; gap: 2px; padding: 2px; border-radius: var(--cluster-radius-control); background: var(--cluster-recess); }
-.cluster-library-workspace .library-inspector-tabs-v217 > button { flex: 1 1 auto; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-xs); white-space: nowrap; cursor: pointer; }
-.cluster-library-workspace .library-inspector-tabs-v217 > button.active { background: var(--cluster-workbench-panel); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .3); }
 /* Grid: as many columns as fit at every width (inspector open or not). */
 .cluster-library-workspace.library-workspace-v217 .library-grid-v217 { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
 .cluster-library-workspace.library-workspace-v217 .library-grid-v217.is-compact-v11 { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)) !important; gap: 8px; }
