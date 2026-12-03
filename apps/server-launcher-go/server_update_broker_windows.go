@@ -87,10 +87,13 @@ func queryBrokerService() (managedServiceInfo, string, error) {
 	if ok == 0 { return managedServiceInfo{}, "", serviceError("query update broker", callErr) }
 	// QueryServiceConfigW returns a self-contained buffer. The strings inside
 	// it remain live until the image path has been copied into Go memory.
+	// The SCM rejects buffers over 8 KB with RPC_X_BAD_STUB_DATA, so ask for
+	// the exact size first.
 	var required uint32
-	const maxConfig = 32 * 1024
-	buffer := make([]byte, maxConfig)
 	queryConfig := serviceDLL.NewProc("QueryServiceConfigW")
+	queryConfig.Call(service, 0, 0, uintptr(unsafe.Pointer(&required)))
+	if required == 0 || required > 8*1024 { return managedServiceInfo{}, "", errors.New("broker SCM configuration has an unexpected size") }
+	buffer := make([]byte, required)
 	ok, _, callErr = queryConfig.Call(service, uintptr(unsafe.Pointer(&buffer[0])),
 		uintptr(len(buffer)), uintptr(unsafe.Pointer(&required)))
 	if ok == 0 { return managedServiceInfo{}, "", serviceError("read update broker image", callErr) }
