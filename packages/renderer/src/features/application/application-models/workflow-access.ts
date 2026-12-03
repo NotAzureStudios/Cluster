@@ -107,7 +107,7 @@ export type ExternalPortalRule = {
   updatedAt?: string;
 };
 
-export type AccessSubjectKind = "member" | "team" | "external" | "all";
+export type AccessSubjectKind = "member" | "team" | "department" | "external" | "all";
 
 export type AccessTargetKind = ClusterAccessTargetKind;
 

@@ -10,7 +10,7 @@ export async function previewProjectRuleImpact(input: {
   project: any;
   targetKind: string;
   targetId: string;
-  subjectKind: "member" | "team" | "external" | "all";
+  subjectKind: "member" | "team" | "department" | "external" | "all";
   subjectId: string | null;
   effect: "allow" | "deny";
   level: "none" | "view" | "contribute" | "manage";
@@ -33,6 +33,11 @@ export async function previewProjectRuleImpact(input: {
     teamMemberLimitReached = members.length >= 1000;
     where.userId = { in: members.map((row: any) => row.userId) };
   }
+  if (input.subjectKind === "department") {
+    const employed = await prisma.employment.findMany({ where: { departmentId: input.subjectId, active: true }, select: { userId: true }, take: 1000 });
+    teamMemberLimitReached = employed.length >= 1000;
+    where.userId = { in: employed.map((row: any) => row.userId) };
+  }
   // External is an account-type/role predicate. Scan a larger bounded window
   // before sampling; otherwise the first 40 internal accounts could yield a
   // misleading zero-person preview of a studio that has external members.
@@ -47,13 +52,14 @@ export async function previewProjectRuleImpact(input: {
   const candidates = eligible.slice(0, SAMPLE_LIMIT);
   const users = candidates.map((row: any) => row.user);
   const ids = users.map((user: any) => user.id);
-  const [memberships, teamRows, activeRules] = await Promise.all([
+  const [memberships, teamRows, activeRules, employments] = await Promise.all([
     prisma.projectMembership.findMany({ where: { projectId: project.id, userId: { in: ids }, status: "active" } }),
     prisma.studioTeamMember.findMany({ where: { userId: { in: ids }, archived: false, team: { archived: false } }, select: { userId: true, teamId: true } }),
     prisma.accessRule.findMany({ where: { status: "active", OR: [
       { targetKind: input.targetKind, targetId: input.targetId },
       ...(input.targetKind === "project" ? [] : [{ targetKind: "project", targetId: project.id }]),
     ] } }),
+    prisma.employment.findMany({ where: { userId: { in: ids }, active: true }, select: { userId: true, departmentId: true } }),
   ]);
   const scopedProject = { ...project, memberships };
   const proposedRule = {
@@ -67,7 +73,7 @@ export async function previewProjectRuleImpact(input: {
   const after: Record<string, number> = { none: 0, view: 0, contribute: 0, manage: 0 };
   let elevated = 0, reduced = 0, unchanged = 0;
   for (const member of candidates) {
-    const user = { ...member.user, studioTeamMemberships: teamRows.filter((row: any) => row.userId === member.userId).map((row: any) => ({ teamId: row.teamId, archived: false })) };
+    const user = { ...member.user, employment: { departmentId: employments.find((row: any) => row.userId === member.userId)?.departmentId || null }, studioTeamMemberships: teamRows.filter((row: any) => row.userId === member.userId).map((row: any) => ({ teamId: row.teamId, archived: false })) };
     const levelFor = (rules: any[]) => {
       const check = (minimum: string) => input.targetKind === "project"
         ? authorization.hasProjectResourceAccess(user, member.role, scopedProject, rules, minimum)

@@ -1225,7 +1225,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                       </div>)}</div>
                       {!effectiveAdminMode && !profileAccess.length ? <p className="muted">No tool access.</p> : null}
                     </section>
-                    {(self || effectiveAdminMode) && <PersonAddedToPanel personId={profile.id} personName={displayUserName(profile)} projects={projects} canManage={effectiveAdminMode} onOpenProject={onOpenProject} onProjectsChanged={() => void onReloadProjects?.()} />}
+                    {(self || effectiveAdminMode) && <PersonAddedToPanel personId={profile.id} personName={displayUserName(profile)} department={(profile as any).employment?.department?.name || profile.department || null} profileRevision={(profile as any).profileRevision ?? null} projects={projects} canManage={effectiveAdminMode} onOpenProject={onOpenProject} onProjectsChanged={() => void onReloadProjects?.()} onPersonChanged={() => { setDirectoryRefresh((current) => current + 1); void loadProfile(profile.id, true); }} />}
                     {(self || effectiveAdminMode) && <PersonEffectiveAccessPanel personId={profile.id} selfId={currentUser.id} />}
                   </div>;
                 })()}

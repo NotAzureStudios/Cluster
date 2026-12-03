@@ -8,7 +8,7 @@ import type { AuthorizationService } from "./authorization.js";
 const LEVELS = ["manage", "contribute", "view"] as const;
 const PAGE = 300;
 
-type Reason = { kind: "admin" | "lead" | "member" | "override" | "rule-allow" | "rule-deny" | "restricted" | "external" | "default" | "inactive"; label: string; ruleId?: string };
+type Reason = { kind: "admin" | "lead" | "member" | "override" | "rule-allow" | "rule-deny" | "external" | "default" | "inactive"; label: string; ruleId?: string };
 
 export async function listProjectAccessPeople(input: { prisma: any; authorization: AuthorizationService; project: any }) {
   const { prisma, authorization, project } = input;
@@ -21,14 +21,15 @@ export async function listProjectAccessPeople(input: { prisma: any; authorizatio
   const truncated = members.length > PAGE;
   const rows = members.slice(0, PAGE);
   const ids = rows.map((row: any) => row.userId);
-  const [memberships, teamRows, rules] = await Promise.all([
+  const [memberships, teamRows, rules, employments] = await Promise.all([
     prisma.projectMembership.findMany({ where: { projectId: project.id, userId: { in: ids }, status: "active" } }),
     prisma.studioTeamMember.findMany({ where: { userId: { in: ids }, archived: false, team: { archived: false } }, select: { userId: true, teamId: true, team: { select: { name: true } } } }),
     prisma.accessRule.findMany({ where: { status: "active", targetKind: "project", targetId: project.id } }),
+    prisma.employment.findMany({ where: { userId: { in: ids }, active: true }, select: { userId: true, departmentId: true } }),
   ]);
   const scopedProject = { ...project, memberships };
   const people = rows.map((row: any) => {
-    const user = { ...row.user, studioTeamMemberships: teamRows.filter((team: any) => team.userId === row.userId).map((team: any) => ({ teamId: team.teamId, archived: false })) };
+    const user = { ...row.user, employment: { departmentId: employments.find((entry: any) => entry.userId === row.userId)?.departmentId || null }, studioTeamMemberships: teamRows.filter((team: any) => team.userId === row.userId).map((team: any) => ({ teamId: team.teamId, archived: false })) };
     const level = LEVELS.find((candidate) => authorization.hasProjectResourceAccess(user, row.role, scopedProject, rules, candidate)) || "none";
     return {
       userId: row.userId,
@@ -48,12 +49,13 @@ export async function listProjectAccessPeople(input: { prisma: any; authorizatio
 /* One person's effective level on one project, by the same rule as the list. */
 export async function projectLevelForUser(input: { prisma: any; authorization: AuthorizationService; project: any; user: any; role: string | null }) {
   const { prisma, authorization, project, user, role } = input;
-  const [memberships, teamRows, rules] = await Promise.all([
+  const [memberships, teamRows, rules, employment] = await Promise.all([
     prisma.projectMembership.findMany({ where: { projectId: project.id, userId: user.id, status: "active" } }),
     prisma.studioTeamMember.findMany({ where: { userId: user.id, archived: false, team: { archived: false } }, select: { teamId: true } }),
     prisma.accessRule.findMany({ where: { status: "active", targetKind: "project", targetId: project.id } }),
+    prisma.employment.findFirst({ where: { userId: user.id, active: true }, select: { departmentId: true } }),
   ]);
-  const scoped = { ...user, studioTeamMemberships: teamRows.map((team: any) => ({ teamId: team.teamId, archived: false })) };
+  const scoped = { ...user, employment: user.employment || { departmentId: employment?.departmentId || null }, studioTeamMemberships: teamRows.map((team: any) => ({ teamId: team.teamId, archived: false })) };
   return LEVELS.find((candidate) => authorization.hasProjectResourceAccess(scoped, role, { ...project, memberships }, rules, candidate)) || "none";
 }
 
@@ -67,7 +69,6 @@ function reasonFor(authorization: AuthorizationService, user: any, role: string 
   const allow = matching.filter((rule: any) => rule.effect === "allow").sort((a: any, b: any) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level))[0];
   if (allow && level !== "none") return { kind: "rule-allow", label: "Granted by a rule", ruleId: allow.id };
   const scoped = authorization.accessRulesForTarget(rules, "project", project.id, project.id);
-  if (level === "none" && scoped.some((rule: any) => rule.effect === "allow")) return { kind: "restricted", label: "Not on the allow list" };
   switch (explained.source) {
     case "project-membership-lead": return { kind: "lead", label: "Project lead" };
     case "project-membership": return { kind: "member", label: "On the project crew" };

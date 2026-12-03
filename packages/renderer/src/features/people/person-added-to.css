@@ -4,8 +4,11 @@
 .pat__group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
 .pat__group-head h4 { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: var(--cluster-font-size-xs); font-weight: 600; }
 .pat__group-head small { font-weight: 400; color: var(--muted); }
+.pat__inline-add { display: flex; align-items: center; gap: 6px; }
+.pat__inline-add .cluster-select-v227 { width: 170px; }
 .pat__add { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 6px; align-items: center; padding: 8px; margin-bottom: 4px; border-radius: 10px; background: var(--cluster-recess, var(--surface-2)); }
 .pat__row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 150px 32px; align-items: center; gap: 10px; min-height: 40px; padding: 2px 6px; border-radius: 8px; }
+.pat__row.is-wide { grid-template-columns: 22px minmax(0, 260px) 1fr 32px; }
 .pat__row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .pat__icon { display: inline-flex; color: var(--accent); }
 .pat__icon svg { width: 16px; height: 16px; }

@@ -572,6 +572,7 @@ model StudioTeam {
   leadUser  User? @relation("StudioTeamLead", fields: [leadUserId], references: [id], onDelete: SetNull)
   members   StudioTeamMember[]
   roles     TeamRole[]
+  folderPermissions FolderPermission[]
 
   @@unique([workspaceId, name])
   @@index([workspaceId, archived, updatedAt])
@@ -623,6 +624,7 @@ model Department {
   jobRoles JobRole[]
   teams StudioTeam[]
   projects Project[]
+  folderPermissions FolderPermission[]
 
   @@unique([workspaceId, name])
   @@index([workspaceId, archived, name])
@@ -2959,19 +2961,28 @@ model PersonnelRecordAccessEvent {
   @@index([action, createdAt])
 }
 
+/// A folder grant adds access for exactly one person, team or department.
 model FolderPermission {
-  id        String   @id @default(cuid())
-  folderId  String
-  userId    String
-  access    String   @default("view")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  folderId     String
+  userId       String?
+  teamId       String?
+  departmentId String?
+  access       String   @default("view")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  folder LibraryItem @relation(fields: [folderId], references: [id], onDelete: Cascade)
-  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder     LibraryItem @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team       StudioTeam? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 
   @@unique([folderId, userId])
+  @@unique([folderId, teamId])
+  @@unique([folderId, departmentId])
   @@index([userId, access])
+  @@index([teamId])
+  @@index([departmentId])
   @@index([folderId, access])
 }
 

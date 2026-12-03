@@ -15,7 +15,7 @@ export type LibraryAccessExplanation = {
   required: LibraryAccessLevel;
   effectiveAccess: LibraryAccessLevel | "none";
   reasonCode: "AUTH_REQUIRED" | "ADMIN_OVERRIDE" | "OWNER" | "FOLDER_GRANT" | "TARGET_POLICY" | "DENY";
-  contributors: Array<{ kind: string; id?: string | null; access?: string | null; inherited?: boolean; detail: string }>;
+  contributors: Array<{ kind: string; id?: string | null; access?: string | null; inherited?: boolean; via?: "person" | "team" | "department"; viaName?: string | null; detail: string }>;
 };
 
 type LibraryAccessDependencies = {
@@ -56,21 +56,33 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
         || typeof (db as any).folderPermission?.findMany !== "function"
         || typeof (db as any).libraryItem?.findMany !== "function") throw new Error("Library access providers are unavailable.");
     }
+    // Strict reads fail closed on errors. A missing team or department source can
+    // only withhold grants, never add them, so it reads as empty.
+    const read = async (query: () => Promise<any>) => {
+      try { return await query(); } catch (error) { if (options.strict && !(error instanceof TypeError)) throw error; return []; }
+    };
+    const member = user && !decorated?.isAdmin;
+    // Folder grants can name the person, a team they're on, or their department.
+    const [teamRows, employmentRows] = member ? await Promise.all([
+      read(() => (db as any).studioTeamMember.findMany({ where: { userId: user.id, archived: false, team: { archived: false } }, select: { teamId: true } })),
+      read(() => (db as any).employment.findMany({ where: { userId: user.id, active: true }, select: { departmentId: true } })),
+    ]) : [[], []];
+    const teamIds = (teamRows as any[]).map((row) => String(row.teamId));
+    const departmentIds = (employmentRows as any[]).map((row) => row.departmentId).filter(Boolean).map(String);
     const [rules, folderPermissions, folderRows] = await Promise.all([
       decorated?.isAdmin
         ? Promise.resolve([])
         : (options.strict
           ? (db as any).accessRule.findMany({ where: { status: "active" } })
           : ((db as any).accessRule?.findMany?.({ where: { status: "active" } }).catch(() => []) || Promise.resolve([]))),
-      user && !decorated?.isAdmin
-        ? (options.strict
-          ? (db as any).folderPermission.findMany({ where: { userId: user.id } })
-          : (db as any).folderPermission.findMany({ where: { userId: user.id } }).catch(() => []))
+      member
+        ? read(() => (db as any).folderPermission.findMany({
+          where: { access: { not: "none" }, OR: [{ userId: user.id }, ...(teamIds.length ? [{ teamId: { in: teamIds } }] : []), ...(departmentIds.length ? [{ departmentId: { in: departmentIds } }] : [])] },
+          include: { team: { select: { name: true } }, department: { select: { name: true } } },
+        }))
         : Promise.resolve([]),
-      user && !decorated?.isAdmin
-        ? (options.strict
-          ? (db as any).libraryItem.findMany({ where: { type: "folder", status: { notIn: ["archived", "trashed"] } }, select: { id: true, parentId: true } })
-          : (db as any).libraryItem.findMany({ where: { type: "folder", status: { notIn: ["archived", "trashed"] } }, select: { id: true, parentId: true } }).catch(() => []))
+      member
+        ? read(() => (db as any).libraryItem.findMany({ where: { type: "folder", status: { notIn: ["archived", "trashed"] } }, select: { id: true, parentId: true } }))
         : Promise.resolve([]),
     ]);
     const folderParents = new Map<string, string | null>((folderRows as any[]).map((folder) => [String(folder.id), folder.parentId ? String(folder.parentId) : null]));
@@ -86,20 +98,24 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
     return pending;
   }
 
+  /** The strongest grant reaching this item from its folder or any ancestor, through the person, a team or their department. */
   function folderPermissionTrace(context: LibraryAccessContext, item: any) {
     if (!context.user || context.decorated?.isAdmin) return null;
     const directFolderId = item?.type === "folder" ? String(item.id) : item?.parentId ? String(item.parentId) : null;
     let folderId: string | null = directFolderId;
     const visited = new Set<string>();
+    let best: { permission: any; sourceFolderId: string; inherited: boolean; rank: number } | null = null;
     while (folderId && !visited.has(folderId)) {
       visited.add(folderId);
-      // Grants only add access. Legacy "none" rows (saved for everyone the old
-      // dialog didn't pick) must never block people who have access otherwise.
-      const permission = context.folderPermissions.find((entry: any) => String(entry.folderId) === folderId && String(entry.access) !== "none");
-      if (permission) return { permission, sourceFolderId: folderId, inherited: folderId !== directFolderId };
+      for (const permission of context.folderPermissions) {
+        if (String(permission.folderId) !== folderId) continue;
+        const rank = FOLDER_ACCESS_RANK[String(permission.access)] ?? 0;
+        // Legacy "none" rows never block; nearer grants win ties.
+        if (rank > 0 && (!best || rank > best.rank)) best = { permission, sourceFolderId: folderId, inherited: folderId !== directFolderId, rank };
+      }
       folderId = context.folderParents.get(folderId) || null;
     }
-    return null;
+    return best;
   }
 
   function folderPermissionFor(context: LibraryAccessContext, item: any) {
@@ -127,7 +143,12 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
         required: minimum,
         effectiveAccess: grantAccess,
         reasonCode: "FOLDER_GRANT",
-        contributors: [{ kind: "folder-grant", id: trace.sourceFolderId, access: String(trace.permission.access), inherited: trace.inherited, detail: trace.inherited ? "Access is inherited from an ancestor folder grant." : "Access is granted on the containing folder." }],
+        contributors: [{
+          kind: "folder-grant", id: trace.sourceFolderId, access: String(trace.permission.access), inherited: trace.inherited,
+          via: trace.permission.teamId ? "team" : trace.permission.departmentId ? "department" : "person",
+          viaName: trace.permission.team?.name || trace.permission.department?.name || null,
+          detail: `${trace.permission.teamId ? `Added through the ${trace.permission.team?.name || ""} team` : trace.permission.departmentId ? `Added through the ${trace.permission.department?.name || ""} department` : "Added"}${trace.inherited ? " on a parent folder" : " to this folder"}.`,
+        }],
       };
     }
     const allowed = effective !== "none" && (FOLDER_ACCESS_RANK[effective] ?? 0) >= (FOLDER_ACCESS_RANK[minimum] ?? 1);

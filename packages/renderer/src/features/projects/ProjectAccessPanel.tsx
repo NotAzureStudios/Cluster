@@ -154,6 +154,8 @@ export function ProjectAccessPanelFeature({ project, media, currentUser, helpers
     }
     return Array.from(byId, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [currentUser, users]);
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => { void api<Array<{ id: string; name: string; archived?: boolean }>>("/api/departments").then((rows) => setDepartments((rows || []).filter((row) => !row.archived))).catch(() => setDepartments([])); }, []);
   const activeRules = rules.filter((rule) => rule.status !== "archived");
   const liveRules = activeRules.filter((rule) => rule.status === "active" && (!rule.expiresAt || new Date(rule.expiresAt).getTime() > Date.now()));
   const expiredRules = activeRules.filter((rule) => rule.status === "expired" || Boolean(rule.expiresAt && new Date(rule.expiresAt).getTime() <= Date.now()));
@@ -421,7 +423,7 @@ export function ProjectAccessPanelFeature({ project, media, currentUser, helpers
       setStatus("Copy failed. Select the URL manually.");
     }
   }
-  const subjectReady = !((form.subjectKind === "member" || form.subjectKind === "team") && !form.subjectId);
+  const subjectReady = !((form.subjectKind === "member" || form.subjectKind === "team" || form.subjectKind === "department") && !form.subjectId);
   // The server only accepts individual allows through a reviewed scoped grant.
   const needsGrantReview = form.subjectKind === "member" && form.effect === "allow";
   const counts = { manage: 0, contribute: 0, view: 0, none: 0 } as Record<AccessPerson["level"], number>;
@@ -501,16 +503,20 @@ export function ProjectAccessPanelFeature({ project, media, currentUser, helpers
             setForm((prev) => ({ ...prev, subjectKind, subjectId: subjectKind === "team" ? defaultTeamId : "" }));
           }}>
             <option value="team">Team</option>
+            <option value="department">Department</option>
             <option value="member">Person</option>
             <option value="external">External people</option>
             <option value="all">Everyone</option>
           </ClusterNativeSelect></label>
-          <label className="pa-field"><span>{form.subjectKind === "member" ? "Person" : form.subjectKind === "team" ? "Team" : "\u00a0"}</span>{form.subjectKind === "member" ? <ClusterNativeSelect value={form.subjectId} aria-label="Person" onChange={(event) => patch("subjectId", event.target.value)}>
+          <label className="pa-field"><span>{form.subjectKind === "member" ? "Person" : form.subjectKind === "team" ? "Team" : form.subjectKind === "department" ? "Department" : "\u00a0"}</span>{form.subjectKind === "member" ? <ClusterNativeSelect value={form.subjectId} aria-label="Person" onChange={(event) => patch("subjectId", event.target.value)}>
             <option value="">Choose…</option>
             {users.map((member) => <option key={member.id} value={member.id}>{displayUserName(member)}</option>)}
           </ClusterNativeSelect> : form.subjectKind === "team" ? <ClusterNativeSelect value={form.subjectId} aria-label="Team" onChange={(event) => patch("subjectId", event.target.value)}>
             <option value="">Choose…</option>
             {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+          </ClusterNativeSelect> : form.subjectKind === "department" ? <ClusterNativeSelect value={form.subjectId} aria-label="Department" onChange={(event) => patch("subjectId", event.target.value)}>
+            <option value="">Choose…</option>
+            {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
           </ClusterNativeSelect> : <span className="pa-field__none">{form.subjectKind === "all" ? "Everyone in the studio" : "Anyone outside the studio"}</span>}</label>
           <label className="pa-field"><span>Level</span><ClusterNativeSelect value={form.level} aria-label="Level" onChange={(event) => patch("level", event.target.value as ProjectPermissionLevel)} disabled={form.effect === "deny"}>
             {PROJECT_LEVEL_OPTIONS.filter((level) => level !== "none").map((level) => <option key={level} value={level}>{levelLabel(level)}</option>)}

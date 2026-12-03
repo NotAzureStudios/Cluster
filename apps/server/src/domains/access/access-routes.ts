@@ -81,7 +81,7 @@ async function requireManageTarget(
   return resolved;
 }
 
-async function resolveAccessSubject(prisma: any, subjectKind: "member" | "team" | "external" | "all", rawSubjectId: string | null | undefined, workspaceId?: string | null) {
+async function resolveAccessSubject(prisma: any, subjectKind: "member" | "team" | "department" | "external" | "all", rawSubjectId: string | null | undefined, workspaceId?: string | null) {
   if (subjectKind === "all") return { subjectId: null, subjectName: "Everyone" };
   if (subjectKind === "external") return { subjectId: null, subjectName: "External collaborators" };
 
@@ -97,6 +97,11 @@ async function resolveAccessSubject(prisma: any, subjectKind: "member" | "team" 
     return { subjectId: user.id, subjectName: String(user.displayName || user.username || user.id) };
   }
 
+  if (subjectKind === "department") {
+    const department = await prisma.department.findUnique({ where: { id: subjectId }, select: { id: true, name: true, workspaceId: true, archived: true } });
+    if (!department || department.archived || (workspaceId && department.workspaceId !== workspaceId)) return null;
+    return { subjectId: department.id, subjectName: department.name };
+  }
   const team = await prisma.studioTeam.findUnique({ where: { id: subjectId }, select: { id: true, name: true, workspaceId: true, archived: true } });
   if (!team || team.archived || (workspaceId && team.workspaceId !== workspaceId)) return null;
   return { subjectId: team.id, subjectName: team.name };
@@ -152,7 +157,7 @@ export function registerAccessRoutes(deps: AccessRouteDependencies) {
       projectId: z.string().min(1).max(128),
       targetKind: z.enum(ACCESS_RULE_TARGET_KINDS),
       targetId: z.string().min(1).max(128),
-      subjectKind: z.enum(["member", "team", "external", "all"]),
+      subjectKind: z.enum(["member", "team", "department", "external", "all"]),
       subjectId: z.string().max(128).nullable().optional(),
       effect: z.enum(["allow", "deny"]),
       level: z.enum(["none", "view", "contribute", "manage"]),
@@ -161,7 +166,7 @@ export function registerAccessRoutes(deps: AccessRouteDependencies) {
     const resolved = await requireManageTarget(deps, request, reply, body.targetKind, body.targetId, body.projectId);
     if (!resolved?.project) return;
     const subject = await resolveAccessSubject(prisma, body.subjectKind, body.subjectId, resolved.project.workspaceId);
-    if (!subject) return reply.code(400).send({ ok: false, code: "ACCESS_SUBJECT_INVALID", error: "Select an available workspace member or team." });
+    if (!subject) return reply.code(400).send({ ok: false, code: "ACCESS_SUBJECT_INVALID", error: "Select an available workspace member, team or department." });
     return previewProjectRuleImpact({
       prisma, authorization, project: resolved.project, targetKind: body.targetKind, targetId: body.targetId,
       subjectKind: body.subjectKind, subjectId: subject.subjectId,
@@ -290,7 +295,7 @@ export function registerAccessRoutes(deps: AccessRouteDependencies) {
       targetKind: z.enum(ACCESS_RULE_TARGET_KINDS),
       targetId: z.string().min(1),
       projectId: z.string().optional().nullable(),
-      subjectKind: z.enum(["member", "team", "external", "all"]),
+      subjectKind: z.enum(["member", "team", "department", "external", "all"]),
       subjectId: z.string().optional().nullable(),
       effect: z.enum(["allow", "deny"]).optional().default("allow"),
       level: z.enum(["none", "view", "contribute", "manage"]).optional().default("view"),

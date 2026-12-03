@@ -26,7 +26,7 @@ type Summary = {
   truncated?: boolean;
 };
 type FolderAccess = "none" | "view" | "contribute" | "edit" | "manage";
-type Explanation = { effectiveAccess: string; reasonCode: string; contributors: Array<{ detail: string; inherited?: boolean }> };
+type Explanation = { effectiveAccess: string; reasonCode: string; contributors: Array<{ detail: string; inherited?: boolean; via?: "person" | "team" | "department"; viaName?: string | null }> };
 export type FolderBulkAction = "trash" | "archive";
 
 const KIND_LOOK: Record<string, { label: string; color: string; icon: ClusterIconName }> = {
@@ -177,19 +177,37 @@ function Details({ folder, users, onSaved }: { folder: LibraryItem; users: User[
 const GRANT_OPTIONS = [{ value: "view", label: "Can view" }, { value: "contribute", label: "Can add files" }, { value: "edit", label: "Can edit" }, { value: "manage", label: "Can manage" }];
 const ACCESS_LABEL: Record<string, string> = { view: "Can view", contribute: "Can add files", edit: "Can edit", manage: "Can manage" };
 
+type GrantKind = "user" | "team" | "department";
+type Grant = { kind: GrantKind; subjectId: string; name: string; color: string | null; access: FolderAccess };
+type Group = { id: string; name: string; color: string | null; memberCount: number };
+type Candidate = { kind: GrantKind; id: string; name: string; detail: string; color: string | null };
+const KIND_ICON: Record<GrantKind, ClusterIconName> = { user: "user", team: "users", department: "operations" };
+const KIND_LABEL: Record<GrantKind, string> = { user: "Person", team: "Team", department: "Department" };
+
 function accessReason(explanation: Explanation) {
   const first = explanation.contributors[0];
   if (explanation.reasonCode === "OWNER") return "Owner";
   if (explanation.reasonCode === "ADMIN_OVERRIDE") return "Studio admin";
-  if (explanation.reasonCode === "FOLDER_GRANT") return first?.inherited ? "From a parent folder" : "Added here";
+  if (explanation.reasonCode === "FOLDER_GRANT") {
+    const via = first?.via === "team" ? `${first.viaName || "A"} team` : first?.via === "department" ? `${first.viaName || "Their"} department` : "Added";
+    return first?.inherited ? `${via} · parent folder` : via;
+  }
   if (explanation.reasonCode === "TARGET_POLICY") return "Project or studio role";
   return first?.detail || "";
 }
 
-/** People are added to a folder; nobody is listed just because they exist in the studio. */
+function SubjectMark({ kind, name, color }: { kind: GrantKind; name: string; color: string | null }) {
+  return kind === "user"
+    ? <span className="lfm-avatar">{name.slice(0, 1).toUpperCase()}</span>
+    : <span className="lfm-avatar is-group" style={color ? { background: `color-mix(in srgb, ${color} 30%, transparent)` } : undefined}><ClusterIcon name={KIND_ICON[kind]} /></span>;
+}
+
+/** Folders are shared by adding people, teams or departments; nobody is listed just because they exist in the studio. */
 function Sharing({ folder, onChanged }: { folder: LibraryItem; onChanged: () => void }) {
   const [people, setPeople] = useState<User[]>([]);
-  const [grants, setGrants] = useState<Record<string, FolderAccess>>({});
+  const [teams, setTeams] = useState<Group[]>([]);
+  const [departments, setDepartments] = useState<Group[]>([]);
+  const [grants, setGrants] = useState<Grant[]>([]);
   const [roster, setRoster] = useState<Array<{ user: User; explanation: Explanation }> | null>(null);
   const [state, setState] = useState<{ busy: boolean; message: string; ok: boolean }>({ busy: true, message: "", ok: true });
   const [query, setQuery] = useState("");
@@ -197,67 +215,67 @@ function Sharing({ folder, onChanged }: { folder: LibraryItem; onChanged: () => 
   async function load() {
     try {
       const [result, access] = await Promise.all([
-        api<{ users: User[]; permissions: Array<{ userId: string; access: FolderAccess }> }>(`/api/library/${folder.id}/permissions`),
+        api<{ users: User[]; teams: Group[]; departments: Group[]; grants: Grant[] }>(`/api/library/${folder.id}/permissions`),
         queryApi<{ roster: Array<{ user: User; explanation: Explanation }> | null }>(`/api/library/${folder.id}/access-explanation`, { force: true, tags: ["library", `library:${folder.id}:access`] }),
       ]);
-      setPeople(result.users || []);
-      setGrants(Object.fromEntries((result.permissions || []).filter((entry) => entry.access !== "none").map((entry) => [entry.userId, entry.access])) as Record<string, FolderAccess>);
+      setPeople(result.users || []); setTeams(result.teams || []); setDepartments(result.departments || []); setGrants(result.grants || []);
       setRoster(access.roster);
       setState({ busy: false, message: "", ok: true });
     } catch (error) { setState({ busy: false, message: error instanceof Error ? error.message : "Sharing could not be loaded.", ok: false }); }
   }
   useEffect(() => { setState({ busy: true, message: "", ok: true }); void load(); }, [folder.id]);
-  // Each change applies right away; the server stores the full grant list.
-  async function apply(next: Record<string, FolderAccess>, message: string) {
-    const previous = grants;
-    setGrants(next);
+  async function change(kind: GrantKind, subjectId: string, access: FolderAccess | null, message: string) {
     setState({ busy: true, message: "", ok: true });
     try {
-      await api(`/api/library/${folder.id}/permissions`, { method: "PUT", body: JSON.stringify({ entries: Object.entries(next).map(([userId, access]) => ({ userId, access })) }) });
+      await api(`/api/library/${folder.id}/permissions/${kind}/${encodeURIComponent(subjectId)}`, access ? { method: "PUT", body: JSON.stringify({ access }) } : { method: "DELETE" });
       await load();
       setState({ busy: false, message, ok: true });
       onChanged();
-    } catch (error) {
-      setGrants(previous);
-      setState({ busy: false, message: error instanceof Error ? error.message : "Sharing could not be saved.", ok: false });
-    }
+    } catch (error) { setState({ busy: false, message: error instanceof Error ? error.message : "Sharing could not be saved.", ok: false }); }
   }
-  const byId = new Map(people.map((user) => [user.id, user]));
-  const added = Object.keys(grants).map((id) => byId.get(id)).filter((user): user is User => Boolean(user)).sort((a, b) => userName(a).localeCompare(userName(b)));
-  const others = (roster || []).filter((entry) => entry.explanation.effectiveAccess !== "none" && !grants[entry.user.id])
+  const granted = new Set(grants.map((grant) => `${grant.kind}:${grant.subjectId}`));
+  const directPeople = new Set(grants.filter((grant) => grant.kind === "user").map((grant) => grant.subjectId));
+  const others = (roster || []).filter((entry) => entry.explanation.effectiveAccess !== "none" && !directPeople.has(entry.user.id))
     .sort((a, b) => Number(b.explanation.reasonCode === "OWNER") - Number(a.explanation.reasonCode === "OWNER") || userName(a.user).localeCompare(userName(b.user)));
   const needle = query.trim().toLowerCase();
-  const candidates = people.filter((user) => !grants[user.id] && (!needle || `${userName(user)} ${user.username}`.toLowerCase().includes(needle))).slice(0, 8);
-  const add = (user: User) => { setQuery(""); setAdding(false); void apply({ ...grants, [user.id]: "view" }, `${userName(user)} added`); };
+  const candidates: Candidate[] = [
+    ...teams.map((team) => ({ kind: "team" as const, id: team.id, name: team.name, detail: `Team · ${team.memberCount} ${team.memberCount === 1 ? "person" : "people"}`, color: team.color })),
+    ...departments.map((department) => ({ kind: "department" as const, id: department.id, name: department.name, detail: `Department · ${department.memberCount} ${department.memberCount === 1 ? "person" : "people"}`, color: department.color })),
+    ...people.map((user) => ({ kind: "user" as const, id: user.id, name: userName(user), detail: `@${user.username}`, color: null })),
+  ].filter((entry) => !granted.has(`${entry.kind}:${entry.id}`) && (!needle || `${entry.name} ${entry.detail}`.toLowerCase().includes(needle))).slice(0, 12);
+  const sortedGrants = grants.slice().sort((a, b) => ["team", "department", "user"].indexOf(a.kind) - ["team", "department", "user"].indexOf(b.kind) || a.name.localeCompare(b.name));
   return <div className="lfm-form">
     <div className="lfm-share-head">
-      <h3>People with access <small>{added.length + others.length}</small></h3>
-      <ClusterButton size="compact" variant="primary" onClick={() => setAdding((open) => !open)}><ClusterIcon name="plus" />Add people</ClusterButton>
+      <h3>Who has access</h3>
+      <ClusterButton size="compact" variant="primary" onClick={() => setAdding((open) => !open)}><ClusterIcon name="plus" />Add</ClusterButton>
     </div>
     {adding ? <div className="lfm-add">
-      <label className="lfm-search"><ClusterIcon name="search" /><input className="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or username" aria-label="Find someone to add" /></label>
-      <div className="lfm-add__results" role="listbox" aria-label="People you can add">
-        {candidates.map((user) => <button key={user.id} type="button" role="option" aria-selected="false" onClick={() => add(user)}><span className="lfm-avatar">{userName(user).slice(0, 1).toUpperCase()}</span><strong>{userName(user)}</strong><small>@{user.username}</small></button>)}
-        {!candidates.length ? <p className="lfm-empty">{needle ? "No one matches." : "Everyone is already added."}</p> : null}
+      <label className="lfm-search"><ClusterIcon name="search" /><input className="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person, team or department" aria-label="Find someone to add" /></label>
+      <div className="lfm-add__results" role="listbox" aria-label="People, teams and departments you can add">
+        {candidates.map((entry) => <button key={`${entry.kind}:${entry.id}`} type="button" role="option" aria-selected="false" onClick={() => { setQuery(""); setAdding(false); void change(entry.kind, entry.id, "view", `${entry.name} added`); }}>
+          <SubjectMark kind={entry.kind} name={entry.name} color={entry.color} /><strong>{entry.name}</strong><small>{entry.detail}</small>
+        </button>)}
+        {!candidates.length ? <p className="lfm-empty">{needle ? "No matches." : "Everyone is already added."}</p> : null}
       </div>
     </div> : null}
     <div className="lfm-people">
-      {added.map((user) => <div key={user.id} className="lfm-person">
-        <span className="lfm-avatar">{userName(user).slice(0, 1).toUpperCase()}</span>
-        <span className="lfm-person__name"><strong>{userName(user)}</strong><small>Added here</small></span>
-        <ClusterSelect ariaLabel={`${userName(user)} folder access`} value={grants[user.id]} disabled={state.busy} onChange={(access) => void apply({ ...grants, [user.id]: access as FolderAccess }, "Saved")} options={GRANT_OPTIONS} />
-        <ClusterIconButton label={`Remove ${userName(user)}`} disabled={state.busy} onClick={() => { const next = { ...grants }; delete next[user.id]; void apply(next, `${userName(user)} removed`); }}><ClusterIcon name="close" /></ClusterIconButton>
+      {sortedGrants.map((grant) => <div key={`${grant.kind}:${grant.subjectId}`} className="lfm-person">
+        <SubjectMark kind={grant.kind} name={grant.name} color={grant.color} />
+        <span className="lfm-person__name"><strong>{grant.name}</strong><small>{grant.kind === "user" ? "Added here" : `${KIND_LABEL[grant.kind]} · everyone in it`}</small></span>
+        <ClusterSelect ariaLabel={`${grant.name} folder access`} value={grant.access} disabled={state.busy} onChange={(access) => void change(grant.kind, grant.subjectId, access as FolderAccess, "Saved")} options={GRANT_OPTIONS} />
+        <ClusterIconButton label={`Remove ${grant.name}`} disabled={state.busy} onClick={() => void change(grant.kind, grant.subjectId, null, `${grant.name} removed`)}><ClusterIcon name="close" /></ClusterIconButton>
       </div>)}
+      {others.length ? <p className="lfm-people__label">Also have access</p> : null}
       {others.map(({ user, explanation }) => <div key={user.id} className="lfm-person is-inherited">
-        <span className="lfm-avatar">{userName(user).slice(0, 1).toUpperCase()}</span>
+        <SubjectMark kind="user" name={userName(user)} color={null} />
         <span className="lfm-person__name"><strong>{userName(user)}</strong><small>{accessReason(explanation)}</small></span>
         <span className="lfm-person__level">{ACCESS_LABEL[explanation.effectiveAccess] || explanation.effectiveAccess}</span>
         <span />
       </div>)}
-      {!state.busy && !added.length && !others.length ? <p className="lfm-empty">Only you can see this folder. Add people to share it.</p> : null}
-      {roster === null && !state.busy ? <p className="lfm-note">You can see who was added here; ask a manager to see everyone with access.</p> : null}
+      {!state.busy && !grants.length && !others.length ? <p className="lfm-empty">Only you can see this folder. Add people, teams or departments to share it.</p> : null}
+      {roster === null && !state.busy ? <p className="lfm-note">Ask a manager to see everyone with access.</p> : null}
     </div>
-    <p className="lfm-note">People added here can reach this folder and its subfolders. Owners, studio admins and project roles keep their own access.</p>
+    <p className="lfm-note">Adding a team or department shares the folder and its subfolders with everyone in it, including people who join later. Owners, admins and project roles keep their own access.</p>
     {state.message ? <span className={state.ok ? "lfm-ok" : "lfm-error"} role={state.ok ? "status" : "alert"}>{state.message}</span> : null}
   </div>;
 }

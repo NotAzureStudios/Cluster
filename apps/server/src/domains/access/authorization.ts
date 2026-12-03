@@ -1,7 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { CLUSTER_ACCESS_TARGET_KINDS, CLUSTER_TOOL_PERMISSION_KEYS, createClusterExplanation, clusterProjectBundleCap, validateClusterProjectBundlePolicies, resolveAssignedPermissionBundles, validateClusterPermissionBundles, resolveClusterEffectiveState, type ClusterEffectiveStateLayer, type ClusterToolPermissionKey } from "@cluster/shared";
 import { membershipIsLead, projectMembershipForUser } from "../projects/project-membership.js";
-import { isExclusiveAccessAllow } from "./scoped-grant-policy.js";
 import { decisionResource, minimumForAuthorizationAction, type AuthorizationAction, type AuthorizationActor, type AuthorizationContext, type AuthorizationDecision, type AuthorizationResource } from "./authorization-decision.js";
 import { workforceAuthorityProjection } from "../workforce/workforce-user-authority.js";
 import { canAccessCalendarEvent } from "../planning/calendar-access.js";
@@ -391,6 +390,10 @@ export function createAuthorizationService(deps: AuthorizationDependencies) {
         return String(membership?.teamId || membership?.team?.id || "").trim() === subjectId;
       });
     }
+    if (rule.subjectKind === "department") {
+      const subjectId = String(rule.subjectId || "").trim();
+      return Boolean(subjectId) && String(user?.employment?.departmentId || user?.employment?.department?.id || "").trim() === subjectId;
+    }
     if (rule.subjectKind === "external") return isExternalCollaboratorRole(user, role);
     return false;
   }
@@ -410,16 +413,12 @@ export function createAuthorizationService(deps: AuthorizationDependencies) {
     const scoped = accessRulesForTarget(rules, targetKind, targetId, projectId);
     if (!scoped.length) return null;
     const matching = scoped.filter((rule) => accessSubjectMatchesUser(rule, user, role));
+    // An explicit Block wins for the people it names.
     if (matching.some((rule) => rule.effect === "deny")) return "none";
-    const legacyAllows = matching.filter(isExclusiveAccessAllow);
-    // Existing explicit allowlists remain exclusive: a new F10 grant is not a
-    // shortcut around a deliberately restricted Project or its deny rules.
-    if (!legacyAllows.length && scoped.some(isExclusiveAccessAllow)) return "none";
-    const additiveAllows = matching.filter((rule) => rule.effect === "allow" && rule.governedGrantId);
-    const allows = [...legacyAllows, ...additiveAllows];
+    // Allow rules only add: they raise the people they name and never restrict anyone else.
+    const allows = matching.filter((rule) => rule.effect === "allow");
     if (!allows.length) return null;
-    const startingLevel = legacyAllows.length ? "none" : baseLevel;
-    return allows.reduce((best, rule) => ((PROJECT_PERMISSION_ORDER[rule.level] || 0) > (PROJECT_PERMISSION_ORDER[best] || 0) ? rule.level : best), startingLevel);
+    return allows.reduce((best, rule) => ((PROJECT_PERMISSION_ORDER[rule.level] || 0) > (PROJECT_PERMISSION_ORDER[best] || 0) ? rule.level : best), baseLevel);
   }
 
   function hasTargetAccess(user: any, role: string | null | undefined, targetKind: string, targetId: string, project: any | null | undefined, rules: any[], min = "view") {

@@ -56,7 +56,13 @@ console.log(`${n}/${n} folder summary checks passed`);
 // Folder grants are additive: stored "none" rows never block, and saving never writes them.
 const access = readFileSync("apps/server/src/domains/library/library-access-service.ts", "utf8");
 const routes = readFileSync("apps/server/src/domains/library/library-routes.ts", "utf8");
-assert.match(access, /String\(entry\.folderId\) === folderId && String\(entry\.access\) !== "none"/);
+assert.match(access, /if \(rank > 0 && \(!best \|\| rank > best\.rank\)\)/);
+assert.match(access, /teamId: \{ in: teamIds \}/);
+assert.match(access, /departmentId: \{ in: departmentIds \}/);
 assert.match(access, /grantRank >= \(FOLDER_ACCESS_RANK\[effective\] \?\? 0\)/);
-assert.match(routes, /entry\.access !== "none" && activeUserIds\.has\(entry\.userId\)/);
-console.log("PASS folder grants only add access");
+assert.match(routes, /permissions\/:kind\/:subjectId/);
+const auth = readFileSync("apps/server/src/domains/access/authorization.ts", "utf8");
+assert.match(auth, /Allow rules only add/);
+assert.doesNotMatch(auth, /isExclusiveAccessAllow/);
+assert.match(auth, /rule\.subjectKind === "department"/);
+console.log("PASS folder grants and allow rules only add access, for people, teams and departments");

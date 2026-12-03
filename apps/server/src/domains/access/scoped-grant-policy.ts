@@ -29,9 +29,3 @@ export function requireScopedGrantExtension(rule: any, row: any, now = new Date(
     throw new PeopleGovernanceError("SCOPED_GRANT_NOT_EXTENSION", "An extension must increase the existing expiry.", 400);
   return rule;
 }
-
-// Existing manual Access Rule allowlists are intentionally exclusive. Independently
-// reviewed personal grants are additive to baseline Project access for nonrecipients.
-export function isExclusiveAccessAllow(rule: any) {
-  return rule.effect === "allow" && !rule.governedGrantId;
-}

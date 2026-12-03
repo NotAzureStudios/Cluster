@@ -53,6 +53,7 @@ const prisma = {
   workspaceMember:{findMany: async ({where, take}) => members.filter(row => !where.userId || (typeof where.userId==='string' ? row.userId===where.userId : where.userId.in.includes(row.userId))).slice(0,take)},
   projectMembership:{findMany: async () => [{userId:'u1',status:'active',accessLevel:'view'}]},
   studioTeamMember:{findMany: async () => [{userId:'u1',teamId:'t1'}]},
+  employment:{findMany: async () => []},
   accessRule:{findMany: async () => {stored++; return []; }},
 };
 const authorization = {
