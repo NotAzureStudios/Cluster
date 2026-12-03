@@ -32,6 +32,7 @@ export const CLUSTER_HELP_TOPICS: readonly ClusterHelpTopic[] = [
   { screen: "serverConfig", title: "Server Config", purpose: "Configure this Cluster installation and managed services.", tasks: ["Review diagnostics and dependency health.", "Distinguish saved from restart-required settings.", "Use the recovery workflow rather than editing private runtime files."], recovery: "Native gateway activation and restart execution can require local Server Manager support." },
   { screen: "admin", title: "Operations", purpose: "Review studio-wide health, approvals and operational issues.", tasks: ["Triage actionable alerts and approvals.", "Inspect the evidence behind health states.", "Confirm service and permission impact before changes."], recovery: "Do not treat an unverified background service state as a successful recovery." },
   { screen: "toolInfrastructure", title: "Tool Configuration", purpose: "Configure available tools and their runtime behavior.", tasks: ["Check which tools are enabled.", "Review inheritance and access policy.", "Confirm that disabling a tool also suspends optional work."], recovery: "An intentionally disabled tool should report why it cannot be opened." },
+  { screen: "transfers", title: "Transfers", purpose: "Watch uploads and downloads with live speed and time remaining.", tasks: ["Pause, resume or cancel a transfer.", "Retry failed transfers.", "Clear finished transfers."], recovery: "A failed upload keeps its local file until you remove it; Retry resumes from what the server already has." },
   { screen: "desktop", title: "Desktop", purpose: "Use native workspaces, offline support and operating-system integration.", tasks: ["Check current server connection.", "Use managed transfers and windows where available.", "Reconnect before replaying offline changes."], recovery: "Unsynced offline changes should not be discarded to hide a connectivity error." },
   { screen: "myRecords", title: "My Records", purpose: "Find personal records delivered through the Packets workspace.", tasks: ["Review records assigned to you.", "Open the current published document when available.", "Complete required acknowledgements without requesting source Library access."], recovery: "An unavailable record may have been revoked, superseded, or restricted by audience policy." },
   { screen: "builds", title: "Builds", purpose: "Find Project-associated build and release evidence.", tasks: ["Select a Project to see its Builds.", "Review build status, version, and provenance.", "Inspect release blockers before sharing or publishing."], recovery: "Build records require current Project access; use Projects if a prior link is unavailable." },
@@ -62,7 +63,7 @@ export const CLUSTER_HELP_NAVIGABLE_SCREENS: readonly AppScreen[] = [
   "dashboard", "projects", "tickets", "timeline", "calendar", "scheduler", "library",
   "packets", "people", "mywork", "inbox", "settings", "studioSettings",
   "serverConfig", "admin", "toolInfrastructure", "myRecords", "builds", "qa",
-  "activity", "inventory", "vault", "integrations", "changelog",
+  "activity", "inventory", "vault", "integrations", "changelog", "transfers",
 ];
 
 export function canNavigateFromHelp(screen: AppScreen, allowed: (screen: AppScreen) => boolean): boolean {

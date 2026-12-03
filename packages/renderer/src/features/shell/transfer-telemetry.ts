@@ -1,6 +1,7 @@
-/** Local, bounded transfer telemetry derived exclusively from native broker push snapshots.
- * No timers, network requests or artificial throughput estimates. Browser handoffs
- * cannot report actual disk/network transfer bytes and are deliberately excluded.
+/** Local, bounded transfer telemetry derived from observed byte counters
+ * (native broker pushes, browser upload chunks, browser disk streams).
+ * No network requests or artificial throughput estimates. Browser handoffs
+ * cannot report actual bytes and are deliberately excluded.
  */
 export type TransferRatePoint = { at: number; upBps: number; downBps: number };
 export type TransferByteSnapshot = {
@@ -22,11 +23,21 @@ export type TransferTelemetry = {
   upBps: number | null;
   downBps: number | null;
   perItemBps: Record<string, number>;
+  /** Smoothed rates for display; uploads arrive in chunk-sized bursts. */
+  smoothUp: number;
+  smoothDown: number;
+  smoothPerItem: Record<string, number>;
+  /** Bytes actually moved while this window was open. */
+  sessionUp: number;
+  sessionDown: number;
 };
 export const EMPTY_TRANSFER_TELEMETRY: TransferTelemetry = {
   at: 0, windowStarted: 0, windowUp: 0, windowDown: 0,
   seen: {}, points: [], windowPerItem: {}, upBps: null, downBps: null, perItemBps: {},
+  smoothUp: 0, smoothDown: 0, smoothPerItem: {}, sessionUp: 0, sessionDown: 0,
 };
+const SMOOTHING = 0.35;
+const ease = (previous: number, next: number) => previous + (next - previous) * SMOOTHING;
 const MAX_SAMPLES = 90;
 const MIN_WINDOW_MS = 750;
 const MAX_RATE_GAP_MS = 15_000;
@@ -60,16 +71,18 @@ export function appendTransferTelemetry(
     else down += delta;
     perItemBytes[transfer.id] = (perItemBytes[transfer.id] || 0) + delta;
   }
-  // A replaced transfer queue represents another session; never carry its graph.
+  // A new set of jobs restarts the rate window; the history graph stays.
   const overlap = transfers.some((item) => previous.seen[item.id]);
-  const points = overlap || Object.keys(previous.seen).length === 0 ? previous.points : [];
+  const points = previous.points;
+  const sessionUp = previous.sessionUp + up;
+  const sessionDown = previous.sessionDown + down;
   const windowPerItem = overlap ? perItemBytes : {};
   const start = !previous.windowStarted || !overlap ? at : previous.windowStarted;
   const windowUp = (overlap ? previous.windowUp : 0) + up;
   const windowDown = (overlap ? previous.windowDown : 0) + down;
   const windowMs = at - start;
   if (windowMs < MIN_WINDOW_MS) {
-    return { ...previous, at, seen, windowStarted: start, windowUp, windowDown, windowPerItem, points,
+    return { ...previous, at, seen, windowStarted: start, windowUp, windowDown, windowPerItem, points, sessionUp, sessionDown,
       upBps: overlap ? previous.upBps : null, downBps: overlap ? previous.downBps : null,
       perItemBps: overlap ? previous.perItemBps : {} };
   }
@@ -77,15 +90,24 @@ export function appendTransferTelemetry(
   const recent = windowMs <= MAX_RATE_GAP_MS;
   const upBps = recent ? windowUp * 1000 / windowMs : null;
   const downBps = recent ? windowDown * 1000 / windowMs : null;
-  const sample: TransferRatePoint = { at, upBps: upBps ?? 0, downBps: downBps ?? 0 };
   const perItemBps: Record<string, number> = {};
   if (recent) for (const [id, bytes] of Object.entries(windowPerItem)) {
     if (bytes > 0 && seen[id]) perItemBps[id] = bytes * 1000 / windowMs;
   }
+  const smoothUp = ease(previous.smoothUp, upBps ?? 0);
+  const smoothDown = ease(previous.smoothDown, downBps ?? 0);
+  const smoothPerItem: Record<string, number> = {};
+  for (const transfer of transfers) {
+    if (!seen[transfer.id] || !LIVE_STATES.has(transfer.state)) continue;
+    const prior = previous.smoothPerItem[transfer.id];
+    const rate = perItemBps[transfer.id] || 0;
+    smoothPerItem[transfer.id] = prior === undefined ? rate : ease(prior, rate);
+  }
+  const sample: TransferRatePoint = { at, upBps: smoothUp, downBps: smoothDown };
   return {
     at, seen, windowStarted: at, windowUp: 0, windowDown: 0, windowPerItem: {},
     points: [...points.slice(-(MAX_SAMPLES - 1)), sample],
-    upBps, downBps, perItemBps,
+    upBps, downBps, perItemBps, smoothUp, smoothDown, smoothPerItem, sessionUp, sessionDown,
   };
 }
 
@@ -98,8 +120,28 @@ export function transferEtaSeconds(total: number | undefined, done: number | und
 
 export function transferEtaLabel(seconds: number | null): string {
   if (seconds === null) return "Time unknown";
-  if (seconds < 60) return `${seconds}s remaining`;
-  if (seconds < 3600) return `${Math.ceil(seconds / 60)}m remaining`;
-  const totalMinutes = Math.ceil(seconds / 60);
-  return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m remaining`;
+  return `${transferDuration(seconds)} remaining`;
+}
+
+/** Compact clock-style duration: 45s, 3m 05s, 1h 12m. */
+export function transferDuration(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+export function formatTransferBytes(value: number | null | undefined) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "0 B";
+  if (n < 1024) return `${Math.round(n)} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+
+export function formatTransferRate(bps: number | null | undefined) {
+  const n = Number(bps);
+  if (!Number.isFinite(n) || n <= 0) return "0 B/s";
+  return `${formatTransferBytes(n)}/s`;
 }

@@ -60,9 +60,13 @@ export async function uploadApi<T>(path: string, options: QueueableUploadOptions
     if (isCurrent()) await options.onProgress?.(value);
   };
   // Shown in the Transfer Center while this window is sending the file.
-  const transferLive = async <R>(run: () => Promise<R>) => {
-    live = startLiveUpload(fileName, options.file.size);
-    try { return await run(); } finally { live.end(); live = null; }
+  const transferLive = async <R>(run: () => Promise<R>, queueId?: string) => {
+    const current = live = startLiveUpload(fileName, options.file.size, { queueId });
+    try {
+      const result = await run();
+      current.finish();
+      return result;
+    } finally { current.end(); live = null; }
   };
   const headers = new Headers(options.headers || {});
   const idempotencyKey = mutationIdempotencyKey(headers);
@@ -187,7 +191,7 @@ export async function uploadApi<T>(path: string, options: QueueableUploadOptions
       },
       onProgress: progress,
       ensureCurrent,
-    }));
+    }), durable.id);
     ensureCurrent();
     await removeOfflineUpload(durable.id);
     return { queued: false, result };
@@ -263,7 +267,7 @@ export async function flushApiUploads(options: { maxUploads?: number } = {}) {
         if (control.pauseRequested) throw new Error("Upload paused by the user.");
         const headers = new Headers(item.headers || {});
         headers.set("X-Cluster-Idempotency-Key", item.idempotencyKey);
-        live = startLiveUpload(item.fileName, item.sizeBytes);
+        live = startLiveUpload(item.fileName, item.sizeBytes, { queueId: item.id, pausable: true });
         const progressTarget = live;
         await finalizeStagedUpload(item.path, {
           onProgress: (value) => { progressTarget.update(value.receivedBytes, value.phase === "staging" ? "staging" : "verifying"); },
@@ -288,6 +292,7 @@ export async function flushApiUploads(options: { maxUploads?: number } = {}) {
             });
           },
         });
+        live.finish();
         if (!isCurrent()) return [];
         await removeOfflineUpload(item.id);
         recordPerformanceMetric({ name: `offline upload ${item.path}`, category: "sync", durationMs: (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt, startedAt: Date.now(), detail: { sizeBytes: item.sizeBytes, success: true } });

@@ -25,7 +25,7 @@ function harness(){
   };
   const modules={
     '../offline-storage':store,
-    '../live-uploads':{startLiveUpload:()=>({update(){},end(){}})},
+    '../live-uploads':{startLiveUpload:()=>({update(){},finish(){},end(){}})},
     '../user-state-ownership':ownership,
     '../offline-server-binding':{readOfflineServerBinding:()=>null,queuedWorkMatchesServerBinding:()=>({ok:true})},
     '../performance':{recordPerformanceMetric:()=>{}},

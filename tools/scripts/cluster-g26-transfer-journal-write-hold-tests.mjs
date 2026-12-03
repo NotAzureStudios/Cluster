@@ -5,7 +5,7 @@ const cpp = read('apps/desktop-qt/src/TransferManager.cpp');
 const header = read('apps/desktop-qt/src/TransferManager.h');
 const broker = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const desktop = read('packages/renderer/src/core/desktop.ts');
-const ui = read('packages/renderer/src/features/shell/TaskbarTransferCenter.tsx');
+const ui = ['packages/renderer/src/features/shell/TaskbarTransferCenter.tsx','packages/renderer/src/features/transfers/TransfersPage.tsx','packages/renderer/src/features/transfers/TransferParts.tsx','packages/renderer/src/features/transfers/transfer-activity.ts','packages/renderer/src/features/transfers/transfer-rows.ts'].map(read).join('\n');
 function block(name) {
   const start = cpp.search(new RegExp(`(?:void|bool) TransferManager::${name}\\(`));
   assert.ok(start >= 0, `${name} exists`);
@@ -33,9 +33,9 @@ const checks = [
  ['failure responses do not spuriously notify a completed or failed transfer', /if \(!publish\(id, entry\)\) return;[\s\S]*?m_activeId.clear\(\);\s*emit transferFailed/.test(block('fail'))],
  ['Qt capability broker rejects mutation with distinct error', /TRANSFER_QUEUE_JOURNAL_WRITE_FAILED/.test(broker)],
  ['renderer declares new blocked reason', /"journal-write-failed"/.test(desktop)],
- ['Desktop UI provides explicit journal reload action', /nativeJournalWriteFailed \? <ClusterButton[\s\S]*?Retry journal<\/ClusterButton>/.test(ui)],
+ ['Desktop UI provides explicit journal reload action', /center\.journalWriteFailed \? <p[\s\S]*?Retry journal<\/ClusterButton>/.test(ui)],
  ['Desktop shows retained data warning', /previous journal and retained files have not been deleted/.test(ui)],
- ['corrupt journal still has a separate non-takeover warning', /nativeJournalInvalid \? <p/.test(ui) && /owned-by-another-window/.test(ui)],
+ ['corrupt journal still has a separate non-takeover warning', /center\.journalInvalid \? <p/.test(ui) && /owned-by-another-window/.test(ui)],
 ];
 for (const name of ['runUpload', 'createUploadSession', 'queryUploadSession',
   'resumeServerUploadSession','sendUploadChunk', 'verifyUpload', 'completeUpload',

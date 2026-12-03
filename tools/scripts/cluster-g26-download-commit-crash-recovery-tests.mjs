@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 const source = path => readFileSync(new URL('../../'+path,import.meta.url), 'utf8');
 const qt = source('apps/desktop-qt/src/TransferManager.cpp');
 const types = source('packages/renderer/src/core/desktop.ts');
-const summary = source('packages/renderer/src/features/shell/transfer-progress-summary.ts');
+const summary = source('packages/renderer/src/features/transfers/transfer-rows.ts');
 function section(name) {
  const at=qt.indexOf(`void TransferManager::${name}(`);
  assert.ok(at >= 0,`exists: ${name}`);
@@ -35,7 +35,7 @@ const checks=[
  ['failed rename is manual-retryable',/TRANSFER_FINALIZE_FAILED[\s\S]*?true\);/.test(finish)],
  ['recovery ambiguity is nonretryable',/TRANSFER_FINALIZE_RECOVERY_AMBIGUOUS[\s\S]*?false\);/.test(verify)],
  ['transient committing state is typed',/\| "committing"/.test(types)],
- ['transient committing state is counted as active',/"committing"/.test(summary)],
+ ['transient committing state is counted as active',/transfer\.state === "committing" \? "processing"/.test(summary)],
  ['checksum worker rejects symlinks',/if \(!before.isFile\(\) \|\| before.isSymLink\(\)\) return \{\};/.test(qt)],
  ['checksum worker checks file size and last modified',/after.lastModified\(\) != initialModified/.test(qt) && /after.size\(\) != initialSize/.test(qt)],
  ['no deletion of destination in recovery',!/QFile::remove\(targetPath\)/.test(finish)],

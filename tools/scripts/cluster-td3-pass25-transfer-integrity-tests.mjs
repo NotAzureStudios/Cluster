@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createClusterActionFlight, createClusterLatestResponse } from '../../packages/renderer/src/components/cluster-action-flight.ts';
 const root=resolve(import.meta.dirname,'../..');
 const src=(p)=>readFileSync(resolve(root,p),'utf8');
-const transfer=src('packages/renderer/src/features/shell/TaskbarTransferCenter.tsx');
+const transfer=['packages/renderer/src/features/shell/TaskbarTransferCenter.tsx','packages/renderer/src/features/transfers/TransfersPage.tsx','packages/renderer/src/features/transfers/TransferParts.tsx','packages/renderer/src/features/transfers/transfer-activity.ts','packages/renderer/src/features/transfers/transfer-rows.ts'].map(src).join('\n');
 const poll=src('packages/renderer/src/components/useClusterOperationJobStatus.ts');
 const exports=src('packages/renderer/src/components/DataExportOperationFeedback.tsx');
 const imports=src('packages/renderer/src/components/DataImportOperationFeedback.tsx');
@@ -35,21 +35,22 @@ test('Closing the native transfer watcher invalidates old replies',()=>{
  const latest=createClusterLatestResponse(),r=latest.next();latest.invalidate();assert.equal(latest.isCurrent(r),false);
 });
 test('Transfer Center uses shared admission, explicit feedback and guarded dismissal',()=>{
- for(const part of ['useClusterActionFlight()','beginAction(id)','finishAction(id)','setActionError(', 'role="alert"','canDismiss={() => !isExecuting()}','createClusterLatestResponse()'])assert.ok(transfer.includes(part),part);
- assert.match(transfer,/const request = nativeRefreshGeneration\.current\.next\(\)/);
+ for(const part of ['useClusterActionFlight()','if (!begin(id)) return;','finish(id)','setError(', 'role="alert"','canDismiss={() => !actions.isExecuting()}','createClusterLatestResponse()'])assert.ok(transfer.includes(part),part);
+ assert.match(transfer,/const request = nativeRefreshGeneration\.next\(\)/);
  assert.match(transfer,/isCurrent\(request\)/);
- assert.match(transfer,/aria-busy=\{Boolean\(actionPending\)\}/);
+ assert.match(transfer,/aria-busy=\{Boolean\(actions\.pending\)\}/);
 });
 test('All important transfer commands use one guarded execution path',()=>{
  for(const part of ['pauseOfflineUpload','resumeOfflineUpload','retryOfflineUpload','discardOfflineUpload','pauseNativeTransfer','resumeNativeTransfer','retryNativeTransfer','cancelNativeTransfer','openNativeTransferResult']){
-  assert.match(transfer,new RegExp('runAction\\(`[^`]*`, \\(\\) => '+part+'\\('),part);
+  assert.match(transfer,new RegExp('return '+part+'\\(id\\)'),part);
  }
- assert.match(transfer,/runAction\("retry-all", retryAll\)/);
+ assert.match(transfer,/actions\.run\(`\$\{command\}:\$\{row\.key\}`, \(\) => runTransferCommand\(row, command\)\)/);
+ assert.match(transfer,/actions\.run\("retry-all", \(\) => retryAllTransfers\(center\)\)/);
 });
 test('Bulk retry reports rejected actions instead of swallowing every failure',()=>{
  assert.match(transfer,/Promise\.allSettled/);assert.match(transfer,/PromiseRejectedResult/);
- assert.match(transfer,/browserUploads\.some\(\(item\) => item\.status === \"failed\"\)/);
- assert.match(transfer,/activeNative\.some\(\(item\) => item\.state === \"failed\"\)/);
+ assert.match(transfer,/center\.attention\.some\(\(row\) => row\.source === "queued-upload"\)\) attempts\.push\(retryAllOfflineFailures\(\)\)/);
+ assert.match(transfer,/center\.attention\.some\(\(row\) => row\.source === "desktop"\)\) attempts\.push\(retryAllNativeTransfers\(\)\)/);
  assert.match(transfer,/if \(failures\.length\) throw new Error/);
 });
 test('Progress card polling belongs to one shared job-specific owner',()=>{

@@ -8,7 +8,7 @@ const read = name => fs.readFileSync(new URL(`../../${name}`, import.meta.url), 
 const server = read('apps/server/src/domains/projects/project-control-routes.ts');
 const native = read('apps/desktop-qt/src/TransferManager.cpp');
 const broker = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
-const center = read('packages/renderer/src/features/shell/TaskbarTransferCenter.tsx');
+const center = ['packages/renderer/src/features/shell/TaskbarTransferCenter.tsx','packages/renderer/src/features/transfers/TransfersPage.tsx','packages/renderer/src/features/transfers/TransferParts.tsx','packages/renderer/src/features/transfers/transfer-activity.ts','packages/renderer/src/features/transfers/transfer-rows.ts'].map(read).join('\n');
 const sync = read('packages/renderer/src/components/SyncStatusIndicator.tsx');
 const types = read('packages/renderer/src/core/desktop.ts');
 const marker = '  app.post("/api/projects/:projectId/workflow-links", async (request, reply) => {';
@@ -32,10 +32,10 @@ const staticChecks = [
   ['native committing can be paused', broker.includes('state == QStringLiteral("committing")));')],
   ['renderer types expose stage and saved-file proof', types.includes('fileSaved?: boolean;') && types.includes('evidenceStatus?:')],
   ['native pushes queue state along with transfer items', broker.includes('QStringLiteral("queueStatus")') && types.includes('queueStatus?: ClusterNativeTransferQueueStatus')],
-  ['native push replaces redundant list/status polling', center.includes('nativeRefreshGeneration.current.invalidate();') && center.includes('setNativeTransfers(event.items || [])') && sync.includes('setNativeTransfers(event.items || [])')],
+  ['native push replaces redundant list/status polling', center.includes('nativeRefreshGeneration.invalidate();') && center.includes('native: event.items || []') && sync.includes('setNativeTransfers(event.items || [])')],
   ['native profile changes fence stale push events', types.includes('event.profileId !== nativeBrokerContext.profileId')],
   ['Transfer Center reports independent completion stages', center.includes('File saved · linking evidence') && center.includes('Retry link')],
-  ['stopped linking remains visible until explicitly dismissed', center.includes('item.state === "cancelled" && item.fileSaved') && center.includes('removeNativeTransfer(transfer.id)') && broker.includes('evidence-link-cancelled')],
+  ['stopped linking remains visible until explicitly dismissed', center.includes('transfer.state === "cancelled" && transfer.fileSaved') && center.includes('removeNativeTransfer(id)') && broker.includes('evidence-link-cancelled')],
   ['Sync Center does not pretend evidence failure is upload failure', sync.includes('The Project file is retained. Only relationship linking remains.')],
 ];
 let assertions = 0;

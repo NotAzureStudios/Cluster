@@ -11,6 +11,7 @@ export const LazyClusterHelpDialog = lazy(() => import("../../help/ClusterHelpDi
 export const LazyCommandPalette = lazy(() => import("../../search/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 export const LazyNotificationCenterPage = lazy(() => import("../../notifications/NotificationCenterPage").then((module) => ({ default: module.NotificationCenterPage })));
 export const LazyDesktopWorkspacePage = lazy(() => import("../../desktop/DesktopWorkspacePage"));
+export const LazyTransfersPage = lazy(() => import("../../transfers/TransfersPage"));
 export const LazySignedOutKioskPage = lazy(() => import("../../desktop/SignedOutKioskPage").then((module) => ({ default: module.SignedOutKioskPage })));
 
 export const LazyTimelinePage = lazy(() => import("./application-workspace-core").then((module) => ({ default: module.TimelinePage })));

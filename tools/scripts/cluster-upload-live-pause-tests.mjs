@@ -49,7 +49,7 @@ const prefix=[
 'const readOfflineServerBinding=()=>({serverInstanceId:"server-1",serverDataEpoch:"data-1",contractVersion:"1",mutationSchemaVersion:1});',
 'const isOnline=()=>true;',
 'const recordPerformanceMetric=()=>{};',
-'const startLiveUpload=()=>({update(){},end(){}});',
+'const startLiveUpload=()=>({update(){},finish(){},end(){}});',
 'const retryDelay=()=>500;',
 'const ApiError=class extends Error{constructor(message,status=500){super(message);this.status=status;}};',
 'const isApiNetworkFailure=()=>false;',
@@ -82,8 +82,9 @@ try {
 } finally { delete globalThis.__uploadHarness; }
 
 const runtime=readFileSync("packages/renderer/src/core/offline-runtime.ts","utf8");
-const ui=readFileSync("packages/renderer/src/features/shell/TaskbarTransferCenter.tsx","utf8");
+const ui=readFileSync("packages/renderer/src/features/transfers/transfer-rows.ts","utf8");
 assert.match(runtime,/Pause the active upload and wait for acknowledgement/);
 assert.match(runtime,/upload\.status === "uploading" && !requestPauseActiveOfflineUpload/);
-assert.match(ui,/upload\.status === "pending" \|\| upload\.status === "uploading"/);
+assert.match(ui,/case "uploading":\s*return \{ \.\.\.base, phase: "moving", status: "Uploading", commands: \["pause"\] \}/);
+assert.match(ui,/upload\.pausable && upload\.phase === "staging" \? \["pause"\]/);
 console.log("PASS: Transfer Center offers live Pause and protects in-flight disposal");

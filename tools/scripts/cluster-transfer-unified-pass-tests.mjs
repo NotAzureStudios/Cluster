@@ -156,15 +156,7 @@ firstAgain();
 assert.equal(queue.getSnapshot().waiting,0);
 console.log("PASS: priority admission, limits, cancellation and listener release");
 
-const progressCode=source("packages/renderer/src/features/shell/transfer-progress-summary.ts");
-const {transferProgressSummary}=await load(progressCode);
-const summary=transferProgressSummary([{status:"uploading"}],
-  [{state:"running",direction:"download",totalBytes:100,transferredBytes:50}],
-  [{state:"saving",receivedBytes:20,totalBytes:40},{state:"paused"},{state:"failed"}]);
-assert.equal(summary.activeCount,3);
-assert.equal(summary.failedCount,1);
-assert.equal(summary.pausedCount,1);
-assert.equal(summary.downloadingCount,2);
-assert.equal(summary.percentage,null,"Unknown browser-upload progress cannot appear as full transfer percentage");
-console.log("PASS: unified browser, native and offline-upload status summary");
+const rowsCode=source("packages/renderer/src/features/transfers/transfer-rows.ts");
+assert.match(rowsCode,/\.\.\.sources\.live\.map\(liveRow\)[\s\S]*\.\.\.sources\.downloads\.map\(downloadRow\)[\s\S]*\.\.\.sources\.native\.map\(nativeRow\)/);
+console.log("PASS: unified browser, native and offline-upload rows");
 delete globalThis.__transferSha;

@@ -49,20 +49,40 @@ test("Graph is capped at ninety samples", () => {
   for (let i = 1; i < 130; i++) t = appendTransferTelemetry(t, [item(i * 50)], 1000 + i * 1000);
   assert.equal(t.points.length, 90);
 });
+test("Graph keeps its history when a new transfer starts", () => {
+  let t = appendTransferTelemetry(EMPTY_TRANSFER_TELEMETRY, [item(0)], 1000);
+  t = appendTransferTelemetry(t, [item(5000)], 2000);
+  t = appendTransferTelemetry(t, [item(0, "running", "next")], 3000);
+  assert.equal(t.points.length, 1);
+  assert.equal(t.sessionDown, 5000);
+});
+test("Displayed speed is smoothed and decays to zero when bytes stop", () => {
+  let t = appendTransferTelemetry(EMPTY_TRANSFER_TELEMETRY, [item(0)], 1000);
+  t = appendTransferTelemetry(t, [item(4000)], 2000);
+  assert.equal(t.downBps, 4000);
+  assert.ok(t.smoothDown > 0 && t.smoothDown < 4000);
+  assert.ok(t.smoothPerItem.alpha > 0);
+  const peak = t.smoothDown;
+  for (let i = 3; i < 12; i++) t = appendTransferTelemetry(t, [item(4000)], i * 1000);
+  assert.equal(t.downBps, 0);
+  assert.ok(t.smoothDown < peak / 10);
+});
 test("ETA is calculated only from real progress and positive speed", () => {
   assert.equal(transferEtaSeconds(1000, 200, 200), 4);
-  assert.equal(transferEtaLabel(65), "2m remaining");
+  assert.equal(transferEtaLabel(65), "1m 05s remaining");
   assert.equal(transferEtaSeconds(1000, 200, undefined), null);
   assert.equal(transferEtaSeconds(0, 200, 20), null);
   assert.equal(transferEtaSeconds(1000, 1000, 20), null);
 });
 test("Transfer component uses native broker push events, not new polling", () => {
-  const ui = source("packages/renderer/src/features/shell/TaskbarTransferCenter.tsx");
-  assert.match(ui, /subscribeNativeTransfers/);
-  assert.match(ui, /appendTransferTelemetry/);
-  assert.match(ui, /<TransferRateChart samples=\{transferTelemetry\.points\}/);
-  assert.match(ui, /Completed & browser handoffs/);
-  assert.match(ui, /transferEtaSeconds/);
+  const store = source("packages/renderer/src/features/transfers/transfer-activity.ts");
+  const page = source("packages/renderer/src/features/transfers/TransfersPage.tsx");
+  assert.match(store, /subscribeNativeTransfers/);
+  assert.match(store, /appendTransferTelemetry/);
+  assert.doesNotMatch(store, /fetch\(/);
+  assert.match(page, /<TransferRateChart samples=\{center\.points\} \/>/);
+  assert.match(page, /title="Completed"/);
+  assert.match(source("packages/renderer/src/features/transfers/transfer-rows.ts"), /transferEtaSeconds/);
   assert.doesNotMatch(source("packages/renderer/src/components/TransferRateChart.tsx"), /fetch\(|setInterval\(/);
 });
 test("Client latency bars use real category p95 measurements", () => {
