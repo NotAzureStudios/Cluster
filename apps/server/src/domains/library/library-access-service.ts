@@ -93,7 +93,9 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
     const visited = new Set<string>();
     while (folderId && !visited.has(folderId)) {
       visited.add(folderId);
-      const permission = context.folderPermissions.find((entry: any) => String(entry.folderId) === folderId);
+      // Grants only add access. Legacy "none" rows (saved for everyone the old
+      // dialog didn't pick) must never block people who have access otherwise.
+      const permission = context.folderPermissions.find((entry: any) => String(entry.folderId) === folderId && String(entry.access) !== "none");
       if (permission) return { permission, sourceFolderId: folderId, inherited: folderId !== directFolderId };
       folderId = context.folderParents.get(folderId) || null;
     }
@@ -112,21 +114,22 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
       return { allowed, required: minimum, effectiveAccess: allowed ? "manage" : "none", reasonCode: allowed ? "OWNER" : "DENY", contributors: [{ kind: "private-generated-artifact", id: item.id, access: allowed ? "manage" : "none", detail: allowed ? "Private generated artifacts are available only to their owner." : "This generated artifact belongs to another user." }] };
     }
     if (item.ownerId === context.user.id) return { allowed: true, required: minimum, effectiveAccess: "manage", reasonCode: "OWNER", contributors: [{ kind: "owner", id: context.user.id, access: "manage", detail: "Library ownership grants management access unless a stronger Records policy applies." }] };
+    const levels: LibraryAccessLevel[] = ["manage", "edit", "contribute", "view"];
+    const effective = levels.find((level) => hasTargetAccess(context.user, context.decorated?.workspaceRole, "library", item.id, item.project || null, context.rules, level)) || "none";
+    // Folder grants add access on top of project, role and team policy; the stronger one applies.
     const trace = folderPermissionTrace(context, item);
-    if (trace) {
-      const rank = FOLDER_ACCESS_RANK[String(trace.permission.access)] ?? FOLDER_ACCESS_RANK.none;
+    const grantRank = trace ? FOLDER_ACCESS_RANK[String(trace.permission.access)] ?? FOLDER_ACCESS_RANK.none : -1;
+    if (trace && grantRank >= (FOLDER_ACCESS_RANK[effective] ?? 0)) {
       const required = FOLDER_ACCESS_RANK[minimum] ?? FOLDER_ACCESS_RANK.view;
-      const effectiveAccess = ACCESS_BY_RANK[Math.max(0, Math.min(ACCESS_BY_RANK.length - 1, rank))];
+      const grantAccess = ACCESS_BY_RANK[Math.max(0, Math.min(ACCESS_BY_RANK.length - 1, grantRank))];
       return {
-        allowed: rank >= required,
+        allowed: grantRank >= required,
         required: minimum,
-        effectiveAccess,
+        effectiveAccess: grantAccess,
         reasonCode: "FOLDER_GRANT",
         contributors: [{ kind: "folder-grant", id: trace.sourceFolderId, access: String(trace.permission.access), inherited: trace.inherited, detail: trace.inherited ? "Access is inherited from an ancestor folder grant." : "Access is granted on the containing folder." }],
       };
     }
-    const levels: LibraryAccessLevel[] = ["manage", "edit", "contribute", "view"];
-    const effective = levels.find((level) => hasTargetAccess(context.user, context.decorated?.workspaceRole, "library", item.id, item.project || null, context.rules, level)) || "none";
     const allowed = effective !== "none" && (FOLDER_ACCESS_RANK[effective] ?? 0) >= (FOLDER_ACCESS_RANK[minimum] ?? 1);
     return {
       allowed,

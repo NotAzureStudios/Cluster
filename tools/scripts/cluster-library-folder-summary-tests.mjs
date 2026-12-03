@@ -53,3 +53,10 @@ check("cyclic parent data cannot loop forever", () => {
   assert.equal(cyclic.totals.items, 1);
 });
 console.log(`${n}/${n} folder summary checks passed`);
+// Folder grants are additive: stored "none" rows never block, and saving never writes them.
+const access = readFileSync("apps/server/src/domains/library/library-access-service.ts", "utf8");
+const routes = readFileSync("apps/server/src/domains/library/library-routes.ts", "utf8");
+assert.match(access, /String\(entry\.folderId\) === folderId && String\(entry\.access\) !== "none"/);
+assert.match(access, /grantRank >= \(FOLDER_ACCESS_RANK\[effective\] \?\? 0\)/);
+assert.match(routes, /entry\.access !== "none" && activeUserIds\.has\(entry\.userId\)/);
+console.log("PASS folder grants only add access");

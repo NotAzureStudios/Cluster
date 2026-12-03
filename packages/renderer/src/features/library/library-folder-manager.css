@@ -72,7 +72,7 @@
 .lfm-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: var(--cluster-radius-control, 8px); background: var(--cluster-recess, var(--surface-2)); color: var(--muted); }
 .lfm-search input.cl-bare { flex: 1; font-size: var(--cluster-font-size-xs) !important; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); outline: none; }
 .lfm-people { display: grid; }
-.lfm-person { display: grid; grid-template-columns: minmax(0, 1fr) 170px; align-items: center; gap: 12px; min-height: 46px; padding: 4px 8px; border-radius: 8px; }
+.lfm-person { display: grid; grid-template-columns: 28px minmax(0, 1fr) 160px 32px; align-items: center; gap: 12px; min-height: 46px; padding: 4px 8px; border-radius: 8px; }
 .lfm-person:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .lfm-person__name { display: grid; min-width: 0; }
 .lfm-person__name strong { font-size: var(--cluster-font-size-xs); font-weight: 500; }
@@ -93,3 +93,15 @@
   .lfm-file__date { display: none; }
   .lfm-form__grid { grid-template-columns: minmax(0, 1fr); }
 }
+.lfm-share-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lfm-share-head h3 { margin: 0; }
+.lfm-add { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: var(--cluster-recess, var(--surface-2)); }
+.lfm-add .lfm-search { background: var(--cluster-visual-surface, var(--panel)); }
+.lfm-add__results { display: grid; max-height: 240px; overflow-y: auto; }
+.lfm-add__results button { display: grid; grid-template-columns: 28px auto 1fr; align-items: center; gap: 10px; min-height: 38px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lfm-add__results button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.lfm-add__results strong { font-size: var(--cluster-font-size-xs); font-weight: 500; }
+.lfm-add__results small { font-size: var(--cluster-font-size-2xs, 11px); color: var(--muted); }
+.lfm-avatar { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); font-size: 11px; font-weight: 600; }
+.lfm-person.is-inherited .lfm-avatar { background: var(--cluster-recess, var(--surface-2)); color: var(--muted); }
+.lfm-person__level { font-size: var(--cluster-font-size-xs); color: var(--muted); padding-left: 12px; }

@@ -1540,7 +1540,8 @@ export function registerLibraryRoutes({
     const canManage = Boolean(accessible.context.decorated?.isAdmin || accessible.item.ownerId === accessible.context.user?.id || folderAccessRank[String(folderPermissionFor(accessible.context, accessible.item)?.access || "none")] >= folderAccessRank.manage);
     if (!canManage) return reply.code(403).send({ ok: false, error: "Folder management access required." });
     const activeUserIds = new Set((await prisma.user.findMany({ where: { id: { in: body.entries.map((entry) => entry.userId) }, archived: false }, select: { id: true } })).map((user: any) => user.id));
-    const valid = body.entries.filter((entry) => activeUserIds.has(entry.userId));
+    // Folder grants are additive: only real grants are stored.
+    const valid = body.entries.filter((entry) => entry.access !== "none" && activeUserIds.has(entry.userId));
     await (prisma as any).$transaction([
       (prisma as any).folderPermission.deleteMany({ where: { folderId: params.itemId } }),
       ...valid.map((entry) => (prisma as any).folderPermission.create({ data: { folderId: params.itemId, userId: entry.userId, access: entry.access } })),

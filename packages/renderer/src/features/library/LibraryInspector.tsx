@@ -25,7 +25,6 @@ type Draft = { title: string; body: string; ownerId: string; status: string; vis
 type Review = LibraryReviewPayload["review"];
 
 const STATUS_OPTIONS = [{ value: "active", label: "Active" }, { value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "needs-update", label: "Needs update" }, { value: "deprecated", label: "Deprecated" }, { value: "archived", label: "Archived" }];
-const VISIBILITY_OPTIONS = [{ value: "internal", label: "Everyone" }, { value: "project", label: "Project members" }, { value: "private", label: "Only me" }];
 const REVIEW_OPTIONS = [{ value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "changes-requested", label: "Changes requested" }, { value: "archived", label: "Archived" }];
 
 function draftFor(item: LibraryItem): Draft {
@@ -318,7 +317,6 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
       {item.type !== "folder" ? <Section id="properties" title="Properties" meta={STATUS_OPTIONS.find((option) => option.value === draft.status)?.label}>{() => <div className="lib-insp__fields">
         <label><span>Owner</span><ClusterSelect value={draft.ownerId} onChange={(ownerId) => set("ownerId", ownerId, true)} ariaLabel="Owner" options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} /></label>
         <label><span>Status</span><ClusterSelect value={draft.status} onChange={(status) => set("status", status, true)} ariaLabel="Status" options={STATUS_OPTIONS} /></label>
-        <label><span>Visible to</span><ClusterSelect value={draft.visibility} onChange={(visibility) => set("visibility", visibility, true)} ariaLabel="Visibility" options={VISIBILITY_OPTIONS} /></label>
         {item.externalUrl ? <label className="is-wide"><span>Link</span><ClusterTextInput value={draft.externalUrl} onChange={(event) => set("externalUrl", event.target.value)} onBlur={() => commitIfChanged("externalUrl")} /></label> : null}
       </div>}</Section> : null}
 

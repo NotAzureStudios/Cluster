@@ -162,7 +162,6 @@ function Details({ folder, users, onSaved }: { folder: LibraryItem; users: User[
       <label className="is-wide"><span>Name</span><ClusterTextInput value={draft.title} disabled={locked} onChange={(event) => setDraft((value) => ({ ...value, title: event.target.value }))} /></label>
       <label className="is-wide"><span>Description</span><ClusterTextArea value={draft.body} placeholder="What belongs in this folder?" onChange={(event) => setDraft((value) => ({ ...value, body: event.target.value }))} /></label>
       <label><span>Owner</span><ClusterSelect value={draft.ownerId} onChange={(ownerId) => setDraft((value) => ({ ...value, ownerId }))} ariaLabel="Folder owner" options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} /></label>
-      <label><span>Visible to</span><ClusterSelect value={draft.visibility} onChange={(visibility) => setDraft((value) => ({ ...value, visibility }))} ariaLabel="Folder visibility" options={[{ value: "internal", label: "Everyone" }, { value: "project", label: "Project members" }, { value: "private", label: "Only me" }]} /></label>
       <label className="is-wide"><span>Tags</span><ClusterTextInput value={draft.tags} placeholder="art, approved, reference" onChange={(event) => setDraft((value) => ({ ...value, tags: event.target.value }))} /></label>
     </div>
     {locked ? <p className="lfm-note">Cluster manages this folder's name and location.</p> : null}
@@ -175,60 +174,91 @@ function Details({ folder, users, onSaved }: { folder: LibraryItem; users: User[
   </div>;
 }
 
-/** Explicit folder grants, plus who can actually reach the folder and why. */
+const GRANT_OPTIONS = [{ value: "view", label: "Can view" }, { value: "contribute", label: "Can add files" }, { value: "edit", label: "Can edit" }, { value: "manage", label: "Can manage" }];
+const ACCESS_LABEL: Record<string, string> = { view: "Can view", contribute: "Can add files", edit: "Can edit", manage: "Can manage" };
+
+function accessReason(explanation: Explanation) {
+  const first = explanation.contributors[0];
+  if (explanation.reasonCode === "OWNER") return "Owner";
+  if (explanation.reasonCode === "ADMIN_OVERRIDE") return "Studio admin";
+  if (explanation.reasonCode === "FOLDER_GRANT") return first?.inherited ? "From a parent folder" : "Added here";
+  if (explanation.reasonCode === "TARGET_POLICY") return "Project or studio role";
+  return first?.detail || "";
+}
+
+/** People are added to a folder; nobody is listed just because they exist in the studio. */
 function Sharing({ folder, onChanged }: { folder: LibraryItem; onChanged: () => void }) {
   const [people, setPeople] = useState<User[]>([]);
   const [grants, setGrants] = useState<Record<string, FolderAccess>>({});
-  const [saved, setSaved] = useState<Record<string, FolderAccess>>({});
   const [roster, setRoster] = useState<Array<{ user: User; explanation: Explanation }> | null>(null);
   const [state, setState] = useState<{ busy: boolean; message: string; ok: boolean }>({ busy: true, message: "", ok: true });
   const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
   async function load() {
-    setState((value) => ({ ...value, busy: true }));
     try {
       const [result, access] = await Promise.all([
         api<{ users: User[]; permissions: Array<{ userId: string; access: FolderAccess }> }>(`/api/library/${folder.id}/permissions`),
         queryApi<{ roster: Array<{ user: User; explanation: Explanation }> | null }>(`/api/library/${folder.id}/access-explanation`, { force: true, tags: ["library", `library:${folder.id}:access`] }),
       ]);
-      const map = Object.fromEntries((result.permissions || []).map((entry) => [entry.userId, entry.access])) as Record<string, FolderAccess>;
-      setPeople(result.users || []); setGrants(map); setSaved(map); setRoster(access.roster);
+      setPeople(result.users || []);
+      setGrants(Object.fromEntries((result.permissions || []).filter((entry) => entry.access !== "none").map((entry) => [entry.userId, entry.access])) as Record<string, FolderAccess>);
+      setRoster(access.roster);
       setState({ busy: false, message: "", ok: true });
     } catch (error) { setState({ busy: false, message: error instanceof Error ? error.message : "Sharing could not be loaded.", ok: false }); }
   }
-  useEffect(() => { void load(); }, [folder.id]);
-  async function save() {
+  useEffect(() => { setState({ busy: true, message: "", ok: true }); void load(); }, [folder.id]);
+  // Each change applies right away; the server stores the full grant list.
+  async function apply(next: Record<string, FolderAccess>, message: string) {
+    const previous = grants;
+    setGrants(next);
     setState({ busy: true, message: "", ok: true });
     try {
-      await api(`/api/library/${folder.id}/permissions`, { method: "PUT", body: JSON.stringify({ entries: people.map((user) => ({ userId: user.id, access: grants[user.id] || "none" })) }) });
+      await api(`/api/library/${folder.id}/permissions`, { method: "PUT", body: JSON.stringify({ entries: Object.entries(next).map(([userId, access]) => ({ userId, access })) }) });
       await load();
-      setState({ busy: false, message: "Sharing saved", ok: true });
+      setState({ busy: false, message, ok: true });
       onChanged();
-    } catch (error) { setState({ busy: false, message: error instanceof Error ? error.message : "Sharing could not be saved.", ok: false }); }
+    } catch (error) {
+      setGrants(previous);
+      setState({ busy: false, message: error instanceof Error ? error.message : "Sharing could not be saved.", ok: false });
+    }
   }
-  const dirty = people.some((user) => (grants[user.id] || "none") !== (saved[user.id] || "none"));
-  const explain = new Map((roster || []).map((entry) => [entry.user.id, entry.explanation]));
+  const byId = new Map(people.map((user) => [user.id, user]));
+  const added = Object.keys(grants).map((id) => byId.get(id)).filter((user): user is User => Boolean(user)).sort((a, b) => userName(a).localeCompare(userName(b)));
+  const others = (roster || []).filter((entry) => entry.explanation.effectiveAccess !== "none" && !grants[entry.user.id])
+    .sort((a, b) => Number(b.explanation.reasonCode === "OWNER") - Number(a.explanation.reasonCode === "OWNER") || userName(a.user).localeCompare(userName(b.user)));
   const needle = query.trim().toLowerCase();
-  const shown = people.filter((user) => !needle || `${userName(user)} ${user.username}`.toLowerCase().includes(needle))
-    .sort((a, b) => Number(Boolean(grants[b.id] && grants[b.id] !== "none")) - Number(Boolean(grants[a.id] && grants[a.id] !== "none")) || userName(a).localeCompare(userName(b)));
+  const candidates = people.filter((user) => !grants[user.id] && (!needle || `${userName(user)} ${user.username}`.toLowerCase().includes(needle))).slice(0, 8);
+  const add = (user: User) => { setQuery(""); setAdding(false); void apply({ ...grants, [user.id]: "view" }, `${userName(user)} added`); };
   return <div className="lfm-form">
-    <label className="lfm-search"><ClusterIcon name="search" /><input className="cl-bare" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a person" aria-label="Find a person" /></label>
-    <div className="lfm-people">
-      {shown.map((user) => {
-        const effective = explain.get(user.id);
-        return <div key={user.id} className="lfm-person">
-          <span className="lfm-person__name"><strong>{userName(user)}</strong><small>{effective ? `Can ${effective.effectiveAccess === "none" ? "not open" : effective.effectiveAccess}${effective.contributors.some((entry) => entry.inherited) ? " · inherited" : ""}` : `@${user.username}`}</small></span>
-          <ClusterSelect ariaLabel={`${userName(user)} folder access`} value={grants[user.id] || "none"} onChange={(access) => setGrants((value) => ({ ...value, [user.id]: access as FolderAccess }))}
-            options={[{ value: "none", label: "No grant" }, { value: "view", label: "View" }, { value: "contribute", label: "Add files" }, { value: "edit", label: "Edit" }, { value: "manage", label: "Manage" }]} />
-        </div>;
-      })}
-      {!state.busy && !shown.length ? <p className="lfm-empty">No one matches.</p> : null}
+    <div className="lfm-share-head">
+      <h3>People with access <small>{added.length + others.length}</small></h3>
+      <ClusterButton size="compact" variant="primary" onClick={() => setAdding((open) => !open)}><ClusterIcon name="plus" />Add people</ClusterButton>
     </div>
-    <p className="lfm-note">Grants add to ownership, project membership and studio roles. Subfolders inherit them.</p>
-    <footer className="lfm-form__foot">
-      {state.message ? <span className={state.ok ? "lfm-ok" : "lfm-error"} role={state.ok ? "status" : "alert"}>{state.message}</span> : <span />}
-      <ClusterButton variant="quiet" disabled={!dirty || state.busy} onClick={() => setGrants(saved)}>Revert</ClusterButton>
-      <ClusterButton variant="primary" disabled={!dirty} busy={state.busy && dirty} onClick={() => void save()}>Save sharing</ClusterButton>
-    </footer>
+    {adding ? <div className="lfm-add">
+      <label className="lfm-search"><ClusterIcon name="search" /><input className="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or username" aria-label="Find someone to add" /></label>
+      <div className="lfm-add__results" role="listbox" aria-label="People you can add">
+        {candidates.map((user) => <button key={user.id} type="button" role="option" aria-selected="false" onClick={() => add(user)}><span className="lfm-avatar">{userName(user).slice(0, 1).toUpperCase()}</span><strong>{userName(user)}</strong><small>@{user.username}</small></button>)}
+        {!candidates.length ? <p className="lfm-empty">{needle ? "No one matches." : "Everyone is already added."}</p> : null}
+      </div>
+    </div> : null}
+    <div className="lfm-people">
+      {added.map((user) => <div key={user.id} className="lfm-person">
+        <span className="lfm-avatar">{userName(user).slice(0, 1).toUpperCase()}</span>
+        <span className="lfm-person__name"><strong>{userName(user)}</strong><small>Added here</small></span>
+        <ClusterSelect ariaLabel={`${userName(user)} folder access`} value={grants[user.id]} disabled={state.busy} onChange={(access) => void apply({ ...grants, [user.id]: access as FolderAccess }, "Saved")} options={GRANT_OPTIONS} />
+        <ClusterIconButton label={`Remove ${userName(user)}`} disabled={state.busy} onClick={() => { const next = { ...grants }; delete next[user.id]; void apply(next, `${userName(user)} removed`); }}><ClusterIcon name="close" /></ClusterIconButton>
+      </div>)}
+      {others.map(({ user, explanation }) => <div key={user.id} className="lfm-person is-inherited">
+        <span className="lfm-avatar">{userName(user).slice(0, 1).toUpperCase()}</span>
+        <span className="lfm-person__name"><strong>{userName(user)}</strong><small>{accessReason(explanation)}</small></span>
+        <span className="lfm-person__level">{ACCESS_LABEL[explanation.effectiveAccess] || explanation.effectiveAccess}</span>
+        <span />
+      </div>)}
+      {!state.busy && !added.length && !others.length ? <p className="lfm-empty">Only you can see this folder. Add people to share it.</p> : null}
+      {roster === null && !state.busy ? <p className="lfm-note">You can see who was added here; ask a manager to see everyone with access.</p> : null}
+    </div>
+    <p className="lfm-note">People added here can reach this folder and its subfolders. Owners, studio admins and project roles keep their own access.</p>
+    {state.message ? <span className={state.ok ? "lfm-ok" : "lfm-error"} role={state.ok ? "status" : "alert"}>{state.message}</span> : null}
   </div>;
 }
 
