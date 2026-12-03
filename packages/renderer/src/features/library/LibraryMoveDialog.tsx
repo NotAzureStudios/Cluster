@@ -46,7 +46,7 @@ export function LibraryMoveDialog({ items, folders, onMove, onClose }: { items: 
   const choose = target === undefined ? undefined : target;
   return <ClusterModal open onClose={onClose} className="modal panel lib-move" ariaLabel={`Move ${label}`}>
     <header className="lib-move__head"><strong>Move {label}</strong></header>
-    <label className="lib-move__search"><ClusterIcon name="search" /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a folder" aria-label="Find a folder" /></label>
+    <label className="lib-move__search"><ClusterIcon name="search" /><input className="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a folder" aria-label="Find a folder" /></label>
     <div className="lib-move__list" role="listbox" aria-label="Destination folder">
       {!query ? <button type="button" role="option" aria-selected={choose === null} disabled={Boolean(disabledReason(null))} className="lib-move__row" onClick={() => setTarget(null)} onDoubleClick={() => !disabledReason(null) && onMove(null)}>
         <ClusterIcon name="library" /><span>Library</span>{disabledReason(null) ? <small>{disabledReason(null)}</small> : null}

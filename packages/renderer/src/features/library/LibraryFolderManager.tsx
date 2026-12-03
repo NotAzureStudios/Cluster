@@ -211,7 +211,7 @@ function Sharing({ folder, onChanged }: { folder: LibraryItem; onChanged: () => 
   const shown = people.filter((user) => !needle || `${userName(user)} ${user.username}`.toLowerCase().includes(needle))
     .sort((a, b) => Number(Boolean(grants[b.id] && grants[b.id] !== "none")) - Number(Boolean(grants[a.id] && grants[a.id] !== "none")) || userName(a).localeCompare(userName(b)));
   return <div className="lfm-form">
-    <label className="lfm-search"><ClusterIcon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a person" aria-label="Find a person" /></label>
+    <label className="lfm-search"><ClusterIcon name="search" /><input className="cl-bare" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a person" aria-label="Find a person" /></label>
     <div className="lfm-people">
       {shown.map((user) => {
         const effective = explain.get(user.id);

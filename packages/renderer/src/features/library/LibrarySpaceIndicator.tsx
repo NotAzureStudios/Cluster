@@ -5,8 +5,8 @@ import "./library-space.css";
 
 type LibrarySpace = { usedBytes: number | null; freeBytes: number | null; totalBytes: number | null };
 
-// Sidebar footer: how much the Library holds and how much room its drive has.
-export function LibrarySpaceIndicator() {
+// Sidebar footer: how much the Library holds and how much room its drive has. Opens Storage & cleanup.
+export function LibrarySpaceIndicator({ onOpen }: { onOpen: () => void }) {
   const [space, setSpace] = useState<LibrarySpace | null>(null);
   useEffect(() => {
     let alive = true;
@@ -16,8 +16,8 @@ export function LibrarySpaceIndicator() {
     return () => { alive = false; window.clearInterval(timer); };
   }, []);
   if (!space?.totalBytes || space.freeBytes == null) return null;
-  return <div className="library-space-v21" title={`Library ${space.usedBytes == null ? "size is being measured" : `uses ${formatBytes(space.usedBytes)}`} · ${formatBytes(space.freeBytes)} free on its drive`}>
+  return <button type="button" className="library-space-v21" onClick={onOpen} title={`Library ${space.usedBytes == null ? "size is being measured" : `uses ${formatBytes(space.usedBytes)}`} · ${formatBytes(space.freeBytes)} free on its drive. Open Storage & cleanup.`}>
     <div><span>Storage</span><small>{formatBytes(space.freeBytes)} free</small></div>
     <SpaceMeter usedBytes={space.totalBytes - space.freeBytes} totalBytes={space.totalBytes} />
-  </div>;
+  </button>;
 }

@@ -332,7 +332,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const [drawerSidebarOpen, setDrawerSidebarOpen] = useState(false);
   const explorerCollapsed = drawerSidebar ? !drawerSidebarOpen : storedExplorerCollapsed;
   const setExplorerCollapsed = (value: boolean) => drawerSidebar ? setDrawerSidebarOpen(!value) : setStoredExplorerCollapsed(value);
-  const [viewsOpen, setViewsOpen] = useServerState<boolean>("user", "library.explorer.locations-open", false, { merge: (value, fallback) => value == null ? fallback : value === true || Number(value) === 1 });
+  const [moreOpen, setMoreOpen] = useServerState<boolean>("user", "library.explorer.more-open", false, { merge: (value, fallback) => value == null ? fallback : value === true || Number(value) === 1 });
   const [collectionsOpen, setCollectionsOpen] = useServerState<boolean>("user", "library.explorer.collections-open", true, { merge: (value, fallback) => value == null ? fallback : value === true || Number(value) === 1 });
   const [foldersOpen, setFoldersOpen] = useServerState<boolean>("user", "library.explorer.folders-open", true, { merge: (value, fallback) => value == null ? fallback : value === true || Number(value) === 1 });
   const [pinnedItems, setPinnedItems] = useState<LibraryItem[]>([]);
@@ -1861,22 +1861,16 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // Packets get their own section too; their root stays out of the tree.
   const packetsRoot = folders.find((folder) => folder.source === "packets-root") || null;
   const inPacketsTree = Boolean(packetsRoot && (currentFolder?.id === packetsRoot.id || path.some((entry) => entry.id === packetsRoot.id)));
-  const openPackets = () => { if (!packetsRoot) return; setLibrarySection("folder"); setFolderId(packetsRoot.id); setActiveItem(null); setActiveId(null); };
-  const treeFolders = folders.filter((folder) => (folder.parentId || folder.source !== "project-folder") && folder.source !== "packets-root");
+  const treeFolders = folders.filter((folder) => folder.parentId || folder.source !== "project-folder");
   return <section className={`page cluster-library-workspace lib-page${embedded ? " lib-page--embedded" : ""}`}>
     <ClusterInput ref={fileInput} type="file" multiple hidden onChange={uploadFiles} />
     <ClusterInput ref={modelBundleInput} type="file" multiple hidden onChange={uploadModelBundle} {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} />
     <ClusterResizableRail className={`lib-body${drawerSidebar ? " lib-body--drawer" : ""}`} label="Library sidebar" persistKey="library-folders" minWidth={184} defaultWidth={232} maxWidth={360} collapsed={explorerCollapsed} rail={<aside className="library-sidebar-v217 lib-side" aria-label="Library sidebar">
-      <LibrarySpaceIndicator />
-      <div className="lib-side-head">
-        <ClusterActionMenu label="New in Library" triggerLabel="New" icon="plus" align="start" className="lib-new" items={newItems} />
-        <ClusterIconButton label={viewsOpen ? "Hide locations" : "Show locations"} size="compact" variant="quiet" selected={!viewsOpen} onClick={() => setViewsOpen(!viewsOpen)}><ClusterIcon name={viewsOpen ? "chevron-up" : "chevron-down"} /></ClusterIconButton>
-      </div>
-      {viewsOpen ? <nav className="lib-nav" aria-label="Library views">
-        <ClusterButton unstyled type="button" className={atRoot ? "active" : ""} onClick={() => openLibrarySection("folder")}><ClusterIcon name="library" /><span>Library</span></ClusterButton>
-        {packetsRoot ? <ClusterButton unstyled type="button" className={librarySection === "folder" && inPacketsTree ? "active" : ""} onClick={openPackets}><ClusterIcon name="note" /><span>Packets</span></ClusterButton> : null}
-        {([["projects", "Projects", "project"], ["recent", "Recent", "clock"], ["favorites", "Favorites", "star"], ["shared", "Shared with me", "users"], ["created", "Created by me", "user"], ["generated", "Generated", "spark"], ["archived", "Archived", "archive"], ["trash", "Trash", "trash"]] as Array<[LibrarySection, string, ClusterIconName]>).map(([section, label, icon]) => <ClusterButton unstyled type="button" key={section} className={librarySection === section ? "active" : ""} onClick={() => openLibrarySection(section)}><ClusterIcon name={icon} /><span>{label}</span></ClusterButton>)}
-      </nav> : null}
+      <nav className="lib-nav" aria-label="Library locations">
+        <ClusterButton unstyled type="button" className={atRoot ? "active" : ""} onClick={() => openLibrarySection("folder")}><ClusterIcon name="library" /><span>All files</span></ClusterButton>
+        {([["recent", "Recent", "clock"], ["favorites", "Favorites", "star"], ["shared", "Shared with me", "users"], ...(moreOpen ? [["created", "Created by me", "user"], ["generated", "Generated", "spark"], ["archived", "Archived", "archive"]] : []), ["trash", "Trash", "trash"]] as Array<[LibrarySection, string, ClusterIconName]>).map(([section, label, icon]) => <ClusterButton unstyled type="button" key={section} className={librarySection === section ? "active" : ""} onClick={() => openLibrarySection(section)}><ClusterIcon name={icon} /><span>{label}</span></ClusterButton>)}
+        <ClusterButton unstyled type="button" className="lib-nav__more" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}><ClusterIcon name={moreOpen ? "chevron-up" : "chevron-down"} /><span>{moreOpen ? "Fewer" : "More"}</span></ClusterButton>
+      </nav>
       <PinnedShelf items={pinnedItems} onOpen={(item) => item.type === "folder" ? void selectItem(item) : void openItemViewer(item)} />
       <section className="library-explorer-section-v10 library-collections-v504">
           <div className="library-explorer-section-actions-v10"><ClusterButton unstyled type="button" className="library-explorer-section-head-v10" onClick={() => setCollectionsOpen(!collectionsOpen)} aria-expanded={collectionsOpen}><LibraryIcon name="chevron" size={14} className={collectionsOpen ? "open" : ""} /><strong>Collections</strong><small>{collections.length}</small></ClusterButton><ClusterActionMenu label="Create collection" iconOnly icon="plus" items={[
@@ -1899,10 +1893,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           {foldersOpen ? <FolderTree folders={treeFolders} files={treeFiles} activeId={folderId} showFiles={showTreeFiles} onShowFiles={setShowTreeFiles} onOpenFolder={(id) => { setLibrarySection("folder"); setFolderId(id); setActiveItem(null); setActiveId(null); }} onOpenItem={(item) => void selectItem(item)} onCreateFolder={beginCreateFolder} onManageFolder={(item, section) => setFolderManager({ folder: item, section: section || "overview" })} onDropInto={itemInteraction.dropInto}
             footer={projectFolderCount ? <div className={`library-tree-row-v229 root${librarySection === "projects" ? " active" : ""}`}><span className="library-tree-disclosure-v229" aria-hidden="true" /><ClusterButton unstyled type="button" className="library-tree-target-v229" onClick={() => openLibrarySection("projects")}><ClusterIcon name="project" /><strong>Projects</strong><em>{projectFolderCount}</em></ClusterButton></div> : null} /> : null}
         </section>
+      <LibrarySpaceIndicator onOpen={() => setFolderManager({ folder: null, section: "overview" })} />
     </aside>}>
       {drawerSidebar && drawerSidebarOpen ? <ClusterButton unstyled type="button" className="lib-scrim" aria-label="Close sidebar" onClick={() => setDrawerSidebarOpen(false)} /> : null}
       <ClusterMasterDetail className="library-master-detail-v429 lib-master" label="Library items and details" masterLabel="Library items" detailLabel="Library details" detailOpen={Boolean(activeItem)} onCloseDetail={libraryDetailHistory.closeDetail} detailSize="narrow" persistKey="library" master={<main className={`library-main-v217 lib-main${dropActive ? " is-dropping" : ""}`} onDragEnter={handleLibraryDragEnter} onDragOver={handleLibraryDragOver} onDragLeave={handleLibraryDragLeave} onDrop={handleLibraryDrop}>
         {dropActive ? <div className="library-drop-overlay-v531" aria-hidden="true"><span><LibraryIcon name="upload" size={28} /></span><strong>Drop files to upload</strong><small>{folderId ? `Into ${currentFolder?.title || "this folder"}` : "Into Library"}</small></div> : null}
+        <div className="lib-head">
         <header className="lib-toolbar">
           <ClusterIconButton label={explorerCollapsed ? "Show sidebar" : "Hide sidebar"} size="compact" variant="quiet" onClick={() => setExplorerCollapsed(!explorerCollapsed)}><ClusterIcon name="panel-open" /></ClusterIconButton>
           <nav className="lib-path" aria-label="Library path">
@@ -1918,8 +1914,6 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
                 : { id: "storage", label: "Storage & cleanup…", icon: "inventory" as const, separatorBefore: true, onSelect: () => setFolderManager({ folder: null, section: "overview" }) },
             ]} /> : null}
           </nav>
-          <div className="library-search-v217 lib-search"><LibraryIcon name="search" size={16} /><ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${searchScopeLabel.toLowerCase()}`} aria-label={`Search Library · ${searchScopeLabel}`} />{query && <ClusterButton unstyled type="button" onClick={() => setQuery("")} aria-label="Clear search"><LibraryIcon name="close" size={14} /></ClusterButton>}</div>
-          <ClusterButton size="compact" variant="quiet" selected={showFilters || activeFilterCount > 0} onClick={() => setShowFilters((value) => !value)} aria-label="Filters"><ClusterIcon name="settings" /><span className="lib-tb-label">Filters</span>{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}</ClusterButton>
           <ClusterSelect value={filters.sort} onChange={(sort) => setFilters((value) => ({ ...value, sort }))} ariaLabel="Sort Library" options={[{ value: "updated-desc", label: "Recently updated" }, { value: "created-desc", label: "Recently added" }, { value: "title-asc", label: "Name A–Z" }, { value: "title-desc", label: "Name Z–A" }, { value: "size-desc", label: "Largest first" }, { value: "size-asc", label: "Smallest first" }, { value: "custom", label: "Custom order" }]} />
           <ClusterSegmentedControl value={layout === "list" || layout === "details" ? "details" : "grid"} onChange={(value) => setLayout(value as LayoutMode)} label="Library layout" size="compact" options={[{ value: "grid", label: "Grid" }, { value: "details", label: "List" }]} />
           <ClusterActionMenu label="Library selection and background edits" iconOnly items={[
@@ -1936,9 +1930,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
               ...(currentUser.isAdmin ? [{ id: "upload-recovery", label: "Upload recovery", description: "Read-only diagnostics for interrupted uploads.", icon: "upload" as const, separatorBefore: true, onSelect: () => setShowUploadRecovery(true) }] : []),
               ...(currentUser.isAdmin ? [{ id: "audit-storage", label: "Audit storage", description: "Read-only orphan inventory; nothing is deleted.", icon: "inventory" as const, disabled: Boolean(orphanAudit && !["SUCCEEDED", "CANCELLED", "DEAD_LETTER"].includes(orphanAudit.status)), onSelect: () => void startLibraryOrphanAudit() }] : []),
             ]} />
+          <ClusterActionMenu label="New in Library" triggerLabel="New" icon="plus" align="end" className="lib-new" items={newItems} />
           <ClusterButton size="compact" variant="primary" disabled={uploading.active} onClick={() => fileInput.current?.click()} aria-label="Upload"><ClusterIcon name="upload" /><span className="lib-tb-label">{uploading.active ? "Uploading…" : "Upload"}</span></ClusterButton>
         </header>
-        {(() => {
+        <div className="lib-findbar">
+          <div className="library-search-v217 lib-search"><LibraryIcon name="search" size={16} /><ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${searchScopeLabel.toLowerCase()}`} aria-label={`Search Library · ${searchScopeLabel}`} />{query && <ClusterButton unstyled type="button" onClick={() => setQuery("")} aria-label="Clear search"><LibraryIcon name="close" size={14} /></ClusterButton>}</div>
+          {(() => {
           // Unreal-style filter bar: one tap narrows to an asset type.
           const groups = ([["image", "Images", "image"], ["model", "3D models", "model"], ["video", "Video", "video"], ["audio", "Audio", "audio"], ["text", "Text & code", "code"], ["pdf", "PDFs", "pdf"], ["office", "Documents", "note"], ["archive", "Archives", "archive"], ["ebook", "E-books", "book"]] as Array<[string, string, ClusterIconName]>)
             .map(([value, label, icon]) => ({ value, label, icon, count: Number((facets as any).byMimeGroup?.[value] || 0) }))
@@ -1949,7 +1946,10 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
               <ClusterIcon name={group.icon} /><span>{group.label}</span><small>{group.count}</small>
             </ClusterButton>)}
           </div> : null;
-        })()}
+          })()}
+          <ClusterButton size="compact" variant="quiet" selected={showFilters || activeFilterCount > 0} onClick={() => setShowFilters((value) => !value)} aria-label="Filters"><ClusterIcon name="settings" /><span className="lib-tb-label">Filters</span>{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}</ClusterButton>
+        </div>
+        </div>
         {showFilters ? <div className="lib-filters">
           <ClusterSelect value={filters.projectId} onChange={(projectId) => setFilters((value) => ({ ...value, projectId }))} ariaLabel="Filter Library by project" options={[{ value: "", label: "All projects" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]} />
           <ClusterSelect value={filters.mimeGroup} onChange={(mimeGroup) => setFilters((value) => ({ ...value, mimeGroup }))} ariaLabel="Filter Library by media type" options={[{ value: "all", label: "All files" }, { value: "image", label: "Images" }, { value: "video", label: "Video" }, { value: "audio", label: "Audio" }, { value: "pdf", label: "PDFs" }, { value: "text", label: "Text and code" }, { value: "model", label: "3D models" }, { value: "office", label: "Documents and Office" }, { value: "ebook", label: "E-books" }, { value: "archive", label: "Archives" }]} />

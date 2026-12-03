@@ -67,7 +67,7 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
   };
   return <div className="lib-insp__tags">
     {tags.map((tag) => <span key={tag} className="lib-insp__tag">{tag}<button type="button" aria-label={`Remove tag ${tag}`} onClick={() => onChange(tags.filter((entry) => entry !== tag))}><ClusterIcon name="close" /></button></span>)}
-    <input value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={keyDown} onBlur={add} placeholder={tags.length ? "Add" : "Add tags"} aria-label="Add tag" />
+    <input className="cl-bare" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={keyDown} onBlur={add} placeholder={tags.length ? "Add" : "Add tags"} aria-label="Add tag" />
   </div>;
 }
 
@@ -268,7 +268,7 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
     <header className="lib-insp__head" style={item.type === "folder" ? folderStyle(item) : undefined}>
       <LibraryItemGlyph item={item} size={22} />
       <div className="lib-insp__title">
-        <input className="lib-insp__name" value={draft.title} aria-label="Name" disabled={item.type === "folder"}
+        <input className="lib-insp__name cl-bare" value={draft.title} aria-label="Name" disabled={item.type === "folder"}
           onChange={(event) => set("title", event.target.value)} onBlur={() => commitIfChanged("title")}
           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { set("title", current.title); event.currentTarget.blur(); } }} />
         <span>{kindLine(item)}</span>
