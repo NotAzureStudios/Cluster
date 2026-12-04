@@ -1,17 +1,60 @@
 import { useEffect, useRef, useState } from "react";
 import { composeTextOps, diffTextOp, applyTextOp, transformTextIndex, transformTextOps, type TextOp } from "@cluster/shared";
-import { api, ApiError } from "../../core/api";
+import { api, ApiError, queryApi } from "../../core/api";
+import { CollaborationPanel, type CollaborationAnchor } from "../../components/CollaborationPanel";
+import type { LibraryItem, User } from "../library/library-types";
 import { NOTE_COLORS, renderMarkdown, toggleMarkdownCheck } from "../../core/markdown";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { collaborationColor, useToolCollaboration } from "../collaboration";
-import type { LibraryItem } from "../library/library-types";
+
 import "./notes.css";
 
 export type NoteDoc = { id: string; title: string; body: string; revision: number; updatedAt?: string };
 type NoteStyle = { font: "sans" | "serif" | "mono" | "rounded"; size: "s" | "m" | "l" };
 type Sync = "loading" | "live" | "sending" | "offline" | "error";
+type QuoteAnchor = CollaborationAnchor & { quote?: string; start?: number };
+type CommentRoot = { id: string; anchor?: QuoteAnchor | null; resolved?: boolean; deletedAt?: string | null };
+const QUOTE_KIND = "note-text";
+
+/** Where a quoted passage sits now: the occurrence nearest where it was. */
+function locateQuote(text: string, anchor?: QuoteAnchor | null): [number, number] | null {
+  const quote = anchor?.quote;
+  if (!quote) return null;
+  let best = -1;
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    if (best < 0 || Math.abs(at - (anchor.start ?? 0)) < Math.abs(best - (anchor.start ?? 0))) best = at;
+  }
+  return best < 0 ? null : [best, best + quote.length];
+}
+/** The quote as Read mode shows it, without Markdown marks. */
+function plainQuote(quote: string) {
+  return quote.replace(/\[([^\]]*)\]\{[a-z-]+\}/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|==|`|^#+\s|^- \[[ x]\] |^- /gm, "").replace(/\*/g, "");
+}
+/** DOM ranges in `root` covering each quote, for the Highlight API. */
+function quoteRanges(root: HTMLElement, quotes: string[]) {
+  const nodes: Array<[Text, number]> = [];
+  let full = "";
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) { nodes.push([node as Text, full.length]); full += node.nodeValue || ""; }
+  const at = (offset: number): [Text, number] | null => {
+    for (let i = nodes.length - 1; i >= 0; i -= 1) if (nodes[i][1] <= offset) return [nodes[i][0], offset - nodes[i][1]];
+    return null;
+  };
+  const ranges: Range[] = [];
+  for (const quote of quotes) {
+    const text = plainQuote(quote).trim();
+    const index = text ? full.indexOf(text) : -1;
+    const start = index >= 0 ? at(index) : null, end = index >= 0 ? at(index + text.length) : null;
+    if (!start || !end) continue;
+    const range = document.createRange();
+    range.setStart(start[0], start[1]); range.setEnd(end[0], Math.min(end[1], end[0].length));
+    ranges.push(range);
+  }
+  return ranges;
+}
+
 type NoteEvent = { seq?: number; op?: TextOp | null; title?: string; style?: NoteStyle; clientId?: string; resync?: boolean };
 
 const FONTS: Array<[NoteStyle["font"], string]> = [["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["rounded", "Rounded"]];
@@ -50,6 +93,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("pointerdown", onDown, true); };
   }, [menu]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const [pendingAnchor, setPendingAnchor] = useState<QuoteAnchor | null>(null);
+  const [roots, setRoots] = useState<CommentRoot[]>([]);
+  const [people, setPeople] = useState<User[]>([]);
+  const readRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { queryApi<User[]>("/api/users?summary=true&limit=1000", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["users", "people"] }).then(setPeople).catch(() => setPeople([])); }, []);
   const editor = useRef<HTMLTextAreaElement | null>(null);
   const body = useRef("");
   const title = useRef("");
@@ -207,6 +256,61 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     window.requestAnimationFrame(() => { area.focus(); area.setSelectionRange(caret, caret); });
   }
 
+  const openThreads = roots.filter((root) => !root.resolved && !root.deletedAt);
+  const quoted = openThreads.filter((root) => root.anchor?.kind === QUOTE_KIND && root.anchor.quote);
+
+  /** Start a thread on the selected text (or on the note when nothing is selected). */
+  function commentOnSelection() {
+    let quote = "", start = -1;
+    const area = editor.current;
+    if (mode === "write" && area && area.selectionEnd > area.selectionStart) {
+      quote = area.value.slice(area.selectionStart, area.selectionEnd); start = area.selectionStart;
+    } else if (mode === "read") {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && readRef.current?.contains(selection.anchorNode)) quote = selection.toString();
+      start = quote ? body.current.indexOf(quote) : -1;
+    }
+    quote = quote.trim().slice(0, 500);
+    setPendingAnchor(quote ? { kind: QUOTE_KIND, ids: [`q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`], label: `“${quote.length > 60 ? `${quote.slice(0, 60)}…` : quote}”`, quote, start: Math.max(0, start) } : null);
+    setRailOpen(true);
+  }
+
+  /** Jump to the passage a thread is about. */
+  function showQuote(anchor: QuoteAnchor) {
+    if (mode === "write" && editor.current) {
+      const range = locateQuote(body.current, anchor);
+      const area = editor.current;
+      if (!range) return;
+      area.focus();
+      area.setSelectionRange(range[0], range[0]); area.blur(); area.focus();
+      area.setSelectionRange(range[0], range[1]);
+      return;
+    }
+    const root = readRef.current;
+    const [range] = root && anchor.quote ? quoteRanges(root, [anchor.quote]) : [];
+    if (!range) return;
+    range.startContainer.parentElement?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const selection = window.getSelection();
+    selection?.removeAllRanges(); selection?.addRange(range);
+  }
+
+  function commentsChanged(next: CommentRoot[]) {
+    setRoots(next);
+    // Once the thread you started exists, new comments go back to the whole note.
+    setPendingAnchor((current) => current && next.some((root) => root.anchor?.ids?.[0] === current.ids?.[0]) ? null : current);
+  }
+
+  // Read mode marks every passage with an open thread, without touching the DOM React owns.
+  useEffect(() => {
+    const registry = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+    const HighlightType = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+    if (!registry || !HighlightType) return;
+    const key = `note-comments`;
+    if (mode !== "read" || !readRef.current || !quoted.length) { registry.delete(key); return; }
+    registry.set(key, new HighlightType(...quoteRanges(readRef.current, quoted.map((root) => root.anchor!.quote!))));
+    return () => { registry.delete(key); };
+  }, [mode, doc?.body, quoted.map((root) => root.id).join("|")]);
+
   async function remove() {
     if (!doc || !onDelete) return;
     if (!confirmDelete) { setConfirmDelete(true); return; }
@@ -255,11 +359,16 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         <button type="button" title="Link" onClick={() => format("link")}><ClusterIcon name="link" /></button>
         <button type="button" title="Code" onClick={() => format("code")}><ClusterIcon name="code" /></button>
       </div> : null}
+      <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(editor.current && editor.current.selectionEnd > editor.current.selectionStart) && !(window.getSelection()?.toString()) ? setRailOpen(false) : commentOnSelection()}>
+        <ClusterIcon name="comment" />{openThreads.length ? <b>{openThreads.length}</b> : null}
+      </button>
       <span className="pj-notes__people">{others.slice(0, 5).map((person) => <i key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}`} style={{ background: collaborationColor(person.userId) }}>{person.userName.slice(0, 1).toUpperCase()}</i>)}</span>
       <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
       {canEdit && onDelete && doc ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
     </header>
     {error ? <p className="pj-work__error" role="alert">{error}</p> : null}
+    <div className="pj-notes__body" data-rail={railOpen ? "open" : undefined}>
+    <div className="pj-notes__main">
     {!doc ? <p className="pv-empty">{sync === "error" ? "" : "Opening…"}</p> : <>
       <div className="pj-notes__title"><ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); editor.current?.focus(); } }} /></div>
@@ -273,7 +382,14 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
               else if (mod && event.key.toLowerCase() === "i") { event.preventDefault(); format("i"); }
               else if (mod && event.shiftKey && event.key.toLowerCase() === "h") { event.preventDefault(); format("mark"); }
             }} />
-        : <div className="pj-notes__read">{doc.body.trim() ? renderMarkdown(doc.body, canEdit ? (line) => editBody(toggleMarkdownCheck(doc.body, line)) : undefined) : <p className="pv-empty">Empty note.</p>}</div>}
+        : <div className="pj-notes__read" ref={readRef}>{doc.body.trim() ? renderMarkdown(doc.body, canEdit ? (line) => editBody(toggleMarkdownCheck(doc.body, line)) : undefined) : <p className="pv-empty">Empty note.</p>}</div>}
     </>}
+    </div>
+    <aside className="pj-notes__rail" hidden={!railOpen} aria-label="Comments">
+      {pendingAnchor ? <div className="pj-notes__quote"><span>{pendingAnchor.label}</span><button type="button" aria-label="Comment on the whole note instead" onClick={() => setPendingAnchor(null)}><ClusterIcon name="close" /></button></div> : null}
+      <CollaborationPanel entityType="library" entityId={id} title="Comments" compact users={people} currentUser={people.find((person) => person.id === collab.me?.id) || null}
+        anchor={pendingAnchor} onAnchorSelect={(anchor) => showQuote(anchor as QuoteAnchor)} onCommentsChange={commentsChanged} />
+    </aside>
+    </div>
   </article>;
 }

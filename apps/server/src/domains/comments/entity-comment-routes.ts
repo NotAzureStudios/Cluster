@@ -405,7 +405,9 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
       : parent;
     const participantUserIds = parent
       ? await accessibleMentionUserIds({
-        userIds: [parent.deletedAt ? null : parent.userId, parent.assigneeId, root?.deletedAt ? null : root?.userId, root?.assigneeId].filter(Boolean).map(String),
+        // Everyone who has posted in the thread hears about the reply.
+        userIds: [parent.deletedAt ? null : parent.userId, parent.assigneeId, root?.deletedAt ? null : root?.userId, root?.assigneeId,
+          ...(await prisma.entityComment.findMany({ where: { threadRootId: root?.id || parent.id, deletedAt: null, userId: { not: null } }, select: { userId: true }, distinct: ["userId"], take: 50 })).map((row: any) => row.userId)].filter(Boolean).map(String),
         actorUserId: user?.id || null,
         context: commentContext,
       })

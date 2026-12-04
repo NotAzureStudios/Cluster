@@ -112,3 +112,19 @@ mark[data-color="gray"] { background: rgba(142, 142, 147, .28); }
 .pj-notes__people i { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -5px; border: 2px solid var(--cluster-workbench-panel); border-radius: 50%; color: #fff; font-size: 10px; font-style: normal; font-weight: 700; }
 .pj-notes__people + .pj-notes__state { margin-left: 0; }
 .pj-notes__state[data-state="offline"] { color: var(--warning); }
+
+/* Comments: a rail beside the text; anchored passages are highlighted in Read. */
+.pj-notes__body { display: flex; flex: 1; gap: var(--space-4); min-height: 0; }
+.pj-notes__main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.pj-notes__rail { flex: none; width: 320px; max-height: 70vh; overflow: auto; }
+.pj-notes__rail[hidden] { display: none; }
+@media (max-width: 900px) { .pj-notes__body { flex-direction: column; } .pj-notes__rail { width: auto; max-height: none; } }
+.pj-notes__comments { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.pj-notes__comments:hover, .pj-notes__comments[aria-pressed="true"] { background: var(--cluster-button-fill); color: var(--text); }
+.pj-notes__comments svg { width: 15px; height: 15px; }
+.pj-notes__comments b { font-size: var(--cluster-font-size-xs); font-weight: 600; color: var(--accent); }
+.pj-notes__quote { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent); font-size: var(--cluster-font-size-xs); }
+.pj-notes__quote span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-notes__quote button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.pj-notes__quote svg { width: 12px; height: 12px; }
+::highlight(note-comments) { background-color: color-mix(in srgb, #57c1ff 28%, transparent); }

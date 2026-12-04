@@ -64,11 +64,14 @@ function commentBodyWithMentions(body: string, users: MentionableUser[]) {
   });
 }
 
-export function CollaborationPanel({ scope, title, users = [], entityType, entityId, currentUser, compact = false, anchor = null, anchorLabel, filterToAnchor = false, showResolved = false, onAnchorSelect }: { scope?: string; title: string; users?: MentionableUser[]; entityType?: "project" | "ticket" | "card" | "board" | "whiteboard" | "timeline" | "library" | "project_control" | "build" | "qa_plan" | "qa_session" | "source_review" | "workspace"; entityId?: string | null; currentUser?: MentionableUser | null; compact?: boolean; anchor?: CollaborationAnchor | null; anchorLabel?: string; filterToAnchor?: boolean; showResolved?: boolean; onAnchorSelect?: (anchor: CollaborationAnchor) => void }) {
+export function CollaborationPanel({ scope, title, users = [], entityType, entityId, currentUser, compact = false, anchor = null, anchorLabel, filterToAnchor = false, showResolved = false, onAnchorSelect, onCommentsChange }: { scope?: string; title: string; users?: MentionableUser[]; entityType?: "project" | "ticket" | "card" | "board" | "whiteboard" | "timeline" | "library" | "project_control" | "build" | "qa_plan" | "qa_session" | "source_review" | "workspace"; entityId?: string | null; currentUser?: MentionableUser | null; compact?: boolean; anchor?: CollaborationAnchor | null; anchorLabel?: string; filterToAnchor?: boolean; showResolved?: boolean; onAnchorSelect?: (anchor: CollaborationAnchor) => void; onCommentsChange?: (roots: Array<{ id: string; anchor?: CollaborationAnchor | null; resolved?: boolean; deletedAt?: string | null }>) => void }) {
   const localScope = scope || `${entityType || "workspace"}:${entityId || "general"}`;
   const remoteEntityType = entityType || "workspace";
   const remoteEntityId = entityId || localScope;
   const [remoteComments, setRemoteComments] = useState<EntityComment[]>([]);
+  const commentsChangeRef = useRef(onCommentsChange);
+  commentsChangeRef.current = onCommentsChange;
+  useEffect(() => { commentsChangeRef.current?.(remoteComments.filter((row) => !row.parentCommentId)); }, [remoteComments]);
   const [rootNextCursor, setRootNextCursor] = useState<string | null>(null);
   const [loadingMoreRoots, setLoadingMoreRoots] = useState(false);
   const [expandedThreadIds, setExpandedThreadIds] = useState<Set<string>>(() => new Set());
