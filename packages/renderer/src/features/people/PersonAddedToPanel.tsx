@@ -45,6 +45,18 @@ export function PersonAddedToPanel({ personId, personName, department, profileRe
   }
   useEffect(() => { setGrants(null); setFeedback(null); void loadGrants(); void loadTeams(); }, [personId]);
   useEffect(() => { if (canManage) void api<Department[]>("/api/departments").then((rows) => setDepartments((rows || []).filter((row) => !row.archived))).catch(() => setDepartments([])); }, [canManage]);
+  // Departments besides the primary one.
+  const [extraDepartments, setExtraDepartments] = useState<Department[]>([]);
+  const [departmentChoice, setDepartmentChoice] = useState("");
+  async function loadExtraDepartments() {
+    try { setExtraDepartments((await api<{ additional: Department[] }>(`/api/users/${encodeURIComponent(personId)}/departments`)).additional || []); } catch { setExtraDepartments([]); }
+  }
+  useEffect(() => { void loadExtraDepartments(); }, [personId, department]);
+  async function saveExtraDepartments(ids: string[]) {
+    await api(`/api/users/${encodeURIComponent(personId)}/departments`, { method: "PUT", body: JSON.stringify({ departmentIds: ids }) });
+    await Promise.all([loadExtraDepartments(), loadGrants()]);
+  }
+  const otherDepartments = departments.filter((entry) => entry.name !== department && !extraDepartments.some((extra) => extra.id === entry.id));
   const onTeams = (teams || []).filter((team) => team.members.some((member) => member.userId === personId));
   const otherTeams = (teams || []).filter((team) => !onTeams.includes(team));
   // Team rosters are saved whole; send the current roster with this person added or removed.
@@ -86,15 +98,29 @@ export function PersonAddedToPanel({ personId, personName, department, profileRe
     <header><h3>Added to</h3><span>Access comes from the department, teams, projects and folders someone is in</span></header>
 
     <div className="pat__group">
-      <div className="pat__group-head"><h4>Department</h4></div>
+      <div className="pat__group-head"><h4>Departments</h4>
+        {canManage && otherDepartments.length ? <div className="pat__inline-add">
+          <ClusterSelect ariaLabel="Department to add" value={departmentChoice || otherDepartments[0].id} onChange={setDepartmentChoice} options={otherDepartments.map((entry) => ({ value: entry.id, label: entry.name }))} />
+          <ClusterButton size="compact" variant="secondary" disabled={busy} onClick={() => {
+            const choice = otherDepartments.find((entry) => entry.id === (departmentChoice || otherDepartments[0].id));
+            if (choice) void run(() => saveExtraDepartments([...extraDepartments.map((entry) => entry.id), choice.id]), `Added to ${choice.name}`).then(() => setDepartmentChoice(""));
+          }}><ClusterIcon name="plus" />Add department</ClusterButton>
+        </div> : null}
+      </div>
       <div className="pat__row is-wide">
         <span className="pat__icon"><ClusterIcon name="operations" /></span>
         {canManage && profileRevision
           ? <ClusterSelect ariaLabel="Department" value={department || ""} disabled={busy} onChange={(name) => void run(async () => { await api(`/api/users/${encodeURIComponent(personId)}`, { method: "PATCH", body: JSON.stringify({ expectedProfileRevision: profileRevision, department: name || null }) }); onPersonChanged(); await loadGrants(); }, name ? `Moved to ${name}` : "Department cleared")}
             options={[{ value: "", label: "No department" }, ...departments.map((entry) => ({ value: entry.name, label: entry.name }))]} />
           : <span className="pat__name is-static">{department || "No department"}</span>}
-        <span /><span />
+        <span className="pat__level">{department && extraDepartments.length ? "Primary" : ""}</span><span />
       </div>
+      {extraDepartments.map((entry) => <div key={entry.id} className="pat__row">
+        <span className="pat__icon"><ClusterIcon name="operations" /></span>
+        <span className="pat__name is-static">{entry.name}</span>
+        <span className="pat__level" />
+        {canManage ? <ClusterIconButton label={`Remove from ${entry.name}`} disabled={busy} onClick={() => void run(() => saveExtraDepartments(extraDepartments.filter((extra) => extra.id !== entry.id).map((extra) => extra.id)), `Removed from ${entry.name}`)}><ClusterIcon name="close" /></ClusterIconButton> : <span />}
+      </div>)}
     </div>
 
     <div className="pat__group">

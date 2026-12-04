@@ -65,10 +65,17 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
     // Folder grants can name the person, a team they're on, or their department.
     const [teamRows, employmentRows] = member ? await Promise.all([
       read(() => (db as any).studioTeamMember.findMany({ where: { userId: user.id, archived: false, team: { archived: false } }, select: { teamId: true } })),
-      read(() => (db as any).employment.findMany({ where: { userId: user.id, active: true }, select: { departmentId: true } })),
+      // The primary department and any others they're in.
+      read(async () => {
+        const [employment, extra] = await Promise.all([
+          (db as any).employment.findMany({ where: { userId: user.id, active: true }, select: { departmentId: true } }),
+          (db as any).userDepartment?.findMany ? (db as any).userDepartment.findMany({ where: { userId: user.id }, select: { departmentId: true } }) : [],
+        ]);
+        return [...employment, ...extra].map((row: any) => row.departmentId).filter(Boolean);
+      }),
     ]) : [[], []];
     const teamIds = (teamRows as any[]).map((row) => String(row.teamId));
-    const departmentIds = (employmentRows as any[]).map((row) => row.departmentId).filter(Boolean).map(String);
+    const departmentIds = (employmentRows as any[]).map(String);
     const [rules, folderPermissions, folderRows] = await Promise.all([
       decorated?.isAdmin
         ? Promise.resolve([])

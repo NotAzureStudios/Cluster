@@ -148,6 +148,7 @@ model User {
   ledStudioTeams StudioTeam[] @relation("StudioTeamLead")
   savedDataViews SavedDataView[] @relation("SavedDataViewOwner")
   employment Employment? @relation("EmploymentUser")
+  extraDepartments UserDepartment[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
   presenceContext PresenceContext?
@@ -584,6 +585,20 @@ model StudioTeam {
   @@index([departmentId, archived])
 }
 
+/// A department someone is in besides their employment's (primary) department.
+model UserDepartment {
+  id           String   @id @default(cuid())
+  userId       String
+  departmentId String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, departmentId])
+  @@index([departmentId])
+}
+
 model StudioTeamMember {
   id                String   @id @default(cuid())
   teamId            String
@@ -625,6 +640,7 @@ model Department {
   children Department[] @relation("DepartmentHierarchy")
   leadUser User? @relation("DepartmentLead", fields: [leadUserId], references: [id], onDelete: SetNull)
   employments Employment[]
+  extraMembers UserDepartment[]
   jobRoles JobRole[]
   teams StudioTeam[]
   projects Project[]

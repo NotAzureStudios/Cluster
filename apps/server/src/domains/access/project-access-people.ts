@@ -1,3 +1,4 @@
+import { departmentIdsForUsers } from "../workforce/user-departments.js";
 import type { AuthorizationService } from "./authorization.js";
 
 /* Who can open this project, at what level, and why. Levels come from the
@@ -27,9 +28,10 @@ export async function listProjectAccessPeople(input: { prisma: any; authorizatio
     prisma.accessRule.findMany({ where: { status: "active", targetKind: "project", targetId: project.id } }),
     prisma.employment.findMany({ where: { userId: { in: ids }, active: true }, select: { userId: true, departmentId: true } }),
   ]);
+  const departments = await departmentIdsForUsers(prisma, ids);
   const scopedProject = { ...project, memberships };
   const people = rows.map((row: any) => {
-    const user = { ...row.user, employment: { departmentId: employments.find((entry: any) => entry.userId === row.userId)?.departmentId || null }, studioTeamMemberships: teamRows.filter((team: any) => team.userId === row.userId).map((team: any) => ({ teamId: team.teamId, archived: false })) };
+    const user = { ...row.user, employment: { departmentId: employments.find((entry: any) => entry.userId === row.userId)?.departmentId || null, departmentIds: departments.get(row.userId) || [] }, studioTeamMemberships: teamRows.filter((team: any) => team.userId === row.userId).map((team: any) => ({ teamId: team.teamId, archived: false })) };
     const level = LEVELS.find((candidate) => authorization.hasProjectResourceAccess(user, row.role, scopedProject, rules, candidate)) || "none";
     return {
       userId: row.userId,
@@ -55,7 +57,8 @@ export async function projectLevelForUser(input: { prisma: any; authorization: A
     prisma.accessRule.findMany({ where: { status: "active", targetKind: "project", targetId: project.id } }),
     prisma.employment.findFirst({ where: { userId: user.id, active: true }, select: { departmentId: true } }),
   ]);
-  const scoped = { ...user, employment: user.employment || { departmentId: employment?.departmentId || null }, studioTeamMemberships: teamRows.map((team: any) => ({ teamId: team.teamId, archived: false })) };
+  const departmentIds = (await departmentIdsForUsers(prisma, [user.id])).get(user.id) || [];
+  const scoped = { ...user, employment: { ...(user.employment || { departmentId: employment?.departmentId || null }), departmentIds }, studioTeamMemberships: teamRows.map((team: any) => ({ teamId: team.teamId, archived: false })) };
   return LEVELS.find((candidate) => authorization.hasProjectResourceAccess(scoped, role, { ...project, memberships }, rules, candidate)) || "none";
 }
 

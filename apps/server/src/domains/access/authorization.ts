@@ -392,7 +392,8 @@ export function createAuthorizationService(deps: AuthorizationDependencies) {
     }
     if (rule.subjectKind === "department") {
       const subjectId = String(rule.subjectId || "").trim();
-      return Boolean(subjectId) && String(user?.employment?.departmentId || user?.employment?.department?.id || "").trim() === subjectId;
+      return Boolean(subjectId) && (String(user?.employment?.departmentId || user?.employment?.department?.id || "").trim() === subjectId
+        || (Array.isArray(user?.employment?.departmentIds) && user.employment.departmentIds.includes(subjectId)));
     }
     if (rule.subjectKind === "external") return isExternalCollaboratorRole(user, role);
     return false;

@@ -1,3 +1,4 @@
+import { departmentIdsForUsers } from "../workforce/user-departments.js";
 import { documentToNote, googleDocId, NOTE_IMPORT_EXTENSIONS } from "./document-import.js";
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
@@ -1908,11 +1909,11 @@ export function registerLibraryRoutes({
     if (!context.decorated?.isAdmin && context.user.id !== params.userId) return reply.code(403).send({ ok: false, error: "Only administrators can review someone else's folder access." });
     const [teams, employment] = await Promise.all([
       (prisma as any).studioTeamMember.findMany({ where: { userId: params.userId, archived: false, team: { archived: false } }, select: { teamId: true } }),
-      (prisma as any).employment.findFirst({ where: { userId: params.userId, active: true }, select: { departmentId: true } }),
+      departmentIdsForUsers(prisma, [params.userId]).then((map) => map.get(params.userId) || []),
     ]);
     const [grants, folders] = await Promise.all([
       (prisma as any).folderPermission.findMany({
-        where: { access: { not: "none" }, OR: [{ userId: params.userId }, { teamId: { in: teams.map((row: any) => row.teamId) } }, ...(employment?.departmentId ? [{ departmentId: employment.departmentId }] : [])] },
+        where: { access: { not: "none" }, OR: [{ userId: params.userId }, { teamId: { in: teams.map((row: any) => row.teamId) } }, ...(employment.length ? [{ departmentId: { in: employment } }] : [])] },
         include: grantInclude,
       }),
       prisma.libraryItem.findMany({ where: { type: "folder", status: { notIn: ["archived", "trashed"] } }, select: { id: true, parentId: true, title: true, metadata: true } }),

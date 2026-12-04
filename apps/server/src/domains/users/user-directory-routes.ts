@@ -355,6 +355,38 @@ app.post("/api/users", async (request, reply) => {
     temporaryPassword,
   };
 });
+// Departments besides someone's primary one. Owners and admins change them.
+app.get("/api/users/:userId/departments", async (request, reply) => {
+  const actor = await getCurrentUser(request);
+  if (!actor) return reply.code(401).send({ ok: false, error: "Login required." });
+  const { userId } = z.object({ userId: z.string().min(1).max(200) }).parse(request.params);
+  const [employment, extra] = await Promise.all([
+    prisma.employment.findUnique({ where: { userId }, select: { department: { select: { id: true, name: true } } } }),
+    prisma.userDepartment.findMany({ where: { userId }, select: { department: { select: { id: true, name: true, archived: true } } }, orderBy: { createdAt: "asc" } }),
+  ]);
+  return { ok: true, primary: employment?.department || null, additional: extra.map((row: any) => row.department).filter((department: any) => !department.archived).map(({ id, name }: any) => ({ id, name })) };
+});
+app.put("/api/users/:userId/departments", async (request, reply) => {
+  const actor = await getCurrentUser(request);
+  if (!actor) return reply.code(401).send({ ok: false, error: "Login required." });
+  const { userId } = z.object({ userId: z.string().min(1).max(200) }).parse(request.params);
+  const body = z.object({ departmentIds: z.array(z.string().min(1).max(200)).max(20) }).strict().parse(request.body || {});
+  const actorMembership = await prisma.workspaceMember.findFirst({ where: { userId: actor.id }, select: { workspaceId: true, role: true }, orderBy: { workspaceId: "asc" } });
+  if (!actorMembership || !["owner", "admin"].includes(String(actorMembership.role))) return reply.code(403).send({ ok: false, code: "PEOPLE_ADMIN_REQUIRED", error: "Only owners and admins change departments." });
+  const target = await prisma.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: actorMembership.workspaceId, userId } }, select: { userId: true } });
+  if (!target) return reply.code(404).send({ ok: false, code: "USER_NOT_FOUND" });
+  const ids = Array.from(new Set(body.departmentIds));
+  const valid = await prisma.department.findMany({ where: { id: { in: ids }, workspaceId: actorMembership.workspaceId, archived: false }, select: { id: true } });
+  if (valid.length !== ids.length) return reply.code(400).send({ ok: false, code: "DEPARTMENT_NOT_FOUND", error: "One of those departments doesn't exist." });
+  const primary = (await prisma.employment.findUnique({ where: { userId }, select: { departmentId: true } }))?.departmentId || null;
+  const keep = ids.filter((id) => id !== primary);
+  await prisma.$transaction([
+    prisma.userDepartment.deleteMany({ where: { userId, departmentId: { notIn: keep } } }),
+    ...keep.map((departmentId) => prisma.userDepartment.upsert({ where: { userId_departmentId: { userId, departmentId } }, update: {}, create: { userId, departmentId } })),
+  ]);
+  return { ok: true, departmentIds: keep };
+});
+
 app.patch("/api/users/:userId", async (request, reply) => {
   const actor = await getCurrentUser(request);
   const params = z.object({ userId: z.string() }).parse(request.params);

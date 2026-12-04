@@ -24,6 +24,7 @@ function activeProjectMembership(row: any) {
 
 export type StudioAudienceUserContext = {
   departmentId: string;
+  departmentIds: Set<string>;
   jobRoleId: string;
   teamIds: Set<string>;
   projectIds: Set<string>;
@@ -40,8 +41,11 @@ export async function loadStudioAudienceUserContext(
     recover(prisma.studioTeamMember.findMany({ where: { userId: user.id, archived: false }, select: { teamId: true } }), []),
     recover(prisma.projectMembership.findMany({ where: { userId: user.id, status: "active" }, select: { projectId: true, status: true, endsAt: true } }), []),
   ]);
+  const extra = await recover(Promise.resolve(prisma.userDepartment?.findMany ? prisma.userDepartment.findMany({ where: { userId: user.id }, select: { departmentId: true } }) : []), []);
+  const primary = employment?.active === false ? "" : stringId(employment?.departmentId);
   return {
-    departmentId: employment?.active === false ? "" : stringId(employment?.departmentId),
+    departmentId: primary,
+    departmentIds: new Set([primary, ...(employment?.active === false ? [] : extra.map((row: any) => stringId(row.departmentId)))].filter(Boolean)),
     jobRoleId: employment?.active === false ? "" : stringId(employment?.jobRoleId),
     teamIds: new Set(teamMemberships.map((row: any) => stringId(row.teamId)).filter(Boolean)),
     projectIds: new Set(projectMemberships.filter(activeProjectMembership).map((row: any) => stringId(row.projectId)).filter(Boolean)),
@@ -55,7 +59,7 @@ export function studioAudienceMatchesContext(audienceRaw: unknown, userId: strin
     const id = stringId(target.id);
     if (target.kind === "studio") return true;
     if (target.kind === "user") return id === String(userId);
-    if (target.kind === "department") return Boolean(id && id === context.departmentId);
+    if (target.kind === "department") return Boolean(id && (id === context.departmentId || context.departmentIds?.has(id)));
     if (target.kind === "team") return context.teamIds.has(id);
     if (target.kind === "role") return Boolean(id && id === context.jobRoleId);
     if (target.kind === "project") return context.projectIds.has(id);
@@ -105,6 +109,7 @@ export async function resolveStudioAudienceUserIds(prisma: any, audienceRaw: unk
   ]);
 
   const employmentByUser = new Map<string, any>(employments.map((row: any) => [String(row.userId), row] as [string, any]));
+  const extraDepartments = kinds.has("department") && prisma.userDepartment?.findMany ? await recover(prisma.userDepartment.findMany({ where: { userId: { in: userIds } }, select: { userId: true, departmentId: true } })) : [];
   const teamsByUser = new Map<string, Set<string>>();
   for (const row of teamMemberships) {
     const key = String(row.userId);
@@ -129,7 +134,7 @@ export async function resolveStudioAudienceUserIds(prisma: any, audienceRaw: unk
       const id = stringId(target.id);
       if (target.kind === "studio") return true;
       if (target.kind === "user") return id === userId;
-      if (target.kind === "department") return Boolean(id && id === stringId(employment?.departmentId));
+      if (target.kind === "department") return Boolean(id && (id === stringId(employment?.departmentId) || (employment && extraDepartments.some((row: any) => String(row.userId) === userId && stringId(row.departmentId) === id))));
       if (target.kind === "team") return teams.has(id);
       if (target.kind === "role") return Boolean(id && id === stringId(employment?.jobRoleId));
       if (target.kind === "project") return projects.has(id);
