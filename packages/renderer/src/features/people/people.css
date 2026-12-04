@@ -383,7 +383,7 @@
 .people-toolbar-v244.cluster-data-toolbar-v289 { grid-template-columns:minmax(200px,1fr) auto auto auto; gap:8px; padding:6px; box-shadow:none; }
 .people-toolbar-v244 .cluster-data-filters-v289 { flex-wrap:nowrap; align-items:center; gap:6px; padding:0; border:0; background:none; }
 .people-toolbar-v244 .cluster-data-filters-v289 > * { width:auto; min-width:0; }
-.people-toolbar-v244 .cluster-data-filters-v289 select { min-height:30px; height:30px; padding-block:0; font-size:.72rem; max-width:170px; }
+.people-toolbar-v244 .cluster-data-filters-v289 select { max-width:170px; }
 .people-toolbar-v244 .cluster-data-count-v289 { font-size:.66rem; color:var(--muted); white-space:nowrap; }
 .people-layout-v244 :is(.people-directory-v244,.people-detail-v244) { --cluster-panel-pad:0px; padding:0; }
 .people-profile-feed-rc46 li { padding:7px 0; gap:6px; }

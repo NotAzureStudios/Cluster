@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 // Any emoji works: pick from the grid, search by name, or type/paste one
 // (the system emoji keyboard opens in the field: Win + . or Ctrl + Cmd + Space).
@@ -36,7 +37,7 @@ export function EmojiPicker({ open, anchorRef, onPick, onClose }: { open: boolea
   const term = query.trim().toLowerCase();
   const matches = term && !typed ? ALL.filter((item) => item.name.includes(term)) : null;
   return <ClusterFloatingSurface open={open} anchorRef={anchorRef} label="Pick an emoji" placement="bottom-start" mobileMode="popover" autoFocus="first" autoFocusSelector="input" className="emoji-picker" onDismiss={onClose}>
-    <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search or type any emoji" aria-label="Search or type any emoji"
+    <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search or type any emoji" aria-label="Search or type any emoji"
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); const choice = typed || matches?.[0]?.emoji; if (choice) pick(choice); } }} />
     <div className="emoji-picker__scroll">
       {typed ? <div className="emoji-picker__grid"><button type="button" onClick={() => pick(typed)} title="Use this emoji">{typed}</button></div> : null}

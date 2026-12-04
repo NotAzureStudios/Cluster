@@ -380,7 +380,7 @@
   outline-offset:0 !important;
   box-shadow:none !important;
 }
-:root[data-focus-indicator] :where(.cluster-data-search-v289,.notification-search-v251,.notification-search-v252,.mywork-search-v253,.clock-project-search-v475,.shared-create-search-v457,.shared-create-search-v466) :where(input[type="search"],input[type="text"]):focus-visible{
+:root[data-focus-indicator] :where(.cluster-data-search-v289,.notification-search-v251,.notification-search-v252,.mywork-search-v253,.clock-project-search-v475,.shared-create-search-v457,.shared-create-search-v466) :where(input[type="text"]):focus-visible{
   outline:0 !important;
   outline-offset:0 !important;
   box-shadow:none !important;

@@ -850,7 +850,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
                 <p className="muted tight">Showing {requirementReport?.requirements.length || 0} loaded {requirementStatus === "all" ? "assignments" : requirementStatus.replaceAll("_", " ") + " assignments"}. Filters apply to the whole release, not just these rows.</p>
                 {!requirementReport?.revoked && <>
                   <div className="button-row">
-                    <label className="field"><span>Find eligible recipients</span><ClusterInput value={candidateQuery} placeholder="Search username or display name"
+                    <label className="field"><span>Find eligible recipients</span><ClusterSearchField value={candidateQuery} placeholder="Search username or display name"
                       onChange={(event) => setCandidateQuery(event.target.value)} /></label>
                     <ClusterButton type="button" size="compact" variant="secondary" disabled={candidatePending || requirementPending}
                       onClick={() => void searchRequirementCandidates()}>Search recipients</ClusterButton>

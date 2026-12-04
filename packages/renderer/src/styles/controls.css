@@ -204,8 +204,10 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 textarea,
 select {
   padding: 8px 12px;
-  font-size: .9rem;
+  font-size: var(--cluster-control-font-size, 13px);
 }
+/* select and textarea alone are weaker selectors than the field rule above; keep their type size the same. */
+:is(select, textarea):not(.cl-bare) { font-size: var(--cluster-control-font-size, 13px); }
 
 textarea {
   min-height: 84px;

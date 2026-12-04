@@ -649,7 +649,7 @@
    One field (no box inside a box), one header row (Search/Commands, count,
    save, syntax), icon-led two-line results, short key hints. */
 .cluster-taskbar-search-field-v546 { gap: 6px; }
-html body .cl-tb .cluster-taskbar-search-field-v546 input.cluster-text-input-v491[type="search"],
+
 .search-command-input-v294 input {
   min-height: 0 !important; height: 100%; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
   background: transparent !important; box-shadow: none !important; outline: none;

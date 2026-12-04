@@ -132,7 +132,6 @@
 .tickets-workspace-v186 .tickets-control-bar-v184 .cluster-data-search-v289 { flex: 1 1 240px; }
 .tickets-workspace-v186 .tickets-control-bar-v184 .cluster-data-filters-v289 { display: flex; flex-wrap: wrap; gap: 6px; }
 .tickets-workspace-v186 .tickets-control-bar-v184 .cluster-data-filters-v289 .field { display: block; margin: 0; }
-.tickets-workspace-v186 .tickets-control-bar-v184 :is(input, .cluster-select-trigger-v227) { height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm) !important; }
 .tickets-workspace-v186 .tickets-control-bar-v184 .cluster-select-trigger-v227 { min-width: 130px; }
 .tickets-workspace-v186 .tickets-control-bar-v184 .cluster-data-count-v289 { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: var(--cluster-font-size-xs); }
 .tickets-select-all-v184 { display: inline-flex !important; align-items: center; gap: 6px; justify-self: start; justify-content: flex-start; width: auto !important; font-size: .7rem; color: var(--muted); }

@@ -12,6 +12,7 @@ import { saveLibraryDetails } from "./library-item-save";
 import type { LibraryItem, User } from "./library-types";
 import { FOLDER_COLORS, FolderAppearancePicker, formatBytes, formatDate, isProtectedLibraryFolder, userName } from "./library-ui";
 import "./library-folder-manager.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export type FolderManagerSection = "overview" | "details" | "sharing" | "cleanup" | "lifecycle";
 type Brief = { id: string; title: string; parentId: string | null; sizeBytes: number; kind: string; updatedAt: string };
@@ -250,7 +251,7 @@ function Sharing({ folder, onChanged }: { folder: LibraryItem; onChanged: () => 
       <ClusterButton size="compact" variant="primary" onClick={() => setAdding((open) => !open)}><ClusterIcon name="plus" />Add</ClusterButton>
     </div>
     {adding ? <div className="lfm-add">
-      <label className="lfm-search"><ClusterIcon name="search" /><input className="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person, team or department" aria-label="Find someone to add" /></label>
+      <ClusterSearchField className="lfm-search" inputClassName="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person, team or department" aria-label="Find someone to add" />
       <div className="lfm-add__results" role="listbox" aria-label="People, teams and departments you can add">
         {candidates.map((entry) => <button key={`${entry.kind}:${entry.id}`} type="button" role="option" aria-selected="false" onClick={() => { setQuery(""); setAdding(false); void change(entry.kind, entry.id, "view", `${entry.name} added`); }}>
           <SubjectMark kind={entry.kind} name={entry.name} color={entry.color} /><strong>{entry.name}</strong><small>{entry.detail}</small>

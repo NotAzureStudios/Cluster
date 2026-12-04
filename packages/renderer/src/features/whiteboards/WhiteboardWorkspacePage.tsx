@@ -3175,7 +3175,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
                 <ClusterButton unstyled type="button" onClick={() => setShowOutline(false)} aria-label="Close outline"><ClusterIcon name="close" /></ClusterButton>
               </div>
               <div className="whiteboard-outline-filters-v308">
-                <ClusterTextInput value={outlineQuery} onChange={(event) => setOutlineQuery(event.target.value)} placeholder="Find object…" />
+                <ClusterSearchField value={outlineQuery} onChange={(event) => setOutlineQuery(event.target.value)} placeholder="Find object…" />
                 <ClusterNativeSelect value={outlineLabelFilter} onChange={(event) => setOutlineLabelFilter(event.target.value)} aria-label="Filter outline by label">
                   <option value="">All labels</option>
                   {labels.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}

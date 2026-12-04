@@ -3,7 +3,7 @@
 .chat__rail { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 14px 10px; border-radius: 14px; background: var(--cluster-surface-1); }
 .chat__rail h1 { margin: 0 6px 10px; font-size: 1.15rem; }
 .chat__rail h2 { margin: 8px 6px 4px; color: var(--muted); font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.chat__channel.chat__channel { border: 0; background: transparent; font: inherit; cursor: pointer; }
+.chat__channel.chat__channel { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .chat__channel { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--soft-text, var(--text)); font-size: .8rem; text-align: left; }
 .chat__channel svg { width: 15px; height: 15px; flex: none; }
 .chat__channel span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

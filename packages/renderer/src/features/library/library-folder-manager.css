@@ -70,7 +70,7 @@
 .lfm-form__foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 4px 0 0; }
 .lfm-form__foot > :first-child { flex: 1; }
 .lfm-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: var(--cluster-radius-control, 8px); background: var(--cluster-recess, var(--surface-2)); color: var(--muted); }
-.lfm-search input.cl-bare { flex: 1; font-size: var(--cluster-font-size-xs) !important; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); outline: none; }
+
 .lfm-people { display: grid; }
 .lfm-person { display: grid; grid-template-columns: 28px minmax(0, 1fr) 160px 32px; align-items: center; gap: 12px; min-height: 46px; padding: 4px 8px; border-radius: 8px; }
 .lfm-person:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }

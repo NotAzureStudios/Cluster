@@ -7,6 +7,7 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import "./domains-manager.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type Domain = {
   id: string; domain: string; note: string | null; revision: number;
@@ -76,7 +77,7 @@ export function DomainsManager() {
   return <section className="dm" data-open={selected ? "true" : undefined}>
     <div className="dm__list">
       <header className="dm__head">
-        <ClusterTextInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search domains" aria-label="Search domains" />
+        <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search domains" aria-label="Search domains" />
         <form className="dm__add" onSubmit={(event) => { event.preventDefault(); void add(); }}>
           <ClusterTextInput value={adding} disabled={busy} onChange={(event) => setAdding(event.target.value)} placeholder="example.com" aria-label="Add a domain" />
           <ClusterButton type="submit" size="compact" variant="primary" disabled={busy || !adding.trim()}>Add</ClusterButton>

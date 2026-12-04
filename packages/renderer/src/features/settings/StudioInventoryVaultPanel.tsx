@@ -6,6 +6,7 @@ import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativ
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { InventoryKeyCustodyReview } from "../inventory/InventoryKeyCustodyReview";
 import { InventoryAssetExtras, money, printInventoryLabels } from "../inventory/InventoryAssetExtras";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 // Inventory is the authority for asset lifecycle and allocation tracking.
 // Vault remains a separate security projection and is never mixed into these rows.
@@ -158,7 +159,7 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
       <div className="cluster-inventory-toolbar">
       <nav className="cluster-inventory-category-nav" aria-label="Inventory categories">{ASSET_CATEGORIES.map(({ id, label, icon }) => <ClusterButton key={id} size="compact" variant="quiet" selected={assetKindFilter === id} aria-pressed={assetKindFilter === id} onClick={() => { setAssetKindFilter(id); setAssetCreatorOpen(false); setSelectedId(""); }}><ClusterIcon name={icon} /> {label}</ClusterButton>)}
         {extraCategories.map(({ id, label, icon }) => <ClusterButton key={id} size="compact" variant="quiet" aria-pressed={false} onClick={() => onExtraCategory?.(id)}><ClusterIcon name={icon} /> {label}</ClusterButton>)}</nav>
-      <div className="field cluster-inventory-search"><ClusterInput aria-label="Search assets" value={filter} placeholder="Name, serial, provider…" onChange={(event) => setFilter(event.target.value)}/></div>
+      <div className="field cluster-inventory-search"><ClusterSearchField aria-label="Search assets" value={filter} placeholder="Name, serial, provider…" onChange={(event) => setFilter(event.target.value)} /></div>
       <div className="cluster-inventory-filters"><ClusterNativeSelect aria-label="Filter asset lifecycle" value={assetStatusFilter} onChange={(event) => setAssetStatusFilter(event.target.value)}><option value="all">All states</option><option value="active">Active</option><option value="retired">Retired</option></ClusterNativeSelect></div>
       <span className="cluster-inventory-toolbar-spacer" />
       <div className="cluster-inventory-browser-actions"><ClusterButton size="compact" variant="quiet" aria-label="Check expiring and overdue items" title="Check expiring and overdue items" disabled={busy} onClick={() => void mutate(async () => {
@@ -249,7 +250,7 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
           <label><input type="checkbox" checked={showHistory} onChange={(event) => setShowHistory(event.target.checked)}/> Show history</label>
           {allocations.length === 0 && <p>No {showHistory ? "recorded" : "active"} allocations.</p>}
           {allocations.map((row) => <div key={row.id} className="studio-explanation-v272">
-            <strong>{people.find((person) => person.id === row.userId)?.displayName || row.userId}</strong>
+            <strong>{people.find((person) => person.id === row.userId)?.displayName || "Unknown person"}</strong>
             <span>{row.quantity} seat(s) · {row.reason || "No reason recorded"} · {row.status === "active" && row.expiresAt && new Date(row.expiresAt) <= new Date() ? "expired (reclaim pending)" : row.status} · {new Date(row.assignedAt).toLocaleDateString()}{row.dueAt ? ` · ${row.status === "active" && new Date(row.dueAt) <= new Date() ? "Overdue since" : "Due"} ${new Date(row.dueAt).toLocaleDateString()}` : ""}{row.expiresAt ? ` · Expires ${new Date(row.expiresAt).toLocaleDateString()}` : ""}{row.closedReason ? ` · Closed: ${row.closedReason}` : ""}</span>
             {row.status === "active" && <>
               {(["physical", "equipment"].includes(selected.kind)) && (dispositionId === row.id ? <div><p>Record a return or write-off, with its condition.</p>
@@ -407,7 +408,7 @@ export function StudioInventoryKeyPools({ people }: { people: Person[] }) {
       const response = await api<{ pool: KeyPool }>("/api/admin/inventory/key-pools", { method: "POST", body: JSON.stringify({ ...newPool, provider: newPool.provider || null }) });
       setNewPool({ title: "", provider: "", kind: "game_key" }); setPoolCreatorOpen(false); await loadPools(); setPools((current) => current.some((row) => row.id === response.pool.id) ? current : [...current, response.pool]); setSelectedId(response.pool.id); setMessage("Key pool created.");
     })}>Create key pool</ClusterButton></div>}
-    <div className="field"><label>Search pools</label><ClusterInput value={poolSearch} maxLength={160} placeholder="Search name or provider" onChange={(event) => setPoolSearch(event.target.value)}/></div>
+    <div className="field"><label>Search pools</label><ClusterSearchField value={poolSearch} maxLength={160} placeholder="Search name or provider" onChange={(event) => setPoolSearch(event.target.value)} /></div>
     <div className="field"><label>Pool</label><ClusterNativeSelect value={selectedId} onChange={(event) => setSelectedId(event.target.value)}><option value="">Choose a pool</option>{pools.map((pool) => <option key={pool.id} value={pool.id}>{pool.title} ({pool._count?.keys ?? 0} keys) {pool.status === "closed" ? "[closed]" : ""}</option>)}</ClusterNativeSelect></div>
     {poolCursor && <ClusterButton type="button" disabled={busy} onClick={() => void perform(async () => { await loadPools(poolCursor); })}>Load more pools</ClusterButton>}
     {selected && <>

@@ -7,6 +7,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { buildCompanyGraph, type CompanyGraphDepartment, type CompanyGraphPerson, type CompanyGraphTeam } from "./company-graph";
 import "./company-graph-identity.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 
 function DepartmentEditor({ department, departments, people, workspaceId, onChanged, onClose }: {
@@ -87,7 +88,7 @@ export function CompanyGraphPanel({ departments, teams, people, workspaceId, can
   const groups = ["department", "team", "person"] as const;
   return <div className="people-company-graph-v507" aria-label="Company relationships">
     <div className="people-company-graph-toolbar-v507">
-      <label><span>Find organization resources</span><ClusterTextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find departments, teams, or people" /></label>
+      <label><span>Find organization resources</span><ClusterSearchField value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find departments, teams, or people" /></label>
       <label className="people-company-graph-toggle-v507"><input type="checkbox" checked={showPeople} onChange={(event) => setShowPeople(event.target.checked)} /> Show people</label>
       <small>{departments.length} departments · {teams.length} teams · {graph.nodes.filter((node) => node.kind === "person").length} active people</small>
       {canEdit && workspaceId && <ClusterButton variant="secondary" onClick={() => setCreating((current) => !current)}>{creating ? "Close form" : "New department"}</ClusterButton>}

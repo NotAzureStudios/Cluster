@@ -3,7 +3,7 @@
 .lib-move__head { padding: 14px 16px 8px; }
 .lib-move__head strong { font-size: var(--cluster-font-size-sm); }
 .lib-move__search { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 10px; height: 34px; border-radius: var(--cluster-radius-control, 8px); background: var(--cluster-recess, var(--surface-2)); color: var(--muted); }
-.lib-move__search input.cl-bare { flex: 1; font-size: var(--cluster-font-size-xs) !important; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); outline: none; }
+
 .lib-move__list { overflow-y: auto; padding: 0 6px 6px; display: grid; align-content: start; }
 .lib-move__row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-xs); text-align: left; cursor: pointer; }
 .lib-move__row:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }

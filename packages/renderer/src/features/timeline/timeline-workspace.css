@@ -440,8 +440,6 @@ max-width: 230px;
 .timeline-page-v156 {
   overflow-x: clip;
 }
-.timeline-page-v156 .timeline-shell-v153 {
-}
 
 .timeline-page-v156 .timeline-commandbar-v254 {
   overflow: hidden;
@@ -519,10 +517,6 @@ max-width: 230px;
 }
 .timeline-page-v156 .timeline-month-column-v153 {
   min-height: 460px;
-}
-.timeline-support-row-v155 {
-  
-  
 }
 .timeline-support-row-v155 .timeline-support-card-v154 {
   min-height: 0;
@@ -894,7 +888,7 @@ max-width: 230px;
 .timeline-page-v156 .timeline-header-filters-v254 .timeline-preset-row-v154 > button { min-height: 28px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-xs); cursor: pointer; }
 .timeline-page-v156 .timeline-header-filters-v254 .timeline-preset-row-v154 > button:hover { background: var(--cluster-button-fill); color: var(--text); }
 .timeline-page-v156 .timeline-header-filters-v254 .field { display: block; }
-.timeline-page-v156 .timeline-header-filters-v254 input { width: 140px; height: 32px; min-height: 32px; font-size: var(--cluster-font-size-xs) !important; }
+.timeline-page-v156 .timeline-header-filters-v254 input { width: 140px; }
 .timeline-page-v156 .timeline-header-filters-v254 .cluster-select-trigger-v227 { min-width: 130px; height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm); }
 
 .tl-map { --cluster-panel-pad: 0; padding: 0; overflow: hidden; }

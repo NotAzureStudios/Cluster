@@ -16,4 +16,3 @@
 .cluster-help-dialog .cluster-help-topics > button:hover { background: var(--cluster-button-fill); color: var(--text); }
 .cluster-help-dialog .cluster-help-topics > button.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
 .cluster-help-dialog .cluster-help-search { padding-block: var(--space-2); }
-.cluster-help-dialog .cluster-help-search input { height: 34px !important; min-height: 34px !important; font-size: var(--cluster-font-size-sm) !important; }

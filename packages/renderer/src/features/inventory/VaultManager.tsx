@@ -7,6 +7,7 @@ import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativ
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterVisualComposition } from "../../components/ClusterVisualMetrics";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type VaultRecord = {
   id: string; name: string; kind: string; fingerprint: string;
@@ -251,7 +252,7 @@ export function VaultManager() {
     <nav className="cluster-vault-categories" aria-label="Credential categories">{([
       ["all", "All", "lock"], ["password", "Passwords", "lock"], ["integration", "Integrations", "link"], ["license_key", "Licenses", "game"], ["game_key", "Game keys", "game"], ["other", "Other", "file"]
     ] as const).map(([id, label, icon]) => <ClusterButton key={id} size="compact" variant="quiet" selected={kindFilter === id} aria-pressed={kindFilter === id} onClick={() => { conceal(); setSelectedId(""); setKindFilter(id); }}><ClusterIcon name={icon} /> {label}</ClusterButton>)}</nav>
-      <ClusterInput aria-label="Search Vault metadata" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search labels or classifications…" />
+      <ClusterSearchField aria-label="Search Vault metadata" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search labels or classifications…" />
       <ClusterNativeSelect aria-label="Filter Vault status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
         <option value="all">All states</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option>
       </ClusterNativeSelect>

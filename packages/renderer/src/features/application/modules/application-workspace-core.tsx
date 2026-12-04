@@ -10,6 +10,7 @@ import { projectSourceMeta } from "../../projects/projects-utils";
 import { LazyLibraryWorkspacePage, LazyPacketsPage, LazyTimeWorkspacePage } from "../application-entrypoints";
 import type { User, Project, Settings, TimeEntry, ClockIntentPayload } from "../application-models";
 import { LazyTimelineWorkspacePage } from "./application-foundation";
+import { ClusterSearchField } from "../../../components/ClusterSearchField";
 
 export function TimelinePage(props: TimelineWorkspacePageProps) {
   return (
@@ -74,11 +75,7 @@ export function ClockIntentModal({ open, mode, active, projects, title, onTitleC
                 <div><strong>Project context</strong><small>Select one or more projects, or keep the session studio-wide.</small></div>
                 <span>{selectionLabel}</span>
               </div>
-              {activeProjects.length > 6 ? <label className="clock-project-search-v475">
-                <ClusterIcon name="search" />
-                <ClusterTextInput value={projectQuery} onChange={(event) => setProjectQuery(event.target.value)} placeholder="Filter projects" aria-label="Filter clock-in projects" />
-                {projectQuery ? <ClusterButton type="button" className="" onClick={() => setProjectQuery("")} aria-label="Clear project filter" variant="quiet" size="compact"><ClusterIcon name="close" /></ClusterButton> : null}
-              </label> : null}
+              {activeProjects.length > 6 ? <ClusterSearchField className="clock-project-search-v475" value={projectQuery} onChange={(event) => setProjectQuery(event.target.value)} placeholder="Filter projects" aria-label="Filter clock-in projects" /> : null}
               <div className="clock-project-options-v470">
                 {!normalizedProjectQuery ? <ClusterButton type="button" className={!projectIds.length ? "active" : ""} onClick={() => onProjectIdsChange([])} aria-pressed={!projectIds.length}>
                   <span className="clock-project-icon-v470"><ClusterIcon name="work" /></span>

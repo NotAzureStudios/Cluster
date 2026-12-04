@@ -5,6 +5,7 @@ import { ClusterModal } from "../../components/ClusterModal";
 import { LibraryGlyph } from "./LibraryIcons";
 import type { LibraryItem } from "./library-types";
 import "./library-move-dialog.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type Node = { folder: PickerFolder; depth: number };
 
@@ -57,7 +58,7 @@ export function LibraryFolderPicker({ title, actionLabel, items = [], folders, a
   const choose = target === undefined ? undefined : target;
   return <ClusterModal open onClose={onClose} className="modal panel lib-move" ariaLabel={title}>
     <header className="lib-move__head"><strong>{title}</strong></header>
-    <label className="lib-move__search"><ClusterIcon name="search" /><input className="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a folder" aria-label="Find a folder" /></label>
+    <ClusterSearchField className="lib-move__search" inputClassName="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a folder" aria-label="Find a folder" />
     <div className="lib-move__list" role="listbox" aria-label="Destination folder">
       {!query && allowRoot ? <button type="button" role="option" aria-selected={choose === null} disabled={Boolean(disabledReason(null))} className="lib-move__row" onClick={() => setTarget(null)} onDoubleClick={() => !disabledReason(null) && onMove(null)}>
         <ClusterIcon name="library" /><span>Library</span>{disabledReason(null) ? <small>{disabledReason(null)}</small> : null}
