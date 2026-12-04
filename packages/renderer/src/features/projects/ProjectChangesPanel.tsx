@@ -10,6 +10,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterToggle } from "../../components/ClusterToggle";
 import { api, formatApiError, queryApi } from "../../core/api";
+import { confirmCluster } from "../../components/cluster-dialog-service";
 import type { Project, User } from "../application/application-models";
 import { CollaborationPanel } from "../../components/CollaborationPanel";
 import { ClusterMultiSelect } from "../../components/ClusterMultiSelect";
@@ -21,6 +22,9 @@ import { useGitCloneUrl } from "../settings/GitAccessPanel";
 
 // The connection is an admin-named credential, not the repository; name the host instead.
 const SOURCE_HOSTS: Record<string, string> = { "source.github": "GitHub", "source.gitlab": "GitLab", "source.gitea": "Gitea", "source.forgejo": "Forgejo" };
+function remoteHost(url: string) {
+  try { const host = new URL(url).hostname.replace(/^www\./, ""); return host === "github.com" ? "GitHub" : host === "gitlab.com" ? "GitLab" : host; } catch { return "Remote"; }
+}
 
 /* Project → Source Control. One bar (repository, branch, head, sync) and
    five views: Work, Reviews, History, Branches, Policy. Rows, not cards;
@@ -163,6 +167,7 @@ type SourceControlPayload = {
   projectId: string;
   binding: { id: string; repositoryId: string; defaultBranch?: string | null; isPrimary: boolean } | null;
   repository: SourceRepository | null;
+  repositories?: Array<{ id: string; name: string; hostingMode: string | null; isPrimary: boolean }>;
   runtime?: {
     runtime: { available: boolean; version?: string | null; executable?: string; message?: string };
     mirrorState: "ready" | "missing" | "unavailable";
@@ -177,7 +182,8 @@ type SourceControlPayload = {
   reviews?: SourceReview[];
 };
 
-type SourceView = "work" | "reviews" | "history" | "branches" | "policy";
+type SourceView = "work" | "reviews" | "history" | "branches" | "locks" | "policy";
+type SourceLock = { id: string; path: string; lockedAt: string; owner: string; mine: boolean; canRelease: boolean };
 
 function relativeTime(value?: string | null) {
   if (!value) return "Never";
@@ -216,6 +222,9 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
   const [payload, setPayload] = useState<SourceControlPayload | null>(null);
   const [status, setStatus] = useState("");
   const [view, setView] = useState<SourceView>("work");
+  const [repositoryId, setRepositoryId] = useState("");
+  const repoQuery = repositoryId ? `?repositoryId=${encodeURIComponent(repositoryId)}` : "";
+  const [locks, setLocks] = useState<{ supported: boolean; locks: SourceLock[] } | null>(null);
   const [openReviewId, setOpenReviewId] = useState<string | null>(null);
   const [reviewDraftFor, setReviewDraftFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -253,7 +262,7 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
   async function load(force = false) {
     const generation = ++sourceLoadGenerationRef.current;
     try {
-      const result = await queryApi<SourceControlPayload>(`/api/projects/${project.id}/source-control`, { force, staleMs: 5_000, maxAgeMs: 60_000, tags: ["source-control", project.id] });
+      const result = await queryApi<SourceControlPayload>(`/api/projects/${project.id}/source-control${repoQuery}`, { force, staleMs: 5_000, maxAgeMs: 60_000, tags: ["source-control", project.id] });
       if (generation !== sourceLoadGenerationRef.current) return;
       setPayload(result);
       const defaultName = result.binding?.defaultBranch || result.repository?.defaultBranch || "main";
@@ -270,7 +279,18 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     setCommitChangesById({}); setExpandedCommitId(null); setLinkedCommit(null); setLinkedReview(null);
     void load();
     return () => { sourceLoadGenerationRef.current++; };
-  }, [project.id]);
+  }, [project.id, repositoryId]);
+  useEffect(() => { setRepositoryId(""); }, [project.id]);
+  async function loadLocks() {
+    try { setLocks(await api<{ supported: boolean; locks: SourceLock[] }>(`/api/projects/${project.id}/source-control/locks${repoQuery}`)); }
+    catch (error) { setStatus(formatApiError(error)); }
+  }
+  useEffect(() => { setLocks(null); if (view === "locks") void loadLocks(); }, [view, project.id, repositoryId]);
+  async function releaseLock(lock: SourceLock) {
+    if (!lock.mine && !await confirmCluster({ title: `Release ${lock.path.split("/").pop()}?`, message: `${lock.owner} has it checked out. Their unsaved work on it may conflict.`, confirmLabel: "Release", tone: "danger" })) return;
+    await perform("Lock released.", () => api(`/api/projects/${project.id}/source-control/locks/${encodeURIComponent(lock.id)}/release${repoQuery}`, { method: "POST", body: "{}" }));
+    await loadLocks();
+  }
   useEffect(() => {
     const followInspector = (event: Event) => {
       const detail = (event as CustomEvent<{ scope?: string; id?: string | null }>).detail;
@@ -286,7 +306,7 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     if (!focusedReviewId || payload?.reviews?.some((review) => review.id === focusedReviewId)) { setLinkedReview(null); return; }
     if (linkedReview?.id === focusedReviewId) return;
     let cancelled = false;
-    void api<{ ok: true; review: SourceReview }>(`/api/projects/${project.id}/source-control/reviews/${encodeURIComponent(focusedReviewId)}`)
+    void api<{ ok: true; review: SourceReview }>(`/api/projects/${project.id}/source-control/reviews/${encodeURIComponent(focusedReviewId)}${repoQuery}`)
       .then((result) => { if (!cancelled) setLinkedReview(result.review); })
       .catch(() => { if (!cancelled) setLinkedReview(null); });
     return () => { cancelled = true; };
@@ -309,7 +329,7 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     let cancelled = false;
     // Older linked commits can fall outside the bounded recent-history window.
     // Fetch exactly the requested record through the Project's authorized API.
-    void api<{ ok: true; commit: SourceCommit }>(`/api/projects/${project.id}/source-control/commits/${encodeURIComponent(focusedCommitId)}`)
+    void api<{ ok: true; commit: SourceCommit }>(`/api/projects/${project.id}/source-control/commits/${encodeURIComponent(focusedCommitId)}${repoQuery}`)
       .then((result) => { if (!cancelled) { setLinkedCommit(result.commit); setExpandedCommitId(result.commit.id); } })
       .catch(() => { if (!cancelled) { setLinkedCommit(null); setStatus("Linked revision could not be found or you do not have access."); } });
     return () => { cancelled = true; };
@@ -353,7 +373,7 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     if (commit.changes || commitChangesById[commit.id]) return;
     setLoadingCommitId(commit.id);
     try {
-      const result = await queryApi<{ changes: SourceChange[] }>(`/api/projects/${project.id}/source-control/commits/${commit.id}/changes`, { staleMs: 60_000, maxAgeMs: 10 * 60_000, tags: ["source-control", "source-changes", project.id, commit.id] });
+      const result = await queryApi<{ changes: SourceChange[] }>(`/api/projects/${project.id}/source-control/commits/${commit.id}/changes${repoQuery}`, { staleMs: 60_000, maxAgeMs: 10 * 60_000, tags: ["source-control", "source-changes", project.id, commit.id] });
       setCommitChangesById((current) => ({ ...current, [commit.id]: result.changes || [] }));
     } catch (error) {
       setStatus(formatApiError(error));
@@ -383,18 +403,18 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
   }
 
   async function sync() {
-    await perform("Repository synchronization queued.", () => api(`/api/projects/${project.id}/source-control/sync`, { method: "POST" }));
+    await perform("Repository synchronization queued.", () => api(`/api/projects/${project.id}/source-control/sync${repoQuery}`, { method: "POST" }));
   }
 
   async function prepareBranch(createBranch: boolean) {
     const branchName = createBranch ? newBranch.trim() : existingBranch;
     if (!branchName) return;
-    await perform(createBranch ? "Branch creation queued." : "Working-copy preparation queued.", () => api(`/api/projects/${project.id}/source-control/workspaces`, { method: "POST", body: JSON.stringify({ branchName, baseBranch, createBranch }) }));
+    await perform(createBranch ? "Branch creation queued." : "Working-copy preparation queued.", () => api(`/api/projects/${project.id}/source-control/workspaces${repoQuery}`, { method: "POST", body: JSON.stringify({ branchName, baseBranch, createBranch }) }));
     if (createBranch) setNewBranch("");
   }
 
   async function refreshWorkingCopy(workingCopyId: string) {
-    await perform("Working-copy state refreshed.", () => api(`/api/projects/${project.id}/source-control/workspaces/${workingCopyId}/refresh`, { method: "POST" }));
+    await perform("Working-copy state refreshed.", () => api(`/api/projects/${project.id}/source-control/workspaces/${workingCopyId}/refresh${repoQuery}`, { method: "POST" }));
   }
 
   async function commitWorkingCopy(workingCopy: SourceWorkingCopy) {
@@ -402,22 +422,22 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     if (!message) { setStatus("Enter a commit message first."); return; }
     const selected = commitLinks[workingCopy.id] || "";
     const candidate = candidates.find((item) => `${item.kind}:${item.id}` === selected);
-    const saved = await perform("Commit queued.", () => api(`/api/projects/${project.id}/source-control/workspaces/${workingCopy.id}/commit`, { method: "POST", body: JSON.stringify({ message, links: candidate ? [{ targetType: candidate.kind, targetId: candidate.id, linkRole: "implements" }] : [] }) }));
+    const saved = await perform("Commit queued.", () => api(`/api/projects/${project.id}/source-control/workspaces/${workingCopy.id}/commit${repoQuery}`, { method: "POST", body: JSON.stringify({ message, links: candidate ? [{ targetType: candidate.kind, targetId: candidate.id, linkRole: "implements" }] : [] }) }));
     if (saved) setCommitMessages((current) => ({ ...current, [workingCopy.id]: "" }));
   }
 
   async function pushWorkingCopy(workingCopyId: string) {
-    await perform("Push queued.", () => api(`/api/projects/${project.id}/source-control/workspaces/${workingCopyId}/push`, { method: "POST" }));
+    await perform("Push queued.", () => api(`/api/projects/${project.id}/source-control/workspaces/${workingCopyId}/push${repoQuery}`, { method: "POST" }));
   }
 
   async function savePolicy() {
-    await perform("Branch policy saved.", () => api(`/api/projects/${project.id}/source-control/policy`, { method: "PATCH", body: JSON.stringify({ protectedPatterns: policyDraft.protectedPatterns.split(",").map((item) => item.trim()).filter(Boolean), branchPrefixes: policyDraft.branchPrefixes.split(",").map((item) => item.trim()).filter(Boolean), allowDirectPush: policyDraft.allowDirectPush, requireLinkedWorkItem: policyDraft.requireLinkedWorkItem, requiredApprovals: policyDraft.requiredApprovals, requireQa: policyDraft.requireQa, requireBuild: policyDraft.requireBuild }) }));
+    await perform("Branch policy saved.", () => api(`/api/projects/${project.id}/source-control/policy${repoQuery}`, { method: "PATCH", body: JSON.stringify({ protectedPatterns: policyDraft.protectedPatterns.split(",").map((item) => item.trim()).filter(Boolean), branchPrefixes: policyDraft.branchPrefixes.split(",").map((item) => item.trim()).filter(Boolean), allowDirectPush: policyDraft.allowDirectPush, requireLinkedWorkItem: policyDraft.requireLinkedWorkItem, requiredApprovals: policyDraft.requiredApprovals, requireQa: policyDraft.requireQa, requireBuild: policyDraft.requireBuild }) }));
   }
 
   async function openReview(workingCopy: SourceWorkingCopy) {
     const title = (reviewTitles[workingCopy.id] || "").trim() || `Review ${workingCopy.branchName}`;
     const targetBranch = reviewTargets[workingCopy.id] || payload?.repository?.defaultBranch || "main";
-    const created = await perform("Source review opened.", () => api(`/api/projects/${project.id}/source-control/reviews`, { method: "POST", body: JSON.stringify({ workingCopyId: workingCopy.id, title, targetBranch, reviewerIds: reviewerIds[workingCopy.id] || [], reviewerTeamIds: reviewerTeamIds[workingCopy.id] || [] }) }));
+    const created = await perform("Source review opened.", () => api(`/api/projects/${project.id}/source-control/reviews${repoQuery}`, { method: "POST", body: JSON.stringify({ workingCopyId: workingCopy.id, title, targetBranch, reviewerIds: reviewerIds[workingCopy.id] || [], reviewerTeamIds: reviewerTeamIds[workingCopy.id] || [] }) }));
     if (created) {
       setReviewDraftFor(null);
       setReviewerIds((current) => ({ ...current, [workingCopy.id]: [] }));
@@ -426,7 +446,7 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
   }
 
   async function updateReviewAssignments(review: SourceReview, nextReviewerIds: string[], nextReviewerTeamIds: string[]) {
-    await perform("Review assignments updated.", () => api(`/api/projects/${project.id}/source-control/reviews/${review.id}`, { method: "PATCH", body: JSON.stringify({ reviewerIds: nextReviewerIds, reviewerTeamIds: nextReviewerTeamIds }) }));
+    await perform("Review assignments updated.", () => api(`/api/projects/${project.id}/source-control/reviews/${review.id}${repoQuery}`, { method: "PATCH", body: JSON.stringify({ reviewerIds: nextReviewerIds, reviewerTeamIds: nextReviewerTeamIds }) }));
   }
 
   async function reviewDecision(review: SourceReview, decision: "approved" | "changes_requested" | "commented") {
@@ -435,20 +455,20 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
       setStatus("Explain the changes requested before submitting a review decision.");
       return;
     }
-    const saved = await perform(decision === "approved" ? "Review approved." : decision === "changes_requested" ? "Changes requested." : "Review comment saved.", () => api(`/api/projects/${project.id}/source-control/reviews/${review.id}/decision`, { method: "POST", body: JSON.stringify({ decision, comment: comment || undefined }) }));
+    const saved = await perform(decision === "approved" ? "Review approved." : decision === "changes_requested" ? "Changes requested." : "Review comment saved.", () => api(`/api/projects/${project.id}/source-control/reviews/${review.id}/decision${repoQuery}`, { method: "POST", body: JSON.stringify({ decision, comment: comment || undefined }) }));
     if (saved) setReviewComments((current) => ({ ...current, [review.id]: "" }));
   }
 
   async function refreshReview(reviewId: string) {
-    await perform("Review eligibility refreshed.", () => api(`/api/projects/${project.id}/source-control/reviews/${reviewId}/refresh`, { method: "POST" }));
+    await perform("Review eligibility refreshed.", () => api(`/api/projects/${project.id}/source-control/reviews/${reviewId}/refresh${repoQuery}`, { method: "POST" }));
   }
 
   async function mergeReview(reviewId: string) {
-    await perform("Merge queued.", () => api(`/api/projects/${project.id}/source-control/reviews/${reviewId}/merge`, { method: "POST" }));
+    await perform("Merge queued.", () => api(`/api/projects/${project.id}/source-control/reviews/${reviewId}/merge${repoQuery}`, { method: "POST" }));
   }
 
   async function createSuggestedVersion() {
-    await perform("Draft project version created.", () => api(`/api/projects/${project.id}/source-control/version`, { method: "POST", body: JSON.stringify({ bump: "auto" }) }));
+    await perform("Draft project version created.", () => api(`/api/projects/${project.id}/source-control/version${repoQuery}`, { method: "POST", body: JSON.stringify({ bump: "auto" }) }));
   }
 
   const repository = payload?.repository || null;
@@ -489,6 +509,7 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     { value: "reviews", label: openReviews.length ? `Reviews ${openReviews.length}` : "Reviews" },
     { value: "history", label: "History" },
     { value: "branches", label: branches.length ? `Branches ${branches.length}` : "Branches" },
+    { value: "locks", label: locks?.locks.length ? `Locks ${locks.locks.length}` : "Locks" },
     { value: "policy", label: "Policy" },
   ];
 
@@ -497,8 +518,12 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
       <header className="sx-bar">
         <span className="sx-repo" data-state={syncState} title={[repository.connection ? `Connected through ${repository.connection.displayName}` : "", repository.healthMessage || ""].filter(Boolean).join("\n") || undefined}>
           <i aria-hidden="true" />
-          <b>{repository.name}</b>
-          <small>{repository.connection ? SOURCE_HOSTS[repository.connection.providerId] || "Remote" : "Cluster native"}</small>
+          {(payload?.repositories?.length || 0) > 1
+            ? <select className="sx-repo-pick" aria-label="Repository" value={repositoryId || repository.id} onChange={(event) => setRepositoryId(event.target.value === payload?.repositories?.find((row) => row.isPrimary)?.id ? "" : event.target.value)}>
+                {payload!.repositories!.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select>
+            : <b>{repository.name}</b>}
+          <small>{repository.connection ? SOURCE_HOSTS[repository.connection.providerId] || "Remote" : repository.remoteUrl ? remoteHost(repository.remoteUrl) : "Cluster native"}</small>
         </span>
         <span className="sx-fact" title="Default branch"><ClusterIcon name="timeline" aria-hidden="true" />{repository.defaultBranch || "main"}</span>
         <code className="sx-fact" title={repository.headRevision || "No commits yet"}>{repository.headRevision?.slice(0, 8) || "no commits"}</code>
@@ -682,6 +707,17 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
         </ul> : <p className="sx-empty">Sync to load branches.</p>}
       </section> : null}
 
+      {view === "locks" ? <section className="sx-card" aria-label="File locks">
+        <h3 className="sx-card__title">Checked-out files <small>{repository.name}</small><span className="sx-locks__spacer" /><ClusterIconButton size="compact" label="Refresh locks" onClick={() => void loadLocks()}><ClusterIcon name="refresh" /></ClusterIconButton></h3>
+        {!locks ? null : !locks.supported ? <p className="sx-empty">Locks are tracked by the host of this repository.</p>
+          : !locks.locks.length ? <p className="sx-empty">No files are locked. Unreal locks .uasset and .umap files when someone checks them out.</p>
+          : <ul className="sx-locks">{locks.locks.map((lock) => <li key={lock.id}>
+              <ClusterIcon name="lock" aria-hidden="true" />
+              <span className="sx-locks__file"><b>{lock.path.split("/").pop()}</b><small>{lock.path}</small></span>
+              <span className="sx-locks__who">{lock.mine ? "You" : lock.owner} · {relativeTime(lock.lockedAt)}</span>
+              {lock.canRelease ? <ClusterButton size="compact" variant={lock.mine ? "secondary" : "quiet"} disabled={busy} onClick={() => void releaseLock(lock)}>{lock.mine ? "Unlock" : "Release"}</ClusterButton> : <span />}
+            </li>)}</ul>}
+      </section> : null}
       {view === "policy" ? <section className="sx-card sx-policy" aria-label="Branch policy">
         <div className="sx-set"><span><b>Protected branches</b><small>{repository.defaultBranch} is always protected</small></span>
           {canManage ? <ClusterTextInput aria-label="Protected patterns" value={policyDraft.protectedPatterns} onChange={(event) => setPolicyDraft((current) => ({ ...current, protectedPatterns: event.target.value }))} placeholder="release/*, hotfix/*" /> : <span className="sx-val">{policy?.protectedPatterns.join(", ") || repository.defaultBranch}</span>}

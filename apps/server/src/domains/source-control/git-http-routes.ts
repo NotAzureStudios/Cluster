@@ -522,6 +522,51 @@ export function registerGitHttpRoutes(deps: {
     return { ok: true };
   });
 
+  /* The same locks from inside Cluster: who has which file checked out,
+     and releasing one (the holder, or someone who manages the project). */
+  async function projectLockContext(request: FastifyRequest, reply: FastifyReply) {
+    const user = await deps.getCurrentUser(request);
+    if (!user) { reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." }); return null; }
+    const { projectId } = request.params as { projectId: string };
+    const repositoryId = String((request.query as { repositoryId?: string })?.repositoryId || "");
+    const project = await deps.prisma.project.findUnique({ where: { id: projectId }, include: { sourceBindings: { where: { archived: false }, include: { repository: true }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] } } });
+    if (!project) { reply.code(404).send({ ok: false, code: "PROJECT_NOT_FOUND", error: "Project not found." }); return null; }
+    const member = await deps.prisma.workspaceMember.findFirst({ where: { workspaceId: project.workspaceId, userId: user.id } });
+    const level = (["owner", "admin"].includes(String(member?.role || "")) ? "manage" : await projectLevelForUser({ prisma: deps.prisma, authorization: deps.authorization, project, user, role: member?.role || null })) as Level;
+    if (LEVEL_ORDER[level] < LEVEL_ORDER.view) { reply.code(404).send({ ok: false, code: "PROJECT_NOT_FOUND", error: "Project not found." }); return null; }
+    const binding = project.sourceBindings.find((row: any) => row.repositoryId === repositoryId) || project.sourceBindings[0];
+    const repository = binding?.repository || null;
+    return { user, level, repository, root: repository?.hostingMode === "cluster" ? await deps.repositoryRoot(repository) : null };
+  }
+
+  deps.app.get("/api/projects/:projectId/source-control/locks", async (request, reply) => {
+    const context = await projectLockContext(request, reply);
+    if (!context) return;
+    reply.header("Cache-Control", "no-store");
+    if (!context.root) return { ok: true, supported: false, locks: [] };
+    const locks = await readLocks(context.root);
+    return { ok: true, supported: true, locks: locks.sort((a, b) => b.locked_at.localeCompare(a.locked_at)).map((lock) => ({
+      id: lock.id, path: lock.path, lockedAt: lock.locked_at, owner: lock.ownerName, mine: lock.ownerId === context.user.id,
+      canRelease: lock.ownerId === context.user.id || context.level === "manage",
+    })) };
+  });
+
+  deps.app.post("/api/projects/:projectId/source-control/locks/:lockId/release", async (request, reply) => {
+    const context = await projectLockContext(request, reply);
+    if (!context) return;
+    if (!context.root) return reply.code(409).send({ ok: false, code: "LOCKS_UNSUPPORTED", error: "This repository is hosted elsewhere." });
+    const { lockId } = request.params as { lockId: string };
+    const result = await mutateLocks(context.root, (locks) => {
+      const lock = locks.find((item) => item.id === lockId);
+      if (!lock) return { locks, missing: true };
+      if (lock.ownerId !== context.user.id && context.level !== "manage") return { locks, forbidden: true };
+      return { locks: locks.filter((item) => item.id !== lockId), removed: lock };
+    });
+    if ((result as any).missing) return reply.code(404).send({ ok: false, code: "LOCK_NOT_FOUND", error: "That lock is already gone." });
+    if ((result as any).forbidden) return reply.code(403).send({ ok: false, code: "LOCK_NOT_YOURS", error: "Only the holder or a project manager can release it." });
+    return { ok: true };
+  });
+
   type StoredLock = { id: string; path: string; locked_at: string; ownerId: string; ownerName: string };
 
   function objectPath(root: string, oid: string) {

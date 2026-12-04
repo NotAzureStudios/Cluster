@@ -159,7 +159,10 @@ async function projectSourceContext(deps: Dependencies, request: FastifyRequest,
   });
   if (!project) throw createHttpError("PROJECT_NOT_FOUND", "Project not found.", 404);
   if (!(await deps.enforceTargetAccess(request, reply, "project", project.id, project, minimum))) return null;
-  return { project, binding: project.sourceBindings[0] || null };
+  // Projects can link several repositories; ?repositoryId= picks one, else the primary.
+  const repositoryId = String((request.query as { repositoryId?: string } | undefined)?.repositoryId || "");
+  const binding = project.sourceBindings.find((row: any) => row.repositoryId === repositoryId) || project.sourceBindings[0] || null;
+  return { project, binding };
 }
 
 export async function queueSync(deps: Pick<Dependencies, "prisma" | "sourceControl" | "queue">, repositoryId: string, workspaceId: string, userId?: string | null, authorization?: { action: "contribute" | "manage"; resource: { kind: "project"; projectId: string } | { kind: "tool"; tool: string }; minimum: "contribute" | "manage"; tool?: string }) {
@@ -537,7 +540,8 @@ export function registerSourceControlRoutes(deps: Dependencies) {
       deps.sourceControl.state(binding.repositoryId),
       deps.sourceControl.workflowState(binding.repositoryId, project.id, user?.id || null, binding.id),
     ]);
-    return sendPrivateRevalidated(request, reply, { ok: true, projectId, binding, ...state, ...workflow });
+    const repositories = project.sourceBindings.map((row: any) => ({ id: row.repositoryId, name: row.repository?.name || "Repository", hostingMode: row.repository?.hostingMode || null, isPrimary: Boolean(row.isPrimary) }));
+    return sendPrivateRevalidated(request, reply, { ok: true, projectId, binding, repositories, ...state, ...workflow });
   });
 
   deps.app.get("/api/projects/:projectId/source-control/commits/:commitId/changes", async (request, reply) => {
