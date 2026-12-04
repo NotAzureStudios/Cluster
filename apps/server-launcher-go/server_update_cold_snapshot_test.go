@@ -123,3 +123,18 @@ func TestColdSnapshotFailsClosedOnPostmasterPID(t *testing.T){
  }
  if _,err:=os.Stat(marker);err!=nil{t.Fatal("offline check changed PostgreSQL data")}
 }
+
+// PostgreSQL won't start without its empty folders, so a restore must bring them back.
+func TestColdPostgresRestoreKeepsEmptyFolders(t *testing.T){
+ root:=snapshotTestRoot(t)
+ for _,name:=range []string{"pg_tblspc","pg_replslot","pg_logical/snapshots"}{
+  if err:=os.MkdirAll(filepath.Join(root,"data","postgresql",filepath.FromSlash(name)),0700);err!=nil{t.Fatal(err)}
+ }
+ if _,err:=copyColdPostgresSnapshot(root,snapshotFixtureID);err!=nil{t.Fatal(err)}
+ if err:=restoreColdPostgresSnapshot(root,snapshotFixtureID);err!=nil{t.Fatal(err)}
+ for _,name:=range append([]string{"pg_tblspc","pg_replslot","pg_logical/snapshots"},postgresRequiredFolders...){
+  info,err:=os.Stat(filepath.Join(root,"data","postgresql",filepath.FromSlash(name)))
+  if err!=nil||!info.IsDir(){t.Fatalf("restore lost the %s folder",name)}
+ }
+ if body,err:=os.ReadFile(filepath.Join(root,"data","postgresql","base","5","1234"));err!=nil||!strings.HasPrefix(string(body),"PostgreSQL"){t.Fatal("restore lost a data file")}
+}

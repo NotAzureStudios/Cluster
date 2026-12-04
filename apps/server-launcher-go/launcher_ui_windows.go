@@ -442,6 +442,7 @@ type windowsControlPanel struct {
 	lastResourceSnapshot  resourceSnapshot
 	lastServiceRefreshAt time.Time
 	lastAuthorizedRestartCheckAt time.Time
+	updateHandoff bool
 	lastPortsAt          time.Time
 	lastPortsPID         int
 	lastPortsSummary     string
@@ -1125,6 +1126,14 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		if ui.lastAuthorizedRestartCheckAt.IsZero() || time.Since(ui.lastAuthorizedRestartCheckAt) >= 2*time.Second {
 			ui.lastAuthorizedRestartCheckAt = time.Now()
 			go ui.controller.pollAuthorizedRestart()
+			// An install started elsewhere (Admin › Updates, overnight): hand over
+			// to the updater window and close, so nothing runs from the Server folder.
+			if !ui.updateHandoff && updateHandoffDue(readWebUpdateStatus(ui.controller.options.root)) {
+				ui.updateHandoff = true
+				if launchUpdateProgressWindow(ui.controller.options.root, false) == nil {
+					procPostMessageW.Call(hwnd, wmAppExit, 0, 0)
+				}
+			}
 		}
 		ui.updateMetrics()
 		return 0
@@ -2086,47 +2095,18 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
  go c.installViaBroker()
 }
 
-// installViaBroker hands the verified release to the updater service and
-// shows its progress here until it finishes. The panel stays open; Cluster
-// restarts underneath it.
+// installViaBroker opens the updater window, a separate process running from
+// outside the Server folder, and closes this panel: the panel runs from the
+// files being replaced. The updater window queues the install, shows its
+// progress and reopens the panel when it's done.
 func (c *windowsServerController) installViaBroker() {
- done:=func(message string, icon uintptr){
+ if err:=launchUpdateProgressWindow(c.options.root,true);err!=nil{
   c.mu.Lock(); c.updateInFlight=false; c.mu.Unlock()
-  c.reportServerUpdateResult(message)
   c.ui.postState()
-  messageBox(c.ui.hwnd,"Cluster Server Update",message,icon)
+  messageBox(c.ui.hwnd,"Cluster Server Update","The updater couldn't open: "+err.Error(),mbIconError)
+  return
  }
- queued,err:=queueBrokerSignedServerUpdate(c.options.root)
- if errors.Is(err,errServerUpdateNeedsReview) {
-  // A previous update or restart left its files behind. If nothing is
-  // installing now, offer to clear them and carry on with this install.
-  last:=readWebUpdateStatus(c.options.root)
-  question:="A previous update or restart didn't finish, so Cluster is holding further installs."
-  if last.Message!="" && last.State!="idle" { question+="\r\n\r\nLast update status: "+last.Message }
-  question+="\r\n\r\nCluster "+displayReleaseVersion(c.options.root)+" is still installed. Clear the unfinished update and install the new release now?"
-  if messageBox(c.ui.hwnd,"Cluster Server Update",question,mbYesNo|mbIconQuestion)!=idYes { done("The update was not started.",0); return }
-  if clearErr:=clearStaleServerUpdate(c.options.root); clearErr!=nil { done("The unfinished update couldn't be cleared: "+clearErr.Error(),mbIconError); return }
-  queued,err=queueBrokerSignedServerUpdate(c.options.root)
- }
- if err!=nil{ done("The update could not start: "+err.Error(),mbIconError); return }
- c.reportServerUpdateProgress("Updating to "+queued.Release+" · waiting for the updater")
- deadline:=time.Now().Add(45*time.Minute)
- for time.Now().Before(deadline) {
-  time.Sleep(2*time.Second)
-  status:=readWebUpdateStatus(c.options.root)
-  switch status.State {
-  case "installed":
-   c.refreshServiceState()
-   done("Cluster "+status.Release+" is installed and running.",0)
-   return
-  case "recovered", "blocked", "failed":
-   done(status.Message,mbIconError)
-   return
-  case "installing":
-   c.reportServerUpdateProgress(fmt.Sprintf("Updating to %s · %s · %d%%",status.Release,status.Step,status.Progress))
-  }
- }
- done("The update is still running after 45 minutes. Check Admin › Server for its status.",mbIconError)
+ procPostMessageW.Call(c.ui.hwnd,wmAppExit,0,0)
 }
 
 // switchToServiceAndInstall stops the interactive Server, installs the

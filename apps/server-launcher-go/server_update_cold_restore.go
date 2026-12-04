@@ -72,6 +72,20 @@ func restoreColdPostgresSnapshot(root,id string)error {
    return errors.New("restored PostgreSQL file differs from verified snapshot")
   }
  }
+ // The manifest lists files only, but PostgreSQL won't start without its
+ // empty folders (pg_tblspc, pg_replslot…): mirror every folder the snapshot
+ // holds, then make sure the ones PostgreSQL always needs exist.
+ if err:=filepath.WalkDir(sourceRoot,func(path string,entry os.DirEntry,walkErr error)error{
+  if walkErr!=nil{return walkErr}
+  if entry.Type()&os.ModeSymlink!=0{return errors.New("PostgreSQL snapshot contains a link")}
+  if !entry.IsDir(){return nil}
+  relative,err:=filepath.Rel(sourceRoot,path)
+  if err!=nil||relative==".."||strings.HasPrefix(relative,".."+string(os.PathSeparator)){return errors.New("unsafe PostgreSQL snapshot folder")}
+  return os.MkdirAll(filepath.Join(current,relative),0700)
+ });err!=nil{return err}
+ for _,folder:=range postgresRequiredFolders{
+  if err:=os.MkdirAll(filepath.Join(current,filepath.FromSlash(folder)),0700);err!=nil{return err}
+ }
  // Verify restored file metadata; original checksums were checked during
  // copy. The original snapshot and quarantined candidate remain untouched.
  for _,entry:=range manifest.Files{
@@ -82,4 +96,11 @@ func restoreColdPostgresSnapshot(root,id string)error {
  }
  restored=true
  return nil
+}
+
+// Folders a PostgreSQL data directory must have, even when empty.
+var postgresRequiredFolders=[]string{
+ "base","global","pg_commit_ts","pg_dynshmem","pg_logical","pg_logical/mappings","pg_logical/snapshots",
+ "pg_multixact","pg_notify","pg_replslot","pg_serial","pg_snapshots","pg_stat","pg_stat_tmp",
+ "pg_subtrans","pg_tblspc","pg_twophase","pg_wal","pg_wal/archive_status","pg_wal/summaries","pg_xact",
 }

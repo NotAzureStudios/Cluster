@@ -475,13 +475,20 @@ function AssertServerStopped([string]$root) {
       Start-Sleep -Milliseconds 500
     }
   }
-  $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
-    if (TestExternalClusterUpdateOwner $_ $root) { return $false }
-    ($_.CommandLine -and $_.CommandLine -match $escaped) -or ($_.ExecutablePath -and $_.ExecutablePath -match $escaped)
-  })
+  # Processes from a just-stopped service or a closing Server Manager can take
+  # a few seconds to exit; give them a minute before refusing.
+  $deadline = (Get-Date).AddSeconds(60)
+  do {
+    $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      if (TestExternalClusterUpdateOwner $_ $root) { return $false }
+      ($_.CommandLine -and $_.CommandLine -match $escaped) -or ($_.ExecutablePath -and $_.ExecutablePath -match $escaped)
+    })
+    if ($processes.Count -eq 0) { break }
+    Start-Sleep -Seconds 2
+  } while ((Get-Date) -lt $deadline)
   if ($processes.Count -gt 0) {
-    $ids = ($processes | ForEach-Object { $_.ProcessId }) -join ','
-    Fail "Cluster Server has active processes (PIDs $ids). Stop it before installing revision files."
+    $ids = ($processes | ForEach-Object { "$($_.ProcessId) $($_.Name)" }) -join ', '
+    Fail "Cluster Server has active processes ($ids). Stop it before installing revision files."
   }
 }
 # Check the actual target volume and managed-install state before downloading

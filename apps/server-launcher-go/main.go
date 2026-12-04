@@ -67,7 +67,12 @@ func main() {
 	serviceControl := flag.String("service-control", "", "start, stop or restart the Windows Service with administrator approval")
 	updateChannel := flag.String("update-channel", "main", "signed Server update channel to inspect (main or development)")
 	webUpdateAction := flag.String("web-server-update", "", "internal: authenticated Web update check/stage/status; never install")
+	updateProgress := flag.Bool("update-progress", false, "internal: the updater window, run from a copy outside the Server folder")
 	flag.Parse()
+	if *updateProgress {
+		if err := runUpdateProgressWindow(); err != nil { fatal(err) }
+		return
+	}
 
 	root, err := resolveRoot(*rootFlag)
 	if err != nil {
