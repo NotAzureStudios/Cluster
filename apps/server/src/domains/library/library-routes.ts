@@ -1951,6 +1951,57 @@ export function registerLibraryRoutes({
     return { ok: true, itemId: params.itemId, favorite: body.favorite };
   });
 
+  // Files with identical bytes (same checksum) the viewer can see, biggest waste first.
+  app.get("/api/library/duplicates", async (request, reply) => {
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
+    const live = { type: "file", deletedAt: null, status: { notIn: ["trashed", "archived"] }, checksumSha256: { not: null } };
+    const repeated = await prisma.libraryItem.groupBy({ by: ["checksumSha256"], where: live, _count: { _all: true }, having: { checksumSha256: { _count: { gt: 1 } } }, orderBy: { checksumSha256: "asc" }, take: 500 });
+    if (!repeated.length) return { ok: true, groups: [], wastedBytes: 0 };
+    const context = await accessContext(request);
+    const rows = await prisma.libraryItem.findMany({ where: { ...live, checksumSha256: { in: repeated.map((row: any) => row.checksumSha256) } }, include: itemInclude, orderBy: { createdAt: "asc" }, take: 5000 });
+    const byChecksum = new Map<string, any[]>();
+    for (const row of rows) if (visibleFor(context, row, "view")) byChecksum.set(row.checksumSha256, [...(byChecksum.get(row.checksumSha256) || []), row]);
+    const folders = await prisma.libraryItem.findMany({ where: { type: "folder", deletedAt: null }, select: { id: true, parentId: true, title: true } });
+    const groups = [...byChecksum.values()].filter((items) => items.length > 1).map((items) => ({
+      checksumSha256: items[0].checksumSha256,
+      sizeBytes: Number(items[0].sizeBytes || 0),
+      wastedBytes: Number(items[0].sizeBytes || 0) * (items.length - 1),
+      items: items.map((item) => ({ ...serializeLibraryItem(item), path: buildLibraryFolderPath(folders, item.parentId) })),
+    })).sort((a, b) => b.wastedBytes - a.wastedBytes);
+    return { ok: true, groups, wastedBytes: groups.reduce((sum, group) => sum + group.wastedBytes, 0) };
+  });
+
+  // Where an item is used: recorded backlinks plus live references from
+  // whiteboards, board cards, notes and collections the viewer can open.
+  app.get("/api/library/:itemId/usage", async (request, reply) => {
+    const params = z.object({ itemId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).parse(request.params);
+    const accessible = await findAccessibleItem(request, reply, params.itemId, "view");
+    if (!accessible) return;
+    const user = await getCurrentUser(request);
+    const context = await accessContext(request);
+    const id = params.itemId;
+    const take = 25;
+    const [backlinks, whiteboards, cards, notes, collections] = await Promise.all([
+      prisma.libraryBacklink.findMany({ where: { itemId: id }, orderBy: { updatedAt: "desc" }, take: 100 }),
+      prisma.whiteboard.findMany({ where: { elements: { contains: id } }, select: { id: true, name: true }, take }),
+      prisma.card.findMany({ where: { archived: false, description: { contains: id } }, select: { id: true, title: true, list: { select: { boardId: true, board: { select: { name: true } } } } }, take }),
+      prisma.libraryItem.findMany({ where: { type: "note", deletedAt: null, id: { not: id }, body: { contains: id } }, include: itemInclude, take }),
+      prisma.libraryCollectionMembership.findMany({ where: { itemId: id, collection: { archived: false, OR: [{ ownerId: user?.id || "" }, { grants: { some: { userId: user?.id || "" } } }] } }, select: { collection: { select: { id: true, name: true } } }, take }),
+    ]);
+    // Boards and whiteboards are Library items; their Library access decides what's shown.
+    const linkedItems = await prisma.libraryItem.findMany({ where: { deletedAt: null, originRef: { in: [...whiteboards.map((board: any) => board.id), ...cards.map((card: any) => card.list?.boardId).filter(Boolean)] } }, include: itemInclude });
+    const openable = new Set(linkedItems.filter((item: any) => visibleFor(context, item, "view")).map((item: any) => String(item.originRef)));
+    const uses = [
+      ...whiteboards.filter((board: any) => openable.has(board.id)).map((board: any) => ({ kind: "whiteboard", id: board.id, title: board.name, detail: "Whiteboard" })),
+      ...cards.filter((card: any) => openable.has(card.list?.boardId)).map((card: any) => ({ kind: "card", id: card.id, title: card.title, detail: card.list?.board?.name ? `Card on ${card.list.board.name}` : "Board card" })),
+      ...notes.filter((note: any) => visibleFor(context, note, "view")).map((note: any) => ({ kind: "library", id: note.id, title: note.title, detail: "Note" })),
+      ...collections.map((entry: any) => ({ kind: "collection", id: entry.collection.id, title: entry.collection.name, detail: "Collection" })),
+      ...backlinks.map((entry: any) => ({ kind: String(entry.sourceResourceKind), id: String(entry.sourceResourceId), title: entry.label || String(entry.sourceResourceKind).replaceAll("_", " "), detail: String(entry.relationKind || "uses").replaceAll("_", " ") })),
+    ];
+    return { ok: true, itemId: id, uses };
+  });
+
   app.get("/api/library/:itemId/backlinks", async (request, reply) => {
     const params = z.object({ itemId: z.string() }).parse(request.params);
     const accessible = await findAccessibleItem(request, reply, params.itemId, "view");

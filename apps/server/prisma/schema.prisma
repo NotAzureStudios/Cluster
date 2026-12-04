@@ -2638,6 +2638,7 @@ model LibraryItem {
     @@index([reviewState, updatedAt])
   @@index([updatedAt])
   @@index([status, fileStore])
+  @@index([checksumSha256])
 }
 
 model LibraryVersion {

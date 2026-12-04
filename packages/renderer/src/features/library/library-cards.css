@@ -52,3 +52,28 @@
 .lib-link-unfurl__text { display: grid; gap: 3px; }
 .lib-link-unfurl__text b { color: var(--text); font-size: 13px; }
 .lib-link-unfurl__text span { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 12px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* Inspector "Used in" list. */
+.lib-usage { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.lib-usage button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.lib-usage button:hover:not(:disabled) { background: var(--cluster-button-fill); }
+.lib-usage button:disabled { cursor: default; }
+.lib-usage svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.lib-usage span { display: grid; min-width: 0; }
+.lib-usage b { overflow: hidden; font-size: 12.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.lib-usage small { color: var(--muted); font-size: 11px; text-transform: capitalize; }
+/* Duplicates dialog. */
+.lib-dupes { width: min(640px, 94vw); max-height: 80vh; display: flex; flex-direction: column; padding: 16px; }
+.lib-dupes__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.lib-dupes__head h2 { margin: 0; font-size: 18px; }
+.lib-dupes__head span { color: var(--muted); font-size: 12px; }
+.lib-dupes__list { display: grid; gap: 12px; overflow: auto; }
+.lib-dupes__group { display: grid; gap: 2px; padding: 8px; border-radius: 12px; background: var(--cluster-button-fill); }
+.lib-dupes__group > header { display: flex; align-items: center; gap: 8px; padding: 2px 4px 6px; }
+.lib-dupes__group > header b { overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.lib-dupes__group > header span { flex: 1; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.lib-dupes__row { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 8px; }
+.lib-dupes__row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.lib-dupes__name { display: grid; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.lib-dupes__name b { overflow: hidden; font-size: 12.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.lib-dupes__name b em { margin-left: 6px; color: var(--accent); font-size: 10.5px; font-style: normal; }
+.lib-dupes__name small { overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }

@@ -1,4 +1,5 @@
 import { libraryFactRows } from "./library-facts";
+import { LibraryUsagePanel } from "./LibraryUsagePanel";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ClusterButton, ClusterIconButton, ClusterLinkButton } from "../../components/ClusterButton";
@@ -162,10 +163,10 @@ function ManageSheet({ item, draft, setDraft, onSave, onSaved, onClose, onDestro
 }
 
 /** One scrolling panel: preview, actions, facts, description and tags up top; review, versions, links, notes and history fold out below. */
-export function LibraryInspector({ item, projects, users, currentUser, onSaved, onOpenFolder, onExpand, onManageFolder, onMove, favorite, onToggleFavorite, onClose }: {
+export function LibraryInspector({ item, projects, users, currentUser, onSaved, onOpenFolder, onExpand, onManageFolder, onMove, favorite, onToggleFavorite, onClose, onOpenCollection }: {
   item: LibraryItem | null; projects: Array<{ id: string; name: string; archived?: boolean }>; users: User[]; currentUser: User;
   onSaved: (item: LibraryItem) => void; onOpenFolder: (id: string) => void; onExpand: (item: LibraryItem) => void; onManageFolder: (item: LibraryItem) => void; onMove: (item: LibraryItem) => void;
-  favorite: boolean; onToggleFavorite: (item: LibraryItem) => void; onClose: () => void;
+  favorite: boolean; onToggleFavorite: (item: LibraryItem) => void; onClose: () => void; onOpenCollection?: (id: string) => void;
 }) {
   const [draft, setDraftState] = useState<Draft | null>(item ? draftFor(item) : null);
   const draftRef = useRef<Draft | null>(draft);
@@ -335,9 +336,9 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
 
       {item.type === "file" ? <Section id="versions" title="Versions" meta={item.versionCount || ""}>{() => <VersionsList item={item} busy={busy} onRestore={(version, refresh) => void restoreVersion(version, refresh)} onMessage={(text) => say(text)} />}</Section> : null}
 
-      <Section id="links" title="Links" meta={item.backlinkCount || ""}>{() => <>
-        {projectId ? <LinkedWorkPanel projectId={projectId} kind="library" entityId={item.id} compact /> : null}
-        <LibraryResourceReferencesPanel itemId={item.id} projectId={projectId} />
+      <Section id="links" title="Used in" meta={item.backlinkCount || ""}>{() => <>
+        <LibraryUsagePanel itemId={item.id} onOpenCollection={onOpenCollection} />
+        {projectId ? <><LinkedWorkPanel projectId={projectId} kind="library" entityId={item.id} compact /><LibraryResourceReferencesPanel itemId={item.id} projectId={projectId} /></> : null}
       </>}</Section>
 
       {item.type !== "folder" ? <Section id="notes" title="Comments" meta={review?.openAnnotations || ""}>{() => <CollaborationPanel entityType="library" entityId={item.id} currentUser={currentUser} users={users} title="Comments" compact />}</Section> : null}

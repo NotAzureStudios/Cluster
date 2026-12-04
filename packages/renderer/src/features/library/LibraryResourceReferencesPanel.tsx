@@ -65,8 +65,7 @@ export function LibraryResourceReferencesPanel({ itemId, projectId }: { itemId: 
   }
 
   return <div className="library-inspector-scroll-v217 library-references-v0507" aria-label="Library references and usage">
-    <p className="muted">Only relationships whose resources you can access are shown. Counts do not include hidden resources.</p>
-    {!projectId ? <p className="muted">This Library item has no Project scope. Project relationships are not available here.</p> : <>
+    {!projectId ? null : <>
       <div className="library-references-controls-v0507">
         <label><span>Direction</span><ClusterNativeSelect value={direction} onChange={(event) => setDirection(event.target.value as ClusterResourceGraphDirection)}><option value="both">Both</option><option value="incoming">Used by</option><option value="outgoing">References</option></ClusterNativeSelect></label>
         <label><span>Category</span><ClusterNativeSelect value={category} onChange={(event) => setCategory(event.target.value as ClusterResourceGraphCategory | "all")}><option value="all">All</option>{CLUSTER_RESOURCE_GRAPH_CATEGORIES.map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</ClusterNativeSelect></label>

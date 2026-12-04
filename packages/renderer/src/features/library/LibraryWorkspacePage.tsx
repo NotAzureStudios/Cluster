@@ -21,6 +21,7 @@ import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, L
 import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCardPreviews";
 import { libraryCardFact } from "./library-facts";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
+import { LibraryDuplicatesDialog } from "./LibraryDuplicatesDialog";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
@@ -390,6 +391,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     if (scope === "form-submission" && id) void api<{ formId: string }>(`/api/studio-systems/submissions/${encodeURIComponent(id)}/target`).then((target) => { setFormSubmissionTarget(id); setFormOpenId(target.formId); }).catch(() => undefined);
   }, []);
   const [viewerItem, setViewerItem] = useState<LibraryItem | null>(null);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const selectedIdsLiveRef = useRef(selectedIds);
@@ -1897,6 +1899,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       <nav className="lib-nav" aria-label="Library locations">
         <ClusterButton unstyled type="button" className={atRoot ? "active" : ""} onClick={() => openLibrarySection("folder")}><ClusterIcon name="library" /><span>All files</span></ClusterButton>
         {([["recent", "Recent", "clock"], ["favorites", "Favorites", "star"], ["shared", "Shared with me", "users"], ...(moreOpen ? [["created", "Created by me", "user"], ["generated", "Generated", "spark"], ["archived", "Archived", "archive"]] : []), ["trash", "Trash", "trash"]] as Array<[LibrarySection, string, ClusterIconName]>).map(([section, label, icon]) => <ClusterButton unstyled type="button" key={section} className={librarySection === section ? "active" : ""} onClick={() => openLibrarySection(section)}><ClusterIcon name={icon} /><span>{label}</span></ClusterButton>)}
+        {moreOpen ? <ClusterButton unstyled type="button" onClick={() => setDuplicatesOpen(true)}><ClusterIcon name="pages" /><span>Duplicates</span></ClusterButton> : null}
         <ClusterButton unstyled type="button" className="lib-nav__more" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}><ClusterIcon name={moreOpen ? "chevron-up" : "chevron-down"} /><span>{moreOpen ? "Fewer" : "More"}</span></ClusterButton>
       </nav>
       <PinnedShelf items={pinnedItems} onOpen={(item) => item.type === "folder" ? void selectItem(item) : void openItemViewer(item)} />
@@ -2081,7 +2084,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           </div>
           {pagination.hasMore && !loading ? <div ref={loadMoreSentinelRef} className="library-load-sentinel-v10" aria-live="polite"><span>{loadingMore ? "Loading more…" : "More items load as you scroll"}</span><ClusterButton unstyled type="button" className="library-load-more-v217" disabled={loadingMore} onClick={() => void loadWorkspace(false)}>{loadingMore ? "Loading…" : "Load more now"}</ClusterButton></div> : null}
         </main>}
-        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={setViewerItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} />} />
+        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={setViewerItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} onOpenCollection={(id) => { const collection = collections.find((entry) => entry.id === id); if (collection) openCollection(collection); }} />} />
     </ClusterResizableRail>
     <div ref={itemMenuAnchorRef} className="library-menu-anchor" aria-hidden="true" style={runtimeStyle({ left: `${itemMenu?.x || 0}px`, top: `${itemMenu?.y || 0}px` })} />
     <ClusterContextMenuSurface id={itemMenuId} open={Boolean(itemMenu)} label={itemMenu?.item ? `${itemMenu.item.title} actions` : "Library actions"} items={itemMenu ? libraryMenuItems(itemMenu.item) : []} anchorRef={itemMenuAnchorRef} surfaceRef={itemMenuSurfaceRef} onDismiss={() => setItemMenu(null)} />
@@ -2178,6 +2181,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       </div>
     </ClusterModal>}
     {formOpenId ? <FormItemModal formId={formOpenId} targetSubmissionId={formSubmissionTarget} onClose={() => { setFormOpenId(null); setFormSubmissionTarget(null); void loadWorkspace(true, true); }} /> : null}
+    {duplicatesOpen ? <LibraryDuplicatesDialog onClose={() => setDuplicatesOpen(false)} onOpen={(item) => { setDuplicatesOpen(false); void selectItem(item); }} onChanged={() => void loadWorkspace(true, true)} /> : null}
     {noteOpenId ? <ClusterModal open onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} className="modal panel library-note-modal" ariaLabel="Note">
       <NoteDocument key={noteOpenId} id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeIcon="close" closeLabel="Close note"
         onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}
