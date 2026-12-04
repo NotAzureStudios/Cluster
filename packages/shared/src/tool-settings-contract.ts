@@ -12,7 +12,8 @@ export const CLUSTER_TOOL_SETTING_KEYS: Readonly<Record<ClusterAdminConfigurable
       calendar: { enabled: "calendarEnabled", defaultView: "calendarDefaultView", weekStartsMonday: "calendarWeekStartsMonday", includeDueCards: "calendarIncludeDueCards", allowRecurring: "calendarAllowRecurring", conflictWarnings: "calendarConflictWarnings", allowExternalGuests: "calendarAllowExternalGuests", defaultDurationMinutes: "calendarDefaultDurationMinutes", maximumDurationHours: "calendarMaximumDurationHours", minimumNoticeMinutes: "calendarMinimumNoticeMinutes" },
       scheduler: { enabled: "schedulerEnabled", defaultView: "schedulerDefaultView", defaultBillable: "schedulerDefaultBillable", billableProjectIds: "schedulerBillableProjectIds", billableCategories: "schedulerBillableCategories", overtimeHours: "schedulerOvertimeHours", autoCloseHours: "schedulerAutoCloseHours", allowSelfEdits: "schedulerAllowSelfEdits", allowSelfDelete: "schedulerAllowSelfDelete", allowManualEntries: "schedulerAllowManualEntries", allowScheduleSelfEdits: "schedulerAllowScheduleSelfEdits", allowScheduleSelfDelete: "schedulerAllowScheduleSelfDelete", resourcePlanningEnabled: "schedulerResourcePlanningEnabled", conflictWarnings: "schedulerConflictWarnings", calendarMirrorDefault: "schedulerCalendarMirrorDefault", requireProject: "schedulerRequireProject", editWindowDays: "schedulerEditWindowDays", lockAfterDays: "schedulerLockAfterDays", roundingMinutes: "schedulerRoundingMinutes", minimumBreakMinutes: "schedulerMinimumBreakMinutes", timezone: "studioTimezone", workingDaysCsv: "studioWorkingDaysCsv", workdayStart: "studioWorkdayStart", workdayEnd: "studioWorkdayEnd" },
       library: { enabled: "libraryEnabled", defaultLayout: "libraryDefaultLayout", showFilesInTree: "libraryShowFilesInTree", rootName: "studioLibraryRootName", createStarterFolder: "defaultCreateStarterLibrary", defaultLicense: "studioDefaultLicense", templatePolicy: "studioTemplatePolicy", tagPresetCsv: "tagPresetCsv", previewLimitMb: "libraryPreviewLimitMb", maxUploadMb: "libraryMaxUploadMb", modelPreviewMaxMb: "libraryModelPreviewMaxMb", thumbnailWidth: "libraryThumbnailWidth", thumbnailQuality: "libraryThumbnailQuality", allowExternalLinks: "libraryAllowExternalLinks", allowYoutube: "libraryAllowYoutube", allowModelPreviews: "libraryAllowModelPreviews", allowBlendPreviews: "libraryAllowBlendPreviews", desktopMountPolicy: "libraryDesktopMountPolicy", desktopMountIsolation: "libraryDesktopMountIsolation", sensitiveOfflineCachePolicy: "librarySensitiveOfflineCachePolicy", crossServerTransferPolicy: "libraryCrossServerTransferPolicy", desktopMountReadOnly: "libraryDesktopMountReadOnly" },
-      packets: { enabled: "packetsEnabled", rootName: "packetsRootName", defaultView: "packetsDefaultView", showDescriptions: "packetsShowDescriptions", allowYoutube: "packetsAllowYoutube", allowPdf: "packetsAllowPdf", allowExternalLinks: "packetsAllowExternalLinks", featuredLimit: "packetsFeaturedLimit" }
+      packets: { enabled: "packetsEnabled", rootName: "packetsRootName", defaultView: "packetsDefaultView", showDescriptions: "packetsShowDescriptions", allowYoutube: "packetsAllowYoutube", allowPdf: "packetsAllowPdf", allowExternalLinks: "packetsAllowExternalLinks", featuredLimit: "packetsFeaturedLimit" },
+      youtube: { enabled: "youtubeEnabled", defaultDays: "youtubeDefaultDays" }
     };
 
 export function clusterToolSettingsPatch(tool: ClusterAdminConfigurableToolId, config: Record<string, unknown>): Record<string, unknown> {
@@ -228,6 +229,10 @@ export const CLUSTER_TOOL_CONFIG_FIELDS = {
     allowExternalLinks: { kind: "boolean" },
     featuredLimit: { kind: "number", integer: true, min: 1, max: 100 },
   },
+  youtube: {
+    enabled: { kind: "boolean" },
+    defaultDays: { kind: "enum", values: ["7", "28", "90"] },
+  },
 } as const satisfies Readonly<Record<ClusterAdminConfigurableToolId, Readonly<Record<string, ClusterToolFieldSpec>>>>;
 
 /** Use the same numeric bounds in the editor and server validation. */
@@ -304,6 +309,10 @@ export function clusterResolveToolConfig(tool: ClusterAdminConfigurableToolId, s
       workingDaysCsv: settings.studioWorkingDaysCsv || "Mon, Tue, Wed, Thu, Fri",
       workdayStart: settings.studioWorkdayStart || "09:00",
       workdayEnd: settings.studioWorkdayEnd || "17:00"
+    };
+    if (tool === "youtube") return {
+      enabled: settings.youtubeEnabled !== false,
+      defaultDays: String(settings.youtubeDefaultDays || "28"),
     };
     if (tool === "packets") return {
       enabled: settings.packetsEnabled !== false,

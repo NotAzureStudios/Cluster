@@ -343,3 +343,10 @@ button.pj-check:hover, .pj-check[aria-pressed="true"] { border-color: var(--succ
   .pj-work__filters { flex: 1; }
   .pj-work__filters > button { flex: 1; justify-content: center; }
 }
+.pv-youtube ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pv-youtube a { display: flex; align-items: center; gap: 10px; padding: 4px; border-radius: 8px; color: inherit; text-decoration: none; }
+.pv-youtube a:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.pv-youtube img, .pv-youtube__thumb { flex: 0 0 auto; width: 72px; aspect-ratio: 16 / 9; border-radius: 6px; object-fit: cover; background: #000; }
+.pv-youtube p { display: grid; min-width: 0; margin: 0; }
+.pv-youtube strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.pv-youtube small { color: var(--muted); font-size: 12px; }

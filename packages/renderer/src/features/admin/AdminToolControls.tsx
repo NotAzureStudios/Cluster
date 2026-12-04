@@ -88,6 +88,9 @@ const FALLBACK_OPERATIONS: Record<ToolKey, AdminOperation[]> = {
     { id: "ensure-root", label: "Create or repair Packets root" },
     { id: "archive-empty", label: "Archive empty packets", danger: true },
     { id: "normalize-folders", label: "Normalize packet folders" }
+  ],
+  youtube: [
+    { id: "sync-now", label: "Sync channels now" }
   ]
 };
 
@@ -98,7 +101,8 @@ function fallbackSnapshot(tool: ToolKey, input: Record<string, any> | undefined)
     calendar: { key: "calendar", enabled: input?.calendarEnabled !== false, status: input?.calendarEnabled === false ? "disabled" : "operational", runtime: { records: 0, active: 0, detail: "Runtime status pending" }, operations: FALLBACK_OPERATIONS.calendar, config: clusterResolveToolConfig("calendar", input || {}) },
     scheduler: { key: "scheduler", enabled: input?.schedulerEnabled !== false, status: input?.schedulerEnabled === false ? "disabled" : "operational", runtime: { records: 0, active: 0, detail: "Runtime status pending" }, operations: FALLBACK_OPERATIONS.scheduler, config: clusterResolveToolConfig("scheduler", input || {}) },
     library: { key: "library", enabled: input?.libraryEnabled !== false, status: input?.libraryEnabled === false ? "disabled" : "operational", runtime: { records: 0, active: 0, detail: "Runtime status pending" }, operations: FALLBACK_OPERATIONS.library, config: clusterResolveToolConfig("library", input || {}) },
-    packets: { key: "packets", enabled: input?.packetsEnabled !== false, status: input?.packetsEnabled === false ? "disabled" : "operational", runtime: { records: 0, active: 0, detail: "Runtime status pending" }, operations: FALLBACK_OPERATIONS.packets, config: clusterResolveToolConfig("packets", input || {}) }
+    packets: { key: "packets", enabled: input?.packetsEnabled !== false, status: input?.packetsEnabled === false ? "disabled" : "operational", runtime: { records: 0, active: 0, detail: "Runtime status pending" }, operations: FALLBACK_OPERATIONS.packets, config: clusterResolveToolConfig("packets", input || {}) },
+    youtube: { key: "youtube", enabled: input?.youtubeEnabled !== false, status: input?.youtubeEnabled === false ? "disabled" : "operational", runtime: { records: 0, active: 0, detail: "Runtime status pending" }, operations: FALLBACK_OPERATIONS.youtube, config: clusterResolveToolConfig("youtube", input || {}) }
   };
   return snapshots[tool];
 }
@@ -462,6 +466,10 @@ export function AdminToolControls({ tool, settings, projects, users = [], onUser
           <div className="admin-tool-option-grid-v232"><Toggle checked={draft.showDescriptions} onChange={(value) => patch("showDescriptions", value)}>Descriptions</Toggle><Toggle checked={draft.allowPdf} onChange={(value) => patch("allowPdf", value)}>PDF resources</Toggle><Toggle checked={draft.allowYoutube} onChange={(value) => patch("allowYoutube", value)}>YouTube resources</Toggle><Toggle checked={draft.allowExternalLinks} onChange={(value) => patch("allowExternalLinks", value)}>External links</Toggle></div>
           <div className="hint-box slim"><strong>Library-backed:</strong> every direct folder inside the Packets Library root is a packet. Manage its files from Library.</div>
         </>}
+
+        {tool === "youtube" && <div className="admin-tool-field-grid-v232">
+          <label><span>Default range</span><ClusterSelect ariaLabel="YouTube default range" value={String(draft.defaultDays)} onChange={(value) => patch("defaultDays", value)} options={[{ value: "7", label: "7 days" }, { value: "28", label: "28 days" }, { value: "90", label: "90 days" }]} /></label>
+        </div>}
       </main>}
 
       {mode === "access" && <main className="admin-tool-mode-panel-v235">

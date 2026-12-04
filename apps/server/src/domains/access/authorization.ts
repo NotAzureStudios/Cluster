@@ -12,18 +12,18 @@ const DIRECT_ACCESS_TARGET_KINDS = new Set<string>(ACCESS_RULE_TARGET_KINDS);
 
 
 export const DEFAULT_MEMBER_TOOL_PERMISSIONS: Record<ClusterToolPermissionKey, string> = {
-  mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "edit", timeline: "edit", builds: "edit", qa: "edit", tickets: "edit", calendar: "edit", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", vault: "none", sourceControl: "edit", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
+  mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "edit", timeline: "edit", builds: "edit", qa: "edit", tickets: "edit", calendar: "edit", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", youtube: "view", vault: "none", sourceControl: "edit", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
 };
 
 export const DEFAULT_VIEWER_TOOL_PERMISSIONS: Record<ClusterToolPermissionKey, string> = {
-  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "view", library: "view", packets: "view", inventory: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
+  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "view", library: "view", packets: "view", inventory: "view", youtube: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
 };
 
 // External accounts are held to the portal API boundary (domains/portal);
 // these levels apply inside it: their own time, uploads to folders they can
 // reach, and their tickets.
 const EXTERNAL_COLLABORATOR_TOOL_PERMISSIONS: Record<ClusterToolPermissionKey, string> = {
-  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "edit", packets: "none", inventory: "none", vault: "none", sourceControl: "none", integrations: "none", people: "none", activity: "none", settings: "view", serverConfig: "none",
+  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "edit", packets: "none", inventory: "none", youtube: "none", vault: "none", sourceControl: "none", integrations: "none", people: "none", activity: "none", settings: "view", serverConfig: "none",
 };
 
 const TARGET_TOOL: Record<string, ClusterToolPermissionKey> = {

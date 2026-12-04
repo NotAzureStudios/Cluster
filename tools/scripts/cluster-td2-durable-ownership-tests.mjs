@@ -35,11 +35,11 @@ let count = 0;
 async function check(name, fn) { await fn(); count++; console.log('PASS', name); }
 
 await check('all six Studio availability switches reconcile from one policy; unrelated changes are ignored', () => {
-  assert.equal(CONFIGURABLE_TOOL_SETTING_FLAGS.length, 6);
-  assert.equal(new Set(CONFIGURABLE_TOOL_SETTING_FLAGS).size, 6);
+  assert.equal(CONFIGURABLE_TOOL_SETTING_FLAGS.length, 7);
+  assert.equal(new Set(CONFIGURABLE_TOOL_SETTING_FLAGS).size, 7);
   const received = [];
   reconcileConfigurableToolOwners({ calendarEnabled: false, schedulerEnabled: false }, (name, state) => received.push([name, state]));
-  assert.equal(received.length, 6);
+  assert.equal(received.length, 7);
   assert.ok(received.some(([name, state]) => name === 'calendar' && state === false));
   assert.ok(received.some(([name, state]) => name === 'scheduler' && state === false));
   assert.ok(received.some(([name, state]) => name === 'library' && state === true));

@@ -318,6 +318,14 @@ export function createServerJobRuntime(input: {
       await updateProgress(95, "Credential expiry reminder review completed");
       return { ...result, idleSeatsAsked };
     })
+    .register("youtube.sync", async ({ updateProgress, cancellationRequested }) => {
+      if (await cancellationRequested()) return { cancelled: true };
+      await updateProgress(10, "Syncing YouTube channels");
+      const { syncAllYouTubeChannels } = await import("../domains/youtube/youtube-sync.js");
+      const result = await syncAllYouTubeChannels(input.prisma);
+      await updateProgress(95, "YouTube sync complete");
+      return result;
+    })
     .register("studio.form-deadline-reminders", async ({ updateProgress, cancellationRequested }) => {
       if (await cancellationRequested()) return { cancelled: true };
       await updateProgress(10, "Checking published Form deadlines and audiences");
@@ -429,6 +437,9 @@ export function createServerJobRuntime(input: {
     input.backgroundTasks.scheduleAdaptive("studio-people-access-expiry-enqueue", 60 * 60 * 1000, async () => {
       await queue.enqueue({ type: "studio.people-access-expiry", queue: "maintenance",
         dedupeKey: periodicJobKey("studio.people-access-expiry", 60 * 60 * 1000), maxAttempts: 5, priority: 10 });
+    }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
+    input.backgroundTasks.scheduleAdaptive("youtube-sync-enqueue", 6 * 60 * 60 * 1000, async () => {
+      await queue.enqueue({ type: "youtube.sync", queue: "maintenance", dedupeKey: periodicJobKey("youtube.sync", 6 * 60 * 60 * 1000), maxAttempts: 3, priority: 3 });
     }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
     input.backgroundTasks.scheduleAdaptive("studio-inventory-credential-expiry-enqueue", 24 * 60 * 60 * 1000, async () => {
       await queue.enqueue({ type: "studio.inventory-credential-expiry", queue: "maintenance",

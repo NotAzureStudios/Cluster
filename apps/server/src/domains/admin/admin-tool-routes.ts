@@ -62,6 +62,9 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       { id: "ensure-root", label: "Create or repair Packets root" },
       { id: "archive-empty", label: "Archive empty packets", danger: true },
       { id: "normalize-folders", label: "Normalize packet folder metadata" }
+    ],
+    youtube: [
+      { id: "sync-now", label: "Sync channels now" }
     ]
   };
 
@@ -154,6 +157,10 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       ]);
       return { records, active: running, stale, scheduled, locked, resources, maintenanceResources, mirroredWindows, detail: `${running} running · ${scheduled} scheduled · ${resources} resources` };
     }
+    if (tool === "youtube") {
+      const [records, active, videos] = await Promise.all([prisma.youTubeChannel.count(), prisma.youTubeChannel.count({ where: { status: "active" } }), prisma.youTubeVideo.count()]);
+      return { records, active, videos, detail: `${records} channel${records === 1 ? "" : "s"} · ${videos} videos` };
+    }
     if (tool === "packets") {
       const root = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } }, select: { id: true } });
       if (!root) return { records: 0, active: 0, items: 0, detail: "Packets root is not initialized" };
@@ -240,6 +247,11 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       }
       await prisma.libraryItem.create({ data: { title: rootName, type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["packets"]), visibility: "internal", metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "note" }), source: "packets-root" } });
       return { affected: 1, message: "Packets root created." };
+    }
+    if (tool === "youtube" && action === "sync-now") {
+      const { syncAllYouTubeChannels } = await import("../youtube/youtube-sync.js");
+      const result = await syncAllYouTubeChannels(prisma);
+      return { affected: result.channels - result.failed, message: result.failed ? `${result.failed} of ${result.channels} channels failed to sync.` : `${result.channels} channel${result.channels === 1 ? "" : "s"} synced.` };
     }
     if (tool === "packets" && action === "archive-empty") {
       const root = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } }, select: { id: true } });

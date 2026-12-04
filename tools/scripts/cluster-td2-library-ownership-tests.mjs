@@ -30,7 +30,7 @@ let checks = 0;
 async function check(label, fn) { await fn(); checks++; console.log('PASS',label); }
 
 await check('only explicitly owned Calendar and Library durable jobs are paused', () => {
-  assert.deepEqual(Object.keys(policy.STUDIO_TOOL_DURABLE_JOB_TYPES).sort(), ['calendar','library']);
+  assert.deepEqual(Object.keys(policy.STUDIO_TOOL_DURABLE_JOB_TYPES).sort(), ['calendar','library','youtube']);
   const disabled = new Set(['library']);
   assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize']);
   disabled.add('calendar');

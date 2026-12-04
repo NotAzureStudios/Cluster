@@ -4976,3 +4976,71 @@ model PortalRequestMessage {
 
   @@index([requestId, createdAt])
 }
+
+// A YouTube channel connected through the studio's own Google OAuth client.
+model YouTubeChannel {
+  id                    String    @id @default(cuid())
+  channelId             String    @unique
+  title                 String
+  handle                String?
+  thumbnailUrl          String?
+  subscriberCount       Int?
+  videoCount            Int?
+  viewCount             BigInt?
+  uploadsPlaylistId     String?
+  encryptedRefreshToken String
+  status                String    @default("active")
+  lastError             String?
+  connectedById         String?
+  lastSyncedAt          DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  videos YouTubeVideo[]
+  days   YouTubeChannelDay[]
+}
+
+model YouTubeVideo {
+  id                   String    @id @default(cuid())
+  channelId            String
+  videoId              String    @unique
+  title                String
+  publishedAt          DateTime?
+  thumbnailUrl         String?
+  durationSeconds      Int?
+  privacyStatus        String?
+  views                BigInt    @default(0)
+  likes                Int       @default(0)
+  comments             Int       @default(0)
+  views28d             Int       @default(0)
+  watchMinutes28d      Int       @default(0)
+  avgViewSeconds28d    Int       @default(0)
+  avgViewPercent28d    Float     @default(0)
+  subscribersGained28d Int       @default(0)
+  projectId            String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, publishedAt])
+  @@index([projectId])
+}
+
+// Daily channel totals from the YouTube Analytics API (YYYY-MM-DD).
+model YouTubeChannelDay {
+  channelId         String
+  day               String
+  views             Int    @default(0)
+  watchMinutes      Int    @default(0)
+  avgViewSeconds    Int    @default(0)
+  subscribersGained Int    @default(0)
+  subscribersLost   Int    @default(0)
+  likes             Int    @default(0)
+  comments          Int    @default(0)
+  shares            Int    @default(0)
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([channelId, day])
+}

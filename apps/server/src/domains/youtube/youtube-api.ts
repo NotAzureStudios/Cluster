@@ -1,0 +1,191 @@
+/**
+ * Google OAuth, YouTube Data API v3 and YouTube Analytics API v2, read-only.
+ * Every call takes the fetch to use, so tests can stand in for Google.
+ */
+export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
+
+export const YOUTUBE_SCOPES = [
+  "https://www.googleapis.com/auth/youtube.readonly",
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+];
+export const YOUTUBE_OUTBOUND_HOSTS = ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "youtubeanalytics.googleapis.com"];
+
+/** Google refused the stored grant: the channel has to be connected again. */
+export class YouTubeReauthError extends Error {}
+
+export class YouTubeApiError extends Error {
+  status: number;
+  reason: string | null;
+  constructor(message: string, status: number, reason: string | null) { super(message); this.status = status; this.reason = reason; }
+}
+
+const FRIENDLY: Record<string, string> = {
+  accessNotConfigured: "Turn on the YouTube Data API v3 and YouTube Analytics API for this Google Cloud project.",
+  quotaExceeded: "The Google Cloud project is out of YouTube API quota for today.",
+  forbidden: "Google refused access to this channel's data.",
+};
+
+async function readJson(response: Response) {
+  const text = await response.text();
+  try { return text ? JSON.parse(text) : {}; } catch { return { raw: text.slice(0, 300) }; }
+}
+
+async function googleJson(fetcher: Fetcher, url: string, init?: RequestInit) {
+  const response = await fetcher(url, init);
+  const body = await readJson(response);
+  if (response.ok) return body;
+  if (body?.error === "invalid_grant") throw new YouTubeReauthError("Google no longer accepts this connection. Connect the channel again.");
+  const reason = body?.error?.errors?.[0]?.reason || body?.error?.status || (typeof body?.error === "string" ? body.error : null);
+  if (response.status === 401) throw new YouTubeReauthError("Google no longer accepts this connection. Connect the channel again.");
+  const message = (reason && FRIENDLY[reason]) || body?.error?.message || body?.error_description || `Google returned ${response.status}.`;
+  throw new YouTubeApiError(String(message).slice(0, 300), response.status, reason);
+}
+
+export function authorizeUrl(input: { clientId: string; redirectUri: string; state: string }) {
+  const params = new URLSearchParams({
+    client_id: input.clientId, redirect_uri: input.redirectUri, response_type: "code", scope: YOUTUBE_SCOPES.join(" "),
+    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state: input.state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+}
+
+const form = (values: Record<string, string>) => ({ method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(values).toString() });
+
+export async function exchangeCode(fetcher: Fetcher, input: { clientId: string; clientSecret: string; redirectUri: string; code: string }) {
+  const body = await googleJson(fetcher, "https://oauth2.googleapis.com/token", form({ client_id: input.clientId, client_secret: input.clientSecret, redirect_uri: input.redirectUri, code: input.code, grant_type: "authorization_code" }));
+  if (!body.refresh_token) throw new YouTubeApiError("Google didn't return a long-lived grant. Remove Cluster from your Google account's third-party access and connect again.", 400, "no_refresh_token");
+  return { accessToken: String(body.access_token), refreshToken: String(body.refresh_token), expiresIn: Number(body.expires_in) || 3600 };
+}
+
+export async function refreshAccessToken(fetcher: Fetcher, input: { clientId: string; clientSecret: string; refreshToken: string }) {
+  const body = await googleJson(fetcher, "https://oauth2.googleapis.com/token", form({ client_id: input.clientId, client_secret: input.clientSecret, refresh_token: input.refreshToken, grant_type: "refresh_token" }));
+  return { accessToken: String(body.access_token), expiresIn: Number(body.expires_in) || 3600 };
+}
+
+export async function revokeToken(fetcher: Fetcher, token: string) {
+  await fetcher("https://oauth2.googleapis.com/revoke", form({ token })).catch(() => undefined);
+}
+
+const bearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+const count = (value: unknown) => { const number = Number(value); return Number.isFinite(number) ? number : 0; };
+
+export type ChannelInfo = { channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number; viewCount: number; uploadsPlaylistId: string | null };
+
+export function parseChannel(item: any): ChannelInfo {
+  const thumbs = item?.snippet?.thumbnails || {};
+  return {
+    channelId: String(item.id), title: String(item?.snippet?.title || "YouTube channel").slice(0, 200),
+    handle: item?.snippet?.customUrl ? String(item.snippet.customUrl).slice(0, 100) : null,
+    thumbnailUrl: (thumbs.medium || thumbs.default || thumbs.high)?.url || null,
+    subscriberCount: item?.statistics?.hiddenSubscriberCount ? null : count(item?.statistics?.subscriberCount),
+    videoCount: count(item?.statistics?.videoCount), viewCount: count(item?.statistics?.viewCount),
+    uploadsPlaylistId: item?.contentDetails?.relatedPlaylists?.uploads || null,
+  };
+}
+
+/** The channel the grant was given for. */
+export async function myChannel(fetcher: Fetcher, accessToken: string) {
+  const body = await googleJson(fetcher, "https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&mine=true", bearer(accessToken));
+  const item = Array.isArray(body.items) ? body.items[0] : null;
+  if (!item?.id) throw new YouTubeApiError("This Google account has no YouTube channel.", 404, "no_channel");
+  return parseChannel(item);
+}
+
+export async function uploadedVideoIds(fetcher: Fetcher, accessToken: string, playlistId: string, limit = 500) {
+  const ids: string[] = [];
+  let pageToken = "";
+  while (ids.length < limit) {
+    const params = new URLSearchParams({ part: "contentDetails", playlistId, maxResults: "50", ...(pageToken ? { pageToken } : {}) });
+    const body = await googleJson(fetcher, `https://www.googleapis.com/youtube/v3/playlistItems?${params}`, bearer(accessToken));
+    for (const item of body.items || []) if (item?.contentDetails?.videoId) ids.push(String(item.contentDetails.videoId));
+    if (!body.nextPageToken) break;
+    pageToken = String(body.nextPageToken);
+  }
+  return ids.slice(0, limit);
+}
+
+/** ISO 8601 durations as YouTube reports them, e.g. PT1H2M3S. */
+export function parseIsoDuration(value: string | null | undefined) {
+  const match = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(value || ""));
+  if (!match) return null;
+  const [, days, hours, minutes, seconds] = match.map((part) => Number(part || 0));
+  return days * 86400 + hours * 3600 + minutes * 60 + seconds;
+}
+
+export type VideoInfo = { videoId: string; title: string; publishedAt: Date | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number };
+
+export function parseVideo(item: any): VideoInfo {
+  const thumbs = item?.snippet?.thumbnails || {};
+  const published = item?.snippet?.publishedAt ? new Date(item.snippet.publishedAt) : null;
+  return {
+    videoId: String(item.id), title: String(item?.snippet?.title || "Untitled").slice(0, 300),
+    publishedAt: published && !Number.isNaN(published.getTime()) ? published : null,
+    thumbnailUrl: (thumbs.medium || thumbs.high || thumbs.default)?.url || null,
+    durationSeconds: parseIsoDuration(item?.contentDetails?.duration),
+    privacyStatus: item?.status?.privacyStatus || null,
+    views: count(item?.statistics?.viewCount), likes: count(item?.statistics?.likeCount), comments: count(item?.statistics?.commentCount),
+  };
+}
+
+export async function videoDetails(fetcher: Fetcher, accessToken: string, ids: string[]) {
+  const videos: VideoInfo[] = [];
+  for (let start = 0; start < ids.length; start += 50) {
+    const params = new URLSearchParams({ part: "snippet,statistics,contentDetails,status", id: ids.slice(start, start + 50).join(","), maxResults: "50" });
+    const body = await googleJson(fetcher, `https://www.googleapis.com/youtube/v3/videos?${params}`, bearer(accessToken));
+    for (const item of body.items || []) if (item?.id) videos.push(parseVideo(item));
+  }
+  return videos;
+}
+
+/** Analytics report rows keyed by their column names. */
+export function reportRows(body: any): Array<Record<string, string | number>> {
+  const headers: string[] = (body?.columnHeaders || []).map((header: any) => String(header.name));
+  return (body?.rows || []).map((row: unknown[]) => Object.fromEntries(headers.map((name, index) => [name, row[index] as string | number])));
+}
+
+export type DailyRow = { day: string; views: number; watchMinutes: number; avgViewSeconds: number; subscribersGained: number; subscribersLost: number; likes: number; comments: number; shares: number };
+
+export async function channelDailyReport(fetcher: Fetcher, accessToken: string, startDate: string, endDate: string): Promise<DailyRow[]> {
+  const params = new URLSearchParams({ ids: "channel==MINE", startDate, endDate, dimensions: "day", sort: "day",
+    metrics: "views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost,likes,comments,shares" });
+  const body = await googleJson(fetcher, `https://youtubeanalytics.googleapis.com/v2/reports?${params}`, bearer(accessToken));
+  return reportRows(body).map((row) => ({
+    day: String(row.day), views: count(row.views), watchMinutes: Math.round(count(row.estimatedMinutesWatched)), avgViewSeconds: Math.round(count(row.averageViewDuration)),
+    subscribersGained: count(row.subscribersGained), subscribersLost: count(row.subscribersLost), likes: count(row.likes), comments: count(row.comments), shares: count(row.shares),
+  }));
+}
+
+export type VideoPeriodRow = { videoId: string; views: number; watchMinutes: number; avgViewSeconds: number; avgViewPercent: number; subscribersGained: number };
+
+export async function videoPeriodReport(fetcher: Fetcher, accessToken: string, startDate: string, endDate: string): Promise<VideoPeriodRow[]> {
+  const params = new URLSearchParams({ ids: "channel==MINE", startDate, endDate, dimensions: "video", sort: "-views", maxResults: "200",
+    metrics: "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained" });
+  const body = await googleJson(fetcher, `https://youtubeanalytics.googleapis.com/v2/reports?${params}`, bearer(accessToken));
+  return reportRows(body).map((row) => ({
+    videoId: String(row.video), views: count(row.views), watchMinutes: Math.round(count(row.estimatedMinutesWatched)),
+    avgViewSeconds: Math.round(count(row.averageViewDuration)), avgViewPercent: Math.round(count(row.averageViewPercentage) * 10) / 10, subscribersGained: count(row.subscribersGained),
+  }));
+}
+
+export function isoDay(date: Date) { return date.toISOString().slice(0, 10); }
+
+/** Totals for a window of days, and the same-length window before it for comparison. */
+export function periodTotals(rows: DailyRow[], endDay: string, days: number) {
+  const end = new Date(`${endDay}T00:00:00Z`).getTime();
+  const inWindow = (day: string, offset: number) => {
+    const time = new Date(`${day}T00:00:00Z`).getTime();
+    return time <= end - offset * 86_400_000 && time > end - (offset + days) * 86_400_000;
+  };
+  const sum = (offset: number) => {
+    const picked = rows.filter((row) => inWindow(row.day, offset));
+    const views = picked.reduce((total, row) => total + row.views, 0);
+    const watchMinutes = picked.reduce((total, row) => total + row.watchMinutes, 0);
+    return {
+      views, watchHours: Math.round(watchMinutes / 6) / 10,
+      subscribers: picked.reduce((total, row) => total + row.subscribersGained - row.subscribersLost, 0),
+      avgViewSeconds: views ? Math.round(picked.reduce((total, row) => total + row.avgViewSeconds * row.views, 0) / views) : 0,
+      likes: picked.reduce((total, row) => total + row.likes, 0),
+    };
+  };
+  return { current: sum(0), previous: sum(days) };
+}

@@ -43,7 +43,7 @@ check('Both routes mount lazy workspaces, not Settings shortcuts', () => {
 check('Vault uses server-side admin authorization and employee Inventory is separately scoped', () => {
   assert.match(serverPolicy, /path.startsWith\("\/api\/me\/inventory"\).*return "inventory"/);
   assert.match(serverPolicy, /path.startsWith\("\/api\/admin\/vault"\).*return "vault"/);
-  assert.match(permissions, /inventory: "view", vault: "none"/);
+  assert.match(permissions, /inventory: "view", youtube: "view", vault: "none"/);
 });
 check('Vault lifecycle UI avoids raw values in listing and uses privileged routes', () => {
   for (const endpoint of ['/api/admin/vault/secrets', '/reveal', '/rotation-requests', '/rotation-reviews', '/revoke']) assert.ok(vaultUI.includes(endpoint));

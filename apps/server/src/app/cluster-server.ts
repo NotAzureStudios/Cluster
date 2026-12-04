@@ -1,4 +1,5 @@
 import { registerInventoryAssetExtras } from "../domains/inventory/inventory-asset-extras.js";
+import { registerYouTubeRoutes } from "../domains/youtube/youtube-routes.js";
 import { operationsCadenceMilliseconds } from "../core/operations-maintenance-cadence.js";
 import { canAccessCalendarEventAsActor } from "../domains/planning/calendar-access.js";
 import fs from "node:fs/promises";
@@ -661,6 +662,7 @@ registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSe
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
 registerInventoryAssetExtras({ app, prisma, admin: (request: any, reply: any) => authorization.requireAdmin(request, reply), getCurrentUser, runtimeRoot: DATA_LAYOUT.runtimeRoot });
+registerYouTubeRoutes({ app, prisma, authorization, getCurrentUser, webOrigin: WEB_ORIGIN });
 registerDomainManagementRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerDomainConnectionRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerManagedPackageRoutes({ app, prisma, storageRuntime, authorization, requireConfirmation, logSecurityEvent, getCurrentSession });

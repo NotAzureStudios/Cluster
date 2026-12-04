@@ -1,0 +1,156 @@
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
+import { authorizeUrl, exchangeCode, isoDay, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
+import { channelTokenPurpose, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, writeYouTubeConfig } from "./youtube-sync.js";
+
+type Deps = {
+  app: any; prisma: any; authorization: any; getCurrentUser: (request: any) => Promise<any>;
+  webOrigin: string; fetcher?: Fetcher;
+};
+
+const STATE_PREFIX = "_internal.youtube.oauthState.";
+const STATE_TTL_MS = 10 * 60 * 1000;
+const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
+
+function serializeChannel(channel: any) {
+  return {
+    id: channel.id, channelId: channel.channelId, title: channel.title, handle: channel.handle, thumbnailUrl: channel.thumbnailUrl,
+    subscriberCount: channel.subscriberCount, videoCount: channel.videoCount, viewCount: channel.viewCount == null ? null : Number(channel.viewCount),
+    status: channel.status, lastError: channel.lastError, lastSyncedAt: channel.lastSyncedAt,
+  };
+}
+
+function serializeVideo(video: any) {
+  return {
+    videoId: video.videoId, channelId: video.channelId, title: video.title, publishedAt: video.publishedAt, thumbnailUrl: video.thumbnailUrl,
+    durationSeconds: video.durationSeconds, privacyStatus: video.privacyStatus, views: Number(video.views), likes: video.likes, comments: video.comments,
+    views28d: video.views28d, watchMinutes28d: video.watchMinutes28d, avgViewSeconds28d: video.avgViewSeconds28d, avgViewPercent28d: video.avgViewPercent28d,
+    subscribersGained28d: video.subscribersGained28d, projectId: video.projectId,
+  };
+}
+
+export function registerYouTubeRoutes(deps: Deps) {
+  const { app, prisma, authorization, getCurrentUser, webOrigin } = deps;
+  const fetcher = deps.fetcher || googleFetch;
+  const tool = (request: any, reply: any, level: "view" | "edit" | "manage") => authorization.requireTool(request, reply, "youtube", level);
+
+  app.get("/api/youtube/overview", async (request: any, reply: any) => {
+    const user = await tool(request, reply, "view"); if (!user) return;
+    reply.header("Cache-Control", "no-store");
+    const canManage = Boolean(user.isAdmin) || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "manage"));
+    const config = await describeYouTubeConfig(prisma);
+    const channels = await prisma.youTubeChannel.findMany({ orderBy: { createdAt: "asc" } });
+    return { ok: true, configured: config.configured, canManage, setup: canManage ? { clientId: config.clientId, redirectUri: config.redirectUri } : null, channels: channels.map(serializeChannel) };
+  });
+
+  app.put("/api/youtube/config", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "manage"))) return;
+    const body = z.object({
+      clientId: z.string().trim().min(10).max(300).regex(/^[\w.-]+$/),
+      clientSecret: z.string().trim().min(8).max(300).optional().nullable(),
+      redirectUri: z.string().trim().url().max(500).refine((value) => /^https?:\/\//.test(value) && value.endsWith("/api/youtube/oauth/callback"), "The redirect URI must end with /api/youtube/oauth/callback."),
+    }).strict().parse(request.body || {});
+    await writeYouTubeConfig(prisma, body);
+    return { ok: true };
+  });
+
+  // Starts Google's consent screen. The state is single-use and expires in ten minutes.
+  app.post("/api/youtube/connect", async (request: any, reply: any) => {
+    const user = await tool(request, reply, "manage"); if (!user) return;
+    const config = await readYouTubeConfig(prisma);
+    if (!config) return reply.code(409).send({ ok: false, code: "YOUTUBE_NOT_CONFIGURED", error: "Set up the YouTube connection first." });
+    const state = randomBytes(24).toString("base64url");
+    await prisma.appSetting.deleteMany({ where: { key: { startsWith: STATE_PREFIX }, updatedAt: { lt: new Date(Date.now() - STATE_TTL_MS) } } });
+    await prisma.appSetting.create({ data: { key: `${STATE_PREFIX}${state}`, value: JSON.stringify({ userId: user.id, expiresAt: Date.now() + STATE_TTL_MS }) } });
+    return { ok: true, url: authorizeUrl({ clientId: config.clientId, redirectUri: config.redirectUri, state }) };
+  });
+
+  app.get("/api/youtube/oauth/callback", async (request: any, reply: any) => {
+    const done = (result: string) => reply.redirect(`${webOrigin}/?${result}#youtube`);
+    const query = z.object({ code: z.string().max(2000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }).parse(request.query || {});
+    if (query.error) return done(`youtube_error=${encodeURIComponent(query.error === "access_denied" ? "Access was not granted." : query.error)}`);
+    if (!query.code || !query.state || !/^[A-Za-z0-9_-]{20,64}$/.test(query.state)) return done("youtube_error=Missing+sign-in+details.");
+    const stored = await prisma.appSetting.findUnique({ where: { key: `${STATE_PREFIX}${query.state}` } });
+    await prisma.appSetting.deleteMany({ where: { key: `${STATE_PREFIX}${query.state}` } });
+    let state: any = null;
+    try { state = stored ? JSON.parse(stored.value) : null; } catch {}
+    const user = await getCurrentUser(request);
+    if (!state || state.expiresAt < Date.now() || !user || user.id !== state.userId) return done("youtube_error=This+sign-in+link+expired.+Try+again.");
+    const config = await readYouTubeConfig(prisma);
+    if (!config) return done("youtube_error=YouTube+isn't+set+up.");
+    try {
+      const grant = await exchangeCode(fetcher, { clientId: config.clientId, clientSecret: config.clientSecret, redirectUri: config.redirectUri, code: query.code });
+      const info = await myChannel(fetcher, grant.accessToken);
+      const encryptedRefreshToken = encryptSecuritySecret(channelTokenPurpose(info.channelId), grant.refreshToken);
+      const data = { title: info.title, handle: info.handle, thumbnailUrl: info.thumbnailUrl, subscriberCount: info.subscriberCount, videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId, encryptedRefreshToken, status: "active", lastError: null, connectedById: user.id };
+      const channel = await prisma.youTubeChannel.upsert({ where: { channelId: info.channelId }, create: { channelId: info.channelId, ...data }, update: data });
+      // First sync in the background so the redirect is immediate.
+      void syncYouTubeChannel(prisma, channel, { fetcher, config }).catch(() => undefined);
+      return done(`youtube_connected=${encodeURIComponent(info.title)}`);
+    } catch (error) {
+      const message = error instanceof YouTubeApiError || error instanceof YouTubeReauthError ? error.message : "Google sign-in failed.";
+      return done(`youtube_error=${encodeURIComponent(message)}`);
+    }
+  });
+
+  app.delete("/api/youtube/channels/:id", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "manage"))) return;
+    const { id } = idParam.parse(request.params);
+    const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
+    if (!channel) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
+    try { await revokeToken(fetcher, decryptSecuritySecret(channelTokenPurpose(channel.channelId), channel.encryptedRefreshToken)); } catch {}
+    await prisma.youTubeChannel.delete({ where: { id } });
+    return { ok: true };
+  });
+
+  app.post("/api/youtube/channels/:id/sync", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "manage"))) return;
+    const { id } = idParam.parse(request.params);
+    const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
+    if (!channel) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
+    try { return { ok: true, ...(await syncYouTubeChannel(prisma, channel, { fetcher })) }; }
+    catch (error) {
+      const status = error instanceof YouTubeReauthError ? 409 : Number((error as any)?.statusCode) || 502;
+      return reply.code(status).send({ ok: false, code: error instanceof YouTubeReauthError ? "YOUTUBE_REAUTH" : "YOUTUBE_SYNC_FAILED", error: error instanceof Error ? error.message : "Sync failed." });
+    }
+  });
+
+  // Daily series plus totals for the window and the window before it.
+  app.get("/api/youtube/channels/:id/analytics", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "view"))) return;
+    const { id } = idParam.parse(request.params);
+    const { days } = z.object({ days: z.coerce.number().int().refine((value) => [7, 28, 90].includes(value)).default(28) }).parse(request.query || {});
+    const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
+    if (!channel) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
+    const rows: DailyRow[] = await prisma.youTubeChannelDay.findMany({ where: { channelId: id }, orderBy: { day: "asc" } });
+    const lastDay = rows.length ? rows[rows.length - 1].day : isoDay(new Date());
+    const series = rows.filter((row) => new Date(`${row.day}T00:00:00Z`).getTime() > new Date(`${lastDay}T00:00:00Z`).getTime() - days * 86_400_000)
+      .map((row) => ({ day: row.day, views: row.views, watchMinutes: row.watchMinutes, subscribers: row.subscribersGained - row.subscribersLost }));
+    const videos = await prisma.youTubeVideo.findMany({ where: { channelId: id }, orderBy: { publishedAt: "desc" }, take: 500 });
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, channel: serializeChannel(channel), days, lastDay, totals: periodTotals(rows, lastDay, days), series, videos: videos.map(serializeVideo) };
+  });
+
+  app.patch("/api/youtube/videos/:videoId", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "edit"))) return;
+    const { videoId } = z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/) }).parse(request.params);
+    const body = z.object({ projectId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable() }).strict().parse(request.body || {});
+    if (body.projectId && !(await prisma.project.findUnique({ where: { id: body.projectId }, select: { id: true } }))) return reply.code(404).send({ ok: false, code: "PROJECT_NOT_FOUND" });
+    const changed = await prisma.youTubeVideo.updateMany({ where: { videoId }, data: { projectId: body.projectId } });
+    if (!changed.count) return reply.code(404).send({ ok: false, code: "YOUTUBE_VIDEO_NOT_FOUND" });
+    return { ok: true };
+  });
+
+  // A project's published videos and how they're doing.
+  app.get("/api/projects/:projectId/youtube", async (request: any, reply: any) => {
+    const { projectId } = z.object({ projectId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).parse(request.params);
+    const project = await prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) return reply.code(404).send({ ok: false, code: "PROJECT_NOT_FOUND" });
+    if (!(await authorization.requireTarget(request, reply, "project", project.id, project, "view"))) return;
+    if (!(await tool(request, reply, "view"))) return;
+    const videos = await prisma.youTubeVideo.findMany({ where: { projectId }, orderBy: { publishedAt: "desc" }, take: 50 });
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, videos: videos.map(serializeVideo) };
+  });
+}

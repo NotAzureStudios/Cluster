@@ -32,15 +32,15 @@ export const TOOL_LEVEL_RANK: Record<ToolPermissionLevel, number> = { none: 0, v
 export const PROJECT_LEVEL_RANK: Record<ProjectPermissionLevel, number> = { none: 0, view: 1, contribute: 2, manage: 3 };
 
 export const DEFAULT_MEMBER_TOOL_PERMISSIONS: ToolPermissions = {
-  mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "edit", timeline: "edit", builds: "edit", qa: "edit", tickets: "edit", calendar: "edit", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", vault: "none", sourceControl: "edit", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
+  mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "edit", timeline: "edit", builds: "edit", qa: "edit", tickets: "edit", calendar: "edit", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", youtube: "view", vault: "none", sourceControl: "edit", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
 };
 
 export const DEFAULT_VIEWER_TOOL_PERMISSIONS: ToolPermissions = {
-  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "view", library: "view", packets: "view", inventory: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
+  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "view", library: "view", packets: "view", inventory: "view", youtube: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none",
 };
 
 export const EXTERNAL_COLLABORATOR_TOOL_PERMISSIONS: ToolPermissions = {
-  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "edit", packets: "none", inventory: "none", vault: "none", sourceControl: "none", integrations: "none", people: "none", activity: "none", settings: "view", serverConfig: "none",
+  mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "edit", packets: "none", inventory: "none", youtube: "none", vault: "none", sourceControl: "none", integrations: "none", people: "none", activity: "none", settings: "view", serverConfig: "none",
 };
 
 export const ROLE_PERMISSION_TEMPLATES: Array<{ key: string; label: string; description: string; tools: ToolPermissions }> = [
@@ -54,19 +54,19 @@ export const ROLE_PERMISSION_TEMPLATES: Array<{ key: string; label: string; desc
     key: "developer",
     label: "Developer",
     description: "Contribute to boards, QA, builds, planning, and Library resources without server-level configuration access.",
-    tools: { mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "view", timeline: "edit", builds: "edit", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", vault: "none", sourceControl: "edit", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none" },
+    tools: { mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "view", timeline: "edit", builds: "edit", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", youtube: "view", vault: "none", sourceControl: "edit", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none" },
   },
   {
     key: "artist-editor",
     label: "Artist / Editor",
     description: "Work on boards, review, whiteboards, Library resources, and personal scheduling.",
-    tools: { mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "edit", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none" },
+    tools: { mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "edit", viewer: "edit", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "edit", library: "edit", packets: "edit", inventory: "view", youtube: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none" },
   },
   {
     key: "qa",
     label: "QA",
     description: "Report defects, review builds, read project context, and contribute QA and ticket work.",
-    tools: { mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "view", packets: "view", inventory: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none" },
+    tools: { mywork: "view", inbox: "view", projects: "view", boards: "edit", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "edit", tickets: "edit", calendar: "view", scheduler: "edit", library: "view", packets: "view", inventory: "view", youtube: "view", vault: "none", sourceControl: "view", integrations: "none", people: "view", activity: "view", settings: "view", serverConfig: "none" },
   },
   {
     key: "external-collaborator",
@@ -78,7 +78,7 @@ export const ROLE_PERMISSION_TEMPLATES: Array<{ key: string; label: string; desc
     key: "client-viewer",
     label: "Viewer / Client",
     description: "Read-only project visibility with no management or edit access.",
-    tools: { mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "none", library: "view", packets: "view", inventory: "none", vault: "none", sourceControl: "none", integrations: "none", people: "none", activity: "none", settings: "view", serverConfig: "none" },
+    tools: { mywork: "view", inbox: "view", projects: "view", boards: "view", whiteboards: "view", viewer: "view", timeline: "view", builds: "view", qa: "view", tickets: "view", calendar: "view", scheduler: "none", library: "view", packets: "view", inventory: "none", youtube: "none", vault: "none", sourceControl: "none", integrations: "none", people: "none", activity: "none", settings: "view", serverConfig: "none" },
   },
 ];
 

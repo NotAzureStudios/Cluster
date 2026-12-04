@@ -46,6 +46,7 @@ const owned = new Map([
   ['library.hierarchy.lifecycle','library'],
   ['library.storage.reconcile','library'],
   ['library.storage.orphan-audit','library'],
+  ['youtube.sync','youtube'],
 ]);
 const classification = new Map([...Array.from(required, x => [x,'shared']), ...Array.from(mixed,x => [x,'contextual']), ...Array.from(owned,([k,v])=>[k,`owned:${v}`])]);
 assert.deepEqual([...discovered.keys()].sort(), [...classification.keys()].sort(),

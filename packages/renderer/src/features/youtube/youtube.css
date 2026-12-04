@@ -1,0 +1,57 @@
+.yt__body { display: grid; gap: var(--space-3); align-content: start; }
+.yt__actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.yt__notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.yt__notice--error { background: color-mix(in srgb, var(--danger, #ff6b6b) 14%, transparent); }
+.yt__notice button { margin-left: auto; padding: 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.yt__empty { display: grid; justify-items: start; gap: 10px; padding: 24px 0; color: var(--muted); }
+.yt__empty p { margin: 0; }
+.yt__bad { color: var(--danger, #ff6b6b); }
+
+.yt__channel { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.yt__channel img, .yt__avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.yt__avatar { display: grid; place-items: center; background: var(--cluster-workbench-panel); }
+.yt__channel > div { display: grid; min-width: 0; }
+.yt__channel strong { font-size: 15px; }
+.yt__channel > div span, .yt__sync { color: var(--muted); font-size: 12px; }
+.yt__sync { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.yt__tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.yt__tile { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.yt__tile small { color: var(--muted); font-size: 12px; }
+.yt__tile b { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.yt__tile span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.yt__tile span[data-tone="up"] { color: var(--success, #3ecf8e); }
+.yt__tile span[data-tone="down"] { color: var(--danger, #ff6b6b); }
+
+.yt__panel { display: grid; gap: 8px; padding: 12px; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.yt__panel > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.yt__panel > header small { color: var(--muted); font-size: 12px; }
+.yt__chart { display: flex; align-items: flex-end; gap: 2px; height: 160px; }
+.yt__chart span { display: flex; flex: 1; align-items: flex-end; height: 100%; min-width: 2px; }
+.yt__chart i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .85; }
+.yt__chart span:hover i { opacity: 1; }
+
+.yt__table { display: grid; }
+.yt__row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 80px 90px 190px; align-items: center; gap: 12px; min-height: 56px; padding: 4px; border-radius: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.yt__row--head { min-height: 28px; color: var(--muted); font-size: 12px; }
+.yt__row:not(.yt__row--head):hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.yt__row > span:nth-child(n + 2):nth-child(-n + 4) { text-align: right; }
+.yt__video { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; }
+.yt__video img, .yt__thumb { flex: 0 0 auto; width: 80px; aspect-ratio: 16 / 9; border-radius: 6px; object-fit: cover; background: #000; }
+.yt__video > span { display: grid; min-width: 0; }
+.yt__video strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.yt__video small { color: var(--muted); font-size: 12px; }
+
+.yt__setup { display: grid; gap: 10px; max-width: 560px; }
+.yt__setup h2 { margin: 0; font-size: 17px; }
+.yt__setup ol { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.yt__setup label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.yt__copy { display: flex; gap: 6px; }
+.yt__copy > :first-child { flex: 1; }
+.yt__setup > .cluster-button, .yt__setup > button { justify-self: start; }
+
+@media (max-width: 900px) {
+  .yt__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .yt__row { grid-template-columns: minmax(0, 1fr) 70px 150px; }
+  .yt__row > span:nth-child(3), .yt__row > span:nth-child(4) { display: none; }
+}

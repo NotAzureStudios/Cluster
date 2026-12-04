@@ -14,6 +14,7 @@ import type { ClusterAdminConfigurableToolId } from "@cluster/shared";
 export const STUDIO_TOOL_DURABLE_JOB_TYPES = {
   calendar: ["automation.calendar-scan", "studio.calendar-owner-reminders"],
   library: ["library.transfer.finalize", "library.archive-store", "library.derivative.build", "library.bulk.metadata", "library.hierarchy.move", "library.hierarchy.lifecycle", "library.storage.reconcile", "library.storage.orphan-audit"],
+  youtube: ["youtube.sync"],
 } as const satisfies Partial<Record<ClusterAdminConfigurableToolId, readonly string[]>>;
 
 export type StudioToolOwnedJobType = (typeof STUDIO_TOOL_DURABLE_JOB_TYPES)[keyof typeof STUDIO_TOOL_DURABLE_JOB_TYPES][number];
