@@ -7,6 +7,7 @@ import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } fr
 import { libraryDisplayTitle, libraryFileExtension, makeLibraryPreviewText } from "../../core/library.js";
 import { ffprobeJson, inspectMediaTools } from "../../core/media-processing.js";
 import { extractWaveformData } from "../../core/media-waveform-runtime.js";
+import { renderVideoThumbnail } from "../../core/media-gpu-thumbnail.js";
 import { DEFAULT_RESOURCE_BUDGETS } from "@cluster/shared";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
 import { readLibraryPdfSnapshot } from "../../core/library-pdf-snapshot.js";
@@ -142,6 +143,15 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
           await fs.mkdir(path.dirname(output), { recursive: true }); await fs.writeFile(output, JSON.stringify(waveform));
           const info = await fs.stat(output); storagePath = output; mimeType = "application/vnd.cluster.waveform+json"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output);
           metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion, durationSeconds: waveform.durationSeconds };
+        }
+        else if ((kind === "thumbnail" || kind === "poster-frame") && String(item.mimeType || "").startsWith("video/") && tools?.ffmpegVersion) {
+          // Video frames decode and scale on the GPU when this ffmpeg has CUDA, else on the CPU.
+          const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: "jpg" });
+          await fs.mkdir(path.dirname(output), { recursive: true });
+          const rendered = await renderVideoThumbnail({ sourcePath, outputPath: output, seekSeconds: kind === "poster-frame" ? 1 : 0, mode: tools.thumbnailAcceleration === "cuda" ? "cuda" : "software",
+            run: (args) => runProcess(tools.ffmpegPath, args, signal), removePartial: () => fs.rm(output, { force: true }), cancelled: async () => signal.aborted });
+          const info = await fs.stat(output); storagePath = output; mimeType = "image/jpeg"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output);
+          metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion, acceleration: rendered?.acceleration || "software" };
         }
         else if (["thumbnail", "poster-frame", "album-art"].includes(kind) && tools?.ffmpegVersion) { const outputExt = "jpg"; const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: outputExt }); await fs.mkdir(path.dirname(output), { recursive: true }); const args = kind === "album-art" ? ["-y", "-v", "error", "-i", sourcePath, "-map", "0:v:0", "-frames:v", "1", "-map_metadata", "-1", output] : ["-y", "-v", "error", ...(kind === "poster-frame" ? ["-ss", "1"] : []), "-i", sourcePath, "-vf", "scale='min(1280,iw)':-2", "-frames:v", "1", "-map_metadata", "-1", "-q:v", "4", output]; await runProcess(tools.ffmpegPath, args, signal); const info = await fs.stat(output); storagePath = output; mimeType = "image/jpeg"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output); metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion }; }
         else { status = "deferred"; metadata = { ...metadata, reason: kind === "archive-manifest" ? "archive-format-not-yet-server-parsed" : kind.startsWith("model-") ? "model-renderer-required" : "derivative-tool-unavailable", rebuildable: true }; }

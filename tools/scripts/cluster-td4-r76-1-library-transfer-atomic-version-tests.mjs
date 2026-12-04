@@ -22,6 +22,7 @@ const mocks = {
   '../../core/data-layout.js': { libraryFolderRelativePath: async () => '', libraryFileRoot: (layout, item) => item?.fileStore === 'archive' ? layout.libraryArchiveRoot : layout.libraryFilesRoot },
   '../../core/library.js': { libraryDisplayTitle: name => name, libraryFileExtension: () => 'bin', makeLibraryPreviewText: () => '' },
   '../../core/media-processing.js': { inspectMediaTools: async () => null },
+  '../../core/media-gpu-thumbnail.js': { renderVideoThumbnail: async () => { throw Error('thumbnail should not execute'); } },
   '../../core/media-waveform-runtime.js': { extractWaveformData: async () => { throw Error('waveform should not execute'); } },
   '@cluster/shared': { DEFAULT_RESOURCE_BUDGETS: { maxWaveformBins: 1000 } },
   '../../core/managed-subprocess.js': { runManagedSubprocess: async () => ({stdout:'',stderr:''}) },
