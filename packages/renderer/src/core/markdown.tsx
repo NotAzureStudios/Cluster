@@ -127,3 +127,17 @@ export function toggleMarkdownCheck(source: string, line: number) {
   lines[line] = lines[line].replace(/\[( |x|X)\]/, (box) => (box === "[ ]" ? "[x]" : "[ ]"));
   return lines.join("\n");
 }
+
+/** Markdown as one line of plain text, for list subtitles and excerpts. */
+export function markdownToPlain(source: string) {
+  return source
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\{[a-zA-Z0-9#\- ]+\}/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/\*\*|__|~~|==/g, "")
+    .replace(/(^|[^*\w])[*_]([^*_\s][^*_]*)[*_]/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}

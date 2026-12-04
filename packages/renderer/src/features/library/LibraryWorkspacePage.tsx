@@ -18,6 +18,8 @@ import { startVisibleJobPolling } from "../../core/visible-job-polling";
 import { LibraryGlyph, LibraryIcon, LibraryItemGlyph, itemIconName, linkDomain, setLibraryProjectIdentities } from "./LibraryIcons";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, LibraryVideoThumbnail, LibraryViewerModal } from "./LibraryMediaPreview";
+import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCardPreviews";
+import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
 import { LibraryGovernanceBulkModal } from "./LibraryGovernanceBulkModal";
@@ -73,7 +75,6 @@ const MODEL_COMPANION_EXTENSIONS = new Set(["mtl", "png", "jpg", "jpeg", "webp",
 function fileExtension(name: string) { return name.split(".").pop()?.trim().toLowerCase() || ""; }
 function fileBundleName(file: File) { return file.webkitRelativePath || file.name; }
 // Notes are Markdown; list rows show their text without the syntax.
-const plainSnippet = (text?: string | null) => (text || "").replace(/\[[ xX]\]/g, "").replace(/[#*_>`~]|^\s*-\s/gm, "").replace(/\s+-\s/g, " · ").replace(/\s+/g, " ").trim();
 
 function FolderTree({ folders, files, activeId, showFiles, onShowFiles, onOpenFolder, onOpenItem, onCreateFolder, onManageFolder, onDropInto, footer }: {
   footer?: ReactNode;
@@ -265,7 +266,7 @@ function LibraryListRows({ items, activeId, selectedIds, onSelect, interact, reo
       onClick={(event) => { if ((event.target as HTMLElement).closest("label")) return; interact.pick(item, event); }} onDoubleClick={() => interact.open(item)} onContextMenu={(event) => interact.menu(item, event)} {...libraryDragProps(item, interact, reorderEnabled, onReorder)}>
       <label aria-label={`Select ${item.title}`} role="cell"><ClusterInput type="checkbox" checked={selectedIds.has(item.id)} onChange={(event) => onSelect(item, event.target.checked)} /></label>
       <div role="cell" className={`library-file-icon-v217 ${item.mimeGroup || item.type}`} aria-hidden="true"><LibraryItemGlyph item={item} size={20} /></div>
-      <ClusterButton unstyled type="button" role="cell" className="library-file-name-v217" aria-label={`${item.title}. Double-click to open`}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}</strong><span>{isWebLink(item) ? linkDomain(item.externalUrl) : item.originalName || plainSnippet(item.snippet) || item.type}</span></ClusterButton>
+      <ClusterButton unstyled type="button" role="cell" className="library-file-name-v217" aria-label={`${item.title}. Double-click to open`}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}</strong><span>{isWebLink(item) ? linkDomain(item.externalUrl) : item.originalName || markdownToPlain(item.snippet || "") || item.type}</span></ClusterButton>
       <span role="cell">{item.project?.name || "Workspace"}</span><span role="cell">{item.type === "file" ? (item.extension?.toUpperCase() || item.mimeGroup || "File") : item.type}</span><span role="cell">{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : formatBytes(item.sizeBytes)}</span><span role="cell">{formatDate(item.updatedAt)}</span>
     </div>)}
   </div>;
@@ -280,6 +281,8 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
       {(item.previewKind === "youtube-video" || item.previewKind === "youtube-playlist") && item.youtubeThumbnailUrl ? <span className="library-youtube-card-v229"><img src={item.youtubeThumbnailUrl} alt="" loading="lazy" /><span><LibraryIcon name={item.previewKind === "youtube-playlist" ? "playlist" : "youtube"} size={16} />{item.previewKind === "youtube-playlist" ? "Playlist" : "YouTube"}</span></span>
         : isWebLink(item) ? <LibraryLinkPreview item={item} />
         : item.previewKind === "image" && item.fileUrl ? <LibraryAuthenticatedImage item={item} compact />
+        : isFontFile(item) ? <LibraryFontSpecimen item={item} />
+        : item.type === "note" ? <LibraryNoteExcerpt item={item} />
         : item.previewKind === "video" ? <LibraryVideoThumbnail item={item} />
           : item.previewKind === "model" ? <LibraryModelThumbnail item={item} />
           : item.previewKind === "audio" ? <LibraryAudioArtwork item={item} compact />

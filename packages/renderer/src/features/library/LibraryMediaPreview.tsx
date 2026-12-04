@@ -1,3 +1,5 @@
+import { renderModelThumbnail } from "./model-thumbnail-render";
+import { useLibraryDerivative } from "./library-derivative-client";
 import { renderMarkdown } from "../../core/markdown";
 import "../notes/notes.css";
 import { ClusterButton, ClusterIconButton, ClusterLinkButton } from "../../components/ClusterButton";
@@ -104,12 +106,14 @@ export function LibraryVideoThumbnail({ item, large = false }: { item: LibraryIt
     else captureFrame();
   }
 
-  return <span ref={hostRef} className={`library-video-thumbnail-v225${large ? " large" : ""}${ready ? " ready" : ""}`}>
-    {!ready && !failed ? <span className="library-image-placeholder-v224"><LibraryIcon name="video" size={large ? 44 : 32} /><small>{visible ? "Loading frame" : "Video preview"}</small></span> : null}
-    {failed ? <span className="library-image-placeholder-v224"><LibraryIcon name="video" size={large ? 44 : 32} /><small>Frame unavailable</small></span> : null}
-    <canvas ref={canvasRef} aria-label={`Video thumbnail for ${item.title}`} />
-    {source && visible ? <video ref={videoRef} src={source} crossOrigin="use-credentials" muted playsInline preload="metadata" onLoadedMetadata={chooseFrame} onLoadedData={captureFrame} onSeeked={captureFrame} onError={() => setFailed(true)} aria-hidden="true" /> : null}
-    <span className="library-video-thumbnail-play-v225"><LibraryIcon name="play" size={large ? 30 : 22} /></span>
+  // Browsers can't decode every format (ProRes, HEVC…); the server's ffmpeg frame covers those.
+  const poster = useLibraryDerivative(item.id, "poster-frame", failed, item.checksumSha256 || "");
+  const showFrame = ready || Boolean(poster.image);
+  return <span ref={hostRef} className={`library-video-thumbnail-v225${large ? " large" : ""}${showFrame ? " ready" : ""}`}>
+    {!showFrame ? <span className="library-image-placeholder-v224"><LibraryIcon name="video" size={large ? 44 : 32} /></span> : null}
+    {poster.image ? <img className="library-video-poster-v225" src={poster.image} alt="" /> : <canvas ref={canvasRef} aria-label={`Video thumbnail for ${item.title}`} />}
+    {source && visible && !failed ? <video ref={videoRef} src={source} crossOrigin="use-credentials" muted playsInline preload="metadata" onLoadedMetadata={chooseFrame} onLoadedData={captureFrame} onSeeked={captureFrame} onError={() => setFailed(true)} aria-hidden="true" /> : null}
+    {showFrame ? <span className="library-video-thumbnail-play-v225"><LibraryIcon name="play" size={large ? 30 : 22} /></span> : null}
   </span>;
 }
 
@@ -207,11 +211,13 @@ export function LibraryModelThumbnail({ item }: { item: LibraryItem }) {
     void fetch(source, { credentials: "include", signal: controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error(`Thumbnail request failed (${response.status}).`);
       return response.status === 204 ? null : response.blob();
-    }).then((blob) => {
+    }).then(async (blob) => {
       if (cancelled) return;
-      if (!blob) { setFailed(true); return; }
-      objectUrlRef.current = URL.createObjectURL(blob);
-      setImageUrl(objectUrlRef.current);
+      if (blob) { objectUrlRef.current = URL.createObjectURL(blob); setImageUrl(objectUrlRef.current); return; }
+      // No thumbnail yet: render one here and store it for everyone.
+      const rendered = await renderModelThumbnail(item);
+      if (cancelled) return;
+      if (rendered) setImageUrl(rendered); else setFailed(true);
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => {
       cancelled = true;
@@ -222,7 +228,7 @@ export function LibraryModelThumbnail({ item }: { item: LibraryItem }) {
   }, [source, visible]);
 
   return <span ref={hostRef} className={`library-model-thumbnail-v237${failed ? " failed" : ""}`} role="img" aria-label={`${extension} model preview`}>
-    {imageUrl ? <img loading="lazy" decoding="async" src={imageUrl} alt="" draggable={false} /> : <span className="library-model-thumbnail-state-v237"><LibraryIcon name="model" size={34} /><small>{failed ? "Expand to preview" : "Loading"}</small></span>}
+    {imageUrl ? <img loading="lazy" decoding="async" src={imageUrl} alt="" draggable={false} /> : <span className="library-model-thumbnail-state-v237"><LibraryIcon name="model" size={34} />{failed ? null : <small>Rendering…</small>}</span>}
     <small className="library-model-thumbnail-extension-v237">{extension}</small>
   </span>;
 }

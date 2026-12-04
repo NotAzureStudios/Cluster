@@ -180,7 +180,7 @@ async function fetchBoundedBlob(url: string, declaredBytes = 0, signal?: AbortSi
   return readBoundedViewerBlob(response, DEFAULT_RESOURCE_BUDGETS.maxModelSourceBytes);
 }
 
-async function loadObject(
+export async function loadObject(
   sourceName: string,
   extensionOverride: string | null,
   manager: import("three").LoadingManager,

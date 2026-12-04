@@ -26,6 +26,7 @@ import {
   librarySmartCollectionOrderBy,
   librarySmartCollectionWhere,
   librarySmartCollectionDescendantFolders,
+  libraryDerivativePlan,
 } from "./library-platform-9e2.js";
 
 const idSchema = z.string().trim().min(1).max(240);
@@ -331,13 +332,41 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
     return { ok: true, operation };
   });
 
+  // Cards ask for "the poster frame" or "the waveform" by kind; no preview yet is 204.
+  app.get("/api/library/:itemId/derivative/:kind", async (request, reply) => {
+    const { itemId, kind } = z.object({ itemId: idSchema, kind: z.enum(["poster-frame", "thumbnail", "waveform", "album-art", "pdf-preview"]) }).parse(request.params);
+    const access = await requireItem(request, reply, itemId, "view");
+    if (!access) return;
+    const derivatives = await prisma.libraryDerivative.findMany({ where: { itemId, kind, status: "ready", invalidatedAt: null }, orderBy: { updatedAt: "desc" }, take: 5 });
+    const derivative = derivatives.find((row: any) => libraryDerivativeIsDeliverable(access.item, row));
+    if (!derivative?.storagePath) {
+      // Files from before this preview kind existed get it built on first look.
+      const checksum = access.item.checksumSha256;
+      if (access.item.type === "file" && checksum && libraryDerivativePlan(access.item).includes(kind)
+        && !(await prisma.libraryDerivative.count({ where: { itemId, kind, sourceChecksumSha256: checksum } }))) {
+        await operationRuntime.enqueue({
+          type: "library.derivative.build", queue: "library-derivative", createdById: access.user.id,
+          dedupeKey: `library-derivatives:${itemId}:${checksum}`, maxAttempts: 4, priority: 20, costUnits: 3,
+          payload: { itemId, actorId: access.user.id, sourceChecksumSha256: checksum },
+          authorization: { actorUserId: access.user.id, action: "view", resource: { kind: "target", targetKind: "library", targetId: itemId, projectId: access.item.projectId || null }, minimum: "view", tool: "library" },
+        }).catch(() => null);
+      }
+      return reply.code(204).header("Cache-Control", "private, no-cache").send();
+    }
+    return sendDerivative(request, reply, access.item, derivative);
+  });
+
   app.get("/api/library/:itemId/derivatives/:derivativeId/file", async (request, reply) => {
     const { itemId, derivativeId } = z.object({ itemId: idSchema, derivativeId: idSchema }).parse(request.params);
     const access = await requireItem(request, reply, itemId, "view");
     if (!access) return;
     const derivative = await prisma.libraryDerivative.findFirst({ where: { id: derivativeId, itemId, status: "ready", invalidatedAt: null } });
     if (!derivative?.storagePath) return reply.code(404).send({ ok: false, code: "LIBRARY_DERIVATIVE_NOT_FOUND", error: "Derivative file not found." });
-    if (!libraryDerivativeIsDeliverable(access.item, derivative)) return reply.code(409).send({ ok: false, code: "LIBRARY_DERIVATIVE_SOURCE_CHANGED", error: "This preview belongs to a different Library file version. Rebuild previews for the current version." });
+    return sendDerivative(request, reply, access.item, derivative);
+  });
+
+  async function sendDerivative(request: FastifyRequest, reply: FastifyReply, item: any, derivative: any) {
+    if (!libraryDerivativeIsDeliverable(item, derivative)) return reply.code(409).send({ ok: false, code: "LIBRARY_DERIVATIVE_SOURCE_CHANGED", error: "This preview belongs to a different Library file version. Rebuild previews for the current version." });
     const fullPath = path.resolve(derivative.storagePath);
     const derivativeRoot = path.resolve(dataLayout.runtimeRoot, "library-derivatives");
     if (!isInside(derivativeRoot, fullPath)) return reply.code(409).send({ ok: false, code: "LIBRARY_DERIVATIVE_PATH_INVALID", error: "Derivative storage path is outside the managed cache." });
@@ -348,13 +377,13 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
     return sendStoredResource(request, reply, {
       filePath: fullPath,
       mimeType: derivative.mimeType || "application/octet-stream",
-      originalName: `${access.item.title || "Library item"}-${kind}`,
+      originalName: `${item.title || "Library item"}-${kind}`,
       requestedInline: true,
       checksumSha256: derivative.contentChecksumSha256 || null,
       // The URL is stable while permissions are not.
       cacheControl: "private, no-store",
     });
-  });
+  }
 
   async function requireCollectionAccess(request: FastifyRequest, reply: FastifyReply, collectionId: string, minimum: LibraryCollectionPermission = "view") {
     const auth = await requireLibraryTool(request, reply, "view");
