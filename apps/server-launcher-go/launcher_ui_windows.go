@@ -58,6 +58,7 @@ const (
 	nifTip               = 4
 	mfString             = 0
 	mfSeparator          = 0x800
+	mfGrayed             = 0x1
 	tpmRightButton       = 0x0002
 	idTrayShow           = 1030
 	idTrayExit           = 1031
@@ -132,6 +133,8 @@ const (
 	idFilterWarning      = 1019
 	idFilterError        = 1020
 	idFilterSuccess      = 1021
+	idMore               = 1022
+	idToggleCommand      = 1023
 	vkReturn             = 0x0D
 	cbGetCurSel          = 0x0147
 	cbAddString          = 0x0143
@@ -212,6 +215,8 @@ var (
 	procAppendMenuW            = user32.NewProc("AppendMenuW")
 	procTrackPopupMenu         = user32.NewProc("TrackPopupMenu")
 	procDestroyMenu            = user32.NewProc("DestroyMenu")
+	procGetWindowRect          = user32.NewProc("GetWindowRect")
+	procSetFocus               = user32.NewProc("SetFocus")
 	procGetCursorPos           = user32.NewProc("GetCursorPos")
 	procRegisterWindowMessageW = user32.NewProc("RegisterWindowMessageW")
 	procLoadIconW              = user32.NewProc("LoadIconW")
@@ -336,6 +341,7 @@ const (
 
 type windowsServerController struct {
 	mu                  sync.Mutex
+	serviceStartedAt    time.Time
 	options             launcherOptions
 	ui                  *windowsControlPanel
 	state               serverPanelState
@@ -369,6 +375,8 @@ type winInitCommonControls struct {
 
 type windowsControlPanel struct {
 	hwnd                  uintptr
+	more                  uintptr
+	commandVisible        bool
 	title                 uintptr
 	subtitle              uintptr
 	statusDot             uintptr
@@ -441,6 +449,7 @@ type windowsControlPanel struct {
 	updateMessage          string
 	updateOfferDownload    bool
 	updateOfferInstall     bool
+	installAfterStage      bool
 	updateManualReleaseURL string
 	closing               bool
 	trayRegistered        bool
@@ -706,10 +715,10 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	}
 
 	var err error
-	if ui.title, err = createControl("STATIC", "Cluster Windows Server", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
+	if ui.title, err = createControl("STATIC", "Cluster Server", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
 		return err
 	}
-	if ui.subtitle, err = createControl("STATIC", "Native control panel · "+displayReleaseVersion(ui.controller.options.root), wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
+	if ui.subtitle, err = createControl("STATIC", "Version "+displayReleaseVersion(ui.controller.options.root), wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
 		return err
 	}
 	if ui.statusDot, err = createControl("STATIC", "●", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
@@ -721,7 +730,7 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	if ui.activity, err = createControl("STATIC", "Ready", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
 		return err
 	}
-	if ui.metrics, err = createControl("STATIC", "Uptime --   |   PID --", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
+	if ui.metrics, err = createControl("STATIC", "", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
 		return err
 	}
 	if ui.performanceTitle, err = createControl("STATIC", "PERFORMANCE  ·  CPU / memory / disk every 5s  ·  GPU every 30s", wsChild|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil { return err }
@@ -748,7 +757,7 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	if ui.restart, err = createControl("BUTTON", "Restart", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idRestart, instance); err != nil {
 		return err
 	}
-	if ui.openWeb, err = createControl("BUTTON", "Open Web", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idOpenWeb, instance); err != nil {
+	if ui.openWeb, err = createControl("BUTTON", "Open Cluster", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idOpenWeb, instance); err != nil {
 		return err
 	}
 	if ui.openLogs, err = createControl("BUTTON", "Open Logs", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idOpenLogs, instance); err != nil {
@@ -766,7 +775,7 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	if ui.settings, err = createControl("BUTTON", "Settings", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idSettings, instance); err != nil {
 		return err
 	}
-	if ui.checkUpdates, err = createControl("BUTTON", "Check Updates", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idCheckUpdates, instance); err != nil {
+	if ui.checkUpdates, err = createControl("BUTTON", "Check for updates", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idCheckUpdates, instance); err != nil {
 		return err
 	}
 	if ui.dbDoctor, err = createControl("BUTTON", "DB Doctor", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idDbDoctor, instance); err != nil {
@@ -796,7 +805,7 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	if ui.filterSuccess, err = createControl("BUTTON", "Success", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idFilterSuccess, instance); err != nil {
 		return err
 	}
-	if ui.logLabel, err = createControl("STATIC", "Live logs", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
+	if ui.logLabel, err = createControl("STATIC", "Logs", wsChild|wsVisible|ssLeft, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
 		return err
 	}
 	if ui.logEdit, err = createControl("RICHEDIT50W", "", wsChild|wsVisible|wsBorder|wsVScroll|esMultiline|esAutoVScroll|esReadOnly, 0, 0, 0, 0, ui.hwnd, 0, instance); err != nil {
@@ -813,8 +822,11 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	if ui.runCommand, err = createControl("BUTTON", "Run", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idRunCommand, instance); err != nil {
 		return err
 	}
+	if ui.more, err = createControl("BUTTON", "More ▾", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 0, 0, 0, ui.hwnd, idMore, instance); err != nil {
+		return err
+	}
 
-	for _, handle := range []uintptr{ui.subtitle, ui.statusDot, ui.status, ui.activity, ui.metrics, ui.performance, ui.performanceTitle, ui.perfCPU, ui.perfRAM, ui.perfDisk, ui.perfService, ui.perfPorts, ui.start, ui.stop, ui.restart, ui.openWeb, ui.openLogs, ui.openFolder, ui.settings, ui.checkUpdates, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle, ui.clearLogs, ui.copyLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess, ui.logLabel, ui.commandLabel, ui.commandEdit, ui.runCommand} {
+	for _, handle := range []uintptr{ui.subtitle, ui.statusDot, ui.status, ui.activity, ui.metrics, ui.performance, ui.performanceTitle, ui.perfCPU, ui.perfRAM, ui.perfDisk, ui.perfService, ui.perfPorts, ui.start, ui.stop, ui.restart, ui.openWeb, ui.openLogs, ui.openFolder, ui.settings, ui.checkUpdates, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle, ui.clearLogs, ui.copyLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess, ui.logLabel, ui.commandLabel, ui.commandEdit, ui.runCommand, ui.more} {
 		procSendMessageW.Call(handle, wmSetFont, ui.defaultFont, 1)
 	}
 	procSendMessageW.Call(ui.title, wmSetFont, ui.titleFont, 1)
@@ -830,97 +842,126 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 	return nil
 }
 
+// One status header, one row of actions, logs below. Everything rarely
+// used lives under More.
 func (ui *windowsControlPanel) layout(width, height int32) {
-	if width < 840 {
-		width = 840
+	if width < 760 {
+		width = 760
 	}
-	if height < 600 {
-		height = 600
+	if height < 520 {
+		height = 520
 	}
-	margin := int32(20)
+	margin := int32(24)
 	content := width - margin*2
-	moveWindow(ui.title, margin, 14, 500, 32)
-	moveWindow(ui.subtitle, margin, 46, 620, 22)
-	statusX := width - 380
-	moveWindow(ui.statusDot, statusX, 19, 18, 22)
-	moveWindow(ui.status, statusX+20, 20, 110, 22)
-	moveWindow(ui.activity, statusX, 44, 360, 22)
-	moveWindow(ui.metrics, margin, 72, content, 22)
+	show := func(visible bool, handles ...uintptr) {
+		mode := uintptr(swHide)
+		if visible { mode = swShow }
+		for _, handle := range handles { procShowWindow.Call(handle, mode) }
+	}
+	// Moved to More, or replaced by the summary line.
+	show(false, ui.openLogs, ui.openFolder, ui.settings, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle,
+		ui.clearLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess)
 
-	performanceOffset := int32(0)
+	moveWindow(ui.title, margin, 18, 360, 32)
+	moveWindow(ui.subtitle, margin, 52, 360, 20)
+	statusX := width - margin - 360
+	moveWindow(ui.statusDot, statusX, 22, 18, 22)
+	moveWindow(ui.status, statusX+20, 23, 340, 22)
+	moveWindow(ui.activity, statusX, 48, 360, 20)
+	moveWindow(ui.metrics, margin, 82, content, 20)
+
+	y := int32(114)
 	performanceLabels := []uintptr{ui.performanceTitle, ui.perfCPU, ui.perfRAM, ui.perfDisk, ui.perfService, ui.perfPorts, ui.performance}
 	performanceBars := []uintptr{ui.perfCPUBar, ui.perfRAMBar, ui.perfDiskBar, ui.perfGPUBar}
+	show(ui.performanceVisible, performanceLabels...)
+	show(ui.performanceVisible, performanceBars...)
 	if ui.performanceVisible {
-		for _, handle := range performanceLabels { procShowWindow.Call(handle, swShow) }
-		for _, handle := range performanceBars { procShowWindow.Call(handle, swShow) }
-		moveWindow(ui.performanceTitle, margin, 93, content, 20)
+		moveWindow(ui.performanceTitle, margin, y, content, 20)
 		columnWidth := (content - 32) / 3
 		for index, label := range []uintptr{ui.perfCPU, ui.perfRAM, ui.perfDisk} {
 			columnX := margin + int32(index)*(columnWidth+16)
-			moveWindow(label, columnX, 117, columnWidth, 20)
-			moveWindow(performanceBars[index], columnX, 141, columnWidth, 12)
+			moveWindow(label, columnX, y+24, columnWidth, 20)
+			moveWindow(performanceBars[index], columnX, y+48, columnWidth, 10)
 		}
-		moveWindow(ui.perfService, margin, 163, content, 20)
-		moveWindow(ui.perfPorts, margin, 184, content, 20)
-		moveWindow(ui.performance, margin, 205, content, 20)
-		moveWindow(ui.perfGPUBar, margin, 229, content, 12)
-		performanceOffset = 156
-	} else {
-		for _, handle := range performanceLabels { procShowWindow.Call(handle, swHide) }
-		for _, handle := range performanceBars { procShowWindow.Call(handle, swHide) }
+		moveWindow(ui.perfService, margin, y+66, content, 20)
+		moveWindow(ui.perfPorts, margin, y+87, content, 20)
+		moveWindow(ui.performance, margin, y+108, content, 20)
+		moveWindow(ui.perfGPUBar, margin, y+132, content, 10)
+		y += 154
 	}
 
-	y := int32(102) + performanceOffset
-	x := margin
-	for _, item := range []struct {
-		h uintptr
-		w int32
-	}{
-		{ui.start, 76}, {ui.stop, 76}, {ui.restart, 86}, {ui.openWeb, 96}, {ui.settings, 88}, {ui.checkUpdates, 118},
-		{ui.dbDoctor, 92}, {ui.repair, 112}, {ui.openLogs, 94}, {ui.openFolder, 112}, {ui.themeToggle, 96}, {ui.performanceToggle, 108},
-	} {
-		if x+item.w > width-margin {
-			y += 38
-			x = margin
-		}
-		moveWindow(item.h, x, y, item.w, 30)
-		x += item.w + 6
-	}
+	// Start and Stop share one slot; only the one that applies is shown.
+	moveWindow(ui.start, margin, y, 96, 34)
+	moveWindow(ui.stop, margin, y, 96, 34)
+	moveWindow(ui.restart, margin+104, y, 96, 34)
+	moveWindow(ui.openWeb, margin+208, y, 124, 34)
+	moveWindow(ui.more, width-margin-96, y, 96, 34)
+	moveWindow(ui.checkUpdates, width-margin-96-8-150, y, 150, 34)
 
-	logLabelY := y + 44
-	moveWindow(ui.logLabel, margin, logLabelY, 76, 22)
-	filterX := margin + 82
-	for _, item := range []struct {
-		h uintptr
-		w int32
-	}{
-		{ui.filterInfo, 60}, {ui.filterWarning, 78}, {ui.filterError, 64}, {ui.filterSuccess, 76},
-	} {
-		moveWindow(item.h, filterX, logLabelY-3, item.w, 27)
-		filterX += item.w + 5
-	}
-	rightX := width - margin
-	for _, item := range []struct {
-		h uintptr
-		w int32
-	}{
-		{ui.clearLogs, 70}, {ui.copyLogs, 86}, {ui.autoScrollButton, 112},
-	} {
-		rightX -= item.w
-		moveWindow(item.h, rightX, logLabelY-3, item.w, 27)
-		rightX -= 5
-	}
-
-	commandY := height - 70
+	logLabelY := y + 52
+	moveWindow(ui.logLabel, margin, logLabelY, 120, 22)
+	moveWindow(ui.copyLogs, width-margin-90, logLabelY-4, 90, 28)
 	logTop := logLabelY + 28
-	logHeight := commandY - logTop - 32
+	bottom := height - margin
+	show(ui.commandVisible, ui.commandLabel, ui.commandEdit, ui.runCommand)
+	if ui.commandVisible {
+		moveWindow(ui.commandEdit, margin, bottom-30, content-90, 30)
+		moveWindow(ui.runCommand, width-margin-80, bottom-30, 80, 30)
+		moveWindow(ui.commandLabel, margin, bottom-52, 220, 20)
+		bottom -= 60
+	}
+	logHeight := bottom - logTop
 	if logHeight < 100 {
 		logHeight = 100
 	}
 	moveWindow(ui.logEdit, margin, logTop, content, logHeight)
-	moveWindow(ui.commandLabel, margin, commandY-22, 220, 20)
-	moveWindow(ui.commandEdit, margin, commandY, content-90, 30)
-	moveWindow(ui.runCommand, width-margin-80, commandY, 80, 30)
+}
+
+func (ui *windowsControlPanel) relayout() {
+	var rect winRect
+	procGetClientRect.Call(ui.hwnd, uintptr(unsafe.Pointer(&rect)))
+	ui.layout(rect.right-rect.left, rect.bottom-rect.top)
+}
+
+// More: everything that isn't an everyday action.
+func (ui *windowsControlPanel) showMoreMenu() {
+	menu, _, _ := procCreatePopupMenu.Call()
+	if menu == 0 {
+		return
+	}
+	defer procDestroyMenu.Call(menu)
+	state, _ := ui.controller.snapshot()
+	updateInFlight, doctorInFlight, repairInFlight := ui.controller.toolActivity()
+	item := func(id uintptr, title string, enabled bool) {
+		flags := uintptr(mfString)
+		if !enabled { flags |= mfGrayed }
+		procAppendMenuW.Call(menu, flags, id, uintptr(unsafe.Pointer(utf16(title))))
+	}
+	separator := func() { procAppendMenuW.Call(menu, mfSeparator, 0, 0) }
+	item(idSettings, "Settings…", state != panelStarting && state != panelStopping)
+	item(idOpenFolder, "Open server folder", true)
+	item(idOpenLogs, "Open log folder", true)
+	separator()
+	performance := "Show performance"
+	if ui.performanceVisible { performance = "Hide performance" }
+	item(idPerformanceToggle, performance, true)
+	theme := "Dark mode"
+	if ui.darkMode { theme = "Light mode" }
+	item(idThemeToggle, theme, true)
+	scroll := "Follow new log lines"
+	if ui.autoScroll { scroll = "Stop following new log lines" }
+	item(idAutoScroll, scroll, true)
+	item(idClearLogs, "Clear logs", true)
+	command := "Run a command…"
+	if ui.commandVisible { command = "Hide command line" }
+	item(idToggleCommand, command, true)
+	separator()
+	item(idDbDoctor, "Check database", (state == panelRunning || state == panelStopped || state == panelError) && !doctorInFlight && !repairInFlight)
+	item(idRepair, getWindowText(ui.repair), !repairInFlight && !doctorInFlight && !updateInFlight && (state == panelStopped || state == panelError))
+	var rect winRect
+	procGetWindowRect.Call(ui.more, uintptr(unsafe.Pointer(&rect)))
+	procSetForegroundWindow.Call(ui.hwnd)
+	procTrackPopupMenu.Call(menu, tpmRightButton, uintptr(rect.left), uintptr(rect.bottom), 0, ui.hwnd, 0)
 }
 
 func commandEditWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
@@ -1009,6 +1050,12 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 			ui.restoreWindow()
 		case idTrayExit:
 			ui.exitPanel()
+		case idMore:
+			ui.showMoreMenu()
+		case idToggleCommand:
+			ui.commandVisible = !ui.commandVisible
+			ui.relayout()
+			if ui.commandVisible { procSetFocus.Call(ui.commandEdit) }
 		case idStart:
 			ui.controller.Start(false)
 		case idStop:
@@ -1100,15 +1147,21 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		ui.updateOfferInstall = false
 		ui.updateManualReleaseURL = ""
 		ui.updateMu.Unlock()
+		if offerDownload || offerInstall {
+			setWindowText(ui.checkUpdates, "Update available")
+		}
 		if message != "" {
 			if offerDownload {
-				question := message + "\r\n\r\nDownload and verify the publisher-signed Server installer now? This will NOT install, stop or restart Cluster."
-				if messageBox(hwnd, "Cluster Server Update Available", question, mbYesNo|mbIconQuestion) == idYes {
+				question := message + "\r\n\r\nUpdate now? Cluster downloads and checks the update, backs up the database, then restarts on the new version. Windows may ask for administrator approval."
+				if messageBox(hwnd, "Cluster Server Update", question, mbYesNo|mbIconQuestion) == idYes {
+					ui.installAfterStage = true
 					ui.controller.StageServerUpdate()
 				}
    } else if offerInstall {
-    question := message + "\r\n\r\nInstall this verified update now? Windows will request administrator approval, the control panel will close, Cluster will stop, and an independent recovery worker will perform the update. A verified database backup is required before installation."
-    if messageBox(hwnd,"Install Signed Cluster Server Update",question,mbYesNo|mbIconQuestion)==idYes {
+    if ui.installAfterStage {
+     ui.installAfterStage = false
+     ui.controller.BeginSignedServerInstallation()
+    } else if messageBox(hwnd,"Cluster Server Update",message+"\r\n\r\nInstall it now? Cluster backs up the database, then restarts on the new version.",mbYesNo|mbIconQuestion)==idYes {
      ui.controller.BeginSignedServerInstallation()
     }
 			} else if manualReleaseURL != "" {
@@ -1117,6 +1170,7 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 					_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", manualReleaseURL).Start()
 				}
 			} else {
+				ui.installAfterStage = false
 				messageBox(hwnd, "Cluster Server Updates", message, 0)
 			}
 		}
@@ -1294,6 +1348,9 @@ func (c *windowsServerController) refreshServiceState() {
 		c.state = next
 		c.activity = activity
 		c.servicePID = int(info.PID)
+		if previousPID != c.servicePID || c.serviceStartedAt.IsZero() {
+			c.serviceStartedAt = processStartTime(c.servicePID)
+		}
 		if next != panelRunning || previousPID != c.servicePID {
 			// A service restart invalidates the old process's readiness evidence.
 			// Force the next scheduled probe to inspect the new PID.
@@ -1416,12 +1473,7 @@ func (c *windowsServerController) Start(forceRepair bool) {
 			fmt.Fprintln(os.Stderr, "Service mode: stop service and run the maintenance/repair procedure from an authorized console.")
 			return
 		}
-		go func() {
-			if err := startClusterService(); err != nil {
-				fmt.Fprintf(os.Stderr, "Service start failed: %v\n", err)
-			}
-			c.refreshServiceState()
-		}()
+		go c.controlService("start", startClusterService)
 		return
 	}
 	c.mu.Lock()
@@ -1666,12 +1718,7 @@ func (c *windowsServerController) RequestStop() {
 	managed := c.serviceManaged
 	c.mu.Unlock()
 	if managed {
-		go func() {
-			if err := stopClusterService(); err != nil {
-				fmt.Fprintf(os.Stderr, "Service stop failed: %v\n", err)
-			}
-			c.refreshServiceState()
-		}()
+		go c.controlService("stop", stopClusterService)
 		return
 	}
 	c.mu.Lock()
@@ -1763,27 +1810,15 @@ func (c *windowsServerController) Restart() {
 	managed := c.serviceManaged
 	c.mu.Unlock()
 	if managed {
-		go func() {
-			info, err := queryClusterService()
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Service query failed: %v\n", err)
-				return
+		go c.controlService("restart", func() error {
+			if info, err := queryClusterService(); err != nil {
+				return err
+			} else if info.State != serviceStopped {
+				if err := stopClusterService(); err != nil { return err }
+				if err := waitClusterService(serviceStopped, managedHostStopGrace+15*time.Second); err != nil { return err }
 			}
-			if info.State != serviceStopped {
-				if err = stopClusterService(); err != nil {
-					fmt.Fprintf(os.Stderr, "Service restart stop failed: %v\n", err)
-					return
-				}
-				if err = waitClusterService(serviceStopped, managedHostStopGrace+15*time.Second); err != nil {
-					fmt.Fprintf(os.Stderr, "Service restart aborted: %v\n", err)
-					return
-				}
-			}
-			if err = startClusterService(); err != nil {
-				fmt.Fprintf(os.Stderr, "Service restart start failed: %v\n", err)
-			}
-			c.refreshServiceState()
-		}()
+			return startClusterService()
+		})
 		return
 	}
 	state, _ := c.snapshot()
@@ -1887,37 +1922,37 @@ func (c *windowsServerController) runtimeDetails() (serverPanelState, string, in
 	if c.cmd != nil && c.cmd.Process != nil {
 		pid = c.cmd.Process.Pid
 	} else if c.serviceManaged {
-		pid = c.servicePID
+		return c.state, c.lastError, c.servicePID, c.serviceStartedAt, c.activity
 	}
 	return c.state, c.lastError, pid, c.startedAt, c.activity
 }
 
 func (ui *windowsControlPanel) updateMetrics() {
 	state, _, pid, startedAt, _ := ui.controller.runtimeDetails()
-	uptime := "--"
-	if state == panelRunning && !startedAt.IsZero() {
-		d := time.Since(startedAt).Round(time.Second)
-		days := int(d / (24 * time.Hour))
-		hours := int((d % (24 * time.Hour)) / time.Hour)
-		minutes := int((d % time.Hour) / time.Minute)
-		seconds := int(d % time.Minute / time.Second)
-		if days > 0 {
-			uptime = fmt.Sprintf("%dd %02d:%02d:%02d", days, hours, minutes, seconds)
-		} else {
-			uptime = fmt.Sprintf("%02d:%02d:%02d", hours, minutes, seconds)
-		}
-	}
-	pidText := "--"
-	if pid > 0 {
-		pidText = fmt.Sprint(pid)
-	}
-	setWindowText(ui.metrics, fmt.Sprintf("Uptime %s   |   PID %s", uptime, pidText))
-	if !ui.performanceVisible {
-		return
-	}
 	if ui.lastResourceAt.IsZero() || time.Since(ui.lastResourceAt) >= 5*time.Second {
 		ui.lastResourceSnapshot = ui.resourceSampler.sample(ui.controller.options.root, pid)
 		ui.lastResourceAt = time.Now()
+	}
+	summary := []string{}
+	if state == panelRunning && !startedAt.IsZero() {
+		d := time.Since(startedAt)
+		days, hours, minutes := int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour), int(d%time.Hour/time.Minute)
+		switch {
+		case days > 0:
+			summary = append(summary, fmt.Sprintf("Up %dd %dh", days, hours))
+		case hours > 0:
+			summary = append(summary, fmt.Sprintf("Up %dh %dm", hours, minutes))
+		default:
+			summary = append(summary, fmt.Sprintf("Up %dm", minutes))
+		}
+	}
+	if sample := ui.lastResourceSnapshot; sample.DiskTotalBytes > 0 {
+		summary = append(summary, fmt.Sprintf("CPU %d%%", int(sample.CPUPercent+0.5)), fmt.Sprintf("Memory %d%%", int(sample.MemoryPercent)), formatBytesCompact(sample.DiskFreeBytes)+" free")
+		if sample.ServerMemoryBytes > 0 { summary = append(summary, "Cluster uses "+formatBytesCompact(sample.ServerMemoryBytes)) }
+	}
+	setWindowText(ui.metrics, strings.Join(summary, "  ·  "))
+	if !ui.performanceVisible {
+		return
 	}
 	snapshot := ui.lastResourceSnapshot
 	serverRAM := "--"
@@ -1987,6 +2022,12 @@ func (c *windowsServerController) reportServerUpdateResult(message string) {
  procPostMessageW.Call(c.ui.hwnd, wmAppUpdate, 0, 0)
 }
 
+// Progress belongs on the status line, not in a dialog.
+func (c *windowsServerController) reportServerUpdateProgress(message string) {
+ fmt.Printf("[%s] %s\n", time.Now().Format("15:04:05"), message)
+ c.setActivity(message)
+}
+
 func (c *windowsServerController) reportServerUpdateInstallOffer(message string) {
  if c.ui==nil{return}
  c.ui.updateMu.Lock()
@@ -2027,11 +2068,10 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
  if requireOwnedUpdateBroker(c.options.root)!=nil || updateBrokerStale(c.options.root) {
   // Installs without the updater service, or with an older copy of it, get
   // it set up once; later releases refresh it themselves.
-  if messageBox(c.ui.hwnd,"Cluster Server Update","Cluster needs its updater service to install updates. Set it up now? Windows will ask for administrator approval once; after that, updates install without prompts.",mbYesNo|mbIconQuestion)!=idYes { return }
   c.mu.Lock(); c.updateInFlight=true; c.mu.Unlock()
   c.ui.postState()
   go func(){
-   c.reportServerUpdateResult("Setting up the updater… approve the administrator prompt.")
+   c.reportServerUpdateProgress("Setting up the updater… approve the administrator prompt.")
    if err:=runSelfElevatedAndWait(c.ui.hwnd,"--root",c.options.root,"--update-broker-install");err!=nil{
     c.mu.Lock(); c.updateInFlight=false; c.mu.Unlock()
     c.reportServerUpdateResult("The updater was not set up: "+err.Error())
@@ -2058,7 +2098,7 @@ func (c *windowsServerController) installViaBroker() {
  }
  queued,err:=queueBrokerSignedServerUpdate(c.options.root)
  if err!=nil{ done("The update could not start: "+err.Error(),mbIconError); return }
- c.reportServerUpdateResult("Updating to "+queued.Release+" · waiting for the updater")
+ c.reportServerUpdateProgress("Updating to "+queued.Release+" · waiting for the updater")
  deadline:=time.Now().Add(45*time.Minute)
  for time.Now().Before(deadline) {
   time.Sleep(2*time.Second)
@@ -2072,7 +2112,7 @@ func (c *windowsServerController) installViaBroker() {
    done(status.Message,mbIconError)
    return
   case "installing":
-   c.reportServerUpdateResult(fmt.Sprintf("%s · %d%% · updating to %s",status.Step,status.Progress,status.Release))
+   c.reportServerUpdateProgress(fmt.Sprintf("Updating to %s · %s · %d%%",status.Release,status.Step,status.Progress))
   }
  }
  done("The update is still running after 45 minutes. Check Admin › Server for its status.",mbIconError)
@@ -2089,13 +2129,13 @@ func (c *windowsServerController) switchToService(installAfter bool) {
   c.reportServerUpdateResult(message)
   c.Start(false)
  }
- c.reportServerUpdateResult("Stopping Cluster to switch to the Windows Service…")
+ c.reportServerUpdateProgress("Stopping Cluster to switch to the Windows Service…")
  c.StopAndWait(serverUpdateStopTimeout)
  if state,_:=c.snapshot(); state!=panelStopped && state!=panelError {
   restart("Cluster did not stop, so nothing was changed.")
   return
  }
- c.reportServerUpdateResult("Installing the Windows Service… approve the administrator prompt.")
+ c.reportServerUpdateProgress("Installing the Windows Service… approve the administrator prompt.")
  if err:=runSelfElevatedAndWait(c.ui.hwnd,"--root",c.options.root,"--service-install");err!=nil{
   if errors.Is(err,errElevationDeclined){ restart("Switch cancelled. Cluster is running in this window again.") } else { restart("The Windows Service could not be installed ("+err.Error()+"). Cluster is running in this window again.") }
   return
@@ -2112,7 +2152,7 @@ func (c *windowsServerController) switchToService(installAfter bool) {
   c.ui.postState()
   return
  }
- c.reportServerUpdateResult("Cluster now runs as a Windows Service. Starting the update…")
+ c.reportServerUpdateProgress("Cluster now runs as a Windows Service. Starting the update…")
  c.installViaBroker()
 }
 
@@ -2137,41 +2177,35 @@ func (c *windowsServerController) StageServerUpdate() {
 	c.mu.Unlock()
 	c.ui.postState()
 	go func() {
-		defer func() { c.mu.Lock(); c.updateInFlight = false; c.mu.Unlock(); c.ui.postState() }()
-		prefs := loadNativePanelPreferences(c.options.root)
-		channel := prefs.UpdateChannel
-		if channel != "development" { channel = "main" }
-  if existing,err:=inspectStagedServerUpdate(c.options.root,channel);err==nil {
-   message:=fmt.Sprintf("Signed Cluster Server %s is already downloaded and independently verified.\r\n\r\nStaged: %s\r\n\r\nInstall this verified release using the supervised Windows Service updater?",existing.Release,existing.InstallerPath)
-   c.reportServerUpdateInstallOffer(message)
-   return
-  }
-		feed := configuredUpdateManifestURL(c.options.root)
-		if feed == "" {
-   message := "No signed Server update feed configured for " + channel
-   fmt.Fprintln(os.Stderr,message)
-   c.reportServerUpdateResult(message)
-   return
-  }
-		fmt.Printf("[%s] Verifying and staging %s Server update (no installation)...\n", time.Now().Format("15:04:05"), channel)
-		staged, err := stageServerUpdate(c.options.root, feed, channel)
-		if err != nil {
-   message := fmt.Sprintf("Server update download or verification failed: %v",err)
-   fmt.Fprintln(os.Stderr,message)
-   c.reportServerUpdateResult(message)
-   return
-  }
-		candidate,err:=inspectStagedServerUpdate(c.options.root,channel)
-		if err!=nil {
-			message:=fmt.Sprintf("Installer staged but independent verification failed: %v. Installation is blocked.",err)
-   fmt.Fprintln(os.Stderr,message)
-   c.reportServerUpdateResult(message)
-   return
-		}
-		message:=fmt.Sprintf("Signed Cluster Server %s (sequence %d) downloaded and verified.\r\n\r\nStaged: %s\r\n\r\nThe Windows Service update worker can make a cold backup, install and verify the new release, and recover the previous release on failure.",candidate.Release,candidate.Sequence,staged)
-  fmt.Println(message)
-  c.reportServerUpdateInstallOffer(message)
+		message, ready := c.stageServerUpdate()
+		// Clear the busy flag before offering install, so the install step
+		// that follows doesn't see this download as still running.
+		c.mu.Lock(); c.updateInFlight = false; c.mu.Unlock()
+		c.setActivity("")
+		if ready { c.reportServerUpdateInstallOffer(message) } else { c.reportServerUpdateResult(message) }
 	}()
+}
+
+func (c *windowsServerController) stageServerUpdate() (string, bool) {
+	prefs := loadNativePanelPreferences(c.options.root)
+	channel := prefs.UpdateChannel
+	if channel != "development" { channel = "main" }
+	if existing, err := inspectStagedServerUpdate(c.options.root, channel); err == nil {
+		return fmt.Sprintf("Cluster %s is downloaded and verified.", existing.Release), true
+	}
+	feed := configuredUpdateManifestURL(c.options.root)
+	if feed == "" {
+		return "No update feed is set up for the " + channel + " channel.", false
+	}
+	c.reportServerUpdateProgress("Downloading and checking the update…")
+	if _, err := stageServerUpdate(c.options.root, feed, channel); err != nil {
+		return fmt.Sprintf("The update couldn't be downloaded or verified: %v", err), false
+	}
+	candidate, err := inspectStagedServerUpdate(c.options.root, channel)
+	if err != nil {
+		return fmt.Sprintf("The downloaded update failed verification, so it won't be installed: %v", err), false
+	}
+	return fmt.Sprintf("Cluster %s is downloaded and verified.", candidate.Release), true
 }
 
 func (c *windowsServerController) CheckForUpdates() {
@@ -3084,6 +3118,14 @@ func (ui *windowsControlPanel) updateStateControls() {
 	}
 	setWindowText(ui.activity, statusDetail)
 	procInvalidateRect.Call(ui.statusDot, 0, 1)
+	stoppable := state == panelStarting || state == panelRunning || state == panelStopping
+	if stoppable {
+		procShowWindow.Call(ui.start, swHide)
+		procShowWindow.Call(ui.stop, swShow)
+	} else {
+		procShowWindow.Call(ui.stop, swHide)
+		procShowWindow.Call(ui.start, swShow)
+	}
 	enableWindow(ui.start, !repairInFlight && (state == panelStopped || state == panelError))
 	enableWindow(ui.stop, !repairInFlight && (state == panelStarting || state == panelRunning))
 	enableWindow(ui.restart, !repairInFlight && state == panelRunning)
@@ -3190,7 +3232,7 @@ func (ui *windowsControlPanel) applyTheme(enabled bool) {
 		ui.darkBrush, ui.darkFieldBrush = brush, field
 	}
 	applyImmersiveDarkMode(ui.hwnd, enabled)
-	buttonHandles := []uintptr{ui.start, ui.stop, ui.restart, ui.openWeb, ui.openLogs, ui.openFolder, ui.settings, ui.checkUpdates, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle, ui.clearLogs, ui.copyLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess, ui.runCommand}
+	buttonHandles := []uintptr{ui.more, ui.start, ui.stop, ui.restart, ui.openWeb, ui.openLogs, ui.openFolder, ui.settings, ui.checkUpdates, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle, ui.clearLogs, ui.copyLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess, ui.runCommand}
 	for _, h := range buttonHandles {
 		if h != 0 {
 			// Owner-drawn buttons use our palette; disabling the visual theme prevents
@@ -3212,7 +3254,7 @@ func (ui *windowsControlPanel) applyTheme(enabled bool) {
 	}
 	ui.updateLogControlLabels()
 	ui.renderLogHistory()
-	for _, h := range []uintptr{ui.title, ui.subtitle, ui.statusDot, ui.status, ui.activity, ui.metrics, ui.performance, ui.performanceTitle, ui.perfCPU, ui.perfRAM, ui.perfDisk, ui.perfService, ui.perfPorts, ui.perfCPUBar, ui.perfRAMBar, ui.perfDiskBar, ui.perfGPUBar, ui.logLabel, ui.commandLabel, ui.commandEdit, ui.logEdit, ui.start, ui.stop, ui.restart, ui.openWeb, ui.openLogs, ui.openFolder, ui.settings, ui.checkUpdates, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle, ui.clearLogs, ui.copyLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess, ui.runCommand} {
+	for _, h := range []uintptr{ui.title, ui.subtitle, ui.statusDot, ui.status, ui.activity, ui.metrics, ui.performance, ui.performanceTitle, ui.perfCPU, ui.perfRAM, ui.perfDisk, ui.perfService, ui.perfPorts, ui.perfCPUBar, ui.perfRAMBar, ui.perfDiskBar, ui.perfGPUBar, ui.logLabel, ui.commandLabel, ui.commandEdit, ui.logEdit, ui.start, ui.stop, ui.restart, ui.openWeb, ui.openLogs, ui.openFolder, ui.settings, ui.checkUpdates, ui.dbDoctor, ui.repair, ui.themeToggle, ui.performanceToggle, ui.clearLogs, ui.copyLogs, ui.autoScrollButton, ui.filterInfo, ui.filterWarning, ui.filterError, ui.filterSuccess, ui.runCommand, ui.more} {
 		if h != 0 {
 			procInvalidateRect.Call(h, 0, 1)
 		}
@@ -3466,4 +3508,43 @@ func messageBox(hwnd uintptr, title, text string, flags uintptr) uintptr {
 		flags,
 	)
 	return result
+}
+
+// processStartTime reads when a process started, for the service's uptime.
+func processStartTime(pid int) time.Time {
+	if pid <= 0 { return time.Time{} }
+	handle, _, _ := procOpenProcess.Call(0x1000, 0, uintptr(pid)) // PROCESS_QUERY_LIMITED_INFORMATION
+	if handle == 0 { return time.Time{} }
+	defer procCloseHandle.Call(handle)
+	var creation, exit, kernel, user syscall.Filetime
+	if ok, _, _ := kernel32.NewProc("GetProcessTimes").Call(handle, uintptr(unsafe.Pointer(&creation)), uintptr(unsafe.Pointer(&exit)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); ok == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, creation.Nanoseconds())
+}
+
+// controlService runs a Start/Stop/Restart against the Windows Service. If
+// Windows refuses because this account can't control services yet, it asks
+// for administrator approval once (which also grants control for next time).
+// Any failure is shown, not just logged.
+func (c *windowsServerController) controlService(action string, run func() error) {
+	verb := map[string]string{"start": "Starting", "stop": "Stopping", "restart": "Restarting"}[action]
+	c.setActivity(verb + " the Windows Service…")
+	err := run()
+	if err != nil && isAccessDenied(err) {
+		c.setActivity(verb + " the Windows Service… approve the administrator prompt.")
+		err = runSelfElevatedAndWait(c.ui.hwnd, "--root", c.options.root, "--service-control", action)
+	}
+	c.refreshServiceState()
+	if err == nil {
+		c.setActivity("")
+		return
+	}
+	message := fmt.Sprintf("Couldn't %s Cluster: %v", action, err)
+	if errors.Is(err, errElevationDeclined) {
+		message = fmt.Sprintf("Cluster wasn't %s. Windows needs administrator approval for that.", map[string]string{"start": "started", "stop": "stopped", "restart": "restarted"}[action])
+	}
+	fmt.Fprintln(os.Stderr, message)
+	c.setActivity(message)
+	messageBox(c.ui.hwnd, "Cluster Server", message, mbIconError)
 }

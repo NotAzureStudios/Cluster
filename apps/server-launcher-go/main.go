@@ -64,6 +64,7 @@ func main() {
  brokerInstall := flag.Bool("update-broker-install", false, "install protected Windows Update Broker with local administrator approval")
  brokerRemove := flag.Bool("update-broker-remove", false, "remove stopped protected Windows Update Broker")
  brokerService := flag.Bool("update-broker-service", false, "internal: run privileged broker under Windows SCM")
+	serviceControl := flag.String("service-control", "", "start, stop or restart the Windows Service with administrator approval")
 	updateChannel := flag.String("update-channel", "main", "signed Server update channel to inspect (main or development)")
 	webUpdateAction := flag.String("web-server-update", "", "internal: authenticated Web update check/stage/status; never install")
 	flag.Parse()
@@ -73,6 +74,10 @@ func main() {
 		fatal(err)
 	}
 	launcherRoot = root
+	if *serviceControl != "" {
+		if err := runPlatformServiceControl(*serviceControl); err != nil { fatal(err) }
+		return
+	}
 	if *brokerInstall || *brokerRemove || *brokerService {
 		count := 0
 		for _, active := range []bool{*brokerInstall, *brokerRemove, *brokerService} { if active { count++ } }

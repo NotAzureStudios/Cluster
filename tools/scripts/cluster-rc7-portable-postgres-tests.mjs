@@ -19,7 +19,7 @@ check('archive protects against traversal',portable.includes('path traversal')&&
 check('archive protects against unexpected executable/script members',portable.includes('unexpected PostgreSQL archive member')&&portable.includes('unsupported PostgreSQL archive object'));
 check('archive verifies required server tools',portable.includes('bin/postgres.exe')&&portable.includes('bin/initdb.exe'));
 check('staging performs no database deletion',!win.slice(win.indexOf('func installPostgresRuntime'),win.indexOf('func downloadFile(')).includes('data/postgresql'));
-check('native panel subtitle displays release candidate',ui.includes('"Native control panel · "+displayReleaseVersion(ui.controller.options.root)'));
+check('native panel subtitle displays release candidate',ui.includes('"Version "+displayReleaseVersion(ui.controller.options.root)'));
 check('native panel no longer prints source version in opening logs',!ui.includes('native Windows control panel (source v'));
 check('normal native panel never requests admin elevation',!ui.slice(ui.indexOf('func runPlatformLauncher('),ui.indexOf('func runWindowsControlPanel(')).includes('ensureWindowsAdministrator'));
 console.log(`${passed}/${passed} RC7 portable PostgreSQL and version checks passed`);

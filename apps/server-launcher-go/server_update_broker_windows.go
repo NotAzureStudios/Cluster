@@ -151,6 +151,8 @@ func installUpdateBroker(root string) error {
 	elevated, err := windowsProcessElevated()
 	if err != nil { return err }
 	if !elevated { return errors.New("privileged Update Broker provisioning requires local Windows administrator approval") }
+	// Existing installs get the panel's start/stop rights here too.
+	if err := grantInteractiveServiceControl(); err != nil { return err }
 	source, err := installedBrokerSource(root)
 	if err != nil { return err }
 	info, image, err := queryBrokerService()

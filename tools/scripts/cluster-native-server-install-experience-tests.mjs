@@ -22,7 +22,7 @@ check("Win32 performance meters exist and have dedicated layout", () => {
   assert.match(ui, /moveWindow\(ui\.perfService/);
   assert.match(ui, /moveWindow\(ui\.perfPorts/);
   assert.match(ui, /moveWindow\(ui\.performance,/);
-  assert.match(ui, /for _, handle := range performanceLabels \{ procShowWindow\.Call\(handle, swShow\) \}/);
+  assert.match(ui, /show\(ui\.performanceVisible, performanceLabels\.\.\.\)/);
 });
 check("CPU RAM and disk indicators are populated", () => {
   assert.match(ui, /setWindowText\(ui\.perfCPU/);

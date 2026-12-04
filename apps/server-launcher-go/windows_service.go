@@ -242,7 +242,7 @@ func installClusterService(root string) error {
 		return serviceError("install", createErr)
 	}
 	closeServiceHandle(service)
-	return nil
+	return grantInteractiveServiceControl()
 }
 func removeClusterService() error {
 	info, err := queryClusterService()

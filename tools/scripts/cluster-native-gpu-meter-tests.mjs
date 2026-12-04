@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const ui=readFileSync("apps/server-launcher-go/launcher_ui_windows.go","utf8");
 const gpu=readFileSync("apps/server-launcher-go/gpu_metrics_windows.go","utf8");
 assert.match(ui,/perfGPUBar\s+uintptr/);
-assert.match(ui,/moveWindow\(ui\.perfGPUBar, margin, 229, content, 12\)/);
+assert.match(ui,/moveWindow\(ui\.perfGPUBar, margin, y\+132, content, 10\)/);
 assert.match(ui,/ui\.gpuSampler\.usageSnapshot\(\)/);
 assert.match(ui,/procSendMessageW\.Call\(ui\.perfGPUBar, pbmSetPos/);
 assert.match(gpu,/func \(sampler \*nativeGpuSampler\) usageSnapshot\(\) \(int, bool\)/);

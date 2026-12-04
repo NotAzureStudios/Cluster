@@ -87,9 +87,9 @@ ok(publish.includes("server-update-feed") && publish.includes("server-v"),"signe
 ok(!publish.includes("release upload \"$tag\" --clobber"),"immutable versioned installer cannot be overwritten");
 ok(build.includes("branches: [main]") && !build.includes("  push:\n    branches: [main]\n    paths:"),"every main commit receives a build candidate");
 
-// The native control panel staging action stays non-installing. The independent
-// PIN-authorized web broker performs the privileged install separately.
-ok(ui.includes("Download and verify the publisher-signed Server installer now?"),"an update can be staged from Check Updates");
+// The panel asks once: Update now downloads and verifies, then installs
+// through the updater service.
+ok(ui.includes("ui.installAfterStage = true") && ui.includes("ui.controller.StageServerUpdate()"),"one Update now answer downloads, verifies and installs");
 ok(ui.includes("ui.controller.StageServerUpdate()"),"download confirmation leads to the signed staging path");
-ok(ui.includes("This will NOT install, stop or restart Cluster."),"UI must not falsely promise installation");
+ok(ui.includes("backs up the database, then restarts on the new version"),"the one question says what updating does");
 console.log(`Cluster Server signed update delivery contracts: ${checks}/${checks} passed`);

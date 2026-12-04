@@ -32,3 +32,5 @@ func runPlatformServiceAction(root string, service, install, remove bool) error 
 	}
 	return removeClusterService()
 }
+
+func runPlatformServiceControl(action string) error { return runServiceControl(action) }
