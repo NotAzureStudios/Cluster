@@ -20,6 +20,7 @@ const reviewed=[
  'apps/server/src/domains/users/team-routes.ts',
  'apps/server/src/domains/auth/studio-security-routes.ts',
  'apps/server/src/domains/integrations/integration-routes.ts',
+ 'apps/server/src/domains/portal/portal-routes.ts', // portal links: saveSettings with expectedSettings (CAS)
 ].sort();
 check('Studio setting writer inventory has no unreviewed new source locations',()=>{
  assert.deepEqual([...writers].sort(),reviewed);

@@ -1,3 +1,4 @@
+import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
 import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
@@ -1215,6 +1216,23 @@ export function registerLibraryRoutes({
     }
     return null;
   }
+
+  // A drawable summary of a board, whiteboard or form for cards and the inspector.
+  app.get("/api/library/:itemId/object-preview", async (request, reply) => {
+    const params = z.object({ itemId: z.string() }).parse(request.params);
+    const result = await findAccessibleItem(request, reply, params.itemId);
+    if (!result) return;
+    const item = result.item;
+    const ref = String(item.originRef || "");
+    const preview = !ref ? null
+      : item.type === "whiteboard" ? await prisma.whiteboard.findUnique({ where: { id: ref }, select: { elements: true, backgroundColor: true } }).then((board: any) => board ? whiteboardPreview(board) : null)
+      : item.type === "board" ? await boardPreview(prisma, ref)
+      : item.type === "form" ? await formPreview(prisma, ref)
+      : null;
+    if (!preview) return reply.code(204).header("Cache-Control", "private, no-cache").send();
+    reply.header("Cache-Control", "private, no-cache");
+    return preview;
+  });
 
   app.get("/api/library/:itemId/model-thumbnail", async (request, reply) => {
     const params = z.object({ itemId: z.string() }).parse(request.params);

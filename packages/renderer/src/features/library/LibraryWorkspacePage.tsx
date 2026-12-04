@@ -20,6 +20,7 @@ import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, LibraryVideoThumbnail, LibraryViewerModal } from "./LibraryMediaPreview";
 import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCardPreviews";
 import { libraryCardFact } from "./library-facts";
+import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
@@ -284,6 +285,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
         : item.previewKind === "image" && item.fileUrl ? <LibraryAuthenticatedImage item={item} compact />
         : isFontFile(item) ? <LibraryFontSpecimen item={item} />
         : item.type === "note" ? <LibraryNoteExcerpt item={item} />
+        : isLibraryObject(item) ? <LibraryObjectPreview item={item} />
         : item.previewKind === "video" ? <LibraryVideoThumbnail item={item} />
           : item.previewKind === "model" ? <LibraryModelThumbnail item={item} />
           : item.previewKind === "audio" ? <LibraryAudioArtwork item={item} compact />
