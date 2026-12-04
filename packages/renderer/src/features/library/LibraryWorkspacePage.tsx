@@ -4,7 +4,7 @@ import { downloadAuthenticatedClusterFile } from "../../core/browser-download-tr
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
-import { createContext, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteDocument } from "../notes/NoteDocument";
@@ -740,6 +740,40 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     if (selectedIds.size) setSelectedIds(new Set());
     void selectItem(item);
   }
+  // Drag on empty space to draw a selection box, like a desktop. Cmd/Ctrl/Shift adds to the selection.
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const marqueeDragged = useRef(false);
+  function startMarquee(event: ReactPointerEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    if (event.button !== 0 || event.pointerType === "touch" || target.closest("[data-library-item-id], button, a, input, textarea, select, [role='menu']")) return;
+    const container = event.currentTarget;
+    const startX = event.clientX, startY = event.clientY;
+    const base = event.metaKey || event.ctrlKey || event.shiftKey ? new Set(selectedIds) : new Set<string>();
+    let dragging = false;
+    const move = (next: PointerEvent) => {
+      const width = Math.abs(next.clientX - startX), height = Math.abs(next.clientY - startY);
+      if (!dragging && width + height < 6) return;
+      if (!dragging) { dragging = true; window.getSelection()?.removeAllRanges(); }
+      const box = { left: Math.min(startX, next.clientX), top: Math.min(startY, next.clientY), width, height };
+      const frame = container.getBoundingClientRect();
+      setMarquee({ left: box.left - frame.left + container.scrollLeft, top: box.top - frame.top + container.scrollTop, width, height });
+      const hits = new Set(base);
+      container.querySelectorAll<HTMLElement>("[data-library-item-id]").forEach((element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.right >= box.left && rect.left <= box.left + width && rect.bottom >= box.top && rect.top <= box.top + height && hits.size < MAX_LIBRARY_BULK_IDS) hits.add(element.dataset.libraryItemId!);
+      });
+      setSelectedIds(hits);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setMarquee(null);
+      marqueeDragged.current = dragging;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
   function openLibraryItem(item: LibraryItem) {
     // A folder opens in the folder view, from any section (Projects, Recent, a collection…).
     if (item.type === "folder") { libraryDetailHistory.closeDetail(); setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); setSelectedIds(new Set()); return; }
@@ -2126,7 +2160,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           {error ? <RequestErrorState error={error} title={storageIssue ? "Library storage needs repair" : undefined} compact onRetry={() => void loadWorkspace(true, true)} actions={storageIssue ? <span className="muted">Close Cluster Server and run <code>ClusterServer.exe --repair</code>.</span> : undefined} /> : null}
           <div className="library-results-v217" aria-busy={loading || refreshing} tabIndex={0} aria-label="Library items" onKeyDown={handleResultsKeyDown}
             onContextMenu={(event) => { if ((event.target as HTMLElement).closest("[data-library-item-id]")) return; event.preventDefault(); setItemMenu({ x: event.clientX, y: event.clientY, item: null }); }}
-            onClick={(event) => { if (!(event.target as HTMLElement).closest("[data-library-item-id]") && selectedIds.size && !event.metaKey && !event.ctrlKey) setSelectedIds(new Set()); }}>
+            onPointerDown={startMarquee}
+            onClick={(event) => { if (marqueeDragged.current) { marqueeDragged.current = false; return; } if (!(event.target as HTMLElement).closest("[data-library-item-id]") && selectedIds.size && !event.metaKey && !event.ctrlKey) setSelectedIds(new Set()); }}>
+            {marquee ? <div className="library-marquee" style={runtimeStyle({ left: `${marquee.left}px`, top: `${marquee.top}px`, width: `${marquee.width}px`, height: `${marquee.height}px` })} aria-hidden="true" /> : null}
             {loading ? ((layout === "grid" || layout === "compact-grid") ? <CardGridLoadingState label="Loading Library items" cards={8} /> : <TableLoadingState label="Loading Library items" rows={9} columns={6} compact />) : error && !items.length ? null : items.length === 0 ? (
               // Inside a folder, the project scope Cluster applies on open isn't a user filter.
               librarySection === "collection" ? <ClusterEmptyState kind="empty" icon="folder" className="library-empty-v217" title="This collection is empty" description="Drag files onto it in the sidebar, or right-click a file and choose Add to." />

@@ -44,4 +44,6 @@ assert.match(routes, /source: "note-media-root"/);
 assert.match(routes, /NOTE_MEDIA_MIME/);
 const page = readFileSync(new URL("../../packages/renderer/src/features/library/LibraryWorkspacePage.tsx", import.meta.url), "utf8");
 assert.match(page, /if \(item\.type === "folder"\) \{ libraryDetailHistory\.closeDetail\(\); setLibrarySection\("folder"\)/, "folders open from any section");
+assert.match(page, /function startMarquee/, "drag-to-select box in the Library");
+assert.match(page, /onPointerDown=\{startMarquee\}/);
 console.log("note editor tests passed");

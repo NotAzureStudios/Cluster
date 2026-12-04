@@ -440,3 +440,7 @@
 @media(max-width:640px){.cluster-library-workspace .library-views-flyout-v22{right:-70px;width:min(330px,calc(100vw - 28px))}}
 .lib-glyph--project { display: inline-grid; place-items: center; flex: none; }
 .lib-glyph--project > * { width: 100%; height: 100%; }
+
+/* Drag-to-select box */
+.library-marquee { position: absolute; z-index: 40; border-radius: 4px; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent); pointer-events: none; }
+.library-results-v217 { position: relative; user-select: none; }
