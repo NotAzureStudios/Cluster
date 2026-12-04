@@ -1,5 +1,6 @@
 import { renderModelThumbnail } from "./model-thumbnail-render";
 import { useLibraryDerivative } from "./library-derivative-client";
+import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { renderMarkdown } from "../../core/markdown";
 import "../notes/notes.css";
 import { ClusterButton, ClusterIconButton, ClusterLinkButton } from "../../components/ClusterButton";
@@ -275,6 +276,7 @@ export function LibraryPreview({ item, expanded = false, controls }: { item: Lib
   if (["office", "archive", "ebook"].includes(item.previewKind)) return <LibraryDocumentPreview item={item} />;
   if (item.previewKind === "external" && item.externalUrl) return <LibraryExternalLinkPreview item={item} expanded={expanded} />;
   if (item.previewKind === "folder") return <div className="library-preview-empty-v217"><LibraryIcon name="folder" size={48} style={runtimeStyle({ color: item.folderColor || undefined })} /><strong>{item.childCount || 0} {item.childCount === 1 ? "item" : "items"}</strong><p>Open this folder to browse its contents.</p></div>;
+  if (isLibraryObject(item)) return <LibraryObjectPreview item={item} large />;
   if (item.previewKind === "document") return <article className="library-document-preview-v217 pj-notes__read"><h3>{item.title}</h3>{(item.body || item.snippet || "").trim() ? renderMarkdown(item.body || item.snippet || "") : <p className="pv-empty">Empty note.</p>}</article>;
   return <div className="library-preview-empty-v217"><LibraryIcon name={itemIconName(item)} size={44} /><strong>Preview unavailable</strong><p>This format can still be downloaded and organized in Library.</p>{source && <ClusterLinkButton className="" href={libraryFileUrl(item, true)} variant="secondary">Download file</ClusterLinkButton>}</div>;
 }
@@ -356,14 +358,19 @@ export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrev
     setContextOpen(false);
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if ((event.shiftKey && event.key === "ArrowLeft") || event.key === "PageUp") { if (hasPrevious && onPrevious) { event.preventDefault(); onPrevious(); } }
-      else if ((event.shiftKey && event.key === "ArrowRight") || event.key === "PageDown") { if (hasNext && onNext) { event.preventDefault(); onNext(); } }
+      // Already handled (e.g. the Space that just opened this viewer).
+      if (event.defaultPrevented || target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      // Quick Look: for anything without its own playback keys, plain arrows
+      // flip through items and Space closes, like it opened.
+      const quickLook = !["video", "audio", "pdf", "youtube-video", "youtube-playlist"].includes(String(item.previewKind || ""));
+      if (quickLook && event.key === " ") { event.preventDefault(); onClose(); }
+      else if ((event.shiftKey || quickLook) && event.key === "ArrowLeft" || event.key === "PageUp") { if (hasPrevious && onPrevious) { event.preventDefault(); onPrevious(); } }
+      else if ((event.shiftKey || quickLook) && event.key === "ArrowRight" || event.key === "PageDown") { if (hasNext && onNext) { event.preventDefault(); onNext(); } }
       else if (event.key === "?") { event.preventDefault(); setShowShortcuts((value) => !value); }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [item?.id, onClose, onPrevious, onNext, hasPrevious, hasNext]);
+  }, [item?.id, item?.previewKind, onClose, onPrevious, onNext, hasPrevious, hasNext]);
 
   useEffect(() => {
     if (!item) return;

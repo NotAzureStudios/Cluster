@@ -375,6 +375,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const [showUploadRecovery, setShowUploadRecovery] = useState(false);
   const [showSavedViews, setShowSavedViews] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const [activeItem, setActiveItem] = useState<LibraryItem | null>(null);
   const [noteOpenId, setNoteOpenId] = useState<string | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
@@ -633,8 +635,10 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   async function openItemViewer(item: LibraryItem) {
     if (item.type === "folder") { setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); return; }
     setActiveId(item.id);
-    const sequence = ++detailRequestSequence.current;
-    try { const detail = await fetchDetail(item); if (sequence !== detailRequestSequence.current) return; setActiveItem(detail); setViewerItem(detail); } catch (reason) { if (sequence === detailRequestSequence.current) setError(reason instanceof Error ? reason : new Error("Could not open preview.")); }
+    // Open at once with what the list has (Quick Look), then fill in details.
+    // A later selection of the same item must not cancel the viewer.
+    setViewerItem(item);
+    try { const detail = await fetchDetail(item); setViewerItem((current) => current?.id === detail.id ? detail : current); if (activeIdRef.current === detail.id) setActiveItem(detail); } catch (reason) { setError(reason instanceof Error ? reason : new Error("Could not open preview.")); }
   }
   async function navigateViewer(direction: -1 | 1) {
     if (viewerIndex < 0) return;
