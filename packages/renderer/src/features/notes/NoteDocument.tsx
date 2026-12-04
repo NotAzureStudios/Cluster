@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { composeTextOps, diffTextOp, applyTextOp, transformTextIndex, transformTextOps, type TextOp } from "@cluster/shared";
-import { api, ApiError, queryApi, uploadApi } from "../../core/api";
+import { createPortal } from "react-dom";
+import { composeTextOps, diffTextOp, applyTextOp, transformTextOps, type TextOp } from "@cluster/shared";
+import type { EditorView } from "prosemirror-view";
+import { api, API_URL, ApiError, queryApi, uploadApi } from "../../core/api";
 import { CollaborationPanel, type CollaborationAnchor } from "../../components/CollaborationPanel";
 import type { LibraryItem, User } from "../library/library-types";
-import { NOTE_COLORS, renderMarkdown, toggleMarkdownCheck } from "../../core/markdown";
+import { NOTE_COLORS } from "../../core/markdown";
 import { BUILTIN_NOTE_FONTS, noteFontFamily } from "../../core/note-fonts";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
-import { ClusterIcon } from "../../components/ClusterIcon";
+import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { collaborationColor, useToolCollaboration } from "../collaboration";
+import { applyRemoteMarkdown, createNoteEditor, findText, insertBlock, markActive, mediaNode, noteSchema as S, setBlock, setCommentQuotes, setLink, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
+import { toggleMark } from "prosemirror-commands";
+import { TextSelection } from "prosemirror-state";
+import { promptCluster } from "../../components/cluster-dialog-service";
 
 import "./notes.css";
 
@@ -20,58 +26,37 @@ type QuoteAnchor = CollaborationAnchor & { quote?: string; start?: number };
 type CommentRoot = { id: string; anchor?: QuoteAnchor | null; resolved?: boolean; deletedAt?: string | null };
 const QUOTE_KIND = "note-text";
 
-/** Where a quoted passage sits now: the occurrence nearest where it was. */
-function locateQuote(text: string, anchor?: QuoteAnchor | null): [number, number] | null {
-  const quote = anchor?.quote;
-  if (!quote) return null;
-  let best = -1;
-  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
-    if (best < 0 || Math.abs(at - (anchor.start ?? 0)) < Math.abs(best - (anchor.start ?? 0))) best = at;
-  }
-  return best < 0 ? null : [best, best + quote.length];
-}
-/** The quote as Read mode shows it, without Markdown marks. */
+/** A quoted passage without Markdown marks, as the editor shows it. */
 function plainQuote(quote: string) {
   return quote.replace(/\[([^\]]*)\]\{[a-zA-Z0-9#\- ]+\}/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|==|`|^#+\s|^- \[[ x]\] |^- /gm, "").replace(/\*/g, "");
 }
-/** DOM ranges in `root` covering each quote, for the Highlight API. */
-function quoteRanges(root: HTMLElement, quotes: string[]) {
-  const nodes: Array<[Text, number]> = [];
-  let full = "";
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) { nodes.push([node as Text, full.length]); full += node.nodeValue || ""; }
-  const at = (offset: number): [Text, number] | null => {
-    for (let i = nodes.length - 1; i >= 0; i -= 1) if (nodes[i][1] <= offset) return [nodes[i][0], offset - nodes[i][1]];
-    return null;
-  };
-  const ranges: Range[] = [];
-  for (const quote of quotes) {
-    const text = plainQuote(quote).trim();
-    const index = text ? full.indexOf(text) : -1;
-    const start = index >= 0 ? at(index) : null, end = index >= 0 ? at(index + text.length) : null;
-    if (!start || !end) continue;
-    const range = document.createRange();
-    range.setStart(start[0], start[1]); range.setEnd(end[0], Math.min(end[1], end[0].length));
-    ranges.push(range);
-  }
-  return ranges;
-}
+
+type SlashItem = { id: string; label: string; hint: string; icon: ClusterIconName; keywords: string };
+const SLASH_ITEMS: SlashItem[] = [
+  { id: "media", label: "Image or video", hint: "Upload", icon: "image", keywords: "image photo picture gif video upload media" },
+  { id: "library", label: "From Library", hint: "Pick media", icon: "library", keywords: "library media image video existing" },
+  { id: "h1", label: "Heading 1", hint: "#", icon: "text", keywords: "heading title h1" },
+  { id: "h2", label: "Heading 2", hint: "##", icon: "text", keywords: "heading subtitle h2" },
+  { id: "h3", label: "Heading 3", hint: "###", icon: "text", keywords: "heading h3" },
+  { id: "bullet", label: "Bulleted list", hint: "-", icon: "list", keywords: "bullet list unordered" },
+  { id: "ordered", label: "Numbered list", hint: "1.", icon: "list", keywords: "number ordered list" },
+  { id: "task", label: "Checklist", hint: "[ ]", icon: "check", keywords: "task todo check checklist" },
+  { id: "quote", label: "Quote", hint: ">", icon: "comment", keywords: "quote blockquote" },
+  { id: "code", label: "Code", hint: "```", icon: "code", keywords: "code snippet" },
+  { id: "divider", label: "Divider", hint: "---", icon: "minus", keywords: "divider rule line hr separator" },
+];
 
 type NoteEvent = { seq?: number; op?: TextOp | null; title?: string; style?: NoteStyle; clientId?: string; resync?: boolean };
 
 const SIZES = [12, 14, 15, 18, 24, 32, 48];
 const CUSTOM_COLORS_KEY = "cluster:note-colors";
-const STYLED_SPAN = /^\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}$/;
-const tokenKind = (token: string) => token.startsWith("hl-") ? "hl" : token.endsWith("px") ? "size" : token.startsWith("font-") ? "font" : "color";
-/** Add a style token to a span's tokens, replacing one of the same kind. */
-const mergeTokens = (tokens: string, token: string) => [...tokens.trim().split(/\s+/).filter((item) => item && tokenKind(item) !== tokenKind(token)), token].join(" ");
 function readCustomColors(): string[] { try { return JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) || "[]").filter((value: unknown) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)).slice(0, 8); } catch { return []; } }
 
 /**
  * One note from the Library, edited live: everyone with the note open sees
- * each other's typing. Write / Read, Markdown formatting, colors, highlight,
- * and a font and size per note. Edits travel as text operations through the
- * note's collaboration room; the server orders them and saves.
+ * each other's typing. One editor shows formatting, images, GIFs and video as
+ * you type; the note itself is Markdown. Edits travel as text operations
+ * through the note's collaboration room; the server orders them and saves.
  */
 export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, onDelete, onClose, closeIcon = "chevron-left", closeLabel = "Back", className = "" }: {
   id: string;
@@ -86,14 +71,13 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
 }) {
   const [doc, setDoc] = useState<NoteDoc | null>(null);
   const [style, setStyle] = useState<NoteStyle>({ font: "sans", size: 15 });
-  const [mode, setMode] = useState<"write" | "read">("write");
   const [sync, setSync] = useState<Sync>("loading");
   const [error, setError] = useState("");
-  const [menu, setMenu] = useState<"color" | "font" | null>(null);
+  const [menu, setMenu] = useState<"color" | "font" | "block" | "insert" | "library" | null>(null);
   // An open menu closes on Escape or a click elsewhere, without closing the note.
   useEffect(() => {
     if (!menu) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopImmediatePropagation(); event.preventDefault(); setMenu(null); } };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopImmediatePropagation(); event.preventDefault(); setMenu(null); view.current?.focus(); } };
     const onDown = (event: PointerEvent) => { if (!(event.target as Element | null)?.closest?.(".pj-notes__menu-anchor")) setMenu(null); };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
@@ -109,13 +93,20 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   // Font and size apply to the selection when there is one, else to the whole note.
   const [forSelection, setForSelection] = useState(false);
   const fontInput = useRef<HTMLInputElement | null>(null);
+  const mediaInput = useRef<HTMLInputElement | null>(null);
   const loadFonts = () => api<{ folderId: string | null; fonts: LibraryFont[] }>("/api/library/fonts").then((result) => { setFonts(result); return result; }).catch(() => fonts);
   const [pendingAnchor, setPendingAnchor] = useState<QuoteAnchor | null>(null);
   const [roots, setRoots] = useState<CommentRoot[]>([]);
   const [people, setPeople] = useState<User[]>([]);
-  const readRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => { queryApi<User[]>("/api/users?summary=true&limit=1000", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["users", "people"] }).then(setPeople).catch(() => setPeople([])); }, []);
-  const editor = useRef<HTMLTextAreaElement | null>(null);
+  const host = useRef<HTMLDivElement | null>(null);
+  const view = useRef<EditorView | null>(null);
+  const [, setTick] = useState(0);
+  const [slashState, setSlashState] = useState<SlashState>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const slash = useRef({ state: null as SlashState, items: [] as SlashItem[], index: 0 });
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [libraryResults, setLibraryResults] = useState<Array<LibraryItem & { kind: "image" | "video" }> | null>(null);
   const body = useRef("");
   const title = useRef("");
   // seq: last edit the server confirmed to us. inflight: sent, not yet echoed.
@@ -144,6 +135,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       if (!unsent) body.current = snapshot.text;
       title.current = snapshot.title;
       setDoc({ id, title: snapshot.title, body: body.current, revision: Number(item.revision || 0), updatedAt: item.updatedAt });
+      if (view.current) applyRemoteMarkdown(view.current, body.current);
       setStyle(snapshot.style);
       setSync(streaming ? "live" : "offline");
       setError("");
@@ -201,15 +193,8 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       if (state.inflightOp) [state.inflightOp, remote] = transformTextOps(state.inflightOp, remote);
       if (state.buffer) [state.buffer, remote] = transformTextOps(state.buffer, remote);
       body.current = applyTextOp(body.current, remote);
-      // Write it into the text box now, not on the next render, so a
-      // keystroke in between is measured against what's really there.
-      const area = editor.current;
-      if (area && area.value !== body.current) {
-        const focused = document.activeElement === area;
-        const [start, end] = [transformTextIndex(area.selectionStart, remote), transformTextIndex(area.selectionEnd, remote)];
-        area.value = body.current;
-        if (focused) area.setSelectionRange(start, end);
-      }
+      // Merge it into the editor now, so a keystroke in between lands on what's really there.
+      if (view.current) applyRemoteMarkdown(view.current, body.current);
       setDoc((current) => current ? { ...current, body: body.current } : current);
     }
     if (event.title !== undefined && state.title === undefined) { title.current = event.title; setDoc((current) => current ? { ...current, title: event.title! } : current); }
@@ -217,10 +202,10 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }
 
   function editBody(next: string) {
-    if (!doc || !canEdit || next === body.current) return;
+    if (!canEdit || !live.current.loaded || next === body.current) return;
     const op = diffTextOp(body.current, next);
     body.current = next;
-    setDoc({ ...doc, body: next });
+    setDoc((current) => current ? { ...current, body: next } : current);
     const state = live.current;
     state.buffer = state.buffer ? composeTextOps(state.buffer, op) : op;
     send();
@@ -240,51 +225,156 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     send();
   }
 
-  // Wrap the selection (or insert at the cursor) with Markdown syntax.
-  function format(kind: "h" | "b" | "i" | "list" | "check" | "link" | "code" | "mark" | `color:${string}`) {
-    if (kind.startsWith("color:")) { styleSelection(kind.slice(6)); return; }
-    const area = editor.current;
-    if (!doc || !area) return;
-    const { selectionStart: start, selectionEnd: end, value } = area;
-    const selected = value.slice(start, end);
-    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
-    let next = value;
-    let caret = end;
-    const wrap = (before: string, after = before, placeholder = "text") => {
-      const inner = selected || placeholder;
-      next = value.slice(0, start) + before + inner + after + value.slice(end);
-      caret = start + before.length + inner.length;
-    };
-    const prefix = (mark: string) => {
-      next = value.slice(0, lineStart) + mark + value.slice(lineStart);
-      caret = end + mark.length;
-    };
-    if (kind === "b") wrap("**");
-    else if (kind === "i") wrap("*");
-    else if (kind === "code") wrap("`");
-    else if (kind === "mark") wrap("==");
-    else if (kind === "link") wrap("[", "](https://)", "link");
-    else if (kind === "h") prefix("## ");
-    else if (kind === "list") prefix("- ");
-    else prefix("- [ ] ");
-    editBody(next);
-    setMenu(null);
-    window.requestAnimationFrame(() => { area.focus(); area.setSelectionRange(caret, caret); });
+  const mediaUrl = (ref: string) => `${API_URL}/api/library/${encodeURIComponent(id)}/media/${encodeURIComponent(ref.replace(/^library:/, ""))}`;
+  async function uploadMedia(file: File) {
+    const upload = await uploadApi<{ ok: true; ref: string; kind: "image" | "video" }>(`/api/library/${encodeURIComponent(id)}/media`, {
+      file, label: `Note media ${file.name || ""}`.trim(), persistBeforeTransfer: false, queueWhenOffline: false,
+      body: { originalName: file.name || `media.${(file.type.split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "")}`, mimeType: file.type || "application/octet-stream" },
+    });
+    if (!upload.result) throw new Error("That upload didn't finish.");
+    return { ref: upload.result.ref, kind: upload.result.kind };
   }
 
+  // Callbacks the editor holds onto; they always reach the current render.
+  const handlers = useRef({ editBody, uploadMedia, setError });
+  handlers.current = { editBody, uploadMedia, setError };
+
+  // The editor mounts once the note has loaded.
+  const loaded = Boolean(doc);
+  useEffect(() => {
+    if (!loaded || !host.current) return;
+    const editor = createNoteEditor(host.current, body.current, {
+      noteId: id,
+      editable: canEdit,
+      mediaUrl,
+      upload: (file) => handlers.current.uploadMedia(file),
+      onMarkdown: (markdown) => handlers.current.editBody(markdown),
+      onUpdate: () => setTick((tick) => tick + 1),
+      onSlash: (state) => { slash.current.state = state; slash.current.index = 0; setSlashState(state); setSlashIndex(0); },
+      onError: (message) => handlers.current.setError(message),
+      onFocus: (focused) => collab.updatePresence({ editing: focused ? { entityType: "note", entityId: id } : null }, focused),
+      slashKey: (key) => slashKey(key),
+    });
+    view.current = editor;
+    return () => { editor.destroy(); view.current = null; };
+  }, [loaded, id, canEdit]);
+
+  // ----- Slash menu -----
+  const slashItems = slashState ? SLASH_ITEMS.filter((item) => !slashState.query || item.label.toLowerCase().includes(slashState.query) || item.keywords.includes(slashState.query)) : [];
+  slash.current.items = slashItems;
+  slash.current.index = slashIndex;
+  function slashKey(key: string) {
+    const current = slash.current;
+    if (!current.state) return false;
+    if (key === "Escape") { current.state = null; setSlashState(null); return true; }
+    if (!current.items.length) return false;
+    if (key === "ArrowDown") { setSlashIndex((index) => (index + 1) % current.items.length); return true; }
+    if (key === "ArrowUp") { setSlashIndex((index) => (index - 1 + current.items.length) % current.items.length); return true; }
+    runSlash(current.items[Math.min(current.index, current.items.length - 1)]);
+    return true;
+  }
+  function runSlash(item: SlashItem) {
+    const editor = view.current;
+    const state = slash.current.state;
+    if (!editor || !state) return;
+    editor.dispatch(editor.state.tr.delete(state.from, state.to));
+    slash.current.state = null;
+    setSlashState(null);
+    runBlock(item.id);
+  }
+  function runBlock(action: string) {
+    const editor = view.current;
+    if (!editor) return;
+    const run = (command: (state: EditorView["state"], dispatch: EditorView["dispatch"]) => boolean) => command(editor.state, editor.dispatch);
+    if (action === "media") mediaInput.current?.click();
+    else if (action === "library") openLibraryPicker();
+    else if (action === "divider") run(insertBlock(S.nodes.horizontal_rule.create()));
+    else if (action === "bullet" || action === "ordered" || action === "task") run(toggleList(action));
+    else run(setBlock(action as "paragraph" | "h1" | "h2" | "h3" | "quote" | "code"));
+    setMenu(null);
+    editor.focus();
+  }
+
+  // ----- Toolbar -----
+  function command(run: (state: EditorView["state"], dispatch: EditorView["dispatch"]) => boolean) {
+    const editor = view.current;
+    if (!editor) return;
+    run(editor.state, editor.dispatch);
+    setMenu(null);
+    editor.focus();
+  }
+  function applyColor(token: string) {
+    if (token === "none") { command((state, dispatch) => { setStyleMark(S.marks.color, null)(state, dispatch); return setStyleMark(S.marks.highlight, null)(view.current!.state, dispatch); }); return; }
+    if (token.startsWith("hl-")) command(setStyleMark(S.marks.highlight, { color: token.slice(3) }));
+    else command(setStyleMark(S.marks.color, { color: token }));
+  }
+  async function addLink() {
+    const editor = view.current;
+    if (!editor) return;
+    const existing = editor.state.selection.$from.marks().find((mark) => mark.type === S.marks.link)?.attrs.href as string | undefined;
+    const href = await promptCluster({ title: existing ? "Edit link" : "Add link", message: "", label: "Link", initialValue: existing || "https://", confirmLabel: existing ? "Save" : "Add" });
+    if (href === null) { editor.focus(); return; }
+    const value = href.trim();
+    if (value && !/^(https?:|mailto:)/i.test(value)) { setError("Links start with https:// or mailto:."); return; }
+    command(setLink(value || null));
+  }
+  function pickCustomColor(highlight: boolean) {
+    const color = customColor.toLowerCase();
+    const recent = [color, ...customColors.filter((item) => item !== color)].slice(0, 8);
+    setCustomColors(recent);
+    try { localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(recent)); } catch { /* recent colors are a convenience */ }
+    applyColor(highlight ? `hl-${color}` : color);
+  }
+  function openFontMenu() {
+    if (menu === "font") { setMenu(null); return; }
+    setForSelection(Boolean(view.current && !view.current.state.selection.empty));
+    setSizeDraft("");
+    setMenu("font");
+    void loadFonts();
+  }
+  function chooseFont(key: string) { if (forSelection) command(setStyleMark(S.marks.font, { font: key })); else editStyle({ font: key }); }
+  function chooseSize(size: number) {
+    const value = Math.round(Math.min(forSelection ? 96 : 72, Math.max(8, size)));
+    if (!Number.isFinite(value)) return;
+    if (forSelection) command(setStyleMark(S.marks.size, { size: value })); else editStyle({ size: value });
+  }
+
+  // ----- Media from the Library -----
+  function openLibraryPicker() {
+    setLibraryQuery("");
+    setLibraryResults(null);
+    setMenu("library");
+  }
+  useEffect(() => {
+    if (menu !== "library") return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const query = (group: string) => api<{ items: LibraryItem[] }>(`/api/library/workspace?${new URLSearchParams({ parentId: "root", scope: "all", section: "folder", q: libraryQuery, mimeGroup: group, includeContext: "0", limit: "40" })}`).then((result) => result.items || []).catch(() => [] as LibraryItem[]);
+      void Promise.all([query("image"), query("video")]).then(([images, videos]) => {
+        if (cancelled) return;
+        const rows = [...images.map((item) => ({ ...item, kind: "image" as const })), ...videos.map((item) => ({ ...item, kind: "video" as const }))]
+          .filter((item) => item.type === "file").sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 40);
+        setLibraryResults(rows);
+      });
+    }, libraryQuery ? 250 : 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [menu, libraryQuery]);
+  function placeFromLibrary(item: LibraryItem & { kind: "image" | "video" }) {
+    command(insertBlock(mediaNode({ ref: `library:${item.id}`, kind: item.kind, caption: "" })));
+  }
+
+  // ----- Comments -----
   const openThreads = roots.filter((root) => !root.resolved && !root.deletedAt);
   const quoted = openThreads.filter((root) => root.anchor?.kind === QUOTE_KIND && root.anchor.quote);
 
   /** Start a thread on the selected text (or on the note when nothing is selected). */
   function commentOnSelection() {
+    const editor = view.current;
     let quote = "", start = -1;
-    const area = editor.current;
-    if (mode === "write" && area && area.selectionEnd > area.selectionStart) {
-      quote = area.value.slice(area.selectionStart, area.selectionEnd); start = area.selectionStart;
-    } else if (mode === "read") {
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed && readRef.current?.contains(selection.anchorNode)) quote = selection.toString();
-      start = quote ? body.current.indexOf(quote) : -1;
+    if (editor && !editor.state.selection.empty) {
+      const { from, to } = editor.state.selection;
+      quote = editor.state.doc.textBetween(from, to, " ", " ");
+      start = body.current.indexOf(quote);
     }
     quote = quote.trim().slice(0, 500);
     setPendingAnchor(quote ? { kind: QUOTE_KIND, ids: [`q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`], label: `“${quote.length > 60 ? `${quote.slice(0, 60)}…` : quote}”`, quote, start: Math.max(0, start) } : null);
@@ -293,21 +383,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
 
   /** Jump to the passage a thread is about. */
   function showQuote(anchor: QuoteAnchor) {
-    if (mode === "write" && editor.current) {
-      const range = locateQuote(body.current, anchor);
-      const area = editor.current;
-      if (!range) return;
-      area.focus();
-      area.setSelectionRange(range[0], range[0]); area.blur(); area.focus();
-      area.setSelectionRange(range[0], range[1]);
-      return;
-    }
-    const root = readRef.current;
-    const [range] = root && anchor.quote ? quoteRanges(root, [anchor.quote]) : [];
+    const editor = view.current;
+    if (!editor || !anchor.quote) return;
+    const range = findText(editor.state.doc, plainQuote(anchor.quote));
     if (!range) return;
-    range.startContainer.parentElement?.scrollIntoView({ block: "center", behavior: "smooth" });
-    const selection = window.getSelection();
-    selection?.removeAllRanges(); selection?.addRange(range);
+    editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, range[0], range[1])).scrollIntoView());
+    editor.focus();
   }
 
   function commentsChanged(next: CommentRoot[]) {
@@ -316,64 +397,11 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     setPendingAnchor((current) => current && next.some((root) => root.anchor?.ids?.[0] === current.ids?.[0]) ? null : current);
   }
 
-  // Read mode marks every passage with an open thread, without touching the DOM React owns.
+  // Passages with an open thread are marked in the text.
+  const quotedKey = quoted.map((root) => root.id).join("|");
   useEffect(() => {
-    const registry = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
-    const HighlightType = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
-    if (!registry || !HighlightType) return;
-    const key = `note-comments`;
-    if (mode !== "read" || !readRef.current || !quoted.length) { registry.delete(key); return; }
-    registry.set(key, new HighlightType(...quoteRanges(readRef.current, quoted.map((root) => root.anchor!.quote!))));
-    return () => { registry.delete(key); };
-  }, [mode, doc?.body, quoted.map((root) => root.id).join("|")]);
-
-  /** Style the selected text with one token (#hex, hl-red, 20px, font-serif…), merging into an existing span. */
-  function styleSelection(token: string) {
-    const area = editor.current;
-    if (!doc || !area) return;
-    const { selectionStart: start, selectionEnd: end, value } = area;
-    const selected = value.slice(start, end);
-    let next: string, from: number, to: number;
-    const whole = STYLED_SPAN.exec(selected);
-    const after = /^\]\{([a-zA-Z0-9#\- ]+)\}/.exec(value.slice(end));
-    if (whole) {
-      next = `${value.slice(0, start)}[${whole[1]}]{${mergeTokens(whole[2], token)}}${value.slice(end)}`;
-      from = start; to = start + whole[1].length + mergeTokens(whole[2], token).length + 4;
-    } else if (selected && value[start - 1] === "[" && after && !selected.includes("]")) {
-      next = `${value.slice(0, end)}]{${mergeTokens(after[1], token)}}${value.slice(end + after[0].length)}`;
-      from = start; to = end;
-    } else {
-      const inner = selected || "text";
-      next = `${value.slice(0, start)}[${inner}]{${token}}${value.slice(end)}`;
-      from = start + 1; to = from + inner.length;
-    }
-    editBody(next);
-    setMenu(null);
-    window.requestAnimationFrame(() => { area.focus(); area.setSelectionRange(from, to); });
-  }
-
-  function pickCustomColor(highlight: boolean) {
-    const color = customColor.toLowerCase();
-    const recent = [color, ...customColors.filter((item) => item !== color)].slice(0, 8);
-    setCustomColors(recent);
-    try { localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(recent)); } catch { /* recent colors are a convenience */ }
-    styleSelection(highlight ? `hl-${color}` : color);
-  }
-
-  function openFontMenu() {
-    if (menu === "font") { setMenu(null); return; }
-    const area = editor.current;
-    setForSelection(Boolean(mode === "write" && area && area.selectionEnd > area.selectionStart));
-    setSizeDraft("");
-    setMenu("font");
-    void loadFonts();
-  }
-  function chooseFont(key: string) { if (forSelection) styleSelection(`font-${key}`); else editStyle({ font: key }); }
-  function chooseSize(size: number) {
-    const value = Math.round(Math.min(forSelection ? 96 : 72, Math.max(8, size)));
-    if (!Number.isFinite(value)) return;
-    if (forSelection) styleSelection(`${value}px`); else editStyle({ size: value });
-  }
+    if (view.current) setCommentQuotes(view.current, quoted.map((root) => plainQuote(root.anchor!.quote!)));
+  }, [loaded, quotedKey]);
 
   /** Upload font files into the Library's Fonts section (made on first use). */
   async function uploadFonts(files: FileList | null) {
@@ -410,81 +438,107 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
 
   const others = collab.presence.filter((person) => person.clientId ? person.clientId !== collab.clientId : person.userId !== collab.me?.id);
   const syncLabel = sync === "loading" ? "Opening…" : sync === "sending" ? "Saving…" : sync === "offline" ? "Reconnecting…" : sync === "error" ? "Not saved" : "Saved";
+  const editorState = view.current?.state;
+  const active = (type: keyof typeof S.marks) => Boolean(editorState && markActive(editorState, S.marks[type]));
+  const block = (() => {
+    const parent = editorState?.selection.$from.parent;
+    if (!parent) return "Text";
+    if (parent.type === S.nodes.heading) return `Heading ${parent.attrs.level}`;
+    if (parent.type === S.nodes.blockquote) return "Quote";
+    if (parent.type === S.nodes.code_block) return "Code";
+    return "Text";
+  })();
+  const tool = (label: string, title: string, run: () => void, pressed?: boolean) => <button type="button" title={title} aria-pressed={pressed} onMouseDown={(event) => event.preventDefault()} onClick={run}>{label}</button>;
 
   return <article className={`pj-notes__doc ${className}`.trim()} data-note-id={id} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px` } as CSSProperties}>
     <header className="pj-notes__bar">
       {onClose ? <ClusterIconButton size="compact" className={closeIcon === "close" ? undefined : "pj-notes__back"} label={closeLabel} onClick={onClose}><ClusterIcon name={closeIcon} /></ClusterIconButton> : null}
-      <div className="pj-notes__modes" role="tablist" aria-label="Note view">
-        <button type="button" role="tab" aria-selected={mode === "write"} onClick={() => setMode("write")}>Write</button>
-        <button type="button" role="tab" aria-selected={mode === "read"} onClick={() => setMode("read")}>Read</button>
-      </div>
-      {mode === "write" && canEdit ? <div className="pj-notes__tools" aria-label="Formatting">
+      {canEdit ? <div className="pj-notes__tools" aria-label="Formatting">
         <input ref={fontInput} type="file" hidden multiple accept=".ttf,.otf,.woff,.woff2" onChange={(event) => void uploadFonts(event.target.files)} />
-        <button type="button" title="Heading" onClick={() => format("h")}>H</button>
-        <button type="button" title="Bold" onClick={() => format("b")}><b>B</b></button>
-        <button type="button" title="Italic" onClick={() => format("i")}><i>I</i></button>
-        <button type="button" title="Highlight" onClick={() => format("mark")}><span className="pj-notes__mark">H</span></button>
+        <input ref={mediaInput} type="file" hidden multiple accept="image/*,video/*" onChange={(event) => {
+          const files = Array.from(event.target.files || []);
+          if (files.length && view.current) uploadFiles(view.current, files, view.current.state.selection.from, { upload: uploadMedia, onError: setError });
+          event.target.value = "";
+        }} />
         <span className="pj-notes__menu-anchor">
-          <button type="button" title="Color" aria-expanded={menu === "color"} onClick={() => setMenu(menu === "color" ? null : "color")}><span className="pj-notes__swatch-icon" /></button>
+          <button type="button" className="pj-notes__block" title="Text style" aria-expanded={menu === "block"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "block" ? null : "block")}>{block}<ClusterIcon name="chevron-down" /></button>
+          {menu === "block" ? <div className="pj-notes__menu" role="menu">
+            {([["paragraph", "Text"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"], ["quote", "Quote"], ["code", "Code"]] as const).map(([key, label]) =>
+              <button key={key} type="button" role="menuitemradio" aria-checked={block === label} data-block={key} onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock(key)}>{label}</button>)}
+          </div> : null}
+        </span>
+        {tool("B", "Bold (⌘B)", () => command(toggleMark(S.marks.strong)), active("strong"))}
+        <button type="button" title="Italic (⌘I)" aria-pressed={active("em")} onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleMark(S.marks.em))}><i>I</i></button>
+        <button type="button" title="Strikethrough (⌘⇧X)" aria-pressed={active("strike")} onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleMark(S.marks.strike))}><s>S</s></button>
+        <button type="button" title="Highlight (⌘⇧H)" aria-pressed={active("highlight")} onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleMark(S.marks.highlight, { color: "yellow" }))}><span className="pj-notes__mark">H</span></button>
+        <span className="pj-notes__menu-anchor">
+          <button type="button" title="Color" aria-expanded={menu === "color"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "color" ? null : "color")}><span className="pj-notes__swatch-icon" /></button>
           {menu === "color" ? <div className="pj-notes__menu" role="menu">
             <small>Text</small>
-            <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={color} data-color={color} className="md-color" onClick={() => format(`color:${color}`)}>A</button>)}</div>
+            <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={color} data-color={color} className="md-color" onMouseDown={(event) => event.preventDefault()} onClick={() => applyColor(color)}>A</button>)}</div>
             <small>Highlight</small>
-            <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={`${color} highlight`} onClick={() => format(`color:hl-${color}`)}><mark data-color={color}>A</mark></button>)}</div>
+            <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={`${color} highlight`} onMouseDown={(event) => event.preventDefault()} onClick={() => applyColor(`hl-${color}`)}><mark data-color={color}>A</mark></button>)}</div>
             <small>Any color</small>
             <div className="pj-notes__custom">
               <input type="color" value={customColor} onChange={(event) => setCustomColor(event.target.value)} aria-label="Pick a color" />
-              <button type="button" title="Text in this color" onClick={() => pickCustomColor(false)} style={{ color: customColor }}>A</button>
-              <button type="button" title="Highlight in this color" onClick={() => pickCustomColor(true)}><mark data-color="custom" style={{ backgroundColor: `color-mix(in srgb, ${customColor} 32%, transparent)` }}>A</mark></button>
+              <button type="button" title="Text in this color" onMouseDown={(event) => event.preventDefault()} onClick={() => pickCustomColor(false)} style={{ color: customColor }}>A</button>
+              <button type="button" title="Highlight in this color" onMouseDown={(event) => event.preventDefault()} onClick={() => pickCustomColor(true)}><mark data-color="custom" style={{ backgroundColor: `color-mix(in srgb, ${customColor} 32%, transparent)` }}>A</mark></button>
               {customColors.map((color) => <button key={color} type="button" className="pj-notes__recent" title={color} style={{ background: color }} onClick={() => setCustomColor(color)} />)}
             </div>
+            <button type="button" className="pj-notes__clear" onMouseDown={(event) => event.preventDefault()} onClick={() => applyColor("none")}>No color</button>
           </div> : null}
         </span>
         <span className="pj-notes__menu-anchor">
           <button type="button" title="Font and size" aria-expanded={menu === "font"} onMouseDown={(event) => event.preventDefault()} onClick={openFontMenu}>Aa</button>
           {menu === "font" ? <div className="pj-notes__menu pj-notes__menu--font" role="menu">
             <small>{forSelection ? "Selection" : "Whole note"}</small>
-            {BUILTIN_NOTE_FONTS.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === value} data-font="" style={{ "--md-font": noteFontFamily(value) } as CSSProperties} onClick={() => chooseFont(value)}>{label}</button>)}
-            {fonts.fonts.map((font) => <button key={font.id} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === `lib-${font.id}`} data-font="" style={{ "--md-font": noteFontFamily(`lib-${font.id}`) } as CSSProperties} onClick={() => chooseFont(`lib-${font.id}`)}>{font.name}</button>)}
+            {BUILTIN_NOTE_FONTS.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === value} data-font="" style={{ "--md-font": noteFontFamily(value) } as CSSProperties} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseFont(value)}>{label}</button>)}
+            {fonts.fonts.map((font) => <button key={font.id} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === `lib-${font.id}`} data-font="" style={{ "--md-font": noteFontFamily(`lib-${font.id}`) } as CSSProperties} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseFont(`lib-${font.id}`)}>{font.name}</button>)}
             <button type="button" className="pj-notes__upload" disabled={Boolean(fontBusy && fontBusy === "Uploading…")} onClick={() => fontInput.current?.click()}><ClusterIcon name="plus" />{fontBusy === "Uploading…" ? "Uploading…" : "Upload fonts"}</button>
             {fontBusy && fontBusy !== "Uploading…" ? <p className="pj-notes__menu-error">{fontBusy}</p> : null}
             <small>Size</small>
             <div className="pj-notes__sizes">
-              {SIZES.map((value) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.size === value} onClick={() => chooseSize(value)}>{value}</button>)}
+              {SIZES.map((value) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.size === value} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseSize(value)}>{value}</button>)}
               <input type="number" min={8} max={96} placeholder={String(style.size)} value={sizeDraft} aria-label="Size in points" onChange={(event) => setSizeDraft(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Enter" && sizeDraft) { event.preventDefault(); chooseSize(Number(sizeDraft)); } }} />
             </div>
           </div> : null}
         </span>
-        <button type="button" title="List" onClick={() => format("list")}><ClusterIcon name="list" /></button>
-        <button type="button" title="Checklist" onClick={() => format("check")}><ClusterIcon name="check" /></button>
-        <button type="button" title="Link" onClick={() => format("link")}><ClusterIcon name="link" /></button>
-        <button type="button" title="Code" onClick={() => format("code")}><ClusterIcon name="code" /></button>
+        <button type="button" title="Bulleted list" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("bullet"))}><ClusterIcon name="list" /></button>
+        <button type="button" title="Numbered list" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("ordered"))}>1.</button>
+        <button type="button" title="Checklist" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("task"))}><ClusterIcon name="check" /></button>
+        <button type="button" title="Link" aria-pressed={active("link")} onMouseDown={(event) => event.preventDefault()} onClick={() => void addLink()}><ClusterIcon name="link" /></button>
+        <button type="button" title="Code (⌘E)" aria-pressed={active("code")} onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleMark(S.marks.code))}><ClusterIcon name="code" /></button>
+        <span className="pj-notes__menu-anchor">
+          <button type="button" title="Insert image, GIF or video" aria-expanded={menu === "insert" || menu === "library"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "insert" ? null : "insert")}><ClusterIcon name="image" /></button>
+          {menu === "insert" ? <div className="pj-notes__menu" role="menu">
+            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("media")}><ClusterIcon name="upload" />Upload image or video</button>
+            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => openLibraryPicker()}><ClusterIcon name="library" />From Library</button>
+            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("divider")}><ClusterIcon name="minus" />Divider</button>
+          </div> : null}
+          {menu === "library" ? <div className="pj-notes__menu pj-notes__picker" role="dialog" aria-label="Media from the Library">
+            <input autoFocus type="search" placeholder="Search images and videos" value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} />
+            <div className="pj-notes__picker-list">
+              {libraryResults === null ? <p>Loading…</p> : !libraryResults.length ? <p>No images or videos.</p> : libraryResults.map((item) =>
+                <button key={item.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => placeFromLibrary(item)}><ClusterIcon name={item.kind} /><span>{item.title}</span></button>)}
+            </div>
+          </div> : null}
+        </span>
       </div> : null}
-      <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(editor.current && editor.current.selectionEnd > editor.current.selectionStart) && !(window.getSelection()?.toString()) ? setRailOpen(false) : commentOnSelection()}>
+      <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(view.current && !view.current.state.selection.empty) ? setRailOpen(false) : commentOnSelection()}>
         <ClusterIcon name="comment" />{openThreads.length ? <b>{openThreads.length}</b> : null}
       </button>
       <span className="pj-notes__people">{others.slice(0, 5).map((person) => <i key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}`} style={{ background: collaborationColor(person.userId) }}>{person.userName.slice(0, 1).toUpperCase()}</i>)}</span>
       <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
       {canEdit && onDelete && doc ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
     </header>
-    {error ? <p className="pj-work__error" role="alert">{error}</p> : null}
+    {error ? <p className="pj-work__error" role="alert" onClick={() => setError("")}>{error}</p> : null}
     <div className="pj-notes__body" data-rail={railOpen ? "open" : undefined}>
     <div className="pj-notes__main">
     {!doc ? <p className="pv-empty">{sync === "error" ? "" : "Opening…"}</p> : <>
       <div className="pj-notes__title"><ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
-        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); editor.current?.focus(); } }} /></div>
-      {mode === "write" && canEdit
-        ? <textarea ref={editor} className="pj-notes__editor" value={doc.body} spellCheck onChange={(event) => editBody(event.target.value)} placeholder="Start writing… # heading, **bold**, ==highlight==, - [ ] task" aria-label="Note text"
-            onFocus={() => collab.updatePresence({ editing: { entityType: "note", entityId: id } }, true)}
-            onBlur={() => collab.updatePresence({ editing: null })}
-            onKeyDown={(event) => {
-              const mod = event.metaKey || event.ctrlKey;
-              if (mod && event.key.toLowerCase() === "b") { event.preventDefault(); format("b"); }
-              else if (mod && event.key.toLowerCase() === "i") { event.preventDefault(); format("i"); }
-              else if (mod && event.shiftKey && event.key.toLowerCase() === "h") { event.preventDefault(); format("mark"); }
-            }} />
-        : <div className="pj-notes__read" ref={readRef}>{doc.body.trim() ? renderMarkdown(doc.body, canEdit ? (line) => editBody(toggleMarkdownCheck(doc.body, line)) : undefined) : <p className="pv-empty">Empty note.</p>}</div>}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); view.current?.focus(); } }} /></div>
+      <div ref={host} className="pj-notes__editor-host" />
     </>}
     </div>
     <aside className="pj-notes__rail" hidden={!railOpen} aria-label="Comments">
@@ -493,5 +547,10 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         anchor={pendingAnchor} onAnchorSelect={(anchor) => showQuote(anchor as QuoteAnchor)} onCommentsChange={commentsChanged} />
     </aside>
     </div>
+    {slashState && slashItems.length ? createPortal(<div className="pj-notes__slash" role="listbox" aria-label="Blocks" style={{ left: slashState.left, top: slashState.top + 6 }}>
+      {slashItems.map((item, index) => <button key={item.id} type="button" role="option" aria-selected={index === slashIndex} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setSlashIndex(index)} onClick={() => runSlash(item)}>
+        <ClusterIcon name={item.icon} /><span>{item.label}</span><small>{item.hint}</small>
+      </button>)}
+    </div>, document.body) : null}
   </article>;
 }

@@ -337,7 +337,11 @@ function groupLibraryItems(items: LibraryItem[], mode: LibraryGroupMode, mixed =
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, entries]) => ({ key: label, label, items: entries }));
 }
 
-const NOTE_IMPORT_EXTENSIONS = ["docx", "md", "markdown", "txt"];
+// File conversions offered on right-click. Each entry turns files with these
+// extensions into another kind of item; add new targets here as they arrive.
+const LIBRARY_CONVERSIONS = [
+  { id: "note", label: "Convert to Note", extensions: ["docx", "md", "markdown", "txt"], path: "convert-to-note" },
+] as const;
 
 // embedded: runs inside another page (a project's Files tab), opened at
 // initialFolderId with the sidebar hidden.
@@ -737,7 +741,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     void selectItem(item);
   }
   function openLibraryItem(item: LibraryItem) {
-    if (item.type === "folder") { libraryDetailHistory.closeDetail(); setFolderId(item.id); setActiveId(null); setActiveItem(null); setSelectedIds(new Set()); return; }
+    // A folder opens in the folder view, from any section (Projects, Recent, a collection…).
+    if (item.type === "folder") { libraryDetailHistory.closeDetail(); setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); setSelectedIds(new Set()); return; }
     if (isWebLink(item)) { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); return; }
     if (item.type === "note") { setNoteOpenId(item.id); return; }
     if (openLinkedLibraryItem(item, setFormOpenId)) return;
@@ -789,7 +794,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         { id: "info", label: "Show details", icon: "panel-open", onSelect: () => void selectItem(item) } as ClusterActionMenuItem,
         { id: "download", label: "Download", icon: "download", onSelect: () => void downloadNative(item, downloadLibraryItem).catch((reason) => setError(reason instanceof Error ? reason.message : "Download failed.")) } as ClusterActionMenuItem,
         ...((item.type === "file" && item.hasFile) || item.type === "note" ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch((reason) => setError(reason instanceof Error ? reason.message : "Export failed.")) } as ClusterActionMenuItem] : []),
-        ...(item.type === "file" && NOTE_IMPORT_EXTENSIONS.includes(String(item.extension || "").toLowerCase()) && !inTrash ? [{ id: "convert-note", label: "Convert to Note", icon: "note", onSelect: () => void convertToNote(item) } as ClusterActionMenuItem] : []),
+        ...(item.type === "file" && !inTrash ? LIBRARY_CONVERSIONS.filter((conversion) => (conversion.extensions as readonly string[]).includes(String(item.extension || "").toLowerCase()))
+          .map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: "note", onSelect: () => void convertItem(item, conversion.path) } as ClusterActionMenuItem)) : []),
         ...(isWebLink(item) ? [
           { id: "open-link", label: "Open link", icon: "globe", onSelect: () => { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); } } as ClusterActionMenuItem,
           { id: "copy-link", label: "Copy link", icon: "link", onSelect: () => { void navigator.clipboard?.writeText(String(item.externalUrl)); setStatus("Link copied."); } } as ClusterActionMenuItem,
@@ -1650,9 +1656,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("The note was not created.")); }
   }
   // Word, Markdown and text files become an editable Note beside the original.
-  async function convertToNote(item: LibraryItem) {
+  async function convertItem(item: LibraryItem, path: string) {
     try {
-      const result = await api<{ item: LibraryItem; images: number }>(`/api/library/${encodeURIComponent(item.id)}/convert-to-note`, { method: "POST", body: "{}" });
+      const result = await api<{ item: LibraryItem; images: number }>(`/api/library/${encodeURIComponent(item.id)}/${path}`, { method: "POST", body: "{}" });
       setStatus(result.images ? `Converted. ${result.images} image${result.images === 1 ? " stays" : "s stay"} in the original file.` : "Converted to a Note.");
       setNoteOpenId(result.item.id);
       void loadWorkspace(true, true);

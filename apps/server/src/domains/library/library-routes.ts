@@ -1124,6 +1124,74 @@ export function registerLibraryRoutes({
     return sendStoredResource(request, reply, { filePath: resolved.fullPath, mimeType: item.mimeType || "application/octet-stream", originalName: item.originalName || item.title, requestedInline: !query.download, checksumSha256: item.checksumSha256 || null, cacheControl: "private, max-age=0, must-revalidate" });
   });
 
+  // Note media: images, GIFs and videos placed in a note. They live in a
+  // system "Note media" folder and are reached through the note, so anyone
+  // who can see the note sees them, wherever the note is moved or shared.
+  const NOTE_MEDIA_MIME = /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime|x-m4v|ogg))$/;
+  const noteMediaRootWhere = { type: "folder", source: "note-media-root", deletedAt: null, status: { notIn: ["archived", "trashed"] } };
+  async function noteMediaRoot() {
+    const existing = await prisma.libraryItem.findFirst({ where: noteMediaRootWhere, select: { id: true } });
+    if (existing) return existing.id as string;
+    const created = await prisma.libraryItem.create({ data: { title: "Note media", body: "", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["notes"]), visibility: "internal", metadata: JSON.stringify({ folderIcon: "image" }), source: "note-media-root" }, select: { id: true } });
+    clearLibraryContextCache();
+    return created.id as string;
+  }
+
+  app.post("/api/library/:noteId/media", async (request, reply) => {
+    const { noteId } = z.object({ noteId: z.string().min(1).max(200) }).parse(request.params);
+    const body = z.object({ uploadId: z.string().uuid(), originalName: z.string().trim().min(1).max(500), mimeType: z.string().trim().min(1).max(200).default("application/octet-stream") }).parse(request.body || {});
+    const found = await findAccessibleItem(request, reply, noteId, "edit");
+    if (!found) return;
+    if (found.item.type !== "note") return reply.code(400).send({ ok: false, code: "NOT_A_NOTE", error: "Media can only be added to notes." });
+    const user = found.context.user;
+    const parentId = await noteMediaRoot();
+    const destinationFolder = path.join(dataLayout.libraryFilesRoot, await libraryFolderRelativePath(prisma, parentId));
+    const stored = await storeCompletedUpload(user.id, false, body.uploadId, "library", "file", body.originalName, body.mimeType, destinationFolder);
+    if (!stored.fullPath) throw createHttpError("STORAGE_UNAVAILABLE", "Upload staging did not return a local destination path.", 503);
+    const discard = () => fs.rm(stored.fullPath!, { force: true }).catch(() => undefined);
+    const mimeType = String(stored.detectedMime || "").toLowerCase();
+    if (!NOTE_MEDIA_MIME.test(mimeType)) { await discard(); return reply.code(415).send({ ok: false, code: "NOTE_MEDIA_TYPE", error: "Notes take images, GIFs and videos (PNG, JPEG, GIF, WebP, AVIF, MP4, WebM, MOV)." }); }
+    const settings = await readSettings();
+    const maxUploadBytes = Math.max(1, Math.min(4096, Number(settings.libraryMaxUploadMb || settings.uploadLimitMb || 512))) * 1024 * 1024;
+    if (stored.actualSize > maxUploadBytes) { await discard(); return reply.code(413).send({ ok: false, error: `Uploads are limited to ${Math.round(maxUploadBytes / 1024 / 1024)} MB.` }); }
+    const item = await prisma.libraryItem.create({
+      data: {
+        parentId, projectId: null, ownerId: user.id, creatorId: user.id, uploaderId: user.id, lastEditorId: user.id,
+        title: libraryDisplayTitle(body.originalName), type: "file", status: "active", priority: "medium", tags: "[]",
+        visibility: "internal", classification: normalizeLibraryClassification("internal"), lifecycleState: "active",
+        fileName: path.relative(dataLayout.libraryFilesRoot, stored.fullPath), originalName: body.originalName, mimeType,
+        sizeBytes: stored.actualSize, checksumSha256: await sha256File(stored.fullPath), integrityState: "verified", integrityCheckedAt: new Date(),
+        extension: libraryFileExtension(body.originalName), metadata: JSON.stringify({ noteId }), source: "note-media", originKind: "note", originRef: noteId,
+        changelog: JSON.stringify([{ at: new Date().toISOString(), by: user.id, from: null, to: "active", note: "Added to a note." }]),
+      },
+    });
+    await consumeUploadSession(body.uploadId).catch(() => undefined);
+    clearLibraryContextCache();
+    return { ok: true, ref: `library:${item.id}`, kind: mimeType.startsWith("video/") ? "video" : "image", title: item.title };
+  });
+
+  // Note media through the note. Media added to this note follows the note's
+  // access; media copied in from another note needs access to that note, and
+  // anything else from the Library needs access of its own.
+  app.get("/api/library/:noteId/media/:itemId", async (request, reply) => {
+    const params = z.object({ noteId: z.string().min(1).max(200), itemId: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/) }).parse(request.params);
+    const note = await findAccessibleItem(request, reply, params.noteId, "view");
+    if (!note) return;
+    if (note.item.type !== "note") return reply.code(404).send({ ok: false, error: "Not a note." });
+    const item = await prisma.libraryItem.findUnique({ where: { id: params.itemId }, include: itemInclude });
+    if (!item || item.type !== "file" || item.status === "trashed" || item.lifecycleState === "destroyed") return reply.code(404).send({ ok: false, error: "Media not found." });
+    if (item.source === "note-media") {
+      const origin = String(item.originRef || "");
+      if (origin !== params.noteId) {
+        const originNote = await prisma.libraryItem.findUnique({ where: { id: origin }, include: itemInclude });
+        if (!originNote || !visibleFor(note.context, originNote, "view")) return reply.code(403).send({ ok: false, error: "No access to this media." });
+      }
+    } else if (!visibleFor(note.context, item, "view")) return reply.code(403).send({ ok: false, error: "No access to this media." });
+    const resolved = await resolveStoredLibraryFile(item);
+    if (!resolved) return reply.code(404).send({ ok: false, error: "Stored file is missing." });
+    return sendStoredResource(request, reply, { filePath: resolved.fullPath, mimeType: item.mimeType || "application/octet-stream", originalName: item.originalName || item.title, requestedInline: true, checksumSha256: item.checksumSha256 || null, cacheControl: "private, max-age=0, must-revalidate" });
+  });
+
   // Contractors add files to the projects they're on, never anywhere else.
   app.post("/api/portal/files/upload", async (request, reply) => {
     const user = await getCurrentUser(request as any);

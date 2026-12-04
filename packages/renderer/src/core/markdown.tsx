@@ -7,6 +7,8 @@ import { NOTE_FONT_KEY, noteFontFamily } from "./note-fonts";
 // written [text]{...} with any of: a color (red, #ff8800), a highlight
 // (hl-green, hl-#223344), a size (22px) and a font (font-serif, font-lib-<id>).
 // Checklist boxes report the source line so callers can toggle them.
+// Note media lines (![caption](library:ID){video 60% left}) render when the
+// caller says where media comes from; a lone zero-width space is a blank line.
 
 const SAFE_LINK = /^(https?:|mailto:)/i;
 export const NOTE_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
@@ -29,7 +31,7 @@ function spanStyle(tokens: string) {
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}/g;
+  const pattern = /(`[^`]+`)|\*\*((?:[^*]|\*[^*]+\*)+)\*\*|~~([^~]+)~~|\*((?:[^*\s]|\*\*[^*]+\*\*)(?:[^*]|\*\*[^*]+\*\*)*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let n = 0;
@@ -66,7 +68,22 @@ function inline(text: string, key: string): ReactNode[] {
 
 type ListItem = { line: number; text: string; checked: boolean | null };
 
-export function renderMarkdown(source: string, onToggle?: (line: number) => void): ReactNode {
+const MEDIA_LINE = /^!\[([^\]]*)\]\(library:([A-Za-z0-9_-]{8,128})\)(?:\{([a-z0-9% ]*)\})?\s*$/;
+
+function mediaBlock(match: RegExpExecArray, key: string, mediaUrl?: (itemId: string) => string) {
+  const tokens = String(match[3] || "").split(/\s+/);
+  const video = tokens.includes("video");
+  const width = Number((tokens.find((token) => /^\d{2,3}%$/.test(token)) || "100%").slice(0, -1));
+  const align = tokens.find((token) => token === "left" || token === "right") || "center";
+  if (!mediaUrl) return <p key={key} className="md-media-placeholder">{video ? "Video" : "Image"}{match[1] ? ` · ${match[1]}` : ""}</p>;
+  const url = mediaUrl(match[2]);
+  return <figure key={key} className="note-media" data-align={align} style={{ "--note-media-width": `${Math.min(100, Math.max(20, width))}%` } as CSSProperties}>
+    <div className="note-media__frame">{video ? <video src={`${url}#t=0.1`} controls preload="metadata" playsInline crossOrigin="use-credentials" /> : <img src={url} alt={match[1]} loading="lazy" decoding="async" crossOrigin="use-credentials" />}</div>
+    {match[1] ? <figcaption className="note-media__caption">{match[1]}</figcaption> : null}
+  </figure>;
+}
+
+export function renderMarkdown(source: string, onToggle?: (line: number) => void, options: { mediaUrl?: (itemId: string) => string } = {}): ReactNode {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
@@ -90,6 +107,8 @@ export function renderMarkdown(source: string, onToggle?: (line: number) => void
       continue;
     }
     if (/^(-{3,}|\*{3,})\s*$/.test(line)) { blocks.push(<hr key={key} />); i += 1; continue; }
+    const media = MEDIA_LINE.exec(line);
+    if (media) { blocks.push(mediaBlock(media, key, options.mediaUrl)); i += 1; continue; }
     if (/^>\s?/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) body.push(lines[i++].replace(/^>\s?/, ""));
@@ -115,7 +134,7 @@ export function renderMarkdown(source: string, onToggle?: (line: number) => void
       continue;
     }
     const body: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|```|>|\s*[-*+]\s|\s*\d+[.)]\s|-{3,}\s*$)/.test(lines[i])) body.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && (!body.length || !/^(#{1,3}\s|```|>|\s*[-*+]\s|\s*\d+[.)]\s|-{3,}\s*$|!\[[^\]]*\]\(library:)/.test(lines[i]))) body.push(lines[i++]);
     blocks.push(<p key={key}>{body.map((text, index) => <Fragment key={index}>{index ? <br /> : null}{inline(text, `${key}-${index}`)}</Fragment>)}</p>);
   }
   return blocks;
@@ -131,6 +150,8 @@ export function toggleMarkdownCheck(source: string, line: number) {
 /** Markdown as one line of plain text, for list subtitles and excerpts. */
 export function markdownToPlain(source: string) {
   return source
+    .replace(/^!\[([^\]]*)\]\(library:[^)]*\)(\{[^}]*\})?\s*$/gm, "$1")
+    .replace(/\u200b/g, "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\{[a-zA-Z0-9#\- ]+\}/g, "$1")

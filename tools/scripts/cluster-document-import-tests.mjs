@@ -140,6 +140,7 @@ const page = readFileSync(new URL("../../packages/renderer/src/features/library/
 assert.match(page, /const scopeRootId = embedded \? initialFolderId : null/);
 assert.match(page, /item\.type === "folder" \? "folder" : item\.mimeGroup/);
 assert.match(page, /Convert to Note/);
+assert.match(page, /LIBRARY_CONVERSIONS/);
 assert.match(page, /Import Google Doc/);
 
 console.log("document import tests passed");
