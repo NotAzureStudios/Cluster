@@ -5,7 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
 import { libraryDisplayTitle, libraryFileExtension, makeLibraryPreviewText } from "../../core/library.js";
-import { inspectMediaTools } from "../../core/media-processing.js";
+import { ffprobeJson, inspectMediaTools } from "../../core/media-processing.js";
 import { extractWaveformData } from "../../core/media-waveform-runtime.js";
 import { DEFAULT_RESOURCE_BUDGETS } from "@cluster/shared";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
@@ -125,11 +125,13 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     const sourceRoot = libraryFileRoot(input.dataLayout, item); const sourcePath = path.resolve(sourceRoot, item.fileName); if (!isInside(sourceRoot, sourcePath)) throw Object.assign(new Error("Library source path escaped storage root."), { code: "LIBRARY_DERIVATIVE_PATH_INVALID" });
     const sourceInfo = await fs.stat(sourcePath); const sourceChecksum = await hashFile(sourcePath); if (sourceChecksum !== parsed.sourceChecksumSha256.toLowerCase()) throw Object.assign(new Error("Library source bytes no longer match the recorded checksum."), { code: "LIBRARY_DERIVATIVE_SOURCE_CHECKSUM" });
     const extension = String(item.extension || libraryFileExtension(item.originalName || item.title)).toLowerCase(); const kinds = libraryDerivativePlan(item); const tools = await inspectMediaTools().catch(() => null); const results: any[] = [];
+    let facts: Record<string, unknown> = {};
     for (let index = 0; index < kinds.length; index += 1) {
       const kind = kinds[index]; await throwIfToolUnavailable(); await updateProgress(Math.max(5, Math.round((index) / Math.max(1, kinds.length) * 88)), `Building ${kind.replaceAll("-", " ")}`);
       const id = libraryDerivativeIdentity({ itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind }); const base = { id, itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256, generatedByJobId: job.id };
       let status = "ready"; let mimeType: string | null = "application/json"; let storagePath: string | null = null; let sizeBytes: number | null = null; let contentChecksumSha256: string | null = null; let metadata: Record<string, unknown> = { sourceItemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, generatedAt: new Date().toISOString(), generator: "cluster.library.derivative.v1" };
       try {
+        if (kind === "metadata") { facts = await libraryFileFacts(sourcePath, String(item.mimeType || ""), extension, tools); metadata = { ...metadata, facts }; }
         if (kind === "metadata" || kind === "model-metadata") metadata = { ...metadata, originalName: item.originalName || item.title, mimeType: item.mimeType, extension, sizeBytes: sourceInfo.size, model: kind === "model-metadata" ? { probe: "basic", extension } : undefined };
         else if (kind === "text-preview" || kind === "pdf-preview") { const preview = await boundedTextPreview(sourcePath, String(item.mimeType || "application/octet-stream"), extension); const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: "txt" }); await fs.mkdir(path.dirname(output), { recursive: true }); await fs.writeFile(output, preview.text, { mode: 0o640 }); storagePath = output; mimeType = "text/plain; charset=utf-8"; sizeBytes = Buffer.byteLength(preview.text); contentChecksumSha256 = await hashFile(output); metadata = { ...metadata, ...preview.metadata, characters: preview.text.length }; if (preview.text && (!item.previewText || kind === "text-preview")) await input.prisma.libraryItem.updateMany({ where: { id: item.id, checksumSha256: parsed.sourceChecksumSha256, revision: item.revision }, data: { previewText: preview.text.slice(0, 250_000) } }); }
         else if (kind === "archive-manifest" && extension === "zip") { const manifest = await zipManifest(sourcePath); const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: "json" }); await fs.mkdir(path.dirname(output), { recursive: true }); const body = JSON.stringify(manifest); await fs.writeFile(output, body, { mode: 0o640 }); storagePath = output; mimeType = "application/json"; sizeBytes = Buffer.byteLength(body); contentChecksumSha256 = await hashFile(output); metadata = { ...metadata, totalEntries: (manifest as any).totalEntries ?? (manifest as any).entries?.length ?? 0, truncated: Boolean((manifest as any).truncated) }; }
@@ -161,6 +163,45 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
       }
       const row = await input.prisma.libraryDerivative.upsert({ where: { itemId_kind_variantKey_sourceChecksumSha256: { itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256 } }, create: { ...base, status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), builtAt: status === "ready" ? new Date() : null }, update: { status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), generatedByJobId: job.id, builtAt: status === "ready" ? new Date() : null, invalidatedAt: null } }); results.push({ id: row.id, kind, status, mimeType, sizeBytes });
     }
+    // Facts ride on the item so lists can show them without another query.
+    if (Object.keys(facts).length) {
+      let current: Record<string, unknown> = {};
+      try { current = JSON.parse(String(item.metadata || "{}")) || {}; } catch { current = {}; }
+      await input.prisma.libraryItem.updateMany({ where: { id: item.id, revision: item.revision }, data: { metadata: JSON.stringify({ ...current, facts: { ...(current.facts as object || {}), ...facts } }) } });
+    }
     await updateProgress(100, "Library derivatives complete"); return { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, derivatives: results, complete: results.every((entry) => entry.status === "ready"), rebuildable: results.some((entry) => entry.status !== "ready") };
   });
+}
+
+
+/** What a file is, in a few numbers: size in pixels, length, codec, pages. */
+async function libraryFileFacts(sourcePath: string, mime: string, extension: string, tools: Awaited<ReturnType<typeof inspectMediaTools>> | null) {
+  const facts: Record<string, unknown> = {};
+  const number = (value: unknown) => { const parsed = Number(value); return Number.isFinite(parsed) && parsed > 0 ? parsed : null; };
+  if (tools?.ffprobeVersion && /^(audio|video|image)\//.test(mime)) {
+    const probe = await ffprobeJson(tools, sourcePath).catch(() => null);
+    const streams: any[] = Array.isArray(probe?.streams) ? probe.streams : [];
+    const video = streams.find((stream) => stream.codec_type === "video" && !stream.disposition?.attached_pic);
+    const audio = streams.find((stream) => stream.codec_type === "audio");
+    if (video) {
+      if (number(video.width) && number(video.height)) { facts.width = number(video.width); facts.height = number(video.height); }
+      if (!mime.startsWith("image/")) {
+        facts.videoCodec = String(video.codec_name || "").slice(0, 40) || undefined;
+        const [num, den] = String(video.avg_frame_rate || "").split("/").map(Number);
+        if (num > 0 && den > 0) facts.frameRate = Math.round(num / den * 100) / 100;
+      }
+    }
+    if (audio) { facts.audioCodec = String(audio.codec_name || "").slice(0, 40) || undefined; facts.sampleRate = number(audio.sample_rate) || undefined; facts.channels = number(audio.channels) || undefined; }
+    const duration = number(probe?.format?.duration);
+    if (duration && !mime.startsWith("image/")) facts.durationSeconds = Math.round(duration * 100) / 100;
+  }
+  if (mime === "application/pdf" || extension === "pdf") {
+    const stat = await fs.stat(sourcePath).catch(() => null);
+    if (stat && stat.size <= 200 * 1024 * 1024) {
+      const { PDFDocument } = await import("pdf-lib");
+      const document = await PDFDocument.load(await fs.readFile(sourcePath), { ignoreEncryption: true, updateMetadata: false }).catch(() => null);
+      if (document) facts.pages = document.getPageCount();
+    }
+  }
+  return Object.fromEntries(Object.entries(facts).filter(([, value]) => value !== undefined && value !== null));
 }

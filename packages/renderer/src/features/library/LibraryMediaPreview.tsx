@@ -229,7 +229,6 @@ export function LibraryModelThumbnail({ item }: { item: LibraryItem }) {
 
   return <span ref={hostRef} className={`library-model-thumbnail-v237${failed ? " failed" : ""}`} role="img" aria-label={`${extension} model preview`}>
     {imageUrl ? <img loading="lazy" decoding="async" src={imageUrl} alt="" draggable={false} /> : <span className="library-model-thumbnail-state-v237"><LibraryIcon name="model" size={34} />{failed ? null : <small>Rendering…</small>}</span>}
-    <small className="library-model-thumbnail-extension-v237">{extension}</small>
   </span>;
 }
 

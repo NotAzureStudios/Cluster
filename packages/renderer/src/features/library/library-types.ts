@@ -67,6 +67,7 @@ export type LibraryItem = {
   downloadUrl?: string | null;
   snippet?: string;
   childCount?: number;
+  facts?: LibraryFacts | null;
   versionCount?: number;
   backlinkCount?: number;
   favoriteCount?: number;
@@ -163,3 +164,6 @@ export type LibraryReviewPayload = {
 };
 export type LibraryDerivativesPayload = { ok: true; sourceChecksumSha256?: string | null; derivatives: LibraryDerivative[] };
 
+
+/** Measured facts about a file (from ffprobe, the PDF, or the 3D render). */
+export type LibraryFacts = { width?: number; height?: number; durationSeconds?: number; frameRate?: number; videoCodec?: string; audioCodec?: string; sampleRate?: number; channels?: number; pages?: number; triangles?: number; vertices?: number; meshes?: number; materials?: number; animations?: number };

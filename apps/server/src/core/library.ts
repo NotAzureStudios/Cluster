@@ -160,3 +160,14 @@ export function libraryFacetCounts(items: Array<{ type?: string | null; status?:
   }
   return { total: items.length, pinned, projectLinked, byType, byStatus, byMimeGroup };
 }
+
+/** Measured file facts kept under metadata.facts (numbers and short codec names only). */
+export function libraryItemFacts(value?: string | null): Record<string, number | string> | null {
+  if (!value) return null;
+  try {
+    const facts = JSON.parse(value)?.facts;
+    if (!facts || typeof facts !== "object" || Array.isArray(facts)) return null;
+    const clean = Object.fromEntries(Object.entries(facts).filter(([key, entry]) => /^[a-zA-Z]{1,32}$/.test(key) && ((typeof entry === "number" && Number.isFinite(entry)) || (typeof entry === "string" && entry.length <= 40)))) as Record<string, number | string>;
+    return Object.keys(clean).length ? clean : null;
+  } catch { return null; }
+}

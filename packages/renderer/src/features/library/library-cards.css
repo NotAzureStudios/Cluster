@@ -12,3 +12,7 @@
 .library-note-card__body .md-color[style*="font-size"] { font-size: 1.2em !important; }
 .library-note-card__empty { color: var(--muted); }
 .library-video-thumbnail-v225 > img.library-video-poster-v225 { display: block; width: 100%; height: 100%; object-fit: cover; }
+.library-grid-preview-v219 { position: relative; }
+.library-card-fact, .library-card-version { position: absolute; bottom: 6px; z-index: 2; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; pointer-events: none; backdrop-filter: blur(6px); }
+.library-card-fact { right: 6px; }
+.library-card-version { left: 6px; }

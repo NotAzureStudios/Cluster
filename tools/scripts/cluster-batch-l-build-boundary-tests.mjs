@@ -17,10 +17,14 @@ const ownerDeclaration = setup.match(/const ownerMembershipIds[^\n]*;/)?.[0];
 assert.ok(ownerDeclaration, 'Owner membership list declaration must exist');
 const domainDeclaration = layout.match(/const domains: ClusterStorageDomain\[\] = \[[\s\S]*?await layout\.storage\.ensure\(domains\);/)?.[0];
 assert.ok(domainDeclaration, 'Storage domain construction must be passed directly to ensure()');
+// The domain union is read from storage-manager so the fixture can't drift.
+const storageManager = fs.readFileSync(path.join(root, 'apps/server/src/core/storage/storage-manager.ts'), 'utf8');
+const domainUnion = storageManager.match(/export type ClusterStorageDomain =[^;]*;/)?.[0]?.replace(/^export /, '');
+assert.ok(domainUnion, 'ClusterStorageDomain union must exist');
 // Compile the exact production expressions inside a minimal typed boundary;
 // the full application still requires its generated Prisma and npm packages.
 const fixture = `
-type ClusterStorageDomain = 'root' | 'system' | 'projects' | 'library' | 'users' | 'logs' | 'runtime' | 'exports' | 'uploads' | 'branding' | 'cache' | 'gitWorktrees' | 'thumbnails' | 'transcodes' | 'uploadStaging' | 'temp' | 'repositoryMirrors' | 'postgresData' | 'redisData' | 'backups';
+${domainUnion}
 declare const memberships: Array<{ userId: string; role: string }>;
 declare const ownerSecurityReadiness: (ids: readonly string[]) => boolean;
 declare const layout: { storage: { ensure: (domains: ClusterStorageDomain[]) => Promise<void> } };

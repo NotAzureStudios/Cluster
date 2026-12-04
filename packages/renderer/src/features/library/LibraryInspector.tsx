@@ -1,3 +1,4 @@
+import { libraryFactRows } from "./library-facts";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ClusterButton, ClusterIconButton, ClusterLinkButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
@@ -305,6 +306,7 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
         <div><dt>Modified</dt><dd>{formatDate(item.fileModifiedAt || item.updatedAt)}</dd></div>
         <div><dt>Created</dt><dd>{formatDate(item.createdAt)}</dd></div>
         {item.versionCount ? <div><dt>Versions</dt><dd>{item.versionCount}</dd></div> : null}
+        {libraryFactRows(item).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         {item.legalHold ? <div><dt>Retention</dt><dd>Legal hold</dd></div> : null}
       </dl>
 
@@ -337,7 +339,7 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
         <LibraryResourceReferencesPanel itemId={item.id} projectId={projectId} />
       </>}</Section>
 
-      {item.type !== "folder" ? <Section id="notes" title="Notes" meta={review?.openAnnotations || ""}>{() => <CollaborationPanel entityType="library" entityId={item.id} currentUser={currentUser} users={users} title="Notes" compact />}</Section> : null}
+      {item.type !== "folder" ? <Section id="notes" title="Comments" meta={review?.openAnnotations || ""}>{() => <CollaborationPanel entityType="library" entityId={item.id} currentUser={currentUser} users={users} title="Comments" compact />}</Section> : null}
 
       <Section id="activity" title="Activity" meta={item.changelog?.length || ""}>{() => <ol className="lib-insp__history">
         {(item.changelog || []).slice().reverse().map((entry, index) => <li key={`${entry.at}-${index}`}><span>{formatDate(entry.at)}</span><strong>{entry.note || `${entry.from || "Created"} → ${entry.to || item.status}`}</strong></li>)}

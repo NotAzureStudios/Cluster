@@ -19,6 +19,7 @@ import { LibraryGlyph, LibraryIcon, LibraryItemGlyph, itemIconName, linkDomain, 
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, LibraryVideoThumbnail, LibraryViewerModal } from "./LibraryMediaPreview";
 import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCardPreviews";
+import { libraryCardFact } from "./library-facts";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
@@ -288,6 +289,8 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
           : item.previewKind === "audio" ? <LibraryAudioArtwork item={item} compact />
             : isText ? <LibraryTextPreview item={item} compact />
               : <LibraryItemGlyph item={item} size={item.type === "folder" ? 58 : 52} />}
+      {libraryCardFact(item) ? <span className="library-card-fact">{libraryCardFact(item)}</span> : null}
+      {(item.versionCount || 0) > 1 ? <span className="library-card-version" title={`${item.versionCount} versions`}>v{item.versionCount}</span> : null}
     </ClusterButton>
     <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}</strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
   </article>;

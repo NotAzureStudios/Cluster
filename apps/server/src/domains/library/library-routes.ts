@@ -27,8 +27,7 @@ import {
   makeLibraryPreviewText,
   normalizeLibraryMetadata,
   parseLibraryMetadata,
-  wouldCreateLibraryCycle
-} from "../../core/library.js";
+  wouldCreateLibraryCycle, libraryItemFacts } from "../../core/library.js";
 import { decodeDataUrl, detectedMimeType, normalizeMimeType, safeFileName, untrustedFileResponseHeaders, uploadContentDisposition } from "../../core/uploads.js";
 import { createBlendPreview, ModelPreviewBusyError } from "../../core/blender-preview.js";
 import { validateManagedDerivativePath } from "./library-derivative-file-safety.js";
@@ -219,6 +218,7 @@ export function registerLibraryRoutes({
       extension: item.extension || null, source: item.source || null, revision: item.revision || 0, manualOrder: item.manualOrder ?? null, previewKind: libraryPreviewKind(item), hasFile: Boolean(item.fileName),
       fileUrl: item.fileName ? `/api/library/${item.id}/file` : null, snippet: String(item.previewText || "").trim().slice(0, 280),
       childCount: Number(item._count?.children || 0), versionCount: Number(item._count?.versions || 0), backlinkCount: Number(item._count?.backlinks || 0), favoriteCount: Number(item._count?.favorites || 0), permissionCount: 0,
+      facts: libraryItemFacts(item.metadata),
       folderColor: item.type === "folder" && typeof metadata.folderColor === "string" ? metadata.folderColor : null,
       folderIcon: item.type === "folder" && typeof metadata.folderIcon === "string" ? metadata.folderIcon : null,
       project: item.project ? { id: item.project.id, name: item.project.name, description: item.project.description } : null,
@@ -1245,7 +1245,7 @@ export function registerLibraryRoutes({
     const settings = await readSettings();
     if (settings.libraryAllowModelPreviews === false) return reply.code(403).send({ ok: false, error: "3D model previews are disabled." });
     if (String(result.item.extension || "").toLowerCase() === "blend" && settings.libraryAllowBlendPreviews === false) return reply.code(403).send({ ok: false, error: ".blend previews are disabled." });
-    const body = z.object({ dataUrl: z.string().min(100).max(6_000_000) }).parse(request.body || {});
+    const body = z.object({ dataUrl: z.string().min(100).max(6_000_000), facts: z.object({ triangles: z.number().int().min(0).max(1e10), vertices: z.number().int().min(0).max(1e10), meshes: z.number().int().min(0).max(1e7), materials: z.number().int().min(0).max(1e7), animations: z.number().int().min(0).max(1e5) }).partial().optional() }).parse(request.body || {});
     let decoded: ReturnType<typeof decodeDataUrl>;
     try { decoded = decodeDataUrl(body.dataUrl, 4 * 1024 * 1024); }
     catch { return reply.code(400).send({ code: "UPLOAD_INVALID_PAYLOAD", message: "Thumbnail must be a valid base64 WebP, PNG, or JPEG data URL." }); }
@@ -1264,6 +1264,11 @@ export function registerLibraryRoutes({
         return reply.code(409).send({ ok: false, code: error.code, error: error.message });
       }
       throw error;
+    }
+    if (body.facts && Object.keys(body.facts).length) {
+      let current: Record<string, any> = {};
+      try { current = JSON.parse(String(result.item.metadata || "{}")) || {}; } catch { current = {}; }
+      await prisma.libraryItem.updateMany({ where: { id: params.itemId, revision: result.item.revision }, data: { metadata: JSON.stringify({ ...current, facts: { ...(current.facts && typeof current.facts === "object" ? current.facts : {}), ...body.facts } }) } });
     }
     return { ok: true, modelThumbnailUrl: `/api/library/${params.itemId}/model-thumbnail` };
   });

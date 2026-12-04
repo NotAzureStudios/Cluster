@@ -267,7 +267,7 @@ async function resolveSourcePath(prisma: PrismaLike, asset: any, layout = mediaD
   throw new Error(`Source ${medium} review asset is missing from Cluster storage.`);
 }
 
-async function ffprobeJson(tool: MediaToolStatus, filePath: string) {
+export async function ffprobeJson(tool: MediaToolStatus, filePath: string) {
   const budgets = mediaResourceBudgets();
   const output = await captureCommand(tool.ffprobePath, ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", filePath], budgets.probeTimeoutMs, budgets.maxProbeOutputBytes);
   return JSON.parse(output);

@@ -21,7 +21,7 @@ async function render(item: LibraryItem): Promise<string | null> {
   const blob = await response.blob();
   const THREE = await import("three");
   const { loadObject } = await import("../viewer/UnifiedThreeViewer");
-  const { object } = await loadObject(item.originalName || `${item.title}.${extension}`, extension, new THREE.LoadingManager(), blob, new Map());
+  const { object, animations } = await loadObject(item.originalName || `${item.title}.${extension}`, extension, new THREE.LoadingManager(), blob, new Map());
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x1b2430, 1.6));
@@ -48,7 +48,19 @@ async function render(item: LibraryItem): Promise<string | null> {
     renderer.render(scene, camera);
     let dataUrl = renderer.domElement.toDataURL("image/webp", 0.86);
     if (!dataUrl.startsWith("data:image/webp")) dataUrl = renderer.domElement.toDataURL("image/png");
-    await api(`/api/library/${encodeURIComponent(item.id)}/model-thumbnail`, { method: "PUT", body: JSON.stringify({ dataUrl }) }).catch(() => null);
+    let triangles = 0, vertices = 0, meshes = 0;
+    const materials = new Set<string>();
+    object.traverse((node) => {
+      const mesh = node as import("three").Mesh;
+      if (!mesh.isMesh || !mesh.geometry) return;
+      meshes += 1;
+      const positions = mesh.geometry.getAttribute("position");
+      vertices += positions?.count || 0;
+      triangles += mesh.geometry.index ? mesh.geometry.index.count / 3 : (positions?.count || 0) / 3;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (material) materials.add(material.uuid);
+    });
+    const facts = { triangles: Math.round(triangles), vertices, meshes, materials: materials.size, animations: animations.length };
+    await api(`/api/library/${encodeURIComponent(item.id)}/model-thumbnail`, { method: "PUT", body: JSON.stringify({ dataUrl, facts }) }).catch(() => null);
     return dataUrl;
   } finally {
     object.traverse((node) => {

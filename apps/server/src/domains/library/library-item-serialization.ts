@@ -1,4 +1,4 @@
-import { libraryMimeGroup, libraryPreviewKind, parseLibraryMetadata } from "../../core/library.js";
+import { libraryMimeGroup, libraryPreviewKind, parseLibraryMetadata, libraryItemFacts } from "../../core/library.js";
 import { libraryGovernanceView } from "./library-governance.js";
 
 export function parseYouTubeLink(value: string | null | undefined) {
@@ -117,6 +117,7 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       backlinkCount: Number(item._count?.backlinks || 0),
       favoriteCount: Number(item._count?.favorites || 0),
       permissionCount: Array.isArray(item.folderPermissions) ? item.folderPermissions.length : 0,
+      facts: libraryItemFacts(item.metadata),
       folderColor: item.type === "folder" && typeof parsedMetadata.folderColor === "string" ? parsedMetadata.folderColor : null,
       folderIcon: item.type === "folder" && typeof parsedMetadata.folderIcon === "string" ? parsedMetadata.folderIcon : null,
       modelBundle,
