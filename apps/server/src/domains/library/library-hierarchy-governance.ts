@@ -32,7 +32,7 @@ export type LibraryHierarchyGovernanceCommand = z.infer<typeof libraryHierarchyG
 
 function hash(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 function managedFolder(item: any) {
-  return item.type === "folder" && ["packets-root", "project-folder"].includes(String(item.source || ""));
+  return item.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(item.source || ""));
 }
 function rowFingerprint(item: any) {
   return [item.id, item.parentId || null, item.projectId || null, item.revision, item.type,

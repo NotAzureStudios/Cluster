@@ -33,7 +33,7 @@ export function parseMetadataText(value: string) {
   return parsed as LibraryMetadata;
 }
 export function folderStyle(item: LibraryItem): CSSProperties { return { "--library-folder-color": projectFolderIdentity(item)?.color || item.folderColor || "#7aa8ff" } as CSSProperties; }
-export function isProtectedLibraryFolder(item?: LibraryItem | null) { return Boolean(item?.type === "folder" && ["packets-root", "project-folder"].includes(String(item.source || ""))); }
+export function isProtectedLibraryFolder(item?: LibraryItem | null) { return Boolean(item?.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(item.source || ""))); }
 export function FolderAppearancePicker({ color, icon, onColor, onIcon, compact = false }: { color: string; icon: string; onColor: (value: string) => void; onIcon: (value: string) => void; compact?: boolean }) {
   return <div className={`library-folder-style-v217 library-folder-style-v224${compact ? " compact" : ""}`}>
     <ColorField value={color} onChange={onColor} label="Folder color" swatches={FOLDER_COLORS} />

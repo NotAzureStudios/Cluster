@@ -34,7 +34,7 @@ export function LibraryGovernanceBulkModal({ selected, onClose, onChanged, isSel
   const inFlight = useRef(false);
   const selection = selected.map((item) => ({ id: item.id, revision: item.revision }));
   const hierarchyEligible = selected.length <= 8 && selected.every((item) => item.type === "folder" &&
-    !["packets-root", "project-folder"].includes(String(item.source || "")));
+    !["packets-root", "fonts-root", "project-folder"].includes(String(item.source || "")));
   const payload = () => ({
     ...(scope === "hierarchy" ? { roots: selection } : {
       ids: selection.map((item) => item.id),

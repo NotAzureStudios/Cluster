@@ -1862,7 +1862,21 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // Packets get their own section too; their root stays out of the tree.
   const packetsRoot = folders.find((folder) => folder.source === "packets-root") || null;
   const inPacketsTree = Boolean(packetsRoot && (currentFolder?.id === packetsRoot.id || path.some((entry) => entry.id === packetsRoot.id)));
-  const treeFolders = folders.filter((folder) => folder.parentId || folder.source !== "project-folder");
+  const fontsRoot = folders.find((folder) => folder.source === "fonts-root") || null;
+  const inFontsTree = Boolean(fontsRoot && (currentFolder?.id === fontsRoot.id || path.some((entry) => entry.id === fontsRoot.id)));
+  const treeFolders = folders.filter((folder) => folder.parentId || !["project-folder", "packets-root", "fonts-root"].includes(String(folder.source || "")));
+  function openSectionFolder(root: LibraryItem) { setLibrarySection("folder"); setFolderId(root.id); setActiveItem(null); setActiveId(null); }
+  async function openFontsSection() {
+    if (fontsRoot) { openSectionFolder(fontsRoot); return; }
+    try { const { folderId: id } = await api<{ folderId: string }>("/api/library/fonts/folder", { method: "POST", body: "{}" }); await loadWorkspace(true, true); setLibrarySection("folder"); setFolderId(id); setActiveItem(null); setActiveId(null); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "The Fonts section could not be opened."); }
+  }
+  const sectionRow = (key: string, active: boolean, icon: ClusterIconName, label: string, count: number | undefined, open: () => void) => <div key={key} className={`library-tree-row-v229 root${active ? " active" : ""}`}><span className="library-tree-disclosure-v229" aria-hidden="true" /><ClusterButton unstyled type="button" className="library-tree-target-v229" onClick={open}><ClusterIcon name={icon} /><strong>{label}</strong><em>{count ?? ""}</em></ClusterButton></div>;
+  const sectionRows = <>
+    {projectFolderCount ? sectionRow("projects", librarySection === "projects", "project", "Projects", projectFolderCount, () => openLibrarySection("projects")) : null}
+    {packetsRoot ? sectionRow("packets", librarySection === "folder" && inPacketsTree, "packet", packetsRoot.title || "Packets", packetsRoot.childCount, () => openSectionFolder(packetsRoot)) : null}
+    {fontsRoot || canEditLibrary ? sectionRow("fonts", librarySection === "folder" && inFontsTree, "type", "Fonts", fontsRoot?.childCount, () => void openFontsSection()) : null}
+  </>;
   return <section className={`page cluster-library-workspace lib-page${embedded ? " lib-page--embedded" : ""}`}>
     <ClusterInput ref={fileInput} type="file" multiple hidden onChange={uploadFiles} />
     <ClusterInput ref={modelBundleInput} type="file" multiple hidden onChange={uploadModelBundle} {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} />
@@ -1893,7 +1907,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       <section className="library-explorer-section-v10">
           <div className="library-explorer-section-actions-v10"><ClusterButton unstyled type="button" className="library-explorer-section-head-v10" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}><LibraryIcon name="chevron" size={14} className={foldersOpen ? "open" : ""} /><strong>Folders</strong><small>{folders.length}</small></ClusterButton><ClusterIconButton label="Create folder" type="button" size="compact" onClick={() => beginCreateFolder(folderId)}><ClusterIcon name="plus" /></ClusterIconButton></div>
           {foldersOpen ? <FolderTree folders={treeFolders} files={treeFiles} activeId={folderId} showFiles={showTreeFiles} onShowFiles={setShowTreeFiles} onOpenFolder={(id) => { setLibrarySection("folder"); setFolderId(id); setActiveItem(null); setActiveId(null); }} onOpenItem={(item) => void selectItem(item)} onCreateFolder={beginCreateFolder} onManageFolder={(item, section) => setFolderManager({ folder: item, section: section || "overview" })} onDropInto={itemInteraction.dropInto}
-            footer={projectFolderCount ? <div className={`library-tree-row-v229 root${librarySection === "projects" ? " active" : ""}`}><span className="library-tree-disclosure-v229" aria-hidden="true" /><ClusterButton unstyled type="button" className="library-tree-target-v229" onClick={() => openLibrarySection("projects")}><ClusterIcon name="project" /><strong>Projects</strong><em>{projectFolderCount}</em></ClusterButton></div> : null} /> : null}
+            footer={sectionRows} /> : null}
         </section>
     </aside>}>
       {drawerSidebar && drawerSidebarOpen ? <ClusterButton unstyled type="button" className="lib-scrim" aria-label="Close sidebar" onClick={() => setDrawerSidebarOpen(false)} /> : null}

@@ -102,7 +102,7 @@ export async function inspectLibraryHierarchyMove(input: {
     const scope = await revalidateLibraryBulkTreeWrite({
       tx, actorId, ids: [root.id], expectedRevisions, action: "move", parentId,
       itemInclude: libraryHierarchyItemInclude, access,
-      isManagedFolder: (row: any) => row.type === "folder" && ["packets-root", "project-folder"].includes(String(row.source || "")),
+      isManagedFolder: (row: any) => row.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(row.source || "")),
     });
     const current = scope.selected[0];
     const tree = [...scope.selected, ...scope.descendants];

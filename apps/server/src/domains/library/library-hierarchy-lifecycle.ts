@@ -30,7 +30,7 @@ const payloadSchema = z.object({
   targets: z.array(targetSchema).min(1).max(LIBRARY_HIERARCHY_ROOT_LIMIT),
 });
 function sha(value: unknown) { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
-function managed(item: any) { return item.type === "folder" && ["packets-root", "project-folder"].includes(String(item.source || "")); }
+function managed(item: any) { return item.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(item.source || "")); }
 function isTrashed(row: any) { return row.status === "trashed" || row.lifecycleState === "trashed" || !!row.deletedAt; }
 function isProtectedFromTrash(row: any, now: Date) {
   return Boolean(row.legalHold || (row.retentionUntil && new Date(row.retentionUntil) > now));

@@ -163,7 +163,7 @@ export function registerLibraryRoutes({
   };
 
   function isManagedLibraryFolder(item: any) {
-    return Boolean(item?.type === "folder" && ["packets-root", "project-folder"].includes(String(item.source || "")));
+    return Boolean(item?.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(item.source || "")));
   }
 
   function rejectManagedFolderChange(reply: FastifyReply) {
@@ -192,6 +192,8 @@ export function registerLibraryRoutes({
   const serializeLibraryItem = createLibraryItemSerializer(serializeUserLite);
   const clo = createCloService({ prisma, resolveStoredLibraryFile: (item: any) => resolveStoredLibraryFile(item) });
   const PROJECT_FOLDER_SOURCE = "project-folder";
+  // Projects, Packets and Fonts are Library sections of their own; their roots stay out of "All files".
+  const SECTION_ROOT_SOURCES = [PROJECT_FOLDER_SOURCE, "packets-root", "fonts-root"];
   const FOLDER_SUMMARY_ROW_LIMIT = 20_000;
   const libraryContextSelect = {
     id: true, projectId: true, ownerId: true, reviewerId: true, parentId: true, creatorId: true, uploaderId: true, lastEditorId: true, generatedForUserId: true,
@@ -486,7 +488,7 @@ export function registerLibraryRoutes({
     if (query.pinned !== "all") where.pinned = query.pinned === "yes";
     if (query.section === "folder" && query.scope === "folder") where.parentId = !query.parentId || query.parentId === "root" ? null : query.parentId;
     // Project folders live in their own section, not at the Library root.
-    if (query.section === "folder" && query.scope === "folder" && where.parentId === null) where.source = { not: PROJECT_FOLDER_SOURCE };
+    if (query.section === "folder" && query.scope === "folder" && where.parentId === null) where.source = { notIn: SECTION_ROOT_SOURCES };
     if (query.section === "projects") { where.source = PROJECT_FOLDER_SOURCE; where.type = "folder"; }
     if (query.section === "folder" && query.scope === "descendants") {
       const anchorId = !query.parentId || query.parentId === "root" ? null : query.parentId;
@@ -1035,11 +1037,22 @@ export function registerLibraryRoutes({
     return { ...serializeLibraryItem(result.item, true), path: buildLibraryFolderPath(folders, result.item.parentId) };
   });
 
-  // Fonts for notes: font files kept in the top-level "Fonts" folder.
+  // Fonts for notes: font files in the Fonts section's root folder.
+  const fontsRootWhere = { type: "folder", source: "fonts-root", deletedAt: null, status: { notIn: ["archived", "trashed"] } };
+  app.post("/api/library/fonts/folder", async (request, reply) => {
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
+    let root = await prisma.libraryItem.findFirst({ where: fontsRootWhere, select: { id: true } });
+    if (!root) {
+      root = await prisma.libraryItem.create({ data: { title: "Fonts", body: "", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["fonts"]), visibility: "internal", metadata: JSON.stringify({ folderIcon: "text" }), source: "fonts-root" }, select: { id: true } });
+      clearLibraryContextCache();
+    }
+    return { folderId: root.id };
+  });
   app.get("/api/library/fonts", async (request, reply) => {
     const user = await getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
-    const folder = await prisma.libraryItem.findFirst({ where: { type: "folder", parentId: null, title: "Fonts", deletedAt: null, status: { not: "trashed" } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    const folder = await prisma.libraryItem.findFirst({ where: fontsRootWhere, select: { id: true } });
     if (!folder) return { folderId: null, fonts: [] };
     if (!(await findAccessibleItem(request, reply, folder.id))) return;
     const rows = await prisma.libraryItem.findMany({

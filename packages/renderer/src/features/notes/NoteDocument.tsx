@@ -375,16 +375,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (forSelection) styleSelection(`${value}px`); else editStyle({ size: value });
   }
 
-  /** Upload font files into the Library's Fonts folder (made on first use). */
+  /** Upload font files into the Library's Fonts section (made on first use). */
   async function uploadFonts(files: FileList | null) {
     if (!files?.length) return;
     setFontBusy("Uploading…");
     try {
-      let folderId = (await loadFonts()).folderId;
-      if (!folderId) {
-        const folder = await api<{ id: string }>("/api/library", { method: "POST", body: JSON.stringify({ parentId: null, projectId: null, ownerId: collab.me?.id || null, title: "Fonts", body: null, type: "folder", status: "active", priority: "medium", tags: [], externalUrl: null, visibility: "internal", metadata: {} }) });
-        folderId = folder.id;
-      }
+      const { folderId } = await api<{ folderId: string }>("/api/library/fonts/folder", { method: "POST", body: "{}" });
       for (const file of Array.from(files)) {
         if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) throw new Error(`${file.name} isn't a font file (.ttf, .otf, .woff, .woff2).`);
         await uploadApi("/api/library/transfers/finalize", { file, label: `Font ${file.name}`, persistBeforeTransfer: false, invalidate: ["/api/library"],
