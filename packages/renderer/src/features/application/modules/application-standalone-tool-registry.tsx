@@ -37,7 +37,7 @@ export const STANDALONE_TOOL_MODULES: Readonly<Record<ClusterStandaloneToolRoute
     preload: integrationsLoader,
     render: () => <Integrations />,
   },
-  youtube: {
+  channels: {
     preload: youtubeLoader,
     render: () => <YouTube />,
   },

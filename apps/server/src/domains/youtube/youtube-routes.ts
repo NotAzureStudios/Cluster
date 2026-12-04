@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import { authorizeUrl, exchangeCode, isoDay, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
-import { channelTokenPurpose, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, writeYouTubeConfig } from "./youtube-sync.js";
+import { channelTokenPurpose, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, writeYouTubeConfig } from "./youtube-sync.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any; getCurrentUser: (request: any) => Promise<any>;
@@ -67,7 +67,7 @@ export function registerYouTubeRoutes(deps: Deps) {
   });
 
   app.get("/api/youtube/oauth/callback", async (request: any, reply: any) => {
-    const done = (result: string) => reply.redirect(`${webOrigin}/?${result}#youtube`);
+    const done = (result: string) => reply.redirect(`${webOrigin}/?${result}#channels`);
     const query = z.object({ code: z.string().max(2000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }).parse(request.query || {});
     if (query.error) return done(`youtube_error=${encodeURIComponent(query.error === "access_denied" ? "Access was not granted." : query.error)}`);
     if (!query.code || !query.state || !/^[A-Za-z0-9_-]{20,64}$/.test(query.state)) return done("youtube_error=Missing+sign-in+details.");
@@ -85,6 +85,7 @@ export function registerYouTubeRoutes(deps: Deps) {
       const encryptedRefreshToken = encryptSecuritySecret(channelTokenPurpose(info.channelId), grant.refreshToken);
       const data = { title: info.title, handle: info.handle, thumbnailUrl: info.thumbnailUrl, subscriberCount: info.subscriberCount, videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId, encryptedRefreshToken, status: "active", lastError: null, connectedById: user.id };
       const channel = await prisma.youTubeChannel.upsert({ where: { channelId: info.channelId }, create: { channelId: info.channelId, ...data }, update: data });
+      await clearReconnectNotices(prisma, channel.id).catch(() => undefined);
       // First sync in the background so the redirect is immediate.
       void syncYouTubeChannel(prisma, channel, { fetcher, config }).catch(() => undefined);
       return done(`youtube_connected=${encodeURIComponent(info.title)}`);

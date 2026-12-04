@@ -88,4 +88,9 @@ for (const [path, level] of [["/api/youtube/config", "manage"], ["/api/youtube/c
   assert.ok(at > 0 && routes.slice(at, at + 200).includes(`"${level}"`), `${path} requires ${level}`);
 }
 assert.match(readFileSync(new URL("../../apps/server/src/domains/auth/security-secret-rewrap.ts", import.meta.url), "utf8"), /rewrapYouTubeSecrets/);
+// Losing access notifies once (on the change into "reauth"); reconnecting clears it.
+assert.match(sync, /updateMany\(\{ where: \{ id: channel\.id, status: \{ not: "reauth" \} \}[\s\S]*?if \(changed\.count\) await notifyReconnectNeeded/);
+assert.match(sync, /role: \{ in: \["owner", "admin"\] \}[\s\S]*?channel\.connectedById/);
+assert.match(routes, /clearReconnectNotices\(prisma, channel\.id\)/);
+assert.match(routes, /#channels`/);
 console.log("YouTube connection tests: PASS");

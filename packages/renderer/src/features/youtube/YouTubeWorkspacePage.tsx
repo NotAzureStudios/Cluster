@@ -89,8 +89,8 @@ export function YouTubeWorkspacePage() {
 
   const channel = overview?.channels.find((entry) => entry.id === channelId) || null;
 
-  return <main className="cluster-resource-workspace yt" aria-label="YouTube">
-    <ToolPageHeader title="YouTube" icon="video" actions={overview?.configured && overview.channels.length ? <div className="yt__actions">
+  return <main className="cluster-resource-workspace yt" aria-label="Channels">
+    <ToolPageHeader title="Channels" icon="video" actions={overview?.configured && overview.channels.length ? <div className="yt__actions">
       {overview.channels.length > 1 ? <ClusterSelect ariaLabel="Channel" value={channelId} onChange={setChannelId} options={overview.channels.map((entry) => ({ value: entry.id, label: entry.title }))} /> : null}
       <ClusterSegmentedControl label="Range" value={range} onChange={setRange} options={[{ value: "7", label: "7 days" }, { value: "28", label: "28 days" }, { value: "90", label: "90 days" }]} />
       {overview.canManage ? <>

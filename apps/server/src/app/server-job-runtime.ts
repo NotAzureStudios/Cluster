@@ -322,7 +322,7 @@ export function createServerJobRuntime(input: {
       if (await cancellationRequested()) return { cancelled: true };
       await updateProgress(10, "Syncing YouTube channels");
       const { syncAllYouTubeChannels } = await import("../domains/youtube/youtube-sync.js");
-      const result = await syncAllYouTubeChannels(input.prisma);
+      const result = await syncAllYouTubeChannels(input.prisma, (recipients) => { for (const id of recipients) input.notifications?.invalidateSummary?.(id); });
       await updateProgress(95, "YouTube sync complete");
       return result;
     })

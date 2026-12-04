@@ -59,7 +59,7 @@ export async function rewrapYouTubeSecrets(prisma: any) {
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000);
 
 /** Pull channel stats, uploads, 90 days of daily analytics and 28-day per-video numbers. */
-export async function syncYouTubeChannel(prisma: any, channel: { id: string; channelId: string; encryptedRefreshToken: string }, options: { fetcher?: Fetcher; config?: YouTubeConfig | null; now?: Date } = {}) {
+export async function syncYouTubeChannel(prisma: any, channel: { id: string; channelId: string; encryptedRefreshToken: string }, options: { fetcher?: Fetcher; config?: YouTubeConfig | null; now?: Date; onNotified?: (userIds: string[]) => void } = {}) {
   const fetcher = options.fetcher || googleFetch;
   const now = options.now || new Date();
   const config = options.config === undefined ? await readYouTubeConfig(prisma) : options.config;
@@ -92,20 +92,52 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
     await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "active", lastError: null, lastSyncedAt: now } });
     return { videos: ids.length };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: error instanceof YouTubeReauthError ? "reauth" : "error", lastError: message.slice(0, 300) } }).catch(() => undefined);
+    const lastError = (error instanceof Error ? error.message : String(error)).slice(0, 300);
+    if (error instanceof YouTubeReauthError) {
+      // Only the change into "needs reconnecting" notifies, not every failed sync after it.
+      const changed = await prisma.youTubeChannel.updateMany({ where: { id: channel.id, status: { not: "reauth" } }, data: { status: "reauth", lastError } }).catch(() => ({ count: 0 }));
+      if (changed.count) await notifyReconnectNeeded(prisma, channel.id).then((ids) => options.onNotified?.(ids)).catch(() => undefined);
+    } else {
+      await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "error", lastError } }).catch(() => undefined);
+    }
     throw error;
   }
 }
 
+const INACTIVE_STATES = ["DISABLED", "SUSPENDED", "LOCKED", "PRIVACY_ERASED"];
+export const RECONNECT_SIGNAL = "youtube_channel_reauth";
+
+/** Tell admins, and whoever connected the channel, that Google stopped accepting it. */
+export async function notifyReconnectNeeded(prisma: any, channelId: string, now = new Date()) {
+  const channel = await prisma.youTubeChannel.findUnique({ where: { id: channelId }, select: { id: true, title: true, connectedById: true } });
+  if (!channel) return [];
+  const admins = await prisma.workspaceMember.findMany({
+    where: { role: { in: ["owner", "admin"] }, user: { archived: false, accountState: { notIn: INACTIVE_STATES }, OR: [{ accessExpiresAt: null }, { accessExpiresAt: { gt: now } }] } },
+    select: { userId: true }, take: 200,
+  });
+  const recipients = [...new Set<string>([...admins.map((row: { userId: string }) => row.userId), ...(channel.connectedById ? [channel.connectedById] : [])])];
+  if (!recipients.length) return [];
+  await prisma.notificationInboxItem.createMany({ data: recipients.map((userId) => ({
+    userId, category: "system", priority: "high", title: `Reconnect ${channel.title}`,
+    message: "Google stopped accepting Cluster's access to this channel. Reconnect it from Channels.",
+    entityType: "youtube_channel", entityId: channel.id, tool: "youtube", signal: RECONNECT_SIGNAL, requiresAction: true, groupKey: `youtube-reauth:${channel.id}`,
+  })) });
+  return recipients;
+}
+
+/** A reconnected channel clears its outstanding reconnect notices. */
+export async function clearReconnectNotices(prisma: any, channelId: string) {
+  await prisma.notificationInboxItem.updateMany({ where: { signal: RECONNECT_SIGNAL, entityId: channelId, acknowledgedAt: null }, data: { acknowledgedAt: new Date(), readAt: new Date() } });
+}
+
 /** Scheduled: every connected channel, one failure doesn't stop the rest. */
-export async function syncAllYouTubeChannels(prisma: any) {
+export async function syncAllYouTubeChannels(prisma: any, onNotified?: (userIds: string[]) => void) {
   const config = await readYouTubeConfig(prisma);
   if (!config) return { channels: 0, failed: 0 };
   const channels = await prisma.youTubeChannel.findMany({ where: { status: { not: "reauth" } }, select: { id: true, channelId: true, encryptedRefreshToken: true } });
   let failed = 0;
   for (const channel of channels) {
-    try { await syncYouTubeChannel(prisma, channel, { config }); } catch { failed += 1; }
+    try { await syncYouTubeChannel(prisma, channel, { config, onNotified }); } catch { failed += 1; }
   }
   return { channels: channels.length, failed };
 }
