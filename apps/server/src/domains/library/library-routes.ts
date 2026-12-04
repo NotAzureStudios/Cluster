@@ -1,3 +1,5 @@
+import { documentToNote, googleDocId, NOTE_IMPORT_EXTENSIONS } from "./document-import.js";
+import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
 import { buildLinkPreview, linkPreviewDirectory, type LinkPreview } from "./library-link-preview.js";
 import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType, patchOf } from "@cluster/shared";
@@ -297,7 +299,7 @@ export function registerLibraryRoutes({
     if (wouldCreateLibraryCycle(tree, itemId, parentId)) throw new Error("A folder cannot be moved into itself or one of its descendants.");
   }
 
-  type LibraryContextSnapshot = { folders: any[]; treeFiles: any[]; facets: ReturnType<typeof libraryFacetCounts>; recent: any[]; pinned: any[]; favoriteIds: string[]; storageBytes: number };
+  type LibraryContextSnapshot = { folders: any[]; treeFiles: any[]; facets: ReturnType<typeof libraryFacetCounts>; facetsByProject: Map<string, ReturnType<typeof libraryFacetCounts>>; recent: any[]; pinned: any[]; favoriteIds: string[]; storageBytes: number };
   const LIBRARY_CONTEXT_TTL_MS = 15_000;
   const LIBRARY_CONTEXT_CACHE_MAX = 100;
   const libraryContextCache = new BoundedCache<string, LibraryContextSnapshot>({
@@ -330,6 +332,16 @@ export function registerLibraryRoutes({
     );
   }
 
+  function projectFacetCounts(items: any[]) {
+    const byProject = new Map<string, any[]>();
+    for (const item of items) {
+      if (!item.projectId) continue;
+      const rows = byProject.get(String(item.projectId));
+      if (rows) rows.push(item); else byProject.set(String(item.projectId), [item]);
+    }
+    return new Map([...byProject].map(([projectId, rows]) => [projectId, libraryFacetCounts(rows)]));
+  }
+
   function libraryContextCacheKey(context: Awaited<ReturnType<typeof accessContext>>) {
     return `${context.user?.id || "anonymous"}:${context.decorated?.workspaceRole || "none"}:${context.decorated?.isAdmin ? "admin" : "member"}`;
   }
@@ -358,6 +370,8 @@ export function registerLibraryRoutes({
       folders: folders.map((item: any) => serializeLibraryTreeItem(item)),
       treeFiles: [],
       facets: libraryFacetCounts(visibleSummary),
+      // A project's Library tab counts only that project's files.
+      facetsByProject: projectFacetCounts(visibleSummary),
       recent: visibleSummary.slice(0, 12).map((item: any) => serializeLibraryItem(item)),
       pinned: visibleSummary.filter((item: any) => item.pinned && item.source !== PROJECT_FOLDER_SOURCE).slice(0, 24).map((item: any) => serializeLibraryTreeItem(item)),
       favoriteIds: favoriteRows.map((entry: any) => String(entry.itemId)),
@@ -462,6 +476,7 @@ export function registerLibraryRoutes({
       cursor: z.string().optional(),
       includeContext: z.enum(["1", "0"]).optional().default("1"),
       includeTreeFiles: z.enum(["1", "0"]).optional().default("0"),
+      facetProjectId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       limit: z.coerce.number().int().min(20).max(200).optional().default(80)
   });
 
@@ -928,7 +943,7 @@ export function registerLibraryRoutes({
       pinnedItems: libraryContext?.pinned,
       favoriteIds: libraryContext?.favoriteIds,
       path: libraryContext ? buildLibraryFolderPath(libraryContext.folders, query.parentId === "root" ? null : query.parentId) : undefined,
-      facets: libraryContext?.facets,
+      facets: libraryContext && query.facetProjectId ? libraryContext.facetsByProject.get(query.facetProjectId) || libraryFacetCounts([]) : libraryContext?.facets,
       storageBytes: libraryContext?.storageBytes ?? 0,
       storage: context.decorated?.isAdmin ? { root: dataLayout.libraryRoot } : undefined,
       pagination: {
@@ -1662,6 +1677,77 @@ export function registerLibraryRoutes({
     await logActivity({ userId: user.id, projectId: item.projectId, type: "created", entityType: "library", entityId: item.id, title: "Library item created", message: item.title, metadata: { type: item.type, status: item.status } });
     clearLibraryContextCache();
     return serializeLibraryItem(item, true);
+  });
+
+  // Imported documents become Notes next to where they came from; originals stay.
+  async function createImportedNote(user: { id: string }, parentId: string | null, title: string, body: string, origin: { kind: string; ref: string }) {
+    const projectId = parentId ? (await prisma.libraryItem.findUnique({ where: { id: parentId }, select: { projectId: true } }))?.projectId || null : null;
+    const item = await prisma.libraryItem.create({
+      data: {
+        parentId, projectId, ownerId: user.id, creatorId: user.id, lastEditorId: user.id, title: title.slice(0, 200) || "Imported note", body, type: "note",
+        status: "active", priority: "medium", tags: "[]", visibility: "internal", classification: normalizeLibraryClassification("internal"),
+        lifecycleState: normalizeLibraryLifecycleState("active"), metadata: JSON.stringify({ importedFrom: origin.kind }), source: "import", originKind: origin.kind, originRef: origin.ref, changelog: "[]",
+      },
+      include: itemInclude,
+    });
+    await logActivity({ userId: user.id, projectId: item.projectId, type: "created", entityType: "library", entityId: item.id, title: "Note imported", message: item.title, metadata: { type: "note", from: origin.kind } });
+    clearLibraryContextCache();
+    return serializeLibraryItem(item, true);
+  }
+
+  app.post("/api/library/:itemId/convert-to-note", async (request, reply) => {
+    const { itemId } = z.object({ itemId: z.string().min(1).max(200) }).parse(request.params);
+    const found = await findAccessibleItem(request, reply, itemId);
+    if (!found) return;
+    const item: any = found.item;
+    const extension = String(item.extension || path.extname(String(item.fileName || "")).slice(1)).toLowerCase();
+    if (item.type !== "file" || !item.fileName || !(NOTE_IMPORT_EXTENSIONS as readonly string[]).includes(extension))
+      return reply.code(400).send({ ok: false, code: "NOT_CONVERTIBLE", error: "Only Word, Markdown and text files convert to Notes." });
+    if (Number(item.sizeBytes || 0) > 40 * 1024 * 1024) return reply.code(413).send({ ok: false, code: "DOCUMENT_TOO_LARGE", error: "This file is too large to convert." });
+    if (item.parentId && !(await findAccessibleItem(request, reply, item.parentId, "contribute"))) return;
+    const root = libraryFileRoot(dataLayout, item);
+    const source = path.resolve(root, String(item.fileName));
+    if (!source.startsWith(`${path.resolve(root)}${path.sep}`)) return reply.code(409).send({ ok: false, error: "The file's location is invalid." });
+    let converted: ReturnType<typeof documentToNote>;
+    try { converted = documentToNote(await fs.readFile(source), extension); }
+    catch { return reply.code(422).send({ ok: false, code: "DOCUMENT_UNREADABLE", error: "This file couldn't be read as a Word document." }); }
+    const title = converted.title || String(item.title).replace(/\.(docx|md|markdown|txt)$/i, "");
+    const note = await createImportedNote(found.context.user, item.parentId || null, title, converted.body, { kind: extension === "docx" ? "word" : "text", ref: item.id });
+    return { ok: true, item: note, images: converted.images };
+  });
+
+  // Google Docs shared as "Anyone with the link": Google's own .docx export, converted.
+  app.post("/api/library/import/google-doc", async (request, reply) => {
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
+    const body = z.object({ url: z.string().trim().max(2000), parentId: z.string().min(1).max(200).nullable().optional() }).strict().parse(request.body || {});
+    const docId = googleDocId(body.url);
+    if (!docId) return reply.code(400).send({ ok: false, code: "NOT_A_GOOGLE_DOC", error: "Paste a Google Docs link. Sheets and Slides can't be imported yet." });
+    await assertValidParent(null, body.parentId || null);
+    if (body.parentId && !(await findAccessibleItem(request, reply, body.parentId, "contribute"))) return;
+    const unshared = () => reply.code(422).send({ ok: false, code: "GOOGLE_DOC_NOT_SHARED", error: "Google wouldn't share this doc. Set sharing to \"Anyone with the link\", or download it as .docx and upload it." });
+    let url = `https://docs.google.com/document/d/${docId}/export?format=docx`;
+    let response: Response | undefined;
+    for (let hop = 0; hop < 4 && !response; hop += 1) {
+      const host = new URL(url).hostname;
+      // Google hands the file over from its own content hosts; anything else means sign-in.
+      if (host !== "docs.google.com" && !host.endsWith(".googleusercontent.com")) return unshared();
+      let result: Response;
+      try { result = await secureOutboundFetch(url, {}, 30_000, { purpose: "Google Docs import", requireHttps: true, allowedHosts: [host], returnRedirects: true, maxResponseBytes: 40 * 1024 * 1024 }); }
+      catch { return reply.code(424).send({ ok: false, code: "GOOGLE_UNREACHABLE", error: "Couldn't reach Google Docs. Download it as .docx and upload it instead." }); }
+      const location = result.headers.get("location");
+      if (result.status >= 300 && result.status < 400 && location) url = new URL(location, url).toString();
+      else response = result;
+    }
+    if (!response || !response.ok) return unshared();
+    const bytes = Buffer.from(await response.arrayBuffer());
+    let converted: ReturnType<typeof documentToNote>;
+    try { converted = documentToNote(bytes, "docx"); } catch { return unshared(); }
+    const disposition = response.headers.get("content-disposition") || "";
+    const named = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] || /filename="([^"]+)"/i.exec(disposition)?.[1];
+    const title = converted.title || (named ? decodeURIComponent(named).replace(/\.docx$/i, "") : "Google Doc");
+    const note = await createImportedNote(user, body.parentId || null, title, converted.body, { kind: "google-doc", ref: docId });
+    return { ok: true, item: note, images: converted.images };
   });
 
   // Folder manager: totals, space by kind, subfolders, largest, duplicate and

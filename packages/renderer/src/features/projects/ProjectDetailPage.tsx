@@ -605,7 +605,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
           )}
 
           {activeTab === "library" && (project.libraryFolderId && canUseTool(currentUser, "library", "view")
-            ? <Suspense fallback={<ClusterStatus state="loading">Loading files…</ClusterStatus>}><LazyLibraryWorkspacePage key={project.id} projects={projects} currentUser={currentUser} initialFolderId={project.libraryFolderId} embedded /></Suspense>
+            ? <Suspense fallback={<ClusterStatus state="loading">Loading files…</ClusterStatus>}><LazyLibraryWorkspacePage key={project.id} projects={projects} currentUser={currentUser} initialFolderId={project.libraryFolderId} projectId={project.id} embedded /></Suspense>
             : <ProjectResourceHubPanel kind="library" project={project} onOpenLibrary={onOpenLibrary} />)}
 
           {activeTab === "media" && <ProjectMedia key={project.id} project={project} canContribute={capabilities.canContribute && canUseTool(currentUser, "library", "edit")} canCreateForms={Boolean(currentUser.isAdmin)} onOpenLibrary={onOpenLibrary} />}

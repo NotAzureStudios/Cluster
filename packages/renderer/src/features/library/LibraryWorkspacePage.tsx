@@ -278,7 +278,7 @@ function LibraryListRows({ items, activeId, selectedIds, onSelect, interact, reo
     {items.map((item) => <div key={item.id} data-library-item-id={item.id} className={`library-file-row-v217${activeId === item.id ? " active" : ""}${selectedIds.has(item.id) ? " selected" : ""}${reorderEnabled ? " is-reorderable-v11" : ""}`} style={item.type === "folder" ? folderStyle(item) : undefined} role="row" aria-selected={selectedIds.has(item.id) || activeId === item.id}
       onClick={(event) => { if ((event.target as HTMLElement).closest("label")) return; interact.pick(item, event); }} onDoubleClick={() => interact.open(item)} onContextMenu={(event) => interact.menu(item, event)} {...libraryDragProps(item, interact, reorderEnabled, onReorder)}>
       <label aria-label={`Select ${item.title}`} role="cell"><ClusterInput type="checkbox" checked={selectedIds.has(item.id)} onChange={(event) => onSelect(item, event.target.checked)} /></label>
-      <div role="cell" className={`library-file-icon-v217 ${item.mimeGroup || item.type}`} aria-hidden="true"><LibraryItemGlyph item={item} size={20} /></div>
+      <div role="cell" className={`library-file-icon-v217 ${item.type === "folder" ? "folder" : item.mimeGroup || item.type}`} aria-hidden="true"><LibraryItemGlyph item={item} size={20} /></div>
       <ClusterButton unstyled type="button" role="cell" className="library-file-name-v217" aria-label={`${item.title}. Double-click to open`}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryLockBadge item={item} row /></strong><span>{isWebLink(item) ? linkDomain(item.externalUrl) : item.originalName || markdownToPlain(item.snippet || "") || item.type}</span></ClusterButton>
       <span role="cell">{item.project?.name || "Workspace"}</span><span role="cell">{item.type === "file" ? (item.extension?.toUpperCase() || item.mimeGroup || "File") : item.type}</span><span role="cell">{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : formatBytes(item.sizeBytes)}</span><span role="cell">{formatDate(item.updatedAt)}</span>
     </div>)}
@@ -290,7 +290,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
   return <article data-library-item-id={item.id} className={`library-grid-card-v219${active ? " active" : ""}${selected ? " selected" : ""}${reorderEnabled ? " is-reorderable-v11" : ""}`} style={item.type === "folder" ? folderStyle(item) : undefined} aria-selected={selected || active}
     onClick={(event) => { if ((event.target as HTMLElement).closest("label")) return; interact.pick(item, event); }} onDoubleClick={() => interact.open(item)} onContextMenu={(event) => interact.menu(item, event)} {...libraryDragProps(item, interact, reorderEnabled, onReorder)}>
     <label><ClusterInput type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)} aria-label={`Select ${item.title}`} /></label>
-    <ClusterButton unstyled type="button" className={`library-grid-preview-v219 ${item.mimeGroup || item.type}`} aria-label={`${item.title}. Double-click to ${item.type === "folder" ? "open" : "preview"}`}>
+    <ClusterButton unstyled type="button" className={`library-grid-preview-v219 ${item.type === "folder" ? "folder" : item.mimeGroup || item.type}`} aria-label={`${item.title}. Double-click to ${item.type === "folder" ? "open" : "preview"}`}>
       {(item.previewKind === "youtube-video" || item.previewKind === "youtube-playlist") && item.youtubeThumbnailUrl ? <span className="library-youtube-card-v229"><img src={item.youtubeThumbnailUrl} alt="" loading="lazy" /><span><LibraryIcon name={item.previewKind === "youtube-playlist" ? "playlist" : "youtube"} size={16} />{item.previewKind === "youtube-playlist" ? "Playlist" : "YouTube"}</span></span>
         : isWebLink(item) ? <LibraryLinkPreview item={item} />
         : item.previewKind === "image" && item.fileUrl ? <LibraryAuthenticatedImage item={item} compact />
@@ -337,9 +337,11 @@ function groupLibraryItems(items: LibraryItem[], mode: LibraryGroupMode, mixed =
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, entries]) => ({ key: label, label, items: entries }));
 }
 
+const NOTE_IMPORT_EXTENSIONS = ["docx", "md", "markdown", "txt"];
+
 // embedded: runs inside another page (a project's Files tab), opened at
 // initialFolderId with the sidebar hidden.
-export default function LibraryWorkspacePage({ projects, currentUser, initialFolderId = null, embedded = false }: { projects: Project[]; currentUser: User; initialFolderId?: string | null; embedded?: boolean }) {
+export default function LibraryWorkspacePage({ projects, currentUser, initialFolderId = null, embedded = false, projectId = null }: { projects: Project[]; currentUser: User; initialFolderId?: string | null; embedded?: boolean; projectId?: string | null }) {
   // Before children render, so project folders draw their project's mark.
   useMemo(() => setLibraryProjectIdentities(projects), [projects]);
   const [items, setItems] = useState<LibraryItem[]>([]);
@@ -379,7 +381,11 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   useEffect(() => { if (narrowScreen) setDrawerSidebarOpen(false); }, [narrowScreen, folderId, librarySection, activeCollection?.id]);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query.trim());
-  const [searchScope, setSearchScope] = useServerState<LibrarySearchScope>("user", "library.search-scope", "library", { merge: (value, fallback) => ["folder", "descendants", "project", "library"].includes(String(value)) ? value as LibrarySearchScope : fallback });
+  const [storedSearchScope, setSearchScope] = useServerState<LibrarySearchScope>("user", "library.search-scope", "library", { merge: (value, fallback) => ["folder", "descendants", "project", "library"].includes(String(value)) ? value as LibrarySearchScope : fallback });
+  // Inside a project the Library is locked to that project's folder.
+  const scopeRootId = embedded ? initialFolderId : null;
+  const searchScope: LibrarySearchScope = embedded && storedSearchScope === "library" ? "project" : storedSearchScope;
+  const scopeProjectId = scopeRootId ? projectId : null;
   const [groupBy, setGroupBy] = useServerState<LibraryGroupMode>("user", "library.group-by", "none", { merge: (value, fallback) => ["none", "type", "project", "review"].includes(String(value)) ? value as LibraryGroupMode : fallback });
   const [filters, setFilters] = useState<LibraryFilters>(() => ({ projectId: "", ownerId: "", type: "all", status: "active", mimeGroup: "all", visibility: "all", modified: "any", tag: "", pinned: "all", sort: "updated-desc" }));
   const [layout, setLayout] = useServerState<LayoutMode>("user", "library.layout", "grid", { merge: (value, fallback) => ["grid", "compact-grid", "list", "details"].includes(String(value)) ? value as LayoutMode : fallback });
@@ -541,6 +547,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     }
     const params = new URLSearchParams({ parentId: folderId || "root", scope: (deferredQuery || searchScope === "descendants") ? (searchScope === "library" ? "all" : searchScope) : "folder", section: librarySection, q: deferredQuery, ...filters, includeTreeFiles: showTreeFiles ? "1" : "0", limit: String(PAGE_SIZE) });
     if (!reset && pagination.cursor) { params.set("cursor", pagination.cursor); params.set("includeContext", "0"); }
+    if (scopeProjectId) params.set("facetProjectId", scopeProjectId);
     try {
       const path = `/api/library/workspace?${params}`;
       const result = reset
@@ -782,6 +789,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         { id: "info", label: "Show details", icon: "panel-open", onSelect: () => void selectItem(item) } as ClusterActionMenuItem,
         { id: "download", label: "Download", icon: "download", onSelect: () => void downloadNative(item, downloadLibraryItem).catch((reason) => setError(reason instanceof Error ? reason.message : "Download failed.")) } as ClusterActionMenuItem,
         ...((item.type === "file" && item.hasFile) || item.type === "note" ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch((reason) => setError(reason instanceof Error ? reason.message : "Export failed.")) } as ClusterActionMenuItem] : []),
+        ...(item.type === "file" && NOTE_IMPORT_EXTENSIONS.includes(String(item.extension || "").toLowerCase()) && !inTrash ? [{ id: "convert-note", label: "Convert to Note", icon: "note", onSelect: () => void convertToNote(item) } as ClusterActionMenuItem] : []),
         ...(isWebLink(item) ? [
           { id: "open-link", label: "Open link", icon: "globe", onSelect: () => { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); } } as ClusterActionMenuItem,
           { id: "copy-link", label: "Copy link", icon: "link", onSelect: () => { void navigator.clipboard?.writeText(String(item.externalUrl)); setStatus("Link copied."); } } as ClusterActionMenuItem,
@@ -1641,6 +1649,26 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       void loadWorkspace(true, true);
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("The note was not created.")); }
   }
+  // Word, Markdown and text files become an editable Note beside the original.
+  async function convertToNote(item: LibraryItem) {
+    try {
+      const result = await api<{ item: LibraryItem; images: number }>(`/api/library/${encodeURIComponent(item.id)}/convert-to-note`, { method: "POST", body: "{}" });
+      setStatus(result.images ? `Converted. ${result.images} image${result.images === 1 ? " stays" : "s stay"} in the original file.` : "Converted to a Note.");
+      setNoteOpenId(result.item.id);
+      void loadWorkspace(true, true);
+    } catch (reason) { setError(reason instanceof Error ? reason : new Error("The file wasn't converted.")); }
+  }
+  async function importGoogleDoc() {
+    const url = await promptCluster({ title: "Import Google Doc", message: "Paste a link to a doc shared with \"Anyone with the link\". It becomes a Note here.", label: "Google Docs link", placeholder: "https://docs.google.com/document/d/…", confirmLabel: "Import" });
+    if (!url?.trim()) return;
+    try {
+      const parentId = librarySection === "folder" ? folderId : null;
+      const result = await api<{ item: LibraryItem; images: number }>("/api/library/import/google-doc", { method: "POST", body: JSON.stringify({ url: url.trim(), parentId }) });
+      if (result.images) setStatus(`Imported. ${result.images} image${result.images === 1 ? " wasn't" : "s weren't"} brought over.`);
+      setNoteOpenId(result.item.id);
+      void loadWorkspace(true, true);
+    } catch (reason) { setError(reason instanceof Error ? reason : new Error("The doc wasn't imported.")); }
+  }
   async function createForm() {
     try {
       const parentId = librarySection === "folder" ? folderId : null;
@@ -1848,6 +1876,13 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
 
   const currentFolder = folderById.get(folderId || "") || null;
   const parentFolderId = currentFolder?.parentId || null;
+  useEffect(() => {
+    if (!scopeRootId || loading) return;
+    const inside = folderId === scopeRootId || path.some((entry) => entry.id === scopeRootId);
+    if (librarySection !== "folder" || !folderId || (currentFolder?.id === folderId && !inside)) {
+      setLibrarySection("folder"); setActiveCollection(null); setFolderId(scopeRootId);
+    }
+  }, [scopeRootId, librarySection, folderId, currentFolder?.id, path, loading]);
   const sectionLabel = librarySection === "collection" ? (activeCollection?.name || "Collection") : ({ folder: "Library", projects: "Projects", archived: "Archived", recent: "Recent", favorites: "Favorites", shared: "Shared with me", created: "Created by me", generated: "Generated", trash: "Trash" } as Record<Exclude<LibrarySection, "collection">, string>)[librarySection];
   const storageBytes = useMemo(() => items.reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0), [items]);
   const popularTags = useMemo(() => {
@@ -1875,6 +1910,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // The one New menu: sidebar, empty-space menu and the folder menu all use it.
   const newItems: ClusterActionMenuItem[] = [
     { id: "new-note", label: "New note", icon: "note", onSelect: () => void createNote() },
+    { id: "import-google-doc", label: "Import Google Doc…", icon: "globe", onSelect: () => void importGoogleDoc() },
     ...(currentUser.isAdmin ? [{ id: "new-form", label: "New form", icon: "list" as const, onSelect: () => void createForm() }] : []),
     { id: "upload", label: "Upload files", icon: "upload", onSelect: () => fileInput.current?.click() },
     { id: "upload-model-bundle", label: "Upload model bundle", description: "A model with its companion files.", icon: "model", onSelect: () => modelBundleInput.current?.click() },
@@ -1942,12 +1978,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         {dropActive ? <div className="library-drop-overlay-v531" aria-hidden="true"><span><LibraryIcon name="upload" size={28} /></span><strong>Drop files to upload</strong><small>{folderId ? `Into ${currentFolder?.title || "this folder"}` : "Into Library"}</small></div> : null}
         <div className="lib-head">
         <header className="lib-toolbar">
-          <ClusterIconButton label={explorerCollapsed ? "Show sidebar" : "Hide sidebar"} size="compact" variant="quiet" onClick={() => setExplorerCollapsed(!explorerCollapsed)}><ClusterIcon name="panel-open" /></ClusterIconButton>
+          {scopeRootId ? null : <ClusterIconButton label={explorerCollapsed ? "Show sidebar" : "Hide sidebar"} size="compact" variant="quiet" onClick={() => setExplorerCollapsed(!explorerCollapsed)}><ClusterIcon name="panel-open" /></ClusterIconButton>}
           <nav className="lib-path" aria-label="Library path">
-            {librarySection === "folder" && currentFolder ? <ClusterIconButton label="Up one folder" size="compact" variant="quiet" onClick={() => { if (!parentFolderId && inProjectTree) { openLibrarySection("projects"); return; } setFolderId(parentFolderId); setActiveItem(null); setActiveId(null); }}><LibraryIcon name="previous" size={15} /></ClusterIconButton> : null}
-            <ClusterButton unstyled type="button" onClick={() => openLibrarySection("folder")}>Library</ClusterButton>
-            {librarySection === "folder" && inProjectTree ? <span><i>/</i><ClusterButton unstyled type="button" onClick={() => openLibrarySection("projects")}>Projects</ClusterButton></span> : null}
-            {librarySection === "folder" ? <>{(inPacketsTree ? path.slice(Math.max(0, path.findIndex((entry) => entry.id === packetsRoot?.id))) : path).map((entry) => <span key={entry.id}><i>/</i><ClusterButton unstyled type="button" onClick={() => { setLibrarySection("folder"); setFolderId(entry.id); setActiveItem(null); setActiveId(null); }}>{entry.title}</ClusterButton></span>)}{currentFolder && !path.some((entry) => entry.id === currentFolder.id) ? <span><i>/</i><strong>{currentFolder.title}</strong></span> : null}</> : <span><i>/</i><strong>{sectionLabel}</strong></span>}
+            {librarySection === "folder" && currentFolder && currentFolder.id !== scopeRootId ? <ClusterIconButton label="Up one folder" size="compact" variant="quiet" onClick={() => { if (!parentFolderId && inProjectTree) { openLibrarySection("projects"); return; } setFolderId(parentFolderId); setActiveItem(null); setActiveId(null); }}><LibraryIcon name="previous" size={15} /></ClusterIconButton> : null}
+            {scopeRootId ? null : <ClusterButton unstyled type="button" onClick={() => openLibrarySection("folder")}>Library</ClusterButton>}
+            {!scopeRootId && librarySection === "folder" && inProjectTree ? <span><i>/</i><ClusterButton unstyled type="button" onClick={() => openLibrarySection("projects")}>Projects</ClusterButton></span> : null}
+            {librarySection === "folder" ? <>{(scopeRootId ? path.slice(Math.max(0, path.findIndex((entry) => entry.id === scopeRootId))) : inPacketsTree ? path.slice(Math.max(0, path.findIndex((entry) => entry.id === packetsRoot?.id))) : path).map((entry, index) => <span key={entry.id}>{scopeRootId && index === 0 ? null : <i>/</i>}<ClusterButton unstyled type="button" onClick={() => { setLibrarySection("folder"); setFolderId(entry.id); setActiveItem(null); setActiveId(null); }}>{entry.title}</ClusterButton></span>)}{currentFolder && !path.some((entry) => entry.id === currentFolder.id) ? <span>{currentFolder.id === scopeRootId ? null : <i>/</i>}<strong>{currentFolder.title}</strong></span> : null}</> : <span><i>/</i><strong>{sectionLabel}</strong></span>}
             {refreshing ? <ClusterStatus state="loading" compact>Refreshing</ClusterStatus> : null}
             {librarySection === "folder" ? <ClusterActionMenu label={currentFolder ? `${currentFolder.title} folder actions` : "Library root actions"} iconOnly className="library-breadcrumb-actions-v14" items={[
               ...newItems,
@@ -1999,7 +2035,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <div className="library-views-anchor-v22"><ClusterButton size="compact" variant="quiet" selected={showSavedViews} onClick={() => setShowSavedViews((value) => !value)} aria-expanded={showSavedViews}>Saved views</ClusterButton>
           {showSavedViews ? <div className="library-views-flyout-v22" role="region" aria-label="Saved Library views"><header><strong>Saved views</strong><ClusterButton size="compact" variant="quiet" onClick={() => setShowSavedViews(false)} aria-label="Close saved views"><LibraryIcon name="close" size={15}/></ClusterButton></header><SavedViewsToolbar scope="library.workspace" label="Library" current={savedLibraryView} autoRestore={false} onApply={(values) => { applySavedLibraryView(values); setShowSavedViews(false); }} /></div> : null}</div>
           <>
-          <ClusterSelect value={searchScope} onChange={(value) => setSearchScope(value as LibrarySearchScope)} ariaLabel="Library search scope" options={[{ value: "folder", label: "Search current folder" }, { value: "descendants", label: "Folder + subfolders" }, { value: "project", label: "Current project" }, { value: "library", label: "Entire Library" }]} />
+          <ClusterSelect value={searchScope} onChange={(value) => setSearchScope(value as LibrarySearchScope)} ariaLabel="Library search scope" options={[{ value: "folder", label: "Search current folder" }, { value: "descendants", label: "Folder + subfolders" }, { value: "project", label: "Current project" }, ...(scopeRootId ? [] : [{ value: "library", label: "Entire Library" }])]} />
           <ClusterSelect value={filters.type} onChange={(type) => setFilters((value) => ({ ...value, type }))} ariaLabel="Filter Library item type" options={[{ value: "all", label: "All item types" }, { value: "file", label: "Files" }, { value: "folder", label: "Folders" }, { value: "link", label: "Links" }, { value: "youtube-video", label: "YouTube videos" }, { value: "youtube-playlist", label: "YouTube playlists" }]} />
           <ClusterSelect value={filters.ownerId} onChange={(ownerId) => setFilters((value) => ({ ...value, ownerId }))} ariaLabel="Filter Library owner" options={[{ value: "", label: "All owners" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} />
           <ClusterSelect value={filters.status} onChange={(status) => setFilters((value) => ({ ...value, status }))} ariaLabel="Filter Library status" options={[{ value: "active", label: "Active" }, { value: "all", label: "Any status" }, { value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "needs-update", label: "Needs update" }, { value: "deprecated", label: "Deprecated" }, { value: "archived", label: "Archived" }]} />

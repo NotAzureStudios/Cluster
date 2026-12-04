@@ -11,6 +11,8 @@ export type OutboundRequestPolicy = {
   requireHttps?: boolean;
   allowHttpPrivateNetwork?: boolean;
   maxRedirects?: number;
+  /** Hand redirects back to the caller instead of following them, so it can vet each hop itself. */
+  returnRedirects?: boolean;
   maxRequestBytes?: number;
   maxResponseBytes?: number;
   /** Optional PEM trust anchor for an explicitly trusted self-hosted/private endpoint. Default platform trust remains the normal path. */
@@ -230,6 +232,7 @@ export async function secureOutboundFetch(rawUrl: string, init: RequestInit = {}
     });
 
     if ([301, 302, 303, 307, 308].includes(result.status) && result.headers.get("location")) {
+      if (policy.returnRedirects) return new Response(null, { status: result.status, statusText: result.statusText, headers: result.headers });
       if (redirectCount >= maxRedirects) throw new Error(`${policy.purpose || "Outbound request"} exceeded the redirect limit.`);
       const next = validateOutboundUrl(new URL(result.headers.get("location")!, url).toString(), policy);
       if (next.origin !== url.origin) throw new Error(`${policy.purpose || "Outbound request"} cross-origin redirect was blocked.`);
