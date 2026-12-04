@@ -29,6 +29,7 @@ function loadComponent(file) {
     if (id === "react/jsx-runtime") return require(id);
     if (id.endsWith(".css")) return {};
     if (id === "./ClusterIcon") return { ClusterIcon: () => null };
+    if (id === "./ClusterSearchField") return { ClusterSearchField: (props) => React.createElement("input", { ...props, type: "search" }) };
     throw new Error("Unexpected component dependency: " + id);
   };
   new Function("exports", "module", "require", js)(mod.exports, mod, imports);
@@ -124,7 +125,7 @@ test("Permission search and overrides filter are local controlled inputs", () =>
   assert.match(source, /const \[overridesOnly, setOverridesOnly\] = useState\(false\)/);
   assert.match(source, /const isOverride = \(key: Key\) => value\?\.\[key\] !== undefined && value\?\.\[key\] !== inheritValue/);
   assert.match(source, /overridesOnly && !isOverride\(row\.key\)/);
-  assert.match(source, /type="search" value=\{search\}/);
+  assert.match(source, /<ClusterSearchField [^>]*value=\{search\}/);
   assert.match(source, /aria-pressed=\{overridesOnly\}/);
   assert.match(source, /No tools match/);
   assert.doesNotMatch(source, /fetch\(|queryApi\(|setInterval/);

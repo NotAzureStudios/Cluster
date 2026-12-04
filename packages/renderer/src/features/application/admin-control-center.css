@@ -296,8 +296,8 @@
   .maintenance-actions button { justify-self:start; }
 }
 
-.notification-search-v251, .library-search-v217 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto !important; align-items: center; }
-.notification-search-v251 input, .library-search-v217 input { padding-inline: 0; }
+.notification-search-v251 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto !important; align-items: center; }
+.notification-search-v251 input { padding-inline: 0; }
 
 .user-management-head-v244 h2 { font-size: 1.05rem; }
 .user-management-console-v244 { border-radius: 11px; }

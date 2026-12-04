@@ -56,6 +56,7 @@ import { confirmCluster } from "../../components/cluster-dialog-service";
 import { DomainsManager } from "../domains/DomainsManager";
 import { VersioningAdminPage } from "../admin/ProductionIntegrationAdminPages";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 /** Navigation is the single section locator; avoid a second numbered progress rail. */
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
@@ -1295,10 +1296,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           {section === "roles" && (
             <div className="settings-section-v092 studio-settings-section-v272 rp">
               <div className="rp-bar">
-                <label className="rp-search">
-                  <ClusterIcon name="search" aria-hidden="true" />
-                  <input type="search" value={roleDirectorySearch} placeholder="Find a role" aria-label="Find a role" autoComplete="off" onChange={(event) => setRoleDirectorySearch(event.target.value)} />
-                </label>
+                <ClusterSearchField className="rp-search" value={roleDirectorySearch} placeholder="Find a role" aria-label="Find a role" autoComplete="off" onChange={(event) => setRoleDirectorySearch(event.target.value)} />
                 <ClusterSegmentedControl value={roleDirectoryFilter} onChange={setRoleDirectoryFilter} label="Filter roles"
                   options={ROLE_DIRECTORY_FILTER_OPTIONS.map((option) => ({ value: option.value, label: option.label, disabled: option.needsCounts && !roleMemberCounts }))} />
                 <span className="rp-count">{enabledStudioRoles.length} active</span>

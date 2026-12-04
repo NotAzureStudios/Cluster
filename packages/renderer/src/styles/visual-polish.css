@@ -208,17 +208,17 @@ details > summary:hover { background: var(--cluster-hover-surface); }
 }
 :where(.cluster-text-input-v491[type="search"], .cluster-input-v495[type="search"])::-webkit-search-cancel-button,
 :where(.global-search-input-v121, .project-section-search-v312)::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-:where(.cluster-data-search-v289, .notification-search-v251, .notification-search-v252, .library-search-v217, .mywork-search-v253, .clock-project-search-v475, .shared-create-search-v457, .shared-create-search-v466) {
+:where(.cluster-data-search-v289, .notification-search-v251, .notification-search-v252, .mywork-search-v253, .clock-project-search-v475, .shared-create-search-v457, .shared-create-search-v466) {
   border: 1px solid color-mix(in srgb, var(--cluster-border-strong, var(--cluster-border)) 82%, transparent) !important;
   border-radius: 10px !important;
   background: color-mix(in srgb, var(--cluster-surface-2) 92%, var(--cluster-surface-1)) !important;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cluster-white, #fff) 4%, transparent);
 }
-:where(.cluster-data-search-v289, .notification-search-v251, .notification-search-v252, .library-search-v217, .mywork-search-v253, .clock-project-search-v475, .shared-create-search-v457, .shared-create-search-v466):focus-within {
+:where(.cluster-data-search-v289, .notification-search-v251, .notification-search-v252, .mywork-search-v253, .clock-project-search-v475, .shared-create-search-v457, .shared-create-search-v466):focus-within {
   border-color: color-mix(in srgb, var(--cluster-focus-color) 60%, var(--cluster-border-strong, var(--cluster-border))) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--cluster-focus-color) 12%, transparent) !important;
 }
-:where(.cluster-data-search-v289, .notification-search-v251, .notification-search-v252, .library-search-v217, .mywork-search-v253, .clock-project-search-v475, .shared-create-search-v457, .shared-create-search-v466) :where(input[type="search"], input[type="text"]) {
+:where(.cluster-data-search-v289, .notification-search-v251, .notification-search-v252, .mywork-search-v253, .clock-project-search-v475, .shared-create-search-v457, .shared-create-search-v466) :where(input[type="search"], input[type="text"]) {
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;

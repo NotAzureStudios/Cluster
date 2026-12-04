@@ -315,9 +315,7 @@
 .lib-page .lib-toolbar > .cl-seg { display: inline-flex; }
 .lib-page .lib-toolbar .lib-new { margin: 0; }
 .lib-page .lib-findbar { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; min-width: 0; box-shadow: inset 0 -1px color-mix(in srgb, var(--border) 50%, transparent); }
-.lib-page .lib-search { flex: 0 1 300px; min-width: 150px; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; background: color-mix(in srgb, var(--text) 6%, transparent); }
-.lib-page .lib-search input { flex: 1; min-width: 0; height: 28px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 13px; }
-.lib-page .lib-search svg { color: var(--muted); flex: none; }
+.lib-page .lib-search { flex: 0 1 300px; min-width: 150px; }
 .lib-page .lib-type-chips { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
 .lib-page .lib-type-chips::-webkit-scrollbar { display: none; }
 .lib-page .lib-type-chips > button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }

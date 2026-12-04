@@ -16,6 +16,7 @@ import { homeRoleForUser } from "./operations-workflows";
 import { libraryStatusLabel, projectTypeBadge } from "./operations-foundation";
 import { runtimeStyle } from "../../../core/runtime-style";
 import { ClusterTimezoneSelect } from "../../../components/ClusterTimezoneSelect";
+import { ClusterSearchField } from "../../../components/ClusterSearchField";
 
 export function CommandBriefPanel({ brief, items, onOpenProjects, onOpenTimeline, onOpenBuilds, onOpenTime, onOpenLibrary, onOpenTeam, onOpenNotifications, onOpenActivity, onOpenReports, onOpenAdmin }: { brief: CommandBrief; items: AttentionItem[]; onOpenProjects: () => void; onOpenTimeline: () => void; onOpenBuilds: () => void; onOpenTime: () => void; onOpenLibrary: () => void; onOpenTeam: () => void; onOpenNotifications: () => void; onOpenActivity: () => void; onOpenReports: () => void; onOpenAdmin: () => void }) {
   const handlers: Record<AttentionItem["target"], () => void> = {
@@ -358,7 +359,7 @@ export function GlobalSearchHub({ projects, onOpenProject, onOpenBoard }: { proj
         </div>
         <span className="soft-pill">{rows.length} results</span>
       </div>
-      <ClusterTextInput className="global-search-input-v121" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" />
+      <ClusterSearchField className="global-search-input-v121" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" />
       <div className="global-search-results-v121">
         {rows.length ? (
           rows.map((row) => (

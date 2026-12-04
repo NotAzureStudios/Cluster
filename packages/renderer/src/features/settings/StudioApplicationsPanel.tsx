@@ -8,6 +8,7 @@ import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard"
 import { RequestErrorState } from "../../components/RequestState";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import "./applications-pipeline.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type MappingCandidate = { fieldId: string; label: string; profileMappingKey: string; value: unknown; allowed: boolean };
 type AnswerField = { fieldId: string; label: string; type: string; value: unknown };
@@ -252,7 +253,7 @@ export function StudioApplicationsPanel({ targetApplicationId = null }: { target
       {APPLICATION_STAGES.map((stage) => <button key={stage.value} type="button" className={statusFilter === stage.value ? "is-active" : ""} aria-pressed={statusFilter === stage.value}
         disabled={Boolean(busyAction) || loading} onClick={() => setStatusFilter(stage.value)}>{stage.label}</button>)}
       <span className="apl-stages__end">
-        <ClusterInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void applyFilters(); }} placeholder="Search applicants" aria-label="Search applicants" />
+        <ClusterSearchField value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void applyFilters(); }} placeholder="Search applicants" aria-label="Search applicants" />
         {formOptions.length > 1 ? <ClusterNativeSelect value={formFilter} aria-label="Application form" onChange={(event) => setFormFilter(event.target.value)}><option value="">All forms</option>{formOptions.map((form) => <option key={form.id} value={form.id}>{form.title}</option>)}</ClusterNativeSelect> : null}
       </span>
     </nav>

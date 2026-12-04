@@ -56,6 +56,7 @@ import { FOLDER_COLORS, FolderAppearancePicker, folderStyle, formatBytes, format
 import "./library-page.css";
 import "./library-shell.css";
 import { ClusterInput } from "../../components/ClusterNativeControls";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 const PAGE_SIZE = 80;
 
@@ -1934,7 +1935,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterButton size="compact" variant="primary" disabled={uploading.active} onClick={() => fileInput.current?.click()} aria-label="Upload"><ClusterIcon name="upload" /><span className="lib-tb-label">{uploading.active ? "Uploading…" : "Upload"}</span></ClusterButton>
         </header>
         <div className="lib-findbar">
-          <div className="library-search-v217 lib-search"><LibraryIcon name="search" size={16} /><ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${searchScopeLabel.toLowerCase()}`} aria-label={`Search Library · ${searchScopeLabel}`} />{query && <ClusterButton unstyled type="button" onClick={() => setQuery("")} aria-label="Clear search"><LibraryIcon name="close" size={14} /></ClusterButton>}</div>
+          <ClusterSearchField className="lib-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${searchScopeLabel.toLowerCase()}`} aria-label={`Search Library · ${searchScopeLabel}`} />
           {(() => {
           // Unreal-style filter bar: one tap narrows to an asset type.
           const groups = ([["image", "Images", "image"], ["model", "3D models", "model"], ["video", "Video", "video"], ["audio", "Audio", "audio"], ["text", "Text & code", "code"], ["pdf", "PDFs", "pdf"], ["office", "Documents", "note"], ["archive", "Archives", "archive"], ["ebook", "E-books", "book"]] as Array<[string, string, ClusterIconName]>)

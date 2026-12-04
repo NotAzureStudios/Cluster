@@ -50,6 +50,7 @@ import { DEFAULT_BUILD_STATUSES, DEFAULT_QA_CATEGORIES, DEFAULT_QA_CHECKLIST, DE
 import { runtimeStyle } from "../../../core/runtime-style";
 import { StatusNote } from "../../../components/StatusNote";
 import { ClusterTimezoneSelect } from "../../../components/ClusterTimezoneSelect";
+import { ClusterSearchField } from "../../../components/ClusterSearchField";
 
 export function UserEditorForm({ form, setForm, settings, departmentOptions, users = [], editingUserId = "" }: { form: any; setForm: React.Dispatch<any>; settings?: Settings; departmentOptions?: string[]; users?: UserActivitySummary[]; editingUserId?: string }) {
   function patch(key: string, value: unknown) {
@@ -898,7 +899,7 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
     <div className="ao tool-infrastructure-page">
       <div className="ti-split">
         <nav className="ti-list" aria-label="Tools">
-          <label className="ao-search"><ClusterIcon name="search" aria-hidden="true" /><input type="search" value={toolQuery} onChange={(event) => setToolQuery(event.target.value)} placeholder="Find a tool" aria-label="Search built-in tools" /></label>
+          <ClusterSearchField className="ao-search" value={toolQuery} onChange={(event) => setToolQuery(event.target.value)} placeholder="Find a tool" aria-label="Search built-in tools" />
           {Array.from(new Set(toolRows.map((tool) => tool.group))).map((group) => <section key={group}>
             <h3>{group}</h3>
             {toolRows.filter((tool) => tool.group === group).map((tool) => <button key={tool.id} type="button" className="ti-tool" aria-current={selectedTool.id === tool.id || undefined} onClick={() => setSelectedToolId(tool.id)}>

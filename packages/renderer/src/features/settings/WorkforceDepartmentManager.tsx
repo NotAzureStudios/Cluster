@@ -5,12 +5,12 @@ import { ClusterInput, ClusterTextarea } from "../../components/ClusterNativeCon
 import { ClusterEntityPicker } from "../../components/ClusterEntityPicker";
 import { departmentLeadChoices, departmentParentChoices } from "./department-assignment-choices";
 import { departmentAncestorIds, projectDepartmentHierarchy } from "./department-hierarchy";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { DepartmentIdentityMark } from "../../components/DepartmentIdentityMark";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import "./workforce-department-manager.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type DepartmentRow = {
   id: string; workspaceId: string; name: string; description?: string | null;
@@ -181,7 +181,7 @@ export function WorkforceDepartmentManager({ canEdit, onRowsLoaded }: { canEdit:
     </div>
     <div className="studio-workforce-department-layout-v11">
       <aside className="studio-workforce-department-list-v11">
-        <label><span>Search departments</span><ClusterTextInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search departments" /></label>
+        <label><span>Search departments</span><ClusterSearchField value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search departments" /></label>
         <div className="studio-workforce-hierarchy-toolbar-v11">
           <span role="status">{search.trim()
             ? `${hierarchy.matches} match${hierarchy.matches === 1 ? "" : "es"} · ${hierarchy.total} departments`

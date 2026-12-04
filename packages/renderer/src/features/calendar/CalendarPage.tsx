@@ -38,6 +38,7 @@ import { visibleCalendarConflictIds } from "./calendar-conflict-projection";
 import { DEFAULT_CALENDAR_LAYER_VISIBILITY, filterCalendarDisplayItems, type CalendarLayer, type CalendarLayerVisibility } from "./calendar-display-filters";
 import { StatusNote } from "../../components/StatusNote";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 function openSharedCalendarCreate(date = new Date()) {
   openSharedCreate("calendar", { date: calendarDateInputValue(date) });
@@ -595,7 +596,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
           </label>
         </div>
         <div className="calendar-filter-row-v189 calendar-filter-row-v190">
-          <ClusterTextInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search schedule" />
+          <ClusterSearchField value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search schedule" />
           <ClusterSelect value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter calendar by project" options={[{ value: "all", label: "All projects" }, { value: "studio", label: "Studio only" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
           <ClusterSelect value={typeFilter} onChange={setTypeFilter} ariaLabel="Filter calendar by type" options={[{ value: "all", label: "All types" }, ...eventTypes.map((type) => ({ value: type, label: levelLabel(type) }))]} />
           <ClusterSelect value={ownerFilter} onChange={setOwnerFilter} ariaLabel="Filter calendar by owner" options={[{ value: "all", label: "All owners" }, { value: "unassigned", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: displayUserName(user) }))]} />

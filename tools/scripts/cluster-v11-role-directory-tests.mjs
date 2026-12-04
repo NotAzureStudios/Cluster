@@ -11,7 +11,7 @@ const checks=[
   [page.includes('section !== "roles" || !currentUser.isAdmin'),"role counts only load for authorized administrators"],
   [page.includes('queryApi<{ roles: Array<{ id: string; members: number }> }>("/api/admin/users/assignable-roles"'),"member counts come from scoped authoritative server endpoint"],
   [page.includes('Object.fromEntries(roles.map((role) => [role.id, role.members]))'),"one catalog fetch replaces per-row role lookups"],
-  [roles.includes('type="search" value={roleDirectorySearch}'),"directory search is interactive"],
+  [/<ClusterSearchField [^>]*value=\{roleDirectorySearch\}/.test(roles),"directory search is interactive"],
   [page.includes('filterRoleDirectory(studioRoles, {') && roles.includes('visibleStudioRoles.map((role) =>'),"search filters the actual directory using a tested pure projection"],
   [roles.includes('typeof roleMemberCounts[role.id] === "number"'),"role rows display membership counts"],
   [roles.includes('typeof roleMemberCounts[selectedRole.id] === "number"'),"selected role displays assigned member count"],

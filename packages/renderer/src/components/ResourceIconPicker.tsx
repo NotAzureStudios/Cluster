@@ -4,6 +4,7 @@ import { LibraryIcon } from "./LibraryIcon";
 import { ClusterButton } from "./ClusterButton";
 import { PROJECT_ICON_OPTIONS, ResourceIdentityMark } from "./ResourceIdentityMark";
 import "./resource-icon-picker.css";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 /** Shared resource icon selector. Names stay accessible; marks never communicate warnings or permissions. */
 export function ResourceIconPicker({ value, onChange, onUpload, disabled, projectId, projectType, label }: {
@@ -39,7 +40,7 @@ export function ResourceIconPicker({ value, onChange, onUpload, disabled, projec
       {value ? <ClusterButton variant="quiet" size="compact" disabled={disabled} onClick={() => onChange(null)}>Reset</ClusterButton> : null}
     </div>
     {open ? <div className="resource-icon-picker-panel">
-      <input type="search" aria-label="Find an icon" placeholder={tab === "simple-icons" ? "Search brands (discord, steam, unreal…)" : "Search icons"} value={query} onChange={event => setQuery(event.target.value)} />
+      <ClusterSearchField aria-label="Find an icon" placeholder={tab === "simple-icons" ? "Search brands (discord, steam, unreal…)" : "Search icons"} value={query} onChange={event => setQuery(event.target.value)} />
       <div className="resource-icon-picker-tabs" role="tablist" aria-label="Icon sets">
         {([["cluster", "Cluster"], ...Object.entries(ICON_LIBRARY_SETS)] as Array<["cluster" | IconLibrarySet, string]>).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{title}</button>)}
       </div>

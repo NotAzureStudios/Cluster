@@ -22,6 +22,7 @@ import "./source-control-admin.css";
 import "./admin-ops.css";
 import { useGitCloneUrl } from "../settings/GitAccessPanel";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type Provider = {
   id: string;
@@ -407,7 +408,7 @@ export function SourceControlAdminPage(_props: { embedded?: boolean } = {}) {
       <header className="scm-bar">
         <ClusterSegmentedControl value={sourceView} onChange={(value) => setSourceView(value)} label="Source control view" options={[{ value: "repositories", label: `Repositories ${repositories.length}` }, { value: "connections", label: `Connections ${connections.length}` }]} />
         {sourceView === "repositories" && repositories.length ? <>
-          <label className="scm-search"><ClusterIcon name="search" aria-hidden="true" /><input type="search" value={repositoryQuery} onChange={(event) => setRepositoryQuery(event.target.value)} placeholder="Find a repository" aria-label="Search repositories" /></label>
+          <ClusterSearchField className="scm-search" value={repositoryQuery} onChange={(event) => setRepositoryQuery(event.target.value)} placeholder="Find a repository" aria-label="Search repositories" />
           <ClusterSegmentedControl value={repositoryScope} onChange={(value) => setRepositoryScope(value)} label="Filter repositories" options={[{ value: "all", label: "All" }, { value: "attention", label: attentionCount ? `Attention ${attentionCount}` : "Attention" }, { value: "linked", label: "Linked" }]} />
         </> : null}
         {status && !initialLoading ? <span className="scm-msg" role="status">{status}</span> : null}

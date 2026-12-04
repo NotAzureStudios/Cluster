@@ -1,13 +1,12 @@
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { formatRelativeTime, levelLabel } from "../../core/format";
 import { useServerState } from "../../core/server-state";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { NotificationRow, notificationCategoryIcon } from "./NotificationRow";
-import { ClusterActionGroup, ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
+import { ClusterActionGroup, ClusterButton } from "../../components/ClusterButton";
 import { ClusterActionMenu, ClusterBulkActionBar, ClusterUndoBar } from "../../components/ClusterContextActions";
 import { SavedViewsToolbar } from "../../components/SavedViewsToolbar";
 import { ClusterMasterDetail, useClusterDetailHistory } from "../../components/ClusterMasterDetail";
@@ -27,6 +26,7 @@ import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh
 import { CLUSTER_LIVE_NOTIFICATION_EVENT, CLUSTER_NOTIFICATION_READ_STATE_EVENT } from "./notification-events";
 import { createInboxRequestOwnership } from "./inbox-request-ownership";
 import { createInboxMutationOwnership } from "./inbox-mutation-ownership";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export type InboxItem = NotificationItem;
 
@@ -408,7 +408,7 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
         {unread.length ? <span className="nt-pop__count">{unread.length}</span> : null}
         {mutationBusy || refreshing ? <ClusterStatus state="loading" compact>{mutationBusy ? "Saving change" : "Refreshing"}</ClusterStatus> : <span className="nt-inbox__status" title={status}>{/fail|already|not available/i.test(status) ? status : ""}</span>}
         <span className="nt-inbox__tools">
-          <label className="nt-search"><ClusterIcon name="search" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search inbox" />{query ? <ClusterIconButton label="Clear search" size="compact" onClick={() => setQuery("")}><ClusterIcon name="close" /></ClusterIconButton> : null}</label>
+          <ClusterSearchField className="nt-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search inbox" />
           <label className="nt-group-select"><span>Group</span><ClusterNativeSelect aria-label="Group notifications by" value={groupMode} onChange={(event) => setGroupMode(event.target.value as InboxGroupMode)}>{(["date", "thread", "project", "category", "tool"] as InboxGroupMode[]).map((mode) => <option key={mode} value={mode}>{levelLabel(mode)}</option>)}</ClusterNativeSelect></label>
           {unread.length > 0 ? <ClusterButton variant="secondary" size="compact" disabled={mutationBusy} onClick={() => void setRead(unread.map((item) => item.id), true)} title={nextCursor ? "Marks the notifications loaded so far" : undefined}>Mark {unread.length} read</ClusterButton> : null}
           <ClusterActionMenu iconOnly label="More inbox actions" items={[

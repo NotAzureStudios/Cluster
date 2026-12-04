@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { findClusterSettings, type ClusterSettingsSearchEntry } from "./cluster-settings-search";
 import "./cluster-settings-search.css";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 /** A reusable section/field locator that never persists drafts or mutates preferences. */
 export function ClusterSettingsSearch<Id extends string>({
@@ -55,8 +56,8 @@ export function ClusterSettingsSearch<Id extends string>({
   return <div className={("cluster-settings-search-v11 " + className).trim()}>
     <label htmlFor={id}>{label}</label>
     <div className="cluster-settings-search-field-v11">
-      <input
-        id={id} type="search" autoComplete="off" placeholder="Find a setting or control…"
+      <ClusterSearchField
+        id={id} autoComplete="off" placeholder="Find a setting or control…"
         value={query} role="combobox" aria-autocomplete="list" aria-controls={listId}
         aria-expanded={visible}
         aria-activedescendant={active >= 0 ? id + "-option-" + active : undefined}
@@ -65,8 +66,7 @@ export function ClusterSettingsSearch<Id extends string>({
           if (!event.currentTarget.parentElement?.parentElement?.contains(event.relatedTarget as Node)) setExpanded(false);
         }}
         onKeyDown={onKeyDown}
-        onChange={(event) => { setQuery(event.target.value); setExpanded(true); setActiveIndex(0); }}
-      />
+        onChange={(event) => { setQuery(event.target.value); setExpanded(true); setActiveIndex(0); }} />
       <span className="cluster-settings-search-symbol-v11" aria-hidden="true">⌕</span>
     </div>
     <span className="cluster-settings-search-announcement-v11" role="status" aria-live="polite">{announcement}</span>

@@ -32,6 +32,7 @@ import { SettingsLoadingState } from "../../components/LoadingState";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type AdminDeviceRecord = { id: string; deviceId: string; label: string; platform?: string | null; userAgent: string; lastSeenAt: string; activeSessionCount: number; current?: boolean; userId: string; proofStatus?: string; proofKeyFingerprint?: string | null; cryptographicallyBound?: boolean; user?: { id: string; username: string; displayName?: string | null } };
 type ServiceCredentialRecord = { id: string; name: string; credentialType: "api_token" | "webhook_signing" | "extension_token"; scopes: string[]; tokenPrefix?: string | null; secretFingerprint?: string | null; expiresAt?: string | null; lastUsedAt?: string | null; revokedAt?: string | null; createdAt: string; rotationDue?: boolean; scopePolicyCompliant?: boolean };
@@ -2143,7 +2144,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
                   {visibleAdvancedFields.length} of {SERVER_CONFIG_FIELDS.length} editable settings
                 </span>
               </div>
-              <ClusterInput type="search" value={configSearch} onChange={(event) => setConfigSearch(event.target.value)} placeholder="Search settings" />
+              <ClusterSearchField value={configSearch} onChange={(event) => setConfigSearch(event.target.value)} placeholder="Search settings" />
             </div>
             <div className="server-config-index-grid-v238">{visibleAdvancedFields.map(renderField)}</div>
             {missingMetadataKeys.length > 0 && (

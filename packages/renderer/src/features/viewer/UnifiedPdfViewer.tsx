@@ -32,6 +32,7 @@ import { useViewerResourceScope } from "./viewer-resource-scope";
 import { openPdfPrintFrame } from "./pdf-print-frame";
 import type { ViewerAssetSessionInput, ViewerCommandDefinition, ViewerMode } from "./viewer-contracts";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -692,7 +693,7 @@ const PdfAdapter = forwardRef<PdfAdapterHandle, {
         <div style={runtimeStyle({ height: Math.max(0, (pageCount - thumbEnd) * PDF_THUMB_STRIDE) })} />
       </div> : null}
       {railMode === "outline" ? <div className="cluster-static-pdf-outline">{outline.length ? outline.map((entry) => <ClusterButton key={entry.id} type="button" variant="quiet" style={runtimeStyle({ paddingLeft: 9 + entry.depth * 14 })} onClick={() => void goOutlineDestination(entry.dest)}>{entry.title}</ClusterButton>) : <p>No document outline.</p>}</div> : null}
-      {railMode === "search" ? <div className="cluster-static-pdf-search-panel"><label><ClusterIcon name="search" /><ClusterTextInput ref={searchInputRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search document" /></label><span>{indexing ? "Indexing visible text…" : searchQuery ? `${searchHits.reduce((sum, hit) => sum + hit.count, 0)} matches${indexTruncated ? " · index truncated by budget" : ""}` : "Search starts a bounded local text index."}</span><div>{searchHits.map((hit) => <ClusterButton key={hit.page} type="button" variant="quiet" onClick={() => goToPage(hit.page)}><strong>Page {hit.page} · {hit.count}</strong><small>{hit.snippet}</small></ClusterButton>)}</div></div> : null}
+      {railMode === "search" ? <div className="cluster-static-pdf-search-panel"><label><ClusterIcon name="search" /><ClusterSearchField ref={searchInputRef} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search document" /></label><span>{indexing ? "Indexing visible text…" : searchQuery ? `${searchHits.reduce((sum, hit) => sum + hit.count, 0)} matches${indexTruncated ? " · index truncated by budget" : ""}` : "Search starts a bounded local text index."}</span><div>{searchHits.map((hit) => <ClusterButton key={hit.page} type="button" variant="quiet" onClick={() => goToPage(hit.page)}><strong>Page {hit.page} · {hit.count}</strong><small>{hit.snippet}</small></ClusterButton>)}</div></div> : null}
     </aside> : null}
     <section className="cluster-static-pdf-workspace">
       <div className="cluster-static-pdf-contextbar">

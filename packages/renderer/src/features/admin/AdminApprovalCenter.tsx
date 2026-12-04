@@ -1,5 +1,4 @@
 import { ClusterNativeSelect } from "../../components/ClusterNativeControls";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
@@ -10,6 +9,7 @@ import { api } from "../../core/api";
 import { copyWorkLink } from "../workflow/work-actions";
 import "./admin-workflows.css";
 import { ageDays, approvalPriority, sortApprovalQueue, type ApprovalItem, type ApprovalSort } from "./admin-approval-queue";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type ApprovalPayload = { requests: ApprovalItem[]; avatarAudits: ApprovalItem[]; warnings?: string[] };
 type ProjectOption = { id: string; name: string };
@@ -213,7 +213,7 @@ export function AdminApprovalCenter({ projects = [] }: { projects?: ProjectOptio
       <ClusterButton unstyled type="button" className={statusFilter === "rejected" ? "active" : ""} onClick={() => { setStatusFilter("rejected"); setAgingOnly(false); }}><strong>{counts.rejected}</strong><span>Rejected</span></ClusterButton>
     </div>
     <div className="admin-approval-toolbar-v249">
-      <ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search approvals" aria-label="Search approvals" />
+      <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search approvals" aria-label="Search approvals" />
       <ClusterNativeSelect value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setAgingOnly(false); }} aria-label="Approval status"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All status</option></ClusterNativeSelect>
       <ClusterNativeSelect value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} aria-label="Approval priority"><option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></ClusterNativeSelect>
       <ClusterNativeSelect value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Approval type"><option value="all">All types</option>{types.map((type) => <option key={type} value={type}>{typeLabel(type)}</option>)}</ClusterNativeSelect>

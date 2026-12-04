@@ -15,6 +15,7 @@ import { AccountCredentialHandoff } from "../people/AccountCredentialHandoff";
 import { PeopleAccountProvisioningWizard } from "../people/PeopleAccountProvisioningWizard";
 import { useAccountProvisioning } from "../people/use-account-provisioning";
 import "./admin-users.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 /* Admin → Users. Every account in one dense list; the status views
    (All, Needs setup, Restricted, …) nest under Users in the Admin nav.
@@ -203,10 +204,7 @@ export function AdminUsersPage({ currentUser, onOpenPerson, startCreating = fals
     </>}>
     {view === "applicants" ? <StudioApplicationsPanel targetApplicationId={(() => { const inspect = new URLSearchParams(window.location.search).get("inspect") || ""; return inspect.startsWith("studio-application:") ? inspect.slice("studio-application:".length) : null; })()} /> : <>
     <div className="au-bar">
-      <label className="au-search">
-        <ClusterIcon name="search" />
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, username or email" aria-label="Search accounts" />
-      </label>
+      <ClusterSearchField className="au-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, username or email" aria-label="Search accounts" />
       <ClusterNativeSelect aria-label="Account type" value={accountType} onChange={(event) => setAccountType(event.target.value as TypeFilter)}>
         <option value="all">All types</option><option value="employee">Employees</option><option value="contractor">Contractors</option><option value="client">Clients</option><option value="guest">Guests</option>
       </ClusterNativeSelect>

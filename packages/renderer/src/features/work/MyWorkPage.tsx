@@ -1,4 +1,3 @@
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { MyFormsPanel } from "../settings/MyFormsPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CLUSTER_WORK_ASSIGNMENT_CHANGED_EVENT, type ClusterAssignmentChange } from "@cluster/shared";
@@ -26,6 +25,7 @@ import { sourceReviewWorkTarget, sourceReviewNeedsAction } from "../projects/sou
 import type { ActivityEvent, Project, ProjectSnapshot, TeamAssignment, TimeEntry, TimeSummary, UpcomingPayload, User } from "../application/application-models";
 import "./my-work.css";
 import { StatusNote } from "../../components/StatusNote";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type MyWorkSourceReview = {
   id: string;
@@ -510,15 +510,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
               <h2>Assigned work</h2>
               <span>{visibleCards.length} shown</span>
             </div>
-            <label className="mywork-search-v253">
-              <ClusterIcon name="search" />
-              <ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search assigned work" />
-              {query && (
-                <ClusterButton unstyled type="button" onClick={() => setQuery("")} aria-label="Clear search">
-                  <ClusterIcon name="close" />
-                </ClusterButton>
-              )}
-            </label>
+            <ClusterSearchField className="mywork-search-v253" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search assigned work" />
           </header>
           {(myCalendarEvents.length > 0 || myScheduleBlocks.length > 0) && <div className="mywork-assigned-schedule-v491">
             <span><strong>{myCalendarEvents.length}</strong> calendar assignment{myCalendarEvents.length === 1 ? "" : "s"}</span>

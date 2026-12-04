@@ -27,6 +27,7 @@ import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-ty
 import { openSharedCreate } from "../create/shared-create-handoff";
 import { PersonnelRecordsPanel } from "../people/PersonnelRecordsPanel";
 import { createPacketWorkflowGate } from "./packet-workflow-gate";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type PacketStats = {
   total: number;
@@ -792,7 +793,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
           </div>
           <div className="packet-shelf-tools-v248">
 
-          <ClusterTextInput type="search" value={packetQuery} onChange={(event) => setPacketQuery(event.target.value)} placeholder="Find packet" aria-label="Search packets" />
+          <ClusterSearchField value={packetQuery} onChange={(event) => setPacketQuery(event.target.value)} placeholder="Find packet" aria-label="Search packets" />
           <div className="packets-view-toggle-v248"><ClusterButton type="button" variant="quiet" size="compact" className={view === "grid" ? "active" : ""} selected={view === "grid"} onClick={() => setView("grid")} aria-label="Grid view"><LibraryIcon name="grid" size={17} /></ClusterButton><ClusterButton type="button" variant="quiet" size="compact" className={view === "list" ? "active" : ""} selected={view === "list"} onClick={() => setView("list")} aria-label="List view"><LibraryIcon name="list" size={17} /></ClusterButton></div>
           </div>
         </div>
@@ -920,7 +921,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
 
           {activePacket.canAuthor ? <>
           <div className="packet-resource-tools-v248">
-            <ClusterTextInput type="search" value={resourceQuery} onChange={(event) => setResourceQuery(event.target.value)} placeholder="Search this packet" aria-label="Search packet resources" />
+            <ClusterSearchField value={resourceQuery} onChange={(event) => setResourceQuery(event.target.value)} placeholder="Search this packet" aria-label="Search packet resources" />
             <div className="packet-filter-bar-v248">{filters.map(([value, label]) => <ClusterButton type="button" variant="quiet" size="compact" key={value} className={resourceFilter === value ? "active" : ""} selected={resourceFilter === value} onClick={() => setResourceFilter(value)}>{label}<b>{resourceCounts[value]}</b></ClusterButton>)}</div>
           </div>
 

@@ -19,9 +19,9 @@ import { displayUserName, presenceLabel, presenceState, userInitial } from "../p
 import type { ActivityEvent, ActivityViewMode, Project, TimeEntry, UserActivitySummary } from "../application/application-models";
 import { projectMemberIds } from "../projects/projects-utils";
 import "./activity.css";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh";
 import { StatusNote } from "../../components/StatusNote";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export function ActivityPage({ projects, onOpenProject, onOpenTickets, onOpenQa, onOpenTime, projectTypeLabel, projectStatusLabel, adminMode = false, initialView, embedded = false }: { projects: Project[]; onOpenProject: (projectId: string) => void; onOpenTickets: () => void; onOpenQa: () => void; onOpenTime: () => void; projectTypeLabel: (project: Project) => string; projectStatusLabel: (project: Pick<Project, "status" | "archived">) => string; adminMode?: boolean; initialView?: ActivityViewMode; embedded?: boolean }) {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
@@ -381,7 +381,7 @@ export function ActivityPage({ projects, onOpenProject, onOpenTickets, onOpenQa,
 
       {(viewMode === "feed" || viewMode === "pulse" || viewMode === "users" || viewMode === "audit") && (
         <div className="activity-filterbar-v245">
-          <ClusterTextInput type="search" aria-label="Search activity" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search activity" />
+          <ClusterSearchField aria-label="Search activity" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search activity" />
           <ClusterNativeSelect aria-label="Project filter" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
             <option value="all">All projects</option>
             {projects.map((project) => (
@@ -456,7 +456,7 @@ export function ActivityPage({ projects, onOpenProject, onOpenTickets, onOpenQa,
                 <strong>{count}</strong>
               </ClusterButton>
             ))}
-            <ClusterTextInput type="search" value={presenceQuery} onChange={(event) => setPresenceQuery(event.target.value)} placeholder="Search people" aria-label="Search people" />
+            <ClusterSearchField value={presenceQuery} onChange={(event) => setPresenceQuery(event.target.value)} placeholder="Search people" aria-label="Search people" />
           </div>
           <div className="activity-presence-table-v245">
             <div className="activity-presence-head-v245">

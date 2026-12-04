@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { ClusterIcon } from "./ClusterIcon";
-import { ClusterInput } from "./ClusterNativeControls";
 import { edgeClusterActiveValue, moveClusterActiveValue, resolveClusterActiveValue } from "./cluster-listbox-navigation";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 export type ClusterMultiSelectOption = {
   value: string;
@@ -126,7 +126,7 @@ export function ClusterMultiSelect({
       >
         {searchable ? (
           <div className="cluster-field-v425">
-            <ClusterInput ref={searchRef} type="search" role="combobox" aria-expanded="true" aria-controls={resultsId} aria-autocomplete="list" aria-activedescendant={activeIndex >= 0 ? `${optionId}-${activeIndex}` : undefined} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchPlaceholder} aria-label={`Search ${ariaLabel.toLowerCase()}`} autoComplete="off" />
+            <ClusterSearchField ref={searchRef} role="combobox" aria-expanded="true" aria-controls={resultsId} aria-autocomplete="list" aria-activedescendant={activeIndex >= 0 ? `${optionId}-${activeIndex}` : undefined} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchPlaceholder} aria-label={`Search ${ariaLabel.toLowerCase()}`} autoComplete="off" />
           </div>
         ) : null}
         <div id={resultsId} role="listbox" aria-label={ariaLabel} aria-multiselectable="true">

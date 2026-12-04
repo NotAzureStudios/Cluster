@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterModal } from "../../components/ClusterModal";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { type AppScreen } from "../../core/navigation";
 import { canNavigateFromHelp, searchHelpTopics, visibleHelpTopics } from "./contextual-help";
 import "./contextual-help.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export function ClusterHelpDialog({ open, screen, onClose, canAccess, onNavigate, onOpenShortcuts }: {
   open: boolean; screen: AppScreen; onClose: () => void;
@@ -24,7 +24,7 @@ export function ClusterHelpDialog({ open, screen, onClose, canAccess, onNavigate
       <ClusterButton type="button" variant="quiet" size="compact" onClick={onClose}>Close</ClusterButton>
     </header>
     <div className="cluster-help-search">
-      <ClusterTextInput id="cluster-help-filter" type="search" aria-label="Search Info" value={query} onChange={(event) => { setQuery(event.target.value); setSelected(null); }} placeholder="Search tools and tasks" autoFocus />
+      <ClusterSearchField id="cluster-help-filter" aria-label="Search Info" value={query} onChange={(event) => { setQuery(event.target.value); setSelected(null); }} placeholder="Search tools and tasks" autoFocus />
     </div>
     <div className="cluster-help-layout">
       <nav className="cluster-help-topics" aria-label="Help topics">

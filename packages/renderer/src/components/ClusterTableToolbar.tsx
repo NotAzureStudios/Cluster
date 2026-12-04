@@ -2,8 +2,8 @@ import { useRef, type KeyboardEventHandler, type ReactNode, type Ref } from "rea
 import { ClusterActionGroup, ClusterIconButton } from "./ClusterButton";
 import { ClusterFilterBar } from "./ClusterFilterBar";
 import { ClusterIcon } from "./ClusterIcon";
-import { ClusterTextInput } from "./ClusterTextInput";
 import { ClusterToolbar } from "./ClusterToolbar";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 export type ClusterTableToolbarProps = {
   query: string;
@@ -43,9 +43,9 @@ export function ClusterTableToolbar({
       <label ref={searchRootRef} className="cluster-data-search-v289">
         <span className="sr-only-v204">{searchLabel}</span>
         <ClusterIcon name="search" />
-        <ClusterTextInput
+        <ClusterSearchField
           ref={inputRef}
-          type="search"
+         
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={(event) => {
@@ -59,8 +59,7 @@ export function ClusterTableToolbar({
           placeholder={placeholder}
           aria-label={searchLabel}
           autoComplete="off"
-          spellCheck={false}
-        />
+          spellCheck={false} />
         {query ? <ClusterIconButton label={clearLabel} size="compact" onClick={() => { onQueryChange(""); focusSearch(); }}><ClusterIcon name="close" /></ClusterIconButton> : shortcut ? <kbd className="cluster-data-shortcut-v495" aria-hidden="true">{shortcut}</kbd> : null}
       </label>
       {filters ? <ClusterFilterBar label={`${label} filters`}>{filters}</ClusterFilterBar> : null}

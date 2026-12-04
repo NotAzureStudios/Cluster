@@ -2,9 +2,9 @@ import { useMemo, useRef, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterFloatingSurface } from "../../components/ClusterFloatingSurface";
 import { ClusterIcon } from "../../components/ClusterIcon";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import type { DashboardWidgetKey } from "../application/application-models";
 import { DASHBOARD_WIDGET_GROUPS, HOME_WIDGET_REGISTRY } from "./home-widget-model";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 /** The "+" in edit mode: every widget not already on Home, grouped, one click to add. */
 export function HomeWidgetGallery({ available, placed, onAdd }: {
@@ -26,7 +26,7 @@ export function HomeWidgetGallery({ available, placed, onAdd }: {
     <>
       <ClusterButton ref={anchorRef} variant="secondary" aria-expanded={open} onClick={() => setOpen((value) => !value)}><ClusterIcon name="plus" />Add widget</ClusterButton>
       <ClusterFloatingSurface open={open} anchorRef={anchorRef} label="Add widget" placement="bottom-end" autoFocus="first" autoFocusSelector="input" onDismiss={() => setOpen(false)} className="hw-gallery">
-        <ClusterTextInput type="search" value={query} placeholder="Search widgets" aria-label="Search widgets" onChange={(event) => setQuery(event.target.value)} />
+        <ClusterSearchField value={query} placeholder="Search widgets" aria-label="Search widgets" onChange={(event) => setQuery(event.target.value)} />
         <div className="hw-gallery-list">
           {groups.length ? groups.map((group) => (
             <section key={group.key} aria-label={group.label}>

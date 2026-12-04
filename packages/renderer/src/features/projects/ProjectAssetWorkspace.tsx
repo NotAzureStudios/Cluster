@@ -17,6 +17,7 @@ import { ProjectSectionHeader, ProjectSectionStatus } from "./ProjectWorkspacePr
 import { LinkedWorkPanel } from "../workflow/LinkedWorkPanel";
 import { WorkActionMenu } from "../workflow/WorkActionMenu";
 import { UnifiedAudioViewer, UnifiedImageViewer, UnifiedPdfViewer, UnifiedThreeViewer, UnifiedVideoViewer } from "../viewer";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 const ASSET_ROLES = ["source", "derived", "proxy", "export", "reference", "deliverable"] as const;
 const ASSET_STATUSES = ["active", "review", "approved", "superseded", "archived"] as const;
@@ -411,7 +412,7 @@ export function ProjectAssetWorkspace({ project, currentUser, canContribute, can
     {lastArchivedAsset ? <ClusterRecoveryNotice message={`${lastArchivedAsset.title} archived.`} onAction={undoArchive} onDismiss={() => setLastArchivedAsset(null)} /> : null}
 
     <div className="project-asset-toolbar-v495">
-      <ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title, file name, tags…" aria-label="Search project assets" />
+      <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title, file name, tags…" aria-label="Search project assets" />
       <ClusterNativeSelect value={collection} onChange={(event) => setCollection(event.target.value)} aria-label="Asset collection"><option value="all">All collections</option>{payload.collections.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.count})</option>)}</ClusterNativeSelect>
       <ClusterNativeSelect value={role} onChange={(event) => setRole(event.target.value)} aria-label="Asset role"><option value="all">All roles</option>{ASSET_ROLES.map((item) => <option key={item} value={item}>{labelize(item)}</option>)}</ClusterNativeSelect>
       <ClusterNativeSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Asset status"><option value="all">All statuses</option>{ASSET_STATUSES.map((item) => <option key={item} value={item}>{labelize(item)}</option>)}</ClusterNativeSelect>

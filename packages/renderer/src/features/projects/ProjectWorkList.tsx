@@ -9,6 +9,7 @@ import { ClusterActionMenu, type ClusterActionMenuItem } from "../../components/
 import { collectBoardCards } from "./projects-utils";
 import "./project-overview.css";
 import type { Board, Card, Project, TicketCard, User } from "../application/application-models";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type Filter = "mine" | "open" | "done" | "all";
 type Milestone = { id: string; title: string; startsAt: string; total: number; done: number };
@@ -127,7 +128,7 @@ export function ProjectWorkList({ project, currentUser, users, canContribute, on
         {([["mine", "Mine", mine.length], ["open", "Open", open.length], ["done", "Done", done.length], ["all", "All", cards.length]] as const).map(([id, label, count]) =>
           <ClusterButton unstyled key={id} type="button" role="tab" aria-selected={filter === id} className={filter === id ? "is-active" : ""} onClick={() => setFilter(id)}>{label}<small>{count}</small></ClusterButton>)}
       </div>
-      <ClusterTextInput type="search" className="pj-work__search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter" aria-label="Filter work" />
+      <ClusterSearchField className="pj-work__search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter" aria-label="Filter work" />
     </header>
     {canContribute && quickAddList ? <form className="pj-work__add" onSubmit={(event) => { event.preventDefault(); void createTicket(); }}>
       <ClusterIcon name="plus" />

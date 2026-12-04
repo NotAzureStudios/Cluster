@@ -7,6 +7,7 @@ import { api } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import { downloadJsonFile } from "../../core/storage";
 import { useVisibleRefresh } from "../../core/visible-refresh";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type EvidenceStream = "operational" | "audit" | "security";
 type EvidenceSeverity = "info" | "warning" | "error";
@@ -180,7 +181,7 @@ export function OperationsEvidencePanel() {
       </div>
 
       <div className="management-grid compact operations-evidence-filters-v9k">
-        <label><span>Search</span><ClusterInput type="search" value={draft.q} onChange={(event) => setDraft((value) => ({ ...value, q: event.target.value }))} placeholder="Event, component, resource, trace..." /></label>
+        <label><span>Search</span><ClusterSearchField value={draft.q} onChange={(event) => setDraft((value) => ({ ...value, q: event.target.value }))} placeholder="Event, component, resource, trace..." /></label>
         <label><span>Severity</span><ClusterNativeSelect value={draft.severity} onChange={(event) => setDraft((value) => ({ ...value, severity: event.target.value as Filters["severity"] }))}><option value="">All severities</option><option value="info">Info</option><option value="warning">Warning</option><option value="error">Error</option></ClusterNativeSelect></label>
         <label><span>Time</span><ClusterNativeSelect value={draft.window} onChange={(event) => setDraft((value) => ({ ...value, window: event.target.value as TimeWindow }))}><option value="15m">Last 15 minutes</option><option value="1h">Last hour</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></ClusterNativeSelect></label>
         <label><span>Component</span><ClusterInput value={draft.component} onChange={(event) => setDraft((value) => ({ ...value, component: event.target.value }))} placeholder="api, persistence..." /></label>

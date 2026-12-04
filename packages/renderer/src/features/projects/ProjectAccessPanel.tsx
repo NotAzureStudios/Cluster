@@ -20,6 +20,7 @@ import type {
   Project, ProjectMediaPayload, ProjectShareLink, User,
 } from "../application/application-models";
 import "./project-access.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type AccessExplainAction = "view" | "contribute" | "manage";
 type AccessPerson = {
@@ -452,7 +453,7 @@ export function ProjectAccessPanelFeature({ project, media, currentUser, helpers
       {isManager ? <section className="pa-card" aria-label="Who has access">
         <header className="pa-card__head">
           <h3>People</h3>
-          <label className="pa-search"><ClusterIcon name="search" aria-hidden="true" /><input type="search" value={peopleSearch} placeholder="Find a person" aria-label="Find a person" onChange={(event) => setPeopleSearch(event.target.value)} /></label>
+          <ClusterSearchField className="pa-search" value={peopleSearch} placeholder="Find a person" aria-label="Find a person" onChange={(event) => setPeopleSearch(event.target.value)} />
           <ClusterSegmentedControl value={peopleFilter} onChange={setPeopleFilter} label="Show people"
             options={[{ value: "access", label: "Has access" }, { value: "none", label: "No access" }, { value: "all", label: "All" }]} />
         </header>

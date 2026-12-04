@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { ClusterButton } from "./ClusterButton";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { ClusterIcon } from "./ClusterIcon";
-import { ClusterInput } from "./ClusterNativeControls";
 import { edgeClusterActiveValue, moveClusterActiveValue, resolveClusterActiveValue } from "./cluster-listbox-navigation";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 export type ClusterComboboxOption = {
   value: string;
@@ -139,7 +139,7 @@ export function ClusterCombobox({
         }}
       >
         <div className="cluster-field-v425">
-          <ClusterInput ref={searchRef} type="search" role="combobox" aria-expanded="true" aria-controls={resultsId} aria-autocomplete="list" aria-activedescendant={activeIndex >= 0 ? `${optionId}-${activeIndex}` : undefined} value={query} onChange={(event) => { setQuery(event.target.value); onSearchChange?.(event.target.value); }} placeholder={searchPlaceholder} aria-label={`Search ${ariaLabel.toLowerCase()}`} autoComplete="off" />
+          <ClusterSearchField ref={searchRef} role="combobox" aria-expanded="true" aria-controls={resultsId} aria-autocomplete="list" aria-activedescendant={activeIndex >= 0 ? `${optionId}-${activeIndex}` : undefined} value={query} onChange={(event) => { setQuery(event.target.value); onSearchChange?.(event.target.value); }} placeholder={searchPlaceholder} aria-label={`Search ${ariaLabel.toLowerCase()}`} autoComplete="off" />
         </div>
         <div id={resultsId} role="listbox" aria-label={ariaLabel}>
           {visible.map((option, index) => {

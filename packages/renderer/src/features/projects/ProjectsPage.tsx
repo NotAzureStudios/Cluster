@@ -37,6 +37,7 @@ import { projectInspectorReturnFocus } from "./project-inspector-focus";
 import { projectAttentionScore, type ProjectPortfolioFocus } from "./project-portfolio-model";
 import { planMissingProjectSnapshotBatches, projectRevisionKey, projectSnapshotInvalidationTarget, projectSnapshotRetryDelayMs } from "./project-snapshot-batching";
 import "./projects.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 const PROJECT_RENDER_BATCH = 120;
 const PROJECT_NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -835,18 +836,14 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
               </ClusterButton>)}
             </nav>
             <div className="pl-bar__tools">
-              <label className="pl-search">
-                <ClusterIcon name="search" />
-                <input ref={searchRef} type="search" value={query} placeholder="Search" aria-label="Search projects"
+              <ClusterSearchField className="pl-search" ref={searchRef} value={query} placeholder="Search" aria-label="Search projects"
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") { setQuery(""); event.currentTarget.blur(); }
                     if (event.key === "ArrowDown") { event.preventDefault(); navigateSelection(1); }
                     if (event.key === "ArrowUp") { event.preventDefault(); navigateSelection(-1); }
                     if (event.key === "Enter" && selectedProject) onOpenProject(selectedProject.id);
-                  }} />
-                {!query ? <kbd>/</kbd> : null}
-              </label>
+                  }} trailing={!query ? <kbd>/</kbd> : null} />
               <ClusterFilterPopover className="pl-filter" panelClassName="projects-more-filters-panel-v547" label="Filter" count={secondaryFilterCount + statusFilterCount}>
                 <div className="projects-more-filters-body-v57">
                   <label className="field"><span>Status</span><ClusterNativeSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}><option value="all">Any</option><option value="attention">Needs work</option><option value="ready">Ready</option><option value="active">Active</option><option value="on_hold">On hold</option><option value="archived">Archived</option></ClusterNativeSelect></label>

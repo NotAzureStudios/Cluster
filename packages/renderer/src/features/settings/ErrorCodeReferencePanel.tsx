@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { CLUSTER_ERROR_CODES } from "@cluster/shared";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export function ErrorCodeReferencePanel() {
   const [query, setQuery] = useState("");
@@ -19,7 +19,7 @@ export function ErrorCodeReferencePanel() {
       <div className="error-code-reference-body-v532" aria-labelledby="cluster-error-code-title">
         <label className="error-code-search-v311">
           <span className="sr-only">Search error codes</span>
-          <ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search codes" />
+          <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search codes" />
         </label>
         <div className="error-code-list-v311">
           {rows.map((item) => (

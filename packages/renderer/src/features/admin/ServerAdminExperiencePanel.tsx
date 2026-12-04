@@ -1,4 +1,3 @@
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterButton } from "../../components/ClusterButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, queryApi } from "../../core/api";
@@ -7,6 +6,7 @@ import { LoadingState } from "../../components/LoadingState";
 import { RequestErrorState } from "../../components/RequestState";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import "./server-admin-experience.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type OpsHealth = {
   ok: boolean;
@@ -310,7 +310,7 @@ export function ServerAdminExperiencePanel({ onOpenServerConfig, onOpenMaintenan
             {(sync?.devices?.versions || []).slice(0, 4).map((entry) => <span key={`version-${entry.value}`}>v{entry.value} <b>{entry.count}</b></span>)}
             {(sync?.devices?.platforms || []).slice(0, 3).map((entry) => <span key={`platform-${entry.value}`}>{entry.value} <b>{entry.count}</b></span>)}
           </div>
-          <label className="server-admin-search-v495"><span>Client drill-down</span><ClusterTextInput type="search" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} placeholder="Search client, platform, version" /></label>
+          <label className="server-admin-search-v495"><span>Client drill-down</span><ClusterSearchField value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} placeholder="Search client, platform, version" /></label>
           <div className="server-admin-client-list-v495">{clientRows.slice(0, 6).map((client) => <div key={client.id}><span><b>{client.name}</b><small>{client.platform} · v{client.clientVersion} · schema {client.mutationSchemaVersion || 1}</small></span><em>{timeLabel(client.lastSeenAt)}</em></div>)}{!clientRows.length ? <ClusterEmptyState compact kind="filtered" title="No matching registered clients" description="Adjust the client filters or wait for another registered client to report in." /> : null}</div>
         </section>
 

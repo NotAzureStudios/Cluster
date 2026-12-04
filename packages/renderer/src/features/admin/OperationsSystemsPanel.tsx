@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
-import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { api, queryApi } from "../../core/api";
 import { useVisibleRefresh } from "../../core/visible-refresh";
 import "./admin-ops.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type SyncClient = {
   id: string;
@@ -220,7 +220,7 @@ export function OperationsSystemsPanel() {
           <h3 className="ao-card__title">Clients <small>{clients?.total ?? ""}</small>
             <ClusterSegmentedControl value={state} onChange={setState} label="Client state" options={[{ value: "all", label: "All" }, { value: "active", label: "Active" }, { value: "stale", label: "Stale" }]} />
           </h3>
-          <label className="ao-search"><ClusterIcon name="search" aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, platform or version" aria-label="Search clients" /></label>
+          <ClusterSearchField className="ao-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, platform or version" aria-label="Search clients" />
           {clients?.clients.length ? <ul className="ao-rows">{clients.clients.map((client) => <li key={client.id} className="ao-row ao-row--plain">
             <span className="ao-row__main"><b title={client.id}>{client.name && !/^Unnamed client/i.test(client.name) ? client.name : client.platform && client.platform !== "unknown" ? client.platform : "Browser"}</b><small>{[client.platform, client.clientVersion].filter((value) => value && value !== "unknown").join(" · ") || client.id.slice(0, 8)}</small></span>
             <span className="ao-row__end"><small>{short(client.lastSeenAt)}</small></span>
@@ -234,7 +234,7 @@ export function OperationsSystemsPanel() {
               {Object.entries(API_TOOL_POSTURE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </ClusterNativeSelect>
           </h3>
-          <label className="ao-search"><ClusterIcon name="search" aria-hidden="true" /><input type="search" value={apiToolQuery} onChange={(event) => setApiToolQuery(event.target.value)} placeholder="Tool, route or module" aria-label="Find a tool" /></label>
+          <ClusterSearchField className="ao-search" value={apiToolQuery} onChange={(event) => setApiToolQuery(event.target.value)} placeholder="Tool, route or module" aria-label="Find a tool" />
           {apiToolError ? <p className="ao-sub" role="alert">{apiToolError}</p> : null}
           {apiToolRows.length ? <ul className="ao-rows">{apiToolRows.map((tool) => <li key={tool.key} className="ao-row" data-tone={toolTone(tool) || undefined}>
             <i className="ao-dot" aria-hidden="true" />

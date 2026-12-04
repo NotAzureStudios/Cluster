@@ -4,6 +4,7 @@ import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { api, apiErrorPresentation } from "../../core/api";
 import "./admin-diagnostics.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type View = "database" | "storage" | "recovery" | "services" | "api";
 const SOURCES: Record<Exclude<View, "api">, { path: string; pick: (value: any) => unknown }> = {
@@ -63,7 +64,7 @@ function ApiReference() {
   if (error) return <p role="alert" className="muted">{error}</p>;
   return <div className="adx-api">
     <div className="adx-api__bar">
-      <input className="adx-api__search" type="search" placeholder="Search endpoints" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search endpoints" />
+      <ClusterSearchField className="adx-api__search" placeholder="Search endpoints" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search endpoints" />
       <ClusterButton type="button" size="compact" variant="secondary" disabled={!spec} onClick={download}>Download OpenAPI</ClusterButton>
     </div>
     {groups.map(([tag, rows]) => <details key={tag} open={Boolean(query)}><summary>{tag} <span className="muted">{rows.length}</span></summary>

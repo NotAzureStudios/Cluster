@@ -15,11 +15,11 @@ import { ClusterFileButton } from "./ClusterFileButton";
 import { ClusterField } from "./ClusterField";
 import { ClusterIcon } from "./ClusterIcon";
 import { ClusterSelect } from "./ClusterSelect";
-import { ClusterTextInput } from "./ClusterTextInput";
 import { emitProjectWorkflowUpdate, subscribeProjectWorkflowUpdate } from "../core/project-workflow-storage";
 import { openClusterWorkNavigation } from "../features/workflow/work-navigation";
 import { clusterResourceNavigation } from "../features/workflow/resource-navigation";
 import "../features/workflow/linked-work.css";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 const ROLE_RELATIONSHIP: Record<SharedWorkAttachmentRole, ClusterWorkflowRelationship> = {
   attachment: "references",
@@ -234,7 +234,7 @@ export function SharedWorkEvidencePanel({
     {managing && payload?.canEdit ? <div className="linked-work-manager-v491">
       <div className="linked-work-manager-fields-v491">
         <ClusterField label="Role"><ClusterSelect ariaLabel="Evidence role" value={role} onChange={(value) => setRole(value as SharedWorkAttachmentRole)} options={SHARED_WORK_ATTACHMENT_ROLES.map((value) => ({ value, label: humanize(value) }))} /></ClusterField>
-        <ClusterField label="Find existing"><ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search project assets, Library, review" /></ClusterField>
+        <ClusterField label="Find existing"><ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search project assets, Library, review" /></ClusterField>
         <ClusterField label="Upload">{payload.canUpload ? <ClusterFileButton label="Upload new file" size="compact" busy={busy} disabled={busy} onChange={upload}>Upload file</ClusterFileButton> : <span className="muted">Files permission required</span>}</ClusterField>
       </div>
       <div className="linked-work-candidates-v491">

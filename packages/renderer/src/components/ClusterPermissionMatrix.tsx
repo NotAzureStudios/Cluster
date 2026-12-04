@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ClusterIcon } from "./ClusterIcon";
 import "./cluster-permission-matrix.css";
+import { ClusterSearchField } from "./ClusterSearchField";
 
 /** A presentation-only permission matrix. Role/department policy and allowed
  * transitions remain owned by the caller and verified by the server.
@@ -60,10 +61,7 @@ export function ClusterPermissionMatrix<Key extends string, Level extends string
 
   return <div className="pm" role="group" aria-label={label}>
     <div className="pm-bar">
-      <label className="pm-search">
-        <ClusterIcon name="search" aria-hidden="true" />
-        <input type="search" value={search} placeholder="Find a tool" aria-label="Find a tool" autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
-      </label>
+      <ClusterSearchField className="pm-search" value={search} placeholder="Find a tool" aria-label="Find a tool" autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
       <button type="button" className="pm-chip" aria-pressed={overridesOnly} disabled={!overrideCount && !overridesOnly} onClick={() => setOverridesOnly((current) => !current)}>
         Overrides<b>{overrideCount}</b>
       </button>

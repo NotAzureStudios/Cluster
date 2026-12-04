@@ -1,7 +1,7 @@
 import { boardHistoryShortcut, boardHistoryTargetContext } from "./board-history-shortcuts";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import type { BoardPlanningPayload } from "@cluster/shared";
-import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
+import { ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { WorkspaceDirectory } from "../workspaces/WorkspaceDirectory";
@@ -53,6 +53,7 @@ import { SharedWorkActivityPanel } from "../../components/SharedWorkActivityPane
 import { SharedWorkWatchControl } from "../../components/SharedWorkWatchControl";
 import { ResourceSyncBadge } from "../../components/SyncStatusIndicator";
 import { BoardArchiveTray, BoardManagerModal, CardModal, ColumnSettingsModal } from "./BoardWorkspaceDialogs";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 import {
   BOARD_CARD_RENDER_BATCH,
   DroppableList,
@@ -1238,7 +1239,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
 
         <div className="board-toolbar panel board-workspace-search-v256 cluster-dense-toolbar">
           <div className="field board-search-field">
-            <ClusterTextInput ref={searchInputRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search cards  /" aria-label="Search board cards" />
+            <ClusterSearchField ref={searchInputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search cards  /" aria-label="Search board cards" />
           </div>
           <span className="control-result">{filteredCount} cards</span>
           <ClusterButton size="compact" variant="quiet" className="board-select-visible-v11"

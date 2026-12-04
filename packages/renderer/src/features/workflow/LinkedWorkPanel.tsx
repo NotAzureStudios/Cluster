@@ -21,6 +21,7 @@ import { CLUSTER_MANAGE_LINKED_WORK_EVENT, type ClusterWorkActionContext } from 
 import { openClusterWorkNavigation } from "./work-navigation";
 import { clusterResourceNavigation } from "./resource-navigation";
 import "./linked-work.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 function humanize(value: string) {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -236,7 +237,7 @@ export function LinkedWorkPanel({ projectId, kind, entityId, compact = false, ti
               <ClusterSelect ariaLabel="Relationship type" value={relationship} onChange={(value) => setRelationship(value as ClusterWorkflowRelationship)} options={CLUSTER_WORKFLOW_RELATIONSHIPS.map((value) => ({ value, label: CLUSTER_WORKFLOW_RELATIONSHIP_META[value].outgoing }))} />
             </ClusterField>
             <ClusterField label="Find work">
-              <ClusterTextInput type="search" value={candidateQuery} onChange={(event) => setCandidateQuery(event.target.value)} placeholder="Search this project" />
+              <ClusterSearchField value={candidateQuery} onChange={(event) => setCandidateQuery(event.target.value)} placeholder="Search this project" />
             </ClusterField>
             <ClusterField label="Type">
               <ClusterSelect ariaLabel="Linked work type" value={candidateKind} onChange={(value) => setCandidateKind(value as "all" | ClusterWorkSourceKind)} options={[{ value: "all", label: "All work" }, ...CLUSTER_WORK_SOURCE_KINDS.map((value) => ({ value, label: humanize(value) }))]} />

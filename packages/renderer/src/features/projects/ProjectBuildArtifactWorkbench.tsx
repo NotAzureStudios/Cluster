@@ -1,4 +1,3 @@
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { useCallback, useMemo, useState } from "react";
 import type { BuildArtifactRecord, BuildPlatformProfile, User } from "../application/application-models";
 import { artifactDisplayVersion, artifactReadinessScore, artifactRisk, BUILD_CHANNELS } from "./project-quality-models";
@@ -24,6 +23,7 @@ import { ProjectDeliveryRiskPanel } from "./ProjectDeliveryRiskPanel";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { useServerState } from "../../core/server-state";
 import { ClusterInput } from "../../components/ClusterNativeControls";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 const QA_OPTIONS = [
   { value: "all", label: "Any QA" },
@@ -105,7 +105,7 @@ export function ProjectBuildArtifactWorkbench({ projectId, artifacts, profile, u
   }
   return <div className={`build-artifact-workbench-v309 density-${density}`}>
     <div className="quality-toolbar-v309">
-      <ClusterTextInput type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search artifacts" aria-label="Search build artifacts" />
+      <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search artifacts" aria-label="Search build artifacts" />
       <ClusterCombobox value={lane} onChange={setLane} ariaLabel="Filter artifacts by lane" searchPlaceholder="Search build lanes" options={[{ value: "all", label: "All lanes" }, ...profile.lanes.map((item) => ({ value: item.id, label: item.label }))]} />
       <ClusterSelect value={channel} onChange={setChannel} ariaLabel="Filter artifacts by channel" options={[{ value: "all", label: "All channels" }, ...BUILD_CHANNELS.map((item) => ({ value: item.id, label: item.label }))]} />
       <ClusterSelect value={qa} onChange={setQa} ariaLabel="Filter artifacts by QA status" options={QA_OPTIONS} />

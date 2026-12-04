@@ -1,9 +1,9 @@
 import type { KeyboardEventHandler } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import type { QuickCreateMode } from "../application/application-models";
 import type { CreateModeCatalogItem, CreateModeGroup } from "./create-mode-catalog";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type FilteredCreateModeGroup = Omit<CreateModeGroup, "modes"> & { modes: QuickCreateMode[] };
 
@@ -53,12 +53,8 @@ export function SharedCreateModePicker({
           <ClusterIcon name="close" />
         </ClusterButton>
       </header>
-      <div className="shared-create-search-v457 shared-create-search-v466">
-        <ClusterIcon name="search" />
-        <ClusterTextInput autoFocus type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search item types" aria-label="Search item types" />
-        {normalizedQuery ? <span className="shared-create-search-count-v466" aria-live="polite">{visibleModeIds.length + (announcementMatch ? 1 : 0)}</span> : null}
-        {query ? <ClusterButton variant="quiet" size="compact" className="" onClick={onClearQuery} aria-label="Clear create search"><ClusterIcon name="close" /></ClusterButton> : null}
-      </div>
+      <ClusterSearchField className="shared-create-search-v457 shared-create-search-v466" autoFocus value={query} onChange={(event) => onQueryChange(event.target.value)} onClear={onClearQuery} placeholder="Search item types" aria-label="Search item types"
+        trailing={normalizedQuery ? <span className="shared-create-search-count-v466" aria-live="polite">{visibleModeIds.length + (announcementMatch ? 1 : 0)}</span> : null} />
       <div className="shared-create-picker-scroll-v455 shared-create-picker-scroll-v458">
         {!normalizedQuery && recentModes.length > 0 ? <section className="shared-create-recent-v458" aria-label="Recent item types">
           <span>Recent</span>

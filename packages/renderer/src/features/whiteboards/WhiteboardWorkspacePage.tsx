@@ -88,6 +88,7 @@ import { applyWhiteboardOperations, buildWhiteboardOperations, planWhiteboardFee
 import { reviewWhiteboardConflict, type WhiteboardConflictChoice } from "./whiteboard-conflict-review";
 import { whiteboardRecoveryStorageKey } from "./whiteboard-recovery-identity";
 import type { ProjectControlCenterPayload } from "../projects/project-control-model";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 const WHITEBOARD_OUTLINE_BATCH = 300;
 const WHITEBOARD_NAVIGATOR_MAX = 600;
@@ -2962,7 +2963,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
               </div>
               {componentSync.error ? <div className="inline-status danger" role="alert">{componentSync.error}</div> : null}
               <div className="whiteboard-component-filters-v495">
-                <ClusterTextInput type="search" value={componentQuery} onChange={(event) => setComponentQuery(event.target.value)} placeholder="Search components or tags…" />
+                <ClusterSearchField value={componentQuery} onChange={(event) => setComponentQuery(event.target.value)} placeholder="Search components or tags…" />
                 <ClusterNativeSelect value={componentCategoryFilter} onChange={(event) => setComponentCategoryFilter(event.target.value)} aria-label="Filter project components by category"><option value="">All categories</option>{componentCategories.map((category) => <option key={category} value={category}>{category}</option>)}</ClusterNativeSelect>
               </div>
               <div className="whiteboard-component-list-v495">
@@ -3027,7 +3028,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
               </div>
               <div className="field compact">
                 <label>Live Cluster object</label>
-                <ClusterTextInput type="search" value={liveReferenceQuery} onChange={(event) => setLiveReferenceQuery(event.target.value)} placeholder="Search work…" />
+                <ClusterSearchField value={liveReferenceQuery} onChange={(event) => setLiveReferenceQuery(event.target.value)} placeholder="Search work…" />
                 <small>{liveReferenceLoading ? "Searching…" : liveReferenceError || "Insert a live reference card. Double-click it later to open the source."}</small>
               </div>
               {liveReferenceResults.length ? (

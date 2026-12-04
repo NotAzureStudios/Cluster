@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import "./workspace-directory.css";
+import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export type WorkspaceDirectoryItem = { id: string; name: string; projectName?: string | null; detail?: string | null; count?: number | null };
 
@@ -26,7 +26,7 @@ export function WorkspaceDirectory({ kind, icon, items, onOpen, onCreate, creati
     </header>
     {creating && <section className="workspace-directory-creator-v28" aria-label={`Create ${kind === "Boards" ? "board" : "whiteboard"}`}>{children}</section>}
     <div className="workspace-directory-filters-v28">
-      <ClusterTextInput type="search" aria-label={`Search ${kind.toLowerCase()}`} placeholder={`Search ${kind.toLowerCase()}`} value={query} onChange={(event) => setQuery(event.target.value)} />
+      <ClusterSearchField aria-label={`Search ${kind.toLowerCase()}`} placeholder={`Search ${kind.toLowerCase()}`} value={query} onChange={(event) => setQuery(event.target.value)} />
       <select aria-label="Filter project" value={project} onChange={(event) => setProject(event.target.value)}><option value="all">All projects</option>{projects.map((name) => <option key={name} value={name}>{name}</option>)}</select>
       <div className="workspace-directory-view-v28" aria-label="Layout"><ClusterButton size="compact" variant="quiet" selected={view === "grid"} onClick={() => setView("grid")} aria-label="Grid"><ClusterIcon name="project" /></ClusterButton><ClusterButton size="compact" variant="quiet" selected={view === "list"} onClick={() => setView("list")} aria-label="List"><ClusterIcon name="list" /></ClusterButton></div>
     </div>
