@@ -7,6 +7,17 @@ import { z } from "zod";
 const PHOTO_TYPES: Record<string, string> = { "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg" };
 const inactiveStates = ["DISABLED", "SUSPENDED", "LOCKED", "PRIVACY_ERASED"];
 const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
+const DAY_MS = 86_400_000;
+export const IDLE_SEAT_SETTING = "inventory.idleSeatDays";
+export const IDLE_SEAT_GRACE_DAYS = 7;
+export const SEAT_KINDS = ["digital", "license"];
+
+/** Days without use before a seat holder is asked; 0 turns the check off. Default 30. */
+export async function idleSeatDays(prisma: any) {
+  const row = await prisma.appSetting.findUnique({ where: { key: IDLE_SEAT_SETTING } });
+  const days = row ? Number(row.value) : 30;
+  return Number.isInteger(days) && days >= 0 && days <= 365 ? days : 30;
+}
 
 export function monthlyCents(asset: { costCents?: number | null; costPeriod?: string | null }) {
   const cents = Number(asset.costCents || 0);
@@ -30,6 +41,35 @@ export function inventorySpendByMonth(assets: Array<{ costCents?: number | null;
     }
   }
   return rows;
+}
+
+// Seats nobody has confirmed using within the studio's idle window: ask the
+// holder once. If they don't answer within the grace period the seat shows
+// under Take back as unused. Confirming resets the clock.
+export async function runIdleSeatTick(prisma: any, now = new Date(), onCommitted?: (ids: string[]) => void, limit = 250) {
+  const days = await idleSeatDays(prisma);
+  if (!days) return 0;
+  const cutoff = new Date(now.getTime() - days * DAY_MS);
+  const rows = await prisma.studioInventoryAllocation.findMany({
+    where: { status: "active", idleNoticeAt: null, asset: { status: "active", kind: { in: SEAT_KINDS } },
+      OR: [{ lastUsedAt: { lte: cutoff } }, { lastUsedAt: null, assignedAt: { lte: cutoff } }] },
+    select: { id: true, userId: true, asset: { select: { title: true } } }, orderBy: { id: "asc" }, take: limit,
+  });
+  let asked = 0;
+  for (const row of rows) {
+    const done = await prisma.$transaction(async (tx: any) => {
+      const claimed = await tx.studioInventoryAllocation.updateMany({ where: { id: row.id, status: "active", idleNoticeAt: null }, data: { idleNoticeAt: now } });
+      if (!claimed.count) return false;
+      await tx.notificationInboxItem.create({ data: {
+        userId: row.userId, category: "system", priority: "normal", title: `Still using ${row.asset?.title || "this seat"}?`,
+        message: `Not used in ${days} days. Confirm within ${IDLE_SEAT_GRACE_DAYS} days to keep it.`,
+        entityType: "inventory_seat", entityId: row.id, tool: "inventory", signal: "inventory_seat_idle", requiresAction: true, groupKey: `seat-idle:${row.id}`,
+      } });
+      return true;
+    });
+    if (done) { asked++; onCommitted?.([row.userId]); }
+  }
+  return asked;
 }
 
 export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admin: (request: any, reply: any) => Promise<any>; getCurrentUser: (request: any) => Promise<any>; runtimeRoot: string }) {
@@ -98,8 +138,10 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
       where: { status: "active", OR: [
         { userId: { in: (await prisma.user.findMany({ where: { OR: [{ archived: true }, { accountState: { in: inactiveStates } }, { accessExpiresAt: { lte: now } }] }, select: { id: true }, take: 2000 })).map((user: any) => user.id) } },
         { dueAt: { lte: now }, asset: { kind: { in: ["physical", "equipment"] } } },
+        // Unused: the holder was asked and didn't confirm within the grace period.
+        { idleNoticeAt: { lte: new Date(now.getTime() - IDLE_SEAT_GRACE_DAYS * DAY_MS) }, asset: { kind: { in: SEAT_KINDS } } },
       ] },
-      select: { id: true, assetId: true, userId: true, quantity: true, dueAt: true, asset: { select: { title: true, kind: true } } },
+      select: { id: true, assetId: true, userId: true, quantity: true, dueAt: true, assignedAt: true, lastUsedAt: true, idleNoticeAt: true, asset: { select: { title: true, kind: true } } },
       orderBy: { assignedAt: "asc" }, take: 200,
     });
     const people = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((row: any) => row.userId))] } }, select: { id: true, displayName: true, preferredName: true, username: true, archived: true, accountState: true, accessExpiresAt: true } }) : [];
@@ -107,8 +149,31 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
     return { ok: true, items: rows.map((row: any) => {
       const person: any = byId.get(row.userId);
       const left = !person || person.archived || inactiveStates.includes(person.accountState) || (person.accessExpiresAt && new Date(person.accessExpiresAt) <= now);
-      return { allocationId: row.id, assetId: row.assetId, assetTitle: row.asset?.title || "Asset", kind: row.asset?.kind, quantity: row.quantity, userId: row.userId, userName: person ? person.preferredName || person.displayName || person.username : "Former member", reason: left ? "left" : "overdue", dueAt: row.dueAt };
+      const overdue = row.dueAt && new Date(row.dueAt) <= now;
+      return { allocationId: row.id, assetId: row.assetId, assetTitle: row.asset?.title || "Asset", kind: row.asset?.kind, quantity: row.quantity, userId: row.userId, userName: person ? person.preferredName || person.displayName || person.username : "Former member", reason: left ? "left" : overdue ? "overdue" : "unused", dueAt: row.dueAt, lastUsedAt: row.lastUsedAt };
     }) };
+  });
+
+  app.get("/api/admin/inventory/settings", async (request: any, reply: any) => {
+    if (!(await admin(request, reply))) return;
+    return { ok: true, idleSeatDays: await idleSeatDays(prisma) };
+  });
+  app.put("/api/admin/inventory/settings", async (request: any, reply: any) => {
+    if (!(await admin(request, reply))) return;
+    const body = z.object({ idleSeatDays: z.number().int().min(0).max(365) }).parse(request.body || {});
+    await prisma.appSetting.upsert({ where: { key: IDLE_SEAT_SETTING }, create: { key: IDLE_SEAT_SETTING, value: String(body.idleSeatDays) }, update: { value: String(body.idleSeatDays) } });
+    return { ok: true, idleSeatDays: body.idleSeatDays };
+  });
+
+  // The holder confirms they still use a seat. Clears any pending "still using?" ask.
+  app.post("/api/me/inventory/allocations/:id/in-use", async (request: any, reply: any) => {
+    const user = await getCurrentUser(request);
+    if (!user?.id) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
+    const { id } = idParam.parse(request.params);
+    const changed = await prisma.studioInventoryAllocation.updateMany({ where: { id, userId: user.id, status: "active" }, data: { lastUsedAt: new Date(), idleNoticeAt: null } });
+    if (!changed.count) return reply.code(404).send({ ok: false, code: "ALLOCATION_NOT_FOUND" });
+    await prisma.notificationInboxItem.updateMany({ where: { userId: user.id, signal: "inventory_seat_idle", entityId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date(), readAt: new Date() } });
+    return { ok: true };
   });
 
   app.get("/api/admin/inventory/low-stock", async (request: any, reply: any) => {

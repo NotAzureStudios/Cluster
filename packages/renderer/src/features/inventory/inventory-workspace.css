@@ -313,8 +313,11 @@
 .inv-ov__bar { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--cluster-button-fill); overflow: hidden; }
 .inv-ov__bar > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .inv-ov__cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-3); }
-.inv-ov__cols h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--cluster-font-size-sm); }
+.inv-ov__cols h3 { display: flex; align-items: center; gap: 8px; min-height: 26px; margin: 0 0 6px; font-size: var(--cluster-font-size-sm); }
 .inv-ov__cols h3 small { color: var(--muted); font-weight: 500; font-size: var(--cluster-font-size-xs); }
+.inv-ov__setting { margin-left: auto; font-weight: 400; }
+.inv-ov__setting .inv-ov__idle { min-width: 150px; }
+.inv-ov__setting .cluster-select-trigger-v227 { min-height: 26px; height: 26px; padding-block: 0; border: 0; background: transparent; color: var(--muted); font-size: var(--cluster-font-size-xs); }
 .inv-ov__list { display: grid; margin: 0; padding: 4px; list-style: none; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
 .inv-ov__list li + li { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent); }
 .inv-ov__list li > button, .inv-ov__list li > div { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 8px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; text-align: left; }

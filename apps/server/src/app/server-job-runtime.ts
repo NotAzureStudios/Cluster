@@ -10,6 +10,7 @@ import { sendStudioMail } from "../core/mail-transport.js";
 import { createStudioAnnouncementDelivery } from "../domains/studio-systems/studio-announcement-delivery.js";
 import { runStudioAccessExpiryTick } from "../domains/users/studio-access-expiry-lifecycle.js";
 import { runInventoryCredentialExpiryTick } from "../domains/inventory/inventory-credential-expiry-lifecycle.js";
+import { runIdleSeatTick } from "../domains/inventory/inventory-asset-extras.js";
 import type { ResourceGovernor } from "../core/resource-governor.js";
 
 type JobRuntimeLogger = {
@@ -310,11 +311,12 @@ export function createServerJobRuntime(input: {
     .register("studio.inventory-credential-expiry", async ({ updateProgress, cancellationRequested }) => {
       if (await cancellationRequested()) return { cancelled: true };
       await updateProgress(10, "Checking Inventory seat, assigned-key and Vault credential deadlines");
-      const result = await runInventoryCredentialExpiryTick({ prisma: input.prisma, now: new Date(),
-        onCommitted: (recipients) => { for (const id of recipients) input.notifications?.invalidateSummary?.(id); },
-      });
+      const invalidate = (recipients: string[]) => { for (const id of recipients) input.notifications?.invalidateSummary?.(id); };
+      const result = await runInventoryCredentialExpiryTick({ prisma: input.prisma, now: new Date(), onCommitted: invalidate });
+      await updateProgress(80, "Asking holders of unused seats");
+      const idleSeatsAsked = await runIdleSeatTick(input.prisma, new Date(), invalidate);
       await updateProgress(95, "Credential expiry reminder review completed");
-      return result;
+      return { ...result, idleSeatsAsked };
     })
     .register("studio.form-deadline-reminders", async ({ updateProgress, cancellationRequested }) => {
       if (await cancellationRequested()) return { cancelled: true };

@@ -18,7 +18,7 @@ type AssignedKey = {
 };
 type KeyPage = { keys: AssignedKey[]; nextCursor: string | null };
 type AssignedAsset = {
-  id: string; quantity: number; status: string; effectiveStatus?: string; expiresAt?: string | null; assignedAt: string; revokedAt: string | null;
+  id: string; quantity: number; status: string; effectiveStatus?: string; expiresAt?: string | null; assignedAt: string; revokedAt: string | null; idleNoticeAt?: string | null;
   asset: { title: string; kind: string; provider: string | null; status: string };
 };
 type AssetPage = { allocations: AssignedAsset[]; nextCursor: string | null };
@@ -62,6 +62,18 @@ export function MyInventoryLicensesPanel({ pinConfigured }: { pinConfigured: boo
       if (id === requestId.current && mounted.current) setError(formatApiError(failure));
     } finally {
       if (id === requestId.current && mounted.current) setLoading(false);
+    }
+  }
+
+  async function confirmInUse(id: string) {
+    setBusyId(id);
+    try {
+      await api(`/api/me/inventory/allocations/${encodeURIComponent(id)}/in-use`, { method: "POST", body: "{}" });
+      if (mounted.current) setAllocations((current) => current.map((row) => row.id === id ? { ...row, idleNoticeAt: null } : row));
+    } catch (failure) {
+      if (mounted.current) setError(formatApiError(failure));
+    } finally {
+      if (mounted.current) setBusyId(null);
     }
   }
 
@@ -141,6 +153,7 @@ export function MyInventoryLicensesPanel({ pinConfigured }: { pinConfigured: boo
             <div className="settings-card-head-v092"><h3>{item.asset.title}</h3><span>{item.effectiveStatus || item.status}</span></div>
             <p className="muted tight">{item.asset.provider || "Studio-owned"} · {item.asset.kind} · Quantity {item.quantity}</p>
             <p className="muted tight">{new Date(item.assignedAt).toLocaleDateString()}{item.expiresAt ? ` · Lease ends ${new Date(item.expiresAt).toLocaleString()}` : ""} · {item.asset.status === "active" ? "Active catalogue item" : "Retired catalogue item"}</p>
+            {item.idleNoticeAt && item.status === "active" ? <div className="row-actions"><span className="muted">Still using this?</span><ClusterButton size="compact" disabled={busyId === item.id} onClick={() => void confirmInUse(item.id)}>Keep it</ClusterButton></div> : null}
           </article>
         ))}
       </div>

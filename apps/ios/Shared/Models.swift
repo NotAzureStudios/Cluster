@@ -31,6 +31,7 @@ struct User: Decodable, Identifiable {
     let profileBanner: String?
     let profileBio: String?
     let pinConfigured: Bool?
+    let isAdmin: Bool?
 
     var name: String { preferredName?.nonEmpty ?? displayName?.nonEmpty ?? username }
 }

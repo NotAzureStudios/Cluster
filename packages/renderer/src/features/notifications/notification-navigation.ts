@@ -31,6 +31,8 @@ export function notificationWorkNavigation(item: NotificationNavigationItem): Cl
   // even if a resource-address normalizer learns a more generic route later.
   if (item.entityType === "studio_onboarding_assignment" && stringValue(item.entityId))
     return { screen: "mywork", inspectScope: "onboarding", inspectId: stringValue(item.entityId) };
+  // "Still using this seat?" asks open the holder's own licenses list.
+  if (item.entityType === "inventory_seat") return { screen: "settings", inspectScope: "inventory-seat", inspectId: stringValue(item.entityId) };
   // Operations creates real incident-linked Inbox alerts. Resolve their
   // administered destination before the generic resource navigator, which
   // deliberately does not have an OperationsIncident resource contract.

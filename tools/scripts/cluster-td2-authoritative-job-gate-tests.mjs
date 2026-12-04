@@ -105,6 +105,7 @@ await check('server runtime gate reads authoritative DB truth and fails closed w
     '../domains/studio-systems/studio-announcement-delivery.js':{createStudioAnnouncementDelivery:()=>({publishDue:async()=>({})})},
     '../domains/users/studio-access-expiry-lifecycle.js':{runStudioAccessExpiryTick:async()=>({})},
     '../domains/inventory/inventory-credential-expiry-lifecycle.js':{runInventoryCredentialExpiryTick:async()=>({})},
+    '../domains/inventory/inventory-asset-extras.js':{runIdleSeatTick:async()=>0},
     '../core/mail-transport.js':{sendStudioMail:async()=>({messageId:'test',accepted:['t@example.test'],rejected:[]})},
   });
   const requests=[];

@@ -91,6 +91,13 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(ClusterDate.parse("soon"))
     }
 
+    func testInventoryLabel() {
+        XCTAssertEqual(InventoryLabel.assetID(from: "https://studio.example.com/#inventory/assets/cmx0abc123"), "cmx0abc123")
+        XCTAssertEqual(InventoryLabel.assetID(from: "http://10.0.0.5:4477/app/#inventory/assets/abc_D-9/"), "abc_D-9")
+        XCTAssertNil(InventoryLabel.assetID(from: "https://example.com/#library"))
+        XCTAssertNil(InventoryLabel.assetID(from: "https://studio.example.com/#inventory/assets/../admin"))
+    }
+
     func testServerErrorMessage() {
         let error = APIError.decoding(403, Data(#"{"ok":false,"code":"FORBIDDEN","error":"You can't edit this card."}"#.utf8))
         XCTAssertEqual(error.localizedDescription, "You can't edit this card.")

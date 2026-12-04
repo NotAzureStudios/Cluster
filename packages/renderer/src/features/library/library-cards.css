@@ -92,3 +92,5 @@
 .lib-tag-filter button i { width: 7px; height: 7px; border-radius: 50%; background: var(--tag-color, color-mix(in srgb, var(--text) 30%, transparent)); }
 .lib-tag-filter button[aria-pressed="true"] { background: color-mix(in srgb, var(--tag-color, var(--accent)) 26%, transparent); }
 .lib-tag-filter button small { color: var(--muted); font-size: 10.5px; }
+.library-card-lock { position: absolute; top: 6px; right: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 40px); padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; backdrop-filter: blur(6px); }
+.library-row-lock { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 500; }

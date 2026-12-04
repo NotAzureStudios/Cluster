@@ -160,6 +160,7 @@ export function registerLibraryRoutes({
     reviewer: true,
     parent: { select: { id: true, title: true, parentId: true } },
     folderPermissions: { select: { userId: true, access: true } },
+    assetLock: { select: { ownerId: true, state: true, expiresAt: true, releasedAt: true } },
     _count: { select: { children: true, versions: true, backlinks: true, favorites: true } }
   };
 

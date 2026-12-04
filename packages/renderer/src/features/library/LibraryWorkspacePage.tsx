@@ -4,7 +4,7 @@ import { downloadAuthenticatedClusterFile } from "../../core/browser-download-tr
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteDocument } from "../notes/NoteDocument";
@@ -260,6 +260,15 @@ function libraryDragProps(item: LibraryItem, interact: LibraryItemInteraction, r
   };
 }
 
+const LibraryLockNames = createContext<{ me: string; names: Map<string, string> }>({ me: "", names: new Map() });
+
+function LibraryLockBadge({ item, row = false }: { item: LibraryItem; row?: boolean }) {
+  const { me, names } = useContext(LibraryLockNames);
+  if (!item.lock) return null;
+  const who = item.lock.ownerId === me ? "You" : names.get(item.lock.ownerId) || "Someone";
+  return <span className={row ? "library-row-lock" : "library-card-lock"} title={`Locked by ${who}`}><ClusterIcon name="lock" width={11} height={11} />{who}</span>;
+}
+
 function LibraryListRows({ items, activeId, selectedIds, onSelect, interact, reorderEnabled = false, onReorder }: {
   items: LibraryItem[]; activeId: string | null; selectedIds: Set<string>;
   onSelect: (item: LibraryItem, checked: boolean) => void; interact: LibraryItemInteraction;
@@ -270,7 +279,7 @@ function LibraryListRows({ items, activeId, selectedIds, onSelect, interact, reo
       onClick={(event) => { if ((event.target as HTMLElement).closest("label")) return; interact.pick(item, event); }} onDoubleClick={() => interact.open(item)} onContextMenu={(event) => interact.menu(item, event)} {...libraryDragProps(item, interact, reorderEnabled, onReorder)}>
       <label aria-label={`Select ${item.title}`} role="cell"><ClusterInput type="checkbox" checked={selectedIds.has(item.id)} onChange={(event) => onSelect(item, event.target.checked)} /></label>
       <div role="cell" className={`library-file-icon-v217 ${item.mimeGroup || item.type}`} aria-hidden="true"><LibraryItemGlyph item={item} size={20} /></div>
-      <ClusterButton unstyled type="button" role="cell" className="library-file-name-v217" aria-label={`${item.title}. Double-click to open`}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}</strong><span>{isWebLink(item) ? linkDomain(item.externalUrl) : item.originalName || markdownToPlain(item.snippet || "") || item.type}</span></ClusterButton>
+      <ClusterButton unstyled type="button" role="cell" className="library-file-name-v217" aria-label={`${item.title}. Double-click to open`}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryLockBadge item={item} row /></strong><span>{isWebLink(item) ? linkDomain(item.externalUrl) : item.originalName || markdownToPlain(item.snippet || "") || item.type}</span></ClusterButton>
       <span role="cell">{item.project?.name || "Workspace"}</span><span role="cell">{item.type === "file" ? (item.extension?.toUpperCase() || item.mimeGroup || "File") : item.type}</span><span role="cell">{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : formatBytes(item.sizeBytes)}</span><span role="cell">{formatDate(item.updatedAt)}</span>
     </div>)}
   </div>;
@@ -294,6 +303,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
             : isText ? <LibraryTextPreview item={item} compact />
               : <LibraryItemGlyph item={item} size={item.type === "folder" ? 58 : 52} />}
       {libraryCardFact(item) ? <span className="library-card-fact">{libraryCardFact(item)}</span> : null}
+      <LibraryLockBadge item={item} />
       {(item.versionCount || 0) > 1 ? <span className="library-card-version" title={`${item.versionCount} versions`}>v{item.versionCount}</span> : null}
     </ClusterButton>
     <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryTagDots tags={item.tags} /></strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
@@ -589,6 +599,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     revalidateTimerRef.current = window.setTimeout(() => { void runWorkspaceRevalidation(); }, 300);
   }
 
+  const lockNames = useMemo(() => ({ me: currentUser.id, names: new Map(users.map((user) => [user.id, userName(user)])) }), [users, currentUser.id]);
   useEffect(() => { queryApi<User[]>("/api/users?summary=true&limit=1000", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["users", "people"] }).then(setUsers).catch(() => setUsers([currentUser])); }, [currentUser.id]);
   useEffect(() => { void queryApi<{ ok: true; collections: LibraryCollection[] }>("/api/library/collections", { staleMs: 10_000, maxAgeMs: 5 * 60_000, tags: ["library", "library-collections"] }).then((result) => setCollections(result.collections || [])).catch(() => setCollections([])); }, []);
   useEffect(() => { const timeout = window.setTimeout(() => void loadWorkspace(true), deferredQuery ? 180 : 0); return () => window.clearTimeout(timeout); }, [queryKey]);
@@ -1892,7 +1903,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     {packetsRoot ? sectionRow("packets", librarySection === "folder" && inPacketsTree, "packet", packetsRoot.title || "Packets", packetsRoot.childCount, () => openSectionFolder(packetsRoot)) : null}
     {fontsRoot || canEditLibrary ? sectionRow("fonts", librarySection === "folder" && inFontsTree, "type", "Fonts", fontsRoot?.childCount, () => void openFontsSection()) : null}
   </>;
-  return <section className={`page cluster-library-workspace lib-page${embedded ? " lib-page--embedded" : ""}`}>
+  return <LibraryLockNames.Provider value={lockNames}><section className={`page cluster-library-workspace lib-page${embedded ? " lib-page--embedded" : ""}`}>
     <ClusterInput ref={fileInput} type="file" multiple hidden onChange={uploadFiles} />
     <ClusterInput ref={modelBundleInput} type="file" multiple hidden onChange={uploadModelBundle} {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} />
     <ClusterResizableRail className={`lib-body${drawerSidebar ? " lib-body--drawer" : ""}`} label="Library sidebar" persistKey="library-folders" minWidth={184} defaultWidth={232} maxWidth={360} collapsed={explorerCollapsed} rail={<aside className="library-sidebar-v217 lib-side" aria-label="Library sidebar">
@@ -2199,5 +2210,5 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       {createDraft.kind === "folder" && <FolderAppearancePicker color={createDraft.folderColor} icon={createDraft.folderIcon} onColor={(folderColor) => setCreateDraft((value) => value ? { ...value, folderColor } : value)} onIcon={(folderIcon) => setCreateDraft((value) => value ? { ...value, folderIcon } : value)} />}
       <div className="modal-actions"><ClusterButton type="button" className="" onClick={() => setCreateDraft(null)} variant="secondary">Cancel</ClusterButton><ClusterButton type="button" className="" onClick={() => void createItem()} disabled={!createDraft.title.trim() || (createDraft.kind !== "folder" && !createDraft.externalUrl.trim())} variant="primary">{createDraft.kind === "folder" ? "Create folder" : "Add to Library"}</ClusterButton></div>
     </ClusterModal>}
-  </section>;
+  </section></LibraryLockNames.Provider>;
 }

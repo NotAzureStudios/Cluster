@@ -68,6 +68,7 @@ export type LibraryItem = {
   snippet?: string;
   childCount?: number;
   facts?: LibraryFacts | null;
+  lock?: { ownerId: string; expiresAt?: string | null } | null;
   versionCount?: number;
   backlinkCount?: number;
   favoriteCount?: number;

@@ -4395,6 +4395,8 @@ model StudioInventoryAllocation {
   revokedAt   DateTime?
   expiresAt   DateTime?
   dueAt        DateTime?
+  lastUsedAt   DateTime?
+  idleNoticeAt DateTime?
   revision    Int      @default(1)
   closedReason String?
   closedById  String?
@@ -4402,6 +4404,7 @@ model StudioInventoryAllocation {
 
   @@index([assetId, status])
   @@index([userId, status])
+  @@index([status, lastUsedAt])
 }
 
 // Reviewed issuance for digital seats and commercial keys. Requests never

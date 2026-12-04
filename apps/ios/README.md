@@ -4,6 +4,7 @@ A native SwiftUI app (iOS 17+, Liquid Glass on iOS 26) for Cluster. It signs in 
 server with the same session, CSRF and 2FA rules as the web app.
 
 - **Home**: Home banners, unread announcements, today's schedule, your next tasks.
+- **Scan**: point the camera at an inventory label to see who has it, check it in, or check it out to yourself.
 - **Tasks**: everything assigned to you, grouped by when it's due.
 - **Projects**: progress, boards, cards. Move cards, tick checklists, comment.
 - **Chat**: announcements (acknowledge, post if you manage them) and player/client requests.

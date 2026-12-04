@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterIcon } from "../../components/ClusterIcon";
+import { ClusterSelect } from "../../components/ClusterSelect";
 import { daysUntil, renewalLabel, renewalTone } from "../domains/DomainsManager";
 import type { InventorySection } from "./InventoryWorkspacePage";
 
@@ -12,7 +13,7 @@ type Overview = {
   holders: Array<{ userId: string; name: string; items: number }>;
 };
 type Spend = { months: Array<{ month: string; totalCents: number }>; monthlyRecurringCents: number; projects: Array<{ id: string; name: string; monthlyCents: number }> };
-type Reclaim = { items: Array<{ allocationId: string; assetId: string; assetTitle: string; userName: string; reason: "left" | "overdue"; dueAt?: string | null }> };
+type Reclaim = { items: Array<{ allocationId: string; assetId: string; assetTitle: string; userName: string; reason: "left" | "overdue" | "unused"; dueAt?: string | null; lastUsedAt?: string | null }> };
 type LowStock = { items: Array<{ id: string; title: string; stockOnHand: number; lowStockAt: number }> };
 const dollars = (cents: number) => (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 type Attention = { digitalSeatsPastDue: number; keysPastDue: number; vaultPastDue: number; digitalSeatsExpiring: number; keysExpiring: number; vaultExpiring: number };
@@ -27,13 +28,20 @@ export function InventoryOverview({ onOpen, onOpenAsset }: { onOpen: (section: I
   const [spend, setSpend] = useState<Spend | null>(null);
   const [reclaim, setReclaim] = useState<Reclaim["items"]>([]);
   const [lowStock, setLowStock] = useState<LowStock["items"]>([]);
+  const [idleDays, setIdleDays] = useState<number | null>(null);
   useEffect(() => {
+    api<{ idleSeatDays: number }>("/api/admin/inventory/settings").then((result) => setIdleDays(result.idleSeatDays)).catch(() => undefined);
     api<Spend>("/api/admin/inventory/spend").then(setSpend).catch(() => undefined);
     api<Reclaim>("/api/admin/inventory/reclaim").then((result) => setReclaim(result.items || [])).catch(() => undefined);
     api<LowStock>("/api/admin/inventory/low-stock").then((result) => setLowStock(result.items || [])).catch(() => undefined);
     api<Overview>("/api/admin/inventory/overview").then(setData).catch((cause) => setError(apiErrorPresentation(cause).message));
     api<Attention>("/api/admin/inventory/attention").then(setAttention).catch(() => undefined);
   }, []);
+  async function changeIdleDays(value: string) {
+    const days = Number(value);
+    setIdleDays(days);
+    await api("/api/admin/inventory/settings", { method: "PUT", body: JSON.stringify({ idleSeatDays: days }) }).catch((cause) => setError(apiErrorPresentation(cause).message));
+  }
   if (error) return <p role="alert" className="muted">{error}</p>;
   if (!data) return null;
   const totalAssets = Object.values(data.assets).reduce((sum, value) => sum + value, 0);
@@ -81,12 +89,12 @@ export function InventoryOverview({ onOpen, onOpenAsset }: { onOpen: (section: I
         </> : <p className="muted inv-ov__empty">Add a cost to assets to see spend.</p>}
       </section>
       <section>
-        <h3>Take back</h3>
+        <h3>Take back{idleDays !== null ? <span className="inv-ov__setting"><ClusterSelect className="inv-ov__idle" ariaLabel="Flag unused seats after" value={String(idleDays)} onChange={(value) => void changeIdleDays(value)} options={[{ value: "0", label: "Don't flag unused seats" }, ...[14, 30, 60, 90].map((days) => ({ value: String(days), label: `Unused ${days} days` }))]} /></span> : null}</h3>
         {reclaim.length || lowStock.length ? <ul className="inv-ov__list">
           {reclaim.map((item) => <li key={item.allocationId}><button type="button" onClick={() => onOpenAsset(item.assetId)}>
             <span className="inv-ov__icon"><ClusterIcon name={item.reason === "left" ? "user" : "clock"} /></span>
-            <span className="inv-ov__copy"><strong>{item.assetTitle}</strong><small>{item.userName}</small></span>
-            <span className="inv-ov__due" data-tone={item.reason === "overdue" ? "danger" : "warning"}>{item.reason === "left" ? "Person left" : "Overdue"}</span>
+            <span className="inv-ov__copy"><strong>{item.assetTitle}</strong><small>{item.userName}{item.reason === "unused" ? item.lastUsedAt ? ` · last used ${new Date(item.lastUsedAt).toLocaleDateString()}` : " · never used" : ""}</small></span>
+            <span className="inv-ov__due" data-tone={item.reason === "overdue" ? "danger" : "warning"}>{item.reason === "left" ? "Person left" : item.reason === "overdue" ? "Overdue" : "Unused"}</span>
           </button></li>)}
           {lowStock.map((item) => <li key={item.id}><button type="button" onClick={() => onOpenAsset(item.id)}>
             <span className="inv-ov__icon"><ClusterIcon name="warning" /></span>

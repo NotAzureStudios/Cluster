@@ -94,8 +94,8 @@ final class ClusterAPI: @unchecked Sendable {
         try decode(try await send(method, path, body), as: T.self)
     }
 
-    func call(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws {
-        _ = try await send(method, path, body)
+    func call(_ method: String, _ path: String, _ body: [String: Any]? = nil, headers: [String: String] = [:]) async throws {
+        _ = try await send(method, path, body, headers: headers)
     }
 
     func decode<T: Decodable>(_ data: Data, as type: T.Type) throws -> T {

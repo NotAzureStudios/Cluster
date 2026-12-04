@@ -554,8 +554,8 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
     const rows = await prisma.studioInventoryAllocation.findMany({
       where: { userId: user.id },
       select: {
-        id: true, quantity: true, status: true, assignedAt: true, revokedAt: true, expiresAt: true, dueAt: true,
-        asset: { select: { id: true, title: true, kind: true, provider: true, status: true, photoExt: true } },
+        id: true, quantity: true, status: true, assignedAt: true, revokedAt: true, expiresAt: true, dueAt: true, lastUsedAt: true, idleNoticeAt: true,
+        asset: { select: { id: true, title: true, kind: true, provider: true, status: true, photoExt: true, url: true } },
       },
       orderBy: { id: "asc" },
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

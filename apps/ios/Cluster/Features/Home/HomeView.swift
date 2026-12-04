@@ -16,6 +16,7 @@ private struct HomeSnapshot {
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var showingMe = false
+    @State private var scanning = false
     @State private var unreadNotifications = 0
 
     var body: some View {
@@ -72,6 +73,8 @@ struct HomeView: View {
             .navigationTitle(Format.greeting(model.user?.name))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
+                        .accessibilityLabel("Scan an inventory label")
                     NavigationLink(value: Route.notifications) {
                         Image(systemName: unreadNotifications > 0 ? "bell.badge" : "bell")
                             .symbolRenderingMode(.palette)
@@ -91,6 +94,7 @@ struct HomeView: View {
                 Task { unreadNotifications = (try? await model.client.get("/api/notifications/summary", as: NotificationSummary.self))?.summary.unread ?? 0 }
             }
             .sheet(isPresented: $showingMe) { MeView() }
+            .fullScreenCover(isPresented: $scanning) { ScanView() }
             .clusterRoutes()
         }
     }

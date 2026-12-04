@@ -886,6 +886,7 @@ export default function App() {
       // Release a startup protocol handoff only after the authenticated route
       // boundary has accepted it; the resource endpoint still authorizes data.
       clearPendingDesktopWorkNavigation(target);
+      if (target.screen === "settings" && target.inspectScope === "inventory-seat") { void setScreen("settings", { section: "licenses" }); return; }
 
       const url = new URL(window.location.href);
       const params = url.searchParams;
