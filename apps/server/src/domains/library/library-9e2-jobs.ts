@@ -167,7 +167,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     if (Object.keys(facts).length) {
       let current: Record<string, unknown> = {};
       try { current = JSON.parse(String(item.metadata || "{}")) || {}; } catch { current = {}; }
-      await input.prisma.libraryItem.updateMany({ where: { id: item.id, revision: item.revision }, data: { metadata: JSON.stringify({ ...current, facts: { ...(current.facts as object || {}), ...facts } }) } });
+      await input.prisma.libraryItem.updateMany({ where: { id: item.id, revision: item.revision }, data: { metadata: JSON.stringify({ ...current, facts: { ...(current.facts as object || {}), ...facts } }), updatedAt: item.updatedAt } });
     }
     await updateProgress(100, "Library derivatives complete"); return { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, derivatives: results, complete: results.every((entry) => entry.status === "ready"), rebuildable: results.some((entry) => entry.status !== "ready") };
   });

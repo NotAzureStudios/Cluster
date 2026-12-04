@@ -39,3 +39,16 @@
 .large .lop-form__q b { font-size: 12.5px; }
 .large .lop-form__q span { font-size: 11px; }
 .lop-form small { color: var(--muted); font-size: 11px; }
+/* Unfurled links and embeds. */
+.lib-link-card.has-image { position: relative; padding: 0 !important; overflow: hidden; }
+.lib-link-card.has-image .lib-link-card__image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lib-link-card.has-image .lib-link-card__domain { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 10.5px; backdrop-filter: blur(6px); }
+.lib-link-card.has-image .lib-link-card__desc, .lib-link-card.has-image .lib-link-card__title { display: none; }
+.lib-link-card__title { max-width: 100%; overflow: hidden; color: #fff; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.lib-insp__preview .lib-link-card.has-image { aspect-ratio: 1.91 / 1; min-height: 0; }
+.lib-link-embed { display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 12px; background: #000; }
+.lib-link-embed iframe { display: block; width: 100%; height: 100%; border: 0; }
+.lib-link-unfurl { display: grid; gap: 8px; }
+.lib-link-unfurl__text { display: grid; gap: 3px; }
+.lib-link-unfurl__text b { color: var(--text); font-size: 13px; }
+.lib-link-unfurl__text span { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 12px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }

@@ -1,4 +1,5 @@
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
+import { buildLinkPreview, linkPreviewDirectory, type LinkPreview } from "./library-link-preview.js";
 import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
@@ -1217,6 +1218,42 @@ export function registerLibraryRoutes({
     return null;
   }
 
+  // Link unfurls: built on first look (and again after a week), kept on the item.
+  app.get("/api/library/:itemId/link-preview", async (request, reply) => {
+    const params = z.object({ itemId: z.string() }).parse(request.params);
+    const result = await findAccessibleItem(request, reply, params.itemId);
+    if (!result) return;
+    const item = result.item;
+    const url = String(item.externalUrl || "");
+    if (!/^https:\/\//i.test(url)) return reply.code(204).send();
+    let metadata: Record<string, any> = {};
+    try { metadata = JSON.parse(String(item.metadata || "{}")) || {}; } catch { metadata = {}; }
+    let preview = metadata.linkPreview as LinkPreview | undefined;
+    const stale = !preview || preview.url !== url || Date.now() - Date.parse(preview.fetchedAt) > (preview.failed ? 6 : 7 * 24) * 3_600_000;
+    if (stale) {
+      preview = await buildLinkPreview(item.id, url, dataLayout.runtimeRoot);
+      // Derived data, not an edit: keep the item's modified time.
+      await prisma.libraryItem.updateMany({ where: { id: item.id, revision: item.revision }, data: { metadata: JSON.stringify({ ...metadata, linkPreview: preview }), updatedAt: item.updatedAt } });
+    }
+    reply.header("Cache-Control", "private, no-cache");
+    if (!preview || preview.failed) return reply.code(204).send();
+    return { title: preview.title || null, description: preview.description || null, siteName: preview.siteName || null, imageUrl: preview.image ? `/api/library/${item.id}/link-image?v=${encodeURIComponent(preview.fetchedAt)}` : null };
+  });
+  app.get("/api/library/:itemId/link-image", async (request, reply) => {
+    const params = z.object({ itemId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).parse(request.params);
+    const result = await findAccessibleItem(request, reply, params.itemId);
+    if (!result) return;
+    let metadata: Record<string, any> = {};
+    try { metadata = JSON.parse(String(result.item.metadata || "{}")) || {}; } catch { metadata = {}; }
+    const extension = String(metadata.linkPreview?.image || "");
+    const mime = ({ png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif" } as Record<string, string>)[extension];
+    if (!mime) return reply.code(404).send({ ok: false, error: "No link image." });
+    const bytes = await fs.readFile(path.join(linkPreviewDirectory(dataLayout.runtimeRoot), `${params.itemId}.${extension}`)).catch(() => null);
+    if (!bytes) return reply.code(404).send({ ok: false, error: "No link image." });
+    reply.header("Content-Type", mime).header("Cache-Control", "private, max-age=86400").header("X-Content-Type-Options", "nosniff").header("Content-Security-Policy", "default-src 'none'; sandbox");
+    return reply.send(bytes);
+  });
+
   // A drawable summary of a board, whiteboard or form for cards and the inspector.
   app.get("/api/library/:itemId/object-preview", async (request, reply) => {
     const params = z.object({ itemId: z.string() }).parse(request.params);
@@ -1286,7 +1323,7 @@ export function registerLibraryRoutes({
     if (body.facts && Object.keys(body.facts).length) {
       let current: Record<string, any> = {};
       try { current = JSON.parse(String(result.item.metadata || "{}")) || {}; } catch { current = {}; }
-      await prisma.libraryItem.updateMany({ where: { id: params.itemId, revision: result.item.revision }, data: { metadata: JSON.stringify({ ...current, facts: { ...(current.facts && typeof current.facts === "object" ? current.facts : {}), ...body.facts } }) } });
+      await prisma.libraryItem.updateMany({ where: { id: params.itemId, revision: result.item.revision }, data: { metadata: JSON.stringify({ ...current, facts: { ...(current.facts && typeof current.facts === "object" ? current.facts : {}), ...body.facts } }), updatedAt: result.item.updatedAt } });
     }
     return { ok: true, modelThumbnailUrl: `/api/library/${params.itemId}/model-thumbnail` };
   });

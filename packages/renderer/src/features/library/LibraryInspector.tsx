@@ -283,7 +283,7 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
       {item.type === "folder" ? <div className="lib-insp__folder" style={{ "--library-folder-color": draft.folderColor } as CSSProperties}>
         <LibraryGlyph icon={draft.folderIcon} size={46} label={draft.title} />
         <span>{protectedFolder ? "Managed by Cluster" : `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}`}</span>
-      </div> : <div className="lib-insp__preview">{isWebLink(item) ? <LibraryLinkPreview item={item} /> : isLibraryObject(item) ? <LibraryObjectPreview item={item} large /> : <LibraryPreview item={item} />}</div>}
+      </div> : <div className="lib-insp__preview">{isWebLink(item) ? <LibraryLinkPreview item={item} large /> : isLibraryObject(item) ? <LibraryObjectPreview item={item} large /> : <LibraryPreview item={item} />}</div>}
 
       <div className="lib-insp__actions">
         {item.type === "folder" ? <>
