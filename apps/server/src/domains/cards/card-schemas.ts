@@ -1,3 +1,4 @@
+import { patchOf } from "@cluster/shared";
 import { z } from "zod";
 
 export const cardIdParamsSchema = z.object({ cardId: z.string() });
@@ -26,7 +27,7 @@ export const createCardSchema = z.object({
   externalUrl: z.string().optional().nullable(),
 });
 
-export const updateCardSchema = createCardSchema.omit({ listId: true }).partial().extend({
+export const updateCardSchema = patchOf(createCardSchema.omit({ listId: true })).extend({
   ticketStage: z.enum(["new", "accepted", "working", "waiting", "review", "resolved", "rejected"]).optional(),
   title: z.string().min(1).optional(),
   archived: z.boolean().optional(),

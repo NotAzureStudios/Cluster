@@ -18,7 +18,7 @@ export function registerStudioAutomationRoutes({ app, authorization, getCurrentU
   });
   app.post("/api/automation/tickets/preview", async (request: any, reply: any) => {
     if (!(await authorization.requireTool(request, reply, "tickets", "edit"))) return;
-    const body = z.object({ type: z.string().max(180), severity: z.enum(["low", "medium", "high", "urgent"]), department: z.string().max(180).default(""), assigneeId: z.string().max(180).default(""), labels: z.string().max(8000).default(""), title: z.string().max(500).optional(), projectId: z.string().max(180).optional(), dueDate: z.string().max(80).optional(), customValues: z.record(z.union([z.string(), z.boolean()])).default({}) }).parse(request.body || {});
+    const body = z.object({ type: z.string().max(180), severity: z.enum(["low", "medium", "high", "urgent"]), department: z.string().max(180).default(""), assigneeId: z.string().max(180).default(""), labels: z.string().max(8000).default(""), title: z.string().max(500).optional(), projectId: z.string().max(180).optional(), dueDate: z.string().max(80).optional(), customValues: z.record(z.string(), z.union([z.string(), z.boolean()])).default({}) }).parse(request.body || {});
     return { ok: true, result: await service.previewTicket(body) };
   });
   app.post("/api/automation/tickets/:cardId/activate", async (request: any, reply: any) => {
@@ -26,7 +26,7 @@ export function registerStudioAutomationRoutes({ app, authorization, getCurrentU
     if (!(await authorization.requireTool(request, reply, "tickets", "edit"))) return;
     if (!(await authorization.requireCard(request, reply, params.cardId, "contribute"))) return;
     const actor = await getCurrentUser(request);
-    const body = z.object({ context: z.record(z.unknown()).default({}), actions: z.array(z.object({ ruleId: z.string().min(1).max(180), actionId: z.string().min(1).max(180) })).max(200).default([]) }).parse(request.body || {});
+    const body = z.object({ context: z.record(z.string(), z.unknown()).default({}), actions: z.array(z.object({ ruleId: z.string().min(1).max(180), actionId: z.string().min(1).max(180) })).max(200).default([]) }).parse(request.body || {});
     return { ok: true, outcomes: await service.activateTicket(params.cardId, body.context, body.actions, actor?.id || null) };
   });
   app.get("/api/automation/runs", async (request: any, reply: any) => {

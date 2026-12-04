@@ -216,7 +216,7 @@ export function registerTicketRoutes(deps: TicketRouteDependencies) {
           department: z.string().max(180).optional(),
           severity: z.enum(["low", "medium", "high", "urgent"]).optional(),
           labels: z.string().max(8000).optional(),
-          customValues: z.record(z.union([z.string(), z.boolean()])).optional(),
+          customValues: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
         }).optional(),
         automationActions: z.array(z.object({ ruleId: z.string().min(1).max(180), actionId: z.string().min(1).max(180) })).max(200).optional(),
       })

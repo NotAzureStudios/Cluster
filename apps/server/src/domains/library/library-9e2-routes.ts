@@ -691,7 +691,7 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
     if (access.collection.kind !== "manual") return reply.code(409).send({ ok: false, code: "LIBRARY_COLLECTION_MANAGED", error: "Smart collection membership is derived from its query." });
     const body = z.object({
       itemIds: z.array(idSchema).min(1).max(200).refine((ids) => new Set(ids).size === ids.length, "Select distinct Library items."),
-      expectedRevisions: z.record(z.number().int().positive()),
+      expectedRevisions: z.record(z.string(), z.number().int().positive()),
       expectedCollectionRevision: z.number().int().positive(),
     }).parse(request.body || {});
     if (access.collection.revision !== body.expectedCollectionRevision) return reply.code(409).send({ ok: false, code: "LIBRARY_COLLECTION_REVISION_CONFLICT", error: "Collection changed on another client. Refresh and retry." });

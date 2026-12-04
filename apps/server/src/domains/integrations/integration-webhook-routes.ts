@@ -1,3 +1,4 @@
+import { patchOf } from "@cluster/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { serializeWebhookDelivery, serializeWebhookEndpoint, type createWebhookIntegrationService } from "./webhook-service.js";
@@ -61,7 +62,7 @@ export function registerIntegrationWebhookRoutes(input: {
     if (!admin) return;
     const { endpointId } = z.object({ endpointId: z.string().min(1).max(200) }).parse(request.params);
     try {
-      const patch = endpointInput.partial().parse(request.body || {});
+      const patch = patchOf(endpointInput).parse(request.body || {});
       const endpoint = await webhooks.updateEndpoint(endpointId, patch);
       if (!endpoint) return reply.code(404).send({ ok: false, code: "RESOURCE_NOT_FOUND", error: "Webhook endpoint not found." });
       reply.header("Cache-Control", "no-store");

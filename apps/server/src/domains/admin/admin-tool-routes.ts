@@ -327,8 +327,8 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
     // may be published. The UI sends only edited keys, so unrelated admin edits
     // survive even when an older tool configuration screen remains open.
     const requestBody = z.object({
-      config: z.record(z.unknown()),
-      expectedSettings: z.record(z.object({ exists: z.boolean(), value: z.unknown().optional() }).strict()),
+      config: z.record(z.string(), z.unknown()),
+      expectedSettings: z.record(z.string(), z.object({ exists: z.boolean(), value: z.unknown().optional() }).strict()),
       acknowledgeStudioChanges: z.boolean().optional(),
     }).strict().parse(request.body);
     const config = TOOL_CONFIG_SCHEMAS[tool].parse(requestBody.config) as Record<string, any>;

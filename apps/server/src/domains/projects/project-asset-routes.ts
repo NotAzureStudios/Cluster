@@ -311,7 +311,7 @@ export function registerProjectAssetRoutes(deps: ServerRouteRegistrationDeps) {
       assetRole: z.enum(ASSET_ROLES).optional(),
       status: z.enum(ASSET_STATUSES).optional(),
       tags: z.array(z.string().trim().min(1).max(60)).max(40).optional(),
-      metadata: z.record(z.unknown()).optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
       versionLabel: z.string().trim().max(80).nullable().optional(),
       derivedFromId: z.string().nullable().optional(),
       proxyOfId: z.string().nullable().optional(),

@@ -10,7 +10,7 @@ const batchMutationSchema = z.object({
   idempotencyKey: z.string().min(8).max(200),
   method: z.enum(["POST", "PATCH", "PUT", "DELETE"]),
   path: z.string().min(1).max(2_000),
-  headers: z.record(z.string()).optional().default({}),
+  headers: z.record(z.string(), z.string()).optional().default({}),
   body: z.unknown().optional(),
   schemaVersion: z.coerce.number().int().min(1).max(10).optional().default(1),
   dependsOn: z.array(z.string().min(1).max(160)).max(25).optional().default([]),

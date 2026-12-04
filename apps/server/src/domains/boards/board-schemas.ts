@@ -1,3 +1,4 @@
+import { patchOf } from "@cluster/shared";
 import { z } from "zod";
 
 export const projectIdParamsSchema = z.object({ projectId: z.string() });
@@ -37,7 +38,7 @@ export const createListSchema = z.object({
   assignedUserIds: z.array(z.string()).optional().default([]),
 });
 
-export const updateListSchema = createListSchema.partial().extend({
+export const updateListSchema = patchOf(createListSchema).extend({
   title: z.string().min(1).optional(),
   expectedRevision: z.number().int().min(1).optional(),
 });

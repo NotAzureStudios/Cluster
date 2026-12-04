@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLUSTER_WORKFLOW_RELATIONSHIP_META, validateClusterPermissionBundles, validateClusterBundleAssignments, type ClusterWorkflowRelationship, type ClusterWorkflowRelationshipSummary } from "@cluster/shared";
+import { CLUSTER_WORKFLOW_RELATIONSHIP_META, validateClusterPermissionBundles, validateClusterBundleAssignments, type ClusterWorkflowRelationship, type ClusterWorkflowRelationshipSummary, patchOf } from "@cluster/shared";
 import { createUserService } from "./user-service.js";
 import { parseJsonArray, parseJsonRecord, profileFieldDefinitionsSchema } from "./people-profile-contract.js";
 import { PeopleGovernanceError, lockPeopleTeam, lockPeopleUsers, validateTeamAllocations } from "./people-governance.js";
@@ -242,7 +242,7 @@ export function registerTeamRoutes(deps: any) {
 
   app.patch("/api/team/teams/:teamId", async (request: any, reply: any) => {
     if (!(await authorization.requireTool(request, reply, "people", "manage"))) return;
-    const actor = await getCurrentUser(request); const { teamId } = z.object({ teamId: z.string() }).parse(request.params); const body = teamWriteSchema.partial().parse(request.body || {});
+    const actor = await getCurrentUser(request); const { teamId } = z.object({ teamId: z.string() }).parse(request.params); const body = patchOf(teamWriteSchema).parse(request.body || {});
     const bundleIds = await validateTeamPermissionBundles(request, reply, body.permissionBundleIds);
     if (bundleIds === null) return;
     try {

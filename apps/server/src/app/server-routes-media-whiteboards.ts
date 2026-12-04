@@ -131,7 +131,7 @@ export function registerMediaWhiteboardRoutes(deps: ServerRouteRegistrationDeps)
     const body = z.object({
       kind: z.enum(VIDEO_PRODUCTION_KINDS), title: z.string().trim().min(1).max(200), description: z.string().trim().max(4000).optional().nullable(), status: z.string().trim().min(1).max(48).default("planned"),
       priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"), ownerId: z.string().optional().nullable(), parentId: z.string().optional().nullable(), category: z.string().trim().max(80).optional().nullable(),
-      startDate: z.string().optional().nullable(), dueDate: z.string().optional().nullable(), progress: z.number().int().min(0).max(100).default(0), sortOrder: z.number().int().min(0).max(100000).default(0), payload: z.record(z.unknown()).optional(),
+      startDate: z.string().optional().nullable(), dueDate: z.string().optional().nullable(), progress: z.number().int().min(0).max(100).default(0), sortOrder: z.number().int().min(0).max(100000).default(0), payload: z.record(z.string(), z.unknown()).optional(),
     }).parse(request.body);
     if (body.parentId) {
       const parent = await prisma.projectControlRecord.findFirst({ where: { id: body.parentId, projectId: project.id, archived: false, kind: { in: [...VIDEO_PRODUCTION_KINDS] } }, select: { id: true } });
@@ -150,7 +150,7 @@ export function registerMediaWhiteboardRoutes(deps: ServerRouteRegistrationDeps)
     if (!(await authorization.requireProjectResource(request, reply, project, "viewer", "contribute"))) return;
     const existing = await prisma.projectControlRecord.findFirst({ where: { id: params.recordId, projectId: project.id, archived: false, kind: { in: [...VIDEO_PRODUCTION_KINDS] } } });
     if (!existing) return reply.code(404).send({ code: "VIDEO_PRODUCTION_RECORD_NOT_FOUND", message: "Production record not found." });
-    const body = z.object({ title: z.string().trim().min(1).max(200).optional(), description: z.string().trim().max(4000).optional().nullable(), status: z.string().trim().min(1).max(48).optional(), priority: z.enum(["low", "medium", "high", "urgent"]).optional(), ownerId: z.string().optional().nullable(), parentId: z.string().optional().nullable(), category: z.string().trim().max(80).optional().nullable(), startDate: z.string().optional().nullable(), dueDate: z.string().optional().nullable(), progress: z.number().int().min(0).max(100).optional(), sortOrder: z.number().int().min(0).max(100000).optional(), payload: z.record(z.unknown()).optional(), archived: z.boolean().optional() }).parse(request.body);
+    const body = z.object({ title: z.string().trim().min(1).max(200).optional(), description: z.string().trim().max(4000).optional().nullable(), status: z.string().trim().min(1).max(48).optional(), priority: z.enum(["low", "medium", "high", "urgent"]).optional(), ownerId: z.string().optional().nullable(), parentId: z.string().optional().nullable(), category: z.string().trim().max(80).optional().nullable(), startDate: z.string().optional().nullable(), dueDate: z.string().optional().nullable(), progress: z.number().int().min(0).max(100).optional(), sortOrder: z.number().int().min(0).max(100000).optional(), payload: z.record(z.string(), z.unknown()).optional(), archived: z.boolean().optional() }).parse(request.body);
     if (body.parentId) { const parent = await prisma.projectControlRecord.findFirst({ where: { id: body.parentId, projectId: project.id, archived: false, kind: { in: [...VIDEO_PRODUCTION_KINDS] } }, select: { id: true } }); if (!parent || parent.id === existing.id) return reply.code(400).send({ code: "VIDEO_PRODUCTION_PARENT_INVALID", message: "The selected parent is invalid." }); }
     const data: any = { ...body, revision: { increment: 1 } };
     if (body.description !== undefined) data.description = body.description || null; if (body.ownerId !== undefined) data.ownerId = body.ownerId || null; if (body.parentId !== undefined) data.parentId = body.parentId || null; if (body.category !== undefined) data.category = body.category || null;
@@ -378,7 +378,7 @@ export function registerMediaWhiteboardRoutes(deps: ServerRouteRegistrationDeps)
         elements: z.array(z.unknown()).optional(),
         categories: z.array(z.object({ id: z.string(), name: z.string().min(1).max(80), color: z.string().max(32), hidden: z.boolean().optional() })).optional(),
         labels: z.array(z.object({ id: z.string().min(1).max(120), name: z.string().min(1).max(80), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })).max(60).optional(),
-        productionLinks: z.record(z.unknown()).optional(),
+        productionLinks: z.record(z.string(), z.unknown()).optional(),
         backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         gridStyle: z.enum(["lines", "dots", "none"]).optional(),
@@ -436,7 +436,7 @@ export function registerMediaWhiteboardRoutes(deps: ServerRouteRegistrationDeps)
         elements: z.array(z.unknown()).optional(),
         categories: z.array(z.object({ id: z.string(), name: z.string().min(1).max(80), color: z.string().max(32), hidden: z.boolean().optional() })).optional(),
         labels: z.array(z.object({ id: z.string().min(1).max(120), name: z.string().min(1).max(80), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })).max(60).optional(),
-        productionLinks: z.record(z.unknown()).optional(),
+        productionLinks: z.record(z.string(), z.unknown()).optional(),
         backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         gridStyle: z.enum(["lines", "dots", "none"]).optional(),

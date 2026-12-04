@@ -8,6 +8,7 @@ import {
   type ClusterDataViewVisibility,
   type ClusterResourceKind,
   type ClusterSavedDataView,
+  patchOf,
 } from "@cluster/shared";
 import { apiError } from "../../core/api-response.js";
 
@@ -164,7 +165,7 @@ export function registerDataViewRoutes({ app, prisma, getCurrentUser, authorizat
 
   app.patch("/api/data-views/:id", async (request: any, reply: any) => {
     const params = z.object({ id: z.string().trim().min(1).max(100) }).parse(request.params);
-    const body = viewWriteSchema.partial().extend({ expectedRevision: z.number().int().min(1) }).parse(request.body || {});
+    const body = patchOf(viewWriteSchema).extend({ expectedRevision: z.number().int().min(1) }).parse(request.body || {});
     const existing = await prisma.savedDataView.findFirst({ where: { id: params.id, archived: false } });
     if (!existing) return apiError(request, reply, 404, "DATA_VIEW_NOT_FOUND", "Saved Data View not found.");
     const nextVisibility = (body.visibility || existing.visibility) as ClusterDataViewVisibility;

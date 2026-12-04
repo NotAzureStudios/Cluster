@@ -1,6 +1,6 @@
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
 import { buildLinkPreview, linkPreviewDirectory, type LinkPreview } from "./library-link-preview.js";
-import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
+import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType, patchOf } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
 import { adoptLibraryProject, resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
@@ -72,7 +72,7 @@ import {
 } from "./library-governance.js";
 
 const metadataValueSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
-const metadataSchema = z.record(metadataValueSchema).optional().default({});
+const metadataSchema = z.record(z.string(), metadataValueSchema).optional().default({});
 const lifecycleStatusSchema = z.enum(["draft", "active", "in-review", "approved", "needs-update", "deprecated", "archived", "trashed"]);
 const libraryClassificationSchema = z.enum(["public", "internal", "confidential", "restricted"]);
 const libraryLifecycleSchema = z.enum(["active", "in-review", "approved", "deprecated", "trashed"]);
@@ -2460,10 +2460,10 @@ export function registerLibraryRoutes({
 
   const libraryBulkSchema = z.object({
     ids: z.array(z.string().min(1)).min(1).max(200).refine((ids) => new Set(ids).size === ids.length, "Select distinct Library items."),
-    expectedRevisions: z.record(z.number().int().positive()),
+    expectedRevisions: z.record(z.string(), z.number().int().positive()),
     action: z.enum(["move", "archive", "trash", "restore", "tag", "untag", "status", "pin", "rename"]),
     rename: z.object({ mode: z.enum(["replace", "prefix", "suffix", "number", "case", "regex", "unreal-prefix"]), text: z.string().max(160).optional(), replacement: z.string().max(160).optional(), start: z.number().int().min(0).max(999999).optional(), padding: z.number().int().min(1).max(8).optional() }).optional(),
-    confirmedTitles: z.record(z.string()).optional(),
+    confirmedTitles: z.record(z.string(), z.string()).optional(),
     parentId: z.string().optional().nullable(),
     tag: z.string().max(80).optional(),
     // Archive/Trash have dedicated lifecycle actions with extra safeguards.
@@ -2991,6 +2991,6 @@ export function registerLibraryRoutes({
       generatedByKind: z.string().max(80).optional().nullable(),
       generatedById: z.string().max(240).optional().nullable()
     });
-    return partial ? schema.partial() : schema;
+    return partial ? patchOf(schema) : schema;
   }
 }

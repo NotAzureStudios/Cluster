@@ -7,7 +7,7 @@ export const libraryBulkMetadataRequestSchema = z.object({
   action: z.enum(["tag", "untag", "pin", "archive", "unarchive"]),
   tag: z.string().trim().min(1).max(80).optional(),
   pinned: z.boolean().optional(),
-  query: z.record(z.unknown()).refine((value) => typeof value.section === "string" && typeof value.scope === "string", "Explicit Library scope is required.").optional(),
+  query: z.record(z.string(), z.unknown()).refine((value) => typeof value.section === "string" && typeof value.scope === "string", "Explicit Library scope is required.").optional(),
   collectionId: z.string().trim().min(1).max(240).optional(),
   expectedCollectionRevision: z.number().int().positive().optional(),
 }).superRefine((input, context) => {

@@ -18,7 +18,7 @@ const operationKindSchema = z.enum([
 const operationSchema = z.object({
   id: z.string().trim().min(8).max(200),
   kind: operationKindSchema,
-  payload: z.record(z.any()).default({}),
+  payload: z.record(z.string(), z.any()).default({}),
 });
 
 const batchSchema = z.object({

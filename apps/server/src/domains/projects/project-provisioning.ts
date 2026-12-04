@@ -32,7 +32,7 @@ export const projectProvisioningRequestSchema = z.object({
   external: z.boolean().default(false),
   memberIds: z.array(z.string().trim().min(1)).min(1),
   leadId: z.string().trim().min(1),
-  roleLabels: z.record(z.string().trim().max(80)).default({}),
+  roleLabels: z.record(z.string(), z.string().trim().max(80)).default({}),
   createDefaultBoard: z.boolean().default(true),
   boardName: z.string().trim().max(120).default("Main Board"),
   createWhiteboard: z.boolean().default(false),

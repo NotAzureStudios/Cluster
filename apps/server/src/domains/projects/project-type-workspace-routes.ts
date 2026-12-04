@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { resolveClusterProjectType, type ClusterProjectTypeDefinition, type ClusterProjectWorkspaceEntityDefinition } from "@cluster/shared";
+import { resolveClusterProjectType, type ClusterProjectTypeDefinition, type ClusterProjectWorkspaceEntityDefinition, patchOf } from "@cluster/shared";
 import { createHttpError } from "../../core/http-errors.js";
 import type { ActivityRecordInput } from "../activity/activity-service.js";
 import { serializeProjectControlRecord } from "./project-control-service.js";
@@ -28,9 +28,9 @@ const recordBodySchema = z.object({
   dueDate: z.coerce.date().optional().nullable(),
   progress: z.number().int().min(0).max(100).optional().default(0),
   stage: z.string().trim().max(48).optional().nullable(),
-  payload: z.record(z.unknown()).optional().default({}),
+  payload: z.record(z.string(), z.unknown()).optional().default({}),
 });
-const patchBodySchema = recordBodySchema.omit({ entityKind: true, title: true }).partial().extend({ title: z.string().trim().min(1).max(240).optional(), expectedRevision: z.number().int().positive().optional() });
+const patchBodySchema = patchOf(recordBodySchema.omit({ entityKind: true, title: true })).extend({ title: z.string().trim().min(1).max(240).optional(), expectedRevision: z.number().int().positive().optional() });
 
 function parsePayload(value: unknown): Record<string, any> {
   if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, any>;
@@ -340,7 +340,7 @@ export function registerProjectTypeWorkspaceRoutes({ app, prisma, getCurrentUser
     const params = z.object({ projectId: z.string() }).parse(request.params);
     const body = z.object({
       targetType: z.string().trim().min(1).max(64),
-      recordMappings: z.record(z.string().trim().min(1).max(64)).optional().default({}),
+      recordMappings: z.record(z.string(), z.string().trim().min(1).max(64)).optional().default({}),
       confirmRemovedTools: z.boolean().optional().default(false),
       confirmDroppedStages: z.boolean().optional().default(false),
       expectedRevision: z.number().int().positive().optional(),

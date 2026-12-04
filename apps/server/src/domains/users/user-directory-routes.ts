@@ -210,15 +210,15 @@ app.post("/api/users", async (request, reply) => {
       skills: z.array(z.string()).optional().default([]),
       expertise: expertiseSchema.optional().default([]),
       workingHours: workingHoursSchema.optional().default({}),
-      customProfileFields: z.record(z.unknown()).optional().default({}),
+      customProfileFields: z.record(z.string(), z.unknown()).optional().default({}),
       managerUserId: z.string().optional().nullable(),
       capacityHours: z.coerce.number().int().min(0).max(168).optional().nullable(),
       minimumHours: z.coerce.number().int().min(0).max(168).optional().nullable(),
       notes: z.string().max(4000).optional().nullable(),
       startDate: z.string().max(64).refine(validPeopleStartDate, "Choose a valid employment date.").optional().nullable(),
       role: z.string().trim().min(1).max(80).default("member"),
-      toolPermissions: z.record(z.string()).optional(),
-      projectPermissions: z.record(z.string()).optional(),
+      toolPermissions: z.record(z.string(), z.string()).optional(),
+      projectPermissions: z.record(z.string(), z.string()).optional(),
     })
     .parse(request.body);
   try {
@@ -393,7 +393,7 @@ app.patch("/api/users/:userId", async (request, reply) => {
       skills: z.array(z.string()).optional(),
       expertise: expertiseSchema.optional(),
       workingHours: workingHoursSchema.optional(),
-      customProfileFields: z.record(z.unknown()).optional(),
+      customProfileFields: z.record(z.string(), z.unknown()).optional(),
       managerUserId: z.string().optional().nullable(),
       expectedProfileRevision: z.coerce.number().int().min(1).optional(),
       capacityHours: z.coerce.number().int().min(0).max(168).optional().nullable(),
@@ -402,8 +402,8 @@ app.patch("/api/users/:userId", async (request, reply) => {
       startDate: z.string().max(64).refine(validPeopleStartDate, "Choose a valid employment date.").optional().nullable(),
       archived: z.boolean().optional(),
       role: z.string().trim().min(1).max(80).optional(),
-      toolPermissions: z.record(z.string()).optional(),
-      projectPermissions: z.record(z.string()).optional(),
+      toolPermissions: z.record(z.string(), z.string()).optional(),
+      projectPermissions: z.record(z.string(), z.string()).optional(),
     })
     .parse(request.body);
   if (!actor) {

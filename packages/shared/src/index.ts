@@ -1,4 +1,5 @@
 import type { ClusterResourceKind } from "./cluster-manifest.js";
+export * from "./zod-patch.js";
 export * from "./cluster-manifest.js";
 export * from "./tool-settings-contract.js";
 export * from "./project-tool-setting-contract.js";

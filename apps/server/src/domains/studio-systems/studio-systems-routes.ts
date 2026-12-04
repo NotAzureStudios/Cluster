@@ -596,7 +596,7 @@ export function registerStudioSystemsRoutes(deps: any) {
 
   app.put("/api/forms/:formKey/draft", async (request: any, reply: any) => {
     const ctx = await formDraftContext(request, reply); if (!ctx) return;
-    const body = z.object({ formVersionId: z.string().min(1).max(160), expectedRevision: z.number().int().min(1).nullable(), answers: z.record(z.unknown()) }).parse(request.body || {});
+    const body = z.object({ formVersionId: z.string().min(1).max(160), expectedRevision: z.number().int().min(1).nullable(), answers: z.record(z.string(), z.unknown()) }).parse(request.body || {});
     if (body.formVersionId !== ctx.version.id) return reply.code(409).send({ ok: false, code: "FORM_VERSION_STALE", error: "The form changed. Reload its current version before saving." });
     const encoded = JSON.stringify(body.answers);
     if (Buffer.byteLength(encoded, "utf8") > 65_536) return reply.code(413).send({ ok: false, code: "FORM_DRAFT_TOO_LARGE", error: "Form draft exceeds the 64 KiB limit." });

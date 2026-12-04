@@ -9,7 +9,7 @@ import { libraryLockIsActive } from "./library-platform-9e2.js";
 export const libraryBulkGovernanceSchema = z.object({
   ids: z.array(z.string().min(1).max(200)).min(1).max(200)
     .refine((ids) => new Set(ids).size === ids.length, "Select distinct Library objects."),
-  expectedRevisions: z.record(z.number().int().positive()),
+  expectedRevisions: z.record(z.string(), z.number().int().positive()),
   action: z.enum(["place-hold", "extend-retention"]),
   retentionUntil: z.string().max(80).optional(),
   digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),

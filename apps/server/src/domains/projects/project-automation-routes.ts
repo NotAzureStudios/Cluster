@@ -96,7 +96,7 @@ export function registerProjectAutomationRoutes({ app, prisma, getCurrentUser, e
   app.post("/api/projects/:projectId/automations/import", async (request, reply) => {
     const user = await getCurrentUser(request);
     const params = z.object({ projectId: z.string() }).parse(request.params);
-    const body = z.object({ bundle: z.object({ schemaVersion: z.literal(1), rules: z.array(z.object({ title: z.string().trim().min(1).max(240), description: z.string().max(8000).optional().default(""), priority: z.string().max(40).optional().default("medium"), ownerId: z.string().max(200).optional().nullable(), category: z.string().max(200).optional().nullable(), payload: z.record(z.any()).default({}) })).max(50) }), publish: z.boolean().default(false) }).parse(request.body || {});
+    const body = z.object({ bundle: z.object({ schemaVersion: z.literal(1), rules: z.array(z.object({ title: z.string().trim().min(1).max(240), description: z.string().max(8000).optional().default(""), priority: z.string().max(40).optional().default("medium"), ownerId: z.string().max(200).optional().nullable(), category: z.string().max(200).optional().nullable(), payload: z.record(z.string(), z.any()).default({}) })).max(50) }), publish: z.boolean().default(false) }).parse(request.body || {});
     const project = await ensureProject(prisma, params.projectId);
     if (!(await enforceTargetAccess(request, reply, "project", project.id, project, "manage"))) return;
     const created: any[] = [];
@@ -168,7 +168,7 @@ export function registerProjectAutomationRoutes({ app, prisma, getCurrentUser, e
   app.post("/api/projects/:projectId/automations/:ruleId/test", async (request, reply) => {
     await getCurrentUser(request);
     const params = z.object({ projectId: z.string(), ruleId: z.string() }).parse(request.params);
-    const body = z.object({ sourceType: z.string().trim().max(100).optional().default("automation"), sourceId: z.string().trim().max(200).optional(), source: z.record(z.any()).optional().default({}) }).parse(request.body || {});
+    const body = z.object({ sourceType: z.string().trim().max(100).optional().default("automation"), sourceId: z.string().trim().max(200).optional(), source: z.record(z.string(), z.any()).optional().default({}) }).parse(request.body || {});
     const project = await ensureProject(prisma, params.projectId);
     if (!(await enforceTargetAccess(request, reply, "project", project.id, project, "manage"))) return;
     const rule = await prisma.projectControlRecord.findFirst({ where: { id: params.ruleId, projectId: project.id, kind: "automation", archived: false } });

@@ -764,7 +764,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
         studioBackupScheduleDaysCsv: z.string().optional(),
         studioBackupScheduleRule: z.string().optional(),
         studioBackupTimezone: z.string().optional(),
-        expectedSettings: z.record(z.object({ exists: z.boolean(), value: z.unknown().optional() }).strict()).optional(),
+        expectedSettings: z.record(z.string(), z.object({ exists: z.boolean(), value: z.unknown().optional() }).strict()).optional(),
       })
       .strict()
       .parse(request.body);

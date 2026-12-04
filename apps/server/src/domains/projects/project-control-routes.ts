@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { CLUSTER_RESOURCE_GRAPH_CATEGORIES, CLUSTER_WORKFLOW_RELATIONSHIPS, CLUSTER_WORK_SOURCE_KINDS, workflowLinkInputSchema, workflowLinkPatchSchema, type ClusterWorkSource, type ClusterWorkSourceKind } from "@cluster/shared";
+import { CLUSTER_RESOURCE_GRAPH_CATEGORIES, CLUSTER_WORKFLOW_RELATIONSHIPS, CLUSTER_WORK_SOURCE_KINDS, workflowLinkInputSchema, workflowLinkPatchSchema, type ClusterWorkSource, type ClusterWorkSourceKind, patchOf } from "@cluster/shared";
 import type { ActivityRecordInput } from "../activity/activity-service.js";
 import type { LibraryAccessService } from "../library/library-access-service.js";
 import { recordLibraryBacklink } from "../library/library-governance.js";
@@ -66,7 +66,7 @@ const WORK_SOURCE_KIND_SCHEMA_VALUES = [...CLUSTER_WORK_SOURCE_KINDS] as [Cluste
 const kindSchema = z.enum(PROJECT_CONTROL_KINDS);
 const statusSchema = z.string().trim().min(1).max(48);
 const prioritySchema = z.enum(["low", "medium", "high", "urgent"]);
-const payloadSchema = z.record(z.unknown()).default({});
+const payloadSchema = z.record(z.string(), z.unknown()).default({});
 const recordBodySchema = z.object({
   kind: kindSchema,
   title: z.string().trim().min(1).max(240),
@@ -87,7 +87,7 @@ const recordBodySchema = z.object({
   sortOrder: z.number().int().min(0).max(100000).optional(),
   payload: payloadSchema.optional(),
 });
-const patchBodySchema = recordBodySchema.partial().extend({ expectedRevision: z.number().int().positive().optional() });
+const patchBodySchema = patchOf(recordBodySchema).extend({ expectedRevision: z.number().int().positive().optional() });
 
 function safePayload(value: Record<string, unknown> | undefined) {
   const payload = { ...(value || {}) };

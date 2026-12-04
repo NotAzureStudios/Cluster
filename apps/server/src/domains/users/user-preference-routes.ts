@@ -284,7 +284,7 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
       skills: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
       expertise: expertiseSchema.optional(),
       workingHours: workingHoursSchema.optional(),
-      customProfileFields: z.record(z.unknown()).optional(),
+      customProfileFields: z.record(z.string(), z.unknown()).optional(),
       expectedProfileRevision: z.coerce.number().int().min(1).optional(),
       profileWebsite: z.string().max(320).optional(),
       profileDiscordUsername: z.string().max(80).optional(),

@@ -1,3 +1,4 @@
+import { patchOf } from "./zod-patch.js";
 import { z } from "zod";
 
 export const DELIVERY_BUILD_CHANNELS = ["nightly", "internal", "alpha", "beta", "rc", "release"] as const;
@@ -229,7 +230,7 @@ export const deliveryBuildInputSchema = z.object({
   metadata: z.record(z.string(), z.string()).default({}),
 });
 
-export const deliveryBuildPatchSchema = deliveryBuildInputSchema.partial().omit({ sourceRepositoryId: true, sourceRevision: true, sourceBranch: true, sourceReviewId: true }).extend({
+export const deliveryBuildPatchSchema = patchOf(deliveryBuildInputSchema).omit({ sourceRepositoryId: true, sourceRevision: true, sourceBranch: true, sourceReviewId: true }).extend({
   approval: z.enum(DELIVERY_BUILD_APPROVALS).optional(),
 });
 

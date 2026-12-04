@@ -213,8 +213,8 @@ export const syncConflictQuerySchema = z.object({
 
 export const syncConflictResolutionSchema = z.object({
   action: z.enum(["keep_mine", "keep_server", "merge", "restore", "duplicate", "discard"]),
-  mergedBody: z.record(z.unknown()).optional(),
-  fieldChoices: z.record(z.enum(["local", "server"])).optional(),
+  mergedBody: z.record(z.string(), z.unknown()).optional(),
+  fieldChoices: z.record(z.string(), z.enum(["local", "server"])).optional(),
 });
 
 export const userDirectoryPageQuerySchema = userDirectoryQuerySchema.extend({

@@ -38,7 +38,7 @@ const paramsSchema = z.object({ projectId: z.string().trim().min(1), kind: kindS
 const entityParamsSchema = paramsSchema.extend({ entityId: z.string().trim().min(1).max(180) });
 const bulkParamsSchema = z.object({ kind: kindSchema });
 const bulkQuerySchema = z.object({ projectIds: z.string().trim().min(1) });
-const payloadSchema = z.record(z.unknown());
+const payloadSchema = z.record(z.string(), z.unknown());
 const upsertSchema = z.object({
   payload: payloadSchema,
   expectedRevision: z.number().int().positive().optional(),

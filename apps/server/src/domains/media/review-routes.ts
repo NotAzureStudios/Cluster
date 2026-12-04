@@ -127,8 +127,8 @@ export function registerReviewAssetRoutes(deps: ServerRouteRegistrationDeps, hel
         width: z.number().int().positive().max(32768).optional().nullable(),
         height: z.number().int().positive().max(32768).optional().nullable(),
         codec: z.string().max(80).optional().nullable(),
-        metadata: z.record(z.unknown()).optional(),
-        metadataProvenance: z.record(z.unknown()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+        metadataProvenance: z.record(z.string(), z.unknown()).optional(),
         fileCreatedAt: z.string().datetime().optional().nullable(),
         capturedAt: z.string().datetime().optional().nullable(),
         modifiedAt: z.string().datetime().optional().nullable(),
@@ -233,7 +233,7 @@ export function registerReviewAssetRoutes(deps: ServerRouteRegistrationDeps, hel
         width: z.number().int().positive().max(32768).optional().nullable(),
         height: z.number().int().positive().max(32768).optional().nullable(),
         codec: z.string().max(80).optional().nullable(),
-        metadata: z.record(z.unknown()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
         durationSeconds: z.number().nonnegative().optional().nullable(),
       }).strict()
       .parse(request.body);

@@ -1,3 +1,4 @@
+import { patchOf } from "./zod-patch.js";
 import { z } from "zod";
 
 export const STUDIO_AUDIENCE_TARGET_KINDS = ["studio", "department", "team", "role", "project", "user"] as const;
@@ -28,7 +29,7 @@ export const packetDefinitionInputSchema = z.object({
   recertifyDays: z.number().int().min(1).max(3650).nullable().optional(),
   recordCompletion: z.boolean().default(false),
 });
-export const packetDefinitionPatchSchema = packetDefinitionInputSchema.partial();
+export const packetDefinitionPatchSchema = patchOf(packetDefinitionInputSchema);
 export type PacketDefinitionInput = z.infer<typeof packetDefinitionInputSchema>;
 
 export const packetCompletionInputSchema = z.object({
@@ -156,7 +157,7 @@ export const studioFormVersionCreateSchema = z.object({
 });
 export const studioFormSubmissionSchema = z.object({
   formVersionId: z.string().trim().min(1).max(160),
-  answers: z.record(z.unknown()),
+  answers: z.record(z.string(), z.unknown()),
   respondentName: z.string().trim().max(200).nullable().optional(),
   respondentEmail: z.string().trim().email().max(320).nullable().optional(),
 });

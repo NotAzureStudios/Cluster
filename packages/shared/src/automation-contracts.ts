@@ -87,7 +87,7 @@ export const clusterStudioAutomationEventSchema = z.object({
   entityId: z.string().min(1).max(240),
   entityLabel: z.string().min(1).max(500),
   projectId: z.string().max(180).nullable().optional(),
-  context: z.record(z.unknown()).default({}),
+  context: z.record(z.string(), z.unknown()).default({}),
   createdAt: z.string().datetime().optional(),
 });
 export type ClusterStudioAutomationEvent = z.infer<typeof clusterStudioAutomationEventSchema>;
