@@ -29,7 +29,7 @@ assert.equal(verificationRecord(token, [['cluster-domain-verification=abcdef']])
 const schema = fs.readFileSync(new URL('../../apps/server/prisma/schema.prisma', import.meta.url),'utf8');
 const migration = fs.readFileSync(new URL('../../apps/server/prisma/migrations/20261105000000_td6_g27_vault_domain_registry/migration.sql', import.meta.url),'utf8');
 const entry = fs.readFileSync(new URL('../../apps/server/src/app/cluster-server.ts', import.meta.url),'utf8');
-const ui = fs.readFileSync(new URL('../../packages/renderer/src/features/domains/DomainManagementPanel.tsx', import.meta.url),'utf8');
+const ui = fs.readFileSync(new URL('../../packages/renderer/src/features/domains/DomainConnect.tsx', import.meta.url),'utf8');
 const manager = fs.readFileSync(new URL('../../packages/renderer/src/features/domains/DomainsManager.tsx', import.meta.url),'utf8');
 assert.match(schema, /model StudioManagedDomain/);
 assert.match(migration, /CREATE UNIQUE INDEX "StudioManagedDomain_bindingHostname_key"/);
@@ -38,15 +38,14 @@ for (const path of ['domains', 'challenge', 'verify', 'bind', 'unbind']) assert.
 assert.match(file, /recordSecurityInTransaction/);
 assert.match(file, /verificationRecord\(preflight\.verificationToken/);
 assert.match(manager, /\/verify`/);
-assert.match(ui, /bindingServerInstanceId/);
 assert.match(manager, /rotate-challenge/);
 assert.match(manager, /method: "DELETE"/);
-assert.match(ui, /Check DNS status/);
+assert.match(ui, /Check DNS/);
 assert.match(file, /bindingServerInstanceId: instance.id/);
 assert.match(file, /readSettings\(true\)/);
 assert.match(file, /rotate-challenge/);
 assert.match(file, /dns-status/);
 assert.match(schema, /bindingServerInstanceId/);
 assert.ok(fs.existsSync(new URL('../../apps/server/prisma/migrations/20261106000000_td6_g27_domain_binding_lifecycle/migration.sql', import.meta.url)));
-assert.match(ui, /Save verified binding/);
+assert.match(ui, /\/bind`/);
 console.log(`Domain registry tests: ${valid.length + invalid.length + 4 + 9} checks passed`);

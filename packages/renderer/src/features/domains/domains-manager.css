@@ -55,3 +55,11 @@
   .dm[data-open] .dm__list { display: none; }
   .dm .dm__back { display: inline-grid !important; }
 }
+.dm[data-open] { grid-template-columns: minmax(260px, 1fr) minmax(340px, 460px); }
+.dm__more summary { cursor: pointer; padding: 8px 0; color: var(--muted); font-size: var(--cluster-font-size-xs); font-weight: 600; }
+.dm__steps { margin: 4px 0; padding-left: 1.2rem; display: grid; gap: 4px; font-size: var(--cluster-font-size-xs); color: var(--muted); }
+.dm__file { max-height: 260px; overflow: auto; margin: 0; padding: 8px; border-radius: 8px; background: var(--cluster-workbench-panel); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm__checks b { justify-self: end; font-size: var(--cluster-font-size-xs); text-transform: capitalize; }
+.dm__checks b[data-tone="good"] { color: var(--success, #34d399); }
+.dm__checks b[data-tone="bad"] { color: var(--danger); }
+.dm__row .cluster-segmented-control, .dm__row [role="radiogroup"] { justify-self: start; }

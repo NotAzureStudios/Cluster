@@ -1,10 +1,9 @@
-import { ClusterVisualMeter, ClusterVisualComposition, ClusterVisualRankedBars } from "../../components/ClusterVisualMetrics";
-import { summarizeLoadedAssets } from "../visual-first/loaded-view-summary";
+import { ClusterVisualMeter, ClusterVisualComposition } from "../../components/ClusterVisualMetrics";
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
-import { ClusterIcon } from "../../components/ClusterIcon";
+import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { InventoryKeyCustodyReview } from "../inventory/InventoryKeyCustodyReview";
 
 // Inventory is the authority for asset lifecycle and allocation tracking.
@@ -26,7 +25,12 @@ function editFields(asset: Asset): AssetEdit {
 }
 function inventoryError(failure: unknown) { return failure instanceof Error ? failure.message : "Inventory request failed; reload before attempting another change."; }
 
-export function StudioInventoryPanel({ includeKeyPools = true }: { includeKeyPools?: boolean } = {}) {
+export type InventoryCategory = { id: string; label: string; icon: ClusterIconName };
+export const ASSET_CATEGORIES: InventoryCategory[] = [
+  { id: "all", label: "All", icon: "inventory" }, { id: "physical", label: "Physical", icon: "archive" }, { id: "equipment", label: "Equipment", icon: "tools" },
+  { id: "digital", label: "Digital", icon: "code" }, { id: "license", label: "Licenses", icon: "lock" },
+];
+export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "all", extraCategories = [], onExtraCategory }: { includeKeyPools?: boolean; initialKind?: string; extraCategories?: InventoryCategory[]; onExtraCategory?: (id: string) => void } = {}) {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [allocations, setAllocations] = useState<Allocation[]>([]);
@@ -44,7 +48,7 @@ export function StudioInventoryPanel({ includeKeyPools = true }: { includeKeyPoo
   const [allocationsLoading, setAllocationsLoading] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [assetCreatorOpen, setAssetCreatorOpen] = useState(false);
-  const [assetKindFilter, setAssetKindFilter] = useState("all");
+  const [assetKindFilter, setAssetKindFilter] = useState(initialKind);
   const [catalogMode, setCatalogMode] = useState<"grid" | "list">("grid");
   const [assetStatusFilter, setAssetStatusFilter] = useState("all");
   const [assignmentOpen, setAssignmentOpen] = useState(false);
@@ -145,28 +149,14 @@ export function StudioInventoryPanel({ includeKeyPools = true }: { includeKeyPoo
   const allocationsReady = Boolean(selected && allocationsLoadedFor === selected.id && !allocationsLoading);
   const free = selected?.status === "active" && allocationsReady ? Math.max(0, selected.capacity - allocated) : 0;
   const visibleAssets = assets; // Kind and lifecycle filtering are server-side before pagination.
-  const loadedSummary = summarizeLoadedAssets(visibleAssets);
   const editDirty = Boolean(selected && edit && JSON.stringify(edit) !== JSON.stringify(editFields(selected)));
   return <div className={`studio-systems-layout-v34f cluster-inventory-v29 ${selected || assetCreatorOpen ? "has-inspector" : ""}`}>
     <aside className="studio-systems-list-v34f">
-      <div className="cluster-inventory-visual-summary-rc41" aria-label="Loaded inventory visual summary">
-        {loadedSummary.total > 0 ? <>
-          <ClusterVisualComposition label={nextCursor ? "Loaded matching assets · more available" : "Loaded matching assets"} total={loadedSummary.total} parts={[
-            { label: "Active", value: loadedSummary.active, tone: "good" },
-            { label: "Retired", value: loadedSummary.retired, tone: "neutral" },
-            { label: "Other", value: loadedSummary.other, tone: "warning" },
-          ]} />
-          <details className="cluster-inventory-visual-details-rc41"><summary>Asset types</summary>
-            <ClusterVisualRankedBars label="Types in loaded view" rows={loadedSummary.kinds.slice(0, 6)} />
-          </details>
-        </> : null}
-      </div>
       {attention && <div className="cluster-inventory-attention" role="status"><ClusterIcon name="bell" /> {(attention.renewalsDue || 0) + (attention.domainsExpiring || 0) + attention.digitalSeatsExpiring + attention.digitalSeatsPastDue + attention.keysExpiring + attention.keysPastDue + attention.vaultExpiring + attention.vaultPastDue} expiring / past due · {attention.physicalCustodyOpen} checked out</div>}
       {/* One toolbar: category, search and state on the left; layout, expiry check and add on the right. */}
       <div className="cluster-inventory-toolbar">
-      <nav className="cluster-inventory-category-nav" aria-label="Asset categories">{([
-        ["all", "All assets", "inventory"], ["physical", "Physical", "archive"], ["equipment", "Equipment", "tools"], ["digital", "Digital", "code"], ["license", "Licenses", "lock"]
-      ] as const).map(([id, label, icon]) => <ClusterButton key={id} size="compact" variant="quiet" selected={assetKindFilter === id} aria-pressed={assetKindFilter === id} onClick={() => { setAssetKindFilter(id); setAssetCreatorOpen(false); setSelectedId(""); }}><ClusterIcon name={icon} /> {label}</ClusterButton>)}</nav>
+      <nav className="cluster-inventory-category-nav" aria-label="Inventory categories">{ASSET_CATEGORIES.map(({ id, label, icon }) => <ClusterButton key={id} size="compact" variant="quiet" selected={assetKindFilter === id} aria-pressed={assetKindFilter === id} onClick={() => { setAssetKindFilter(id); setAssetCreatorOpen(false); setSelectedId(""); }}><ClusterIcon name={icon} /> {label}</ClusterButton>)}
+        {extraCategories.map(({ id, label, icon }) => <ClusterButton key={id} size="compact" variant="quiet" aria-pressed={false} onClick={() => onExtraCategory?.(id)}><ClusterIcon name={icon} /> {label}</ClusterButton>)}</nav>
       <div className="field cluster-inventory-search"><ClusterInput aria-label="Search assets" value={filter} placeholder="Name, serial, provider…" onChange={(event) => setFilter(event.target.value)}/></div>
       <div className="cluster-inventory-filters"><ClusterNativeSelect aria-label="Filter asset lifecycle" value={assetStatusFilter} onChange={(event) => setAssetStatusFilter(event.target.value)}><option value="all">All states</option><option value="active">Active</option><option value="retired">Retired</option></ClusterNativeSelect></div>
       <span className="cluster-inventory-toolbar-spacer" />

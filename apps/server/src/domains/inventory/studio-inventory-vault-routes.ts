@@ -204,6 +204,41 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
     return { ok: true, asOf: now.toISOString(), windowDays: 7, renewalsDue, domainsExpiring, digitalSeatsExpiring, digitalSeatsPastDue, physicalCustodyOpen, keysExpiring, keysPastDue, vaultExpiring, vaultPastDue };
   });
 
+  // One glance at the whole inventory: what's there, what's in use, what's due.
+  app.get("/api/admin/inventory/overview", async (request: any, reply: any) => {
+    if (!(await admin(request, reply))) return;
+    reply.header("Cache-Control", "no-store");
+    const now = new Date();
+    const horizon = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+    const [byKind, retired, seatAssets, seatsUsed, equipmentOut, assets, domains, holders, keyPools] = await Promise.all([
+      prisma.studioInventoryAsset.groupBy({ by: ["kind"], where: { status: "active" }, _count: { _all: true } }),
+      prisma.studioInventoryAsset.count({ where: { status: "retired" } }),
+      prisma.studioInventoryAsset.aggregate({ where: { status: "active", kind: { in: ["digital", "license"] } }, _sum: { capacity: true } }),
+      prisma.studioInventoryAllocation.aggregate({ where: { status: "active", asset: { kind: { in: ["digital", "license"] } } }, _sum: { quantity: true } }),
+      prisma.studioInventoryAllocation.count({ where: { status: "active", asset: { kind: { in: ["physical", "equipment"] } } } }),
+      prisma.studioInventoryAsset.findMany({ where: { status: "active", renewsOn: { not: null, lte: horizon } }, select: { id: true, title: true, kind: true, provider: true, renewsOn: true, cost: true }, orderBy: { renewsOn: "asc" }, take: 20 }),
+      prisma.studioManagedDomain.findMany({ where: { expiresOn: { not: null, lte: horizon } }, select: { id: true, domain: true, registrar: true, expiresOn: true }, orderBy: { expiresOn: "asc" }, take: 20 }),
+      prisma.studioInventoryAllocation.groupBy({ by: ["userId"], where: { status: "active" }, _sum: { quantity: true }, orderBy: { _sum: { quantity: "desc" } }, take: 8 }),
+      prisma.studioInventoryKey.groupBy({ by: ["status"], _count: { _all: true } }),
+    ]);
+    const people = holders.length ? await prisma.user.findMany({ where: { id: { in: holders.map((row: any) => row.userId) } }, select: { id: true, displayName: true, preferredName: true, username: true } }) : [];
+    const name = new Map(people.map((user: any) => [user.id, user.preferredName || user.displayName || user.username]));
+    const upcoming = [
+      ...assets.map((row: any) => ({ kind: "asset", id: row.id, title: row.title, detail: [row.provider, row.cost].filter(Boolean).join(" · "), due: row.renewsOn })),
+      ...domains.map((row: any) => ({ kind: "domain", id: row.id, title: row.domain, detail: row.registrar || "", due: row.expiresOn })),
+    ].sort((a, b) => new Date(a.due).getTime() - new Date(b.due).getTime()).slice(0, 20);
+    return {
+      ok: true,
+      assets: Object.fromEntries(byKind.map((row: any) => [row.kind, row._count._all])),
+      retired,
+      seats: { total: seatAssets._sum.capacity || 0, used: seatsUsed._sum.quantity || 0 },
+      equipmentOut,
+      keys: Object.fromEntries(keyPools.map((row: any) => [row.status, row._count._all])),
+      upcoming,
+      holders: holders.map((row: any) => ({ userId: row.userId, name: name.get(row.userId) || "Former member", items: row._sum.quantity || 0 })),
+    };
+  });
+
   // Offboarding does not close physical custody. This drilldown is explicit,
   // bounded, secret-free, and can be reconciled via the usual disposition route.
   app.get("/api/admin/inventory/custody-outstanding", async (request: any, reply: any) => {

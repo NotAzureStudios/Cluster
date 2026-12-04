@@ -599,11 +599,6 @@ svg.cluster-icon--unified {
 .integration-provider-identity-rc46{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .integration-provider-identity-rc46>.resource-identity-mark{width:26px;height:26px;flex:0 0 26px}
 .integration-provider-identity-rc46>span{display:grid;min-width:0;gap:2px}
-.cluster-domains-rc46>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.cluster-domains-rc46>header>p{margin:0;color:var(--muted);font-size:.75rem}
-.cluster-domain-help-rc46{padding:7px 0;color:var(--muted);font-size:.76rem}
-.cluster-domain-help-rc46 summary{color:var(--text);cursor:pointer}
-.cluster-domain-help-rc46 p{line-height:1.45;margin:8px 0 0}
 
 /* v2 menus: one skin for every floating menu, select list and overflow menu.
    Same radius, padding, item height, type size and shadow everywhere. */

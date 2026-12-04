@@ -53,7 +53,7 @@ import { DASHBOARD_WIDGETS, parseHomeWidgetKeyCsv } from "../home-widgets/home-w
 import { STUDIO_SETTINGS_GROUPS, buildStudioSettingsSections, studioSettingsGroupForSection, studioSettingsSectionLabel, STUDIO_ACTION_RULES } from "./studio-settings-state";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { confirmCluster } from "../../components/cluster-dialog-service";
-import { StudioDomainsPanel } from "../domains/DomainManagementPanel";
+import { DomainsManager } from "../domains/DomainsManager";
 import { VersioningAdminPage } from "../admin/ProductionIntegrationAdminPages";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 
@@ -1038,7 +1038,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
       <div className="settings-primary-layout-v469 studio-settings-layout-v165">
         <div className="panel settings-content-v092 studio-settings-content-v165">
-          {section === "domains" && currentUser.isAdmin && <StudioDomainsPanel />}
+          {section === "domains" && currentUser.isAdmin && <DomainsManager />}
           {section === "identity" && (
             <div className="settings-section-v092">
               <div className="settings-panel-head-v092">

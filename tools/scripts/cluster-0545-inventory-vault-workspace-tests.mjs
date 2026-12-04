@@ -22,9 +22,9 @@ check('Canonical Inventory and Vault routes with separate permission identities'
   assert.match(manifest, /inventory: \{ label: "Inventory", group: "library", tool: "inventory"/);
   assert.match(manifest, /vault: \{ label: "Vault", group: "control", tool: "vault", adminOnly: true/);
 });
-check('Sidebar exposes Inventory as a primary resource and Vault as an admin workspace', () => {
+check('Sidebar exposes Inventory as the one place for assets and secrets', () => {
   assert.match(manifest, /inventory: .*sidebar: \{ section: "library"/);
-  assert.match(manifest, /vault: .*sidebar: \{ section: "administration"/);
+  assert.doesNotMatch(manifest.split('\n').find((line) => line.includes('vault: { label: "Vault", group: "control"')) || '', /sidebar:/);
   // Administration collapses to one Admin entry; Vault is reached inside it.
   assert.match(sidebar, /section\.id === "administration"[\s\S]*?navigate\("admin"\)/);
 });
@@ -36,7 +36,7 @@ check('Both routes mount lazy workspaces, not Settings shortcuts', () => {
   assert.match(registry, /<Inventory isAdmin=\{isAdmin\} pinConfigured=\{pinConfigured\}/);
   assert.match(registry, /definition.adminOnly && !context.isAdmin/);
   assert.match(workspace, /MyInventoryLicensesPanel/);
-  assert.match(workspace, /StudioInventoryPanel includeKeyPools=\{false\}/);
+  assert.match(workspace, /StudioInventoryPanel key=\{assetKind\} includeKeyPools=\{false\}/);
   assert.match(workspace, /StudioInventoryKeyPools people=\{people\}/);
   assert.doesNotMatch(studio, /<StudioVaultPanel|<StudioInventoryPanel/);
 });

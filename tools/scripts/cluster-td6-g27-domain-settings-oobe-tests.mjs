@@ -45,8 +45,7 @@ const server=source('packages/renderer/src/features/settings/ServerConfigPage.ts
 const vault=source('packages/renderer/src/features/inventory/InventoryWorkspacePage.tsx');
 const setup=source('packages/renderer/src/features/application/modules/ApplicationSetupWizard.tsx');
 const setupServer=source('apps/server/src/app/server-routes-setup.ts');
-ok(studio.includes('<StudioDomainsPanel />'),'Studio owns domain registry');
-ok(server.includes('<ServerDomainsPanel />'),'Server Config owns gateway');
+ok(studio.includes('<DomainsManager />') && server.includes('<DomainsManager />'),'one domain manager for registry and gateway');
 ok(!vault.includes('<DomainInventoryPanel />') && !vault.includes('<VaultDomainsPanel />') && /key: "domains" as StudioSettingsSection, group: "Studio" as const, label: "Domains & ownership"/.test(source('packages/renderer/src/features/settings/studio-settings-state.ts')), 'Domains is its own Studio settings section, not a Vault panel');
 ok(setup.includes('"Domain & Access"') && setup.includes('domainSetupIntent'),'OOBE owns initial domain intent');
 ok(source('packages/renderer/src/features/admin/AdminSetupChecklist.tsx').includes('<DomainSetupContinuation '),'authenticated OOBE completion is available');

@@ -16,7 +16,7 @@ import type { SecurityDiagnostics, ServerBackupRecord, ServerBackupVerification,
 import "./settings-workspace.css";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
-import { ServerDomainsPanel } from "../domains/DomainManagementPanel";
+import { DomainsManager } from "../domains/DomainsManager";
 import { ServerConnectionGuide } from "./ServerConnectionGuide";
 import { ServerUpdateControls } from "./ServerUpdateControls";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
@@ -1875,7 +1875,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
-      {section === "domains" && <ServerDomainsPanel />}
+      {section === "domains" && <DomainsManager />}
       {section === "portal" && <PortalSettingsPanel />}
       {section === "maintenance" && (
         <>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, formatApiError } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
-import { openClusterWorkNavigation } from "../workflow/work-navigation";
+import { DomainConnect } from "./DomainConnect";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
@@ -13,6 +13,7 @@ type Domain = {
   registrar: string | null; expiresOn: string | null;
   verificationState: string; verifiedAt: string | null;
   bindingHostname: string | null; bindingServerLabel: string | null;
+  bindingDnsType: "A" | "AAAA" | "CNAME" | null; bindingDnsTarget: string | null;
 };
 type Challenge = { host: string; type: "TXT"; value: string };
 
@@ -31,8 +32,8 @@ export function renewalLabel(days: number | null) {
   return days > 60 ? `Renews in ${Math.round(days / 30)} mo` : `Renews in ${days}d`;
 }
 
-/** Studio domains: what you own, when it renews, and DNS proof of ownership.
- * Pointing a hostname at this server lives in Server settings → Domains. */
+/** Studio domains in one place: renewal, DNS proof of ownership, and
+ * pointing a hostname at this server. */
 export function DomainsManager() {
   const [domains, setDomains] = useState<Domain[] | null>(null);
   const [selectedId, setSelectedId] = useState("");
@@ -148,11 +149,7 @@ function DomainDetail({ domain, onClose, onChanged }: { domain: Domain; onClose:
       </>}
     </div>
 
-    <h4>Server address</h4>
-    <div className="dm__group">
-      <p className="dm__hint">{domain.bindingHostname ? <>Members reach Cluster at <strong>{domain.bindingHostname}</strong>{domain.bindingServerLabel ? ` on ${domain.bindingServerLabel}` : ""}.</> : verified ? "Not pointed at a server yet." : "Verify ownership first."}</p>
-      <div className="dm__actions"><ClusterButton size="compact" variant="secondary" disabled={!verified} onClick={() => { window.sessionStorage.setItem("cluster-server-config-section", "domains"); openClusterWorkNavigation({ screen: "serverConfig" }); }}>{domain.bindingHostname ? "Manage in Server settings" : "Set up in Server settings"}</ClusterButton></div>
-    </div>
+    <DomainConnect domain={domain} onChanged={onChanged} />
 
     <div className="dm__footer">
       {verified ? <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={async () => {
