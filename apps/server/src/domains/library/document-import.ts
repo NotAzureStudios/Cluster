@@ -2,7 +2,8 @@
  * Word (.docx), Markdown and plain text into a Note. Pure: bytes in, Note
  * Markdown out. Keeps headings, lists, quotes, bold/italic/strike, links,
  * text colour, highlights and font sizes; tables become rows of a list;
- * images are counted and left in the original file.
+ * images come along as files the caller stores (PNG, JPEG, GIF, WebP, BMP);
+ * other image kinds (EMF, WMF…) are counted and left in the original.
  */
 import { inflateRawSync } from "node:zlib";
 
@@ -132,10 +133,13 @@ function renderSegments(segments: Segment[], baseSizePt: number, keepSize: boole
   }).join("");
 }
 
-export type ConvertedNote = { body: string; title: string | null; images: number };
+export type NoteImage = { token: string; name: string; mime: string; data: Buffer };
+/** images: pictures that couldn't come along. media: pictures to store; each `library:<token>` in the body is replaced with the stored item. */
+export type ConvertedNote = { body: string; title: string | null; images: number; media: NoteImage[] };
+const IMAGE_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
 
 export function docxToNote(bytes: Buffer): ConvertedNote {
-  const parts = readZipEntries(bytes, (name) => ["word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels", "docProps/core.xml"].includes(name));
+  const parts = readZipEntries(bytes, (name) => ["word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels", "docProps/core.xml"].includes(name) || name.startsWith("word/media/"));
   const documentXml = parts.get("word/document.xml");
   if (!documentXml) throw new Error("DOCUMENT_NOT_DOCX");
   const xml = (name: string) => parts.has(name) ? parseXml(parts.get(name)!.toString("utf8")) : null;
@@ -155,8 +159,29 @@ export function docxToNote(bytes: Buffer): ConvertedNote {
   const links = new Map<string, string>();
   for (const rel of rels ? find(rels, "Relationship") : []) if (/hyperlink$/.test(rel.attrs.Type || "")) links.set(rel.attrs.Id, rel.attrs.Target);
 
+  const pictures = new Map<string, string>();
+  for (const rel of rels ? find(rels, "Relationship") : []) if (/\/image$/.test(rel.attrs.Type || "") && rel.attrs.TargetMode !== "External") pictures.set(rel.attrs.Id, `word/${String(rel.attrs.Target || "").replace(/^\/?word\//, "").replace(/^\.\//, "")}`);
+
   let images = 0;
+  const media: NoteImage[] = [];
+  const stored = new Map<string, string>();
+  let pending: string[] = [];
   const blocks: string[] = [];
+  /** A picture in the text: queued to follow its paragraph as a media block. */
+  function picture(node: XmlNode) {
+    const blip = find(node, "a:blip")[0]?.attrs["r:embed"] || find(node, "v:imagedata")[0]?.attrs["r:id"];
+    const entry = blip ? pictures.get(blip) : undefined;
+    const data = entry ? parts.get(entry) : undefined;
+    const mime = entry ? IMAGE_MIME[entry.split(".").pop()!.toLowerCase()] : undefined;
+    if (!entry || !data || !mime) { images += 1; return; }
+    let token = stored.get(entry);
+    if (!token) {
+      token = `docximage${String(media.length + 1).padStart(4, "0")}`;
+      stored.set(entry, token);
+      media.push({ token, name: entry.split("/").pop()!, mime, data });
+    }
+    pending.push(`![](library:${token})`);
+  }
   const counters = new Map<string, number>();
 
   function runsOf(node: XmlNode, link: string | null, segments: Segment[]) {
@@ -167,7 +192,7 @@ export function docxToNote(bytes: Buffer): ConvertedNote {
           if (part.name === "w:t") segments.push({ ...style, text: part.children.map((text) => text.text || "").join(""), link });
           else if (part.name === "w:tab") segments.push({ ...style, text: " ", link });
           else if (part.name === "w:br" && part.attrs["w:type"] !== "page") segments.push({ ...style, text: "\n", link });
-          else if (part.name === "w:drawing" || part.name === "w:pict") images += 1;
+          else if (part.name === "w:drawing" || part.name === "w:pict" || (part.name === "mc:AlternateContent" && find(part, "a:blip").length)) picture(part);
         }
       } else if (entry.name === "w:hyperlink") {
         const target = entry.attrs["r:id"] ? links.get(entry.attrs["r:id"]) : null;
@@ -215,6 +240,8 @@ export function docxToNote(bytes: Buffer): ConvertedNote {
       if (entry.name === "w:p") { const block = paragraph(entry); if (block !== null) blocks.push(block); }
       else if (entry.name === "w:tbl") { const block = table(entry); if (block) blocks.push(block); }
       else if (entry.name === "w:sdt" || entry.name === "w:sdtContent") walk(entry);
+      blocks.push(...pending);
+      pending = [];
     }
   };
   if (body) walk(body);
@@ -230,7 +257,7 @@ export function docxToNote(bytes: Buffer): ConvertedNote {
   const lead = /^# (.+)$/.exec(blocks[0] || "")?.[1].trim() || null;
   const title = (core ? find(core, "dc:title")[0]?.children.map((text) => text.text || "").join("").trim() : "") || lead;
   if (lead && title === lead) markdown = markdown.slice(blocks[0].length);
-  return { body: `${markdown.trim()}\n`, title: title || null, images };
+  return { body: `${markdown.trim()}\n`, title: title || null, images, media };
 }
 
 /** Anything that converts into a Note, by extension. */
@@ -239,7 +266,7 @@ export const NOTE_IMPORT_EXTENSIONS = ["docx", "md", "markdown", "txt"] as const
 export function documentToNote(bytes: Buffer, extension: string): ConvertedNote {
   const ext = extension.toLowerCase();
   if (ext === "docx") return docxToNote(bytes);
-  if (ext === "md" || ext === "markdown" || ext === "txt") return { body: bytes.toString("utf8").replace(/^﻿/, ""), title: null, images: 0 };
+  if (ext === "md" || ext === "markdown" || ext === "txt") return { body: bytes.toString("utf8").replace(/^﻿/, ""), title: null, images: 0, media: [] };
   throw new Error("DOCUMENT_NOT_CONVERTIBLE");
 }
 

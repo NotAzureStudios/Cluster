@@ -100,6 +100,21 @@ assert.match(note.body, /Name · Role/);
 assert.match(note.body, /Ava · Lead/);
 assert.equal(note.images, 1);
 
+// Pictures come along as media to store, placed after their paragraph.
+const pictured = docxToNote(zip({
+  "word/_rels/document.xml.rels": '<Relationships xmlns="r"><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.emf"/></Relationships>',
+  "word/media/image1.png": "PNGDATA",
+  "word/media/image2.emf": "EMF",
+  "word/document.xml": `<w:document ${W} xmlns:a="a"><w:body>${para("", run("Before") + '<w:r><w:drawing><a:blip r:embed="rId5"/></w:drawing></w:r>')}${para("", '<w:r><w:drawing><a:blip r:embed="rId6"/></w:drawing></w:r>')}${para("", run("After"))}</w:body></w:document>`,
+}));
+assert.equal(pictured.body, "Before\n\n![](library:docximage0001)\n\nAfter\n");
+assert.equal(pictured.media.length, 1);
+assert.equal(pictured.media[0].mime, "image/png");
+assert.equal(pictured.media[0].data.toString(), "PNGDATA");
+assert.equal(pictured.images, 1, "an EMF stays behind and is counted");
+assert.match(routes0(), /async function importNote/);
+function routes0() { return readFileSync(new URL("../../apps/server/src/domains/library/library-routes.ts", import.meta.url), "utf8"); }
+
 // A leading heading that matches the title isn't repeated in the body.
 const titled = docxToNote(zip({ "word/document.xml": `<w:document ${W}><w:body>${para("", run("Plan"))}</w:body></w:document>`.replace(para("", run("Plan")), `<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr>${run("Plan")}</w:p>${para("", run("Body"))}`) }));
 assert.equal(titled.title, "Plan");

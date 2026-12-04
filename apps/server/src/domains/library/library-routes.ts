@@ -1763,6 +1763,44 @@ export function registerLibraryRoutes({
     return serializeLibraryItem(item, true);
   }
 
+  /** A picture from an imported document, stored as this note's media. */
+  async function storeNoteMediaBytes(user: { id: string }, noteId: string, name: string, mimeType: string, data: Buffer) {
+    const parentId = await noteMediaRoot();
+    const folder = path.join(dataLayout.libraryFilesRoot, await libraryFolderRelativePath(prisma, parentId));
+    await fs.mkdir(folder, { recursive: true });
+    const fullPath = path.join(folder, `${createHash("sha256").update(`${noteId}:${name}:${Date.now()}:${Math.random()}`).digest("hex").slice(0, 16)}-${name.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-80)}`);
+    await fs.writeFile(fullPath, data, { flag: "wx" });
+    const item = await prisma.libraryItem.create({
+      data: {
+        parentId, projectId: null, ownerId: user.id, creatorId: user.id, uploaderId: user.id, lastEditorId: user.id,
+        title: libraryDisplayTitle(name), type: "file", status: "active", priority: "medium", tags: "[]",
+        visibility: "internal", classification: normalizeLibraryClassification("internal"), lifecycleState: "active",
+        fileName: path.relative(dataLayout.libraryFilesRoot, fullPath), originalName: name, mimeType,
+        sizeBytes: data.length, checksumSha256: createHash("sha256").update(data).digest("hex"), integrityState: "verified", integrityCheckedAt: new Date(),
+        extension: libraryFileExtension(name), metadata: JSON.stringify({ noteId }), source: "note-media", originKind: "note", originRef: noteId, changelog: "[]",
+      },
+      select: { id: true },
+    });
+    return item.id as string;
+  }
+
+  /** Create an imported note, then store its pictures and point the body at them. */
+  async function importNote(user: { id: string }, parentId: string | null, title: string, converted: ReturnType<typeof documentToNote>, origin: { kind: string; ref: string }) {
+    const note = await createImportedNote(user, parentId, title, converted.body, origin);
+    if (!converted.media.length) return { note, images: converted.images };
+    let body = converted.body;
+    let skipped = converted.images;
+    for (const image of converted.media) {
+      const id = await storeNoteMediaBytes(user, note.id, image.name, image.mime, image.data).catch(() => null);
+      if (id) body = body.split(`library:${image.token}`).join(`library:${id}`);
+      else { skipped += 1; body = body.split(`![](library:${image.token})`).join(""); }
+    }
+    body = body.replace(/\n{3,}/g, "\n\n");
+    const updated = await prisma.libraryItem.update({ where: { id: note.id }, data: { body }, include: itemInclude });
+    clearLibraryContextCache();
+    return { note: serializeLibraryItem(updated, true), images: skipped };
+  }
+
   app.post("/api/library/:itemId/convert-to-note", async (request, reply) => {
     const { itemId } = z.object({ itemId: z.string().min(1).max(200) }).parse(request.params);
     const found = await findAccessibleItem(request, reply, itemId);
@@ -1780,8 +1818,8 @@ export function registerLibraryRoutes({
     try { converted = documentToNote(await fs.readFile(source), extension); }
     catch { return reply.code(422).send({ ok: false, code: "DOCUMENT_UNREADABLE", error: "This file couldn't be read as a Word document." }); }
     const title = converted.title || String(item.title).replace(/\.(docx|md|markdown|txt)$/i, "");
-    const note = await createImportedNote(found.context.user, item.parentId || null, title, converted.body, { kind: extension === "docx" ? "word" : "text", ref: item.id });
-    return { ok: true, item: note, images: converted.images };
+    const result = await importNote(found.context.user, item.parentId || null, title, converted, { kind: extension === "docx" ? "word" : "text", ref: item.id });
+    return { ok: true, item: result.note, images: result.images };
   });
 
   // Google Docs shared as "Anyone with the link": Google's own .docx export, converted.
@@ -1814,8 +1852,8 @@ export function registerLibraryRoutes({
     const disposition = response.headers.get("content-disposition") || "";
     const named = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] || /filename="([^"]+)"/i.exec(disposition)?.[1];
     const title = converted.title || (named ? decodeURIComponent(named).replace(/\.docx$/i, "") : "Google Doc");
-    const note = await createImportedNote(user, body.parentId || null, title, converted.body, { kind: "google-doc", ref: docId });
-    return { ok: true, item: note, images: converted.images };
+    const result = await importNote(user, body.parentId || null, title, converted, { kind: "google-doc", ref: docId });
+    return { ok: true, item: result.note, images: result.images };
   });
 
   // Folder manager: totals, space by kind, subfolders, largest, duplicate and
