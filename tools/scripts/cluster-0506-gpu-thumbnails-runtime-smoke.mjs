@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVideoThumbnail } from '../../apps/server/src/core/media-gpu-thumbnail.ts';
+import { renderVideoThumbnail } from '../../apps/server/src/core/media-gpu-pipeline.ts';
 const exec = promisify(execFile);
 try { await exec('ffmpeg',['-version'],{timeout:5000}); }
 catch { console.log('GPU thumbnail FFmpeg smoke: SKIP (ffmpeg missing)'); process.exit(0); }

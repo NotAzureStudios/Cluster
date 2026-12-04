@@ -8,7 +8,7 @@ const PHOTO_TYPES: Record<string, string> = { "image/webp": "webp", "image/png":
 const inactiveStates = ["DISABLED", "SUSPENDED", "LOCKED", "PRIVACY_ERASED"];
 const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
 const DAY_MS = 86_400_000;
-export const IDLE_SEAT_SETTING = "inventory.idleSeatDays";
+export const IDLE_SEAT_SETTING = "_internal.inventory.idleSeatDays";
 export const IDLE_SEAT_GRACE_DAYS = 7;
 export const SEAT_KINDS = ["digital", "license"];
 

@@ -140,6 +140,8 @@ export const ASSET_ARTIFACT_KINDS = [
   "waveform_preview",
   "audio_stem",
   "storyboard",
+  "insights",
+  "thumbnail_pick",
   "captions_vtt",
   "proxy",
   "review_encode",
@@ -176,6 +178,7 @@ export const ASSET_PROCESSING_JOBS = [
   "thumbnail",
   "waveform",
   "storyboard",
+  "video_insights",
   "captions",
   "proxy",
   "review_encode",
@@ -190,7 +193,7 @@ export type AssetProcessingJob = typeof ASSET_PROCESSING_JOBS[number];
 
 export const ASSET_PROCESSING_JOB_REQUIREMENTS_BY_MEDIUM: Record<ReviewMedium, Partial<Record<AssetProcessingJob, readonly AssetProcessingCapability[]>>> = {
   video: {
-    metadata: ["probe.av"], thumbnail: ["probe.av", "derive.thumbnail.av"], waveform: ["probe.av", "derive.waveform"], storyboard: ["probe.av", "derive.storyboard"], captions: ["probe.av", "derive.captions"],
+    metadata: ["probe.av"], thumbnail: ["probe.av", "derive.thumbnail.av"], waveform: ["probe.av", "derive.waveform"], storyboard: ["probe.av", "derive.storyboard"], video_insights: ["probe.av", "derive.storyboard"], captions: ["probe.av", "derive.captions"],
     proxy: ["probe.av", "encode.h264"], review_encode: ["probe.av", "encode.h264"], sanitized_export: ["metadata.strip.av"],
   },
   audio: {

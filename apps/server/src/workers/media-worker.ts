@@ -84,11 +84,11 @@ for (const kind of supportedJobs) {
       if (!lease) return null;
       return gpuLeases.run(lease, run, signal);
     };
-    // Frame extraction is a separate capability from hardware encoding. CUDA is
-    // attempted only for video thumbnails and shares the encode GPU gate.
-    if (kind === "thumbnail") {
-      const videoThumbnail = job.queue === "media.video.thumbnail";
-      if (!videoThumbnail || tools.thumbnailAcceleration !== "cuda" || Date.now() < gpuThumbnailCooldownUntil
+    // Frame work (thumbnails, storyboards, insights) is a separate capability
+    // from hardware encoding. It decodes on CUDA and shares the encode GPU gate.
+    if (kind === "thumbnail" || kind === "storyboard" || kind === "video_insights") {
+      const videoFrames = kind !== "thumbnail" || job.queue === "media.video.thumbnail";
+      if (!videoFrames || tools.thumbnailAcceleration !== "cuda" || Date.now() < gpuThumbnailCooldownUntil
         || process.env.CLUSTER_MEDIA_GPU_THUMBNAILS === "off") return execute("software");
       const gpu = await gpuTelemetry.sample().catch(() => gpuTelemetry.snapshot());
       if (multiNvidiaGpu) {

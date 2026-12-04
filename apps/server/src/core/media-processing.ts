@@ -8,7 +8,8 @@ import { projectStorageDirectory } from "./data-layout.js";
 import { createModelGlbDerivative } from "./blender-preview.js";
 import { normalizedMetadataExportSelection, sanitizedExportExtension, writeSanitizedMediaDerivative } from "./media-sanitized-export.js";
 import { storyboardManifest } from "./media-storyboard.js";
-import { renderVideoThumbnail, supportsCudaThumbnail } from "./media-gpu-thumbnail.js";
+import { audioLoudnessArgs, encodeArgs as videoEncodeArgs, hdrTransferOf, renderVideoThumbnail, storyboardArgs, storyboardUsesKeyframes, supportsCudaThumbnail, supportsHdrTonemap, videoAnalysisArgs } from "./media-gpu-pipeline.js";
+import { analyzeVideo, frameSamples, loudnessSamples } from "./media-insights.js";
 import { parseMediaRate as parseRate, safeMediaJsonArray as safeJsonArray } from "./media-value-utils.js";
 import { mediaLimits, mediaResourceBudgets } from "./media-resource-budgets.js";
 import { runMediaProcess as runProcess, type MediaCancellationCheck as CancellationCheck } from "./media-process-runtime.js";
@@ -33,7 +34,7 @@ export {
 } from "./media-artifact-cache.js";
 export { mediaLimits, mediaResourceBudgets } from "./media-resource-budgets.js";
 
-const IMPLEMENTED_MEDIA_JOB_SET = new Set<AssetProcessingJob>(["metadata", "thumbnail", "waveform", "storyboard", "captions", "proxy", "review_encode", "image_preview", "pdf_index", "model_optimize", "sanitized_export"]);
+const IMPLEMENTED_MEDIA_JOB_SET = new Set<AssetProcessingJob>(["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions", "proxy", "review_encode", "image_preview", "pdf_index", "model_optimize", "sanitized_export"]);
 export const MEDIA_JOB_KINDS = ASSET_PROCESSING_JOBS.filter((kind) => IMPLEMENTED_MEDIA_JOB_SET.has(kind));
 export type MediaJobKind = AssetProcessingJob;
 export type MediaAccelerationProfile = "software" | "nvenc" | "amf" | "qsv" | "videotoolbox";
@@ -45,6 +46,8 @@ export type MediaToolStatus = {
   accelerationProfiles: MediaAccelerationProfile[];
   /** Verified FFmpeg filter availability, not proof that every codec supports hardware decoding. */
   thumbnailAcceleration?: "cuda" | "software";
+  /** zscale + tonemap are built in, so HDR sources can be converted to SDR. */
+  hdrTonemap?: boolean;
   capabilities: AssetProcessingCapability[];
   toolVersions: Record<string, string | null>;
   ready: boolean;
@@ -107,6 +110,7 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
   const [ffmpeg, ffprobe] = await Promise.all([resolveTool("ffmpeg", cwd), resolveTool("ffprobe", cwd)]);
   const accelerationProfiles: MediaAccelerationProfile[] = ["software"];
   let thumbnailAcceleration: "cuda" | "software" = "software";
+  let hdrTonemap = false;
   if (ffmpeg.version) {
     const encoders = await captureCommand(ffmpeg.path, ["-hide_banner", "-encoders"], 15_000).catch(() => "");
     if (/\bh264_nvenc\b/.test(encoders)) accelerationProfiles.push("nvenc");
@@ -118,6 +122,7 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
       captureCommand(ffmpeg.path, ["-hide_banner", "-filters"], 8_000).catch(() => ""),
     ]);
     if (supportsCudaThumbnail(hwaccels, filters)) thumbnailAcceleration = "cuda";
+    hdrTonemap = supportsHdrTonemap(filters);
   }
   const pdfjsVersion = installedPackageVersion("pdfjs-dist", "pdfjs-dist/legacy/build/pdf.mjs");
   const pdfLibVersion = installedPackageVersion("pdf-lib");
@@ -136,6 +141,7 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
     ffprobeVersion: ffprobe.version,
     accelerationProfiles,
     thumbnailAcceleration,
+    hdrTonemap,
     capabilities: [...new Set(capabilities)],
     toolVersions: { ffmpeg: ffmpeg.version, ffprobe: ffprobe.version, pdfjs: pdfjsVersion, pdfLib: pdfLibVersion, assimpjs: assimpVersion, clusterModelProbe: "1" },
     ready: capabilities.length > 0,
@@ -177,9 +183,9 @@ function safeJson(value: unknown): Record<string, any> {
 
 export const DEFAULT_MEDIA_PROCESSING_POLICIES: Record<ReviewMedium, Record<string, MediaJobKind[]>> = {
   video: {
-    source: ["metadata", "thumbnail", "waveform", "storyboard", "captions", "proxy"],
-    review: ["metadata", "thumbnail", "waveform", "storyboard", "captions"],
-    master: ["metadata", "thumbnail", "waveform", "storyboard", "captions"],
+    source: ["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions", "proxy"],
+    review: ["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions"],
+    master: ["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions"],
     proxy: ["metadata", "thumbnail", "waveform"],
     reference: ["metadata", "thumbnail", "waveform", "storyboard", "captions"],
   },
@@ -793,6 +799,9 @@ export async function executeMediaJob(input: {
     const videoStream = measured.videoTracks[0] || null;
     const audioStream = measured.audioTracks[0] || null;
     const durationSeconds = measured.durationSeconds;
+    // HDR sources are converted to SDR for previews when FFmpeg can.
+    const tonemap = tools.hdrTonemap && videoStream?.hdr ? hdrTransferOf(videoStream.colorTransfer) : null;
+    const frameMode: "cuda" | "software" = input.thumbnailAcceleration === "cuda" && tools.thumbnailAcceleration === "cuda" ? "cuda" : "software";
     const probedAt = extractedAt;
     const production = metadata.production && typeof metadata.production === "object" && !Array.isArray(metadata.production) ? metadata.production : {};
     const nextSensitive = { ...sensitiveMetadata };
@@ -834,7 +843,7 @@ export async function executeMediaJob(input: {
       await pruneProjectCache(prisma, asset.projectId, 16 * 1024 * 1024);
       const outputPath = await mediaArtifactFilePath(prisma, asset, "thumbnail", "default", "jpg");
       const thumbnailSeekSeconds = asset.medium === "image" ? 0 : Math.max(0, Math.min(5, (durationSeconds || 0) * 0.1));
-      const thumbnailRecipeKey = recipeKey("thumbnail", "default", { width: 1280, quality: 3, seekSeconds: Number(thumbnailSeekSeconds.toFixed(3)) });
+      const thumbnailRecipeKey = recipeKey("thumbnail", "default", { width: 1280, quality: 3, seekSeconds: Number(thumbnailSeekSeconds.toFixed(3)), tonemap });
       const reused = await reusableArtifact(prisma, {
         reviewAssetId: asset.id, kind: "thumbnail", variantKey: "default",
         recipeKey: thumbnailRecipeKey, outputPath, mimeType: "image/jpeg", metadataPolicy: "strip_all",
@@ -853,7 +862,7 @@ export async function executeMediaJob(input: {
         && input.thumbnailAcceleration === "cuda" && tools.thumbnailAcceleration === "cuda";
       await update(30, attemptGpu ? "Generating GPU video thumbnail" : "Generating thumbnail");
       const result = await renderVideoThumbnail({
-        sourcePath, outputPath, seekSeconds: thumbnailSeekSeconds, mode: attemptGpu ? "cuda" : "software",
+        sourcePath, outputPath, seekSeconds: thumbnailSeekSeconds, mode: attemptGpu ? "cuda" : "software", tonemap,
         run: (args) => runProcess({ command: tools.ffmpegPath, args, cancellationRequested: input.cancellationRequested, timeoutMs: 10 * 60 * 1000, nvidiaGpuUuid: args.includes("cuda") ? input.nvidiaGpuUuid : undefined }),
         gpuBound: Boolean(input.nvidiaGpuUuid),
         deferSoftwareFallback: input.deferSoftwareFallback,
@@ -949,7 +958,7 @@ export async function executeMediaJob(input: {
       const manifest = storyboardManifest(duration, columns, rows, frameWidth, frameHeight, frameCount);
       await pruneProjectCache(prisma, asset.projectId, 48 * 1024 * 1024);
       const outputPath = await mediaArtifactFilePath(prisma, asset, "storyboard", "contact-sheet", "jpg");
-      const storyboardRecipeKey = recipeKey("storyboard", "contact-sheet", { frameCount, columns, rows, frameWidth, frameHeight, duration: Number(duration.toFixed(3)) });
+      const storyboardRecipeKey = recipeKey("storyboard", "contact-sheet", { tonemap, frameCount, columns, rows, frameWidth, frameHeight, duration: Number(duration.toFixed(3)) });
       const reused = await reusableArtifact(prisma, {
         reviewAssetId: asset.id, kind: "storyboard", variantKey: "contact-sheet",
         recipeKey: storyboardRecipeKey, outputPath, mimeType: "image/jpeg", metadataPolicy: "strip_all",
@@ -962,14 +971,88 @@ export async function executeMediaJob(input: {
         return { kind, assetId: asset.id, artifactId: reused.id, sizeBytes: reused.sizeBytes, manifest, reused: true };
       }
       const fps = Math.max(0.000001, frameCount / duration);
-      const filter = `fps=${fps.toFixed(8)},scale=${frameWidth}:${frameHeight},tile=${columns}x${rows}:padding=${manifest.padding || 0}:margin=${manifest.margin || 0}`;
-      await update(30, "Generating timeline storyboard");
-      await runProcess({ command: tools.ffmpegPath, args: ["-y", "-i", sourcePath, "-vf", filter, "-frames:v", "1", "-map_metadata", "-1", "-q:v", "4", outputPath], cancellationRequested: input.cancellationRequested, timeoutMs: 15 * 60 * 1000 });
+      const keyframesOnly = storyboardUsesKeyframes(duration, frameCount);
+      const storyboard = (mode: "cuda" | "software") => storyboardArgs({ sourcePath, outputPath, fps, frameWidth, frameHeight, columns, rows, padding: manifest.padding || 0, margin: manifest.margin || 0, mode, gpuBound: Boolean(input.nvidiaGpuUuid), keyframesOnly, tonemap });
+      const runStoryboard = (mode: "cuda" | "software") => runProcess({ command: tools.ffmpegPath, args: storyboard(mode), cancellationRequested: input.cancellationRequested, timeoutMs: 15 * 60 * 1000, nvidiaGpuUuid: mode === "cuda" ? input.nvidiaGpuUuid : undefined });
+      await update(30, frameMode === "cuda" ? "Generating timeline storyboard on GPU" : "Generating timeline storyboard");
+      try { await runStoryboard(frameMode); }
+      catch (error) {
+        if (frameMode !== "cuda" || await input.cancellationRequested()) throw error;
+        await fs.rm(outputPath, { force: true }).catch(() => undefined);
+        input.onGpuThumbnailFallback?.(String(error instanceof Error ? error.message : error).slice(0, 300));
+        if (input.deferSoftwareFallback) return null;
+        await runStoryboard("software");
+      }
       const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "storyboard", variantKey: "contact-sheet", fileName: outputPath, mimeType: "image/jpeg", metadataPolicy: "strip_all", recipeKey: storyboardRecipeKey, metadata: { manifest }, ...artifactContext });
       await update(96, "Storyboard ready");
       await updateControl(prisma, payload.controlRecordId, { status: "complete", progress: 100, completedAt: new Date(), payload: { artifactId: artifact.id, completedAt: new Date().toISOString() } });
       await updateAssetProcessingState(prisma, asset.id);
       return { kind, assetId: asset.id, artifactId: artifact.id, sizeBytes: artifact.sizeBytes, manifest };
+    }
+
+    if (kind === "video_insights") {
+      if (asset.medium !== "video" || !videoStream) throw new Error("MEDIA_INSIGHTS_UNSUPPORTED: insights need a video review asset.");
+      const duration = Math.max(0, Number(durationSeconds || 0));
+      await pruneProjectCache(prisma, asset.projectId, 24 * 1024 * 1024);
+      const outputPath = await mediaArtifactFilePath(prisma, asset, "insights", "default", "json");
+      const insightsRecipeKey = recipeKey("insights", "default", { version: 1, tonemap });
+      const complete = async (artifactId: string, reused: boolean) => {
+        await update(96, reused ? "Reused insights" : "Insights ready");
+        await updateControl(prisma, payload.controlRecordId, { status: "complete", progress: 100, completedAt: new Date(), payload: { artifactId, reused, completedAt: new Date().toISOString() } });
+        await updateAssetProcessingState(prisma, asset.id);
+      };
+      const reused = await reusableArtifact(prisma, {
+        reviewAssetId: asset.id, kind: "insights", variantKey: "default",
+        recipeKey: insightsRecipeKey, outputPath, mimeType: "application/json", metadataPolicy: "strip_all",
+        metadata: { sourceAssetId: asset.id }, ...artifactContext,
+      });
+      if (reused) { await complete(reused.id, true); return { kind, assetId: asset.id, artifactId: reused.id, sizeBytes: reused.sizeBytes, reused: true }; }
+      const framesPath = `${outputPath}.frames.txt`;
+      const loudnessPath = `${outputPath}.loudness.txt`;
+      try {
+        const gpuBound = Boolean(input.nvidiaGpuUuid);
+        const measure = (mode: "cuda" | "software") => runProcess({
+          command: tools.ffmpegPath, args: videoAnalysisArgs({ sourcePath, metadataPath: framesPath, mode, gpuBound }), durationSeconds,
+          cancellationRequested: input.cancellationRequested, timeoutMs: 60 * 60 * 1000, nvidiaGpuUuid: mode === "cuda" ? input.nvidiaGpuUuid : undefined,
+          onProgress: async (fraction) => update(10 + fraction * 50, `Measuring scenes ${Math.round(fraction * 100)}%${mode === "cuda" ? " · GPU" : ""}`),
+        });
+        await update(10, frameMode === "cuda" ? "Measuring scenes on GPU" : "Measuring scenes");
+        try { await measure(frameMode); }
+        catch (error) {
+          if (frameMode !== "cuda" || await input.cancellationRequested()) throw error;
+          input.onGpuThumbnailFallback?.(String(error instanceof Error ? error.message : error).slice(0, 300));
+          if (input.deferSoftwareFallback) return null;
+          await measure("software");
+        }
+        const frames = frameSamples(await fs.readFile(framesPath, "utf8"));
+        let loudness: ReturnType<typeof loudnessSamples> = [];
+        if (audioStream) {
+          await update(62, "Measuring loudness");
+          await runProcess({ command: tools.ffmpegPath, args: audioLoudnessArgs({ sourcePath, metadataPath: loudnessPath }), cancellationRequested: input.cancellationRequested, timeoutMs: 30 * 60 * 1000 });
+          loudness = loudnessSamples(await fs.readFile(loudnessPath, "utf8"));
+        }
+        const insights = analyzeVideo(duration, frames, loudness);
+        const picks: Array<{ time: number; variantKey: string }> = [];
+        for (const [index, time] of insights.pickTimes.entries()) {
+          const variantKey = `pick-${index + 1}`;
+          await update(72 + index * 4, `Saving thumbnail pick ${index + 1}`);
+          const pickPath = await mediaArtifactFilePath(prisma, asset, "thumbnail_pick", variantKey, "jpg");
+          await renderVideoThumbnail({
+            sourcePath, outputPath: pickPath, seekSeconds: time, mode: frameMode, tonemap, gpuBound,
+            run: (args) => runProcess({ command: tools.ffmpegPath, args, cancellationRequested: input.cancellationRequested, timeoutMs: 5 * 60 * 1000, nvidiaGpuUuid: args.includes("cuda") ? input.nvidiaGpuUuid : undefined }),
+            removePartial: () => fs.rm(pickPath, { force: true }), cancelled: input.cancellationRequested,
+          });
+          await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "thumbnail_pick", variantKey, fileName: pickPath, mimeType: "image/jpeg", metadataPolicy: "strip_all", recipeKey: insightsRecipeKey, metadata: { time }, ...artifactContext });
+          picks.push({ time, variantKey });
+        }
+        const manifest = { version: insights.version, durationSeconds: insights.durationSeconds, sceneCuts: insights.sceneCuts, chapters: insights.chapters, highlights: insights.highlights, picks };
+        await fs.writeFile(outputPath, JSON.stringify(manifest), { mode: 0o640 });
+        const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "insights", variantKey: "default", fileName: outputPath, mimeType: "application/json", metadataPolicy: "strip_all", recipeKey: insightsRecipeKey, metadata: manifest, ...artifactContext });
+        await complete(artifact.id, false);
+        return { kind, assetId: asset.id, artifactId: artifact.id, sizeBytes: artifact.sizeBytes, chapters: manifest.chapters.length, highlights: manifest.highlights.length, picks: picks.length };
+      } finally {
+        await Promise.all([fs.rm(framesPath, { force: true }), fs.rm(loudnessPath, { force: true })]).catch(() => undefined);
+      }
     }
 
     if (kind === "captions") {
@@ -1027,7 +1110,7 @@ export async function executeMediaJob(input: {
     const scale = kind === "proxy" ? "scale=-2:'min(720,ih)'" : "scale=-2:'min(1080,ih)'";
     const crf = kind === "proxy" ? "28" : "20";
     const preset = kind === "proxy" ? "veryfast" : "medium";
-    const encodeRecipeKey = recipeKey(kind, variantKey, { scale, crf, preset, audioCodec: "aac", audioBitrate: "160k", pixelFormat: "yuv420p" });
+    const encodeRecipeKey = recipeKey(kind, variantKey, { scale, tonemap, crf, preset, audioCodec: "aac", audioBitrate: "160k", pixelFormat: "yuv420p" });
     const reused = await reusableArtifact(prisma, {
       reviewAssetId: asset.id, kind, variantKey,
       recipeKey: encodeRecipeKey, outputPath, mimeType: "video/mp4", metadataPolicy: "strip_all",
@@ -1040,25 +1123,41 @@ export async function executeMediaJob(input: {
       return { kind, assetId: asset.id, artifactId: reused.id, fileName: path.basename(reused.fileName), sizeBytes: reused.sizeBytes, reused: true };
     }
     const requestedAcceleration = input.accelerationProfile && tools.accelerationProfiles.includes(input.accelerationProfile) ? input.accelerationProfile : "software";
-    const encodeArgs = (profile: MediaAccelerationProfile) => {
-      const codec = profile === "nvenc" ? ["-c:v", "h264_nvenc", "-preset", kind === "proxy" ? "p4" : "p5", ...(input.nvidiaGpuUuid ? ["-gpu", "0"] : []), "-cq", crf] : profile === "amf" ? ["-c:v", "h264_amf", "-quality", "balanced", "-qp_i", crf, "-qp_p", crf] : profile === "qsv" ? ["-c:v", "h264_qsv", "-global_quality", crf] : profile === "videotoolbox" ? ["-c:v", "h264_videotoolbox", "-q:v", crf] : ["-c:v", "libx264", "-preset", preset, "-crf", crf];
-      return ["-y", "-i", sourcePath, "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "-1", "-vf", scale, ...codec, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", outputPath];
-    };
-    await update(20, `${kind === "proxy" ? "Encoding editing proxy" : "Encoding review copy"} · ${requestedAcceleration}`);
-    let accelerationUsed = requestedAcceleration;
-    try {
-      await runProcess({ command: tools.ffmpegPath, args: encodeArgs(requestedAcceleration), durationSeconds, cancellationRequested: input.cancellationRequested, nvidiaGpuUuid: requestedAcceleration === "nvenc" ? input.nvidiaGpuUuid : undefined, onProgress: async (fraction) => update(20 + fraction * 70, `${kind === "proxy" ? "Proxy" : "Review encode"} ${Math.round(fraction * 100)}% · ${requestedAcceleration}`) });
-    } catch (error) {
-      if (requestedAcceleration === "software" || await input.cancellationRequested()) throw error;
-      if (input.deferSoftwareFallback) {
+    // NVENC jobs also decode and scale on the GPU when FFmpeg has CUDA frames;
+    // if the GPU can't decode this source, retry NVENC with a CPU decode first.
+    const attempts: Array<{ profile: MediaAccelerationProfile; gpuDecode: boolean }> = requestedAcceleration === "nvenc" && tools.thumbnailAcceleration === "cuda"
+      ? [{ profile: "nvenc", gpuDecode: true }, { profile: "nvenc", gpuDecode: false }]
+      : requestedAcceleration === "software" ? [] : [{ profile: requestedAcceleration, gpuDecode: false }];
+    const encodeArgs = (attempt: { profile: MediaAccelerationProfile; gpuDecode: boolean }) => videoEncodeArgs({
+      sourcePath, outputPath, maxHeight: kind === "proxy" ? 720 : 1080, profile: attempt.profile, crf, preset, fast: kind === "proxy",
+      gpuDecode: attempt.gpuDecode, gpuBound: Boolean(input.nvidiaGpuUuid), tonemap,
+    });
+    const label = (attempt: { profile: MediaAccelerationProfile; gpuDecode: boolean }) => attempt.gpuDecode ? `${attempt.profile} + GPU decode` : attempt.profile;
+    const title = kind === "proxy" ? "Proxy" : "Review encode";
+    let accelerationUsed: MediaAccelerationProfile = "software";
+    let gpuDecodeUsed = false;
+    let encoded = false;
+    for (const attempt of attempts) {
+      await update(20, `${kind === "proxy" ? "Encoding editing proxy" : "Encoding review copy"} · ${label(attempt)}`);
+      try {
+        await runProcess({ command: tools.ffmpegPath, args: encodeArgs(attempt), durationSeconds, cancellationRequested: input.cancellationRequested, nvidiaGpuUuid: attempt.profile === "nvenc" ? input.nvidiaGpuUuid : undefined, onProgress: async (fraction) => update(20 + fraction * 70, `${title} ${Math.round(fraction * 100)}% · ${label(attempt)}`) });
+        accelerationUsed = attempt.profile;
+        gpuDecodeUsed = attempt.gpuDecode;
+        encoded = true;
+        break;
+      } catch (error) {
+        if (await input.cancellationRequested()) throw error;
         await fs.rm(outputPath, { force: true }).catch(() => undefined);
-        await update(22, `${requestedAcceleration} unavailable; software retry after hardware lease release`);
+        await update(22, `${label(attempt)} unavailable for this source`);
+      }
+    }
+    if (!encoded) {
+      if (attempts.length && input.deferSoftwareFallback) {
+        await update(22, "Hardware unavailable; software retry after hardware lease release");
         return null;
       }
-      accelerationUsed = "software";
-      await update(22, `${requestedAcceleration} unavailable for this job; retrying with software encoding`);
-      await fs.rm(outputPath, { force: true }).catch(() => undefined);
-      await runProcess({ command: tools.ffmpegPath, args: encodeArgs("software"), durationSeconds, cancellationRequested: input.cancellationRequested, onProgress: async (fraction) => update(22 + fraction * 68, `${kind === "proxy" ? "Proxy" : "Review encode"} ${Math.round(fraction * 100)}% · software fallback`) });
+      if (attempts.length) await update(22, "Retrying with software encoding");
+      await runProcess({ command: tools.ffmpegPath, args: encodeArgs({ profile: "software", gpuDecode: false }), durationSeconds, cancellationRequested: input.cancellationRequested, onProgress: async (fraction) => update(22 + fraction * 68, `${title} ${Math.round(fraction * 100)}% · software`) });
     }
     const resultProbe = await ffprobeJson(tools, outputPath);
     const resultVideo = Array.isArray(resultProbe.streams) ? resultProbe.streams.find((stream: any) => stream.codec_type === "video") : null;
@@ -1070,6 +1169,8 @@ export async function executeMediaJob(input: {
       height: Number(resultVideo?.height) || null,
       codec: String(resultVideo?.codec_name || "h264"),
       accelerationProfile: accelerationUsed,
+      gpuDecode: gpuDecodeUsed,
+      hdrTonemap: tonemap,
       sourceAssetId: asset.id,
     };
     const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind, variantKey, fileName: outputPath, mimeType: "video/mp4", metadataPolicy: "strip_all", recipeKey: encodeRecipeKey, metadata: { video: encodeMetadata }, ...artifactContext });

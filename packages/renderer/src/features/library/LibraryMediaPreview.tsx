@@ -1,4 +1,4 @@
-import { renderModelThumbnail } from "./model-thumbnail-render";
+import { renderModelThumbnail, renderModelTurntable } from "./model-thumbnail-render";
 import { useLibraryDerivative } from "./library-derivative-client";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { renderMarkdown } from "../../core/markdown";
@@ -189,7 +189,20 @@ export function LibraryModelThumbnail({ item }: { item: LibraryItem }) {
   const [imageUrl, setImageUrl] = useState("");
   const [failed, setFailed] = useState(false);
   const extension = String(item.extension || "3D").toUpperCase();
-  const source = `${API_URL}${item.modelThumbnailUrl || `/api/library/${item.id}/model-thumbnail`}?v=${encodeURIComponent(item.checksumSha256 || item.updatedAt || "1")}`;
+  const version = encodeURIComponent(item.checksumSha256 || item.updatedAt || "1");
+  const source = `${API_URL}${item.modelThumbnailUrl || `/api/library/${item.id}/model-thumbnail`}?v=${version}`;
+  // Hovering spins the model: a strip of frames, rendered once and shared.
+  const [turntable, setTurntable] = useState("");
+  const turntableRequested = useRef(false);
+  function loadTurntable() {
+    if (turntableRequested.current || failed) return;
+    turntableRequested.current = true;
+    void fetch(`${API_URL}/api/library/${item.id}/model-turntable?v=${version}`, { credentials: "include" })
+      .then((response) => response.ok && response.status !== 204 ? response.blob() : null)
+      .then(async (blob) => blob ? URL.createObjectURL(blob) : await renderModelTurntable(item))
+      .then((url) => { if (url) setTurntable(url); })
+      .catch(() => undefined);
+  }
 
   useEffect(() => {
     const host = hostRef.current;
@@ -228,7 +241,8 @@ export function LibraryModelThumbnail({ item }: { item: LibraryItem }) {
     };
   }, [source, visible]);
 
-  return <span ref={hostRef} className={`library-model-thumbnail-v237${failed ? " failed" : ""}`} role="img" aria-label={`${extension} model preview`}>
+  return <span ref={hostRef} className={`library-model-thumbnail-v237${failed ? " failed" : ""}`} role="img" aria-label={`${extension} model preview`} onPointerEnter={loadTurntable}>
+    {turntable ? <span className="library-model-turntable" aria-hidden="true"><img src={turntable} alt="" draggable={false} /></span> : null}
     {imageUrl ? <img loading="lazy" decoding="async" src={imageUrl} alt="" draggable={false} /> : <span className="library-model-thumbnail-state-v237"><LibraryIcon name="model" size={34} />{failed ? null : <small>Rendering…</small>}</span>}
   </span>;
 }

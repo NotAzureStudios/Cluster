@@ -116,7 +116,7 @@ try {
   });
   const route = readFileSync(join(root,'apps/server/src/domains/library/library-routes.ts'),'utf8');
   await check('thumbnail and GLB responses use opened descriptor streams',async()=>{
-    assert.match(route,/findModelThumbnail[\s\S]*?openManagedPreviewStream\(modelThumbnailRoot, candidate, 4 \* 1024 \* 1024, extension\)/);
+    assert.match(route,/findModelThumbnail\(itemId: string, root = modelThumbnailRoot, maxBytes = 4 \* 1024 \* 1024\)[\s\S]*?openManagedPreviewStream\(root, candidate, maxBytes, extension\)/);
     assert.match(route,/return reply\.send\(thumbnail\.stream\)/);
     assert.match(route,/saveManagedModelThumbnail\(modelThumbnailRoot, params\.itemId, extension, bytes\)/);
     assert.match(route,/openManagedPreviewStream\(managedPreviewRoot, previewPath, Number\.MAX_SAFE_INTEGER, \"glb\"\)/);

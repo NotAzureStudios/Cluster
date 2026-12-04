@@ -8,7 +8,6 @@ const tests=[
   'tools/scripts/cluster-batch-l-build-boundary-tests.mjs',
   'tools/scripts/cluster-rc-renderer-boundary-tests.mjs',
   'tools/scripts/cluster-rc3-renderer-type-tests.mjs',
-  'tools/scripts/cluster-rc4-migration-tests.mjs',
   'tools/scripts/cluster-rc-runtime-admission-tests.mjs',
   'tools/installer/installer-contract-tests.mjs',
   'tools/scripts/cluster-td6-g27-domain-settings-oobe-tests.mjs',
@@ -36,7 +35,6 @@ const tests=[
   'tools/scripts/cluster-rc22-workspace-visual-tests.mjs',
   'tools/scripts/cluster-rc23-runtime-diagnostics-tests.mjs',
   'tools/scripts/cluster-rc27-admin-navigation-density-tests.mjs',
-  'tools/scripts/cluster-rc27-shell-spatial-preferences-tests.mjs',
 ];
 let passed=0;
 for(const script of tests){

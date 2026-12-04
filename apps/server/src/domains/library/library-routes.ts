@@ -1208,12 +1208,14 @@ export function registerLibraryRoutes({
 
 
   const modelThumbnailRoot = path.join(dataLayout.runtimeRoot, "library-model-thumbnails");
+  // 24 frames around the model in one horizontal strip, shown on hover.
+  const modelTurntableRoot = path.join(dataLayout.runtimeRoot, "library-model-turntables");
 
-  async function findModelThumbnail(itemId: string) {
+  async function findModelThumbnail(itemId: string, root = modelThumbnailRoot, maxBytes = 4 * 1024 * 1024) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(itemId)) return null;
     for (const extension of ["webp", "png", "jpg"] as const) {
-      const candidate = path.join(modelThumbnailRoot, `${itemId}.${extension}`);
-      const opened = await openManagedPreviewStream(modelThumbnailRoot, candidate, 4 * 1024 * 1024, extension).catch(() => null);
+      const candidate = path.join(root, `${itemId}.${extension}`);
+      const opened = await openManagedPreviewStream(root, candidate, maxBytes, extension).catch(() => null);
       if (opened) return { ...opened, extension };
     }
     return null;
@@ -1329,6 +1331,42 @@ export function registerLibraryRoutes({
     return { ok: true, modelThumbnailUrl: `/api/library/${params.itemId}/model-thumbnail` };
   });
 
+
+  app.get("/api/library/:itemId/model-turntable", async (request, reply) => {
+    const params = z.object({ itemId: z.string() }).parse(request.params);
+    const result = await findAccessibleItem(request, reply, params.itemId);
+    if (!result) return;
+    if (libraryPreviewKind(result.item) !== "model") return reply.code(404).send({ ok: false, error: "No turntable is available." });
+    const turntable = await findModelThumbnail(params.itemId, modelTurntableRoot);
+    if (!turntable) return reply.code(204).header("Cache-Control", "private, no-cache").send();
+    reply.header("Content-Type", turntable.extension === "png" ? "image/png" : turntable.extension === "jpg" ? "image/jpeg" : "image/webp");
+    reply.header("Content-Length", String(turntable.size));
+    reply.header("Cache-Control", "private, no-cache");
+    reply.header("X-Content-Type-Options", "nosniff");
+    return reply.send(turntable.stream);
+  });
+
+  // Rendered by the first browser that hovers the model, then shared.
+  app.put("/api/library/:itemId/model-turntable", { bodyLimit: 6 * 1024 * 1024 }, async (request, reply) => {
+    const params = z.object({ itemId: z.string() }).parse(request.params);
+    const result = await findAccessibleItem(request, reply, params.itemId, "contribute");
+    if (!result) return;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(params.itemId)) return reply.code(400).send({ ok: false, code: "INVALID_LIBRARY_ID", error: "Invalid Library item identity." });
+    if (libraryPreviewKind(result.item) !== "model") return reply.code(400).send({ ok: false, error: "Turntables can only be stored for 3D models." });
+    const body = z.object({ dataUrl: z.string().min(100).max(5_600_000) }).parse(request.body || {});
+    let decoded: ReturnType<typeof decodeDataUrl>;
+    try { decoded = decodeDataUrl(body.dataUrl, 4 * 1024 * 1024); }
+    catch { return reply.code(400).send({ code: "UPLOAD_INVALID_PAYLOAD", message: "Turntable must be a WebP, PNG, or JPEG data URL." }); }
+    const detected = detectedMimeType(decoded.buffer);
+    if (decoded.buffer.length < 64 || !["image/webp", "image/png", "image/jpeg"].includes(detected) || detected !== normalizeMimeType(decoded.declaredMime))
+      return reply.code(415).send({ code: "UPLOAD_TYPE_NOT_ALLOWED", message: "Turntable bytes must match the declared WebP, PNG, or JPEG type." });
+    try { await saveManagedModelThumbnail(modelTurntableRoot, params.itemId, detected === "image/jpeg" ? "jpg" : detected === "image/png" ? "png" : "webp", decoded.buffer); }
+    catch (error) {
+      if (error instanceof ManagedPreviewIOError) return reply.code(409).send({ ok: false, code: error.code, error: error.message });
+      throw error;
+    }
+    return { ok: true };
+  });
 
   app.get("/api/library/:itemId/model-preview", async (request, reply) => {
     const params = z.object({ itemId: z.string() }).parse(request.params);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { nvidiaDeviceBudgets, computeGpuMediaBudget } from '../../apps/server/src/core/gpu-telemetry.ts';
-import { renderVideoThumbnail, videoThumbnailCommand } from '../../apps/server/src/core/media-gpu-thumbnail.ts';
+import { renderVideoThumbnail, videoThumbnailCommand } from '../../apps/server/src/core/media-gpu-pipeline.ts';
 import { runMediaProcess } from '../../apps/server/src/core/media-process-runtime.ts';
 import { readFileSync } from 'node:fs';
 const uuids = [
@@ -60,7 +60,7 @@ await check('NVENC and thumbnail CPU retries are outside GPU lease and gate',()=
  const worker=readFileSync('apps/server/src/workers/media-worker.ts','utf8');
  const processing=readFileSync('apps/server/src/core/media-processing.ts','utf8');
  assert.match(worker,/deferSoftwareFallback: Boolean\(leaseSignal\)/);
- assert.match(processing,/if \(input\.deferSoftwareFallback\) \{[\s\S]*?await fs\.rm\(outputPath,[\s\S]*?return null;/);
+ assert.match(processing,/await fs\.rm\(outputPath, \{ force: true \}\)[\s\S]*?if \(attempts\.length && input\.deferSoftwareFallback\) \{[\s\S]*?return null;/);
  assert.match(processing,/if \(!result\) return null/);
  assert.match(worker,/return accelerated \?\? execute\("software"\)/);
 });
@@ -70,8 +70,8 @@ await check('GPU admission and FFmpeg path are both wired to selected UUID',()=>
  assert.match(worker,/CLUSTER_MEDIA_NVIDIA_MULTI_GPU === "on"/);
  assert.match(worker,/for \(const candidate of nvidiaDeviceBudgets\(current/);
  assert.match(worker,/candidate\.deviceId\)\)/);
- assert.match(executor,/"-gpu", "0"/);
- assert.match(executor,/nvidiaGpuUuid: requestedAcceleration === "nvenc"/);
+ assert.match(readFileSync('apps/server/src/core/media-gpu-pipeline.ts','utf8'),/"-gpu", "0"/);
+ assert.match(executor,/nvidiaGpuUuid: attempt\.profile === "nvenc" \? input\.nvidiaGpuUuid/);
  assert.match(executor,/nvidiaGpuUuid: args\.includes\("cuda"\)/);
 });
 console.log(`Batch C NVIDIA affinity: ${passed}/${passed} passed`);

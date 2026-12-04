@@ -95,7 +95,7 @@ check(page.includes('<LibraryInspector item={activeItem}'), 'Library page mounts
 check(inspector.includes('<LibraryResourceReferencesPanel itemId={item.id} projectId={projectId} />') && inspector.includes('const projectId = item.projectId || item.project?.id || null;'), 'Library inspector mounts References with current project scope');
 check(panel.includes('kind: "library", id: itemId') && panel.includes('depth: "1"') && panel.includes('maxEdges: "100"'), 'Library references use bounded canonical graph route');
 check(panel.includes('setGraph(null)') && panel.includes('if (active) setGraph(result)') && panel.includes('return () => { active = false; };'), 'Library references drop stale/cross-item responses');
-check(panel.includes('!projectId') && panel.includes('no Project scope'), 'Global Library items do not invent graph access outside a project');
+check(panel.includes('if (!projectId) { setLoading(false); return') && panel.includes('{!projectId ? null :'), 'Global Library items do not invent graph access outside a project');
 check(panel.includes('names = useMemo(() => new Map((graph?.nodes || [])') && !panel.includes('/api/library?'), 'relationship display names originate from authorized graph response');
 check(panel.includes('<WorkActionMenu') && panel.includes('Used by') && panel.includes('References'), 'related objects expose shared Work actions and directional usage');
 check(!panel.includes('backlinkCount') && !panel.includes('private-'), 'References UI does not expose unfiltered global backlink count');

@@ -42,6 +42,6 @@ export function mediaJobCostUnits(input: { sizeBytes?: unknown; job?: unknown })
   const sizeBytes = Math.max(0, Number(input.sizeBytes || 0));
   const base = Math.max(1, Math.ceil(sizeBytes / (256 * 1024 * 1024)));
   const job = String(input.job || "").toLowerCase();
-  const multiplier = ["proxy", "review_encode", "sanitized_export"].includes(job) ? 2 : ["storyboard", "waveform"].includes(job) ? 1.25 : 1;
+  const multiplier = ["proxy", "review_encode", "sanitized_export"].includes(job) ? 2 : ["storyboard", "video_insights", "waveform"].includes(job) ? 1.25 : 1;
   return Math.max(1, Math.min(256, Math.ceil(base * multiplier)));
 }

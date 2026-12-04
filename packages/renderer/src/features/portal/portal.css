@@ -102,7 +102,6 @@
   .portal__grid > .portal__panel:first-child { grid-row: auto; }
   .portal__work-meta time { display: none; }
 }
-}
 .portal__chat .chat { grid-template-columns: 1fr; }
 .portal__chat .chat__rail { display: none; }
 

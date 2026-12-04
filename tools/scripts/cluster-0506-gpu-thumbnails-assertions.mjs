@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { renderVideoThumbnail, videoThumbnailCommand, supportsCudaThumbnail } from '../../apps/server/src/core/media-gpu-thumbnail.ts';
+import { renderVideoThumbnail, videoThumbnailCommand, supportsCudaThumbnail } from '../../apps/server/src/core/media-gpu-pipeline.ts';
 import { hasCudaDevice, computeGpuMediaBudget } from '../../apps/server/src/core/gpu-telemetry.ts';
 let count = 0;
 const check = (value) => { assert.ok(value); count++; };

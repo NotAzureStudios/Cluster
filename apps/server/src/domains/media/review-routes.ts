@@ -283,6 +283,48 @@ export function registerReviewAssetRoutes(deps: ServerRouteRegistrationDeps, hel
   // Decision evidence is a separate command. An annotation, metadata PATCH or
   // uploaded replacement version is never an approval. The exact asset version
   // and latest server revision must match the reviewer's observation.
+  // Chapters, highlights and thumbnail picks from the video_insights job.
+  app.get("/api/review-assets/:assetId/insights", async (request, reply) => {
+    const params = z.object({ assetId: z.string() }).parse(request.params);
+    const asset = await prisma.reviewAsset.findUnique({ where: { id: params.assetId } });
+    if (!asset) return reply.code(404).send({ code: "REVIEW_ASSET_NOT_FOUND", message: "Review asset not found." });
+    const project = await prisma.project.findUnique({ where: { id: asset.projectId } });
+    if (!project || !(await authorization.requireTarget(request, reply, "review_asset", asset.id, project, "view"))) return;
+    const artifact = await prisma.assetArtifact.findUnique({ where: { reviewAssetId_kind_variantKey: { reviewAssetId: asset.id, kind: "insights", variantKey: "default" } } });
+    reply.header("Cache-Control", "no-store");
+    if (!artifact) return { ok: true, insights: null };
+    let manifest: any = {};
+    try { manifest = JSON.parse(String(artifact.metadata || "{}")); } catch {}
+    const base = `/api/review-assets/${encodeURIComponent(asset.id)}/processing-artifacts/thumbnail_pick?variant=`;
+    return { ok: true, insights: {
+      durationSeconds: Number(manifest.durationSeconds) || 0, sceneCuts: Number(manifest.sceneCuts) || 0,
+      chapters: Array.isArray(manifest.chapters) ? manifest.chapters : [], chaptersEdited: Boolean(manifest.chaptersEdited),
+      highlights: Array.isArray(manifest.highlights) ? manifest.highlights : [],
+      picks: (Array.isArray(manifest.picks) ? manifest.picks : []).map((pick: any) => ({ time: Number(pick.time) || 0, url: `${base}${encodeURIComponent(String(pick.variantKey))}` })),
+      generatedAt: artifact.createdAt,
+    } };
+  });
+
+  // Edited chapter titles and times for the YouTube description.
+  app.put("/api/review-assets/:assetId/insights/chapters", async (request, reply) => {
+    const params = z.object({ assetId: z.string() }).parse(request.params);
+    const body = z.object({ chapters: z.array(z.object({ start: z.number().int().min(0).max(1_000_000), title: z.string().trim().min(1).max(100) })).max(100) }).strict().parse(request.body);
+    const asset = await prisma.reviewAsset.findUnique({ where: { id: params.assetId } });
+    if (!asset) return reply.code(404).send({ code: "REVIEW_ASSET_NOT_FOUND", message: "Review asset not found." });
+    const project = await prisma.project.findUnique({ where: { id: asset.projectId } });
+    if (!project || !(await authorization.requireTarget(request, reply, "review_asset", asset.id, project, "manage"))) return;
+    const artifact = await prisma.assetArtifact.findUnique({ where: { reviewAssetId_kind_variantKey: { reviewAssetId: asset.id, kind: "insights", variantKey: "default" } } });
+    if (!artifact) return reply.code(404).send({ code: "INSIGHTS_NOT_READY", message: "Insights haven't been generated for this video yet." });
+    const chapters = [...body.chapters].sort((a, b) => a.start - b.start);
+    if (chapters.length && chapters[0].start !== 0) return reply.code(400).send({ code: "CHAPTERS_START_AT_ZERO", message: "The first chapter has to start at 0:00." });
+    if (chapters.some((chapter, index) => index > 0 && chapter.start - chapters[index - 1].start < 10)) return reply.code(400).send({ code: "CHAPTERS_TOO_SHORT", message: "Chapters need to be at least 10 seconds long." });
+    let metadata: Record<string, unknown> = {};
+    try { metadata = JSON.parse(String(artifact.metadata || "{}")); } catch {}
+    const next = { ...metadata, chapters, chaptersEdited: true };
+    await prisma.assetArtifact.update({ where: { id: artifact.id }, data: { metadata: JSON.stringify(next) } });
+    return { ok: true, chapters };
+  });
+
   app.post("/api/review-assets/:assetId/decision", async (request, reply) => {
     const user = await getCurrentUser(request);
     if (!user) return reply.code(401).send({ code: "AUTH_REQUIRED", message: "Authentication required." });

@@ -7,7 +7,7 @@ import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } fr
 import { libraryDisplayTitle, libraryFileExtension, makeLibraryPreviewText } from "../../core/library.js";
 import { ffprobeJson, inspectMediaTools } from "../../core/media-processing.js";
 import { extractWaveformData } from "../../core/media-waveform-runtime.js";
-import { renderVideoThumbnail } from "../../core/media-gpu-thumbnail.js";
+import { hdrTransferOf, renderVideoThumbnail } from "../../core/media-gpu-pipeline.js";
 import { DEFAULT_RESOURCE_BUDGETS } from "@cluster/shared";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
 import { readLibraryPdfSnapshot } from "../../core/library-pdf-snapshot.js";
@@ -148,7 +148,10 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
           // Video frames decode and scale on the GPU when this ffmpeg has CUDA, else on the CPU.
           const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: "jpg" });
           await fs.mkdir(path.dirname(output), { recursive: true });
-          const rendered = await renderVideoThumbnail({ sourcePath, outputPath: output, seekSeconds: kind === "poster-frame" ? 1 : 0, mode: tools.thumbnailAcceleration === "cuda" ? "cuda" : "software",
+          // HDR game captures look washed out unless converted to SDR.
+          const probe = tools.hdrTonemap ? await ffprobeJson(tools, sourcePath).catch(() => null) : null;
+          const tonemap = hdrTransferOf(probe?.streams?.find((stream: any) => stream.codec_type === "video")?.color_transfer);
+          const rendered = await renderVideoThumbnail({ sourcePath, outputPath: output, seekSeconds: kind === "poster-frame" ? 1 : 0, mode: tools.thumbnailAcceleration === "cuda" ? "cuda" : "software", tonemap,
             run: (args) => runProcess(tools.ffmpegPath, args, signal), removePartial: () => fs.rm(output, { force: true }), cancelled: async () => signal.aborted });
           const info = await fs.stat(output); storagePath = output; mimeType = "image/jpeg"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output);
           metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion, acceleration: rendered?.acceleration || "software" };

@@ -34,6 +34,7 @@ import {
 } from "./project-media-state";
 
 import { ClusterResizableSplit } from "../../components/ClusterResizableSplit";
+import { VideoInsightsPanel } from "./VideoInsightsPanel";
 
 const VIDEO_STATUS_OPTIONS: Array<{ value: VideoStatus; label: string }> = [
   { value: "intake", label: "Intake" }, { value: "editing", label: "Editing" }, { value: "review", label: "Review" },
@@ -277,7 +278,7 @@ export function ProjectVideoWorkspace({ project, media, users, videoEnabled, bui
   }
   async function setSourceIngestionPolicy(mode: "manual" | "review" | "proxy") {
     if (!isAdmin) return;
-    const jobs = mode === "manual" ? [] : mode === "review" ? ["metadata", "thumbnail", "waveform", "storyboard", "captions"] : ["metadata", "thumbnail", "waveform", "storyboard", "captions", "proxy"];
+    const jobs = mode === "manual" ? [] : mode === "review" ? ["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions"] : ["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions", "proxy"];
     const policy = await api<{ medium: "video"; assetRole: string; enabled: boolean; jobs: string[]; accelerationPreference: string; retentionDays?: number | null; source?: string }>(`/api/admin/media-processing/policies/${encodeURIComponent(project.projectType || "video")}/video/source`, { method: "PUT", body: JSON.stringify({ enabled: mode !== "manual", jobs, accelerationPreference: "auto", retentionDays: 30 }) });
     onMediaChange((current) => upsertProjectMediaPolicy(current, { ...policy, source: policy.source || "studio" }));
     onStatusChange(`Studio source-ingestion policy set to ${mode}.`);
@@ -426,6 +427,7 @@ export function ProjectVideoWorkspace({ project, media, users, videoEnabled, bui
         </div>
         <div className="vr-stage__player"><ViewerHostToolbarProvider value={viewerToolbar}><UnifiedVideoViewer ref={videoViewerRef} input={{ locator: { provider: "review_asset", assetId: selectedVideo.id } }} compareInput={compareVideo ? { locator: { provider: "review_asset", assetId: compareVideo.id } } : null} userId={userId} mode="review" onReviewMutation={() => scheduleMediaRevalidation(120)} onDurationDiscovered={(duration) => { if (canManage && !selectedVideo.durationSeconds && Number.isFinite(duration)) void updateAsset(selectedVideo.id, { durationSeconds: duration }); }} /></ViewerHostToolbarProvider></div>
         {versionFamily.length > 1 ? <div className="vr-versions" aria-label="Versions">{versionFamily.map((version) => <ClusterButton size="compact" variant="quiet" selected={version.id === selectedVideo.id} key={version.id} onClick={() => setSelectedVideoId(version.id)}>{versionName(version)}{version.approvalState === "approved" ? <ClusterIcon name="check" /> : null}</ClusterButton>)}</div> : null}
+        <VideoInsightsPanel assetId={selectedVideo.id} canManage={canManage} onSeek={(seconds) => videoViewerRef.current?.seek(seconds)} currentTime={() => videoViewerRef.current?.getCurrentTime() ?? 0} />
       </div> : <div className="vr-stage vr-stage--empty"><h2>No video yet</h2><p>Upload footage or a cut to start reviewing.</p></div>}
 
       {selectedVideo ? <aside className="vr-notes" aria-label="Review notes">
@@ -507,7 +509,7 @@ export function ProjectVideoWorkspace({ project, media, users, videoEnabled, bui
             <div className="vr-section__body">
               <div className="vr-row">
                 <ClusterButton size="compact" variant="secondary" onClick={() => updateAsset(selectedVideo.id, { pool: "final", assetKind: "master", status: "published" })}>Mark as master</ClusterButton>
-                <ClusterButton size="compact" variant="quiet" onClick={() => queueProcessingJobs(["metadata", "thumbnail", "waveform", "storyboard", "captions"])}>Regenerate previews</ClusterButton>
+                <ClusterButton size="compact" variant="quiet" onClick={() => queueProcessingJobs(["metadata", "thumbnail", "waveform", "storyboard", "video_insights", "captions"])}>Regenerate previews</ClusterButton>
               </div>
               {selectedVideo.assetKind === "source" ? <div className="vr-row"><ClusterSelect ariaLabel="Encoder" value={processingAcceleration} onChange={setProcessingAcceleration} options={[{ value: "auto", label: "Encoder: Auto" }, { value: "software", label: "Software" }, { value: "nvenc", label: "NVENC" }, { value: "qsv", label: "Intel QSV" }, { value: "videotoolbox", label: "VideoToolbox" }]} /><ClusterButton size="compact" variant="quiet" onClick={() => queueProcessingJobs(["proxy", "review_encode"])}>Make proxy + review encode</ClusterButton></div> : null}
               <p className="vr-hint">{lineageParent ? `Derived from ${lineageParent.versionLabel || lineageParent.title}` : "Primary source"} · {selectedVideo.originalName}</p>

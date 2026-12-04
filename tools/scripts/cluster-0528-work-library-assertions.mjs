@@ -113,7 +113,7 @@ check('Library confirms impact, prevents duplicate submissions and captures sour
   assert.match(library,/JSON\.stringify\(\{ ids, action, expectedRevisions/);
 });
 check('Library server enforces revision CAS in one database transaction',()=>{
-  assert.match(routes,/expectedRevisions: z\.record\(z\.number\(\)\.int\(\)\.positive\(\)\)/);
+  assert.match(routes,/expectedRevisions: z\.record\(z\.string\(\), z\.number\(\)\.int\(\)\.positive\(\)\)/);
   assert.match(routes,/await prisma\.\$transaction\(async \(tx: any\)/);
   assert.match(routes,/tx\.libraryItem\.updateMany\(\{ where: \{ id: item\.id, revision: body\.expectedRevisions\[item\.id\] \}/);
   assert.match(routes,/if \(updated\.count !== 1\) throw new BulkRevisionConflict/);
