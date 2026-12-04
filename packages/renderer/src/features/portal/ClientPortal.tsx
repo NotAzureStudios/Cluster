@@ -12,10 +12,11 @@ import type { PortalContext } from "./portal-context";
 type Ticket = { title: string; stage: string; done: boolean; archived: boolean } | null;
 type Row = { code: string; kind: string; title: string; status: string; lastActivityAt: string; studioReplied: boolean; ticket: Ticket };
 type Detail = { code: string; kind: string; title: string; body: string; status: string; createdAt: string; ticket: Ticket; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
-type View = "home" | "requests" | "announcements";
+type View = "home" | "projects" | "requests" | "announcements";
+type ClientProject = { id: string; name: string; color: string | null; status: string; targetDate: string | null; progress: { done: number; total: number }; milestones: Array<{ id: string; title: string; date: string; past: boolean }>; deliveries: Array<{ id: string; title: string; version: string; platform: string; publishedAt: string | null; notes: string; features: string[]; fixes: string[] }> };
 const KIND: Record<string, string> = { request: "Request", bug: "Bug", help: "Help", feedback: "Feedback" };
 const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
-const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["requests", "Requests", "ticket"], ["announcements", "Announcements", "bell"]];
+const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["requests", "Requests", "ticket"], ["announcements", "Announcements", "bell"]];
 
 /** The client portal: send the studio requests and tickets, follow their
  *  status (and the tickets they became), talk it through, and read
@@ -65,6 +66,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
           <header className="portal__page-head"><h1>Requests</h1><ClusterButton size="compact" variant="primary" onClick={() => setComposing(true)}><ClusterIcon name="plus" />New request</ClusterButton></header>
           <section className="portal__panel">{rows === null ? <p className="portal__empty">Loading…</p> : rows.length ? <RequestList rows={rows} onOpen={open} /> : <p className="portal__empty">You haven't sent any requests yet.</p>}</section>
         </section> : null}
+      {view === "projects" ? <ClientProjects /> : null}
       {view === "announcements" ? <div className="portal__chat"><ChatPage /></div> : null}
     </main>
   </div>;
@@ -130,5 +132,37 @@ function ClientThread({ code, onBack }: { code: string; onBack: () => void }) {
         {error ? <p className="portal__error" role="alert">{error}</p> : null}
       </form> : <p className="portal__muted">This conversation is closed.</p>}
     </> : null}
+  </section>;
+}
+
+const shortDate = (value: string | null) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+
+/** How each project is going: progress, milestones and what's been delivered. */
+function ClientProjects() {
+  const [projects, setProjects] = useState<ClientProject[] | null>(null);
+  useEffect(() => { void api<{ projects: ClientProject[] }>("/api/portal/client/projects").then((value) => setProjects(value.projects)).catch(() => setProjects([])); }, []);
+  if (projects === null) return <section className="portal__page"><p className="portal__empty">Loading…</p></section>;
+  if (!projects.length) return <section className="portal__page"><header className="portal__page-head"><h1>Projects</h1></header><p className="portal__empty">The studio hasn't added you to a project yet.</p></section>;
+  return <section className="portal__page cp__projects">
+    <header className="portal__page-head"><h1>Projects</h1></header>
+    {projects.map((project) => {
+      const share = project.progress.total ? Math.round((project.progress.done / project.progress.total) * 100) : 0;
+      const next = project.milestones.find((row) => !row.past);
+      return <article key={project.id} className="portal__panel cp__project">
+        <header><i className="cp__swatch" style={{ background: project.color || "var(--accent)" }} /><h2>{project.name}</h2><span className="portal__muted">{project.targetDate ? `Due ${shortDate(project.targetDate)}` : ""}</span></header>
+        <div className="cp__progress"><div><b>{share}%</b><small>{project.progress.done} of {project.progress.total} tasks done</small></div><i><i style={{ width: `${share}%` }} /></i></div>
+        {project.milestones.length ? <div className="cp__section"><h3>Milestones{next ? <small>Next: {next.title} · {shortDate(next.date)}</small> : null}</h3>
+          <ol className="cp__milestones">{project.milestones.map((row) => <li key={row.id} data-past={row.past || undefined}><i /><span>{row.title}</span><time>{shortDate(row.date)}</time></li>)}</ol>
+        </div> : null}
+        <div className="cp__section"><h3>Deliveries</h3>
+          {project.deliveries.length ? <ul className="cp__deliveries">{project.deliveries.map((row) => <li key={row.id}><details>
+            <summary><strong>{row.title}</strong><span className="portal__muted">{[row.version, row.platform, shortDate(row.publishedAt)].filter(Boolean).join(" · ")}</span></summary>
+            {row.notes ? <div className="pp__md">{renderMarkdown(row.notes)}</div> : null}
+            {row.features.length ? <><h4>New</h4><ul>{row.features.map((item, index) => <li key={index}>{item}</li>)}</ul></> : null}
+            {row.fixes.length ? <><h4>Fixed</h4><ul>{row.fixes.map((item, index) => <li key={index}>{item}</li>)}</ul></> : null}
+          </details></li>)}</ul> : <p className="portal__muted">Nothing delivered yet.</p>}
+        </div>
+      </article>;
+    })}
   </section>;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CLUSTER_ACCOUNT_TYPES, CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO, type ClusterExternalPortalSettings, type ClusterPortalAudience } from "@cluster/shared";
 import { api } from "../../core/api";
+import { copyClusterText } from "../../core/clipboard";
 import { ClusterButton } from "../../components/ClusterButton";
 import "./portal-settings.css";
 
@@ -9,6 +10,8 @@ const SITES: Array<{ key: ClusterPortalAudience; label: string; description: str
   { key: "client", label: "Client portal", description: "Clients send tickets and requests, follow them, and talk with the studio." },
   { key: "player", label: "Player portal", description: "No sign-in: applications, bug reports, help requests and ticket status." },
 ];
+
+const portalUrl = (host: string) => host.trim() ? `https://${host.trim()}` : `${window.location.origin}/portal`;
 
 /** Server › External portal: which portals are on, where they live, and
  *  what contractors can use. */
@@ -41,6 +44,11 @@ export function PortalSettingsPanel() {
       <header>
         <label className="psp__toggle"><input type="checkbox" checked={settings[site.key].enabled} onChange={(event) => patchSite(site.key, { enabled: event.target.checked })} /><span><strong>{site.label}</strong><small>{site.description}</small></span></label>
       </header>
+      {settings[site.key].enabled ? <div className="psp__link">
+        <code>{portalUrl(settings[site.key].host)}</code>
+        <ClusterButton size="compact" variant="quiet" onClick={() => void copyClusterText(portalUrl(settings[site.key].host))}>Copy</ClusterButton>
+        <ClusterButton size="compact" variant="secondary" onClick={() => window.open(portalUrl(settings[site.key].host), "_blank", "noopener")}>Open</ClusterButton>
+      </div> : null}
       {settings[site.key].enabled ? <div className="psp__body">
         <label className="psp__field"><span>Address</span><input value={settings[site.key].host} placeholder="portal.yourstudio.com" spellCheck={false} autoCapitalize="off" onChange={(event) => patchSite(site.key, { host: event.target.value.trim().toLowerCase() })} /></label>
         <p className="psp__muted">{settings[site.key].host ? <>Point <code>{settings[site.key].host}</code> at this server the same way as the main address (DNS plus your proxy or tunnel). Studio pages and APIs aren't reachable there.</> : <>Served at <code>/portal</code> on the main address.</>}</p>

@@ -24,3 +24,5 @@
 .psp__types dl div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; font-size: .78rem; }
 .psp__types dt { font-weight: 700; }
 .psp__types dd { margin: 0; color: var(--muted); }
+.psp__link { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; }
+.psp__link code { flex: 1; min-width: 0; overflow: hidden; padding: 5px 8px; border-radius: 7px; background: var(--cluster-button-fill); font-size: .76rem; text-overflow: ellipsis; white-space: nowrap; }

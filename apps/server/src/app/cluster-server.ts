@@ -653,7 +653,7 @@ registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logAc
 registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
 registerChangelogRoutes({ app, getCurrentUser, fetchWithTimeout });
 registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity });
-registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity });
+registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue });
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
 registerDomainManagementRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });

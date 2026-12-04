@@ -65,7 +65,7 @@ ctx.module.exports.registerStudioInventoryVaultRoutes({app,prisma:db,authorizati
 });
 async function call(method,url,body={},params={},query={}){const fn=routes.get(`${method} ${url}`);assert.ok(fn,`${method} ${url}`);const reply={status:200,code(n){this.status=n;return this},header(k,v){assert.equal(k,'Cache-Control');assert.equal(v,'no-store');return this},send(obj){return obj}};const response=await fn({body,params,query},reply);return {status:reply.status,response};}
 let count=0;function check(name,fn){fn();count++;console.log(`PASS ${name}`)}
-check('Inventory registers protected recipient routes',()=>assert.equal(routes.size,29));
+check('Inventory registers protected recipient routes',()=>assert.equal(routes.size,30));
 let x=await call('POST','/api/admin/inventory/key-pools',{title:'Studio QA',kind:'game_key',provider:'Steam'});
 const id=x.response.pool.id;
 check('create pool',()=>{assert.equal(x.status,201);assert.equal(x.response.pool.revision,1)});

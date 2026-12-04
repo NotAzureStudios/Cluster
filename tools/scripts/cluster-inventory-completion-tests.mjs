@@ -57,7 +57,7 @@ ctx.module.exports.registerStudioInventoryVaultRoutes({app,prisma:db,authorizati
 const invoke=async(method,path,body={},params={},query={})=>{const fn=routes.get(`${method} ${path}`);assert.ok(fn,`${method} ${path} is registered`);const reply={status:200,code(value){this.status=value;return this},header(){return this},send(value){return value}};const res=await fn({body,params,query},reply);return {status:reply.status,res}};
 let passed=0;
 const check=(assertion,name)=>{assertion();passed++;console.log('PASS',name)};
-check(()=>assert.equal(routes.size,29),'Inventory/Vault and recipient routes are registered');
+check(()=>assert.equal(routes.size,30),'Inventory/Vault, overview and recipient routes are registered');
 let stock=await invoke('GET','/api/admin/inventory/assets');
 check(()=>{assert.equal(stock.res.assets[0].allocated,2);assert.equal(stock.res.assets[0].available,1);assert.equal(stock.res.assets[0].capacity,3)},'Catalog exposes active stock quantity without requesting allocation identities');
 let result=await invoke('GET','/api/admin/inventory/assets/:id/allocations',{}, {id:asset.id},{history:'true'});

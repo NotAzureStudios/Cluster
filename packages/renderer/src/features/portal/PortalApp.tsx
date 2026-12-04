@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO, type ClusterContractorPortalFeature } from "@cluster/shared";
 import { api, API_URL } from "../../core/api";
 import { formatRelativeTime } from "../../core/format";
 import { renderMarkdown } from "../../core/markdown";
 import { downloadAuthenticatedClusterFile } from "../../core/browser-download-transfers";
+import { finalizeStagedUpload } from "../../core/api/upload-session-transport";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { LoginScreen, type AuthConfig } from "../auth/AuthScreens";
@@ -114,7 +115,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
       {view === "work" ? <WorkView home={home} onChanged={load} readOnly={user.readOnly} /> : null}
       {view === "calendar" ? <CalendarView home={home} /> : null}
       {view === "forms" ? <section className="portal__panel"><MyFormsPanel /></section> : null}
-      {view === "files" ? <FilesView projects={home?.projects || []} /> : null}
+      {view === "files" ? <FilesView projects={home?.projects || []} readOnly={user.readOnly} /> : null}
       {view === "time" ? <TimeView home={home} onChanged={load} readOnly={user.readOnly} /> : null}
       {view === "announcements" ? <div className="portal__chat"><ChatPage /></div> : null}
     </main>
@@ -222,7 +223,7 @@ type FileRow = { id: string; title: string; type: string; hasFile: boolean; name
 type Folder = { folder: { id: string; title: string; parentId: string | null; isRoot: boolean }; items: FileRow[] };
 const size = (bytes: number | null) => bytes == null ? "" : bytes > 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 
-function FilesView({ projects }: { projects: Project[] }) {
+function FilesView({ projects, readOnly }: { projects: Project[]; readOnly: boolean }) {
   const withFiles = projects.filter((project) => project.libraryFolderId);
   const [projectId, setProjectId] = useState<string>("");
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -235,6 +236,23 @@ function FilesView({ projects }: { projects: Project[] }) {
     void api<Folder>(`/api/portal/files?${new URLSearchParams({ projectId, ...(folderId ? { folderId } : {}) })}`).then(setData).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Files couldn't load."));
   }, [projectId, folderId]);
   useEffect(load, [load]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState("");
+  const canUpload = !readOnly && withFiles.find((project) => project.id === projectId)?.access !== "view";
+  async function upload(files: FileList | null) {
+    for (const file of Array.from(files || [])) {
+      try {
+        const headers = new Headers({ "X-Cluster-Idempotency-Key": crypto.randomUUID() });
+        await finalizeStagedUpload("/api/portal/files/upload", {
+          method: "POST", file, fileName: file.name, headers,
+          body: { projectId, folderId: data && !data.folder.isRoot ? data.folder.id : null, originalName: file.name, mimeType: file.type || "application/octet-stream" },
+          onProgress: (value) => setUploading(`${file.name} · ${file.size ? Math.min(100, Math.round((value.receivedBytes / file.size) * 100)) : 100}%`),
+        });
+        setStatus(`${file.name} uploaded.`);
+      } catch (reason) { setStatus(reason instanceof Error ? reason.message : `${file.name} didn't upload.`); }
+    }
+    setUploading(""); load();
+  }
   if (!withFiles.length) return <section className="portal__page"><header className="portal__page-head"><h1>Files</h1></header><p className="portal__empty">Your projects don't have files yet.</p></section>;
   return <section className="portal__page">
     <header className="portal__page-head"><h1>Files</h1>
@@ -242,7 +260,11 @@ function FilesView({ projects }: { projects: Project[] }) {
     </header>
     {status ? <p className="portal__muted" role="status">{status}</p> : null}
     <section className="portal__panel">
-      <header>{data && !data.folder.isRoot ? <button type="button" onClick={() => setFolderId(data.folder.parentId)}><ClusterIcon name="chevron-left" /></button> : null}<h2>{data?.folder.title || "…"}</h2></header>
+      <header>{data && !data.folder.isRoot ? <button type="button" onClick={() => setFolderId(data.folder.parentId)}><ClusterIcon name="chevron-left" /></button> : null}<h2>{data?.folder.title || "…"}</h2>
+        {canUpload ? <><span className="portal__spacer" />{uploading ? <small className="portal__muted">{uploading}</small> : null}
+          <button type="button" className="portal__upload" disabled={Boolean(uploading) || !data} onClick={() => fileInput.current?.click()}><ClusterIcon name="plus" /> Upload</button>
+          <input ref={fileInput} type="file" multiple hidden onChange={(event) => { const files = event.target.files; void upload(files).finally(() => { event.target.value = ""; }); }} /></> : null}
+      </header>
       {data === null ? <p className="portal__empty">Loading…</p> : data.items.length ? <ul className="portal__files">{data.items.map((item) => <li key={item.id}>
         <button type="button" onClick={() => {
           if (item.type === "folder") setFolderId(item.id);

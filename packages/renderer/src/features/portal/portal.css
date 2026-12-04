@@ -168,3 +168,31 @@
 .portal .portal__check.portal__check, .portal .portal__me.portal__me { flex: none; align-self: center; min-width: 0; min-height: 0; aspect-ratio: 1; }
 .portal .portal__check.portal__check { width: 22px; height: 22px; }
 .portal .portal__me.portal__me { width: 34px; height: 34px; }
+.portal__spacer { flex: 1; }
+.portal__panel > header .portal__upload { display: inline-flex; align-items: center; gap: 4px; margin-left: 0; padding: 5px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.portal__panel > header .portal__upload:disabled { opacity: .5; cursor: default; }
+.portal__panel > header .portal__upload svg { inline-size: 13px; block-size: 13px; }
+/* Client projects */
+.cp__projects { display: grid; gap: 12px; }
+.cp__project { display: grid; gap: 12px; }
+.cp__project > header { display: flex; align-items: center; gap: 8px; }
+.cp__project > header h2 { flex: 1; margin: 0; font-size: 1rem; }
+.cp__swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.cp__progress { display: grid; gap: 6px; }
+.cp__progress > div { display: flex; align-items: baseline; gap: 8px; }
+.cp__progress b { font-size: 1.4rem; }
+.cp__progress small { color: var(--muted); font-size: .76rem; }
+.cp__progress > i { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.cp__progress > i > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.cp__section h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: .8rem; color: var(--muted); }
+.cp__section h3 small { font-weight: 500; color: var(--text); }
+.cp__milestones { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.cp__milestones li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 10px; padding: 5px 0; font-size: .82rem; }
+.cp__milestones li > i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); }
+.cp__milestones li[data-past] > i { background: var(--accent); }
+.cp__milestones li[data-past] span { color: var(--muted); }
+.cp__milestones time { color: var(--muted); font-size: .74rem; }
+.cp__deliveries { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cp__deliveries summary { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; cursor: pointer; font-size: .84rem; }
+.cp__deliveries h4 { margin: 8px 0 2px; font-size: .74rem; color: var(--muted); }
+.cp__deliveries ul { margin: 0; padding-left: 1.1rem; font-size: .8rem; }

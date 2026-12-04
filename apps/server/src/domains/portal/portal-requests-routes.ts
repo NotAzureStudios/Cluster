@@ -1,3 +1,4 @@
+import { describeMailConfiguration } from "../../core/mail-transport.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readPortalSettings } from "./portal-boundary.js";
@@ -11,6 +12,7 @@ type Deps = {
   getCurrentUser: (request: any) => Promise<any>;
   readSettings: (force?: boolean) => Promise<any>;
   logActivity: (input: any) => Promise<unknown>;
+  jobQueue: { enqueue: (input: any) => Promise<unknown> };
 };
 
 export const PORTAL_REQUEST_KINDS = ["bug", "help", "feedback", "request", "application"] as const;
@@ -45,7 +47,25 @@ export async function createPortalRequest(prisma: any, data: { audience: string;
 }
 
 export function registerPortalRequestRoutes(deps: Deps) {
-  const { app, prisma, authorization, getCurrentUser, readSettings, logActivity } = deps;
+  const { app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue } = deps;
+
+  /** Tell the requester by email when the studio replies (when mail is set up). */
+  async function emailReply(row: any, text: string) {
+    const settings = await readSettings();
+    if (!describeMailConfiguration(settings).configured) return;
+    const requester = row.requesterUserId ? await prisma.user.findUnique({ where: { id: row.requesterUserId }, select: { email: true } }) : null;
+    const to = String(requester?.email || row.contactEmail || "").trim();
+    if (!to) return;
+    const portal = readPortalSettings(settings);
+    const site = portal[row.audience === "client" ? "client" : "player"];
+    const main = String(settings.publicWebUrl || "").replace(/\/+$/, "");
+    const url = site.host ? `https://${site.host}` : main ? `${main}/portal` : "";
+    const studio = String(settings.studioName || settings.workspaceName || "The studio");
+    const lines = [`${studio} replied to your request ${row.code}: ${row.title}`, "", text, ""];
+    if (row.audience === "client" && url) lines.push(`Reply or follow it at ${url}`);
+    else lines.push(`Open your request with the private link you saved when you sent it${url ? ` (${url})` : ""}.`);
+    await jobQueue.enqueue({ type: "mail.send", queue: "default", maxAttempts: 5, priority: 20, costUnits: 1, payload: { to, subject: `Reply to ${row.code}: ${row.title}`.slice(0, 200), text: lines.join("\n"), reason: "portal-reply" } }).catch(() => undefined);
+  }
   const recent = new Map<string, number[]>();
   const limited = (ip: string, max: number) => {
     const now = Date.now(); const list = (recent.get(ip) || []).filter((at) => now - at < 15 * 60_000);
@@ -133,6 +153,32 @@ export function registerPortalRequestRoutes(deps: Deps) {
     if (String(user.accountType) !== "client" || !readPortalSettings(await readSettings()).client.enabled) { notFound(reply); return null; }
     return user;
   }
+  // Projects a client is on: how far along, what's next, and what's been delivered.
+  app.get("/api/portal/client/projects", async (request: any, reply: any) => {
+    const user = await clientUser(request, reply);
+    if (!user) return;
+    const memberships = await prisma.projectMembership.findMany({ where: { userId: user.id, status: "active", OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] }, select: { projectId: true } });
+    const projects = memberships.length ? await prisma.project.findMany({ where: { id: { in: memberships.map((row: any) => row.projectId) }, archived: false }, select: { id: true, name: true, color: true, status: true, targetDate: true }, orderBy: { name: "asc" } }) : [];
+    const now = new Date();
+    const result = await Promise.all(projects.map(async (project: any) => {
+      const [total, done, milestones, releases] = await Promise.all([
+        prisma.card.count({ where: { archived: false, list: { board: { projectId: project.id, archived: false } } } }),
+        prisma.card.count({ where: { archived: false, OR: [{ completedAt: { not: null } }, { list: { isDone: true } }], list: { board: { projectId: project.id, archived: false } } } }),
+        prisma.timelineItem.findMany({ where: { projectId: project.id, type: "milestone" }, select: { id: true, title: true, startsAt: true }, orderBy: { startsAt: "asc" }, take: 40 }),
+        prisma.deliveryRelease.findMany({ where: { projectId: project.id, status: "published", archived: false }, select: { id: true, title: true, body: true, features: true, fixes: true, publishedAt: true, build: { select: { version: true, platform: true } } }, orderBy: { publishedAt: "desc" }, take: 10 }),
+      ]);
+      const parse = (value: string) => { try { const list = JSON.parse(value); return Array.isArray(list) ? list.map(String).slice(0, 12) : []; } catch { return []; } };
+      return {
+        id: project.id, name: project.name, color: project.color, status: project.status, targetDate: project.targetDate,
+        progress: { done, total },
+        milestones: milestones.map((row: any) => ({ id: row.id, title: row.title, date: row.startsAt, past: new Date(row.startsAt) < now })),
+        deliveries: releases.map((row: any) => ({ id: row.id, title: row.title, version: row.build?.version || "", platform: row.build?.platform || "", publishedAt: row.publishedAt, notes: row.body, features: parse(row.features), fixes: parse(row.fixes) })),
+      };
+    }));
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, projects: result };
+  });
+
   async function ticketState(cardId: string | null) {
     if (!cardId) return null;
     const card = await prisma.card.findUnique({ where: { id: cardId }, select: { title: true, archived: true, completedAt: true, list: { select: { title: true, isDone: true } } } });
@@ -241,6 +287,7 @@ export function registerPortalRequestRoutes(deps: Deps) {
       prisma.portalRequest.update({ where: { id: row.id }, data: { lastActivityAt: new Date(), status: body.status || (row.status === "open" ? "waiting" : row.status) } }),
     ]);
     if (row.requesterUserId) await logActivity({ userId: user.id, type: "commented", entityType: "portal_request", entityId: row.id, title: "The studio replied to your request", message: row.title, metadata: { userIds: [row.requesterUserId], notifyInbox: true } }).catch(() => undefined);
+    await emailReply(row, body.body);
     return { ok: true };
   });
 

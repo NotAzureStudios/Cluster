@@ -34,9 +34,10 @@ export function requestHost(request: any) {
 /** Whether an API path is reachable for these portals. */
 export function portalApiAllowed(pathname: string, method: string, portal: ClusterExternalPortalSettings, audiences: ClusterPortalAudience[], user?: any) {
   // Guests are view-only: no clocking time or changing work.
-  if (user && CLUSTER_ACCOUNT_TYPE_INFO[clusterAccountType(user.accountType)].readOnly && method !== "GET" && /^\/api\/(time|portal\/work)\//.test(pathname)) return false;
+  if (user && CLUSTER_ACCOUNT_TYPE_INFO[clusterAccountType(user.accountType)].readOnly && method !== "GET" && /^\/api\/(time|portal\/work|portal\/files|uploads)(\/|$)/.test(pathname)) return false;
   // Contractor features the studio turned off are off on the server too.
-  const gated: Array<[RegExp, string]> = [[/^\/api\/portal\/files(\/|$)/, "files"], [/^\/api\/portal\/work(\/|$)/, "work"]];
+  // Uploads stage through /api/uploads, then land via /api/portal/files/upload.
+  const gated: Array<[RegExp, string]> = [[/^\/api\/portal\/files(\/|$)/, "files"], [/^\/api\/uploads(\/|$)/, "files"], [/^\/api\/portal\/work(\/|$)/, "work"]];
   for (const [pattern, feature] of gated) if (pattern.test(pathname)) return audiences.includes("contractor") && portal.contractor.features.includes(feature as any);
   if (ALWAYS.some((pattern) => pattern.test(pathname))) return true;
   if (audiences.includes("client") && CLIENT.some((pattern) => pattern.test(pathname))) return true;

@@ -1,3 +1,4 @@
+import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
 import { adoptLibraryProject, resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
@@ -1075,6 +1076,51 @@ export function registerLibraryRoutes({
     const resolved = await resolveStoredLibraryFile(item);
     if (!resolved) return reply.code(404).send({ ok: false, error: "Stored file is missing." });
     return sendStoredResource(request, reply, { filePath: resolved.fullPath, mimeType: item.mimeType || "application/octet-stream", originalName: item.originalName || item.title, requestedInline: !query.download, checksumSha256: item.checksumSha256 || null, cacheControl: "private, max-age=0, must-revalidate" });
+  });
+
+  // Contractors add files to the projects they're on, never anywhere else.
+  app.post("/api/portal/files/upload", async (request, reply) => {
+    const user = await getCurrentUser(request as any);
+    if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Sign in first." });
+    if (CLUSTER_ACCOUNT_TYPE_INFO[clusterAccountType(user.accountType)].readOnly) return reply.code(403).send({ ok: false, code: "PORTAL_READ_ONLY", error: "Guest accounts can't upload." });
+    const body = z.object({ projectId: z.string().min(1), folderId: z.string().optional().nullable(), originalName: z.string().min(1).max(500), mimeType: z.string().min(1).max(200).default("application/octet-stream"), uploadId: z.string().uuid() }).parse(request.body);
+    const membership = await prisma.projectMembership.findFirst({ where: { userId: user.id, projectId: body.projectId, status: "active", OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] }, select: { accessLevel: true, project: { select: { id: true, libraryFolderId: true, archived: true } } } });
+    const root = membership?.project && !membership.project.archived ? membership.project.libraryFolderId : null;
+    if (!root) return reply.code(404).send({ ok: false, error: "Project not found." });
+    if (String(membership!.accessLevel || "contribute") === "view") return reply.code(403).send({ ok: false, code: "PORTAL_VIEW_ONLY", error: "You can view this project's files but not add to them." });
+    const parentId = body.folderId || root;
+    let cursor: string | null = parentId;
+    let inside = false;
+    for (let depth = 0; cursor && depth < 30; depth += 1) {
+      if (cursor === root) { inside = true; break; }
+      const parent: { parentId: string | null; type: string } | null = await prisma.libraryItem.findUnique({ where: { id: cursor }, select: { parentId: true, type: true } });
+      cursor = parent?.parentId || null;
+    }
+    if (!inside) return reply.code(404).send({ ok: false, error: "Folder not found." });
+    const destinationFolder = path.join(dataLayout.libraryFilesRoot, await libraryFolderRelativePath(prisma, parentId));
+    const stored = await storeCompletedUpload(user.id, false, body.uploadId, "library", "file", body.originalName, body.mimeType, destinationFolder);
+    if (!stored.fullPath) throw createHttpError("STORAGE_UNAVAILABLE", "Upload staging did not return a local destination path.", 503);
+    const settings = await readSettings();
+    const maxUploadBytes = Math.max(1, Math.min(4096, Number(settings.libraryMaxUploadMb || settings.uploadLimitMb || 512))) * 1024 * 1024;
+    if (stored.actualSize > maxUploadBytes) {
+      await fs.rm(stored.fullPath, { force: true }).catch(() => undefined);
+      return reply.code(413).send({ ok: false, error: `Uploads are limited to ${Math.round(maxUploadBytes / 1024 / 1024)} MB.` });
+    }
+    const item = await prisma.libraryItem.create({
+      data: {
+        parentId, projectId: body.projectId, ownerId: user.id, creatorId: user.id, uploaderId: user.id, lastEditorId: user.id,
+        title: libraryDisplayTitle(body.originalName), type: "file", status: "active", priority: "medium", tags: "[]",
+        visibility: "internal", classification: normalizeLibraryClassification("internal"), lifecycleState: "active",
+        fileName: path.relative(dataLayout.libraryFilesRoot, stored.fullPath), originalName: body.originalName, mimeType: stored.detectedMime,
+        sizeBytes: stored.actualSize, checksumSha256: await sha256File(stored.fullPath), integrityState: "verified", integrityCheckedAt: new Date(),
+        extension: libraryFileExtension(body.originalName), metadata: "{}", source: "portal", originKind: "upload", originRef: body.uploadId,
+        changelog: JSON.stringify([{ at: new Date().toISOString(), by: user.id, from: null, to: "active", note: "Uploaded from the contractor portal." }]),
+      },
+    });
+    await consumeUploadSession(body.uploadId).catch(() => undefined);
+    clearLibraryContextCache();
+    await logActivity({ userId: user.id, projectId: body.projectId, type: "uploaded", entityType: "library", entityId: item.id, title: "File uploaded from the portal", message: item.title }).catch(() => undefined);
+    return { ok: true, id: item.id, title: item.title };
   });
 
   // .clo export: the item and everything needed to rebuild it.
