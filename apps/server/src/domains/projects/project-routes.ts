@@ -7,7 +7,7 @@ import { API_CONTRACT, CLUSTER_PROJECT_STATUSES, PROJECT_DATA_FIELDS, canTransit
 import type { ActivityRecordInput } from "../activity/activity-service.js";
 import { createProjectRepository } from "./project-repository.js";
 import { createProjectCapabilitySerializer } from "./project-capabilities.js";
-import { replaceProjectMemberships, writeProjectMembershipsInTransaction } from "./project-membership.js";
+import { replaceProjectMemberships, syncProjectTeam, writeProjectMembershipsInTransaction } from "./project-membership.js";
 import { createHttpError } from "../../core/http-errors.js";
 import { sendPrivateRevalidated } from "../../core/http-cache.js";
 import { createDecisionService } from "../decisions/decision-service.js";
@@ -1057,6 +1057,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
       const current = await prisma.project.findUnique({ where: { id: params.projectId }, include: { memberships: { where: { status: "active" } } } });
       return sendRevisionConflict(reply, "project", current ? serializeProjectSummary(current) : null);
     }
+    if (touchesProjectManagementFields || "archived" in projectData) await syncProjectTeam(prisma, params.projectId);
     const project = await prisma.project.findUniqueOrThrow({
       where: { id: params.projectId },
       include: {

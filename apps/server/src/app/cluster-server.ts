@@ -1402,6 +1402,13 @@ export async function startClusterServer() {
         void notificationService.initialize()
           .then((result) => app.log.info(result, "notification inbox backfill complete"))
           .catch((error) => app.log.warn(error, "notification inbox backfill failed"));
+        // Projects from before project teams get theirs.
+        void (async () => {
+          const { syncProjectTeam } = await import("../domains/projects/project-membership.js");
+          const teamed = new Set((await prisma.studioTeam.findMany({ where: { projectId: { not: null } }, select: { projectId: true } })).map((row: any) => row.projectId));
+          const projects = await prisma.project.findMany({ where: { archived: false }, select: { id: true } });
+          for (const project of projects) if (!teamed.has(project.id)) await syncProjectTeam(prisma, project.id);
+        })().catch((error) => app.log.warn(error, "project team backfill failed"));
       } else {
         app.log.info({ serverMode: SERVER_RUNTIME_MODE }, "Background mutation runtimes are paused until Cluster returns to normal mode");
       }

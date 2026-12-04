@@ -72,3 +72,27 @@ export async function replaceProjectMemberships(prisma: any, input: ReplaceProje
     orderBy: [{ isLead: "desc" }, { createdAt: "asc" }],
   });
 }
+
+/**
+ * Every project has its own team: created with the project and kept to the
+ * project's active crew, with the project lead as team lead. Teams are named
+ * after the project; a clash with an existing team adds "Project".
+ */
+export async function syncProjectTeam(db: any, projectId: string) {
+  const project = await db.project.findUnique({ where: { id: projectId }, select: { id: true, name: true, workspaceId: true, archived: true, memberships: { where: { status: "active" }, select: { userId: true, isLead: true } } } });
+  if (!project?.workspaceId) return null;
+  let team = await db.studioTeam.findUnique({ where: { projectId }, select: { id: true, name: true } });
+  const leadUserId = project.memberships.find((row: any) => row.isLead)?.userId || null;
+  if (!team) {
+    const base = String(project.name || "Project").trim().slice(0, 100) || "Project";
+    let name = base;
+    for (let attempt = 1; await db.studioTeam.findFirst({ where: { workspaceId: project.workspaceId, name }, select: { id: true } }); attempt += 1) name = attempt === 1 ? `${base} Project` : `${base} Project ${attempt}`;
+    team = await db.studioTeam.create({ data: { workspaceId: project.workspaceId, name, projectId, leadUserId, description: "The project's crew." }, select: { id: true, name: true } });
+  } else await db.studioTeam.update({ where: { id: team.id }, data: { leadUserId, archived: Boolean(project.archived) } });
+  const memberIds = Array.from(new Set(project.memberships.map((row: any) => String(row.userId))));
+  await db.studioTeamMember.updateMany({ where: { teamId: team.id, userId: { notIn: memberIds }, archived: false }, data: { archived: true } });
+  for (const userId of memberIds) {
+    await db.studioTeamMember.upsert({ where: { teamId_userId: { teamId: team.id, userId } }, update: { archived: false }, create: { teamId: team.id, userId } });
+  }
+  return team;
+}

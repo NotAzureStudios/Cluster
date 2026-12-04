@@ -564,6 +564,8 @@ model StudioTeam {
   leadUserId  String?
   color       String?
   permissionBundleIds String @default("[]")
+  // Set on a project's own team; members follow the project's crew.
+  projectId   String?  @unique
   archived    Boolean  @default(false)
   revision    Int      @default(1)
   createdAt   DateTime @default(now())

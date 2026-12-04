@@ -1,3 +1,4 @@
+import { syncProjectTeam } from "./project-membership.js";
 import { z } from "zod";
 import {
   CLUSTER_PROJECT_STATUSES,
@@ -182,6 +183,7 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
       });
     }
     await input.prisma.projectMembership.updateMany({ where: { projectId: project.id, userId: { notIn: memberIds }, status: "active" }, data: { status: "inactive", endsAt: new Date() } });
+    await syncProjectTeam(input.prisma, project.id);
     stepReceipts.push({ id: "membership", state: "ready", resourceId: project.id });
 
     await throwIfCancelled();
