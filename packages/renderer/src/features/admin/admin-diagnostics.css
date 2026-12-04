@@ -1,0 +1,24 @@
+.adx { display: grid; gap: .75rem; }
+.adx__head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.adx-tree { display: grid; gap: .35rem; }
+.adx-tree dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1px; background: var(--border-subtle, rgba(127,127,127,.14)); border-radius: 10px; overflow: hidden; }
+.adx-tree dl > div { display: flex; justify-content: space-between; gap: .75rem; padding: .4rem .6rem; background: var(--surface, transparent); font-size: .8rem; min-width: 0; }
+.adx-tree dt { color: var(--text-muted, #8a93a3); white-space: nowrap; }
+.adx-tree dd { margin: 0; font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adx-tree details { padding-left: .1rem; }
+.adx-tree details > .adx-tree { padding: .35rem 0 .35rem .75rem; }
+.adx-tree summary, .adx-api summary { cursor: pointer; font-weight: 600; font-size: .85rem; padding: .3rem 0; }
+.adx-raw { display: grid; gap: .15rem; font-size: .78rem; }
+.adx-raw code { opacity: .75; word-break: break-all; }
+.adx-api { display: grid; gap: .4rem; }
+.adx-api__bar { display: flex; gap: .5rem; align-items: center; }
+.adx-api__search { flex: 1; min-width: 0; }
+.adx-api ul { list-style: none; margin: 0; padding: 0 0 .4rem; display: grid; gap: 2px; }
+.adx-api li { display: grid; grid-template-columns: 4.2rem minmax(12rem, 1.2fr) 2fr auto; gap: .6rem; align-items: center; font-size: .78rem; padding: .25rem .4rem; border-radius: 6px; }
+.adx-api li:hover { background: var(--surface-hover, rgba(127,127,127,.08)); }
+.adx-api li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adx-api li small { opacity: .6; }
+.adx-method { font: 700 .68rem/1 ui-monospace, Menlo, monospace; padding: .2rem .35rem; border-radius: 5px; text-align: center; background: rgba(87,193,255,.16); color: #57c1ff; }
+.adx-method[data-method="POST"] { background: rgba(52,199,89,.16); color: #34c759; }
+.adx-method[data-method="PUT"], .adx-method[data-method="PATCH"] { background: rgba(255,159,10,.16); color: #ff9f0a; }
+.adx-method[data-method="DELETE"] { background: rgba(255,69,58,.16); color: #ff453a; }

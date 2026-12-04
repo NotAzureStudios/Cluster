@@ -23,6 +23,7 @@ import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
 import { StorageLocationsPanel } from "./StorageLocationsPanel";
 import { ServerNetworkTopology } from "./ServerNetworkTopology";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
+import { ContextPacksPanel } from "../admin/ContextPacksPanel";
 import { RequestErrorState } from "../../components/RequestState";
 
 import type { ServerConfigPageProps } from "./settings-workspace-contracts";
@@ -2042,6 +2043,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
         </div>
       )}
       {section === "backups" && <AdminConfigurationTransfer />}
+      {section === "backups" && <ContextPacksPanel />}
       {section === "integrations" && (
         <div className="server-config-groups-v238 server-config-integrations-v241">
           <section className="panel server-config-operations-v238 integration-mail-v512">

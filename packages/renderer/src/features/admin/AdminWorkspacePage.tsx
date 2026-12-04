@@ -1,4 +1,5 @@
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
+import { AdminDiagnosticsPanel } from "./AdminDiagnosticsPanel";
 import "../operations/operations-workspaces.css";
 import "../application/admin-control-center.css";
 import type * as React from "react";
@@ -1072,6 +1073,7 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
         </> : null}
         {adminSection === "maintenance" ? <AdminMaintenanceToolsPanel projects={projects} users={users} onOpenOperationsCenter={() => setAdminSection("jobs")} /> : null}
         {adminSection === "persistence" ? <PersistenceBridgePanel /> : null}
+        {adminSection === "diagnostics" ? <AdminDiagnosticsPanel /> : null}
       </div>}
 
       {adminSection === "security-center" && (

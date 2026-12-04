@@ -47,6 +47,7 @@ export const ADMIN_HEALTH_TABS = [
   { id: "jobs", label: "Jobs" },
   { id: "maintenance", label: "Maintenance" },
   { id: "persistence", label: "Data integrity" },
+  { id: "diagnostics", label: "Diagnostics" },
 ] as const satisfies ReadonlyArray<{ id: AdminSection; label: string }>;
 export function adminHealthTab(section: AdminSection): AdminSection | null {
   if (section === "operations-center") return "jobs";

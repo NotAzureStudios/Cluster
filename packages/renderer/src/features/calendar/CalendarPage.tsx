@@ -1,4 +1,5 @@
 import { ClusterTextInput } from "../../components/ClusterTextInput";
+import { CalendarSubscribeDialog } from "./CalendarSubscribeDialog";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
@@ -226,6 +227,7 @@ function UpcomingPanel({ compact = false }: { compact?: boolean }) {
 }
 
 export default function CalendarPage({ projects }: { projects: Project[] }) {
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const preferredMonthDayRef = useRef(anchorDate.getDate());
   const [view, setView] = useState<"year" | "month" | "week" | "day" | "agenda">("month");
@@ -582,6 +584,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
 
       {status && <StatusNote>{status}</StatusNote>}
 
+      <CalendarSubscribeDialog open={subscribeOpen} onClose={() => setSubscribeOpen(false)} />
       <div className="calendar-toolbar-v189 panel calendar-toolbar-v190">
         <ClusterSegmentedControl value={view} onChange={changeCalendarView} label="Calendar view" options={(["year", "month", "week", "day", "agenda"] as const).map((item) => ({ value: item, label: levelLabel(item) }))} />
         <div className="calendar-range-control-v189"><ClusterIconButton size="compact" label="Previous" title="Previous" onClick={() => moveWindow(-1)}><ClusterIcon name="chevron-left" /></ClusterIconButton><ClusterButton type="button" className="" onClick={() => { const now = new Date(); preferredMonthDayRef.current = now.getDate(); setAnchorDate(now); setSelectedDate(now); setSelectedDayLimit(25); overflowReturnFocusRef.current = null; }} variant="quiet" size="compact">Today</ClusterButton><ClusterIconButton size="compact" label="Next" title="Next" onClick={() => moveWindow(1)}><ClusterIcon name="chevron-right" /></ClusterIconButton><strong>{rangeLabel}</strong>
@@ -596,6 +599,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
           <ClusterSelect value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter calendar by project" options={[{ value: "all", label: "All projects" }, { value: "studio", label: "Studio only" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
           <ClusterSelect value={typeFilter} onChange={setTypeFilter} ariaLabel="Filter calendar by type" options={[{ value: "all", label: "All types" }, ...eventTypes.map((type) => ({ value: type, label: levelLabel(type) }))]} />
           <ClusterSelect value={ownerFilter} onChange={setOwnerFilter} ariaLabel="Filter calendar by owner" options={[{ value: "all", label: "All owners" }, { value: "unassigned", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: displayUserName(user) }))]} />
+          <ClusterButton type="button" variant="quiet" size="compact" onClick={() => setSubscribeOpen(true)}><ClusterIcon name="link" aria-hidden="true" /> Subscribe</ClusterButton>
         </div>
         {view !== "year" ? <div className="calendar-layer-controls-v11" role="group" aria-label="Calendar visibility layers">
           {([

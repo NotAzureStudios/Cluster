@@ -35,6 +35,7 @@ import { registerBrandingRoutes } from "../domains/admin/branding-routes.js";
 import { registerUserPreferenceRoutes } from "../domains/users/user-preference-routes.js";
 import { registerSyncRoutes } from "../domains/sync/sync-routes.js";
 import { registerCalendarRoutes } from "../domains/planning/calendar-routes.js";
+import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-routes.js";
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
 import { registerMetaDiagnosticsRoutes } from "../domains/admin/meta-diagnostics-routes.js";
 import { registerDataRetentionRoutes } from "../domains/legal/data-retention-routes.js";
@@ -1016,6 +1017,7 @@ registerCalendarRoutes({
   serializeCalendarEvent,
   authorization,
 });
+registerCalendarFeedRoutes({ app, prisma, getCurrentUser, readSettings, decorateUserForClient, authorization });
 registerTimeRoutes({
   app,
   prisma,

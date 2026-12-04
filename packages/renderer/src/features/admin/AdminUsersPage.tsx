@@ -153,6 +153,14 @@ export function AdminUsersPage({ currentUser, onOpenPerson, startCreating = fals
       setReloadKey((value) => value + 1);
     } catch (cause) { setStatus(cause instanceof Error ? cause.message : "Password reset failed."); }
   }
+  async function signOutEverywhere(account: Account) {
+    const name = account.displayName || account.username;
+    if (!(await confirmCluster({ title: `Sign ${name} out everywhere?`, message: "Ends every session on every device. They can sign in again.", confirmLabel: "Sign out", tone: "danger" }))) return;
+    try {
+      const result = await api<{ revoked?: number }>(`/api/admin/sessions/revoke-user/${encodeURIComponent(account.id)}`, { method: "POST", headers: { "X-Cluster-Confirmation": "REVOKE USER SESSIONS" }, body: "{}" });
+      setStatus(`${name}: signed out${typeof result.revoked === "number" ? ` of ${result.revoked} session${result.revoked === 1 ? "" : "s"}` : ""}.`);
+    } catch (cause) { setStatus(cause instanceof Error ? cause.message : "Sign-out failed."); }
+  }
   async function setAccountState(account: Account, state: "ACTIVE" | "SUSPENDED" | "DISABLED") {
     const name = account.displayName || account.username;
     const verb = state === "ACTIVE" ? "Reactivate" : state === "SUSPENDED" ? "Suspend" : "Disable";
@@ -170,6 +178,7 @@ export function AdminUsersPage({ currentUser, onOpenPerson, startCreating = fals
       { id: "open", label: "Open profile", icon: "user", onSelect: () => onOpenPerson(account.id) },
       ...(!self && !account.archived ? [
         { id: "reset", label: "Reset password", icon: "lock" as const, separatorBefore: true, onSelect: () => void resetPassword(account) },
+        { id: "sign-out", label: "Sign out everywhere", icon: "lock" as const, onSelect: () => void signOutEverywhere(account) },
         ...(["SUSPENDED", "DISABLED"].includes(state) ? [{ id: "reactivate", label: "Reactivate", icon: "refresh" as const, onSelect: () => void setAccountState(account, "ACTIVE") }] : []),
         ...(state !== "SUSPENDED" ? [{ id: "suspend", label: "Suspend", icon: "pause" as const, onSelect: () => void setAccountState(account, "SUSPENDED") }] : []),
         ...(state !== "DISABLED" ? [{ id: "disable", label: "Disable", icon: "close" as const, danger: true, onSelect: () => void setAccountState(account, "DISABLED") }] : []),
