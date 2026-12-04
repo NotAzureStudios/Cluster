@@ -1,3 +1,4 @@
+import type { LibraryFileRoots } from "../../core/data-layout.js";
 import { createHash } from "node:crypto";
 import { readPacketVerifiedSourceFile } from "./packet-verified-file.js";
 import sharp from "sharp";
@@ -17,7 +18,7 @@ const formats = new Map([
   ["webp", { mime: "image/webp", decoded: "webp" }],
 ]);
 
-export async function buildPacketFileImageDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: string,
+export async function buildPacketFileImageDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: LibraryFileRoots,
   prior: { position: number; sizeBytes: number }[] = [], watermarkLabel = "") {
   // Keep image conversion independent of the PDF renderer and its native
   // processing dependencies. The publication API enforces the same cap.

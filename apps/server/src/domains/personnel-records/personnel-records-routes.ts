@@ -1,3 +1,4 @@
+import { libraryFileRoot } from "../../core/data-layout.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -266,8 +267,9 @@ export function registerPersonnelRecordsRoutes(deps: any) {
     const access = await recordAccess(request, reply, recordId, "view"); if (!access) return;
     const attachment = (access.record.attachments || []).find((row: any) => row.id === attachmentId);
     if (!attachment?.libraryItem?.fileName) return reply.code(404).send({ ok: false, code: "PERSONNEL_RECORD_ATTACHMENT_FILE_NOT_FOUND", error: "Attachment file not found." });
-    const candidate = path.resolve(dataLayout.libraryFilesRoot, attachment.libraryItem.fileName);
-    if (!inside(dataLayout.libraryFilesRoot, candidate)) return reply.code(400).send({ ok: false, code: "PERSONNEL_RECORD_ATTACHMENT_PATH_INVALID", error: "Attachment path is invalid." });
+    const attachmentRoot = libraryFileRoot(dataLayout, attachment.libraryItem);
+    const candidate = path.resolve(attachmentRoot, attachment.libraryItem.fileName);
+    if (!inside(attachmentRoot, candidate)) return reply.code(400).send({ ok: false, code: "PERSONNEL_RECORD_ATTACHMENT_PATH_INVALID", error: "Attachment path is invalid." });
     try { const stat = await fs.stat(candidate); if (!stat.isFile()) throw new Error("not file"); } catch { return reply.code(404).send({ ok: false, code: "PERSONNEL_RECORD_ATTACHMENT_FILE_NOT_FOUND", error: "Attachment file not found." }); }
     for (const [key, value] of Object.entries(untrustedFileResponseHeaders(attachment.libraryItem.mimeType || "application/octet-stream", attachment.libraryItem.originalName || attachment.libraryItem.title))) reply.header(key, value as string);
     reply.header("Cache-Control", "private, no-store");

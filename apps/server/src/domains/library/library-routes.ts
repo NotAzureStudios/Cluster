@@ -34,7 +34,7 @@ import { createBlendPreview, ModelPreviewBusyError } from "../../core/blender-pr
 import { validateManagedDerivativePath } from "./library-derivative-file-safety.js";
 import { ManagedPreviewIOError, openManagedPreviewStream, saveManagedModelThumbnail } from "./library-managed-preview-io.js";
 import { LibraryModelPreviewError, modelPreviewAuthorizationSnapshot, modelPreviewFingerprint, resolveAuthorizedModelCompanions } from "./library-model-preview-security.js";
-import { libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
+import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
 import { computeSyncScopeDigest, decodeSyncCursor, encodeSyncCursor } from "../../core/sync-security.js";
 import { BoundedCache } from "../../core/bounded-cache.js";
 import { createHttpError } from "../../core/http-errors.js";
@@ -242,10 +242,11 @@ export function registerLibraryRoutes({
 
   async function resolveStoredLibraryFile(item: any) {
     if (!item?.fileName) return null;
-    const currentPath = path.resolve(dataLayout.libraryFilesRoot, item.fileName);
+    const root = libraryFileRoot(dataLayout, item);
+    const currentPath = path.resolve(root, item.fileName);
     // A stored Library pointer cannot follow a symlink/junction outside the
     // managed root, even when it originated from otherwise authorized metadata.
-    const verified = await validateManagedDerivativePath(dataLayout.libraryFilesRoot, currentPath);
+    const verified = await validateManagedDerivativePath(root, currentPath);
     if (!verified) return null;
     try {
       const stat = await fs.lstat(verified);
@@ -984,7 +985,7 @@ export function registerLibraryRoutes({
   registerPacketRoutes({
     app,
     prisma,
-    libraryFilesRoot: dataLayout.libraryFilesRoot,
+    libraryFilesRoot: dataLayout,
     readSettings,
     accessContext,
     hasToolPermission,
@@ -1696,8 +1697,9 @@ export function registerLibraryRoutes({
     if (!accessible) return;
     const version = await prisma.libraryVersion.findFirst({ where: { id: params.versionId, itemId: params.itemId } });
     if (!version?.fileName) return reply.code(404).send({ ok: false, code: "LIBRARY_VERSION_FILE_MISSING", error: "This version does not contain a stored file." });
-    const fullPath = path.resolve(dataLayout.libraryFilesRoot, version.fileName);
-    if (!pathInsideRoot(dataLayout.libraryFilesRoot, fullPath)) return reply.code(409).send({ ok: false, code: "LIBRARY_VERSION_PATH_INVALID", error: "Stored version path is invalid." });
+    const versionRoot = libraryFileRoot(dataLayout, accessible.item);
+    const fullPath = path.resolve(versionRoot, version.fileName);
+    if (!pathInsideRoot(versionRoot, fullPath)) return reply.code(409).send({ ok: false, code: "LIBRARY_VERSION_PATH_INVALID", error: "Stored version path is invalid." });
     return sendStoredResource(request, reply, {
       filePath: fullPath,
       mimeType: version.mimeType || "application/octet-stream",
@@ -1716,8 +1718,9 @@ export function registerLibraryRoutes({
     if (!accessible) return;
     const target = await prisma.libraryVersion.findFirst({ where: { id: params.versionId, itemId: params.itemId } });
     if (!target?.fileName) return reply.code(404).send({ ok: false, code: "LIBRARY_VERSION_FILE_MISSING", error: "This version does not contain a stored file." });
-    const targetPath = path.resolve(dataLayout.libraryFilesRoot, target.fileName);
-    if (!pathInsideRoot(dataLayout.libraryFilesRoot, targetPath)) return reply.code(409).send({ ok: false, code: "LIBRARY_VERSION_PATH_INVALID", error: "Stored version path is invalid." });
+    const targetRoot = libraryFileRoot(dataLayout, accessible.item);
+    const targetPath = path.resolve(targetRoot, target.fileName);
+    if (!pathInsideRoot(targetRoot, targetPath)) return reply.code(409).send({ ok: false, code: "LIBRARY_VERSION_PATH_INVALID", error: "Stored version path is invalid." });
     await fs.access(targetPath).catch(() => { throw createHttpError("LIBRARY_VERSION_FILE_MISSING", "The stored bytes for this version are unavailable.", 404); });
     let result: { updated: any; nextNumber: number };
     try {
@@ -1778,10 +1781,12 @@ export function registerLibraryRoutes({
     if (!accessible) return;
     if (accessible.item.type !== "file") return reply.code(400).send({ ok: false, code: "LIBRARY_VERSION_FILE_ONLY", error: "File versions can only be uploaded for Library files." });
     const relativeDirectory = await libraryFolderRelativePath(prisma, accessible.item.parentId);
-    const destinationFolder = path.join(dataLayout.libraryFilesRoot, relativeDirectory);
+    // A new version joins the item's other files, wherever they are stored.
+    const itemRoot = libraryFileRoot(dataLayout, accessible.item);
+    const destinationFolder = path.join(itemRoot, relativeDirectory);
     const stored = await storeCompletedUpload(user.id, Boolean(user.isAdmin), body.uploadId, "library", "file", body.originalName, body.mimeType, destinationFolder);
     if (!stored.fullPath) throw createHttpError("STORAGE_UNAVAILABLE", "Library version staging did not return a local destination path.", 503);
-    const relativeFileName = path.relative(dataLayout.libraryFilesRoot, stored.fullPath);
+    const relativeFileName = path.relative(itemRoot, stored.fullPath);
     const extension = libraryFileExtension(body.originalName);
     const [checksumSha256, buffer] = await Promise.all([
       sha256File(stored.fullPath),
@@ -2029,7 +2034,7 @@ export function registerLibraryRoutes({
     if (!accessible.context.decorated?.isAdmin) return reply.code(403).send({ ok: false, code: "ADMIN_REQUIRED", error: "Storage ownership inventory requires an administrator." });
     reply.header("Cache-Control", "private, no-store");
     try {
-      const ownership = await inspectLibraryStorageOwnership({ prisma, itemId: params.itemId, libraryRoot: dataLayout.libraryFilesRoot });
+      const ownership = await inspectLibraryStorageOwnership({ prisma, itemId: params.itemId, libraryRoot: libraryFileRoot(dataLayout, await prisma.libraryItem.findUnique({ where: { id: params.itemId }, select: { fileStore: true } })) });
       return { ok: true, ownership };
     } catch (error) {
       if (/LIBRARY_OWNERSHIP_(?:INVENTORY|CANDIDATE|MATCH)_LIMIT|LIBRARY_OWNERSHIP_(?:CURSOR_STALLED|DEADLINE)|LIBRARY_RELATED_(?:DIGEST|MATCH|RELEASE)_LIMIT/.test(String((error as Error).message)))
@@ -2047,7 +2052,7 @@ export function registerLibraryRoutes({
     if (!accessible.context.decorated?.isAdmin) return reply.code(403).send({ ok: false, code: "ADMIN_REQUIRED" });
     reply.header("Cache-Control", "private, no-store");
     try {
-      const simulation = await inspectLibraryQuarantineSimulation({ prisma, itemId: params.itemId, libraryRoot: dataLayout.libraryFilesRoot });
+      const simulation = await inspectLibraryQuarantineSimulation({ prisma, itemId: params.itemId, libraryRoot: libraryFileRoot(dataLayout, await prisma.libraryItem.findUnique({ where: { id: params.itemId }, select: { fileStore: true } })) });
       return { ok: true, simulation };
     } catch (error) {
       if (/LIBRARY_OWNERSHIP_|LIBRARY_RELATED_/.test(String((error as Error).message)))
@@ -2065,7 +2070,7 @@ export function registerLibraryRoutes({
     if (!accessible.context.decorated?.isAdmin) return reply.code(403).send({ ok: false, code: "ADMIN_REQUIRED" });
     reply.header("Cache-Control", "private, no-store");
     try {
-      const simulation = await inspectLibraryQuarantineSimulation({ prisma, itemId: params.itemId, libraryRoot: dataLayout.libraryFilesRoot });
+      const simulation = await inspectLibraryQuarantineSimulation({ prisma, itemId: params.itemId, libraryRoot: libraryFileRoot(dataLayout, await prisma.libraryItem.findUnique({ where: { id: params.itemId }, select: { fileStore: true } })) });
       const recorded = await prisma.$transaction((tx: any) => recordLibraryQuarantineSimulation(tx, {
         itemId: params.itemId, actorId: accessible.context.user.id, ...body, simulation,
       }), { isolationLevel: "Serializable" });

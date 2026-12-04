@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { libraryDisplayTitle, libraryFileExtension } from "../../core/library.js";
 import { safeFileName } from "../../core/uploads.js";
-import { libraryFolderRelativePath } from "../../core/data-layout.js";
+import { libraryFileRoot, libraryFolderRelativePath } from "../../core/data-layout.js";
 import { createHttpError } from "../../core/http-errors.js";
 import { consumeCompletedUpload, copyCompletedUploadToFile, resolveCompletedUpload } from "../uploads/upload-session-runtime.js";
 import { createLibraryVersionSnapshot, normalizeLibraryClassification } from "./library-governance.js";
@@ -220,12 +220,14 @@ export function registerMountedLibraryRoutes(deps: { app: FastifyInstance; [key:
 
     const parentId = existing?.parentId || body.parentId || null;
     const relativeDirectory = await libraryFolderRelativePath(prisma, parentId);
-    const destinationFolder = path.join(dataLayout.libraryFilesRoot, relativeDirectory);
+    // A replacement joins the existing item's files, wherever they are stored.
+    const itemRoot = existing ? libraryFileRoot(dataLayout, existing) : dataLayout.libraryFilesRoot;
+    const destinationFolder = path.join(itemRoot, relativeDirectory);
     await fs.mkdir(destinationFolder, { recursive: true });
     const storedName = `${Date.now()}-${safeFileName(body.originalName)}`;
     const destination = path.join(destinationFolder, storedName);
     await copyCompletedUploadToFile(uploadRuntime, upload, destination);
-    const relativeFileName = path.relative(dataLayout.libraryFilesRoot, destination);
+    const relativeFileName = path.relative(itemRoot, destination);
     const extension = libraryFileExtension(body.originalName);
     const checksumSha256 = upload.metadata.checksumSha256 || await sha256File(destination);
     const now = new Date();

@@ -469,7 +469,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
     const boot = (RUNTIME_CONFIG as any)?.bootSettings || {};
     return createClusterStorageManager(DATA_ROOT, {
       projects: boot.projectsRootOverride, library: boot.libraryRootOverride, users: boot.usersRootOverride, backups: boot.backupsRootOverride,
-      logs: boot.logsRootOverride, runtime: boot.runtimeRootOverride, exports: boot.exportsRootOverride, uploads: boot.uploadRootOverride, branding: boot.brandingRootOverride,
+      logs: boot.logsRootOverride, runtime: boot.runtimeRootOverride, exports: boot.exportsRootOverride, uploads: boot.uploadRootOverride, branding: boot.brandingRootOverride, archive: boot.archiveRootOverride,
     });
   };
   const storageMoves = createStorageMoves({
@@ -664,6 +664,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
         runtimeRootOverride: z.string().optional(),
         exportsRootOverride: z.string().optional(),
         brandingRootOverride: z.string().optional(),
+        archiveRootOverride: z.string().optional(),
         uploadRootOverride: z.string().optional(),
         configFileOverride: z.string().optional(),
         databaseUrlOverride: z.string().optional(),
@@ -858,7 +859,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
       const boot = (RUNTIME_CONFIG as any)?.bootSettings || {};
       const currentStorage = createClusterStorageManager(DATA_ROOT, {
         projects: boot.projectsRootOverride, library: boot.libraryRootOverride, users: boot.usersRootOverride, backups: boot.backupsRootOverride,
-        logs: boot.logsRootOverride, runtime: boot.runtimeRootOverride, exports: boot.exportsRootOverride, uploads: boot.uploadRootOverride, branding: boot.brandingRootOverride,
+        logs: boot.logsRootOverride, runtime: boot.runtimeRootOverride, exports: boot.exportsRootOverride, uploads: boot.uploadRootOverride, branding: boot.brandingRootOverride, archive: boot.archiveRootOverride,
       });
       const candidateStorage = createClusterStorageManager(effectiveRoot, {
         projects: merged.projectsRootOverride,
@@ -870,8 +871,9 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
         exports: merged.exportsRootOverride,
         uploads: merged.uploadRootOverride,
         branding: merged.brandingRootOverride,
+        archive: merged.archiveRootOverride,
       });
-      for (const domain of ["projects", "library", "users", "backups", "logs", "exports", "uploads", "branding"] as const) {
+      for (const domain of ["projects", "library", "users", "backups", "logs", "exports", "uploads", "branding", "archive"] as const) {
         const currentPath = currentStorage.get(domain);
         const candidatePath = candidateStorage.get(domain);
         if (pathKey(currentPath) === pathKey(candidatePath)) continue;
@@ -1012,6 +1014,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
         runtimeRootOverride: z.string().optional(),
         exportsRootOverride: z.string().optional(),
         brandingRootOverride: z.string().optional(),
+        archiveRootOverride: z.string().optional(),
         uploadRootOverride: z.string().optional(),
         configFileOverride: z.string().optional(),
         databaseUrlOverride: z.string().optional(),

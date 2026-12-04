@@ -35,6 +35,7 @@ import { registerBrandingRoutes } from "../domains/admin/branding-routes.js";
 import { registerUserPreferenceRoutes } from "../domains/users/user-preference-routes.js";
 import { registerSyncRoutes } from "../domains/sync/sync-routes.js";
 import { registerCalendarRoutes } from "../domains/planning/calendar-routes.js";
+import { reconcileLibraryArchiveStore } from "../domains/library/library-archive-store.js";
 import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-routes.js";
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
 import { registerMetaDiagnosticsRoutes } from "../domains/admin/meta-diagnostics-routes.js";
@@ -311,6 +312,7 @@ const { projectAutomation, jobQueue, operationRuntime, studioAutomation, jobRunt
   onboarding: { runLifecycle: ({ now, limit } = {}) => runStudioOnboardingLifecycleTick({ prisma, logActivity, now, limit }) },
   forms: { runLifecycle: ({ now, maxDeliveries } = {}) => runStudioFormReminderTick({ prisma, logActivity, now, maxDeliveries }) },
   knowledge: { runLifecycle: ({ now } = {}) => reconcileStudioKnowledgeAssignments({ prisma, logActivity, now }) }, resourceGovernor,
+  libraryArchive: { reconcile: () => reconcileLibraryArchiveStore({ prisma, layout: DATA_LAYOUT }) },
   integrations: {
     deliver: async (deliveryId, attempt, maxAttempts) => { if (!integrationsRuntime) throw new Error("Webhook integration runtime is not initialized."); return integrationsRuntime.webhooks.deliver(deliveryId, attempt, maxAttempts); },
     recoverPending: async (limit) => integrationsRuntime?.webhooks.recoverPending(limit) ?? { scanned: 0, enqueued: 0 },

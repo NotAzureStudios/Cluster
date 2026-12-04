@@ -90,10 +90,10 @@ type MailStatusRead = {
 type RecoveryReadiness = { ok: boolean; state: "ready" | "warning" | "critical"; generatedAt: string; checks: { generationPresent: boolean; completeSchema: boolean; verificationPassed: boolean; restoreDrillPassed: boolean; backupFresh: boolean; drillFresh: boolean; secretKeyAvailable: boolean | null }; latest?: ServerBackupRecord & { schemaVersion?: number; recoveryReady?: boolean; evidence?: { verification?: { checkedAt: string; ok: boolean } | null; restoreDrill?: { checkedAt: string; ok: boolean; mismatchCount: number } | null } }; backupAgeMs?: number | null; restoreDrillAgeMs?: number | null; note?: string };
 
 // Moved with the Locations panel (which copies the data), not typed in.
-const MOVED_BY_STORAGE_PANEL = ["projectsRootOverride", "libraryRootOverride", "usersRootOverride", "backupsRootOverride", "exportsRootOverride", "brandingRootOverride", "uploadRootOverride"];
+const MOVED_BY_STORAGE_PANEL = ["projectsRootOverride", "libraryRootOverride", "archiveRootOverride", "usersRootOverride", "backupsRootOverride", "exportsRootOverride", "brandingRootOverride", "uploadRootOverride"];
 
 const STORAGE_OVERRIDE_DOMAINS: Record<string, string> = {
-  projectsRootOverride: "projects", libraryRootOverride: "library", usersRootOverride: "users", backupsRootOverride: "backups",
+  projectsRootOverride: "projects", libraryRootOverride: "library", archiveRootOverride: "archive", usersRootOverride: "users", backupsRootOverride: "backups",
   logsRootOverride: "logs", runtimeRootOverride: "runtime", exportsRootOverride: "exports", brandingRootOverride: "branding",
 };
 
@@ -425,6 +425,7 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   },
   { key: "projectsRootOverride", label: "Projects location", section: "storage", group: "Advanced", type: "text", restart: true, wide: true },
   { key: "libraryRootOverride", label: "Library location", section: "storage", group: "Advanced", type: "text", restart: true, wide: true },
+  { key: "archiveRootOverride", label: "Library archive location", section: "storage", group: "Advanced", type: "text", restart: true, wide: true },
   { key: "usersRootOverride", label: "User data location", section: "storage", group: "Advanced", type: "text", restart: true, wide: true },
   { key: "backupsRootOverride", label: "Backups location", section: "storage", group: "Advanced", type: "text", restart: true, wide: true },
   { key: "logsRootOverride", label: "Logs location", section: "storage", group: "Advanced", type: "text", restart: true, wide: true },

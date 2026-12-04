@@ -54,7 +54,7 @@ const configFile = path.resolve(String(options.get("config") || runtime.bootConf
 const storageSettingKeys = [
   ["projectsRootOverride", "projects-root"], ["libraryRootOverride", "library-root"], ["usersRootOverride", "users-root"],
   ["backupsRootOverride", "backups-root"], ["logsRootOverride", "logs-root"], ["runtimeRootOverride", "runtime-root"],
-  ["exportsRootOverride", "exports-root"], ["uploadRootOverride", "upload-root"], ["brandingRootOverride", "branding-root"],
+  ["exportsRootOverride", "exports-root"], ["uploadRootOverride", "upload-root"], ["brandingRootOverride", "branding-root"], ["archiveRootOverride", "archive-root"],
 ] as const;
 const configSettingsPatch: Record<string, unknown> = {
   // Physical storage topology belongs to the machine performing the restore,

@@ -355,6 +355,7 @@ export type Settings = {
   runtimeRootOverride?: string;
   exportsRootOverride?: string;
   brandingRootOverride?: string;
+  archiveRootOverride?: string;
   uploadRootOverride?: string;
   configFileOverride?: string;
   databaseUrlOverride?: string;

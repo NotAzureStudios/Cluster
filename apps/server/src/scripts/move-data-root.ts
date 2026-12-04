@@ -30,7 +30,7 @@ function required(value: string | true | undefined, label: string) {
 
 const STORAGE_OVERRIDE_KEYS = [
   "projectsRootOverride", "libraryRootOverride", "usersRootOverride", "backupsRootOverride",
-  "logsRootOverride", "runtimeRootOverride", "exportsRootOverride", "uploadRootOverride", "brandingRootOverride",
+  "logsRootOverride", "runtimeRootOverride", "exportsRootOverride", "uploadRootOverride", "brandingRootOverride", "archiveRootOverride",
 ] as const;
 
 function comparablePath(value: string) {

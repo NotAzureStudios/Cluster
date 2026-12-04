@@ -144,6 +144,7 @@ export type SettingPayload = Record<string, unknown> & PacketsSettingsPayload & 
   runtimeRootOverride?: string;
   exportsRootOverride?: string;
   brandingRootOverride?: string;
+  archiveRootOverride?: string;
   uploadRootOverride?: string;
   configFileOverride?: string;
   databaseUrlOverride?: string;

@@ -1,3 +1,4 @@
+import type { LibraryFileRoots } from "../../core/data-layout.js";
 import { createHash } from "node:crypto";
 import { readPacketVerifiedSourceFile } from "./packet-verified-file.js";
 
@@ -85,7 +86,7 @@ export function renderPacketPcmWavPreview(input: Buffer): Buffer {
   return output;
 }
 
-export async function buildPacketFileAudioDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: string,
+export async function buildPacketFileAudioDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: LibraryFileRoots,
   prior: { position: number; sizeBytes: number }[] = []) {
   let manifest: any;
   try { manifest = JSON.parse(manifestJson); } catch { throw new Error("PACKET_RELEASE_INVALID"); }

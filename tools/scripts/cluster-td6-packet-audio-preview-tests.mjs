@@ -53,7 +53,7 @@ const release={id:'release1',versionLabel:'1.0',manifestJson:releaseManifest,man
 try {
   let created;
   await test('PCM WAV is detached, downmixed and bounded to eight seconds', async()=> {
-    created=await audio.buildPacketFileAudioDerivatives(manifest,[item],library);
+    created=await audio.buildPacketFileAudioDerivatives(manifest,[item],{libraryFilesRoot:library,libraryArchiveRoot:library});
     assert.equal(created.length,1);
     const [entry]=created;
     assert.equal(entry.position,1);assert.equal(entry.format,'wav');
@@ -96,24 +96,24 @@ try {
   });
   await test('classification, extension and MIME boundaries deny unauthorized sources',async()=> {
     for(const patch of [{classification:'restricted'},{extension:'mp3'},{mimeType:'audio/mpeg'},{mimeType:'video/mp4'}])
-      assert.equal((await audio.buildPacketFileAudioDerivatives(manifest,[{...item,...patch}],library)).length,0);
+      assert.equal((await audio.buildPacketFileAudioDerivatives(manifest,[{...item,...patch}],{libraryFilesRoot:library,libraryArchiveRoot:library})).length,0);
   });
   await test('changed revision or checksum is rejected',async()=> {
-    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,revision:5}],library),/SOURCE_CHANGED/);
-    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,checksumSha256:'f'.repeat(64)}],library),/SOURCE_CHANGED/);
+    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,revision:5}],{libraryFilesRoot:library,libraryArchiveRoot:library}),/SOURCE_CHANGED/);
+    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,checksumSha256:'f'.repeat(64)}],{libraryFilesRoot:library,libraryArchiveRoot:library}),/SOURCE_CHANGED/);
   });
   await test('filesystem path traversal and symlink source are rejected',async()=> {
-    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,fileName:'../approved.wav'}],library),/PATH_UNSAFE/);
+    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,fileName:'../approved.wav'}],{libraryFilesRoot:library,libraryArchiveRoot:library}),/PATH_UNSAFE/);
     symlinkSync(join(library,'approved.wav'),join(library,'linked.wav'));
-    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,fileName:'linked.wav'}],library),/PATH_UNSAFE/);
+    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[{...item,fileName:'linked.wav'}],{libraryFilesRoot:library,libraryArchiveRoot:library}),/PATH_UNSAFE/);
   });
   await test('tampered source bytes are never silently returned',async()=> {
     writeFileSync(join(library,'approved.wav'),Buffer.alloc(original.length,0));
-    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[item],library),/SOURCE_CHANGED/);
+    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[item],{libraryFilesRoot:library,libraryArchiveRoot:library}),/SOURCE_CHANGED/);
     writeFileSync(join(library,'approved.wav'),original);
   });
   await test('total published derivative budget includes previous adapters',async()=> {
-    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[item],library,[{position:99,sizeBytes:1_000_000}]),/TOO_LARGE/);
+    await assert.rejects(audio.buildPacketFileAudioDerivatives(manifest,[item],{libraryFilesRoot:library,libraryArchiveRoot:library},[{position:99,sizeBytes:1_000_000}]),/TOO_LARGE/);
   });
   await test('recipient catalogue marks WAV as excerpt without revealing source details',async()=> {
     const catalog=publication.packetRecipientCatalog(release,new Map([[1,'wav']]));

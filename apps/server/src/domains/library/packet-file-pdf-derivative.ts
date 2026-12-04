@@ -1,3 +1,4 @@
+import type { LibraryFileRoots } from "../../core/data-layout.js";
 import { createHash } from "node:crypto";
 import { readPacketVerifiedSourceFile } from "./packet-verified-file.js";
 import { validatePacketPdfWatermark } from "./packet-pdf-derivative.js";
@@ -81,7 +82,7 @@ export async function flattenPacketSourcePdf(bytes: Buffer, watermarkLabel = "")
   }
 }
 
-export async function buildPacketFilePdfDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: string,
+export async function buildPacketFilePdfDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: LibraryFileRoots,
   prior: { position: number; sizeBytes: number }[] = [], watermarkLabel = "") {
   const manifest = JSON.parse(manifestJson);
   if (manifest?.schema !== 1 || !Array.isArray(manifest.sourceItems)) throw new Error("PACKET_RELEASE_INVALID");

@@ -4,7 +4,7 @@ import path from "node:path";
 
 export type ClusterStorageDomain =
   | "root" | "system" | "projects" | "library" | "users" | "backups" | "logs" | "runtime"
-  | "exports" | "uploads" | "branding" | "cache" | "gitWorktrees" | "thumbnails" | "transcodes"
+  | "exports" | "uploads" | "branding" | "archive" | "cache" | "gitWorktrees" | "thumbnails" | "transcodes"
   | "uploadStaging" | "temp" | "repositoryMirrors" | "postgresData" | "redisData";
 
 export type ClusterStorageOverrides = Partial<Record<Exclude<ClusterStorageDomain, "root" | "system" | "cache" | "gitWorktrees" | "thumbnails" | "transcodes" | "uploadStaging" | "temp" | "repositoryMirrors" | "postgresData" | "redisData">, string>>;
@@ -34,7 +34,7 @@ export function validateClusterStorageTopology(domains: Record<ClusterStorageDom
   // disposable (for example Runtime inside Projects, or vice versa).
   const topLevel: ClusterStorageDomain[] = [
     "projects", "library", "users", "backups", "logs", "runtime",
-    "exports", "uploads", "branding",
+    "exports", "uploads", "branding", "archive",
   ];
   const conflicts: Array<{ first: ClusterStorageDomain; second: ClusterStorageDomain; firstPath: string; secondPath: string }> = [];
   for (let i = 0; i < topLevel.length; i += 1) {
@@ -78,6 +78,7 @@ export function createClusterStorageManager(dataRoot: string, overrides: Cluster
     exports: resolveConfiguredPath(root, overrides.exports, "Exports"),
     uploads: resolveConfiguredPath(root, overrides.uploads, "Uploads"),
     branding: resolveConfiguredPath(root, overrides.branding, "Branding"),
+    archive: resolveConfiguredPath(root, overrides.archive, "Archive"),
     cache: path.join(runtime, "Cache"),
     gitWorktrees: path.join(runtime, "GitWorktrees"),
     thumbnails: path.join(runtime, "Thumbnails"),
@@ -109,7 +110,7 @@ export function createClusterStorageManager(dataRoot: string, overrides: Cluster
       return { domain, path: target, available: false, writable: false, external: false, totalBytes: null, freeBytes: null, usedBytes: null, freeRatio: null, error: error instanceof Error ? error.message : String(error) };
     }
   };
-  const inspectAll = async () => Promise.all((["projects", "library", "users", "backups", "logs", "runtime", "uploads", "system"] as ClusterStorageDomain[]).map(inspect));
+  const inspectAll = async () => Promise.all((["projects", "library", "archive", "users", "backups", "logs", "runtime", "uploads", "system"] as ClusterStorageDomain[]).map(inspect));
 
   return { root, domains, get, ensure, uniqueDirectories, inspect, inspectAll };
 }

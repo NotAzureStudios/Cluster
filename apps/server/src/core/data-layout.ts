@@ -47,6 +47,7 @@ export function storageOverridesFromSettings(settings: Record<string, any> = {})
     exports: settings.exportsRootOverride,
     uploads: settings.uploadRootOverride,
     branding: settings.brandingRootOverride,
+    archive: settings.archiveRootOverride,
   };
 }
 
@@ -75,6 +76,8 @@ export function createClusterDataLayout(
     exportsRoot: storage.get("exports"),
     libraryRoot,
     libraryFilesRoot: libraryRoot,
+    // Archived items' files live here, so the archive can sit on its own disk.
+    libraryArchiveRoot: storage.get("archive"),
     libraryIndexFile: path.join(libraryRoot, "Library Index.json"),
     projectsRoot,
     // RepositoryMirrors is only for provider-backed mirrors. Cluster-native Git
@@ -96,12 +99,19 @@ export function createClusterDataLayout(
 
 export async function ensureClusterDataLayout(layout: ClusterDataLayout, options: { includeBackups?: boolean } = {}) {
   const domains: ClusterStorageDomain[] = [
-    "root", "system", "projects", "library", "users", "logs", "runtime", "exports", "uploads", "branding",
+    "root", "system", "projects", "library", "archive", "users", "logs", "runtime", "exports", "uploads", "branding",
     "cache", "gitWorktrees", "thumbnails", "transcodes", "uploadStaging", "temp", "repositoryMirrors", "postgresData", "redisData",
   ];
   if (options.includeBackups) domains.push("backups");
   await layout.storage.ensure(domains);
   await Promise.all([layout.configRoot, layout.userAvatarsRoot].map((directory) => fs.mkdir(directory, { recursive: true })));
+}
+
+export type LibraryFileRoots = { libraryFilesRoot: string; libraryArchiveRoot: string };
+
+/** Where a Library item's file lives: the live Library or the archive disk. */
+export function libraryFileRoot(layout: LibraryFileRoots, item: { fileStore?: string | null } | null | undefined) {
+  return item?.fileStore === "archive" ? layout.libraryArchiveRoot : layout.libraryFilesRoot;
 }
 
 export function projectCapsuleLayout(projectDirectory: string) {

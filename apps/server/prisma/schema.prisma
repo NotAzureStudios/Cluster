@@ -2539,6 +2539,8 @@ model TimelineItem {
 
 
 model LibraryItem {
+  // "library" or "archive": which storage location holds fileName.
+  fileStore String @default("library")
   id          String   @id @default(cuid())
   projectId   String?
   ownerId     String?
@@ -2635,6 +2637,7 @@ model LibraryItem {
   @@index([reviewDueAt])
     @@index([reviewState, updatedAt])
   @@index([updatedAt])
+  @@index([status, fileStore])
 }
 
 model LibraryVersion {

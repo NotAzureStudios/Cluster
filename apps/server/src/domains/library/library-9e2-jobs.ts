@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
+import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
 import { libraryDisplayTitle, libraryFileExtension, makeLibraryPreviewText } from "../../core/library.js";
 import { inspectMediaTools } from "../../core/media-processing.js";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
@@ -86,10 +86,10 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     // Last deferrable boundary: after this point the file move and database
     // publication must be allowed to finish together, even if Library turns off.
     await throwIfToolUnavailable(); await updateProgress(35, "Writing verified content to Library storage");
-    const folderRelative = await libraryFolderRelativePath(input.prisma, parentId); const destinationFolder = path.join(input.dataLayout.libraryFilesRoot, folderRelative); await fs.mkdir(destinationFolder, { recursive: true });
+    const folderRelative = await libraryFolderRelativePath(input.prisma, parentId); const itemRoot = existing && parsed.conflictPolicy === "version" ? libraryFileRoot(input.dataLayout, existing) : input.dataLayout.libraryFilesRoot; const destinationFolder = path.join(itemRoot, folderRelative); await fs.mkdir(destinationFolder, { recursive: true });
     const stored = await input.storeCompletedUpload(parsed.actorId, false, parsed.uploadId, parsed.projectId || "__library__", "file", requestedFileName, parsed.mimeType, destinationFolder);
     if (String(stored.checksumSha256).toLowerCase() !== checksum) { if (stored.fullPath) await fs.rm(stored.fullPath, { force: true }).catch(() => undefined); throw Object.assign(new Error("Stored Library content checksum does not match the completed upload."), { code: "LIBRARY_TRANSFER_CHECKSUM_MISMATCH" }); }
-    const fileName = stored.fullPath ? path.relative(input.dataLayout.libraryFilesRoot, stored.fullPath) : stored.storedName; const now = new Date(); const extension = libraryFileExtension(requestedFileName); const tags = JSON.stringify(parsed.tags || []);
+    const fileName = stored.fullPath ? path.relative(itemRoot, stored.fullPath) : stored.storedName; const now = new Date(); const extension = libraryFileExtension(requestedFileName); const tags = JSON.stringify(parsed.tags || []);
     let item: any;
     if (existing && parsed.conflictPolicy === "version") {
       // A snapshot and the new current version are one logical operation.
@@ -120,7 +120,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     await throwIfToolUnavailable();
     const parsed = derivativePayloadSchema.parse(payload || {}); const item = await input.prisma.libraryItem.findUnique({ where: { id: parsed.itemId } }); if (!item || item.type !== "file" || !item.fileName) throw Object.assign(new Error("Library derivative source no longer exists."), { code: "LIBRARY_DERIVATIVE_SOURCE_MISSING" });
     if (String(item.checksumSha256 || "").toLowerCase() !== parsed.sourceChecksumSha256.toLowerCase()) return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, currentChecksumSha256: item.checksumSha256 || null };
-    const sourcePath = path.resolve(input.dataLayout.libraryFilesRoot, item.fileName); if (!isInside(input.dataLayout.libraryFilesRoot, sourcePath)) throw Object.assign(new Error("Library source path escaped storage root."), { code: "LIBRARY_DERIVATIVE_PATH_INVALID" });
+    const sourceRoot = libraryFileRoot(input.dataLayout, item); const sourcePath = path.resolve(sourceRoot, item.fileName); if (!isInside(sourceRoot, sourcePath)) throw Object.assign(new Error("Library source path escaped storage root."), { code: "LIBRARY_DERIVATIVE_PATH_INVALID" });
     const sourceInfo = await fs.stat(sourcePath); const sourceChecksum = await hashFile(sourcePath); if (sourceChecksum !== parsed.sourceChecksumSha256.toLowerCase()) throw Object.assign(new Error("Library source bytes no longer match the recorded checksum."), { code: "LIBRARY_DERIVATIVE_SOURCE_CHECKSUM" });
     const extension = String(item.extension || libraryFileExtension(item.originalName || item.title)).toLowerCase(); const kinds = libraryDerivativePlan(item); const tools = await inspectMediaTools().catch(() => null); const results: any[] = [];
     for (let index = 0; index < kinds.length; index += 1) {

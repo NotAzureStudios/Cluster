@@ -21,6 +21,7 @@ export function createServerAutomationJobRuntime(input: {
   onboarding: { runLifecycle?: (input?: { now?: Date; limit?: number }) => Promise<unknown> };
   forms: { runLifecycle?: (input?: { now?: Date; maxDeliveries?: number }) => Promise<unknown> };
   knowledge: { runLifecycle?: (input?: { now?: Date }) => Promise<unknown> };
+  libraryArchive?: { reconcile: () => Promise<unknown> };
   integrations: { deliver?: (deliveryId: string, attempt: number, maxAttempts: number) => Promise<unknown>; recoverPending?: (limit?: number) => Promise<unknown> };
   resourceGovernor: any;
   wakePublisher?: () => void | Promise<void>;
@@ -69,6 +70,7 @@ export function createServerAutomationJobRuntime(input: {
     onboarding: input.onboarding,
     forms: input.forms,
     knowledge: input.knowledge,
+    libraryArchive: input.libraryArchive,
     announcements: createStudioAnnouncementDelivery({ prisma: input.prisma, events: input.events }),
     calendarReminders: createCalendarReminderLifecycle({ prisma: input.prisma, events: input.events, canViewRecipient: input.canViewCalendarReminderRecipient }),
     resourceGovernor: input.resourceGovernor,

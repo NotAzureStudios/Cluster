@@ -1,3 +1,4 @@
+import type { LibraryFileRoots } from "../../core/data-layout.js";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
@@ -7,7 +8,8 @@ import path from "node:path";
  * The caller must first establish editor authorization and eligibility.
  * Do not return a storage location or original bytes to recipients.
  */
-export async function readPacketVerifiedSourceFile(rootPath: string, entry: any, item: any, maxBytes: number): Promise<Buffer> {
+export async function readPacketVerifiedSourceFile(roots: LibraryFileRoots, entry: any, item: any, maxBytes: number): Promise<Buffer> {
+  const rootPath = item?.fileStore === "archive" ? roots.libraryArchiveRoot : roots.libraryFilesRoot;
   if (!/^[a-f0-9]{64}$/.test(String(entry?.checksumSha256 || "")) ||
       entry.checksumSha256 !== item?.checksumSha256 || entry.revision !== item?.revision)
     throw new Error("PACKET_FILE_SOURCE_CHANGED");

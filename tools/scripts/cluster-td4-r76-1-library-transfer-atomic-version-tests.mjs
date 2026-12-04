@@ -19,7 +19,7 @@ const mocks = {
   'node:path': path,
   'node:child_process': { spawn: () => { throw Error('spawn should not execute'); } },
   'zod': { z },
-  '../../core/data-layout.js': { libraryFolderRelativePath: async () => '' },
+  '../../core/data-layout.js': { libraryFolderRelativePath: async () => '', libraryFileRoot: (layout, item) => item?.fileStore === 'archive' ? layout.libraryArchiveRoot : layout.libraryFilesRoot },
   '../../core/library.js': { libraryDisplayTitle: name => name, libraryFileExtension: () => 'bin', makeLibraryPreviewText: () => '' },
   '../../core/media-processing.js': { inspectMediaTools: async () => null },
   '../../core/managed-subprocess.js': { runManagedSubprocess: async () => ({stdout:'',stderr:''}) },

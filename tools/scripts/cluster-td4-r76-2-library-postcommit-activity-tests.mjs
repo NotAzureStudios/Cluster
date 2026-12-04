@@ -27,7 +27,7 @@ const uploadRoute = actualRoute(root + 'library-routes.ts', 'post', '/api/librar
 const restoreRoute = actualRoute(root + 'library-routes.ts', 'post', '/api/library/:itemId/versions/:versionId/restore');
 const mountRoute = actualRoute(root + 'mounted-library-routes.ts', 'post', '/api/desktop-libraries/from-upload');
 function handler(compiled, values) {
-  const ctx = { module: { exports: {} }, z, metadataSchema: schema, Date, Promise, JSON, Buffer, Error, String, Number, path, ...values };
+  const ctx = { module: { exports: {} }, libraryFileRoot: (layout) => layout.libraryFilesRoot, z, metadataSchema: schema, Date, Promise, JSON, Buffer, Error, String, Number, path, ...values };
   vm.runInNewContext(compiled, ctx);
   return ctx.module.exports;
 }

@@ -12,6 +12,7 @@ import path from "node:path";
 
 export const MOVABLE_STORAGE = {
   library: { label: "Library", key: "libraryRootOverride" },
+  archive: { label: "Library archive", key: "archiveRootOverride" },
   projects: { label: "Projects", key: "projectsRootOverride" },
   users: { label: "User data", key: "usersRootOverride" },
   uploads: { label: "Uploads", key: "uploadRootOverride" },

@@ -1,3 +1,4 @@
+import type { LibraryFileRoots } from "../../core/data-layout.js";
 import { createHash } from "node:crypto";
 import { readPacketVerifiedSourceFile } from "./packet-verified-file.js";
 
@@ -7,7 +8,7 @@ import { readPacketVerifiedSourceFile } from "./packet-verified-file.js";
  * Files are read only during an editor-authorized immutable publication.
  * Binary/PDF/media files intentionally require separate trusted adapters.
  */
-export async function buildPacketFileTextDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: string,
+export async function buildPacketFileTextDerivatives(manifestJson: string, sources: any[], libraryFilesRoot: LibraryFileRoots,
   prior: { position: number; sizeBytes: number }[] = []) {
   const manifest = JSON.parse(manifestJson);
   if (manifest?.schema !== 1 || !Array.isArray(manifest.sourceItems)) throw new Error("PACKET_RELEASE_INVALID");

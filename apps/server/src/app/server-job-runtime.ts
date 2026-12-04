@@ -66,6 +66,7 @@ export function createServerJobRuntime(input: {
   onboarding?: StudioOnboardingLifecycleService;
   forms?: StudioFormReminderService;
   knowledge?: StudioKnowledgeLifecycleService;
+  libraryArchive?: { reconcile: () => Promise<unknown> };
   announcements?: { runDue: (input?: { now?: Date; limit?: number }) => Promise<unknown> };
   calendarReminders?: { runDue: (input?: { now?: Date; limit?: number }) => Promise<unknown> };
   integrations?: IntegrationDeliveryService;
@@ -322,6 +323,13 @@ export function createServerJobRuntime(input: {
       await updateProgress(95, "Form reminder scan completed");
       return { evaluated: true, result: result ?? null };
     })
+    .register("library.archive-store", async ({ updateProgress, cancellationRequested }) => {
+      if (await cancellationRequested()) return { cancelled: true };
+      await updateProgress(10, "Moving archived Library files to the archive location");
+      const result = await input.libraryArchive?.reconcile();
+      await updateProgress(95, "Archive location reconciled");
+      return { evaluated: true, result: result ?? null };
+    })
     .register("studio.knowledge-lifecycle", async ({ updateProgress, cancellationRequested }) => {
       if (await cancellationRequested()) return { cancelled: true };
       await updateProgress(10, "Reconciling required knowledge assignments and recertification");
@@ -454,6 +462,13 @@ export function createServerJobRuntime(input: {
         maxAttempts: 5, priority: 5,
       });
     }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
+    input.backgroundTasks.scheduleAdaptive("library-archive-store-enqueue", 10 * 60 * 1000, async () => {
+      await queue.enqueue({
+        type: "library.archive-store", queue: "maintenance",
+        dedupeKey: periodicJobKey("library.archive-store", 10 * 60 * 1000),
+        maxAttempts: 3, priority: -5,
+      });
+    }, { runImmediately: true, maxBackoffMs: 60 * 60 * 1000, workloadClass: "maintenance" });
     input.backgroundTasks.scheduleAdaptive("studio-knowledge-lifecycle-enqueue", 60 * 60 * 1000, async () => {
       await queue.enqueue({
         type: "studio.knowledge-lifecycle",

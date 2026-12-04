@@ -40,6 +40,7 @@ const owned = new Map([
   ['studio.calendar-owner-reminders','calendar'],
   ['library.transfer.finalize','library'],
   ['library.derivative.build','library'],
+  ['library.archive-store','library'],
   ['library.bulk.metadata','library'],
   ['library.hierarchy.move','library'],
   ['library.hierarchy.lifecycle','library'],

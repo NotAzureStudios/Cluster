@@ -73,7 +73,7 @@ export function createRequestDomainServices(deps: Record<string, any>) {
     "allowedUploadMimeCsv", "backupVerifyAfterCreate", "logLevel", "enableRequestLogs",
     "autoSeed", "backupEnabled", "backupRetentionDays", "backupScheduleDate",
     "backupScheduleTime", "backupFrequency", "backupScheduleDaysCsv", "backupScheduleRule", "backupTimezone",
-    "trustedProxy", "dataRootOverride", "projectsRootOverride", "libraryRootOverride", "usersRootOverride", "backupsRootOverride", "logsRootOverride", "runtimeRootOverride", "exportsRootOverride", "uploadRootOverride", "brandingRootOverride", "configFileOverride", "databaseUrlOverride", "accelerationMode", "redisUrlOverride", "redisKeyPrefix",
+    "trustedProxy", "dataRootOverride", "projectsRootOverride", "libraryRootOverride", "usersRootOverride", "backupsRootOverride", "logsRootOverride", "runtimeRootOverride", "exportsRootOverride", "uploadRootOverride", "brandingRootOverride", "archiveRootOverride", "configFileOverride", "databaseUrlOverride", "accelerationMode", "redisUrlOverride", "redisKeyPrefix",
   ]);
   
   const requestSecurity = createRequestSecurityServices({
@@ -231,6 +231,7 @@ export function createRequestDomainServices(deps: Record<string, any>) {
       exports: BOOT_SETTINGS.exportsRootOverride,
       uploads: BOOT_SETTINGS.uploadRootOverride,
       branding: BOOT_SETTINGS.brandingRootOverride,
+      archive: BOOT_SETTINGS.archiveRootOverride,
     },
   });
   const storageRuntime = createClusterStorageRuntimeFromEnvironment(DATA_ROOT);

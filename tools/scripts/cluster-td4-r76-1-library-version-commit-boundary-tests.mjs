@@ -31,6 +31,7 @@ async function run(label, { dbFails = false, activityFails = false } = {}) {
     },
   };
   const ctx = {
+    libraryFileRoot: (layout) => layout.libraryFilesRoot,
     module: { exports: {} }, Date, Promise, JSON, Buffer, Error, path,
     z, getCurrentUser: async () => ({ id: 'user-1', isAdmin: true }),
     findAccessibleItem: async () => ({ item: { id: 'file-1', revision: 5, parentId: null, type: 'file' } }),

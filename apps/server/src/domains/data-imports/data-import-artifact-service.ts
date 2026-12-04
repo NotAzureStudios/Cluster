@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { ClusterDataImportApplyEvidence, ClusterResourceKind } from "@cluster/shared";
-import type { ClusterDataLayout } from "../../core/data-layout.js";
+import { libraryFileRoot, type ClusterDataLayout } from "../../core/data-layout.js";
 
 function safeFileSegment(value: unknown, fallback = "import") {
   return String(value || fallback).normalize("NFKC").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^[.-]+|[.-]+$/g, "").slice(0, 140) || fallback;
@@ -162,8 +162,8 @@ export async function readDataImportSourceArtifact(input: { prisma: any; dataLay
     where: { id: input.artifactId, ownerId: input.ownerId, source: "data-import-source", type: "file", status: { notIn: ["archived", "trashed"] } },
   });
   if (!item?.fileName) throw Object.assign(new Error("The durable import source artifact is unavailable."), { code: "DATA_IMPORT_SOURCE_MISSING" });
-  const absolute = path.resolve(input.dataLayout.libraryFilesRoot, item.fileName);
-  const root = path.resolve(input.dataLayout.libraryFilesRoot);
+  const root = path.resolve(libraryFileRoot(input.dataLayout, item));
+  const absolute = path.resolve(root, item.fileName);
   if (!(absolute === root || absolute.startsWith(`${root}${path.sep}`))) throw Object.assign(new Error("The import source path is invalid."), { code: "DATA_IMPORT_SOURCE_INVALID" });
   const content = await fs.readFile(absolute);
   if (item.checksumSha256) {
@@ -176,11 +176,11 @@ export async function readDataImportSourceArtifact(input: { prisma: any; dataLay
 export async function discardDataImportSourceArtifact(input: { prisma: any; dataLayout: ClusterDataLayout; artifactId: string; ownerId: string }) {
   const item = await input.prisma.libraryItem.findFirst({
     where: { id: input.artifactId, ownerId: input.ownerId, source: "data-import-source", type: "file" },
-    select: { id: true, fileName: true },
+    select: { id: true, fileName: true, fileStore: true },
   });
   if (!item) return false;
   if (item.fileName) {
-    const root = path.resolve(input.dataLayout.libraryFilesRoot);
+    const root = path.resolve(libraryFileRoot(input.dataLayout, item));
     const absolute = path.resolve(root, item.fileName);
     if (absolute === root || absolute.startsWith(`${root}${path.sep}`)) await fs.rm(absolute, { force: true }).catch(() => undefined);
   }
