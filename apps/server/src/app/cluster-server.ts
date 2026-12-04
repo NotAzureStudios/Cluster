@@ -1,3 +1,4 @@
+import { registerInventoryAssetExtras } from "../domains/inventory/inventory-asset-extras.js";
 import { operationsCadenceMilliseconds } from "../core/operations-maintenance-cadence.js";
 import { canAccessCalendarEventAsActor } from "../domains/planning/calendar-access.js";
 import fs from "node:fs/promises";
@@ -659,6 +660,7 @@ registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings,
 registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue });
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
+registerInventoryAssetExtras({ app, prisma, admin: (request: any, reply: any) => authorization.requireAdmin(request, reply), getCurrentUser, runtimeRoot: DATA_LAYOUT.runtimeRoot });
 registerDomainManagementRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerDomainConnectionRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerManagedPackageRoutes({ app, prisma, storageRuntime, authorization, requireConfirmation, logSecurityEvent, getCurrentSession });

@@ -36,7 +36,7 @@ check('Both routes mount lazy workspaces, not Settings shortcuts', () => {
   assert.match(registry, /<Inventory isAdmin=\{isAdmin\} pinConfigured=\{pinConfigured\}/);
   assert.match(registry, /definition.adminOnly && !context.isAdmin/);
   assert.match(workspace, /MyInventoryLicensesPanel/);
-  assert.match(workspace, /StudioInventoryPanel key=\{assetKind\} includeKeyPools=\{false\}/);
+  assert.match(workspace, /StudioInventoryPanel key=\{`\$\{assetKind\}:\$\{focusAsset\}`\} initialAssetId=\{focusAsset\} includeKeyPools=\{false\}/);
   assert.match(workspace, /StudioInventoryKeyPools people=\{people\}/);
   assert.doesNotMatch(studio, /<StudioVaultPanel|<StudioInventoryPanel/);
 });

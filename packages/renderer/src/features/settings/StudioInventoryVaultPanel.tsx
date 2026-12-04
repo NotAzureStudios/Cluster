@@ -5,11 +5,12 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { InventoryKeyCustodyReview } from "../inventory/InventoryKeyCustodyReview";
+import { InventoryAssetExtras, money, printInventoryLabels } from "../inventory/InventoryAssetExtras";
 
 // Inventory is the authority for asset lifecycle and allocation tracking.
 // Vault remains a separate security projection and is never mixed into these rows.
-type Asset = { id: string; title: string; kind: string; provider?: string | null; reference?: string | null; capacity: number; location?: string | null; url?: string | null; cost?: string | null; purchasedOn?: string | null; renewsOn?: string | null; notes?: string | null; allocated?: number; available?: number; status: string; revision: number };
-type Allocation = { id: string; userId: string; quantity: number; reason: string; status: string; revision: number; expiresAt?: string | null; assignedAt: string; revokedAt?: string | null; closedReason?: string | null; closedById?: string | null };
+type Asset = { id: string; title: string; kind: string; provider?: string | null; reference?: string | null; capacity: number; location?: string | null; url?: string | null; cost?: string | null; purchasedOn?: string | null; renewsOn?: string | null; notes?: string | null; allocated?: number; available?: number; status: string; revision: number ; warrantyUntil?: string | null; photoExt?: string | null; receiptItemIds?: string | null; projectId?: string | null; kitId?: string | null; costCents?: number | null; costPeriod?: string | null; stockOnHand?: number | null; lowStockAt?: number | null };
+type Allocation = { id: string; userId: string; quantity: number; reason: string; status: string; revision: number; expiresAt?: string | null; dueAt?: string | null; assignedAt: string; revokedAt?: string | null; closedReason?: string | null; closedById?: string | null };
 type Person = { id: string; displayName: string; username: string; profileRevision: number };
 type AssetEdit = { title: string; kind: string; provider: string; reference: string; capacity: number; location: string; url: string; cost: string; purchasedOn: string; renewsOn: string; notes: string };
 const day = (value?: string | null) => value ? value.slice(0, 10) : "";
@@ -30,9 +31,9 @@ export const ASSET_CATEGORIES: InventoryCategory[] = [
   { id: "all", label: "All", icon: "inventory" }, { id: "physical", label: "Physical", icon: "archive" }, { id: "equipment", label: "Equipment", icon: "tools" },
   { id: "digital", label: "Digital", icon: "code" }, { id: "license", label: "Licenses", icon: "lock" },
 ];
-export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "all", extraCategories = [], onExtraCategory }: { includeKeyPools?: boolean; initialKind?: string; extraCategories?: InventoryCategory[]; onExtraCategory?: (id: string) => void } = {}) {
+export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "all", extraCategories = [], onExtraCategory, initialAssetId = "" }: { includeKeyPools?: boolean; initialKind?: string; extraCategories?: InventoryCategory[]; onExtraCategory?: (id: string) => void; initialAssetId?: string } = {}) {
   const [assets, setAssets] = useState<Asset[]>([]);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(initialAssetId);
   const [allocations, setAllocations] = useState<Allocation[]>([]);
   const [allocated, setAllocated] = useState(0);
   const [attention, setAttention] = useState<{ asOf: string; renewalsDue?: number; domainsExpiring?: number; digitalSeatsExpiring: number; digitalSeatsPastDue: number; physicalCustodyOpen: number; keysExpiring: number; keysPastDue: number; vaultExpiring: number; vaultPastDue: number } | null>(null);
@@ -55,7 +56,7 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
   const emptyAsset: AssetEdit = { title: "", kind: "physical", provider: "", reference: "", capacity: 1, location: "", url: "", cost: "", purchasedOn: "", renewsOn: "", notes: "" };
   const [newAsset, setNewAsset] = useState<AssetEdit>(emptyAsset);
   const [edit, setEdit] = useState<AssetEdit | null>(null);
-  const [assignment, setAssignment] = useState({ userId: "", quantity: 1, reason: "", expiresAt: "" });
+  const [assignment, setAssignment] = useState({ userId: "", quantity: 1, reason: "", expiresAt: "", dueAt: "" });
   const [renewingId, setRenewingId] = useState("");
   const [renewal, setRenewal] = useState({ expiresAt: "", reason: "" });
   const [revokeConfirm, setRevokeConfirm] = useState("");
@@ -162,7 +163,7 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
       <span className="cluster-inventory-toolbar-spacer" />
       <div className="cluster-inventory-browser-actions"><ClusterButton size="compact" variant="quiet" aria-label="Check expiring and overdue items" title="Check expiring and overdue items" disabled={busy} onClick={() => void mutate(async () => {
           setAttention(await api<{ asOf: string; renewalsDue?: number; domainsExpiring?: number; digitalSeatsExpiring: number; digitalSeatsPastDue: number; physicalCustodyOpen: number; keysExpiring: number; keysPastDue: number; vaultExpiring: number; vaultPastDue: number }>("/api/admin/inventory/attention"));
-        })}><ClusterIcon name="bell" /></ClusterButton><ClusterButton size="compact" variant="quiet" selected={catalogMode === "grid"} aria-label="Grid" title="Grid" aria-pressed={catalogMode === "grid"} onClick={() => setCatalogMode("grid")}><ClusterIcon name="grid" /></ClusterButton><ClusterButton size="compact" variant="quiet" selected={catalogMode === "list"} aria-label="List" title="List" aria-pressed={catalogMode === "list"} onClick={() => setCatalogMode("list")}><ClusterIcon name="list" /></ClusterButton><ClusterButton size="compact" variant="primary" onClick={() => { setSelectedId(""); setAssetCreatorOpen((open) => !open); }} aria-expanded={assetCreatorOpen}><ClusterIcon name={assetCreatorOpen ? "close" : "plus"} />{assetCreatorOpen ? "Cancel" : "Add asset"}</ClusterButton></div>
+        })}><ClusterIcon name="bell" /></ClusterButton><ClusterButton size="compact" variant="quiet" selected={catalogMode === "grid"} aria-label="Grid" title="Grid" aria-pressed={catalogMode === "grid"} onClick={() => setCatalogMode("grid")}><ClusterIcon name="grid" /></ClusterButton><ClusterButton size="compact" variant="quiet" selected={catalogMode === "list"} aria-label="List" title="List" aria-pressed={catalogMode === "list"} onClick={() => setCatalogMode("list")}><ClusterIcon name="list" /></ClusterButton><ClusterButton size="compact" variant="quiet" title="Print QR labels for the equipment listed" disabled={!assets.some((asset) => asset.kind === "physical" || asset.kind === "equipment")} onClick={() => printInventoryLabels(assets.filter((asset) => asset.kind === "physical" || asset.kind === "equipment"))}><ClusterIcon name="print" />Labels</ClusterButton><ClusterButton size="compact" variant="primary" onClick={() => { setSelectedId(""); setAssetCreatorOpen((open) => !open); }} aria-expanded={assetCreatorOpen}><ClusterIcon name={assetCreatorOpen ? "close" : "plus"} />{assetCreatorOpen ? "Cancel" : "Add asset"}</ClusterButton></div>
       </div>
       <div className={`cluster-inventory-catalog catalog-${catalogMode}`} role="list" aria-label="Inventory catalog">
       {loading && [1,2,3].map((row) => <div className="cluster-resource-skeleton-item" role="status" aria-label="Loading inventory assets" key={row}><span/><div><strong/><small/></div></div>)}
@@ -193,7 +194,6 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
         <div className="field"><label>Capacity</label><ClusterInput type="number" min={1} max={1000000} value={newAsset.capacity} onChange={(event) => setNewAsset((old) => ({ ...old, capacity: Number(event.target.value) }))}/></div>
         <div className="field"><label>Location</label><ClusterInput maxLength={160} value={newAsset.location} placeholder="Studio shelf, Brady's desk…" onChange={(event) => setNewAsset((old) => ({ ...old, location: event.target.value }))}/></div>
         <div className="field"><label>Renews on</label><ClusterInput type="date" value={newAsset.renewsOn} onChange={(event) => setNewAsset((old) => ({ ...old, renewsOn: event.target.value }))}/></div>
-        <div className="field"><label>Cost</label><ClusterInput maxLength={80} value={newAsset.cost} placeholder="$499 / yr" onChange={(event) => setNewAsset((old) => ({ ...old, cost: event.target.value }))}/></div>
         <ClusterButton type="button" variant="primary" disabled={busy || !newAsset.title.trim() || !Number.isInteger(newAsset.capacity) || newAsset.capacity < 1} onClick={() => void mutate(async () => {
           const response = await api<{ asset: Asset }>("/api/admin/inventory/assets", { method: "POST", body: JSON.stringify(assetPayload(newAsset)) });
           setNewAsset(emptyAsset);
@@ -210,10 +210,14 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
           ["Provider", selected.provider], ["Serial", selected.reference], ["Location", selected.location],
           ["Purchased", selected.purchasedOn ? new Date(selected.purchasedOn).toLocaleDateString() : null],
           ["Renews", selected.renewsOn ? <span data-tone={due?.tone || undefined}>{new Date(selected.renewsOn).toLocaleDateString()}{due ? ` · ${due.label}` : ""}</span> : null],
-          ["Cost", selected.cost],
+          ["Cost", selected.costCents != null ? `${money(selected.costCents)}${selected.costPeriod === "month" ? " / month" : selected.costPeriod === "year" ? " / year" : ""}` : selected.cost],
+          ["Warranty", selected.warrantyUntil ? new Date(selected.warrantyUntil).toLocaleDateString() : null],
           ["Link", selected.url ? <a href={selected.url} target="_blank" rel="noreferrer">{selected.url.replace(/^https?:\/\//, "").slice(0, 48)}</a> : null],
         ]; const rows = all.filter((row) => Boolean(row[1]));
           return rows.length || selected.notes ? <dl className="inv-facts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}{selected.notes ? <div className="inv-facts__notes"><dt>Notes</dt><dd>{selected.notes}</dd></div> : null}</dl> : null; })()}
+        <InventoryAssetExtras asset={selected} assets={assets} people={people} busy={busy}
+          onSave={(patch) => mutate(async () => { await api(`/api/admin/inventory/assets/${encodeURIComponent(selected.id)}`, { method: "PATCH", body: JSON.stringify({ ...assetPayload(editFields(selected)), ...patch, expectedRevision: selected.revision }) }); await reload(); setMessage("Asset updated."); })}
+          onChanged={() => reload()} onMessage={(text, failed) => failed ? setError(text) : setMessage(text)} />
         <details className="settings-card-v092 cluster-resource-disclosure"><summary><ClusterIcon name="settings" /> Edit details</summary>
           {edit && <>
             <div className="field"><label>Name</label><ClusterInput maxLength={160} value={edit.title} onChange={(event) => setEdit((old) => old && ({ ...old, title: event.target.value }))}/></div>
@@ -224,7 +228,6 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
             <div className="field"><label>Location</label><ClusterInput maxLength={160} value={edit.location} onChange={(event) => setEdit((old) => old && ({ ...old, location: event.target.value }))}/></div>
             <div className="field"><label>Purchased</label><ClusterInput type="date" value={edit.purchasedOn} onChange={(event) => setEdit((old) => old && ({ ...old, purchasedOn: event.target.value }))}/></div>
             <div className="field"><label>Renews on</label><ClusterInput type="date" value={edit.renewsOn} onChange={(event) => setEdit((old) => old && ({ ...old, renewsOn: event.target.value }))}/></div>
-            <div className="field"><label>Cost</label><ClusterInput maxLength={80} value={edit.cost} onChange={(event) => setEdit((old) => old && ({ ...old, cost: event.target.value }))}/></div>
             <div className="field"><label>Link</label><ClusterInput type="url" maxLength={2048} value={edit.url} placeholder="https://" onChange={(event) => setEdit((old) => old && ({ ...old, url: event.target.value }))}/></div>
             <div className="field"><label>Notes</label><ClusterInput maxLength={4000} value={edit.notes} onChange={(event) => setEdit((old) => old && ({ ...old, notes: event.target.value }))}/></div>
             <ClusterButton type="button" variant="primary" disabled={busy || !editDirty || !edit.title.trim() || !Number.isInteger(edit.capacity) || edit.capacity < Math.max(1, allocated)} onClick={() => void mutate(async () => {
@@ -247,7 +250,7 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
           {allocations.length === 0 && <p>No {showHistory ? "recorded" : "active"} allocations.</p>}
           {allocations.map((row) => <div key={row.id} className="studio-explanation-v272">
             <strong>{people.find((person) => person.id === row.userId)?.displayName || row.userId}</strong>
-            <span>{row.quantity} seat(s) · {row.reason || "No reason recorded"} · {row.status === "active" && row.expiresAt && new Date(row.expiresAt) <= new Date() ? "expired (reclaim pending)" : row.status} · {new Date(row.assignedAt).toLocaleDateString()}{row.expiresAt ? ` · Expires ${new Date(row.expiresAt).toLocaleDateString()}` : ""}{row.closedReason ? ` · Closed: ${row.closedReason}` : ""}</span>
+            <span>{row.quantity} seat(s) · {row.reason || "No reason recorded"} · {row.status === "active" && row.expiresAt && new Date(row.expiresAt) <= new Date() ? "expired (reclaim pending)" : row.status} · {new Date(row.assignedAt).toLocaleDateString()}{row.dueAt ? ` · ${row.status === "active" && new Date(row.dueAt) <= new Date() ? "Overdue since" : "Due"} ${new Date(row.dueAt).toLocaleDateString()}` : ""}{row.expiresAt ? ` · Expires ${new Date(row.expiresAt).toLocaleDateString()}` : ""}{row.closedReason ? ` · Closed: ${row.closedReason}` : ""}</span>
             {row.status === "active" && <>
               {(["physical", "equipment"].includes(selected.kind)) && (dispositionId === row.id ? <div><p>Record a return or write-off, with its condition.</p>
                 <div className="field"><label>Disposition</label><ClusterNativeSelect value={disposition.disposition} onChange={(event) => setDisposition((old) => ({ ...old, disposition: event.target.value }))}><option value="returned">Returned</option><option value="written_off">Written off (reduces stock / may retire asset)</option></ClusterNativeSelect></div>
@@ -290,6 +293,7 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
           <div className="field"><label>Person</label><ClusterNativeSelect value={assignment.userId} onChange={(event) => setAssignment((old) => ({ ...old, userId: event.target.value }))}><option value="">Choose a person</option>{people.map((person) => <option key={person.id} value={person.id}>{person.displayName || person.username}</option>)}</ClusterNativeSelect></div>
           <div className="field"><label>Quantity</label><ClusterInput type="number" min={1} max={free} value={assignment.quantity} onChange={(event) => setAssignment((old) => ({ ...old, quantity: Number(event.target.value) }))}/></div>
           <div className="field"><label>Reason</label><ClusterInput maxLength={1000} value={assignment.reason} onChange={(event) => setAssignment((old) => ({ ...old, reason: event.target.value }))}/></div>
+          {(["physical", "equipment"].includes(selected.kind)) && <div className="field"><label>Due back (optional)</label><ClusterInput type="date" value={assignment.dueAt} onChange={(event) => setAssignment((old) => ({ ...old, dueAt: event.target.value }))}/></div>}
           {(["digital", "license"].includes(selected.kind)) && <div className="field"><label>Lease expiry (required for reviewed seats, local time; max 180 days)</label><ClusterInput type="datetime-local" value={assignment.expiresAt} onChange={(event) => setAssignment((old) => ({ ...old, expiresAt: event.target.value }))}/></div>}
           <ClusterButton variant="primary" type="button" disabled={busy || !allocationsReady || !assignment.userId || !Number.isInteger(assignment.quantity) || assignment.quantity < 1 || assignment.quantity > free || (["digital", "license"].includes(selected.kind) && (!assignment.expiresAt || assignment.reason.trim().length < 8))} onClick={() => void mutate(async () => {
             if (["digital", "license"].includes(selected.kind)) {
@@ -297,9 +301,9 @@ export function StudioInventoryPanel({ includeKeyPools = true, initialKind = "al
               if (!person) throw new Error("Recipient not in the active Inventory roster; refresh.");
               await api("/api/admin/inventory/access-requests", { method: "POST", body: JSON.stringify({ operation: "seat_issue", targetId: selected.id, userId: assignment.userId, expectedRevision: selected.revision, expectedProfileRevision: person.profileRevision, quantity: assignment.quantity, expiresAt: new Date(assignment.expiresAt).toISOString(), reason: assignment.reason }) });
             } else {
-              await api(`/api/admin/inventory/assets/${encodeURIComponent(selectedId)}/allocations`, { method: "POST", body: JSON.stringify({ ...assignment, expiresAt: null }) });
+              await api(`/api/admin/inventory/assets/${encodeURIComponent(selectedId)}/allocations`, { method: "POST", body: JSON.stringify({ userId: assignment.userId, quantity: assignment.quantity, reason: assignment.reason, expiresAt: null, dueAt: assignment.dueAt ? new Date(`${assignment.dueAt}T17:00:00`).toISOString() : null }) });
             }
-            setAssignment({ userId: "", quantity: 1, reason: "", expiresAt: "" }); await reload(); setMessage(["digital", "license"].includes(selected.kind) ? "Seat issuance requested for independent approval." : "Physical custody allocation recorded.");
+            setAssignment({ userId: "", quantity: 1, reason: "", expiresAt: "", dueAt: "" }); await reload(); setMessage(["digital", "license"].includes(selected.kind) ? "Seat issuance requested for independent approval." : "Physical custody allocation recorded.");
           })}>{["digital", "license"].includes(selected.kind) ? "Request seat issuance" : "Assign equipment"}</ClusterButton>
         </details>}
       </>}

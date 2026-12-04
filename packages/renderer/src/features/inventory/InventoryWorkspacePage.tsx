@@ -10,6 +10,7 @@ import { InventoryOverview } from "./InventoryOverview";
 import { DomainsManager } from "../domains/DomainsManager";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
+import { parseNavigationRoute } from "../../core/navigation";
 import "./inventory-workspace.css";
 
 /** "keys" and "vault" are categories of the catalog, kept as section ids so links still land. */
@@ -19,7 +20,10 @@ const SECURE_CATEGORIES: InventoryCategory[] = [{ id: "keys", label: "Keys", ico
 
 /** Everything the studio owns in one place: equipment, licenses, keys and secrets, plus domains. */
 export function InventoryWorkspacePage({ isAdmin, pinConfigured, initialSection }: { isAdmin: boolean; pinConfigured: boolean; initialSection?: InventorySection }) {
-  const [section, setSection] = useState<InventorySection>(initialSection && (isAdmin || initialSection === "mine") ? initialSection : isAdmin ? "overview" : "mine");
+  // A label's QR code opens #inventory/assets/<id>.
+  const routed = typeof window !== "undefined" ? parseNavigationRoute(window.location.hash) : null;
+  const [focusAsset, setFocusAsset] = useState(routed?.route === "inventory" && routed.section === "assets" && routed.subsection ? String(routed.subsection) : "");
+  const [section, setSection] = useState<InventorySection>(focusAsset && isAdmin ? "assets" : initialSection && (isAdmin || initialSection === "mine") ? initialSection : isAdmin ? "overview" : "mine");
   const [assetKind, setAssetKind] = useState("all");
   const [people, setPeople] = useState<Person[]>([]);
   const [peopleError, setPeopleError] = useState("");
@@ -44,9 +48,9 @@ export function InventoryWorkspacePage({ isAdmin, pinConfigured, initialSection 
       </nav>
     } />
     <section className="cluster-resource-workspace__body" aria-live="off">
-      {section === "overview" && isAdmin && <InventoryOverview onOpen={setSection} />}
+      {section === "overview" && isAdmin && <InventoryOverview onOpen={setSection} onOpenAsset={(id) => { setAssetKind("all"); setFocusAsset(id); setSection("assets"); }} />}
       {section === "mine" && <MyInventoryLicensesPanel pinConfigured={pinConfigured} />}
-      {section === "assets" && isAdmin && <StudioInventoryPanel key={assetKind} includeKeyPools={false} initialKind={assetKind} extraCategories={SECURE_CATEGORIES} onExtraCategory={(id) => setSection(id as InventorySection)} />}
+      {section === "assets" && isAdmin && <StudioInventoryPanel key={`${assetKind}:${focusAsset}`} initialAssetId={focusAsset} includeKeyPools={false} initialKind={assetKind} extraCategories={SECURE_CATEGORIES} onExtraCategory={(id) => setSection(id as InventorySection)} />}
       {(section === "keys" || section === "vault") && isAdmin && <>
         <div className="cluster-inventory-toolbar">
           <nav className="cluster-inventory-category-nav" aria-label="Inventory categories">

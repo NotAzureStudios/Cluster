@@ -11,16 +11,26 @@ type Overview = {
   upcoming: Array<{ kind: "asset" | "domain"; id: string; title: string; detail: string; due: string }>;
   holders: Array<{ userId: string; name: string; items: number }>;
 };
+type Spend = { months: Array<{ month: string; totalCents: number }>; monthlyRecurringCents: number; projects: Array<{ id: string; name: string; monthlyCents: number }> };
+type Reclaim = { items: Array<{ allocationId: string; assetId: string; assetTitle: string; userName: string; reason: "left" | "overdue"; dueAt?: string | null }> };
+type LowStock = { items: Array<{ id: string; title: string; stockOnHand: number; lowStockAt: number }> };
+const dollars = (cents: number) => (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 type Attention = { digitalSeatsPastDue: number; keysPastDue: number; vaultPastDue: number; digitalSeatsExpiring: number; keysExpiring: number; vaultExpiring: number };
 
 const KINDS: Array<[string, string]> = [["license", "Licenses"], ["digital", "Digital"], ["equipment", "Equipment"], ["physical", "Physical"]];
 
 /** What the studio has, what's in use, and what needs renewing. */
-export function InventoryOverview({ onOpen }: { onOpen: (section: InventorySection) => void }) {
+export function InventoryOverview({ onOpen, onOpenAsset }: { onOpen: (section: InventorySection) => void; onOpenAsset: (id: string) => void }) {
   const [data, setData] = useState<Overview | null>(null);
   const [attention, setAttention] = useState<Attention | null>(null);
   const [error, setError] = useState("");
+  const [spend, setSpend] = useState<Spend | null>(null);
+  const [reclaim, setReclaim] = useState<Reclaim["items"]>([]);
+  const [lowStock, setLowStock] = useState<LowStock["items"]>([]);
   useEffect(() => {
+    api<Spend>("/api/admin/inventory/spend").then(setSpend).catch(() => undefined);
+    api<Reclaim>("/api/admin/inventory/reclaim").then((result) => setReclaim(result.items || [])).catch(() => undefined);
+    api<LowStock>("/api/admin/inventory/low-stock").then((result) => setLowStock(result.items || [])).catch(() => undefined);
     api<Overview>("/api/admin/inventory/overview").then(setData).catch((cause) => setError(apiErrorPresentation(cause).message));
     api<Attention>("/api/admin/inventory/attention").then(setAttention).catch(() => undefined);
   }, []);
@@ -59,6 +69,31 @@ export function InventoryOverview({ onOpen }: { onOpen: (section: InventorySecti
           <span className="inv-ov__copy"><strong>{person.name}</strong></span>
           <span className="inv-ov__due">{person.items} item{person.items === 1 ? "" : "s"}</span>
         </div></li>)}</ul> : <p className="muted inv-ov__empty">Nothing is assigned yet.</p>}
+      </section>
+    </div>
+
+    <div className="inv-ov__cols">
+      <section>
+        <h3>Spend <small>{spend ? `${dollars(spend.monthlyRecurringCents)} a month recurring` : ""}</small></h3>
+        {spend && spend.months.some((month) => month.totalCents) ? <>
+          <div className="inv-ov__spend" role="img" aria-label="Spend for the last 12 months">{spend.months.map((month) => <span key={month.month} title={`${month.month}: ${dollars(month.totalCents)}`}><i style={{ height: `${Math.round((month.totalCents / Math.max(1, ...spend.months.map((month) => month.totalCents))) * 100)}%` }} /><small>{new Date(`${month.month}-15`).toLocaleDateString(undefined, { month: "narrow" })}</small></span>)}</div>
+          <ul className="inv-ov__list">{spend.projects.map((project) => <li key={project.id}><div><span className="inv-ov__icon"><ClusterIcon name={project.id === "studio" ? "inventory" : "project"} /></span><span className="inv-ov__copy"><strong>{project.name}</strong></span><span className="inv-ov__due">{dollars(project.monthlyCents)} / mo</span></div></li>)}</ul>
+        </> : <p className="muted inv-ov__empty">Add a cost to assets to see spend.</p>}
+      </section>
+      <section>
+        <h3>Take back</h3>
+        {reclaim.length || lowStock.length ? <ul className="inv-ov__list">
+          {reclaim.map((item) => <li key={item.allocationId}><button type="button" onClick={() => onOpenAsset(item.assetId)}>
+            <span className="inv-ov__icon"><ClusterIcon name={item.reason === "left" ? "user" : "clock"} /></span>
+            <span className="inv-ov__copy"><strong>{item.assetTitle}</strong><small>{item.userName}</small></span>
+            <span className="inv-ov__due" data-tone={item.reason === "overdue" ? "danger" : "warning"}>{item.reason === "left" ? "Person left" : "Overdue"}</span>
+          </button></li>)}
+          {lowStock.map((item) => <li key={item.id}><button type="button" onClick={() => onOpenAsset(item.id)}>
+            <span className="inv-ov__icon"><ClusterIcon name="warning" /></span>
+            <span className="inv-ov__copy"><strong>{item.title}</strong><small>Alert at {item.lowStockAt}</small></span>
+            <span className="inv-ov__due" data-tone="warning">{item.stockOnHand} left</span>
+          </button></li>)}
+        </ul> : <p className="muted inv-ov__empty">Nothing to take back or restock.</p>}
       </section>
     </div>
   </div>;

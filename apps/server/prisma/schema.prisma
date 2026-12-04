@@ -4360,6 +4360,15 @@ model StudioInventoryAsset {
   purchasedOn DateTime?
   renewsOn    DateTime?
   notes       String?
+  warrantyUntil   DateTime?
+  photoExt        String?
+  receiptItemIds  String   @default("[]")
+  projectId       String?
+  kitId           String?
+  costCents       Int?
+  costPeriod      String   @default("once")
+  stockOnHand     Int?
+  lowStockAt      Int?
   status      String   @default("active")
   revision    Int      @default(1)
   createdById String?
@@ -4370,6 +4379,8 @@ model StudioInventoryAsset {
 
   @@index([kind, status, title])
   @@index([renewsOn])
+  @@index([projectId])
+  @@index([kitId])
 }
 
 model StudioInventoryAllocation {
@@ -4383,6 +4394,7 @@ model StudioInventoryAllocation {
   assignedAt  DateTime @default(now())
   revokedAt   DateTime?
   expiresAt   DateTime?
+  dueAt        DateTime?
   revision    Int      @default(1)
   closedReason String?
   closedById  String?

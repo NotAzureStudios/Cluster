@@ -20,10 +20,18 @@ const assetInput = z.object({
   purchasedOn: z.string().trim().max(10).nullable().optional(),
   renewsOn: z.string().trim().max(10).nullable().optional(),
   notes: z.string().trim().max(4000).nullable().optional(),
+  warrantyUntil: z.string().trim().max(10).nullable().optional(),
+  receiptItemIds: z.array(z.string().trim().min(1).max(128)).max(20).optional(),
+  projectId: z.string().trim().max(128).nullable().optional(),
+  kitId: z.string().trim().max(128).nullable().optional(),
+  costCents: z.number().int().min(0).max(1_000_000_000).nullable().optional(),
+  costPeriod: z.enum(["once", "month", "year"]).optional(),
+  stockOnHand: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  lowStockAt: z.number().int().min(0).max(10_000_000).nullable().optional(),
 }).strict();
 // Calendar days arrive as YYYY-MM-DD; links must be http(s). Blank clears.
 class AssetDetailError extends Error {}
-function assetDetails<T extends { url?: string | null; purchasedOn?: string | null; renewsOn?: string | null }>(body: T) {
+function assetDetails<T extends { url?: string | null; purchasedOn?: string | null; renewsOn?: string | null; warrantyUntil?: string | null; receiptItemIds?: string[] }>(body: T) {
   const day = (value?: string | null) => {
     if (value === undefined) return undefined;
     if (!value) return null;
@@ -31,7 +39,8 @@ function assetDetails<T extends { url?: string | null; purchasedOn?: string | nu
     return new Date(`${value}T12:00:00Z`);
   };
   if (body.url && !/^https?:\/\/\S+$/i.test(body.url)) throw new AssetDetailError("Links must start with http:// or https://.");
-  return { ...body, url: body.url === undefined ? undefined : body.url || null, purchasedOn: day(body.purchasedOn), renewsOn: day(body.renewsOn) };
+  return { ...body, url: body.url === undefined ? undefined : body.url || null, purchasedOn: day(body.purchasedOn), renewsOn: day(body.renewsOn), warrantyUntil: day(body.warrantyUntil),
+    receiptItemIds: body.receiptItemIds === undefined ? undefined : JSON.stringify([...new Set(body.receiptItemIds)]) };
 }
 const assetEditInput = assetInput.extend({ expectedRevision: z.number().int().positive() }).strict();
 const assetLifecycleInput = z.object({ expectedRevision: z.number().int().positive(), status: z.enum(["active", "retired"]) }).strict();
@@ -42,7 +51,9 @@ const allocationInput = z.object({
   quantity: z.number().int().min(1).max(1_000_000).default(1),
   reason: z.string().trim().max(1000).default(""),
   expiresAt: z.string().datetime().nullable().optional(),
+  dueAt: z.string().datetime().nullable().optional(),
 }).strict();
+const kitCheckoutInput = z.object({ userId: z.string().trim().min(1).max(160), reason: z.string().trim().max(1000).default(""), dueAt: z.string().datetime().nullable().optional() }).strict();
 const secretInput = z.object({
   name: z.string().trim().min(1).max(160),
   kind: z.enum(["game_key", "license_key", "integration", "password", "other"]),
@@ -61,7 +72,8 @@ const keyPublicSelect = { id: true, poolId: true, status: true, userId: true, as
 export function inventoryKeyFingerprint(poolId: string, value: string) { return clusterSecretFingerprint(value, `inventory:key-pool:${poolId}`); }
 const paramsId = z.object({ id: z.string().min(1).max(160) });
 
-const assetPublicSelect = { id: true, title: true, kind: true, provider: true, reference: true, capacity: true, location: true, url: true, cost: true, purchasedOn: true, renewsOn: true, notes: true, status: true, revision: true, createdById: true, createdAt: true, updatedAt: true } as const;
+const assetPublicSelect = { id: true, title: true, kind: true, provider: true, reference: true, capacity: true, location: true, url: true, cost: true, purchasedOn: true, renewsOn: true, notes: true, status: true, revision: true, createdById: true, createdAt: true, updatedAt: true,
+  warrantyUntil: true, photoExt: true, receiptItemIds: true, projectId: true, kitId: true, costCents: true, costPeriod: true, stockOnHand: true, lowStockAt: true } as const;
 // This route receives a dynamic Prisma handle. Type its catalog projection rather
 // than allowing an implicit any to escape into the renderer-facing inventory API.
 type InventoryCatalogAsset = {
@@ -247,7 +259,7 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
     const cases = await prisma.studioOffboardingCase.findMany({ where: { status: "completed", returnedAt: null }, select: { subjectUserId: true }, distinct: ["subjectUserId"], take: 501 });
     if (cases.length > 500) return reply.code(409).send({ ok: false, code: "INVENTORY_CUSTODY_SCOPE_LIMIT", error: "More than 500 offboarded people; narrow the scope before retrieving a complete custody report." });
     const ids = cases.map((item: any) => item.subjectUserId);
-    const allocations = ids.length ? await prisma.studioInventoryAllocation.findMany({ where: { status: "active", userId: { in: ids }, asset: { kind: { in: ["physical", "equipment"] } } }, select: { id: true, assetId: true, userId: true, quantity: true, assignedAt: true, asset: { select: { title: true, kind: true } } }, orderBy: { assignedAt: "asc" }, take: 101 }) : [];
+    const allocations = ids.length ? await prisma.studioInventoryAllocation.findMany({ where: { status: "active", userId: { in: ids }, asset: { kind: { in: ["physical", "equipment"] } } }, select: { id: true, dueAt: true, assetId: true, userId: true, quantity: true, assignedAt: true, asset: { select: { title: true, kind: true } } }, orderBy: { assignedAt: "asc" }, take: 101 }) : [];
     return { ok: true, allocations: allocations.slice(0, 100), truncated: allocations.length > 100 };
   });
 
@@ -365,12 +377,33 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
     const history = query.history === "true";
     const now = new Date();
     const activeWhere = inventoryDigitalKind(asset.kind) ? effectiveDigitalAllocations(now) : { status: "active" };
-    const allocations = await prisma.studioInventoryAllocation.findMany({ where: { assetId: id, ...(history ? {} : activeWhere) }, select: { id: true, userId: true, quantity: true, reason: true, status: true, revision: true, expiresAt: true, assignedById: true, assignedAt: true, revokedAt: true, closedReason: true, closedById: true }, orderBy: [{ assignedAt: "desc" }, { id: "desc" }], take: 500 });
+    const allocations = await prisma.studioInventoryAllocation.findMany({ where: { assetId: id, ...(history ? {} : activeWhere) }, select: { id: true, dueAt: true, userId: true, quantity: true, reason: true, status: true, revision: true, expiresAt: true, assignedById: true, assignedAt: true, revokedAt: true, closedReason: true, closedById: true }, orderBy: [{ assignedAt: "desc" }, { id: "desc" }], take: 500 });
     // History never drives capacity. It is only a bounded human audit projection.
     const occupied = await prisma.studioInventoryAllocation.aggregate({ where: { assetId: id, ...activeWhere }, _sum: { quantity: true } });
     reply.header("Cache-Control", "no-store");
     return { ok: true, asset, allocations, allocated: Number(occupied._sum.quantity || 0), history };
   });
+
+
+  /** One physical checkout inside a transaction: lock the asset, check the recipient and stock, record it. */
+  async function allocatePhysical(tx: any, actor: any, id: string, body: { userId: string; quantity: number; reason: string; expiresAt?: string | null; dueAt?: string | null }): Promise<{ allocation?: any; code?: string; status?: number }> {
+    const rows = await tx.$queryRaw`SELECT "id" FROM "StudioInventoryAsset" WHERE "id" = ${id} FOR UPDATE`;
+    if (!rows.length) return { code: "ASSET_NOT_FOUND", status: 404 };
+    const asset = await tx.studioInventoryAsset.findUnique({ where: { id }, select: assetPublicSelect });
+    if (!asset || asset.status !== "active") return { code: "ASSET_INACTIVE", status: 409 };
+    if (inventoryDigitalKind(asset.kind)) return { code: "INVENTORY_REVIEW_REQUIRED", status: 409 };
+    const recipient = await recipientDeadline(tx, body.userId);
+    if (!recipient.eligible) return { code: "RECIPIENT_INACTIVE", status: 409 };
+    if (!inventoryDigitalKind(asset.kind) && body.expiresAt) return { code: "PHYSICAL_CUSTODY_CANNOT_EXPIRE", status: 409 };
+    const deadline = inventoryLeaseDeadline(body.expiresAt, new Date(), recipient.deadline);
+    await expireDigitalSeats(tx, id, asset.kind, new Date());
+    const existing = await tx.studioInventoryAllocation.findFirst({ where: { assetId: id, userId: body.userId, status: "active" }, select: { id: true } });
+    if (existing) return { code: "ALLOCATION_EXISTS", status: 409 };
+    const occupied = await tx.studioInventoryAllocation.aggregate({ where: { assetId: id, status: "active" }, _sum: { quantity: true } });
+    if (!assertInventoryCapacity(asset.capacity, Number(occupied._sum.quantity || 0), body.quantity)) return { code: "NO_AVAILABLE_CAPACITY", status: 409 };
+    const allocation = await tx.studioInventoryAllocation.create({ data: { assetId: id, userId: body.userId, quantity: body.quantity, reason: body.reason, assignedById: actor.id, expiresAt: deadline, dueAt: body.dueAt ? new Date(body.dueAt) : null }, select: { id: true, assetId: true, userId: true, quantity: true, status: true, dueAt: true, assignedAt: true } });
+    return { allocation };
+  }
 
   app.post("/api/admin/inventory/assets/:id/allocations", async (request: any, reply: any) => {
     const actor = await admin(request, reply); if (!actor) return;
@@ -379,28 +412,34 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
     const kindForApproval = await prisma.studioInventoryAsset.findUnique({ where: { id }, select: { kind: true } });
     if (kindForApproval && inventoryDigitalKind(kindForApproval.kind)) return reply.code(409).send({ ok: false, code: "INVENTORY_REVIEW_REQUIRED", error: "Request a reviewed digital-seat entitlement in Inventory approvals." });
     // Serialise seat allocation by locking the owning asset before checking capacity.
-    const result = await prisma.$transaction(async (tx: any) => {
-      const rows = await tx.$queryRaw`SELECT "id" FROM "StudioInventoryAsset" WHERE "id" = ${id} FOR UPDATE`;
-      if (!rows.length) return { code: "ASSET_NOT_FOUND", status: 404 };
-      const asset = await tx.studioInventoryAsset.findUnique({ where: { id }, select: assetPublicSelect });
-      if (!asset || asset.status !== "active") return { code: "ASSET_INACTIVE", status: 409 };
-      if (inventoryDigitalKind(asset.kind)) return { code: "INVENTORY_REVIEW_REQUIRED", status: 409 };
-      const recipient = await recipientDeadline(tx, body.userId);
-      if (!recipient.eligible) return { code: "RECIPIENT_INACTIVE", status: 409 };
-      if (!inventoryDigitalKind(asset.kind) && body.expiresAt) return { code: "PHYSICAL_CUSTODY_CANNOT_EXPIRE", status: 409 };
-      const deadline = inventoryLeaseDeadline(body.expiresAt, new Date(), recipient.deadline);
-      await expireDigitalSeats(tx, id, asset.kind, new Date());
-      const existing = await tx.studioInventoryAllocation.findFirst({ where: { assetId: id, userId: body.userId, status: "active" }, select: { id: true } });
-      if (existing) return { code: "ALLOCATION_EXISTS", status: 409 };
-      const occupied = await tx.studioInventoryAllocation.aggregate({ where: { assetId: id, status: "active" }, _sum: { quantity: true } });
-      if (!assertInventoryCapacity(asset.capacity, Number(occupied._sum.quantity || 0), body.quantity)) return { code: "NO_AVAILABLE_CAPACITY", status: 409 };
-      const allocation = await tx.studioInventoryAllocation.create({ data: { assetId: id, userId: body.userId, quantity: body.quantity, reason: body.reason, assignedById: actor.id, expiresAt: deadline }, select: { id: true, assetId: true, userId: true, quantity: true, status: true, assignedAt: true } });
-      return { allocation };
-    });
+    const result = await prisma.$transaction((tx: any) => allocatePhysical(tx, actor, id, body));
     if ("code" in result) return reply.code(result.status).send({ ok: false, code: result.code });
     await audit(request, actor, "inventory.allocated", result.allocation!.id);
     reply.header("Cache-Control", "no-store");
     return reply.code(201).send({ ok: true, allocation: result.allocation });
+  });
+
+  // A kit (an asset plus everything whose kitId points at it) goes out together or not at all.
+  app.post("/api/admin/inventory/assets/:id/checkout-kit", async (request: any, reply: any) => {
+    const actor = await admin(request, reply); if (!actor) return;
+    const { id } = paramsId.parse(request.params);
+    const body = kitCheckoutInput.parse(request.body || {});
+    const members = await prisma.studioInventoryAsset.findMany({ where: { OR: [{ id }, { kitId: id }], status: "active" }, select: { id: true, kind: true }, orderBy: { id: "asc" } });
+    if (!members.some((member: any) => member.id === id)) return reply.code(404).send({ ok: false, code: "ASSET_NOT_FOUND" });
+    if (members.some((member: any) => inventoryDigitalKind(member.kind))) return reply.code(409).send({ ok: false, code: "INVENTORY_REVIEW_REQUIRED", error: "Kits hold equipment; digital seats go through Inventory approvals." });
+    const result = await prisma.$transaction(async (tx: any) => {
+      const allocations = [];
+      for (const member of members) {
+        const outcome = await allocatePhysical(tx, actor, member.id, { userId: body.userId, quantity: 1, reason: body.reason, dueAt: body.dueAt });
+        if (!outcome.allocation) throw Object.assign(new Error(outcome.code || "KIT_CHECKOUT_FAILED"), { kitCode: outcome.code, kitStatus: outcome.status, assetId: member.id });
+        allocations.push(outcome.allocation);
+      }
+      return allocations;
+    }).catch((error: any) => error?.kitCode ? { code: error.kitCode, status: error.kitStatus || 409, assetId: error.assetId } : Promise.reject(error));
+    if (!Array.isArray(result)) return reply.code(result.status).send({ ok: false, code: result.code, assetId: result.assetId });
+    for (const allocation of result) await audit(request, actor, "inventory.allocated", allocation.id);
+    reply.header("Cache-Control", "no-store");
+    return reply.code(201).send({ ok: true, allocations: result });
   });
 
   // No direct digital renewals: all extensions pass independent review.
@@ -515,8 +554,8 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
     const rows = await prisma.studioInventoryAllocation.findMany({
       where: { userId: user.id },
       select: {
-        id: true, quantity: true, status: true, assignedAt: true, revokedAt: true, expiresAt: true,
-        asset: { select: { title: true, kind: true, provider: true, status: true } },
+        id: true, quantity: true, status: true, assignedAt: true, revokedAt: true, expiresAt: true, dueAt: true,
+        asset: { select: { id: true, title: true, kind: true, provider: true, status: true, photoExt: true } },
       },
       orderBy: { id: "asc" },
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

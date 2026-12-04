@@ -19,6 +19,7 @@
     "@iconify-json/simple-icons": "1.2.101",
     "@iconify/react": "6.0.2",
     "pdfjs-dist": "6.5.438",
+    "qrcode-generator": "2.0.4",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "three": "0.185.1"
