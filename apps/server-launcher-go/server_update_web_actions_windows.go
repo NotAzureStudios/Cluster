@@ -86,7 +86,7 @@ func queueBrokerSignedServerUpdate(root string) (webServerUpdateStatus,error) {
 		webUpdateRuntimeFile(root,"cluster-restart-request.json"),
 	} {
 		if _,e:=os.Lstat(candidatePath);e==nil {
-			return result,errors.New("previous update or restart must be reviewed before another install")
+			return result,errServerUpdateNeedsReview
 		} else if !errors.Is(e,os.ErrNotExist) {return result,e}
 	}
 	config,err:=os.ReadFile(filepath.Join(root,"data","system","config","cluster.config.json"))

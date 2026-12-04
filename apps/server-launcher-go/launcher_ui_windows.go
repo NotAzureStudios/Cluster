@@ -2097,6 +2097,17 @@ func (c *windowsServerController) installViaBroker() {
   messageBox(c.ui.hwnd,"Cluster Server Update",message,icon)
  }
  queued,err:=queueBrokerSignedServerUpdate(c.options.root)
+ if errors.Is(err,errServerUpdateNeedsReview) {
+  // A previous update or restart left its files behind. If nothing is
+  // installing now, offer to clear them and carry on with this install.
+  last:=readWebUpdateStatus(c.options.root)
+  question:="A previous update or restart didn't finish, so Cluster is holding further installs."
+  if last.Message!="" && last.State!="idle" { question+="\r\n\r\nLast update status: "+last.Message }
+  question+="\r\n\r\nCluster "+displayReleaseVersion(c.options.root)+" is still installed. Clear the unfinished update and install the new release now?"
+  if messageBox(c.ui.hwnd,"Cluster Server Update",question,mbYesNo|mbIconQuestion)!=idYes { done("The update was not started.",0); return }
+  if clearErr:=clearStaleServerUpdate(c.options.root); clearErr!=nil { done("The unfinished update couldn't be cleared: "+clearErr.Error(),mbIconError); return }
+  queued,err=queueBrokerSignedServerUpdate(c.options.root)
+ }
  if err!=nil{ done("The update could not start: "+err.Error(),mbIconError); return }
  c.reportServerUpdateProgress("Updating to "+queued.Release+" · waiting for the updater")
  deadline:=time.Now().Add(45*time.Minute)
