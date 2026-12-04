@@ -36,6 +36,7 @@ import { registerUserPreferenceRoutes } from "../domains/users/user-preference-r
 import { registerSyncRoutes } from "../domains/sync/sync-routes.js";
 import { registerCalendarRoutes } from "../domains/planning/calendar-routes.js";
 import { reconcileLibraryArchiveStore } from "../domains/library/library-archive-store.js";
+import { registerNoteLiveRoutes } from "../domains/library/note-live-routes.js";
 import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-routes.js";
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
 import { registerMetaDiagnosticsRoutes } from "../domains/admin/meta-diagnostics-routes.js";
@@ -939,6 +940,7 @@ const enforceCollaborationResourceAccess = createCollaborationAccessBoundary({
   prisma, authorization, collaborationRuntime, decorateUserForClient, getCurrentUser, parseLabels, libraryAccess,
   isToolEnabled: (owner) => backgroundTasks.isOwnerEnabled(owner),
 });
+registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
 registerCollaborationRoutes({
   app,
   prisma,

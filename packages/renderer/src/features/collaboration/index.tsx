@@ -52,7 +52,9 @@ function initialConnection(): CollaborationConnection {
   };
 }
 
-export function useToolCollaboration(tool: CollaborationTool, resourceId?: string | null, projectId?: string | null) {
+export function useToolCollaboration(tool: CollaborationTool, resourceId?: string | null, projectId?: string | null, onRoomEvent?: (event: string, payload: any) => void) {
+  const roomEventRef = useRef(onRoomEvent);
+  roomEventRef.current = onRoomEvent;
   const canvasTool = tool === "board" || tool === "whiteboard" ? tool : null;
   const [state, setState] = useState<CollaborationState>({ presence: [], actions: [], sequence: 0, changeSequence: 0 });
   const [connection, setConnection] = useState<CollaborationConnection>(initialConnection);
@@ -272,6 +274,9 @@ export function useToolCollaboration(tool: CollaborationTool, resourceId?: strin
         const markStreamLive = () => { if (!cancelled) { attempts = 0; stopPolling(); setConnection((current) => ({ ...current, state: "live", transport: "stream", reconnectAttempts: 0 })); } };
         source.onopen = markStreamLive;
         source.addEventListener("ready", markStreamLive);
+        // Tool-specific frames (a note edit, for example) go to the caller.
+        source.addEventListener("note", (event) => { if (!cancelled) { try { roomEventRef.current?.("note", JSON.parse((event as MessageEvent).data)); } catch { /* malformed */ } } });
+        source.addEventListener("ready", () => { if (!cancelled) roomEventRef.current?.("ready", null); });
         source.addEventListener("state", (event) => { if (!cancelled) { try { applyState(JSON.parse((event as MessageEvent).data) as CollaborationState, "stream"); } catch { /* malformed */ } } });
         source.addEventListener("ping", (event) => {
           if (cancelled) return;

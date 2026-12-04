@@ -63,3 +63,52 @@
 .library-document-preview-v217.pj-notes__read { padding: var(--space-3); font-size: 14px; }
 .library-note-modal .pj-notes__doc { display: flex; flex-direction: column; }
 .library-note-modal textarea.pj-notes__editor { flex: 1; }
+
+/* Note fonts and sizes (per note) */
+.pj-notes__doc[data-font="serif"] :is(.pj-notes__editor, .pj-notes__read) { font-family: "New York", Charter, Georgia, "Times New Roman", serif !important; }
+.pj-notes__doc[data-font="mono"] :is(.pj-notes__editor, .pj-notes__read) { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace !important; }
+.pj-notes__doc[data-font="rounded"] :is(.pj-notes__editor, .pj-notes__read) { font-family: Comfortaa, "SF Pro Rounded", ui-rounded, sans-serif !important; }
+.pj-notes__doc[data-font="sans"] :is(.pj-notes__editor, .pj-notes__read) { font-family: -apple-system, "Segoe UI", Inter, system-ui, sans-serif !important; }
+.pj-notes__doc.pj-notes__doc[data-size="s"] :is(textarea.pj-notes__editor, .pj-notes__read) { font-size: 13px !important; }
+.pj-notes__doc.pj-notes__doc[data-size="l"] :is(textarea.pj-notes__editor, .pj-notes__read) { font-size: 18px !important; }
+
+/* Colors and highlight */
+.md-color[data-color="red"] { color: #ff5f57; }
+.md-color[data-color="orange"] { color: #ff9f0a; }
+.md-color[data-color="yellow"] { color: #e6b800; }
+.md-color[data-color="green"] { color: #30c060; }
+.md-color[data-color="blue"] { color: #57c1ff; }
+.md-color[data-color="purple"] { color: #bf7af0; }
+.md-color[data-color="gray"] { color: #8e8e93; }
+mark[data-color] { padding: 0 2px; border-radius: 3px; color: inherit; }
+mark[data-color="red"] { background: rgba(255, 95, 87, .28); }
+mark[data-color="orange"] { background: rgba(255, 159, 10, .28); }
+mark[data-color="yellow"] { background: rgba(255, 214, 10, .35); }
+mark[data-color="green"] { background: rgba(48, 192, 96, .28); }
+mark[data-color="blue"] { background: rgba(87, 193, 255, .28); }
+mark[data-color="purple"] { background: rgba(191, 122, 240, .28); }
+mark[data-color="gray"] { background: rgba(142, 142, 147, .28); }
+
+/* Color and font menus */
+.pj-notes__mark { padding: 0 3px; border-radius: 3px; background: rgba(255, 214, 10, .45); color: var(--text); font-weight: 700; }
+.pj-notes__swatch-icon { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(#ff5f57, #ff9f0a, #ffd60a, #30c060, #57c1ff, #bf7af0, #ff5f57); }
+.pj-notes__menu-anchor { position: relative; display: inline-grid; }
+.pj-notes__menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: grid; gap: 4px; min-width: 190px; padding: 8px; border-radius: 12px; background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-popover, 0 12px 32px rgba(0, 0, 0, .35)); }
+.pj-notes__menu small { color: var(--muted); font-size: 11px; font-weight: 600; }
+.pj-notes__menu > button { justify-content: start; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; }
+.pj-notes__menu > button:hover, .pj-notes__sizes button:hover { background: var(--cluster-button-fill); }
+.pj-notes__menu button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.pj-notes__menu > button[data-font="serif"] { font-family: Charter, Georgia, serif; }
+.pj-notes__menu > button[data-font="mono"] { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.pj-notes__menu > button[data-font="rounded"] { font-family: Comfortaa, sans-serif; }
+.pj-notes__swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.pj-notes__swatches button { display: grid; place-items: center; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-weight: 700; cursor: pointer; }
+.pj-notes__swatches button:hover { background: var(--cluster-button-fill); }
+.pj-notes__sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.pj-notes__sizes button { padding: 5px 0; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
+
+/* Who else has the note open */
+.pj-notes__people { display: inline-flex; margin-left: auto; }
+.pj-notes__people i { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -5px; border: 2px solid var(--cluster-workbench-panel); border-radius: 50%; color: #fff; font-size: 10px; font-style: normal; font-weight: 700; }
+.pj-notes__people + .pj-notes__state { margin-left: 0; }
+.pj-notes__state[data-state="offline"] { color: var(--warning); }

@@ -250,6 +250,18 @@ export class CollaborationRuntime {
     if (revoked && clients.size) this.scheduleBroadcast(tool, resourceId);
   }
 
+  /** Send one event to everyone connected to a room (for example a note edit). */
+  sendToRoom(tool: CollaborationTool, resourceId: string, event: string, payload: unknown) {
+    const clients = this.streams.get(this.roomKey(tool, resourceId));
+    if (!clients) return 0;
+    let sent = 0;
+    for (const [id, client] of [...clients.entries()]) {
+      if (this.sendEvent(client, event, payload)) sent += 1;
+      else clients.delete(id);
+    }
+    return sent;
+  }
+
   scheduleBroadcast(tool: CollaborationTool, resourceId: string, changed = false, publish = true) {
     const room = this.roomKey(tool, resourceId);
     if (changed) {

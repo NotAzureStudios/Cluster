@@ -2,14 +2,17 @@ import { Fragment, type ReactNode } from "react";
 
 // A small Markdown renderer that builds React elements (never HTML strings):
 // headings, paragraphs, lists, checklists, quotes, code, rules, and inline
-// bold / italic / strike / code / links. Checklist boxes report the source
-// line so callers can toggle them.
+// bold / italic / strike / code / links, ==highlight== and colored spans
+// written [text]{red} (text color) or [text]{hl-green} (highlight).
+// Checklist boxes report the source line so callers can toggle them.
 
 const SAFE_LINK = /^(https?:|mailto:)/i;
+export const NOTE_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
+const COLOR_SPAN = new RegExp(`^(hl-)?(${NOTE_COLORS.join("|")})$`);
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const pattern = /(`[^`]+`)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-z-]+)\}/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let n = 0;
@@ -21,6 +24,13 @@ function inline(text: string, key: string): ReactNode[] {
     else if (match[3]) out.push(<s key={k}>{inline(match[3], k)}</s>);
     else if (match[4] || match[5]) out.push(<em key={k}>{inline(match[4] || match[5], k)}</em>);
     else if (match[6]) out.push(SAFE_LINK.test(match[7]) ? <a key={k} href={match[7]} target="_blank" rel="noreferrer">{inline(match[6], k)}</a> : match[0]);
+    else if (match[8]) out.push(<mark key={k} data-color="yellow">{inline(match[8], k)}</mark>);
+    else if (match[9]) {
+      const color = COLOR_SPAN.exec(match[10]);
+      if (!color) out.push(match[0]);
+      else if (color[1]) out.push(<mark key={k} data-color={color[2]}>{inline(match[9], k)}</mark>);
+      else out.push(<span key={k} className="md-color" data-color={color[2]}>{inline(match[9], k)}</span>);
+    }
     last = pattern.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));

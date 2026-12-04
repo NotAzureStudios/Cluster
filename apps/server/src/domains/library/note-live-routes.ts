@@ -1,0 +1,142 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { applyTextOp, isTextOp, transformTextOps, type TextOp } from "@cluster/shared";
+
+type Deps = {
+  app: FastifyInstance;
+  prisma: any;
+  getCurrentUser: (request: FastifyRequest) => Promise<any>;
+  enforceCollaborationResourceAccess: (request: FastifyRequest, reply: FastifyReply, tool: "library", resourceId: string, minimum: string, user?: any) => Promise<boolean>;
+  collaborationRuntime: { sendToRoom: (tool: "library", resourceId: string, event: string, payload: unknown) => number };
+};
+
+export const NOTE_FONTS = ["sans", "serif", "mono", "rounded"] as const;
+export const NOTE_SIZES = ["s", "m", "l"] as const;
+type NoteStyle = { font: (typeof NOTE_FONTS)[number]; size: (typeof NOTE_SIZES)[number] };
+const parseMetadata = (value: unknown) => { try { const parsed = JSON.parse(String(value || "{}")); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } };
+const readStyle = (metadata: any): NoteStyle => ({ font: NOTE_FONTS.includes(metadata?.noteStyle?.font) ? metadata.noteStyle.font : "sans", size: NOTE_SIZES.includes(metadata?.noteStyle?.size) ? metadata.noteStyle.size : "m" });
+
+type LiveNote = {
+  text: string;
+  style: NoteStyle;
+  title: string;
+  seq: number;
+  revision: number;
+  history: Array<{ seq: number; op: TextOp; clientId: string }>;
+  persistTimer: NodeJS.Timeout | null;
+  persisting: boolean;
+  dirtyAgain: boolean;
+  lastTouched: number;
+};
+
+const HISTORY = 1000;
+const PERSIST_MS = 1500;
+const IDLE_MS = 10 * 60 * 1000;
+const MAX_LENGTH = 2_000_000;
+
+/**
+ * Live co-editing for Notes. The server holds each open note's text and a
+ * sequence of edits. A client sends its edit with the sequence number it was
+ * made against; the server rewrites it over anything newer, applies it, and
+ * sends it to everyone in the note's collaboration room. Saves to the
+ * database are batched.
+ */
+export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess, collaborationRuntime }: Deps) {
+  const notes = new Map<string, LiveNote>();
+  const loading = new Map<string, Promise<LiveNote | null>>();
+
+  async function open(id: string) {
+    const existing = notes.get(id);
+    if (existing) { existing.lastTouched = Date.now(); return existing; }
+    if (!loading.has(id)) loading.set(id, (async () => {
+      const item = await prisma.libraryItem.findUnique({ where: { id }, select: { type: true, title: true, body: true, revision: true, metadata: true } });
+      if (!item || item.type !== "note") return null;
+      const note: LiveNote = { style: readStyle(parseMetadata(item.metadata)), text: item.body || "", title: item.title || "Untitled", seq: 0, revision: item.revision, history: [], persistTimer: null, persisting: false, dirtyAgain: false, lastTouched: Date.now() };
+      notes.set(id, note);
+      return note;
+    })().finally(() => loading.delete(id)));
+    return loading.get(id)!;
+  }
+
+  function schedulePersist(id: string, note: LiveNote, userId: string) {
+    if (note.persistTimer || note.persisting) { note.dirtyAgain = true; return; }
+    note.persistTimer = setTimeout(async () => {
+      note.persistTimer = null;
+      note.persisting = true;
+      note.dirtyAgain = false;
+      try {
+        const current = await prisma.libraryItem.findUnique({ where: { id }, select: { metadata: true } });
+        const metadata = { ...parseMetadata(current?.metadata), noteStyle: note.style };
+        const saved = await prisma.libraryItem.update({ where: { id }, data: { metadata: JSON.stringify(metadata), body: note.text, title: note.title.trim() || "Untitled", lastEditorId: userId, revision: { increment: 1 } }, select: { revision: true } });
+        note.revision = saved.revision;
+      } catch {
+        note.dirtyAgain = true;
+      } finally {
+        note.persisting = false;
+        // Edits that arrived during the save get their own save.
+        if (note.dirtyAgain) schedulePersist(id, note, userId);
+      }
+    }, PERSIST_MS);
+  }
+
+  // Forget notes nobody has touched in a while (after their last save).
+  setInterval(() => {
+    const cutoff = Date.now() - IDLE_MS;
+    for (const [id, note] of notes) if (note.lastTouched < cutoff && !note.persistTimer && !note.persisting) notes.delete(id);
+  }, 60_000).unref();
+
+  app.get("/api/library/:id/live", async (request, reply) => {
+    const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
+    if (!(await enforceCollaborationResourceAccess(request, reply, "library", id, "view", user))) return;
+    const note = await open(id);
+    if (!note) return reply.code(404).send({ ok: false, error: "Note not found." });
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, text: note.text, title: note.title, style: note.style, seq: note.seq };
+  });
+
+  app.post("/api/library/:id/live", async (request, reply) => {
+    const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+    const body = z.object({ clientId: z.string().min(1).max(120), baseSeq: z.number().int().min(0), op: z.unknown().optional(), title: z.string().max(240).optional(), style: z.object({ font: z.enum(NOTE_FONTS), size: z.enum(NOTE_SIZES) }).optional() }).parse(request.body || {});
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
+    if (!(await enforceCollaborationResourceAccess(request, reply, "library", id, "edit", user))) return;
+    const note = await open(id);
+    if (!note) return reply.code(404).send({ ok: false, error: "Note not found." });
+    // Saved some other way since we loaded it: start over from the database.
+    if (!note.persistTimer && !note.persisting) {
+      const row = await prisma.libraryItem.findUnique({ where: { id }, select: { revision: true } });
+      if (row && row.revision !== note.revision) {
+        notes.delete(id);
+        collaborationRuntime.sendToRoom("library", id, "note", { resync: true });
+        return reply.code(409).send({ ok: false, code: "NOTE_LIVE_RESYNC", error: "Reload the note." });
+      }
+    }
+    if (body.baseSeq > note.seq || (note.history.length && body.baseSeq < note.history[0].seq - 1) || (!note.history.length && body.baseSeq !== note.seq)) {
+      return reply.code(409).send({ ok: false, code: "NOTE_LIVE_RESYNC", error: "Reload the note.", seq: note.seq });
+    }
+    let op: TextOp | null = null;
+    if (body.op !== undefined) {
+      if (!isTextOp(body.op)) return reply.code(400).send({ ok: false, code: "NOTE_LIVE_OP_INVALID", error: "That edit is malformed." });
+      op = body.op;
+      try {
+        for (const entry of note.history) if (entry.seq > body.baseSeq) op = transformTextOps(op, entry.op)[0];
+        const next = applyTextOp(note.text, op);
+        if (next.length > MAX_LENGTH) return reply.code(413).send({ ok: false, code: "NOTE_TOO_LONG", error: "This note is too long." });
+        note.text = next;
+      } catch {
+        return reply.code(409).send({ ok: false, code: "NOTE_LIVE_RESYNC", error: "Reload the note.", seq: note.seq });
+      }
+    }
+    if (body.title !== undefined) note.title = body.title;
+    if (body.style) note.style = body.style;
+    note.seq += 1;
+    note.lastTouched = Date.now();
+    note.history.push({ seq: note.seq, op: op || [note.text.length].filter(Boolean) as TextOp, clientId: body.clientId });
+    if (note.history.length > HISTORY) note.history.splice(0, note.history.length - HISTORY);
+    collaborationRuntime.sendToRoom("library", id, "note", { seq: note.seq, op, title: body.title, style: body.style, clientId: body.clientId, userId: user.id });
+    schedulePersist(id, note, user.id);
+    return { ok: true, seq: note.seq };
+  });
+}
