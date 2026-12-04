@@ -1035,6 +1035,20 @@ export function registerLibraryRoutes({
     return { ...serializeLibraryItem(result.item, true), path: buildLibraryFolderPath(folders, result.item.parentId) };
   });
 
+  // Fonts for notes: font files kept in the top-level "Fonts" folder.
+  app.get("/api/library/fonts", async (request, reply) => {
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
+    const folder = await prisma.libraryItem.findFirst({ where: { type: "folder", parentId: null, title: "Fonts", deletedAt: null, status: { not: "trashed" } }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (!folder) return { folderId: null, fonts: [] };
+    if (!(await findAccessibleItem(request, reply, folder.id))) return;
+    const rows = await prisma.libraryItem.findMany({
+      where: { parentId: folder.id, deletedAt: null, status: { not: "trashed" }, fileName: { not: null }, OR: [".ttf", ".otf", ".woff", ".woff2"].map((ext) => ({ originalName: { endsWith: ext, mode: "insensitive" as const } })) },
+      orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, originalName: true },
+    });
+    return { folderId: folder.id, fonts: rows.map((row: any) => ({ id: row.id, name: String(row.title || row.originalName).replace(/\.(ttf|otf|woff2?)$/i, "") })) };
+  });
+
   app.get("/api/library/:itemId/file", async (request, reply) => {
     const params = z.object({ itemId: z.string() }).parse(request.params);
     const query = z.object({ download: z.coerce.boolean().optional().default(false) }).parse(request.query || {});

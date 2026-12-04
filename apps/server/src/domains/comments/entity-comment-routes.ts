@@ -542,7 +542,7 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
 
   app.post("/api/entity-comments/:commentId/reactions", async (request, reply) => {
     const params = z.object({ commentId: z.string() }).parse(request.params);
-    const body = z.object({ reaction: z.string().trim().min(1).max(32).refine((value) => !["__proto__", "prototype", "constructor"].includes(value)), active: z.boolean().optional().default(true) }).parse(request.body || {});
+    const body = z.object({ reaction: z.string().trim().min(1).max(32).refine((value) => /^(\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u.test(value), "A reaction is one emoji."), active: z.boolean().optional().default(true) }).parse(request.body || {});
     let current = await prisma.entityComment.findUnique({ where: { id: params.commentId } });
     if (!current || current.deletedAt) return reply.code(404).send({ ok: false, error: "Comment not found." });
     if (!(await enforceEntityCommentAccess(request, reply, current.entityType, current.entityId, "view"))) return;

@@ -65,3 +65,15 @@
 .comment-draft-status-vg24 { color: var(--text-muted, #929ba8); font-size: .78rem; line-height: 1.6; padding: .2rem .65rem; }
 .comment-draft-status-vg24 [role="alert"] { color: var(--danger-color, #e67b72); }
 .comment-unread-vg24 { font-size: .78rem; font-weight: 600; color: var(--text-primary, currentColor); white-space: nowrap; }
+
+/* Emoji picker and the slimmer comment meta row. */
+.emoji-picker { display: flex; flex-direction: column; gap: 6px; width: 272px; padding: 8px; border-radius: 12px; background: var(--cluster-popover-bg, var(--surface)); box-shadow: var(--cluster-elevation-popover, 0 10px 30px rgba(0,0,0,.35)); }
+.emoji-picker input { width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--cluster-button-fill); color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.emoji-picker__scroll { max-height: 220px; overflow: auto; }
+.emoji-picker small { display: block; margin: 6px 2px 2px; color: var(--muted); font-size: 11px; }
+.emoji-picker__grid { display: grid; grid-template-columns: repeat(8, 1fr); }
+.emoji-picker__grid button { height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-size: 19px; line-height: 1; cursor: pointer; }
+.emoji-picker__grid button:hover, .emoji-picker__grid button:focus-visible { background: var(--cluster-button-fill); }
+.emoji-picker__none { margin: 8px 2px; color: var(--muted); font-size: 12px; }
+.comment-react-v9i { display: inline-flex; }
+.comment-assignee-v9i { color: var(--accent); font-size: 12px; }

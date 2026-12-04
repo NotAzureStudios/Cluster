@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { composeTextOps, diffTextOp, applyTextOp, transformTextIndex, transformTextOps, type TextOp } from "@cluster/shared";
-import { api, ApiError, queryApi } from "../../core/api";
+import { api, ApiError, queryApi, uploadApi } from "../../core/api";
 import { CollaborationPanel, type CollaborationAnchor } from "../../components/CollaborationPanel";
 import type { LibraryItem, User } from "../library/library-types";
 import { NOTE_COLORS, renderMarkdown, toggleMarkdownCheck } from "../../core/markdown";
+import { BUILTIN_NOTE_FONTS, noteFontFamily } from "../../core/note-fonts";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
@@ -12,7 +13,8 @@ import { collaborationColor, useToolCollaboration } from "../collaboration";
 import "./notes.css";
 
 export type NoteDoc = { id: string; title: string; body: string; revision: number; updatedAt?: string };
-type NoteStyle = { font: "sans" | "serif" | "mono" | "rounded"; size: "s" | "m" | "l" };
+type NoteStyle = { font: string; size: number };
+type LibraryFont = { id: string; name: string };
 type Sync = "loading" | "live" | "sending" | "offline" | "error";
 type QuoteAnchor = CollaborationAnchor & { quote?: string; start?: number };
 type CommentRoot = { id: string; anchor?: QuoteAnchor | null; resolved?: boolean; deletedAt?: string | null };
@@ -30,7 +32,7 @@ function locateQuote(text: string, anchor?: QuoteAnchor | null): [number, number
 }
 /** The quote as Read mode shows it, without Markdown marks. */
 function plainQuote(quote: string) {
-  return quote.replace(/\[([^\]]*)\]\{[a-z-]+\}/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|==|`|^#+\s|^- \[[ x]\] |^- /gm, "").replace(/\*/g, "");
+  return quote.replace(/\[([^\]]*)\]\{[a-zA-Z0-9#\- ]+\}/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|==|`|^#+\s|^- \[[ x]\] |^- /gm, "").replace(/\*/g, "");
 }
 /** DOM ranges in `root` covering each quote, for the Highlight API. */
 function quoteRanges(root: HTMLElement, quotes: string[]) {
@@ -57,8 +59,13 @@ function quoteRanges(root: HTMLElement, quotes: string[]) {
 
 type NoteEvent = { seq?: number; op?: TextOp | null; title?: string; style?: NoteStyle; clientId?: string; resync?: boolean };
 
-const FONTS: Array<[NoteStyle["font"], string]> = [["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["rounded", "Rounded"]];
-const SIZES: Array<[NoteStyle["size"], string]> = [["s", "Small"], ["m", "Medium"], ["l", "Large"]];
+const SIZES = [12, 14, 15, 18, 24, 32, 48];
+const CUSTOM_COLORS_KEY = "cluster:note-colors";
+const STYLED_SPAN = /^\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}$/;
+const tokenKind = (token: string) => token.startsWith("hl-") ? "hl" : token.endsWith("px") ? "size" : token.startsWith("font-") ? "font" : "color";
+/** Add a style token to a span's tokens, replacing one of the same kind. */
+const mergeTokens = (tokens: string, token: string) => [...tokens.trim().split(/\s+/).filter((item) => item && tokenKind(item) !== tokenKind(token)), token].join(" ");
+function readCustomColors(): string[] { try { return JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) || "[]").filter((value: unknown) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)).slice(0, 8); } catch { return []; } }
 
 /**
  * One note from the Library, edited live: everyone with the note open sees
@@ -78,7 +85,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   className?: string;
 }) {
   const [doc, setDoc] = useState<NoteDoc | null>(null);
-  const [style, setStyle] = useState<NoteStyle>({ font: "sans", size: "m" });
+  const [style, setStyle] = useState<NoteStyle>({ font: "sans", size: 15 });
   const [mode, setMode] = useState<"write" | "read">("write");
   const [sync, setSync] = useState<Sync>("loading");
   const [error, setError] = useState("");
@@ -94,6 +101,15 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }, [menu]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  const [fonts, setFonts] = useState<{ folderId: string | null; fonts: LibraryFont[] }>({ folderId: null, fonts: [] });
+  const [fontBusy, setFontBusy] = useState("");
+  const [customColor, setCustomColor] = useState("#57c1ff");
+  const [customColors, setCustomColors] = useState<string[]>(readCustomColors);
+  const [sizeDraft, setSizeDraft] = useState("");
+  // Font and size apply to the selection when there is one, else to the whole note.
+  const [forSelection, setForSelection] = useState(false);
+  const fontInput = useRef<HTMLInputElement | null>(null);
+  const loadFonts = () => api<{ folderId: string | null; fonts: LibraryFont[] }>("/api/library/fonts").then((result) => { setFonts(result); return result; }).catch(() => fonts);
   const [pendingAnchor, setPendingAnchor] = useState<QuoteAnchor | null>(null);
   const [roots, setRoots] = useState<CommentRoot[]>([]);
   const [people, setPeople] = useState<User[]>([]);
@@ -226,6 +242,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
 
   // Wrap the selection (or insert at the cursor) with Markdown syntax.
   function format(kind: "h" | "b" | "i" | "list" | "check" | "link" | "code" | "mark" | `color:${string}`) {
+    if (kind.startsWith("color:")) { styleSelection(kind.slice(6)); return; }
     const area = editor.current;
     if (!doc || !area) return;
     const { selectionStart: start, selectionEnd: end, value } = area;
@@ -246,7 +263,6 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     else if (kind === "i") wrap("*");
     else if (kind === "code") wrap("`");
     else if (kind === "mark") wrap("==");
-    else if (kind.startsWith("color:")) wrap("[", `]{${kind.slice(6)}}`);
     else if (kind === "link") wrap("[", "](https://)", "link");
     else if (kind === "h") prefix("## ");
     else if (kind === "list") prefix("- ");
@@ -311,6 +327,81 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     return () => { registry.delete(key); };
   }, [mode, doc?.body, quoted.map((root) => root.id).join("|")]);
 
+  /** Style the selected text with one token (#hex, hl-red, 20px, font-serif…), merging into an existing span. */
+  function styleSelection(token: string) {
+    const area = editor.current;
+    if (!doc || !area) return;
+    const { selectionStart: start, selectionEnd: end, value } = area;
+    const selected = value.slice(start, end);
+    let next: string, from: number, to: number;
+    const whole = STYLED_SPAN.exec(selected);
+    const after = /^\]\{([a-zA-Z0-9#\- ]+)\}/.exec(value.slice(end));
+    if (whole) {
+      next = `${value.slice(0, start)}[${whole[1]}]{${mergeTokens(whole[2], token)}}${value.slice(end)}`;
+      from = start; to = start + whole[1].length + mergeTokens(whole[2], token).length + 4;
+    } else if (selected && value[start - 1] === "[" && after && !selected.includes("]")) {
+      next = `${value.slice(0, end)}]{${mergeTokens(after[1], token)}}${value.slice(end + after[0].length)}`;
+      from = start; to = end;
+    } else {
+      const inner = selected || "text";
+      next = `${value.slice(0, start)}[${inner}]{${token}}${value.slice(end)}`;
+      from = start + 1; to = from + inner.length;
+    }
+    editBody(next);
+    setMenu(null);
+    window.requestAnimationFrame(() => { area.focus(); area.setSelectionRange(from, to); });
+  }
+
+  function pickCustomColor(highlight: boolean) {
+    const color = customColor.toLowerCase();
+    const recent = [color, ...customColors.filter((item) => item !== color)].slice(0, 8);
+    setCustomColors(recent);
+    try { localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(recent)); } catch { /* recent colors are a convenience */ }
+    styleSelection(highlight ? `hl-${color}` : color);
+  }
+
+  function openFontMenu() {
+    if (menu === "font") { setMenu(null); return; }
+    const area = editor.current;
+    setForSelection(Boolean(mode === "write" && area && area.selectionEnd > area.selectionStart));
+    setSizeDraft("");
+    setMenu("font");
+    void loadFonts();
+  }
+  function chooseFont(key: string) { if (forSelection) styleSelection(`font-${key}`); else editStyle({ font: key }); }
+  function chooseSize(size: number) {
+    const value = Math.round(Math.min(forSelection ? 96 : 72, Math.max(8, size)));
+    if (!Number.isFinite(value)) return;
+    if (forSelection) styleSelection(`${value}px`); else editStyle({ size: value });
+  }
+
+  /** Upload font files into the Library's Fonts folder (made on first use). */
+  async function uploadFonts(files: FileList | null) {
+    if (!files?.length) return;
+    setFontBusy("Uploading…");
+    try {
+      let folderId = (await loadFonts()).folderId;
+      if (!folderId) {
+        const folder = await api<{ id: string }>("/api/library", { method: "POST", body: JSON.stringify({ parentId: null, projectId: null, ownerId: collab.me?.id || null, title: "Fonts", body: null, type: "folder", status: "active", priority: "medium", tags: [], externalUrl: null, visibility: "internal", metadata: {} }) });
+        folderId = folder.id;
+      }
+      for (const file of Array.from(files)) {
+        if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) throw new Error(`${file.name} isn't a font file (.ttf, .otf, .woff, .woff2).`);
+        await uploadApi("/api/library/transfers/finalize", { file, label: `Font ${file.name}`, persistBeforeTransfer: false, invalidate: ["/api/library"],
+          body: { parentId: folderId, projectId: null, ownerId: collab.me?.id || null, originalName: file.name, relativePath: file.name, mimeType: file.type || "font/ttf", conflictPolicy: "rename", classification: "internal", tags: [], metadata: {} } });
+      }
+      // The Library files the upload in the background; wait for it to show up.
+      const before = fonts.fonts.length;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const result = await loadFonts();
+        if (result.fonts.length >= before + files.length) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 750));
+      }
+      setFontBusy("");
+    } catch (reason) { setFontBusy(reason instanceof Error ? reason.message : "The font was not uploaded."); }
+    if (fontInput.current) fontInput.current.value = "";
+  }
+
   async function remove() {
     if (!doc || !onDelete) return;
     if (!confirmDelete) { setConfirmDelete(true); return; }
@@ -324,7 +415,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const others = collab.presence.filter((person) => person.clientId ? person.clientId !== collab.clientId : person.userId !== collab.me?.id);
   const syncLabel = sync === "loading" ? "Opening…" : sync === "sending" ? "Saving…" : sync === "offline" ? "Reconnecting…" : sync === "error" ? "Not saved" : "Saved";
 
-  return <article className={`pj-notes__doc ${className}`.trim()} data-note-id={id} data-font={style.font} data-size={style.size}>
+  return <article className={`pj-notes__doc ${className}`.trim()} data-note-id={id} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px` } as CSSProperties}>
     <header className="pj-notes__bar">
       {onClose ? <ClusterIconButton size="compact" className={closeIcon === "close" ? undefined : "pj-notes__back"} label={closeLabel} onClick={onClose}><ClusterIcon name={closeIcon} /></ClusterIconButton> : null}
       <div className="pj-notes__modes" role="tablist" aria-label="Note view">
@@ -332,6 +423,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         <button type="button" role="tab" aria-selected={mode === "read"} onClick={() => setMode("read")}>Read</button>
       </div>
       {mode === "write" && canEdit ? <div className="pj-notes__tools" aria-label="Formatting">
+        <input ref={fontInput} type="file" hidden multiple accept=".ttf,.otf,.woff,.woff2" onChange={(event) => void uploadFonts(event.target.files)} />
         <button type="button" title="Heading" onClick={() => format("h")}>H</button>
         <button type="button" title="Bold" onClick={() => format("b")}><b>B</b></button>
         <button type="button" title="Italic" onClick={() => format("i")}><i>I</i></button>
@@ -343,15 +435,29 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={color} data-color={color} className="md-color" onClick={() => format(`color:${color}`)}>A</button>)}</div>
             <small>Highlight</small>
             <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={`${color} highlight`} onClick={() => format(`color:hl-${color}`)}><mark data-color={color}>A</mark></button>)}</div>
+            <small>Any color</small>
+            <div className="pj-notes__custom">
+              <input type="color" value={customColor} onChange={(event) => setCustomColor(event.target.value)} aria-label="Pick a color" />
+              <button type="button" title="Text in this color" onClick={() => pickCustomColor(false)} style={{ color: customColor }}>A</button>
+              <button type="button" title="Highlight in this color" onClick={() => pickCustomColor(true)}><mark data-color="custom" style={{ backgroundColor: `color-mix(in srgb, ${customColor} 32%, transparent)` }}>A</mark></button>
+              {customColors.map((color) => <button key={color} type="button" className="pj-notes__recent" title={color} style={{ background: color }} onClick={() => setCustomColor(color)} />)}
+            </div>
           </div> : null}
         </span>
         <span className="pj-notes__menu-anchor">
-          <button type="button" title="Font" aria-expanded={menu === "font"} onClick={() => setMenu(menu === "font" ? null : "font")}>Aa</button>
-          {menu === "font" ? <div className="pj-notes__menu" role="menu">
-            <small>Font</small>
-            {FONTS.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={style.font === value} data-font={value} onClick={() => editStyle({ font: value })}>{label}</button>)}
+          <button type="button" title="Font and size" aria-expanded={menu === "font"} onMouseDown={(event) => event.preventDefault()} onClick={openFontMenu}>Aa</button>
+          {menu === "font" ? <div className="pj-notes__menu pj-notes__menu--font" role="menu">
+            <small>{forSelection ? "Selection" : "Whole note"}</small>
+            {BUILTIN_NOTE_FONTS.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === value} data-font="" style={{ "--md-font": noteFontFamily(value) } as CSSProperties} onClick={() => chooseFont(value)}>{label}</button>)}
+            {fonts.fonts.map((font) => <button key={font.id} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === `lib-${font.id}`} data-font="" style={{ "--md-font": noteFontFamily(`lib-${font.id}`) } as CSSProperties} onClick={() => chooseFont(`lib-${font.id}`)}>{font.name}</button>)}
+            <button type="button" className="pj-notes__upload" disabled={Boolean(fontBusy && fontBusy === "Uploading…")} onClick={() => fontInput.current?.click()}><ClusterIcon name="plus" />{fontBusy === "Uploading…" ? "Uploading…" : "Upload fonts"}</button>
+            {fontBusy && fontBusy !== "Uploading…" ? <p className="pj-notes__menu-error">{fontBusy}</p> : null}
             <small>Size</small>
-            <div className="pj-notes__sizes">{SIZES.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={style.size === value} onClick={() => editStyle({ size: value })}>{label}</button>)}</div>
+            <div className="pj-notes__sizes">
+              {SIZES.map((value) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.size === value} onClick={() => chooseSize(value)}>{value}</button>)}
+              <input type="number" min={8} max={96} placeholder={String(style.size)} value={sizeDraft} aria-label="Size in points" onChange={(event) => setSizeDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter" && sizeDraft) { event.preventDefault(); chooseSize(Number(sizeDraft)); } }} />
+            </div>
           </div> : null}
         </span>
         <button type="button" title="List" onClick={() => format("list")}><ClusterIcon name="list" /></button>

@@ -10,11 +10,15 @@ type Deps = {
   collaborationRuntime: { sendToRoom: (tool: "library", resourceId: string, event: string, payload: unknown) => number };
 };
 
-export const NOTE_FONTS = ["sans", "serif", "mono", "rounded"] as const;
-export const NOTE_SIZES = ["s", "m", "l"] as const;
-type NoteStyle = { font: (typeof NOTE_FONTS)[number]; size: (typeof NOTE_SIZES)[number] };
+// A note's font is a built-in family or a font file from the Library ("lib-<item id>"); size is in px.
+const NOTE_FONT = /^(sans|serif|mono|rounded|lib-[a-z0-9]{8,40})$/;
+type NoteStyle = { font: string; size: number };
+const NOTE_SIZE_MIN = 8, NOTE_SIZE_MAX = 72;
 const parseMetadata = (value: unknown) => { try { const parsed = JSON.parse(String(value || "{}")); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } };
-const readStyle = (metadata: any): NoteStyle => ({ font: NOTE_FONTS.includes(metadata?.noteStyle?.font) ? metadata.noteStyle.font : "sans", size: NOTE_SIZES.includes(metadata?.noteStyle?.size) ? metadata.noteStyle.size : "m" });
+const readStyle = (metadata: any): NoteStyle => {
+  const size = Number(metadata?.noteStyle?.size);
+  return { font: NOTE_FONT.test(String(metadata?.noteStyle?.font || "")) ? metadata.noteStyle.font : "sans", size: Number.isInteger(size) && size >= NOTE_SIZE_MIN && size <= NOTE_SIZE_MAX ? size : 15 };
+};
 
 type LiveNote = {
   text: string;
@@ -98,7 +102,7 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
 
   app.post("/api/library/:id/live", async (request, reply) => {
     const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
-    const body = z.object({ clientId: z.string().min(1).max(120), baseSeq: z.number().int().min(0), op: z.unknown().optional(), title: z.string().max(240).optional(), style: z.object({ font: z.enum(NOTE_FONTS), size: z.enum(NOTE_SIZES) }).optional() }).parse(request.body || {});
+    const body = z.object({ clientId: z.string().min(1).max(120), baseSeq: z.number().int().min(0), op: z.unknown().optional(), title: z.string().max(240).optional(), style: z.object({ font: z.string().regex(NOTE_FONT), size: z.number().int().min(NOTE_SIZE_MIN).max(NOTE_SIZE_MAX) }).optional() }).parse(request.body || {});
     const user = await getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
     if (!(await enforceCollaborationResourceAccess(request, reply, "library", id, "edit", user))) return;

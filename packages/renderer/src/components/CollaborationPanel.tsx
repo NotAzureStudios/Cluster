@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EmojiPicker } from "./EmojiPicker";
 import { SHARED_WORK_WATCH_ENTITY_KINDS, type CollaborationTool, type SharedWorkComment, type SharedWorkCommentAnchor, type SharedWorkReference, type SharedWorkWatchEntityKind } from "@cluster/shared";
 import { api } from "../core/api";
 import { ClusterIcon } from "./ClusterIcon";
@@ -87,6 +88,9 @@ export function CollaborationPanel({ scope, title, users = [], entityType, entit
   const replyBody = replyDraft.value;
   const setReplyBody = replyDraft.change;
   const [reactionBusyId, setReactionBusyId] = useState<string | null>(null);
+  const [reactingId, setReactingId] = useState<string | null>(null);
+  const reactAnchorRef = useRef<HTMLElement | null>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
   const [commentMutationBusyId, setCommentMutationBusyId] = useState<string | null>(null);
   const inFlightCommentMutations = useRef(new Set<string>());
   type ReversibleThreadChange = { commentId: string; before: Partial<Pick<EntityComment, "pinned" | "resolved" | "assigneeId">>; after: Partial<Pick<EntityComment, "pinned" | "resolved" | "assigneeId">>; expectedRevision: number };
@@ -450,7 +454,6 @@ export function CollaborationPanel({ scope, title, users = [], entityType, entit
     const author = comment.deletedAt ? "Deleted comment" : userLabel(comment.user);
     const avatarUser = comment.user || null;
     const reactionEntries = Object.entries(comment.reactions || {}).filter(([, ids]) => ids.length > 0);
-    const quickReactions = ["👍", "✅", "👀"];
     return (
       <div key={comment.id} className={`comment-thread-entry-v9i ${isReply ? "reply-v9i" : "root-v9i"}`}>
         <article className={`${comment.pinned ? "pinned" : ""} ${comment.resolved ? "resolved-v495" : ""}`} style={runtimeStyle({ "--comment-accent": avatarUser?.personalAccentColor || "var(--studio-primary, #57c1ff)" })}>
@@ -464,10 +467,14 @@ export function CollaborationPanel({ scope, title, users = [], entityType, entit
               {comment.evidenceLinks.map((evidence, index) => <span className="comment-evidence-chip-v9i" key={`${evidence.kind}:${evidence.id}:${index}`} title={evidence.href || `${evidence.kind}:${evidence.id}`}>{evidence.label || `${evidence.kind} · ${evidence.id}`}</span>)}
             </div> : null}
             {!comment.deletedAt ? <div className="comment-thread-meta-v9i">
-              {!isReply ? <ClusterSelect ariaLabel="Thread assignee" disabled={commentMutationBusyId === comment.id} value={comment.assigneeId || ""} onChange={(value) => void patchComment(comment, { assigneeId: value || null })} options={assigneeOptions} /> : null}
+              {!isReply && assigningId === comment.id ? <ClusterSelect ariaLabel="Thread assignee" disabled={commentMutationBusyId === comment.id} value={comment.assigneeId || ""} onChange={(value) => { setAssigningId(null); void patchComment(comment, { assigneeId: value || null }); }} options={assigneeOptions} />
+                : !isReply && comment.assigneeId ? <ClusterButton size="compact" variant="quiet" className="comment-assignee-v9i" title="Change or clear the assignee" onClick={() => setAssigningId(comment.id)}>→ {comment.assignee ? mentionDisplayName(comment.assignee) : "Assigned"}</ClusterButton> : null}
               {reactionEntries.map(([reaction, ids]) => <ClusterButton key={reaction} size="compact" variant="quiet" selected={Boolean(effectiveCurrentUser?.id && ids.includes(effectiveCurrentUser!.id))} disabled={!effectiveCurrentUser?.id || reactionBusyId === comment.id} onClick={() => void toggleReaction(comment, reaction)}>{reaction} {ids.length}</ClusterButton>)}
-              {quickReactions.filter((reaction) => !comment.reactions?.[reaction]?.length).map((reaction) => <ClusterButton key={reaction} size="compact" variant="quiet" disabled={!effectiveCurrentUser?.id || reactionBusyId === comment.id} title={`React ${reaction}`} onClick={() => void toggleReaction(comment, reaction)}>{reaction}</ClusterButton>)}
+              <span className="comment-react-v9i">
+                <ClusterButton size="compact" variant="quiet" disabled={!effectiveCurrentUser?.id || reactionBusyId === comment.id} title="Add a reaction" aria-label="Add a reaction" aria-expanded={reactingId === comment.id} onClick={(event) => { reactAnchorRef.current = event.currentTarget as HTMLElement; setReactingId((current) => current === comment.id ? null : comment.id); }}>☺︎+</ClusterButton>
+              </span>
               <ClusterButton size="compact" variant="quiet" onClick={() => { void replyDraft.flush().catch(() => undefined).finally(() => setReplyingToId((current) => current === comment.id ? null : comment.id)); }}>Reply</ClusterButton>
+              {!isReply && !comment.assigneeId && assigningId !== comment.id ? <ClusterButton size="compact" variant="quiet" onClick={() => setAssigningId(comment.id)}>Assign</ClusterButton> : null}
             </div> : null}
           </div>
           {!comment.deletedAt ? <div className="comment-actions-v227">
@@ -482,6 +489,7 @@ export function CollaborationPanel({ scope, title, users = [], entityType, entit
   }
 
   return <section ref={rootRef} className={`panel collaboration-panel-v227 ${compact ? "compact" : ""}`}>
+    <EmojiPicker open={Boolean(reactingId)} anchorRef={reactAnchorRef} onClose={() => setReactingId(null)} onPick={(emoji) => { const target = remoteComments.find((row) => row.id === reactingId); if (target && !(target.reactions?.[emoji] || []).includes(effectiveCurrentUser?.id || "")) void toggleReaction(target, emoji); }} />
     <header className="collaboration-header-v227"><div><span className="collaboration-title-icon-v227"><ClusterIcon name="comment" /></span><div><strong>{title}</strong><span>{visibleCount} shown{anchorLabel ? ` · ${anchorLabel}` : ""}</span></div></div><div className="collaboration-header-actions-v495">{undoStack.length ? <ClusterButton size="compact" variant="quiet" disabled={Boolean(commentMutationBusyId)} title="Undo my last thread metadata change, if its revision is unchanged" onClick={() => void traverseHistory("undo")}>Undo</ClusterButton> : null}{redoStack.length ? <ClusterButton size="compact" variant="quiet" disabled={Boolean(commentMutationBusyId)} title="Redo my undone thread metadata change, if its revision is unchanged" onClick={() => void traverseHistory("redo")}>Redo</ClusterButton> : null}{readState?.unreadCount ? <><span className="comment-unread-vg24" aria-label={`${readState.unreadCount} unread comments`}>{readState.unreadCount} unread</span><ClusterButton size="compact" variant="quiet" busy={readBusy} onClick={() => void markAllRead()}>Mark all read</ClusterButton></> : null}{watchKind ? <SharedWorkWatchControl entity={{ kind: watchKind, id: remoteEntityId, projectId: realtimeRoom?.projectId || null, label: title }} compact singleScope="comments" /> : null}{resolvedCount ? <ClusterButton size="compact" variant="quiet" selected={includeResolved} onClick={() => setIncludeResolved((value) => !value)}>{includeResolved ? "Hide resolved" : `${resolvedCount} resolved`}</ClusterButton> : null}<ClusterIconButton label="Refresh comments" size="compact" onClick={() => void loadRemote()}><ClusterIcon name="refresh" /></ClusterIconButton></div></header>
     {anchorLabel ? <div className="collaboration-anchor-v495"><ClusterIcon name="pin" /><span>Review anchor</span><strong>{anchorLabel}</strong></div> : null}
     <div className="collaboration-compose-v227"><PresenceAvatar userId={effectiveCurrentUser?.id} imageUrl={effectiveCurrentUser?.avatarUrl} accentColor={effectiveCurrentUser?.personalAccentColor} label={userLabel(effectiveCurrentUser)} fallback={userInitial(effectiveCurrentUser)} state={presenceState(effectiveCurrentUser)} title={effectiveCurrentUser ? `${userLabel(effectiveCurrentUser)} · ${presenceState(effectiveCurrentUser)}` : "Current user"} className="comment-avatar-v227" profilePeek /><MentionComposer value={body} onChange={setBody} users={users} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void addComment(); } }} placeholder="Add context, a decision, blocker, or @mention…" rows={compact ? 2 : 3} ariaLabel={`${title} comment`} disabled={busy || !rootDraft.ready} /><ClusterButton variant="primary" onClick={() => void addComment()} disabled={busy || !rootDraft.ready || !body.trim()} busy={busy} busyLabel="Posting">Post</ClusterButton></div>

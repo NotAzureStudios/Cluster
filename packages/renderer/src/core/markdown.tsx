@@ -1,18 +1,35 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { NOTE_FONT_KEY, noteFontFamily } from "./note-fonts";
 
 // A small Markdown renderer that builds React elements (never HTML strings):
 // headings, paragraphs, lists, checklists, quotes, code, rules, and inline
-// bold / italic / strike / code / links, ==highlight== and colored spans
-// written [text]{red} (text color) or [text]{hl-green} (highlight).
+// bold / italic / strike / code / links, ==highlight== and styled spans
+// written [text]{...} with any of: a color (red, #ff8800), a highlight
+// (hl-green, hl-#223344), a size (22px) and a font (font-serif, font-lib-<id>).
 // Checklist boxes report the source line so callers can toggle them.
 
 const SAFE_LINK = /^(https?:|mailto:)/i;
 export const NOTE_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
-const COLOR_SPAN = new RegExp(`^(hl-)?(${NOTE_COLORS.join("|")})$`);
+const NAMED = new Set<string>(NOTE_COLORS);
+const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** Read a span's style tokens; null if any token isn't one we know. */
+function spanStyle(tokens: string) {
+  const out: { color?: string; highlight?: string; size?: number; font?: string } = {};
+  for (const token of tokens.trim().split(/\s+/)) {
+    const highlight = token.startsWith("hl-") ? token.slice(3) : null;
+    const value = highlight ?? token;
+    if (NAMED.has(value) || HEX.test(value)) { if (highlight === null) out.color = value; else out.highlight = value; }
+    else if (/^\d{1,2}px$/.test(token)) out.size = Math.min(96, Math.max(8, Number.parseInt(token, 10)));
+    else if (token.startsWith("font-") && NOTE_FONT_KEY.test(token.slice(5))) out.font = token.slice(5);
+    else return null;
+  }
+  return out;
+}
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-z-]+)\}/g;
+  const pattern = /(`[^`]+`)|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let n = 0;
@@ -26,10 +43,20 @@ function inline(text: string, key: string): ReactNode[] {
     else if (match[6]) out.push(SAFE_LINK.test(match[7]) ? <a key={k} href={match[7]} target="_blank" rel="noreferrer">{inline(match[6], k)}</a> : match[0]);
     else if (match[8]) out.push(<mark key={k} data-color="yellow">{inline(match[8], k)}</mark>);
     else if (match[9]) {
-      const color = COLOR_SPAN.exec(match[10]);
-      if (!color) out.push(match[0]);
-      else if (color[1]) out.push(<mark key={k} data-color={color[2]}>{inline(match[9], k)}</mark>);
-      else out.push(<span key={k} className="md-color" data-color={color[2]}>{inline(match[9], k)}</span>);
+      const style = spanStyle(match[10]);
+      if (!style) { out.push(match[0]); }
+      else {
+        const text: CSSProperties = {};
+        if (style.color && !NAMED.has(style.color)) text.color = style.color;
+        if (style.size) text.fontSize = `${style.size}px`;
+        if (style.font) (text as Record<string, string>)["--md-font"] = noteFontFamily(style.font);
+        const styled = style.color || style.size || style.font
+          ? <span key={k} className="md-color" data-color={style.color && NAMED.has(style.color) ? style.color : undefined} data-font={style.font ? "" : undefined} style={text}>{inline(match[9], k)}</span>
+          : inline(match[9], k);
+        if (!style.highlight) out.push(styled);
+        else if (NAMED.has(style.highlight)) out.push(<mark key={k} data-color={style.highlight}>{styled}</mark>);
+        else out.push(<mark key={k} data-color="custom" style={{ backgroundColor: `color-mix(in srgb, ${style.highlight} 32%, transparent)` }}>{styled}</mark>);
+      }
     }
     last = pattern.lastIndex;
   }

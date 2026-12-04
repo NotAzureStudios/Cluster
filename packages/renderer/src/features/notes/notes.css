@@ -65,12 +65,6 @@
 .library-note-modal textarea.pj-notes__editor { flex: 1; }
 
 /* Note fonts and sizes (per note) */
-.pj-notes__doc[data-font="serif"] :is(.pj-notes__editor, .pj-notes__read) { font-family: "New York", Charter, Georgia, "Times New Roman", serif !important; }
-.pj-notes__doc[data-font="mono"] :is(.pj-notes__editor, .pj-notes__read) { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace !important; }
-.pj-notes__doc[data-font="rounded"] :is(.pj-notes__editor, .pj-notes__read) { font-family: Comfortaa, "SF Pro Rounded", ui-rounded, sans-serif !important; }
-.pj-notes__doc[data-font="sans"] :is(.pj-notes__editor, .pj-notes__read) { font-family: -apple-system, "Segoe UI", Inter, system-ui, sans-serif !important; }
-.pj-notes__doc.pj-notes__doc[data-size="s"] :is(textarea.pj-notes__editor, .pj-notes__read) { font-size: 13px !important; }
-.pj-notes__doc.pj-notes__doc[data-size="l"] :is(textarea.pj-notes__editor, .pj-notes__read) { font-size: 18px !important; }
 
 /* Colors and highlight */
 .md-color[data-color="red"] { color: #ff5f57; }
@@ -98,13 +92,10 @@ mark[data-color="gray"] { background: rgba(142, 142, 147, .28); }
 .pj-notes__menu > button { justify-content: start; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; }
 .pj-notes__menu > button:hover, .pj-notes__sizes button:hover { background: var(--cluster-button-fill); }
 .pj-notes__menu button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.pj-notes__menu > button[data-font="serif"] { font-family: Charter, Georgia, serif; }
-.pj-notes__menu > button[data-font="mono"] { font-family: ui-monospace, Menlo, Consolas, monospace; }
-.pj-notes__menu > button[data-font="rounded"] { font-family: Comfortaa, sans-serif; }
 .pj-notes__swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .pj-notes__swatches button { display: grid; place-items: center; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-weight: 700; cursor: pointer; }
 .pj-notes__swatches button:hover { background: var(--cluster-button-fill); }
-.pj-notes__sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.pj-notes__sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
 .pj-notes__sizes button { padding: 5px 0; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
 
 /* Who else has the note open */
@@ -128,3 +119,20 @@ mark[data-color="gray"] { background: rgba(142, 142, 147, .28); }
 .pj-notes__quote button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .pj-notes__quote svg { width: 12px; height: 12px; }
 ::highlight(note-comments) { background-color: color-mix(in srgb, #57c1ff 28%, transparent); }
+
+/* Per-note font and size (any font, any px). */
+.pj-notes__doc.pj-notes__doc :is(textarea.pj-notes__editor, .pj-notes__read) { font-family: var(--note-font) !important; font-size: var(--note-size, 15px) !important; }
+.pj-notes__custom { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pj-notes__custom input[type="color"] { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; cursor: pointer; }
+.pj-notes__custom button { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-weight: 700; cursor: pointer; }
+.pj-notes__custom button:hover { background: var(--cluster-button-fill); }
+.pj-notes__custom .pj-notes__recent { width: 18px; height: 18px; border-radius: 50%; }
+.pj-notes__menu--font { max-height: 60vh; overflow: auto; }
+.pj-notes__menu > .pj-notes__upload { display: flex; flex-direction: row; align-items: center; gap: 6px; width: 100%; color: var(--accent); }
+.pj-notes__upload svg { width: 13px; height: 13px; }
+.pj-notes__menu-error { margin: 2px 8px; color: var(--danger); font-size: 11px; }
+.pj-notes__sizes input { width: 100%; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--cluster-button-fill); color: var(--text); font: inherit; font-size: 12px; }
+
+/* Inside a note everything takes the note's font; styled spans and font previews carry their own. */
+.pj-notes__doc.pj-notes__doc .pj-notes__read *:not(code, pre, kbd) { font-family: inherit !important; }
+.pj-notes__doc.pj-notes__doc [data-font][data-font] { font-family: var(--md-font) !important; }
