@@ -22,6 +22,7 @@ import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCa
 import { libraryCardFact } from "./library-facts";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { LibraryDuplicatesDialog } from "./LibraryDuplicatesDialog";
+import { LibraryTagDots, LibraryTagFilterChips } from "./LibraryTags";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
@@ -295,7 +296,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
       {libraryCardFact(item) ? <span className="library-card-fact">{libraryCardFact(item)}</span> : null}
       {(item.versionCount || 0) > 1 ? <span className="library-card-version" title={`${item.versionCount} versions`}>v{item.versionCount}</span> : null}
     </ClusterButton>
-    <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}</strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
+    <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryTagDots tags={item.tags} /></strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
   </article>;
 }
 
@@ -1996,7 +1997,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterSelect value={groupBy} onChange={(value) => setGroupBy(value as LibraryGroupMode)} ariaLabel="Group Library items" options={[{ value: "none", label: "No grouping" }, { value: "type", label: "Group by type" }, { value: "project", label: "Group by project" }, { value: "review", label: "Group by review state" }]} />
           <ClusterSelect value={filters.visibility} onChange={(visibility) => setFilters((value) => ({ ...value, visibility }))} ariaLabel="Filter Library visibility" options={[{ value: "all", label: "All visibility" }, { value: "internal", label: "Internal" }, { value: "project", label: "Project members" }, { value: "private", label: "Private" }]} />
           <ClusterButton unstyled type="button" className="library-clear-filters-v217" onClick={clearFilters} disabled={!activeFilterCount}>Clear filters</ClusterButton>
-          {popularTags.length ? <div className="library-tag-shortcuts-v14" aria-label="Popular loaded tags"><span>Tags</span>{popularTags.map(([tag, count]) => <ClusterButton key={tag} size="compact" variant="quiet" selected={filters.tag === tag} onClick={() => setFilters((value) => ({ ...value, tag: value.tag === tag ? "" : tag }))}>{tag}<small>{count}</small></ClusterButton>)}</div> : null}
+          {popularTags.length ? <div className="library-tag-shortcuts-v14" aria-label="Popular loaded tags"><span>Tags</span><LibraryTagFilterChips tags={popularTags} active={filters.tag} onPick={(tag) => setFilters((value) => ({ ...value, tag: value.tag === tag ? "" : tag }))} /></div> : null}
         </>
         </div> : null}
         {activeItem?.projectId ? <ProjectCollaborationStrip tool="library" projectId={activeItem.projectId} resourceId={activeItem.id} activity={`Library · ${activeItem.title}`} /> : null}

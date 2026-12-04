@@ -1951,6 +1951,20 @@ export function registerLibraryRoutes({
     return { ok: true, itemId: params.itemId, favorite: body.favorite };
   });
 
+  // Tag colors are studio-wide; anyone with Library edit can change one.
+  app.get("/api/library/tag-colors", async (request, reply) => {
+    if (!(await requireLibraryTool(request, reply, "view"))) return;
+    const rows = await prisma.libraryTagColor.findMany({ take: 2000 });
+    return { colors: Object.fromEntries(rows.map((row: any) => [row.name, row.color])) };
+  });
+  app.put("/api/library/tag-colors", async (request, reply) => {
+    if (!(await requireLibraryTool(request, reply, "edit"))) return;
+    const body = z.object({ name: z.string().trim().min(1).max(80), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable() }).parse(request.body || {});
+    if (body.color) await prisma.libraryTagColor.upsert({ where: { name: body.name }, create: { name: body.name, color: body.color.toLowerCase() }, update: { color: body.color.toLowerCase() } });
+    else await prisma.libraryTagColor.deleteMany({ where: { name: body.name } });
+    return { ok: true };
+  });
+
   // Files with identical bytes (same checksum) the viewer can see, biggest waste first.
   app.get("/api/library/duplicates", async (request, reply) => {
     const user = await getCurrentUser(request);

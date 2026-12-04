@@ -2704,6 +2704,13 @@ model LibraryFavorite {
 }
 
 
+/// Studio-wide color for a Library tag (tags themselves live on items).
+model LibraryTagColor {
+  name      String   @id
+  color     String
+  updatedAt DateTime @updatedAt
+}
+
 model LibraryCollection {
     id          String   @id @default(cuid())
     ownerId     String

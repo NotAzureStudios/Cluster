@@ -1,4 +1,5 @@
 import { libraryFactRows } from "./library-facts";
+import { setLibraryTagColor, TAG_SWATCHES, useLibraryTagColors } from "./library-tag-colors";
 import { LibraryUsagePanel } from "./LibraryUsagePanel";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
@@ -58,6 +59,8 @@ function Section({ id, title, meta, children }: { id: string; title: string; met
 
 function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
   const [value, setValue] = useState("");
+  const colors = useLibraryTagColors();
+  const [picking, setPicking] = useState<string | null>(null);
   const add = () => {
     const next = value.split(",").map((tag) => tag.trim()).filter(Boolean).filter((tag) => !tags.includes(tag));
     setValue("");
@@ -68,7 +71,12 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
     if (event.key === "Backspace" && !value && tags.length) onChange(tags.slice(0, -1));
   };
   return <div className="lib-insp__tags">
-    {tags.map((tag) => <span key={tag} className="lib-insp__tag">{tag}<button type="button" aria-label={`Remove tag ${tag}`} onClick={() => onChange(tags.filter((entry) => entry !== tag))}><ClusterIcon name="close" /></button></span>)}
+    {tags.map((tag) => <span key={tag} className="lib-insp__tag" style={colors[tag] ? { "--tag-color": colors[tag] } as CSSProperties : undefined}>
+      <button type="button" className="lib-tag-dot" aria-label={`Color for ${tag}`} aria-expanded={picking === tag} onClick={() => setPicking(picking === tag ? null : tag)} />
+      {tag}<button type="button" aria-label={`Remove tag ${tag}`} onClick={() => onChange(tags.filter((entry) => entry !== tag))}><ClusterIcon name="close" /></button>
+      {picking === tag ? <span className="lib-tag-swatches" role="menu">{TAG_SWATCHES.map((color) => <button key={color} type="button" aria-label={color} style={{ background: color }} aria-pressed={colors[tag] === color} onClick={() => { setPicking(null); void setLibraryTagColor(tag, color); }} />)}
+        <button type="button" className="lib-tag-swatches__none" aria-label="No color" onClick={() => { setPicking(null); void setLibraryTagColor(tag, null); }} /></span> : null}
+    </span>)}
     <input className="cl-bare" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={keyDown} onBlur={add} placeholder={tags.length ? "Add" : "Add tags"} aria-label="Add tag" />
   </div>;
 }
