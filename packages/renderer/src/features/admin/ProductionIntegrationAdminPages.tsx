@@ -17,6 +17,7 @@ import { copyClusterText } from "../../core/clipboard";
 import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh";
 import { useVisibleRefresh } from "../../core/visible-refresh";
 import { IntegrationProvidersPanel } from "./IntegrationProvidersPanel";
+import { PushNotificationsPanel } from "./PushNotificationsPanel";
 import "./admin.css";
 import "./source-control-admin.css";
 import "./admin-ops.css";
@@ -549,7 +550,7 @@ export function IntegrationsAdminPage() {
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [integrationView, setIntegrationView] = useState<"connected" | "catalog" | "discord">("connected");
+  const [integrationView, setIntegrationView] = useState<"connected" | "catalog" | "discord" | "push">("connected");
   const [discordBotState, setDiscordBotState] = useState<{ state: string; managed: boolean; message: string | null } | null>(null);
   const [discordGuilds, setDiscordGuilds] = useState<Array<{ id: string; primary: boolean; name?: string | null; iconUrl?: string | null; reachable?: boolean }>>([]);
   const [discordLinkCoverage, setDiscordLinkCoverage] = useState<{ active: number; linked: number; unlinked: number } | null>(null);
@@ -807,7 +808,7 @@ export function IntegrationsAdminPage() {
   return (
     <section className="ao admin-integrations" aria-label="Integrations">
       <div className="ao-bar">
-        <ClusterSegmentedControl value={integrationView} onChange={setIntegrationView} label="Integration workspace" options={[{ value: "connected", label: connections.length ? `Connected ${connections.length}` : "Connected" }, { value: "catalog", label: "Catalog" }, { value: "discord", label: "Discord" }]} />
+        <ClusterSegmentedControl value={integrationView} onChange={setIntegrationView} label="Integration workspace" options={[{ value: "connected", label: connections.length ? `Connected ${connections.length}` : "Connected" }, { value: "catalog", label: "Catalog" }, { value: "discord", label: "Discord" }, { value: "push", label: "iPhone" }]} />
         {integrationView === "discord" ? <ClusterSegmentedControl value={discordWorkspaceView} onChange={(next) => setDiscordWorkspaceView(next as typeof discordWorkspaceView)} label="Discord management views" options={[
           { value: "setup", label: "Setup" }, { value: "roles", label: "Roles" }, { value: "delivery", label: deliverySummary?.deliveries.failed ? `Deliveries ${deliverySummary.deliveries.failed}` : "Deliveries" },
         ]} /> : null}
@@ -829,6 +830,7 @@ export function IntegrationsAdminPage() {
         </div>}
       </section> : null}
       {integrationView === "catalog" ? <IntegrationProvidersPanel excludeCategories={["source-control"]} /> : null}
+      {integrationView === "push" ? <PushNotificationsPanel /> : null}
       {integrationView === "discord" ? <>
       {discordWorkspaceView === "setup" ? (() => {
         const bot = discordSetup?.bot;

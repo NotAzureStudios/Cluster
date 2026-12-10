@@ -130,4 +130,14 @@ final class FeatureTests: XCTestCase {
         XCTAssertFalse(mine.allocations[0].asset.isEquipment)
         XCTAssertEqual(InventoryApprovalsView.operation("seat_extend"), "Seat extension")
     }
+
+    func testPushTargets() {
+        let card = PushTarget(userInfo: ["aps": ["alert": ["title": "Card commented"]],
+                                         "cluster": ["entityType": "card", "entityId": "c1", "cardId": "c1", "projectId": "p1"]])
+        XCTAssertEqual(card.route, .card(id: "c1"))
+        XCTAssertEqual(PushTarget(entityType: "chat_conversation", entityId: "x", actor: "Jules").route, .conversation(id: "x", title: "Jules"))
+        XCTAssertEqual(PushTarget(entityType: "packet", entityId: "pk", title: "Starter pack").route, .packet(id: "pk", title: "Starter pack"))
+        XCTAssertEqual(PushTarget(projectId: "p1", projectName: "Azure").route, .project(id: "p1", name: "Azure"))
+        XCTAssertNil(PushTarget(userInfo: [:]).route)
+    }
 }

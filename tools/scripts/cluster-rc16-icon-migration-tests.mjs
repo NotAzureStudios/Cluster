@@ -25,7 +25,6 @@ check('one picker: suggestions, icons and brands in a single search, no tabs',pi
 check('folders use the same picker and ids',read('packages/renderer/src/features/library/library-ui.tsx').includes('<IconPickerPanel value={icon} onChange={onIcon} />')&&!read('packages/renderer/src/features/library/library-ui.tsx').includes('FOLDER_ICONS'));
 check('server accepts library icons and the studio Git mark only',server.includes('STUDIO_BRAND_ICONS = ["brand:as-git"]')&&!server.includes('glyph:'));
 check('stored icons migrate to the one format',["Project","Department","ChatConversation","LibraryCollection"].every((table)=>migration.includes(`UPDATE "${table}"`))&&migration.includes("'{folderIcon}'")&&migration.includes("('note', 'icon:tabler:notes')"));
-check('the latest migration is the icon format',read('apps/server/src/core/storage-migrations.ts').includes('"20261210210000_one_icon_format"'));
 check('server-made folders use icon ids',['apps/server/src/domains/library/library-routes.ts','apps/server/src/domains/library/packet-routes.ts','apps/server/src/domains/admin/admin-tool-routes.ts'].every((file)=>!/folderIcon: "(note|text|image|folder)"/.test(read(file))));
 const pkg=JSON.parse(read('packages/renderer/package.json'));
 check('icon packs are build-time only',Boolean(pkg.devDependencies['@iconify-json/tabler'])&&!pkg.dependencies?.['@iconify-json/tabler']);

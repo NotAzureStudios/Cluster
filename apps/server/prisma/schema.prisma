@@ -152,6 +152,7 @@ model User {
   chatParticipations ChatParticipant[]
   chatMessages ChatMessage[]
   contacts     Contact[]
+  pushDevices  PushDevice[]
   chatReactions ChatReaction[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
@@ -5212,4 +5213,26 @@ model Contact {
 
   @@index([ownerId])
   @@index([shared])
+}
+
+/// An iPhone that receives this person's notifications. Tied to the session
+/// that registered it: when that session ends, pushes stop.
+model PushDevice {
+  id            String    @id @default(cuid())
+  userId        String
+  sessionId     String?
+  token         String    @unique
+  platform      String    @default("ios")
+  environment   String
+  bundleId      String    @default("")
+  deviceName    String    @default("")
+  lastSentAt    DateTime?
+  failureReason String?
+  disabledAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, disabledAt])
 }

@@ -42,7 +42,7 @@ export function createServerDiscordRuntime(input: {
     return discord.executeDelivery(String(deliveryPayload.receiptId || ""), Math.max(1, Number(job.attempts || 1)));
   });
 
-  input.notificationService.setExternalDeliveryHandler((record: any) => discord.enqueueNotification(record));
+  input.notificationService.addExternalDeliveryHandler((record: any) => discord.enqueueNotification(record));
   registerDiscordProductionRoutes({ app: input.app, service: discord, authorization: input.authorization, enforceTargetAccess: input.enforceTargetAccess, logActivity: input.logActivity });
 
   const roleProjection = createDiscordRoleProjectionService({

@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import UIKit
+import UserNotifications
 
 struct LiveEntry: Identifiable {
     let id: Int
@@ -37,6 +39,9 @@ final class AppModel {
     private(set) var ticketsChanged = 0
     private(set) var notificationsChanged = 0
     private var liveSequence = 0
+    /// A screen opened from a notification, shown over the tabs.
+    var deepLink: DeepLink?
+    private let pushTokenKey = "cluster.pushToken"
 
     private let serverKey = SharedStore.serverKey
     private let recentKey = "cluster.recent"
@@ -95,6 +100,9 @@ final class AppModel {
     func shareSession() { if phase == .ready { SharedStore.save(server: api?.baseURL) } }
 
     func signOut() async {
+        if let token = UserDefaults.standard.string(forKey: pushTokenKey) {
+            try? await api?.call("DELETE", "/api/me/push-devices/\(token)")
+        }
         try? await api?.call("POST", "/api/auth/logout")
         endSession()
     }
@@ -106,10 +114,46 @@ final class AppModel {
         phase = .connect
     }
 
-    /// Chat and ticket badges for the tab bar and the Chat list.
+    /// Asks once for permission, then registers with Apple on every launch
+    /// (the token can change). The token reaches the server in `registerPush`.
+    func enablePush() async {
+        #if DEBUG
+        if Demo.isOn { return }
+        #endif
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            guard (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) == true else { return }
+        } else if settings.authorizationStatus == .denied {
+            return
+        }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    func registerPush(token: String) async {
+        UserDefaults.standard.set(token, forKey: pushTokenKey)
+        guard phase == .ready, let api else { return }
+        #if DEBUG
+        let environment = "sandbox"
+        #else
+        let environment = "production"
+        #endif
+        try? await api.call("POST", "/api/me/push-devices", ["token": token, "environment": environment,
+                                                              "bundleId": Bundle.main.bundleIdentifier ?? "", "deviceName": UIDevice.current.name])
+    }
+
+    func open(_ target: PushTarget) {
+        guard phase == .ready else { return }
+        deepLink = DeepLink(route: target.route ?? .notifications)
+    }
+
+    /// Chat and ticket badges for the tab bar and the Chat list, and the app icon's unread count.
     func refreshBadges() async {
         guard phase == .ready, let api else { return }
         if let chat = try? await api.get("/api/chat/summary", as: ChatSummary.self) { chatUnread = chat.total }
+        if let summary = try? await api.get("/api/notifications/summary", as: NotificationSummary.self) {
+            try? await UNUserNotificationCenter.current().setBadgeCount(summary.summary.unread)
+        }
         do {
             let tickets = try await api.get("/api/studio/tickets/summary", as: TicketSummary.self)
             ticketsAvailable = true
@@ -205,6 +249,8 @@ final class AppModel {
             cookies.forEach(HTTPCookieStorage.shared.deleteCookie)
         }
         SharedStore.save(server: nil)
+        Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
+        deepLink = nil
         user = nil
         chatUnread = 0
         ticketsWaiting = 0

@@ -1,11 +1,12 @@
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import { clusterSecretFingerprint } from "../../core/crypto-service.js";
 import { rewrapYouTubeSecrets } from "../youtube/youtube-sync.js";
+import { rewrapPushSecrets } from "../push/push-routes.js";
 
-type RewrapSummary = { mfaSecrets: number; webhookSecrets: number; integrationSecrets: number; youtubeSecrets: number };
+type RewrapSummary = { mfaSecrets: number; webhookSecrets: number; integrationSecrets: number; youtubeSecrets: number; pushSecrets: number };
 
 export async function rewrapSecuritySecrets(prisma: any): Promise<RewrapSummary> {
-  const summary: RewrapSummary = { mfaSecrets: 0, webhookSecrets: 0, integrationSecrets: 0, youtubeSecrets: 0 };
+  const summary: RewrapSummary = { mfaSecrets: 0, webhookSecrets: 0, integrationSecrets: 0, youtubeSecrets: 0, pushSecrets: 0 };
   const pageSize = 250;
 
   let mfaCursor: string | null = null;
@@ -67,5 +68,6 @@ export async function rewrapSecuritySecrets(prisma: any): Promise<RewrapSummary>
   }
 
   summary.youtubeSecrets = await rewrapYouTubeSecrets(prisma);
+  summary.pushSecrets = await rewrapPushSecrets(prisma);
   return summary;
 }

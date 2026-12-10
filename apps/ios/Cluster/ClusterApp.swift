@@ -3,6 +3,7 @@ import WidgetKit
 
 @main
 struct ClusterApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -12,6 +13,7 @@ struct ClusterApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .onAppear { AppDelegate.model = model }
                 .font(.cBody)
                 .tint(.clusterAccent)
                 // Widget taps: cluster://tasks, cluster://time.
@@ -70,5 +72,13 @@ struct MainTabView: View {
         // One live connection for chat, tickets and notifications while signed in.
         .task { await model.runLive() }
         .task { await model.refreshBadges() }
+        .task { await model.enablePush() }
+        .sheet(item: Bindable(model).deepLink) { link in
+            NavigationStack {
+                RouteView(route: link.route)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.deepLink = nil } } }
+                    .clusterRoutes()
+            }
+        }
     }
 }

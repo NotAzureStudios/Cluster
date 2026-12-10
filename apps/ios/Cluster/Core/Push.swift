@@ -1,0 +1,76 @@
+import UIKit
+import UserNotifications
+
+/// Where a tapped push should open, read from the payload the server sends.
+struct PushTarget: Sendable, Equatable {
+    var entityType: String?
+    var entityId: String?
+    var cardId: String?
+    var projectId: String?
+    var projectName: String?
+    var actor: String?
+    var title: String?
+
+    init(entityType: String? = nil, entityId: String? = nil, cardId: String? = nil, projectId: String? = nil, projectName: String? = nil, actor: String? = nil, title: String? = nil) {
+        self.entityType = entityType; self.entityId = entityId; self.cardId = cardId
+        self.projectId = projectId; self.projectName = projectName; self.actor = actor; self.title = title
+    }
+
+    init(userInfo: [AnyHashable: Any]) {
+        let cluster = userInfo["cluster"] as? [String: Any] ?? [:]
+        let alert = (userInfo["aps"] as? [String: Any])?["alert"] as? [String: Any]
+        self.init(entityType: cluster["entityType"] as? String, entityId: cluster["entityId"] as? String, cardId: cluster["cardId"] as? String,
+                  projectId: cluster["projectId"] as? String, projectName: cluster["projectName"] as? String, actor: cluster["actor"] as? String,
+                  title: alert?["title"] as? String)
+    }
+
+    /// The screen to open, or nil for the notification list.
+    var route: Route? {
+        if let id = entityId {
+            switch entityType {
+            case "chat_conversation": return .conversation(id: id, title: actor ?? "Chat")
+            case "portal_request": return .ticket(id: id)
+            case "studio_form": return .forms
+            case "packet": return .packet(id: id, title: title ?? "Packet")
+            case "library": return .libraryItem(id: id)
+            case "contact": return .contact(id: id)
+            default: break
+            }
+        }
+        if let card = cardId { return .card(id: card) }
+        if let project = projectId { return .project(id: project, name: projectName ?? "Project") }
+        return nil
+    }
+}
+
+/// A route opened from outside the tabs, shown over them.
+struct DeepLink: Identifiable {
+    let id = UUID()
+    let route: Route
+}
+
+/// Receives the device token and taps on notifications.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    @MainActor static weak var model: AppModel?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        Task { @MainActor in await AppDelegate.model?.registerPush(token: token) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let target = PushTarget(userInfo: response.notification.request.content.userInfo)
+        await MainActor.run { AppDelegate.model?.open(target) }
+    }
+}

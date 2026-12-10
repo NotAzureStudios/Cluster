@@ -193,9 +193,10 @@ enum Route: Hashable {
     }
 }
 
-extension View {
-    func clusterRoutes() -> some View {
-        navigationDestination(for: Route.self) { route in
+/// The screen for a route: pushed inside a tab, or shown from a notification.
+struct RouteView: View {
+    let route: Route
+    var body: some View {
             switch route {
             case let .project(id, name): ProjectDetailView(projectId: id, name: name)
             case let .board(id, name): BoardView(boardId: id, name: name)
@@ -222,6 +223,11 @@ extension View {
             case let .asset(id): AssetView(assetID: id)
             case .inventoryApprovals: InventoryApprovalsView()
             }
-        }
+    }
+}
+
+extension View {
+    func clusterRoutes() -> some View {
+        navigationDestination(for: Route.self) { RouteView(route: $0) }
     }
 }

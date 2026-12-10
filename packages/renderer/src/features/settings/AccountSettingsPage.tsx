@@ -1585,6 +1585,14 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                       </ClusterNativeSelect>
                     </div>
                     <div className="field">
+                      <label>iPhone</label>
+                      <ClusterNativeSelect value={settings.notificationMobilePush || "all"} onChange={(e) => patch("notificationMobilePush", e.target.value as Settings["notificationMobilePush"])}>
+                        <option value="all">Push everything that would alert you</option>
+                        <option value="important">Important, mentions and requests only</option>
+                        <option value="off">Don't push</option>
+                      </ClusterNativeSelect>
+                    </div>
+                    <div className="field">
                       <label>Escalation</label>
                       <ClusterNativeSelect value={settings.notificationEscalationMode || "standard"} onChange={(e) => patch("notificationEscalationMode", e.target.value as Settings["notificationEscalationMode"])}>
                         <option value="standard">Standard priority</option>

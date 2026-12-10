@@ -254,7 +254,7 @@ export function createNotificationService(deps: {
   });
   const liveSubscribers = new Map<string, Set<(item: any) => void>>();
   let visibilityFilter: ((userId: string, items: any[]) => Promise<any[]>) | null = null;
-  let externalDeliveryHandler: ((record: any) => Promise<unknown> | unknown) | null = null;
+  const externalDeliveryHandlers = new Set<(record: any) => Promise<unknown> | unknown>();
 
   function summaryCacheKey(userId: string, categories?: string[], visibilityBypass = false) {
     return `${String(userId)}:${visibilityBypass ? "aggregate" : "visible"}:${[...(categories || [])].map(String).sort().join(",")}`;
@@ -418,8 +418,8 @@ export function createNotificationService(deps: {
       if (result.count) invalidateSummaryCache(recipient.id);
       if (!options.historical) for (const record of result.records || []) {
         await publishLive(record);
-        if (externalDeliveryHandler) {
-          try { await externalDeliveryHandler(record); } catch (error) { deps.logger?.warn?.(error, "notification external delivery enqueue failed"); }
+        for (const handler of externalDeliveryHandlers) {
+          try { await handler(record); } catch (error) { deps.logger?.warn?.(error, "notification external delivery enqueue failed"); }
         }
       }
     }
@@ -466,7 +466,8 @@ export function createNotificationService(deps: {
     materialize,
     setVisibilityFilter(filter: ((userId: string, items: any[]) => Promise<any[]>) | null) { visibilityFilter = filter; },
     setSubscriptionAuthorization(authorizer: Parameters<typeof subscriptions.setRecipientAuthorizer>[0]) { subscriptions.setRecipientAuthorizer(authorizer); },
-    setExternalDeliveryHandler(handler: ((record: any) => Promise<unknown> | unknown) | null) { externalDeliveryHandler = handler; },
+    /** Discord, phone pushes: each runs after a notification lands in someone's inbox. */
+    addExternalDeliveryHandler(handler: (record: any) => Promise<unknown> | unknown) { externalDeliveryHandlers.add(handler); return () => externalDeliveryHandlers.delete(handler); },
     publishRecord(record: any) {
       if (record) runNotificationSideEffect(
         () => publishLive(record),

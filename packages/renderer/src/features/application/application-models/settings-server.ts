@@ -263,6 +263,7 @@ export type Settings = {
   notificationProjectModes?: Record<string, "all" | "important" | "off">;
   notificationToolModes?: Partial<Record<"project" | "boards" | "whiteboards" | "review" | "builds" | "qa" | "tickets" | "scheduler" | "calendar" | "timeline" | "library" | "people" | "automation" | "system", "all" | "important" | "off">>;
   notificationPriorityFloor?: "all" | "medium" | "high" | "critical";
+  notificationMobilePush?: "all" | "important" | "off";
   notificationEscalationMode?: "standard" | "action-required" | "aggressive";
   notificationCategoryDelivery?: Partial<Record<"activity" | "mentions" | "approvals" | "delivery" | "qa" | "schedule" | "work" | "system", "toast" | "native" | "both" | "silent" | "off">>;
   notificationQuietHoursBehavior?: "silent" | "critical-only" | "normal";

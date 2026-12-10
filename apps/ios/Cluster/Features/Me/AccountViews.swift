@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UserNotifications
 
 /// Your account as the server stores it, for the settings screens.
 struct AccountSnapshot: Decodable {
@@ -210,16 +211,28 @@ struct NotificationSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var snapshot: AccountSnapshot?
     @State private var error: String?
+    @State private var systemAllowed: Bool?
 
     static let floors = [("all", "Everything"), ("medium", "Medium and up"), ("high", "High and up"), ("critical", "Critical only")]
     static let digests = [("off", "Off"), ("daily", "Daily"), ("weekly", "Weekly")]
     static let quietBehaviours = [("silent", "Silence everything"), ("critical-only", "Critical only"), ("normal", "Deliver normally")]
+    static let phone = [("all", "Everything that alerts you"), ("important", "Important only"), ("off", "Off")]
     static let topics = [("notifyDueDates", "Due dates"), ("notifyUpcomingEvents", "Upcoming events"), ("notifyCardCreated", "New cards"),
                          ("notifyCardMoved", "Cards moved"), ("notifyCardCompleted", "Cards completed")]
 
     var body: some View {
         Form {
             if let snapshot {
+                Section {
+                    if systemAllowed == false {
+                        Button("Allow notifications in Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    }
+                    Picker("Push to this iPhone", selection: binding("notificationMobilePush", default: "all", snapshot)) {
+                        ForEach(Self.phone, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                } footer: { Text("Important only keeps high-priority work, requests and mentions.") }
                 Section {
                     Picker("Show", selection: binding("notificationPriorityFloor", default: "all", snapshot)) {
                         ForEach(Self.floors, id: \.0) { Text($0.1).tag($0.0) }
@@ -258,6 +271,8 @@ struct NotificationSettingsView: View {
     }
 
     private func load() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        systemAllowed = status == .notDetermined ? nil : status != .denied
         do { snapshot = try await model.client.get("/api/me/preferences", as: AccountSnapshot.self); error = nil }
         catch { self.error = error.localizedDescription }
     }
