@@ -101,10 +101,10 @@ final class FeatureTests: XCTestCase {
     }
 
     func testChannelStats() throws {
-        XCTAssertEqual(Stat.change(120, 100)!, 0.2, accuracy: 0.0001)
-        XCTAssertNil(Stat.change(5, 0))
-        XCTAssertEqual(Stat.duration(199), "3:19")
-        XCTAssertEqual(Stat.signed(0), "0")
+        XCTAssertEqual(Metric.change(120, 100)!, 0.2, accuracy: 0.0001)
+        XCTAssertNil(Metric.change(5, 0))
+        XCTAssertEqual(Metric.duration(199), "3:19")
+        XCTAssertEqual(Metric.signed(0), "0")
         let data = try decode("""
         {"ok":true,"channel":{"id":"c1","channelId":"UC","title":"Azure Studios","handle":"@azurestudios","thumbnailUrl":null,"subscriberCount":4820,
         "videoCount":10,"viewCount":183400,"status":"reauth","lastError":"Connect again.","lastSyncedAt":"2026-12-04T16:56:31.133Z"},"days":28,"lastDay":"2026-12-02",

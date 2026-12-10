@@ -27,7 +27,7 @@ private struct ChannelRow: View {
             Thumb(url: channel.thumbnailUrl, symbol: "play.rectangle.fill").frame(width: 44, height: 44).clipShape(Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(channel.title).font(.cBody)
-                Text([channel.handle, channel.subscriberCount.map { "\(Stat.short($0)) subscribers" }].compactMap { $0 }.joined(separator: " · "))
+                Text([channel.handle, channel.subscriberCount.map { "\(Metric.short($0)) subscribers" }].compactMap { $0 }.joined(separator: " · "))
                     .font(.cCaption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -57,10 +57,10 @@ struct ChannelView: View {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        StatTile(label: "Views", value: Stat.short(data.totals.current.views), change: Stat.change(data.totals.current.views, data.totals.previous.views))
-                        StatTile(label: "Watch hours", value: Stat.short(Int(data.totals.current.watchHours.rounded())), change: Stat.change(data.totals.current.watchHours, data.totals.previous.watchHours))
-                        StatTile(label: "Subscribers", value: Stat.signed(data.totals.current.subscribers), change: Stat.change(data.totals.current.subscribers, data.totals.previous.subscribers))
-                        StatTile(label: "Avg view", value: Stat.duration(data.totals.current.avgViewSeconds), change: Stat.change(data.totals.current.avgViewSeconds, data.totals.previous.avgViewSeconds))
+                        StatTile(label: "Views", value: Metric.short(data.totals.current.views), change: Metric.change(data.totals.current.views, data.totals.previous.views))
+                        StatTile(label: "Watch hours", value: Metric.short(Int(data.totals.current.watchHours.rounded())), change: Metric.change(data.totals.current.watchHours, data.totals.previous.watchHours))
+                        StatTile(label: "Subscribers", value: Metric.signed(data.totals.current.subscribers), change: Metric.change(data.totals.current.subscribers, data.totals.previous.subscribers))
+                        StatTile(label: "Avg view", value: Metric.duration(data.totals.current.avgViewSeconds), change: Metric.change(data.totals.current.avgViewSeconds, data.totals.previous.avgViewSeconds))
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -177,7 +177,7 @@ private struct VideoRow: View {
     }
 
     private var detail: String {
-        [video.views.map { "\(Stat.short($0)) views" }, video.avgViewPercent28d.map { "\(Int($0))% watched" },
+        [video.views.map { "\(Metric.short($0)) views" }, video.avgViewPercent28d.map { "\(Int($0))% watched" },
          video.publishedAt.map { Format.relative($0) }, video.privacyStatus == "public" ? nil : video.privacyStatus?.capitalized]
             .compactMap { $0 }.joined(separator: " · ")
     }
@@ -198,7 +198,7 @@ private struct Thumb: View {
     }
 }
 
-enum Stat {
+enum Metric {
     static func short(_ value: Int) -> String { value.formatted(.number.notation(.compactName).precision(.significantDigits(1...3))) }
     static func signed(_ value: Int) -> String { (value > 0 ? "+" : "") + short(value) }
     static func duration(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
