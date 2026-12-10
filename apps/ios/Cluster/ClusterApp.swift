@@ -24,6 +24,7 @@ struct ClusterApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.refreshBadges() } }
             if phase == .background {
                 model.shareSession()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -63,7 +64,11 @@ struct MainTabView: View {
             ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
             LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag("library")
             ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
+                .badge(model.chatUnread + model.ticketsWaiting)
         }
         .minimizingTabBar()
+        // One live connection for chat, tickets and notifications while signed in.
+        .task { await model.runLive() }
+        .task { await model.refreshBadges() }
     }
 }

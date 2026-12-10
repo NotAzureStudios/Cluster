@@ -26,6 +26,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos and videos for your studio Library, and scan inventory labels.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Save studio contacts to your iPhone's Contacts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Cluster connects to your studio's server on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>

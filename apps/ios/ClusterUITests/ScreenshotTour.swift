@@ -47,10 +47,22 @@ final class ScreenshotTour: XCTestCase {
             back()
             back()
         }
-        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Requests'")).firstMatch) {
-            snap("16 Requests")
-            if tap(app.collectionViews.cells.element(boundBy: 1)) { snap("17 Request") }
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tickets'")).firstMatch) {
+            snap("16 Tickets")
+            if tap(app.collectionViews.cells.element(boundBy: 1)) { snap("17 Ticket"); back() }
+            back()
         }
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Contacts'")).firstMatch) {
+            snap("18 Contacts")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dana'")).firstMatch) { snap("19 Contact"); back() }
+            back()
+        }
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Jules'")).firstMatch) {
+            snap("20 Conversation")
+            if tap(app.buttons["Conversation settings"]) { snap("21 Conversation settings"); _ = tap(app.buttons["Done"]) }
+            back()
+        }
+        if tap(app.buttons["New message"]) { snap("22 New message"); _ = tap(app.buttons["Cancel"]) }
     }
 
     private func back() {

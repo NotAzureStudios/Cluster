@@ -267,7 +267,7 @@ struct LibraryRow: View {
     }
 }
 
-private struct PickedMovie: Transferable {
+struct PickedMovie: Transferable {
     let url: URL
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(contentType: .movie) { movie in SentTransferredFile(movie.url) } importing: { received in
@@ -279,12 +279,15 @@ private struct PickedMovie: Transferable {
     }
 }
 
-/// Streams a Library video with the session cookie.
-private struct StreamingVideo: View {
+/// Streams a server video (Library or chat) with the session cookie.
+struct StreamingVideo: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let item: LibraryItem
+    let path: String?
     @State private var player: AVPlayer?
+
+    init(item: LibraryItem) { path = item.fileUrl }
+    init(path: String) { self.path = path }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -299,7 +302,7 @@ private struct StreamingVideo: View {
             .accessibilityLabel("Close")
         }
         .onAppear {
-            guard let api = model.api, let path = item.fileUrl else { return }
+            guard let api = model.api, let path else { return }
             let asset = AVURLAsset(url: api.url(for: path), options: [AVURLAssetHTTPCookiesKey: api.cookies])
             let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             self.player = player
@@ -309,7 +312,7 @@ private struct StreamingVideo: View {
     }
 }
 
-private struct NoteReader: View {
+struct NoteReader: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let item: LibraryItem
@@ -367,5 +370,51 @@ private struct CameraPicker: UIViewControllerRepresentable {
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { done(nil) }
+    }
+}
+
+/// One Library item opened from elsewhere (a chat message): a folder opens as
+/// a folder, anything else as a row that opens like it does in the Library.
+struct LibraryItemView: View {
+    @Environment(AppModel.self) private var model
+    let itemId: String
+    @State private var preview: URL?
+    @State private var video: LibraryItem?
+    @State private var note: LibraryItem?
+    @State private var opening = false
+    @State private var error: String?
+
+    var body: some View {
+        Loader(load: { try await model.client.get("/api/library/\(itemId)", as: LibraryItem.self) }) { item, _ in
+            if item.isFolder {
+                LibraryFolderView(folderId: item.id, title: item.title)
+            } else {
+                List {
+                    Button { open(item) } label: { LibraryRow(item: item, busy: opening) }
+                        .buttonStyle(.plain)
+                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+                }
+                .navigationTitle(item.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .task { open(item) }
+            }
+        }
+        .quickLookPreview($preview)
+        .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
+        .sheet(item: $note) { item in NoteReader(item: item) }
+    }
+
+    private func open(_ item: LibraryItem) {
+        error = nil
+        if item.type == "link", let link = item.externalUrl, let url = URL(string: link) { UIApplication.shared.open(url); return }
+        if item.type == "note" { note = item; return }
+        if item.mimeGroup == "video", item.fileUrl != nil { video = item; return }
+        guard let path = item.fileUrl else { error = "Open \(item.title) in Cluster on the web."; return }
+        opening = true
+        Task {
+            do { preview = try await model.client.download(path, fileName: item.fileName) }
+            catch { self.error = error.localizedDescription }
+            opening = false
+        }
     }
 }

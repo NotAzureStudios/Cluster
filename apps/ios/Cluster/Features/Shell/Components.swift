@@ -157,12 +157,29 @@ enum Route: Hashable {
     case board(id: String, name: String)
     case card(id: String)
     case announcements
-    case requests
-    case request(id: String)
+    case tickets
+    case ticket(id: String)
+    case conversation(id: String, title: String)
     case notifications
     case folder(id: String, title: String)
+    case libraryItem(id: String)
     case people
     case person(id: String)
+    case contacts
+    case contact(id: String)
+
+    /// Where something sent in a chat message opens, if the app can open it.
+    static func object(_ object: ChatObject) -> Route? {
+        switch object.kind {
+        case "project": .project(id: object.id, name: object.title)
+        case "board": .board(id: object.id, name: object.title)
+        case "card": .card(id: object.id)
+        case "user": .person(id: object.id)
+        case "contact": .contact(id: object.id)
+        case "library", "packet": .libraryItem(id: object.id)
+        default: nil
+        }
+    }
 }
 
 extension View {
@@ -173,12 +190,16 @@ extension View {
             case let .board(id, name): BoardView(boardId: id, name: name)
             case let .card(id): CardDetailView(cardId: id)
             case .announcements: AnnouncementsView()
-            case .requests: RequestsView()
-            case let .request(id): RequestDetailView(requestId: id)
+            case .tickets: TicketsView()
+            case let .ticket(id): TicketDetailView(ticketId: id)
+            case let .conversation(id, title): ConversationView(conversationId: id, title: title)
             case .notifications: NotificationsView()
             case let .folder(id, title): LibraryFolderView(folderId: id, title: title)
+            case let .libraryItem(id): LibraryItemView(itemId: id)
             case .people: PeopleView()
             case let .person(id): ProfileView(userId: id)
+            case .contacts: ContactsView()
+            case let .contact(id): ContactDetailView(contactId: id)
             }
         }
     }

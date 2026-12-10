@@ -1,6 +1,11 @@
 import Foundation
 import Observation
 
+struct LiveEntry: Identifiable {
+    let id: Int
+    let event: ChatLiveEvent
+}
+
 struct MFAChallenge: Equatable {
     let token: String
     let recoveryAvailable: Bool
@@ -20,6 +25,18 @@ final class AppModel {
     var tab = "home"
     var user: User?
     private(set) var api: ClusterAPI?
+
+    // Badges and live updates while signed in.
+    var chatUnread = 0
+    var ticketsWaiting = 0
+    /// Tickets are only for people with the Tickets tool; the row hides otherwise.
+    var ticketsAvailable = false
+    /// Chat events from the live stream, newest last. Views remember the last id they handled.
+    private(set) var chatLog: [LiveEntry] = []
+    /// Bumped when tickets or notifications change, so open screens can reload.
+    private(set) var ticketsChanged = 0
+    private(set) var notificationsChanged = 0
+    private var liveSequence = 0
 
     private let serverKey = SharedStore.serverKey
     private let recentKey = "cluster.recent"
@@ -89,6 +106,68 @@ final class AppModel {
         phase = .connect
     }
 
+    /// Chat and ticket badges for the tab bar and the Chat list.
+    func refreshBadges() async {
+        guard phase == .ready, let api else { return }
+        if let chat = try? await api.get("/api/chat/summary", as: ChatSummary.self) { chatUnread = chat.total }
+        do {
+            let tickets = try await api.get("/api/studio/tickets/summary", as: TicketSummary.self)
+            ticketsAvailable = true
+            ticketsWaiting = tickets.total
+        } catch {
+            if (error as? APIError)?.status == 403 { ticketsAvailable = false; ticketsWaiting = 0 }
+        }
+    }
+
+    /// Keeps one connection to the server's live stream while signed in, and
+    /// reconnects with a growing delay when it drops.
+    func runLive() async {
+        #if DEBUG
+        if Demo.isOn { return }
+        #endif
+        var delay: Double = 2
+        while !Task.isCancelled, phase == .ready, let api {
+            do {
+                let bytes = try await api.stream("/api/notifications/stream")
+                delay = 2
+                await refreshBadges()
+                var event = "message"
+                // One "event:" line, then one "data:" line per frame.
+                for try await line in bytes.lines {
+                    if line.hasPrefix("event:") {
+                        event = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+                    } else if line.hasPrefix("data:") {
+                        handleLive(event, Data(line.dropFirst(5).trimmingCharacters(in: .whitespaces).utf8))
+                        event = "message"
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {}
+            try? await Task.sleep(for: .seconds(delay))
+            delay = min(delay * 2, 60)
+        }
+    }
+
+    private func handleLive(_ event: String, _ data: Data) {
+        switch event {
+        case "chat":
+            guard let value = try? JSONDecoder.cluster.decode(ChatLiveEvent.self, from: data) else { return }
+            liveSequence += 1
+            chatLog.append(LiveEntry(id: liveSequence, event: value))
+            if chatLog.count > 200 { chatLog.removeFirst(chatLog.count - 200) }
+            if ["message", "updated", "read", "conversation"].contains(value.kind) { Task { await refreshBadges() } }
+        case "tickets":
+            ticketsChanged += 1
+            Task { await refreshBadges() }
+        case "notification":
+            notificationsChanged += 1
+            Task { await refreshBadges() }
+        default:
+            break
+        }
+    }
+
     private func use(_ url: URL) {
         let api = ClusterAPI(baseURL: url)
         api.onSignedOut = { [weak self] in
@@ -127,6 +206,9 @@ final class AppModel {
         }
         SharedStore.save(server: nil)
         user = nil
+        chatUnread = 0
+        ticketsWaiting = 0
+        chatLog = []
         phase = .signIn
     }
 }

@@ -2,40 +2,218 @@ import SwiftUI
 
 private struct ChatSnapshot {
     let feed: AnnouncementFeed
-    let awaiting: Int
+    let conversations: [ChatConversation]
 }
 
 struct ChatView: View {
     @Environment(AppModel.self) private var model
+    @State private var path = NavigationPath()
+    @State private var composing = false
 
     var body: some View {
-        NavigationStack {
-            Loader(load: load) { chat, _ in
+        NavigationStack(path: $path) {
+            Loader(load: load) { chat, reload in
                 List {
-                    NavigationLink(value: Route.announcements) {
-                        ChannelRow(title: "Announcements", icon: "megaphone.fill",
-                                   detail: chat.feed.announcements.first?.title, badge: chat.feed.unread.count)
-                    }
-                    if chat.feed.manager {
-                        NavigationLink(value: Route.requests) {
-                            ChannelRow(title: "Requests", icon: "tray.full.fill", detail: "Players and clients", badge: chat.awaiting)
+                    Section {
+                        NavigationLink(value: Route.announcements) {
+                            ChannelRow(title: "Announcements", icon: "megaphone.fill", detail: chat.feed.announcements.first?.title, badge: chat.feed.unread.count)
+                        }
+                        if model.ticketsAvailable {
+                            NavigationLink(value: Route.tickets) {
+                                ChannelRow(title: "Tickets", icon: "ticket.fill", detail: "Players and clients", badge: model.ticketsWaiting)
+                            }
+                        }
+                        NavigationLink(value: Route.contacts) {
+                            ChannelRow(title: "Contacts", icon: "person.text.rectangle.fill", detail: "Clients, vendors, talent and press", badge: 0)
+                        }
+                        NavigationLink(value: Route.people) {
+                            ChannelRow(title: "People", icon: "person.2.fill", detail: "Your studio, contractors and clients", badge: 0)
                         }
                     }
-                    NavigationLink(value: Route.people) {
-                        ChannelRow(title: "People", icon: "person.2.fill", detail: "Your studio, contractors and clients", badge: 0)
+                    Section("Messages") {
+                        if chat.conversations.isEmpty { EmptyNote(text: "No messages yet") }
+                        ForEach(chat.conversations) { conversation in
+                            NavigationLink(value: Route.conversation(id: conversation.id, title: conversation.title)) {
+                                ConversationRow(conversation: conversation)
+                            }
+                        }
                     }
+                }
+                // New messages, edits and reads change the list; typing doesn't.
+                .onChange(of: model.chatLog.last?.id) {
+                    guard let kind = model.chatLog.last?.event.kind, kind != "typing", kind != "seen" else { return }
+                    Task { await reload() }
                 }
             }
             .navigationTitle("Chat")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { composing = true } label: { Image(systemName: "square.and.pencil") }
+                        .accessibilityLabel("New message")
+                }
+            }
+            .sheet(isPresented: $composing) {
+                NewConversationView { id, title in path.append(Route.conversation(id: id, title: title)) }
+            }
             .clusterRoutes()
         }
     }
 
     private func load() async throws -> ChatSnapshot {
-        let feed = try await model.client.get("/api/announcements", as: AnnouncementFeed.self)
-        guard feed.manager else { return ChatSnapshot(feed: feed, awaiting: 0) }
-        let requests = try? await model.client.get("/api/studio/portal-requests?status=active", as: PortalRequestList.self)
-        return ChatSnapshot(feed: feed, awaiting: requests?.requests.filter(\.awaitingStudio).count ?? 0)
+        async let feed = model.client.get("/api/announcements", as: AnnouncementFeed.self)
+        async let conversations = try? model.client.get("/api/chat/conversations", as: ChatConversationList.self).conversations
+        let result = ChatSnapshot(feed: try await feed, conversations: await conversations ?? [])
+        await model.refreshBadges()
+        return result
+    }
+}
+
+struct ConversationRow: View {
+    let conversation: ChatConversation
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ConversationAvatar(conversation: conversation, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(conversation.title).font(conversation.unread > 0 ? .cHeadline : .cBody).lineLimit(1)
+                    if conversation.priority == true { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.yellow).accessibilityLabel("Priority") }
+                    if conversation.muted { Image(systemName: "bell.slash.fill").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityLabel("Muted") }
+                    Spacer(minLength: 6)
+                    Text(Format.relative(conversation.lastMessageAt)).font(.cCaption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text(conversation.preview?.nonEmpty ?? (conversation.basic ? "Text only" : "No messages yet"))
+                        .font(.cFootnote).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer(minLength: 6)
+                    if conversation.unread > 0 {
+                        Text("\(conversation.unread)").font(.cCaption).foregroundStyle(.white)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(conversation.muted ? Color.secondary : Color.clusterAccent, in: Capsule())
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A person's picture, or for a group a symbol in the group's color.
+struct ConversationAvatar: View {
+    let conversation: ChatConversation
+    var size: CGFloat = 40
+
+    var body: some View {
+        if conversation.isGroup || conversation.people.count != 1 {
+            Image(systemName: "person.3.fill")
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .foregroundStyle(Color(hex: conversation.color) ?? .clusterAccent)
+                .frame(width: size, height: size)
+                .background((Color(hex: conversation.color) ?? .clusterAccent).opacity(0.18), in: Circle())
+                .accessibilityHidden(true)
+        } else {
+            Avatar(name: conversation.people[0].name, url: conversation.people[0].avatarUrl, size: size)
+        }
+    }
+}
+
+/// Pick one person for a direct message, or several (with a name) for a group.
+struct NewConversationView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let started: (String, String) -> Void
+    @State private var query = ""
+    @State private var picked: [ChatPeople.Entry] = []
+    @State private var title = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Loader(load: { try await model.client.get("/api/chat/people", as: ChatPeople.self).people }) { people, _ in
+                let shown = query.nonEmpty.map { term in people.filter { "\($0.name) \($0.username ?? "")".localizedCaseInsensitiveContains(term) } } ?? people
+                List {
+                    if !picked.isEmpty {
+                        Section {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(picked) { person in
+                                        Button { picked.removeAll { $0.id == person.id } } label: {
+                                            Label(person.name, systemImage: "xmark").labelStyle(TrailingIconLabel())
+                                        }
+                                        .font(.cCaption)
+                                        .glassButton()
+                                        .controlSize(.small)
+                                    }
+                                }
+                            }
+                            if picked.count > 1 { TextField("Group name (optional)", text: $title) }
+                        } footer: {
+                            if picked.contains(where: { $0.type != nil }) { Text("Chats with clients and contractors are text only.") }
+                        }
+                    }
+                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+                    Section {
+                        if shown.isEmpty { EmptyNote(text: "No one matches") }
+                        ForEach(shown) { person in
+                            let chosen = picked.contains { $0.id == person.id }
+                            Button {
+                                if chosen { picked.removeAll { $0.id == person.id } } else { picked.append(person) }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Avatar(name: person.name, url: person.avatarUrl, size: 34)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(person.name).font(.cBody)
+                                        if let username = person.username { Text("@\(username)").font(.cCaption).foregroundStyle(.secondary) }
+                                    }
+                                    Spacer()
+                                    if let type = person.type { Pill(text: type == "client" ? "Client" : "Contractor", color: .secondary) }
+                                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(chosen ? Color.clusterAccent : Color.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .searchable(text: $query, prompt: "Name or username")
+            }
+            .navigationTitle("New message")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy { ProgressView() } else {
+                        Button(picked.count > 1 ? "Start group" : "Start") { start() }.disabled(picked.isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    private func start() {
+        busy = true
+        error = nil
+        Task {
+            do {
+                struct Created: Decodable { let id: String }
+                var body: [String: Any] = ["userIds": picked.map(\.id)]
+                if picked.count > 1, let name = title.nonEmpty { body["title"] = name }
+                let created = try await model.client.call("POST", "/api/chat/conversations", body, as: Created.self)
+                let name = picked.count > 1 ? (title.nonEmpty ?? picked.map(\.name).joined(separator: ", ")) : picked[0].name
+                dismiss()
+                started(created.id, name)
+            } catch {
+                self.error = error.localizedDescription
+            }
+            busy = false
+        }
+    }
+}
+
+private struct TrailingIconLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.title; configuration.icon.imageScale(.small) }
     }
 }
 

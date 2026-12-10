@@ -88,22 +88,46 @@ struct AnnouncementFeed: Decodable {
     var unread: [Announcement] { announcements.filter { $0.deliveryId != nil && !$0.read } }
 }
 
-struct PortalRequestRow: Decodable, Identifiable {
+/// A picture or video sent with a chat message or a ticket.
+struct MediaAttachment: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let type: String
+    let size: Int64?
+    let url: String
+    var isVideo: Bool { type.hasPrefix("video/") }
+}
+
+// MARK: Tickets
+
+struct TicketRow: Decodable, Identifiable, Hashable {
+    struct Ref: Decodable, Hashable { let id: String; let name: String? }
     let id: String
     let code: String
     let audience: String
     let kind: String
+    let priority: String?
     let title: String
     let status: String
     let contactName: String?
     let lastActivityAt: Date?
     let awaitingStudio: Bool
     let preview: String?
+    let attachments: Int?
+    let assignee: Ref?
+    let team: Ref?
+    let department: Ref?
+    let project: Ref?
+
+    var active: Bool { !["resolved", "closed"].contains(status) }
 }
 
-struct PortalRequestList: Decodable { let requests: [PortalRequestRow] }
+struct TicketList: Decodable { let manager: Bool?; let tickets: [TicketRow] }
 
-struct PortalRequestDetail: Decodable, Identifiable {
+/// Tickets nobody has picked up, plus mine waiting on a reply.
+struct TicketSummary: Decodable { let unclaimed: Int; let waiting: Int; let total: Int }
+
+struct TicketDetail: Decodable, Identifiable {
     struct Message: Decodable, Identifiable {
         let id: String
         let authorKind: String
@@ -116,28 +140,39 @@ struct PortalRequestDetail: Decodable, Identifiable {
     let code: String
     let audience: String
     let kind: String
+    let priority: String?
     let title: String
     let body: String
     let status: String
     let contactName: String?
     let contactEmail: String?
+    let projectId: String?
+    let cardId: String?
+    let assigneeUserId: String?
     let createdAt: Date?
+    let attachments: [MediaAttachment]?
     let messages: [Message]
 }
 
-enum RequestStatus: String, CaseIterable, Identifiable {
+enum TicketPriority: String, CaseIterable, Identifiable {
+    case low, normal, high, urgent
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+enum TicketStatus: String, CaseIterable, Identifiable {
     case open, in_progress, waiting, resolved, closed
     var id: String { rawValue }
     var label: String {
         switch self {
         case .open: "Open"
         case .in_progress: "In progress"
-        case .waiting: "Waiting"
+        case .waiting: "Waiting on them"
         case .resolved: "Resolved"
         case .closed: "Closed"
         }
     }
-    static func label(_ raw: String) -> String { RequestStatus(rawValue: raw)?.label ?? raw.capitalized }
+    static func label(_ raw: String) -> String { TicketStatus(rawValue: raw)?.label ?? raw.capitalized }
 }
 
 // MARK: Work
@@ -257,6 +292,9 @@ struct CardDetail: Decodable, Identifiable, Hashable {
 
 struct NotificationItem: Decodable, Identifiable {
     let id: String
+    /// What it's about when it isn't a card or project: "chat_conversation", "portal_request"…
+    let entityType: String?
+    let entityId: String?
     let title: String
     let message: String?
     let category: String?
@@ -389,3 +427,144 @@ struct TimeEntry: Decodable, Identifiable, Equatable {
 }
 
 struct ActiveTime: Decodable { let active: TimeEntry? }
+
+// MARK: Chat
+
+struct ChatPerson: Decodable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let avatarUrl: String?
+    /// A client or contractor: their conversations are plain text.
+    let external: Bool?
+}
+
+struct ChatConversation: Decodable, Identifiable, Hashable {
+    struct Settings: Decodable, Hashable {
+        /// nil follows the person's Chat setting.
+        let readReceipts: Bool?
+        let typing: Bool?
+        let mutedUntil: Date?
+    }
+    let id: String
+    let kind: String
+    let title: String
+    let color: String?
+    let named: Bool?
+    let people: [ChatPerson]
+    let basic: Bool
+    let lastMessageAt: Date?
+    let unread: Int
+    let priority: Bool?
+    let settings: Settings?
+    let preview: String?
+
+    var isGroup: Bool { kind == "group" }
+    var muted: Bool { (settings?.mutedUntil ?? .distantPast) > .now }
+}
+
+struct ChatConversationList: Decodable { let conversations: [ChatConversation] }
+
+/// Something from Cluster sent in a message: a project, board, card, person, contact…
+struct ChatObject: Decodable, Hashable {
+    let kind: String
+    let id: String
+    let title: String
+    let detail: String
+    let projectId: String?
+    let avatarUrl: String?
+    var key: String { "\(kind):\(id)" }
+}
+
+struct ChatMessage: Decodable, Identifiable, Hashable {
+    struct Reply: Decodable, Hashable { let id: String; let author: String; let body: String; let deleted: Bool }
+    struct Reaction: Decodable, Hashable { let emoji: String; let count: Int; let mine: Bool; let names: [String] }
+
+    let id: String
+    let conversationId: String
+    let createdAt: Date
+    let editedAt: Date?
+    let priority: String?
+    let deleted: Bool
+    let body: String
+    let author: ChatPerson
+    let replyTo: Reply?
+    let reactions: [Reaction]
+    let attachments: [MediaAttachment]
+    let objects: [ChatObject]
+    let pendingAttachments: Int?
+
+    var important: Bool { priority == "high" && !deleted }
+}
+
+struct ChatThread: Decodable {
+    struct Seen: Decodable, Hashable { let id: String; let name: String; let avatarUrl: String?; let lastReadAt: Date? }
+    let basic: Bool
+    let seen: [Seen]
+    let messages: [ChatMessage]
+    let more: Bool
+}
+
+struct ChatSent: Decodable {
+    struct Upload: Decodable { let id: String; let name: String }
+    let message: ChatMessage
+    let uploads: [Upload]
+}
+
+struct ChatSummary: Decodable { let messages: Int; let announcements: Int; let total: Int }
+
+struct ChatPeople: Decodable {
+    struct Entry: Decodable, Identifiable, Hashable {
+        let id: String
+        let name: String
+        let avatarUrl: String?
+        let username: String?
+        /// "client" or "contractor"; nil for studio members.
+        let type: String?
+    }
+    let people: [Entry]
+}
+
+/// One event from the live stream about chat.
+struct ChatLiveEvent: Decodable {
+    /// "message", "updated", "typing", "seen", "read" or "conversation".
+    let kind: String
+    let message: ChatMessage?
+    let conversationId: String?
+    let person: ChatPerson?
+    let at: Date?
+
+    var conversation: String? { conversationId ?? message?.conversationId }
+}
+
+// MARK: Contacts
+
+struct ContactEntry: Codable, Hashable {
+    var label: String
+    var value: String
+}
+
+/// Someone outside the studio: private to whoever added them, or shared with the studio.
+struct Contact: Decodable, Identifiable, Hashable {
+    struct Owner: Decodable, Hashable { let id: String; let name: String }
+    let id: String
+    let name: String
+    let company: String
+    let role: String
+    let emails: [ContactEntry]
+    let phones: [ContactEntry]
+    let website: String
+    let address: String
+    /// YYYY-MM-DD, or --MM-DD without a year.
+    let birthday: String
+    let notes: String
+    let shared: Bool
+    let owner: Owner
+    let mine: Bool
+    let canEdit: Bool
+    let canDelete: Bool
+
+    var subtitle: String { [role, company].filter { !$0.isEmpty }.joined(separator: " · ") }
+}
+
+struct ContactList: Decodable { let sharing: Bool; let contacts: [Contact] }
+struct ContactResponse: Decodable { let contact: Contact }

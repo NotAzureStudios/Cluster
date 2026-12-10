@@ -57,14 +57,76 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(card.comments?.first?.user?.name, "Alex")
     }
 
-    func testPortalRequest() throws {
+    func testTicket() throws {
+        let list = try decode("""
+        {"ok":true,"manager":true,"tickets":[{"id":"t1","code":"K5AQ-KZPX","audience":"player","kind":"bug","category":null,"priority":"high",
+        "title":"Raft falls through","status":"open","contactName":"Sam","lastActivityAt":"2026-12-10T15:03:48.235Z","createdAt":"2026-12-10T14:03:48.235Z",
+        "awaitingStudio":true,"preview":"Near the pier","attachments":1,"assignee":null,"team":null,"department":null,"project":{"id":"p1","name":"Azure Archipelago"}}]}
+        """, as: TicketList.self)
+        XCTAssertTrue(list.tickets[0].active)
+        XCTAssertEqual(list.tickets[0].project?.name, "Azure Archipelago")
         let detail = try decode("""
-        {"id":"r1","code":"X7WQ-NENV","audience":"client","kind":"request","title":"Logo on end card","body":"Brand guide attached.",
-        "status":"waiting","contactName":"Rowan Hale","contactEmail":null,"projectId":null,"cardId":null,"createdAt":"2026-11-28T10:16:41.026Z",
+        {"id":"r1","code":"X7WQ-NENV","audience":"client","kind":"request","priority":"normal","title":"Logo on end card","body":"Brand guide attached.",
+        "status":"waiting","contactName":"Rowan Hale","contactEmail":null,"projectId":null,"cardId":null,"assigneeUserId":"u1","createdAt":"2026-11-28T10:16:41.026Z",
+        "attachments":[{"id":"a1","name":"guide.png","type":"image/png","size":1484,"url":"/api/studio/tickets/r1/attachments/a1"}],
         "messages":[{"id":"m1","authorKind":"studio","author":"Alex","body":"On it.","createdAt":"2026-11-28T10:16:52.572Z"}]}
-        """, as: PortalRequestDetail.self)
+        """, as: TicketDetail.self)
         XCTAssertTrue(detail.messages[0].fromStudio)
-        XCTAssertEqual(RequestStatus.label(detail.status), "Waiting")
+        XCTAssertEqual(detail.attachments?.first?.isVideo, false)
+        XCTAssertEqual(TicketStatus.label(detail.status), "Waiting on them")
+    }
+
+    func testChat() throws {
+        let list = try decode("""
+        {"ok":true,"conversations":[{"id":"c1","kind":"group","iconId":"icon:tabler:users","color":"#8b6bff","named":true,"title":"Crew",
+        "people":[{"id":"u2","name":"Jules","avatarUrl":null},{"id":"u3","name":"Rowan","avatarUrl":null,"external":true}],"basic":true,
+        "lastMessageAt":"2026-12-10T16:20:00.000Z","unread":2,"priority":false,"settings":{"readReceipts":null,"typing":false,"mutedUntil":"9999-12-31T00:00:00.000Z"},"preview":"Hi"}]}
+        """, as: ChatConversationList.self)
+        XCTAssertTrue(list.conversations[0].isGroup)
+        XCTAssertTrue(list.conversations[0].muted)
+        XCTAssertEqual(list.conversations[0].people[1].external, true)
+        let thread = try decode("""
+        {"ok":true,"basic":false,"more":false,"seen":[{"id":"u2","name":"Jules","avatarUrl":null,"lastReadAt":"2026-12-10T16:21:00.000Z"}],"messages":[
+        {"id":"m1","conversationId":"c1","createdAt":"2026-12-10T16:01:00.000Z","editedAt":null,"priority":"high","deleted":false,"body":"Here",
+        "author":{"id":"u1","name":"Alex","avatarUrl":null},"replyTo":{"id":"m0","author":"Jules","body":"Where?","deleted":false},
+        "reactions":[{"emoji":"👍","count":1,"mine":true,"names":["Alex"]}],
+        "attachments":[{"id":"a1","name":"clip.mov","type":"video/quicktime","size":1000,"url":"/api/chat/attachments/a1"}],
+        "objects":[{"kind":"card","id":"k1","title":"Fix dock","detail":"Card · Delivery","projectId":"p1"},{"kind":"contact","id":"ct1","title":"Dana","detail":"Producer","projectId":null}],
+        "pendingAttachments":0}]}
+        """, as: ChatThread.self)
+        let message = thread.messages[0]
+        XCTAssertTrue(message.important)
+        XCTAssertTrue(message.attachments[0].isVideo)
+        XCTAssertEqual(message.objects.map(\.key), ["card:k1", "contact:ct1"])
+        XCTAssertEqual(Route.object(message.objects[0]), .card(id: "k1"))
+        XCTAssertEqual(Route.object(message.objects[1]), .contact(id: "ct1"))
+        XCTAssertNil(Route.object(ChatObject(kind: "whiteboard", id: "w", title: "W", detail: "", projectId: nil, avatarUrl: nil)))
+        let live = try decode(#"{"kind":"typing","conversationId":"c1","person":{"id":"u2","name":"Jules","avatarUrl":null}}"#, as: ChatLiveEvent.self)
+        XCTAssertEqual(live.conversation, "c1")
+    }
+
+    func testContact() throws {
+        let list = try decode("""
+        {"ok":true,"sharing":true,"contacts":[{"id":"ct1","name":"Dana Okafor","company":"Brightline","role":"Producer",
+        "emails":[{"label":"Work","value":"dana@example.com"}],"phones":[{"label":"Mobile","value":"+1 555 010"}],"website":"","address":"",
+        "birthday":"--04-12","notes":"","shared":false,"owner":{"id":"u1","name":"Alex"},"mine":true,"canEdit":true,"canDelete":true,"updatedAt":"2026-12-10T16:23:15.336Z"}]}
+        """, as: ContactList.self)
+        XCTAssertEqual(list.contacts[0].subtitle, "Producer · Brightline")
+        XCTAssertNotNil(ContactDetailView.birthday(list.contacts[0].birthday))
+        XCTAssertEqual(ContactsView.letter("dana"), "D")
+        XCTAssertEqual(ContactsView.letter("4 Players"), "#")
+        XCTAssertEqual(ContactDetailView.digits("+1 (555) 010-77"), "+155501077")
+        XCTAssertEqual(ContactDraft(list.contacts[0]).body["shared"] as? Bool, false)
+    }
+
+    func testNotificationRoutes() throws {
+        let page = try decode("""
+        {"items":[{"id":"n1","title":"Jules mentioned you","read":false,"entityType":"chat_conversation","entityId":"c1","actor":"Jules"},
+        {"id":"n2","title":"New reply on a ticket","read":true,"entityType":"portal_request","entityId":"t1"},{"id":"n3","title":"Card moved","read":true,"cardId":"k1"}]}
+        """, as: NotificationPage.self)
+        XCTAssertEqual(NotificationsView.route(page.items[0]), .conversation(id: "c1", title: "Jules"))
+        XCTAssertEqual(NotificationsView.route(page.items[1]), .ticket(id: "t1"))
+        XCTAssertNil(NotificationsView.route(page.items[2]))
     }
 
     func testLoginNeedingMFA() throws {

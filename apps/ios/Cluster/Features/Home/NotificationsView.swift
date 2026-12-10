@@ -40,7 +40,10 @@ struct NotificationsView: View {
     private func row(_ item: NotificationItem, reload: @escaping () async -> Void) -> some View {
         let content = NotificationRow(item: item)
         Group {
-            if let card = item.cardId {
+            if let route = Self.route(item) {
+                NavigationLink(value: route) { content }
+                    .simultaneousGesture(TapGesture().onEnded { if !item.read { Task { await mark([item.id], reload: reload) } } })
+            } else if let card = item.cardId {
                 NavigationLink(value: Route.card(id: card)) { content }
                     .simultaneousGesture(TapGesture().onEnded { if !item.read { Task { await mark([item.id], reload: reload) } } })
             } else if let project = item.projectId {
@@ -64,6 +67,16 @@ struct NotificationsView: View {
                     await reload()
                 }
             } label: { Label("Dismiss", systemImage: "xmark") }
+        }
+    }
+
+    /// Chat mentions open the conversation; ticket updates open the ticket.
+    static func route(_ item: NotificationItem) -> Route? {
+        guard let id = item.entityId else { return nil }
+        switch item.entityType {
+        case "chat_conversation": return .conversation(id: id, title: item.actor ?? "Chat")
+        case "portal_request": return .ticket(id: id)
+        default: return nil
         }
     }
 
@@ -93,6 +106,7 @@ private struct NotificationRow: View {
     private var icon: String {
         switch item.tool ?? item.category {
         case "tickets": "ticket.fill"
+        case "inbox": "bubble.left.fill"
         case "boards", "work": "rectangle.split.3x1.fill"
         case "builds", "delivery": "shippingbox.fill"
         case "announcements": "megaphone.fill"

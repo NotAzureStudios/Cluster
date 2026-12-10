@@ -206,6 +206,26 @@ final class ClusterAPI: @unchecked Sendable {
         return session.uploadId
     }
 
+    /// Sends one chunk of a chat picture or video to the offset the server expects.
+    func putChunk(_ path: String, _ chunk: Data) async throws -> Data {
+        try await send("PUT", path, nil, raw: chunk, headers: ["Content-Type": "application/octet-stream"])
+    }
+
+    /// The server's live stream (Server-Sent Events): chat, tickets, notifications.
+    func stream(_ path: String) async throws -> URLSession.AsyncBytes {
+        var request = makeRequest("GET", path)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        // The server pings every 25 seconds; silence longer than this means the stream died.
+        request.timeoutInterval = 75
+        let (bytes, response) = try await session.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            if status == 401 { onSignedOut?() }
+            throw APIError(status: status, code: "STREAM", message: "Live updates aren't available.")
+        }
+        return bytes
+    }
+
     /// Cookies for players (AVFoundation) that don't share the URL session.
     var cookies: [HTTPCookie] { HTTPCookieStorage.shared.cookies(for: baseURL) ?? [] }
 
