@@ -76,6 +76,15 @@ final class ScreenshotTour: XCTestCase {
             }
             back()
         }
+        tab("Library")
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Packets'")).firstMatch) {
+            snap("26 Packets")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'New starter pack'")).firstMatch) {
+                snap("27 Packet")
+                back()
+            }
+            back()
+        }
     }
 
     private func back() {

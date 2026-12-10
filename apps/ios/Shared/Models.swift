@@ -716,3 +716,68 @@ enum FormLogic {
         return answers.filter { shown.contains($0.key) && $0.value.isPresent }.mapValues(\.json)
     }
 }
+
+// MARK: Packets
+
+struct Packet: Decodable, Identifiable, Hashable {
+    struct Definition: Decodable, Hashable {
+        let versionLabel: String?
+        let completionMode: String
+        let required: Bool?
+        let recertifyDays: Int?
+    }
+    struct Completion: Decodable, Hashable { let completedAt: Date?; let validUntil: Date? }
+    struct FormRef: Decodable, Hashable { let id: String; let key: String; let title: String }
+    struct Metadata: Decodable, Hashable { let folderIcon: String?; let folderColor: String? }
+    let id: String
+    let title: String
+    let description: String?
+    let packetDefinition: Definition?
+    let completion: Completion?
+    let completionState: String?
+    let completionForm: FormRef?
+    let completionFormSubmissionId: String?
+    let metadata: Metadata?
+
+    var mode: String { packetDefinition?.completionMode ?? "none" }
+    var isComplete: Bool { completionState == "complete" }
+    /// Needs something from you: a completion step not yet done.
+    var needsAction: Bool { mode != "none" && !isComplete }
+}
+
+struct PacketList: Decodable { let packets: [Packet] }
+
+struct PacketRelease: Decodable, Identifiable, Hashable {
+    struct Requirement: Decodable, Hashable { let dueAt: Date?; let acknowledgedAt: Date? }
+    let releaseId: String
+    let versionLabel: String
+    let publishedAt: Date?
+    let contentsCount: Int
+    let requiredAcknowledgment: Requirement?
+    var id: String { releaseId }
+}
+
+struct PacketReleases: Decodable { let releases: [PacketRelease] }
+
+struct PacketCatalog: Decodable {
+    struct Entry: Decodable, Identifiable, Hashable {
+        let position: Int
+        let title: String
+        let kind: String
+        let sizeBytes: Int64?
+        let downloadable: Bool
+        let format: String?
+        var id: Int { position }
+    }
+    let releaseId: String
+    let versionLabel: String
+    let manifestSha256: String
+    let contents: [Entry]
+}
+
+struct PacketCatalogResponse: Decodable { let catalog: PacketCatalog }
+
+struct PacketAcknowledgment: Decodable {
+    struct Record: Decodable { let acknowledgedAt: Date? }
+    let acknowledgment: Record?
+}

@@ -77,6 +77,7 @@ struct NotificationsView: View {
         case "chat_conversation": return .conversation(id: id, title: item.actor ?? "Chat")
         case "portal_request": return .ticket(id: id)
         case "studio_form": return .forms
+        case "packet": return .packet(id: id, title: item.message ?? "Packet")
         default: return nil
         }
     }

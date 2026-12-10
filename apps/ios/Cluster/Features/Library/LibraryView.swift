@@ -32,11 +32,24 @@ struct LibraryFolderView: View {
     @State private var showingFiles = false
     @State private var upload: (name: String, progress: Double)?
     @State private var reloadToken = 0
+    /// Packets waiting on you, or nil when Packets is off for you.
+    @State private var packets: Int?
 
     var body: some View {
         Loader(load: load) { items, reload in
             List {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+                if folderId == nil, query.isEmpty, let packets {
+                    Section {
+                        NavigationLink(value: Route.packets) {
+                            HStack {
+                                Label("Packets", systemImage: "shippingbox")
+                                Spacer()
+                                if packets > 0 { Pill(text: "\(packets) to complete", color: .orange) }
+                            }
+                        }
+                    }
+                }
                 if items.isEmpty { EmptyNote(text: query.isEmpty ? "This folder is empty" : "No matches") }
                 let folders = items.filter(\.isFolder)
                 let files = items.filter { !$0.isFolder }
@@ -62,6 +75,10 @@ struct LibraryFolderView: View {
             .onSubmit(of: .search) { reloadToken += 1 }
             .onChange(of: query) { _, value in if value.isEmpty { reloadToken += 1 } }
             .task(id: reloadToken) { if reloadToken > 0 { await reload() } }
+            .task {
+                guard folderId == nil else { return }
+                packets = (try? await model.client.get("/api/packets", as: PacketList.self))?.packets.filter(\.needsAction).count
+            }
             .onChange(of: photos) { _, picked in
                 guard !picked.isEmpty else { return }
                 let items = picked
