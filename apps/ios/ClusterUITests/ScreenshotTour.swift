@@ -25,7 +25,8 @@ final class ScreenshotTour: XCTestCase {
         tab("Tasks"); snap("04 Tasks")
         if tap(app.buttons["Calendar"]) { snap("05 Calendar") }
         tab("Projects"); snap("06 Projects")
-        if tap(app.collectionViews.cells.firstMatch) {
+        // The Channels row sits above the projects: open a project by name.
+        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Archipelago'")).firstMatch) {
             snap("07 Project")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project Delivery'")).firstMatch) {
                 snap("08 Board")
