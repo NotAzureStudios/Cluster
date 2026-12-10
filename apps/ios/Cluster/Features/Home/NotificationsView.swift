@@ -76,6 +76,7 @@ struct NotificationsView: View {
         switch item.entityType {
         case "chat_conversation": return .conversation(id: id, title: item.actor ?? "Chat")
         case "portal_request": return .ticket(id: id)
+        case "studio_form": return .forms
         default: return nil
         }
     }

@@ -167,6 +167,8 @@ enum Route: Hashable {
     case person(id: String)
     case contacts
     case contact(id: String)
+    case forms
+    case form(key: String)
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -200,6 +202,8 @@ extension View {
             case let .person(id): ProfileView(userId: id)
             case .contacts: ContactsView()
             case let .contact(id): ContactDetailView(contactId: id)
+            case .forms: FormsView()
+            case let .form(key): FormRunnerView(key: key)
             }
         }
     }

@@ -568,3 +568,151 @@ struct Contact: Decodable, Identifiable, Hashable {
 
 struct ContactList: Decodable { let sharing: Bool; let contacts: [Contact] }
 struct ContactResponse: Decodable { let contact: Contact }
+
+// MARK: Forms
+
+/// One answer as the server stores it: text, a number, a yes/no or a list of options.
+enum FormValue: Codable, Hashable {
+    case text(String), number(Double), flag(Bool), list([String])
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Bool.self) { self = .flag(value) }
+        else if let value = try? container.decode(Double.self) { self = .number(value) }
+        else if let value = try? container.decode(String.self) { self = .text(value) }
+        else { self = .list(try container.decode([String].self)) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case let .text(value): try container.encode(value)
+        case let .number(value): try container.encode(value)
+        case let .flag(value): try container.encode(value)
+        case let .list(value): try container.encode(value)
+        }
+    }
+
+    var json: Any {
+        switch self {
+        case let .text(value): value
+        case let .number(value): value
+        case let .flag(value): value
+        case let .list(value): value
+        }
+    }
+
+    var isPresent: Bool {
+        switch self {
+        case let .text(value): value.nonEmpty != nil
+        case let .list(value): !value.isEmpty
+        case .number, .flag: true
+        }
+    }
+}
+
+struct FormField: Decodable, Identifiable, Hashable {
+    struct Condition: Decodable, Hashable { let fieldId: String; let equals: FormValue }
+    let id: String
+    let label: String
+    let description: String?
+    let type: String
+    let required: Bool?
+    let options: [String]?
+    let visibleWhen: Condition?
+}
+
+struct FormVersion: Decodable, Hashable {
+    struct Schema: Decodable, Hashable { let fields: [FormField]? }
+    struct Settings: Decodable, Hashable {
+        let allowDrafts: Bool?
+        let acceptingResponses: Bool?
+        let confirmationMessage: String?
+        let privacyNotice: String?
+    }
+    let id: String
+    let schema: Schema?
+    let settings: Settings?
+    var fields: [FormField] { schema?.fields ?? [] }
+}
+
+struct FormInfo: Decodable, Hashable {
+    let id: String
+    let key: String
+    let title: String
+    let description: String?
+}
+
+struct AvailableForm: Decodable, Identifiable, Hashable {
+    struct Submission: Decodable, Hashable { let id: String; let status: String; let submittedAt: Date? }
+    struct DraftSummary: Decodable, Hashable { let updatedAt: Date?; let stale: Bool }
+    let form: FormInfo
+    let version: FormVersion
+    let lastSubmission: Submission?
+    let assigned: Bool
+    let required: Bool
+    let dueAt: Date?
+    let dueState: String
+    let savedDraft: DraftSummary?
+    let canSubmit: Bool
+    var id: String { form.id }
+    /// Assigned and not yet answered: shows with your tasks.
+    var isToDo: Bool { assigned && canSubmit && dueState != "completed" }
+}
+
+struct FormList: Decodable { let forms: [AvailableForm] }
+
+struct FormDocument: Decodable {
+    let id: String
+    let key: String
+    let title: String
+    let description: String?
+    let versions: [FormVersion]?
+}
+
+struct FormDraft: Decodable {
+    struct Saved: Decodable { let formVersionId: String; let answers: [String: FormValue]; let revision: Int; let stale: Bool }
+    let draft: Saved?
+}
+
+struct FormDraftSaved: Decodable { let revision: Int }
+
+enum FormLogic {
+    /// Mirrors the server: in field order, a field shows when it has no rule or
+    /// an earlier visible field holds the value it waits for.
+    static func visible(_ fields: [FormField], _ answers: [String: FormValue]) -> Set<String> {
+        var shown = Set<String>()
+        let types = Dictionary(fields.map { ($0.id, $0.type) }, uniquingKeysWith: { first, _ in first })
+        for field in fields {
+            guard let rule = field.visibleWhen else { shown.insert(field.id); continue }
+            guard shown.contains(rule.fieldId) else { continue }
+            var source = answers[rule.fieldId]
+            if source == nil, ["checkbox", "acknowledgement"].contains(types[rule.fieldId] ?? "") { source = .flag(false) }
+            let matches: Bool
+            switch (rule.equals, source) {
+            case let (.flag(want), .flag(have)?): matches = want == have
+            case let (.text(want), .text(have)?): matches = want == have
+            case let (.text(want), .list(have)?): matches = have.contains(want)
+            default: matches = false
+            }
+            if matches { shown.insert(field.id) }
+        }
+        return shown
+    }
+
+    /// The first required field still empty, for a message before submitting.
+    static func missing(_ fields: [FormField], _ answers: [String: FormValue]) -> FormField? {
+        let shown = visible(fields, answers)
+        return fields.first { field in
+            guard shown.contains(field.id), field.required == true else { return false }
+            if ["checkbox", "acknowledgement"].contains(field.type) { return answers[field.id] != .flag(true) }
+            return !(answers[field.id]?.isPresent ?? false)
+        }
+    }
+
+    /// Answers for visible fields only, as JSON.
+    static func payload(_ fields: [FormField], _ answers: [String: FormValue]) -> [String: Any] {
+        let shown = visible(fields, answers)
+        return answers.filter { shown.contains($0.key) && $0.value.isPresent }.mapValues(\.json)
+    }
+}

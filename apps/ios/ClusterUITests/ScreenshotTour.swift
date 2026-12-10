@@ -63,6 +63,19 @@ final class ScreenshotTour: XCTestCase {
             back()
         }
         if tap(app.buttons["New message"]) { snap("22 New message"); _ = tap(app.buttons["Cancel"]) }
+        tab("Tasks")
+        let segment = app.segmentedControls.buttons["Tasks"]
+        if segment.waitForExistence(timeout: 3) { segment.tap() }
+        if tap(app.buttons["Forms"]) {
+            snap("23 Forms")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Equipment check-in'")).firstMatch) {
+                snap("24 Form")
+                app.swipeUp()
+                snap("25 Form bottom")
+                back()
+            }
+            back()
+        }
     }
 
     private func back() {

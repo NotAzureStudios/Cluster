@@ -50,6 +50,10 @@ struct TasksView: View {
             .toolbar {
                 if mode == "tasks" {
                     ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink(value: Route.forms) { Image(systemName: "doc.text") }
+                            .accessibilityLabel("Forms")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Toggle("Show done", isOn: $showDone)
                         } label: {
@@ -62,11 +66,25 @@ struct TasksView: View {
         }
     }
 
+    private struct Work { let cards: [AssignedCard]; let forms: [AvailableForm] }
+
+    private func loadTasks() async throws -> Work {
+        async let cards = model.client.get("/api/team/assignments?scope=mine", as: [Assignment].self)
+        // Forms are optional: a server without them still shows tasks.
+        async let forms = try? model.client.get("/api/forms/available", as: FormList.self)
+        let (assignments, formList) = try await (cards, forms)
+        let due = (formList?.forms ?? []).filter(\.isToDo).sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
+        return Work(cards: assignments.flatMap(\.cards), forms: due)
+    }
+
     private var taskList: some View {
-        Loader(load: { try await model.client.get("/api/team/assignments?scope=mine", as: [Assignment].self).flatMap(\.cards) }) { cards, _ in
-            let groups = TaskGroup.group(showDone ? cards : cards.filter { $0.done != true })
+        Loader(load: loadTasks) { work, _ in
+            let groups = TaskGroup.group(showDone ? work.cards : work.cards.filter { $0.done != true })
             List {
-                if groups.isEmpty { EmptyNote(text: "You're all caught up") }
+                if groups.isEmpty && work.forms.isEmpty { EmptyNote(text: "You're all caught up") }
+                if !work.forms.isEmpty {
+                    Section("Forms to fill in") { ForEach(work.forms) { FormRow(form: $0) } }
+                }
                 ForEach(groups) { group in
                     Section(group.title) {
                         ForEach(group.cards) { card in

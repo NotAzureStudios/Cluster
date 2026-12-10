@@ -181,4 +181,38 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(groups.map(\.title), ["Overdue", "Today", "This week", "Later", "No date", "Done"])
         XCTAssertEqual(groups.map { $0.cards.map(\.id) }, [["late"], ["today"], ["soon"], ["later"], ["none"], ["finished"]])
     }
+
+    func testForms() throws {
+        let list = try decode("""
+        {"forms":[{"form":{"id":"f1","key":"equipment","title":"Equipment","description":null,"purpose":"general"},
+        "version":{"id":"v1","formId":"f1","version":1,"status":"published","schema":{"fields":[{"id":"q","label":"Q","description":"","type":"short_text","required":true,"options":[]}]},
+        "settings":{"allowDrafts":true,"dueAt":null}},"lastSubmission":null,"assigned":true,"required":true,"dueAt":"2026-12-12",
+        "dueState":"upcoming","savedDraft":null,"acceptingResponses":true,"canSubmit":true}]}
+        """, as: FormList.self)
+        XCTAssertTrue(list.forms[0].isToDo)
+        XCTAssertNotNil(list.forms[0].dueAt)
+        let draft = try decode("""
+        {"draft":{"formVersionId":"v1","answers":{"a":"x","b":3,"c":true,"d":["one"]},"revision":2,"updatedAt":"2026-12-09T10:00:00.000Z","stale":false}}
+        """, as: FormDraft.self)
+        XCTAssertEqual(draft.draft?.answers, ["a": .text("x"), "b": .number(3), "c": .flag(true), "d": .list(["one"])])
+    }
+
+    func testFormVisibility() {
+        func field(_ id: String, _ type: String, required: Bool = false, when: FormField.Condition? = nil) -> FormField {
+            FormField(id: id, label: id, description: nil, type: type, required: required, options: nil, visibleWhen: when)
+        }
+        let fields = [
+            field("kit", "multi_select"),
+            field("serial", "short_text", required: true, when: .init(fieldId: "kit", equals: .text("Dev kit"))),
+            field("agree", "checkbox"),
+            field("why", "long_text", when: .init(fieldId: "agree", equals: .flag(false))),
+            field("deep", "short_text", when: .init(fieldId: "serial", equals: .text("X1"))),
+        ]
+        XCTAssertEqual(FormLogic.visible(fields, [:]), ["kit", "agree", "why"])
+        let answers: [String: FormValue] = ["kit": .list(["Dev kit"]), "agree": .flag(true), "why": .text("stale"), "serial": .text("X1")]
+        XCTAssertEqual(FormLogic.visible(fields, answers), ["kit", "serial", "agree", "deep"])
+        XCTAssertEqual(Set(FormLogic.payload(fields, answers).keys), ["kit", "serial", "agree"])
+        XCTAssertEqual(FormLogic.missing(fields, ["kit": .list(["Dev kit"])])?.id, "serial")
+        XCTAssertNil(FormLogic.missing(fields, ["kit": .list(["Laptop"])]))
+    }
 }
