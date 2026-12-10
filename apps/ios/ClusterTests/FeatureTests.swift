@@ -64,4 +64,18 @@ final class FeatureTests: XCTestCase {
         """, as: PacketCatalogResponse.self)
         XCTAssertEqual(catalog.catalog.contents.first?.format, "txt")
     }
+
+    func testTextOT() {
+        // UTF-16 offsets, as the server counts them.
+        let op = TextOT.diff("héllo 👋", "héllo there 👋")
+        XCTAssertEqual(TextOT.json(op).count, 3)
+        XCTAssertEqual(TextOT.apply("héllo 👋", op), "héllo there 👋")
+        XCTAssertEqual(TextOT.apply("a👋b", TextOT.diff("a👋b", "ab")), "ab")
+        // Both sides edited the same base: each keeps its change.
+        XCTAssertEqual(TextOT.merge(base: "The dock at dusk", local: "The wooden dock at dusk", server: "The dock at night"), "The wooden dock at night")
+        XCTAssertEqual(TextOT.merge(base: "x", local: "x", server: "y"), "y")
+        XCTAssertEqual(TextOT.merge(base: "x", local: "xA", server: "x"), "xA")
+        // Same spot: this side's insert goes first, as on the server.
+        XCTAssertEqual(TextOT.merge(base: "", local: "A", server: "B"), "AB")
+    }
 }

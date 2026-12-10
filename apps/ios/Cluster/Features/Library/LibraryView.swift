@@ -107,17 +107,19 @@ struct LibraryFolderView: View {
                         Button("Take photo or video", systemImage: "camera") { showingCamera = true }
                     }
                     Button("Files", systemImage: "folder") { showingFiles = true }
+                    Divider()
+                    Button("New note", systemImage: "square.and.pencil") { Task { await newNote() } }
                 } label: {
                     Image(systemName: "plus")
                 }
                 .disabled(upload != nil)
-                .accessibilityLabel("Upload")
+                .accessibilityLabel("Add")
             }
         }
         .photosPicker(isPresented: $showingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
-        .sheet(item: $note) { item in NoteReader(item: item) }
+        .sheet(item: $note, onDismiss: { reloadToken += 1 }) { item in NoteEditor(itemId: item.id) }
         .safeAreaInset(edge: .bottom) {
             if let upload {
                 HStack(spacing: 12) {
@@ -218,6 +220,15 @@ struct LibraryFolderView: View {
     }
 
     /// The server files uploads in the background; give it a moment.
+    private func newNote() async {
+        do {
+            note = try await model.client.call("POST", "/api/library", ["type": "note", "title": "Untitled note", "parentId": folderId.map { $0 as Any } ?? NSNull()], as: LibraryItem.self)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func settle(_ reload: () async -> Void) async {
         try? await Task.sleep(for: .seconds(1.5))
         await reload()
@@ -329,29 +340,6 @@ struct StreamingVideo: View {
     }
 }
 
-struct NoteReader: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let item: LibraryItem
-
-    var body: some View {
-        NavigationStack {
-            Loader(load: { try await model.client.get("/api/library/\(item.id)", as: LibraryNote.self) }) { note, _ in
-                ScrollView {
-                    Text(Format.markdown(note.body?.nonEmpty ?? "This note is empty."))
-                        .font(.cCallout)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                }
-            }
-            .navigationTitle(item.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-    }
-}
-
 /// The system camera for a photo or video, saved to a temporary file.
 private struct CameraPicker: UIViewControllerRepresentable {
     let done: (URL?) -> Void
@@ -418,7 +406,7 @@ struct LibraryItemView: View {
         }
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
-        .sheet(item: $note) { item in NoteReader(item: item) }
+        .sheet(item: $note) { item in NoteEditor(itemId: item.id) }
     }
 
     private func open(_ item: LibraryItem) {

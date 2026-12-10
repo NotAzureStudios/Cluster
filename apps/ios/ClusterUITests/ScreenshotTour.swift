@@ -85,6 +85,10 @@ final class ScreenshotTour: XCTestCase {
             }
             back()
         }
+        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Level design notes'")).firstMatch) {
+            snap("28 Note")
+            _ = tap(app.buttons["Done"])
+        }
     }
 
     private func back() {
