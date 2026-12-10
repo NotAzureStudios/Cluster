@@ -111,6 +111,13 @@ final class ScreenshotTour: XCTestCase {
         if tap(app.buttons["New event"]) { snap("30 New event"); _ = tap(app.buttons["Cancel"]) }
         tab("Projects")
         if tap(app.buttons["New project"]) { snap("31 New project"); _ = tap(app.buttons["Cancel"]) }
+        tab("Home")
+        if tap(app.buttons["Your profile"]) {
+            snap("32 Me")
+            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
+            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Status'")).firstMatch) { snap("34 Status"); back() }
+            _ = tap(app.buttons["Done"])
+        }
     }
 
     private func back() {

@@ -17,6 +17,22 @@ struct MeView: View {
                             .listRowBackground(Color.clear)
                     }
                 }
+                Section {
+                    NavigationLink { StatusEditor() } label: {
+                        LabeledContent {
+                            Text(model.user?.statusMessage?.nonEmpty ?? StatusEditor.options.first { $0.0 == model.user?.status }?.1 ?? "Available").lineLimit(1)
+                        } label: {
+                            Label {
+                                Text("Status")
+                            } icon: {
+                                Image(systemName: "circle.fill").foregroundStyle(StatusEditor.options.first { $0.0 == model.user?.status }?.2 ?? .green)
+                            }
+                        }
+                    }
+                    NavigationLink { ProfileEditor() } label: { Label("Profile", systemImage: "person.crop.circle") }
+                    NavigationLink { NotificationSettingsView() } label: { Label("Notifications", systemImage: "bell.badge") }
+                    NavigationLink { ChatPrivacyView() } label: { Label("Chat privacy", systemImage: "hand.raised") }
+                }
                 Section("Server") {
                     LabeledContent("Connected to", value: model.serverHost)
                     if let url = model.api?.baseURL {
