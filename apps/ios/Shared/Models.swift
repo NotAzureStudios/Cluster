@@ -337,6 +337,9 @@ struct LibraryItem: Decodable, Identifiable, Hashable {
     let updatedAt: Date?
     let snippet: String?
     let owner: Person?
+    let revision: Int?
+    let folderColor: String?
+    let folderIcon: String?
 
     var isFolder: Bool { type == "folder" }
     var fileName: String {

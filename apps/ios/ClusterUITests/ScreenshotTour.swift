@@ -85,6 +85,15 @@ final class ScreenshotTour: XCTestCase {
             }
             back()
         }
+        if tap(app.buttons["Add"]) {
+            if tap(app.buttons["New folder"]) { snap("28a New folder"); _ = tap(app.buttons["Cancel"]) }
+        }
+        let folderRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Packets'")).element(boundBy: 1)
+        if folderRow.waitForExistence(timeout: 3) {
+            folderRow.press(forDuration: 1.2)
+            snap("28b Folder menu")
+            app.tap()
+        }
         if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Level design notes'")).firstMatch) {
             snap("28 Note")
             _ = tap(app.buttons["Done"])

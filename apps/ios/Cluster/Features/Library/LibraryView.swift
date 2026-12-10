@@ -32,6 +32,13 @@ struct LibraryFolderView: View {
     @State private var showingFiles = false
     @State private var upload: (name: String, progress: Double)?
     @State private var reloadToken = 0
+    @State private var renaming: LibraryItem?
+    @State private var newName = ""
+    @State private var moving: LibraryItem?
+    @State private var sharing: LibraryItem?
+    @State private var styling: LibraryItem?
+    @State private var creatingFolder = false
+    @State private var trashing: (item: LibraryItem, preview: LibraryActions.TrashPreview?)?
     /// Packets waiting on you, or nil when Packets is off for you.
     @State private var packets: Int?
 
@@ -57,6 +64,7 @@ struct LibraryFolderView: View {
                     Section {
                         ForEach(folders) { folder in
                             NavigationLink(value: Route.folder(id: folder.id, title: folder.title)) { LibraryRow(item: folder) }
+                                .contextMenu { manageMenu(folder) }
                         }
                     }
                 }
@@ -67,6 +75,8 @@ struct LibraryFolderView: View {
                                 LibraryRow(item: item, busy: opening == item.id)
                             }
                             .buttonStyle(.plain)
+                            .contextMenu { manageMenu(item) }
+                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { askTrash(item) } }
                         }
                     }
                 }
@@ -109,6 +119,7 @@ struct LibraryFolderView: View {
                     Button("Files", systemImage: "folder") { showingFiles = true }
                     Divider()
                     Button("New note", systemImage: "square.and.pencil") { Task { await newNote() } }
+                    Button("New folder", systemImage: "folder.badge.plus") { creatingFolder = true }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -117,6 +128,27 @@ struct LibraryFolderView: View {
             }
         }
         .photosPicker(isPresented: $showingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
+        .sheet(isPresented: $creatingFolder) { FolderSheet(parentId: folderId) { reloadToken += 1 } }
+        .sheet(item: $styling) { folder in FolderSheet(parentId: folderId, editing: folder) { reloadToken += 1 } }
+        .sheet(item: $sharing) { folder in FolderAccessView(folder: folder) }
+        .sheet(item: $moving) { item in
+            MoveSheet(item: item) { parent in
+                try await LibraryActions(client: model.client).move(item, to: parent)
+                reloadToken += 1
+            }
+        }
+        .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") { if let item = renaming { Task { await run { try await LibraryActions(client: model.client).rename(item, to: newName) } } } }
+        }
+        .confirmationDialog(trashTitle, isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }), titleVisibility: .visible) {
+            Button("Move to Trash", role: .destructive) {
+                if let pending = trashing { Task { await run { try await LibraryActions(client: model.client).trash(pending.item, preview: pending.preview) } } }
+            }
+        } message: {
+            if let preview = trashing?.preview, preview.affected > 1 { Text("\(preview.affected - 1) items inside go with it. You can restore them from Trash on the web.") }
+        }
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
         .sheet(item: $note, onDismiss: { reloadToken += 1 }) { item in NoteEditor(itemId: item.id) }
@@ -220,6 +252,31 @@ struct LibraryFolderView: View {
     }
 
     /// The server files uploads in the background; give it a moment.
+    @ViewBuilder
+    private func manageMenu(_ item: LibraryItem) -> some View {
+        Button("Rename", systemImage: "pencil") { newName = item.title; renaming = item }
+        if item.isFolder { Button("Color and icon", systemImage: "paintpalette") { styling = item } }
+        Button("Move", systemImage: "folder") { moving = item }
+        if item.isFolder { Button("Share", systemImage: "person.badge.plus") { sharing = item } }
+        Divider()
+        Button("Delete", systemImage: "trash", role: .destructive) { askTrash(item) }
+    }
+
+    private var trashTitle: String { trashing.map { "Delete \($0.item.title)?" } ?? "" }
+
+    private func askTrash(_ item: LibraryItem) {
+        Task {
+            do { trashing = (item, try await LibraryActions(client: model.client).previewTrash(item)) }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        do { try await action(); error = nil } catch { self.error = error.localizedDescription }
+        try? await Task.sleep(for: .milliseconds(600))
+        reloadToken += 1
+    }
+
     private func newNote() async {
         do {
             note = try await model.client.call("POST", "/api/library", ["type": "note", "title": "Untitled note", "parentId": folderId.map { $0 as Any } ?? NSNull()], as: LibraryItem.self)
@@ -288,9 +345,10 @@ struct LibraryRow: View {
         case "archive": ("archivebox", .brown)
         default: ("doc", .gray)
         }
+        let folderTint = item.isFolder ? Color(hex: item.folderColor) ?? tint : tint
         return ZStack {
-            tint.opacity(0.15)
-            Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(tint)
+            folderTint.opacity(0.15)
+            Image(systemName: item.isFolder ? FolderLook.symbol(item.folderIcon) : name).font(.system(size: 18, weight: .medium)).foregroundStyle(folderTint)
         }
     }
 }

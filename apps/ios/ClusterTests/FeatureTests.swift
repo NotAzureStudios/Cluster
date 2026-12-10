@@ -93,4 +93,10 @@ final class FeatureTests: XCTestCase {
         XCTAssertNil(SearchView.route(found[3]))
         XCTAssertEqual(SearchView.groups(found).map(\.title), ["People", "Work", "Schedule", "More"])
     }
+
+    func testFolderLook() {
+        XCTAssertEqual(FolderLook.symbol("icon:tabler:photo"), "photo")
+        XCTAssertEqual(FolderLook.symbol("icon:simple-icons:github"), "folder.fill")
+        XCTAssertEqual(FolderLook.symbol(nil), "folder.fill")
+    }
 }
