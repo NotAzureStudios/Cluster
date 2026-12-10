@@ -46,15 +46,18 @@ struct LibraryFolderView: View {
         Loader(load: load) { items, reload in
             List {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-                if folderId == nil, query.isEmpty, let packets {
+                if folderId == nil, query.isEmpty {
                     Section {
-                        NavigationLink(value: Route.packets) {
-                            HStack {
-                                Label("Packets", systemImage: "shippingbox")
-                                Spacer()
-                                if packets > 0 { Pill(text: "\(packets) to complete", color: .orange) }
+                        if let packets {
+                            NavigationLink(value: Route.packets) {
+                                HStack {
+                                    Label("Packets", systemImage: "shippingbox")
+                                    Spacer()
+                                    if packets > 0 { Pill(text: "\(packets) to complete", color: .orange) }
+                                }
                             }
                         }
+                        NavigationLink(value: Route.inventory) { Label("Inventory", systemImage: "camera.on.rectangle") }
                     }
                 }
                 if items.isEmpty { EmptyNote(text: query.isEmpty ? "This folder is empty" : "No matches") }

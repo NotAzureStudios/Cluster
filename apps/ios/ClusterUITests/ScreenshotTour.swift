@@ -94,6 +94,12 @@ final class ScreenshotTour: XCTestCase {
             snap("28b Folder menu")
             app.tap()
         }
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Inventory'")).firstMatch) {
+            snap("37 Inventory")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Camera kit A'")).firstMatch) { snap("38 Item"); back() }
+            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Approvals'")).firstMatch) { snap("39 Approvals"); back() }
+            back()
+        }
         if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Level design notes'")).firstMatch) {
             snap("28 Note")
             _ = tap(app.buttons["Done"])

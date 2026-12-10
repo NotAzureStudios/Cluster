@@ -118,4 +118,16 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(data.series.first?.date, ClusterDate.parse("2026-11-05"))
         XCTAssertEqual(data.videos.first?.avgViewPercent28d, 52)
     }
+
+    func testInventory() throws {
+        let mine = try decode("""
+        {"ok":true,"allocations":[{"id":"a1","quantity":1,"status":"active","assignedAt":"2026-12-10T10:01:17.430Z","revokedAt":null,"expiresAt":null,
+        "dueAt":null,"lastUsedAt":null,"idleNoticeAt":null,"asset":{"id":"x","title":"Adobe Creative Cloud","kind":"license","provider":"Adobe",
+        "status":"active","photoExt":null,"url":null,"reference":null,"location":"Online","notes":null,"warrantyUntil":null,
+        "renewsOn":"2026-12-09T12:00:00.000Z","revision":1},"effectiveStatus":"active"}],"nextCursor":null}
+        """, as: MyAllocations.self)
+        XCTAssertEqual(mine.allocations.first?.asset.symbol, "key.horizontal")
+        XCTAssertFalse(mine.allocations[0].asset.isEquipment)
+        XCTAssertEqual(InventoryApprovalsView.operation("seat_extend"), "Seat extension")
+    }
 }
