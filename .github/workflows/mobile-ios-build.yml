@@ -55,6 +55,12 @@ jobs:
           if os.path.exists(manifest):
               for test in json.load(open(manifest)):
                   for item in test.get("attachments", []):
+                      exported = os.path.join("shots", item["exportedFileName"])
+                      # Only the tour's screenshots: Xcode also attaches recordings and event snapshots.
+                      human = item.get("suggestedHumanReadableName") or ""
+                      if not item["exportedFileName"].lower().endswith((".png", ".jpg", ".jpeg")) or human.startswith(("Synthesized Event", "UI Snapshot", "App UI hierarchy", "Debug description")):
+                          os.remove(exported)
+                          continue
                       name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
                       os.rename(os.path.join("shots", item["exportedFileName"]), os.path.join("shots", name.split("_0_")[0] + ".png"))
           PY

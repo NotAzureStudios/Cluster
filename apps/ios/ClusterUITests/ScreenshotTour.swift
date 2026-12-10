@@ -108,6 +108,8 @@ final class ScreenshotTour: XCTestCase {
         if tap(app.buttons["Search"]) {
             let field = app.searchFields.firstMatch
             if field.waitForExistence(timeout: 5) { field.typeText("dock") }
+            // The first keyboard use shows a typing tip over the results.
+            if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap() }
             snap("29 Search")
             back()
         }
@@ -115,14 +117,14 @@ final class ScreenshotTour: XCTestCase {
         let calendarSegment = app.segmentedControls.buttons["Calendar"]
         if calendarSegment.waitForExistence(timeout: 3) { calendarSegment.tap() }
         if tap(app.buttons["New event"]) { snap("30 New event"); _ = tap(app.buttons["Cancel"]) }
-        tab("Projects")
+        root("Projects")
         if tap(app.buttons["New project"]) { snap("31 New project"); _ = tap(app.buttons["Cancel"]) }
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Channels'")).firstMatch) {
             snap("35 Channels")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Studios'")).firstMatch) { snap("36 Channel"); back() }
             back()
         }
-        tab("Home")
+        root("Home")
         if tap(app.buttons["Your profile"]) {
             snap("32 Me")
             if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
@@ -150,6 +152,13 @@ final class ScreenshotTour: XCTestCase {
     }
 
     private func tab(_ name: String) { _ = tap(app.tabBars.buttons[name]) }
+
+    /// A tab at its first screen: tapping the selected tab again pops to it.
+    private func root(_ name: String) {
+        tab(name)
+        app.tabBars.buttons[name].tap()
+        sleep(1)
+    }
 
     @discardableResult
     private func tap(_ element: XCUIElement) -> Bool {
