@@ -3,10 +3,9 @@ import type { CSSProperties } from "react";
 import generatedIcons from "./icon-catalog.generated.json";
 
 /**
- * RC16: the only production icon boundary. Workspaces request semantic icons,
- * not vendor names. All glyphs are curated OFFLINE from three licensed packs
- * by `npm run icons:generate` before the renderer is type-checked/bundled.
- * Missing glyphs fail at build time instead of hiding behind Coolicons.
+ * The app's icon boundary. Workspaces request semantic icons, not vendor
+ * names. Every glyph is Tabler, the same family the icon picker offers, built
+ * OFFLINE by `npm run icons:generate`; a missing glyph fails the build.
  */
 export type ClusterIconName =
   | "activity"
@@ -121,28 +120,22 @@ export type ClusterIconVisualProps = {
 };
 type OfflineGlyph = { body: string; width?: number; height?: number };
 const offlineGlyphs: Readonly<Record<string, OfflineGlyph>> = generatedIcons as Record<string, OfflineGlyph>;
-const packPriority: Readonly<Record<ClusterIconTreatment, readonly string[]>> = {
-  duotone: ["ph", "tabler", "lucide"],
-  navigation: ["tabler", "ph", "lucide"],
-  action: ["lucide", "tabler", "ph"],
-};
 
+// Identity icons (tools, places, kinds of things) vs. controls: one family, two weights of styling.
 const identityNames = new Set<ClusterIconName>([
   "activity", "archive", "audio", "calendar", "cloud", "code", "folder", "game", "grid",
   "home", "image", "inventory", "library", "model", "note", "operations", "packet", "pages", "palette",
   "pdf", "project", "settings", "ticket", "timeline", "tools", "user", "users", "video", "work",
 ]);
 
-/** A filled star must remain filled in toolbar buttons, not degrade to a line star. */
-export function resolveIcon(name: ClusterIconName, treatment: ClusterIconTreatment = "action") {
-  const priority = name === "star-filled" ? ["ph", "tabler", "lucide"] : packPriority[treatment];
-  const pack = priority.find((candidate) => offlineGlyphs[`${candidate}:${name}`]);
-  return pack ? { pack, icon: offlineGlyphs[`${pack}:${name}`] } : undefined;
+export function resolveIcon(name: ClusterIconName) {
+  const icon = offlineGlyphs[`tabler:${name}`];
+  return icon ? { pack: "tabler", icon } : undefined;
 }
 
 export function ClusterIcon({name, treatment, className, style, width, height}: ClusterIconVisualProps & {name: ClusterIconName; treatment?: ClusterIconTreatment}) {
   const effectiveTreatment = treatment ?? (identityNames.has(name) ? "duotone" : "action");
-  const result = resolveIcon(name,effectiveTreatment);
+  const result = resolveIcon(name);
   // The release generator enforces complete coverage. A broken or unbuilt
   // catalog remains visibly diagnosable instead of rendering a random icon.
   const iconClassName = ["cluster-icon-svg", "cluster-icon--unified", `cluster-icon--${effectiveTreatment}`, className].filter(Boolean).join(" ");

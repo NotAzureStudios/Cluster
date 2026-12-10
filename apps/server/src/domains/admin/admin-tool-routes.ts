@@ -247,10 +247,10 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       const rootName = String(settings.packetsRootName || "Packets").trim().slice(0, 100) || "Packets";
       const existing = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } } });
       if (existing) {
-        await prisma.libraryItem.update({ where: { id: existing.id }, data: { title: rootName, metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "note" }) } });
+        await prisma.libraryItem.update({ where: { id: existing.id }, data: { title: rootName, metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "icon:tabler:notes" }) } });
         return { affected: 1, message: "Packets root repaired." };
       }
-      await prisma.libraryItem.create({ data: { title: rootName, type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["packets"]), visibility: "internal", metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "note" }), source: "packets-root" } });
+      await prisma.libraryItem.create({ data: { title: rootName, type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["packets"]), visibility: "internal", metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "icon:tabler:notes" }), source: "packets-root" } });
       return { affected: 1, message: "Packets root created." };
     }
     if (tool === "youtube" && action === "sync-now") {
@@ -270,7 +270,7 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       const root = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } }, select: { id: true } });
       if (!root) return { affected: 0, message: "Packets root is not initialized." };
       const packets = await prisma.libraryItem.findMany({ where: { parentId: root.id, type: "folder", status: { not: "archived" } }, select: { id: true } });
-      if (packets.length) await prisma.$transaction(packets.map((packet: { id: string }) => prisma.libraryItem.update({ where: { id: packet.id }, data: { source: "packet", metadata: JSON.stringify({ packet: true, folderColor: "#7aa8ff", folderIcon: "note" }) } })));
+      if (packets.length) await prisma.$transaction(packets.map((packet: { id: string }) => prisma.libraryItem.update({ where: { id: packet.id }, data: { source: "packet", metadata: JSON.stringify({ packet: true, folderColor: "#7aa8ff", folderIcon: "icon:tabler:notes" }) } })));
       return { affected: packets.length, message: `${packets.length} packet folder${packets.length === 1 ? "" : "s"} normalized.` };
     }
 

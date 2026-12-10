@@ -1,3 +1,4 @@
+import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
@@ -92,7 +93,7 @@ function Overview({ summary, onOpenFolder, onOpenItem, onSection }: { summary: S
     {summary.byKind.length ? <section className="lfm-card"><h3>Space by kind</h3><SpaceBar summary={summary} /></section> : null}
     {summary.subfolders.length ? <section className="lfm-card"><h3>Folders <small>{summary.subfolders.length}</small></h3>
       <div className="lfm-subfolders">{summary.subfolders.map((folder) => <button key={folder.id} type="button" className="lfm-subfolder" onClick={() => onOpenFolder(folder.id)} style={{ "--library-folder-color": folder.folderColor || "#7aa8ff" } as CSSProperties}>
-        <LibraryGlyph icon={folder.folderIcon || "folder"} size={18} label="" />
+        <LibraryGlyph icon={folder.folderIcon || DEFAULT_FOLDER_ICON} size={18} label="" />
         <strong>{folder.title}</strong>
         <span className="lfm-subfolder__bar"><i style={{ width: `${folder.bytes / maxSub * 100}%` }} /></span>
         <small>{folder.items} item{folder.items === 1 ? "" : "s"}</small>
@@ -142,10 +143,10 @@ function Cleanup({ summary, onOpenItem, onBulk, onMove }: { summary: Summary; on
 }
 
 function Details({ folder, users, onSaved }: { folder: LibraryItem; users: User[]; onSaved: (item: LibraryItem) => void }) {
-  const look = { color: folder.folderColor || FOLDER_COLORS[0], icon: folder.folderIcon || "folder" };
+  const look = { color: folder.folderColor || FOLDER_COLORS[0], icon: folder.folderIcon || DEFAULT_FOLDER_ICON };
   const [draft, setDraft] = useState({ title: folder.title, body: folder.body || "", ownerId: folder.ownerId || "", visibility: folder.visibility || "internal", tags: (folder.tags || []).join(", "), ...look });
   const [state, setState] = useState<{ busy: boolean; message: string; ok: boolean }>({ busy: false, message: "", ok: true });
-  useEffect(() => setDraft({ title: folder.title, body: folder.body || "", ownerId: folder.ownerId || "", visibility: folder.visibility || "internal", tags: (folder.tags || []).join(", "), color: folder.folderColor || FOLDER_COLORS[0], icon: folder.folderIcon || "folder" }), [folder.id, folder.updatedAt]);
+  useEffect(() => setDraft({ title: folder.title, body: folder.body || "", ownerId: folder.ownerId || "", visibility: folder.visibility || "internal", tags: (folder.tags || []).join(", "), color: folder.folderColor || FOLDER_COLORS[0], icon: folder.folderIcon || DEFAULT_FOLDER_ICON }), [folder.id, folder.updatedAt]);
   const locked = isProtectedLibraryFolder(folder);
   const dirty = draft.title !== folder.title || draft.body !== (folder.body || "") || draft.ownerId !== (folder.ownerId || "") || draft.visibility !== (folder.visibility || "internal") || draft.tags !== (folder.tags || []).join(", ") || draft.color !== look.color || draft.icon !== look.icon;
   async function save() {
@@ -306,7 +307,7 @@ export function LibraryFolderManager({ folder, initialSection = "overview", user
   const title = current?.title || "Library";
   return <ClusterModal open onClose={onClose} className="modal panel lfm" ariaLabel={`Manage ${title}`}>
     <header className="lfm__head" style={{ "--library-folder-color": current?.folderColor || "#7aa8ff" } as CSSProperties}>
-      <span className="lfm__glyph">{current ? <LibraryGlyph icon={current.folderIcon || "folder"} size={28} label="" /> : <ClusterIcon name="library" />}</span>
+      <span className="lfm__glyph">{current ? <LibraryGlyph icon={current.folderIcon || DEFAULT_FOLDER_ICON} size={28} label="" /> : <ClusterIcon name="library" />}</span>
       <div className="lfm__title"><strong>{title}</strong><span>{current ? location : "Everything you can see in the Library"}{summary ? ` · ${summary.totals.items} items · ${formatBytes(summary.totals.bytes)}` : ""}</span></div>
       {current ? <ClusterButton size="compact" variant="secondary" onClick={() => { onOpenFolder(current.id); onClose(); }}>Open</ClusterButton> : null}
       {current && !isProtectedLibraryFolder(current) ? <ClusterButton size="compact" variant="quiet" onClick={() => onMove([current])}>Move…</ClusterButton> : null}

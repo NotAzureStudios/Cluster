@@ -26,7 +26,7 @@ export function DepartmentIdentityMark({
   return <span className={`cluster-department-identity-v11 ${className}`.trim()}
     style={{ "--cluster-dept-accent": color } as CSSProperties}>
     <span className="cluster-department-identity-icon-v11" style={{ width: size, height: size }}>
-      <ResourceIdentityMark iconId={department.iconId || "glyph:users"} label={department.name} accentColor={color} />
+      <ResourceIdentityMark iconId={department.iconId || "icon:tabler:users"} label={department.name} accentColor={color} />
     </span>
     {label && <span className="cluster-department-identity-label-v11">{department.name}</span>}
   </span>;

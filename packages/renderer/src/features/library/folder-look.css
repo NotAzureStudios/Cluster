@@ -1,0 +1,20 @@
+/* Folder color and icon: preview, swatches, then the icon picker. No boxes inside boxes. */
+.folder-look { display: grid; gap: 12px; min-width: 0; }
+.folder-look__top { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.folder-look__preview { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 14px; background: color-mix(in srgb, var(--library-folder-color) 16%, var(--cluster-surface-2, var(--surface))); color: var(--library-folder-color); }
+.folder-look--compact .folder-look__preview { width: 44px; height: 44px; border-radius: 11px; }
+.folder-look__colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.folder-look__colors > button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--swatch); cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%); }
+.folder-look__colors > button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--panel, var(--surface)), 0 0 0 4px var(--swatch); }
+.folder-look__colors > button:focus-visible { outline: 2px solid var(--accent, #57c1ff); outline-offset: 3px; }
+.folder-look__custom { display: inline-flex; }
+.folder-look__custom .cluster-compact-color-control { min-height: 26px; padding: 2px 6px; border-radius: 13px; }
+.folder-look__custom.is-active .cluster-compact-color-control { box-shadow: 0 0 0 2px var(--accent, #57c1ff); }
+
+/* The create sheet: solid, so the Library behind doesn't show through; header and
+   footer are the sheet itself, not darker boxes with rules. */
+.modal.library-create-v217 { background: var(--cluster-workbench-panel, var(--panel)) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal.library-create-v217 .modal-header,
+.modal.library-create-v217 .modal-actions { background: var(--cluster-workbench-panel, var(--panel)); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal.library-create-v217 .modal-header { padding-bottom: 4px; }
+.modal.library-create-v217 .modal-header h2 { margin: 0; }

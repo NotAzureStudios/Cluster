@@ -1228,9 +1228,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <div className="profile-account-color-v547"><span>User color</span><ColorField label="User color" value={personalAccentColor} onChange={(next) => { setPersonalAccentColor(next); setProfileDirty(true); persistAccountDraft(settings, next, theme); applyCustomization(settings, next); }} /></div>
               </section>
               <section className="settings-card-v092 cluster-discord-identity-v548" aria-label="Discord account connection">
-                <h3><ResourceIdentityMark iconId="brand:discord" label="Discord" /> Discord</h3>
+                <h3><ResourceIdentityMark iconId="icon:simple-icons:discord" label="Discord" /> Discord</h3>
                 {currentUser.discordUserId ? <div className="cluster-discord-identity-row-v548">
-                  {currentUser.discordAvatar ? <img src={currentUser.discordAvatar} alt="" width={40} height={40} loading="lazy" /> : <ResourceIdentityMark iconId="brand:discord" label="Discord" />}
+                  {currentUser.discordAvatar ? <img src={currentUser.discordAvatar} alt="" width={40} height={40} loading="lazy" /> : <ResourceIdentityMark iconId="icon:simple-icons:discord" label="Discord" />}
                   <div><strong>{currentUser.discordDisplayName || currentUser.discordUsername || "Discord account"}</strong><span>{currentUser.discordUsername ? `@${currentUser.discordUsername}` : "Connected identity"}{currentUser.discordLinkedAt ? ` · Linked ${compactDateTime(currentUser.discordLinkedAt)}` : ""}</span></div>
                 </div> : <span className="cluster-discord-state-v6" role="status" title={discordOAuth && !discordOAuth.configured ? "An admin must finish Discord setup under Integrations." : undefined}>{discordOAuthError ? "Unavailable" : !discordOAuth ? "Checking…" : !discordOAuth.configured ? "Not set up" : "Not linked"}</span>}
                 <div className="button-row">

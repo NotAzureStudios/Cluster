@@ -1,3 +1,4 @@
+import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 import { libraryFactRows } from "./library-facts";
 import { setLibraryTagColor, TAG_SWATCHES, useLibraryTagColors } from "./library-tag-colors";
 import { LibraryUsagePanel } from "./LibraryUsagePanel";
@@ -32,7 +33,7 @@ const STATUS_OPTIONS = [{ value: "active", label: "Active" }, { value: "draft", 
 const REVIEW_OPTIONS = [{ value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "changes-requested", label: "Changes requested" }, { value: "archived", label: "Archived" }];
 
 function draftFor(item: LibraryItem): Draft {
-  return { title: item.title, body: item.body || "", ownerId: item.ownerId || "", status: item.status || "active", visibility: item.visibility || "internal", tags: item.tags || [], externalUrl: item.externalUrl || "", metadata: metadataToText(item.metadata), folderColor: item.folderColor || FOLDER_COLORS[0], folderIcon: item.folderIcon || "folder" };
+  return { title: item.title, body: item.body || "", ownerId: item.ownerId || "", status: item.status || "active", visibility: item.visibility || "internal", tags: item.tags || [], externalUrl: item.externalUrl || "", metadata: metadataToText(item.metadata), folderColor: item.folderColor || FOLDER_COLORS[0], folderIcon: item.folderIcon || DEFAULT_FOLDER_ICON };
 }
 
 function kindLine(item: LibraryItem) {

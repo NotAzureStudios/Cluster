@@ -1161,7 +1161,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                     <ClusterButton type="button" key={department.id} className={selectedDepartment?.id === department.id ? "active" : ""} onClick={() => { setSelectedDepartmentId(department.id); setDepartmentEditorTab("details"); }}>
                       <span className="studio-entity-icon-rc46" aria-hidden="true">{workforceDepartmentById.get(department.workforceDepartmentId || "")
                           ? <DepartmentIdentityMark department={workforceDepartmentById.get(department.workforceDepartmentId || "")!} size={24} />
-                          : <ResourceIdentityMark iconId="glyph:users" label={department.label} accentColor="#81919b" />}</span>
+                          : <ResourceIdentityMark iconId="icon:tabler:users" label={department.label} accentColor="#81919b" />}</span>
                       <span className="studio-entity-list-copy-v272">
                         <strong>{department.label}</strong>
                         {department.defaultTeamName && <small>{department.defaultTeamName}</small>}
@@ -1177,7 +1177,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                       <div className="studio-department-heading-rc46">
                         {workforceDepartmentById.get(selectedDepartment.workforceDepartmentId || "")
                           ? <DepartmentIdentityMark department={workforceDepartmentById.get(selectedDepartment.workforceDepartmentId || "")!} size={30} />
-                          : <ResourceIdentityMark iconId="glyph:users" label={selectedDepartment.label} accentColor="#81919b" />}
+                          : <ResourceIdentityMark iconId="icon:tabler:users" label={selectedDepartment.label} accentColor="#81919b" />}
                         <div><h3>{selectedDepartment.label}</h3>
                         {selectedDepartment.description && <p>{selectedDepartment.description}</p>}
                         </div>

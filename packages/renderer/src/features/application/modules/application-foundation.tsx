@@ -303,7 +303,7 @@ export const DEFAULT_ROLE_CREATE_ROLES = ["owner", "admin", "producer", "lead"];
 export const DEFAULT_STUDIO_DEPARTMENTS: StudioDepartmentDefinition[] = [
   {
     id: "studio",
-    iconId: "glyph:work",
+    iconId: "icon:tabler:briefcase",
     accentColor: "#57c1ff",
     label: "Studio",
     description: "Core studio leadership, production, and operations.",
@@ -316,7 +316,7 @@ export const DEFAULT_STUDIO_DEPARTMENTS: StudioDepartmentDefinition[] = [
   },
   {
     id: "production",
-    iconId: "glyph:calendar",
+    iconId: "icon:tabler:calendar",
     accentColor: "#ebac50",
     label: "Production",
     description: "Project management, scheduling, approvals, and delivery.",
@@ -329,7 +329,7 @@ export const DEFAULT_STUDIO_DEPARTMENTS: StudioDepartmentDefinition[] = [
   },
   {
     id: "development",
-    iconId: "glyph:code",
+    iconId: "icon:tabler:code",
     accentColor: "#62b2ff",
     label: "Development",
     description: "Engineering, gameplay, tools, builds, and technical implementation.",
@@ -342,7 +342,7 @@ export const DEFAULT_STUDIO_DEPARTMENTS: StudioDepartmentDefinition[] = [
   },
   {
     id: "qa",
-    iconId: "glyph:check",
+    iconId: "icon:tabler:check",
     accentColor: "#51c9a2",
     label: "QA",
     description: "Testing, bug triage, sign-off, and release readiness.",
@@ -355,7 +355,7 @@ export const DEFAULT_STUDIO_DEPARTMENTS: StudioDepartmentDefinition[] = [
   },
   {
     id: "external",
-    iconId: "glyph:users",
+    iconId: "icon:tabler:users",
     accentColor: "#b99df2",
     label: "External",
     description: "Client, partner, contractor, and reviewer access.",

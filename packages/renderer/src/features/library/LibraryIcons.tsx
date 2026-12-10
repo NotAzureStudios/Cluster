@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import type { LibraryItem } from "./library-types";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
+import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 
 type IconName = "folder" | "file" | "text" | "image" | "video" | "audio" | "pdf" | "archive" | "model" | "link" | "note" | "code" | "game" | "star" | "palette" | "search" | "grid" | "list" | "close" | "play" | "pause" | "volume" | "mute" | "fullscreen" | "reset" | "previous" | "next" | "rewind" | "forward" | "speed" | "keyboard" | "download" | "upload" | "youtube" | "playlist" | "chevron" | "zoomIn" | "zoomOut" | "rotate" | "print" | "pages" | "panelOpen" | "panelClose" | "minimize";
 
@@ -56,16 +57,9 @@ export function LibraryIcon({ name, size = 20, className = "", style }: { name: 
   return <ClusterIcon name={libraryIconMap[name]} className={className} style={style} width={size} height={size} />;
 }
 
-/** A shared icon-library id ("icon:set:name", "glyph:…", "brand:…") rather than a classic name. */
-export function isLibraryIconId(value?: string | null): value is string {
-  return Boolean(value && value.includes(":"));
-}
-
-/** Any icon id or classic name at a fixed pixel size, tinted with currentColor. */
-export function LibraryGlyph({ icon, fallback = "folder", size = 20, label = "" }: { icon?: string | null; fallback?: IconName; size?: number; label?: string }) {
-  if (isLibraryIconId(icon)) return <span className="lib-glyph" style={{ width: size, height: size }}><ResourceIdentityMark iconId={icon} label={label} /></span>;
-  const name = (icon && icon in libraryIconMap ? icon : fallback) as IconName;
-  return <LibraryIcon name={name} size={size} />;
+/** A folder's chosen icon (any icon id) at a fixed pixel size, tinted with currentColor. */
+export function LibraryGlyph({ icon, size = 20, label = "" }: { icon?: string | null; size?: number; label?: string }) {
+  return <span className="lib-glyph" style={{ width: size, height: size }}><ResourceIdentityMark iconId={icon || DEFAULT_FOLDER_ICON} label={label} /></span>;
 }
 
 // Project folders wear their project's icon and colour, like the project list.
@@ -85,13 +79,8 @@ export function LibraryItemGlyph({ item, size = 20 }: { item: LibraryItem; size?
   return item.type === "folder" ? <LibraryGlyph icon={item.folderIcon} size={size} label={item.title} /> : <LibraryIcon name={itemIconName(item)} size={size} />;
 }
 
-export function folderIconName(item: Pick<LibraryItem, "folderIcon">): IconName {
-  const candidate = item.folderIcon as IconName | null | undefined;
-  return candidate && ["folder", "game", "image", "video", "model", "code", "note", "archive", "star", "palette"].includes(candidate) ? candidate : "folder";
-}
-
 export function itemIconName(item: LibraryItem): IconName {
-  if (item.type === "folder") return folderIconName(item);
+  if (item.type === "folder") return "folder";
   if (item.type === "youtube-video") return "youtube";
   if (item.type === "youtube-playlist") return "playlist";
   if (item.mimeGroup === "image") return "image";

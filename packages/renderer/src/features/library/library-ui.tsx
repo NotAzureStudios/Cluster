@@ -1,16 +1,15 @@
 // Shared Library formatting, folder appearance and link helpers.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { API_URL, queryApi } from "../../core/api";
-import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
-import { ColorField } from "../../components/ColorField";
-import { ResourceIconPicker } from "../../components/ResourceIconPicker";
-import { LibraryGlyph, LibraryIcon, isLibraryIconId, linkBrandIcon, linkDomain, projectFolderIdentity } from "./LibraryIcons";
+import { CompactColorField } from "../../components/ColorField";
+import { IconPickerPanel, ResourceIconPicker } from "../../components/ResourceIconPicker";
+import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
+import "./folder-look.css";
+import { LibraryGlyph, linkBrandIcon, linkDomain, projectFolderIdentity } from "./LibraryIcons";
 import type { LibraryItem, LibraryMetadata, User } from "./library-types";
 
 export const FOLDER_COLORS = ["#7aa8ff", "#67d7b0", "#e7b45c", "#d18cff", "#ff8585", "#69c7e8", "#a7b0c2"];
-export const FOLDER_ICONS = ["folder", "game", "image", "video", "model", "code", "note", "archive", "star", "palette"] as const;
-export const FOLDER_ICON_LABELS: Record<(typeof FOLDER_ICONS)[number], string> = { folder: "Folder", game: "Game", image: "Images", video: "Video", model: "Models", code: "Code", note: "Notes", archive: "Archive", star: "Favorite", palette: "Creative" };
 export type LibraryVersionRow = { id: string; versionNumber: number; actorId?: string | null; note?: string | null; title: string; originalName?: string | null; mimeType?: string | null; sizeBytes?: number | null; checksumSha256?: string | null; createdAt: string; downloadUrl?: string | null };
 export type LibraryVersionsPayload = { ok: boolean; itemId: string; versions: LibraryVersionRow[] };
 export function formatBytes(value?: number | null) {
@@ -35,16 +34,20 @@ export function parseMetadataText(value: string) {
 }
 export function folderStyle(item: LibraryItem): CSSProperties { return { "--library-folder-color": projectFolderIdentity(item)?.color || item.folderColor || "#7aa8ff" } as CSSProperties; }
 export function isProtectedLibraryFolder(item?: LibraryItem | null) { return Boolean(item?.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(item.source || ""))); }
+/** A folder's color and icon: a live preview, swatches (or any color), and the one icon picker. */
 export function FolderAppearancePicker({ color, icon, onColor, onIcon, compact = false }: { color: string; icon: string; onColor: (value: string) => void; onIcon: (value: string) => void; compact?: boolean }) {
-  return <div className={`library-folder-style-v217 library-folder-style-v224${compact ? " compact" : ""}`}>
-    <ColorField value={color} onChange={onColor} label="Folder color" swatches={FOLDER_COLORS} />
-    <fieldset className="library-folder-icon-field-v227"><legend>Folder icon</legend>
-      <div className="library-folder-icons-v224">
-        {FOLDER_ICONS.map((value) => <ClusterButton unstyled type="button" key={value} className={icon === value ? "active" : ""} onClick={() => onIcon(value)} aria-label={`Use ${FOLDER_ICON_LABELS[value]} folder icon`}><LibraryIcon name={value} size={18} /><small>{FOLDER_ICON_LABELS[value]}</small></ClusterButton>)}
+  const custom = !FOLDER_COLORS.some((swatch) => swatch.toLowerCase() === color.toLowerCase());
+  return <div className={`folder-look${compact ? " folder-look--compact" : ""}`}>
+    <div className="folder-look__top">
+      <span className="folder-look__preview" style={{ "--library-folder-color": color } as CSSProperties}><LibraryGlyph icon={icon} size={compact ? 24 : 30} label="Folder" /></span>
+      <div className="folder-look__colors" role="radiogroup" aria-label="Folder color">
+        {FOLDER_COLORS.map((swatch) => <button key={swatch} type="button" role="radio" aria-checked={swatch.toLowerCase() === color.toLowerCase()} aria-label={`Color ${swatch}`} style={{ "--swatch": swatch } as CSSProperties} onClick={() => onColor(swatch)} />)}
+        <span className={`folder-look__custom${custom ? " is-active" : ""}`}><CompactColorField value={color} onChange={onColor} label="Custom color" ariaLabel="Custom folder color" showValue={false} showLabel={false} /></span>
       </div>
-      {/* Any icon from the shared library, including brand marks. */}
-      <ResourceIconPicker label="Folder" value={isLibraryIconId(icon) ? icon : null} onChange={(id) => onIcon(id || "folder")} />
-    </fieldset>
+    </div>
+    {compact
+      ? <ResourceIconPicker label="Folder" value={icon} onChange={(id) => onIcon(id || DEFAULT_FOLDER_ICON)} />
+      : <IconPickerPanel value={icon} onChange={onIcon} />}
   </div>;
 }
 export function isWebLink(item: LibraryItem) { return (item.type === "link" || item.type === "reference") && Boolean(linkDomain(item.externalUrl)); }

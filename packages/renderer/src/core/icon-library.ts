@@ -45,3 +45,31 @@ export async function loadLibraryGlyph(set: IconLibrarySet, name: string): Promi
   if (!entry) return null;
   return typeof entry === "string" ? { body: entry, width: index.width, height: index.height } : { body: entry.body, width: entry.width || index.width, height: entry.height || index.height };
 }
+
+export const DEFAULT_FOLDER_ICON = "icon:tabler:folder";
+/** The studio's own Git mark: an image, not a library icon. */
+export const STUDIO_BRAND_IMAGES: Record<string, { label: string; image: string }> = {
+  "brand:as-git": { label: "Azure Studios Git", image: "/brand/as-git.webp" },
+};
+
+/** What the icon picker shows before you search: the icons studios reach for most. */
+export const SUGGESTED_ICONS: ReadonlyArray<{ id: string; label: string }> = [
+  ["folder", "Folder"], ["stack-2", "Project"], ["device-gamepad-2", "Game"], ["photo", "Images"], ["video", "Video"], ["movie", "Film"],
+  ["music", "Audio"], ["microphone", "Voice"], ["cube", "3D"], ["brush", "Art"], ["palette", "Creative"], ["code", "Code"],
+  ["bug", "Bugs"], ["notes", "Notes"], ["file-text", "Documents"], ["file-invoice", "Invoices"], ["receipt", "Receipts"], ["archive", "Archive"],
+  ["books", "Library"], ["files", "Packet"], ["briefcase", "Work"], ["calendar", "Calendar"], ["users", "People"], ["building", "Studio"],
+  ["speakerphone", "Marketing"], ["rocket", "Launch"], ["trophy", "Milestones"], ["checks", "Done"], ["star", "Favorite"], ["heart", "Loved"],
+  ["bulb", "Ideas"], ["sparkles", "Highlights"], ["world", "Web"], ["map", "World"], ["lock", "Private"], ["box", "Assets"],
+].map(([name, label]) => ({ id: `icon:tabler:${name}`, label }))
+  .concat([["discord", "Discord"], ["steam", "Steam"], ["epicgames", "Epic Games"], ["unrealengine", "Unreal Engine"], ["unity", "Unity"],
+    ["blender", "Blender"], ["youtube", "YouTube"], ["github", "GitHub"], ["figma", "Figma"], ["itchdotio", "itch.io"], ["curseforge", "CurseForge"], ["minecraft", "Minecraft"],
+  ].map(([name, label]) => ({ id: `icon:simple-icons:${name}`, label })))
+  .concat(Object.entries(STUDIO_BRAND_IMAGES).map(([id, brand]) => ({ id, label: brand.label })));
+
+/** A readable name for any icon id: "file-invoice" → "File invoice". */
+export function iconLabel(id?: string | null) {
+  const suggested = SUGGESTED_ICONS.find((icon) => icon.id === id);
+  if (suggested) return suggested.label;
+  const name = parseLibraryIconId(id)?.name || "";
+  return name ? name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ") : "Icon";
+}

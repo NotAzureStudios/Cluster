@@ -40,14 +40,14 @@ type ProviderResponse = {
 
 function providerIconId(provider: Provider) {
   const name = `${provider.id} ${provider.label}`.toLowerCase();
-  if (name.includes("discord")) return "brand:discord";
-  if (name.includes("steam")) return "brand:steam";
-  if (name.includes("epic")) return "brand:epic";
-  if (name.includes("unreal")) return "brand:unreal";
-  if (name.includes("blender")) return "brand:blender";
-  if (name.includes("curseforge")) return "brand:curseforge";
-  if (name.includes("minecraft")) return "brand:minecraft";
-  return "glyph:code";
+  if (name.includes("discord")) return "icon:simple-icons:discord";
+  if (name.includes("steam")) return "icon:simple-icons:steam";
+  if (name.includes("epic")) return "icon:simple-icons:epicgames";
+  if (name.includes("unreal")) return "icon:simple-icons:unrealengine";
+  if (name.includes("blender")) return "icon:simple-icons:blender";
+  if (name.includes("curseforge")) return "icon:simple-icons:curseforge";
+  if (name.includes("minecraft")) return "icon:simple-icons:minecraft";
+  return "icon:tabler:code";
 }
 function toneForHealth(state: string) {
   if (state === "healthy") return "good";

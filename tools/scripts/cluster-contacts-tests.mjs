@@ -23,7 +23,7 @@ const app = read("../../packages/renderer/src/features/application/ClusterApplic
 let passed = 0;
 const check = (name, condition) => { assert.ok(condition, name); passed += 1; console.log(`PASS ${name}`); };
 
-check("contacts are a table, the latest migration", /CREATE TABLE "Contact"/.test(migration) && /"shared" BOOLEAN NOT NULL DEFAULT false/.test(migration) && /model Contact \{/.test(schema) && storage.includes('"20261210190000_contacts"'));
+check("contacts are a table", /CREATE TABLE "Contact"/.test(migration) && /"shared" BOOLEAN NOT NULL DEFAULT false/.test(migration) && /model Contact \{/.test(schema));
 check("contacts are their own tool a studio can turn off", /contacts: \{ label: "Contacts"[^\n]*adminConfigurable: true/.test(manifest) && /contacts: \{ enabled: "contactsEnabled", allowShared: "contactsAllowShared" \}/.test(toolSettings));
 check("members can add contacts, viewers can read them, externals can't", /DEFAULT_MEMBER_TOOL_PERMISSIONS[^\n]*\n[^\n]*contacts: "edit"/.test(authorization) && /DEFAULT_VIEWER_TOOL_PERMISSIONS[^\n]*\n[^\n]*contacts: "view"/.test(authorization) && /EXTERNAL_COLLABORATOR_TOOL_PERMISSIONS[^\n]*\n[^\n]*contacts: "none"/.test(authorization));
 check("contact routes need the Contacts tool, to edit for changes", policy.requestCapabilityForPath("/api/contacts") === "contacts" && policy.requestCapabilityForPath("/api/contacts/abc/vcard") === "contacts");

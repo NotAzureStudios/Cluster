@@ -26,7 +26,7 @@ const contracts = [
   [editor.includes("<ResourceIconPicker") && editor.includes('aria-label="Department color"'), "department editor changes identity"],
   [editor.includes("expectedRevision: department.revision || 1"), "UI maintains optimistic concurrency"],
   [graph.includes("iconId?: string | null"), "company graph supports persisted icons"],
-  [mark.includes('department.iconId || "glyph:users"') && mark.includes("department.color"), "shared visual component uses persisted identity"],
+  [mark.includes('department.iconId || "icon:tabler:users"') && mark.includes("department.color"), "shared visual component uses persisted identity"],
   [!mark.includes("fetch(") && !mark.includes("queryApi("), "visual mark performs no per-row network requests"],
 ];
 for (const [ok, name] of contracts) assert.ok(ok, name);

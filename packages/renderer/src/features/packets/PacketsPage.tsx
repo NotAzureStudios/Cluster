@@ -12,7 +12,7 @@ import { useServerState } from "../../core/server-state";
 import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { RequestErrorState } from "../../components/RequestState";
-import { LibraryIcon, folderIconName, itemIconName } from "../library/LibraryIcons";
+import { LibraryGlyph, LibraryIcon, itemIconName } from "../library/LibraryIcons";
 import { LibraryPreview, LibraryViewerModal } from "../library/LibraryMediaPreview";
 import { libraryFileUrl } from "../library/library-file-url";
 import type { LibraryItem, LibraryWorkspace, User } from "../library/library-types";
@@ -889,7 +889,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
         </div>
         <div className={`packet-shelf-list-v248 packet-catalog-grid-v269 ${view}`}>
           {loadError ? <RequestErrorState error={loadError} title="Packets could not be loaded" onRetry={() => void loadPackets(undefined, true)} compact /> : loading ? <div className="packet-state-v248">Loading packets…</div> : visiblePackets.length ? visiblePackets.map((packet) => <ClusterButton type="button" variant="quiet" key={packet.id} className={`packet-card-v248 ${activePacketId === packet.id ? "active" : ""}`} selected={activePacketId === packet.id} onClick={() => { setActivePacketId(packet.id); setCatalogOpen(false); }}>
-            <span className="packet-cover-v248" style={runtimeStyle({ "--packet-color": packet.folderColor || "var(--accent)" })}><LibraryIcon name={folderIconName(packet)} size={view === "grid" ? 42 : 24} /><b>{packet.packetStats.total}</b></span>
+            <span className="packet-cover-v248" style={runtimeStyle({ "--packet-color": packet.folderColor || "var(--accent)" })}><LibraryGlyph icon={packet.folderIcon} size={view === "grid" ? 42 : 24} label={packet.title} /><b>{packet.packetStats.total}</b></span>
             <span><strong>{packet.title}</strong><em className="packet-structure-meta-v34f">{packet.packetDefinition.kind} · v{packet.packetDefinition.versionLabel}{packet.packetDefinition.required ? " · Required" : ""}</em>{showDescriptions && packet.body && <em>{packet.body}</em>}<small>{packet.packetStats.pdfs} PDF · {packet.packetStats.videos} video · {Math.max(0, packet.packetStats.total - packet.packetStats.pdfs - packet.packetStats.videos)} other{packetUpdated(packet) ? ` · ${packetUpdated(packet)}` : ""}</small></span>
           </ClusterButton>) : <div className="packet-state-v248"><strong>No packets</strong><span>Create a packet or add a folder inside Library › Packets.</span></div>}
         </div>

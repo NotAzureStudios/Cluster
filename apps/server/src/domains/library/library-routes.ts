@@ -989,7 +989,7 @@ export function registerLibraryRoutes({
           priority: "medium",
           tags: JSON.stringify(["packets"]),
           visibility: "internal",
-          metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "note" }),
+          metadata: JSON.stringify({ packetRoot: true, folderColor: "#7aa8ff", folderIcon: "icon:tabler:notes" }),
           source: "packets-root"
         },
         include: itemInclude
@@ -1063,7 +1063,7 @@ export function registerLibraryRoutes({
     if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
     let root = await prisma.libraryItem.findFirst({ where: fontsRootWhere, select: { id: true } });
     if (!root) {
-      root = await prisma.libraryItem.create({ data: { title: "Fonts", body: "", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["fonts"]), visibility: "internal", metadata: JSON.stringify({ folderIcon: "text" }), source: "fonts-root" }, select: { id: true } });
+      root = await prisma.libraryItem.create({ data: { title: "Fonts", body: "", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["fonts"]), visibility: "internal", metadata: JSON.stringify({ folderIcon: "icon:tabler:file-text" }), source: "fonts-root" }, select: { id: true } });
       clearLibraryContextCache();
     }
     return { folderId: root.id };
@@ -1133,7 +1133,7 @@ export function registerLibraryRoutes({
   async function noteMediaRoot() {
     const existing = await prisma.libraryItem.findFirst({ where: noteMediaRootWhere, select: { id: true } });
     if (existing) return existing.id as string;
-    const created = await prisma.libraryItem.create({ data: { title: "Note media", body: "", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["notes"]), visibility: "internal", metadata: JSON.stringify({ folderIcon: "image" }), source: "note-media-root" }, select: { id: true } });
+    const created = await prisma.libraryItem.create({ data: { title: "Note media", body: "", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(["notes"]), visibility: "internal", metadata: JSON.stringify({ folderIcon: "icon:tabler:photo" }), source: "note-media-root" }, select: { id: true } });
     clearLibraryContextCache();
     return created.id as string;
   }

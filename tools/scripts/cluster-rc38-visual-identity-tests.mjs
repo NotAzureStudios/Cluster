@@ -20,7 +20,7 @@ check('Icon URL is guarded by current project identity and permission',route.inc
 check('Icon storage uses project directory and sanitized filename',route.includes('projectStorageDirectory(prisma, dataLayout, project.id)')&&route.includes('path.join(await projectStorageDirectory(prisma, dataLayout, project.id), "Icons", params.fileName)'));
 check('Upload accepts only bounded raster images',route.includes('max(1024 * 1024)')&&route.includes('z.enum(["image/png", "image/jpeg", "image/webp"])'));
 check('Project list/header share visual mark, no generic avatar',cards.includes('<ResourceIdentityMark')&&overview.includes('<ResourceIdentityMark')&&!cards.includes('const initial ='));
-check('Picker has keyboard labels and no external image URLs',picker.includes('aria-label="Find an icon"')&&picker.includes('aria-pressed={value === item.id}')&&!mark.includes('https://'));
+check('Picker has keyboard labels and no external image URLs',picker.includes('aria-label="Find an icon"')&&picker.includes('aria-selected={value === icon.id}')&&!mark.includes('https://'));
 check('Actual Git logo is local, optimized artwork',fs.existsSync(path.join(root,'apps/web/public/brand/as-git.webp'))&&fs.statSync(path.join(root,'apps/web/public/brand/as-git.webp')).size<100_000);
 check('Project Planning includes icon in draft and edit action',panel.includes('iconId: project.iconId || null')&&panel.includes('change("iconId", id)'));
 check('Project header no longer repeats summary below title',!overview.includes('<p className="project-hero-description-rc24"'));

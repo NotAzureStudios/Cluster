@@ -18,8 +18,7 @@ const library=read('packages/renderer/src/features/library/LibraryWorkspacePage.
 const inspector=read('packages/renderer/src/features/projects/ProjectPortfolioInspector.tsx');
 const creator=read('packages/renderer/src/features/create/SharedCreateDrawer.tsx');
 check(()=>assert.match(icon,/\| "inventory"/));
-check(()=>assert.match(generator,/inventory:'package-duotone'/));
-check(()=>assert.match(generator,/inventory:'package'/));
+check(()=>assert.match(generator,/"inventory": ?"package"/));
 check(()=>assert.match(inventory,/useState<InventorySection>\(focusAsset && isAdmin \? "assets" : initialSection && \(isAdmin \|\| initialSection === "mine"\) \? initialSection : isAdmin \? "overview" : "mine"\)/));
 check(()=>assert.match(inventory,/<ToolPageHeader title="Inventory" icon="inventory"/));
 check(()=>assert.match(resource,/className="settings-section-v092 inventory-recipient-keys inventory-resources-v22"/));

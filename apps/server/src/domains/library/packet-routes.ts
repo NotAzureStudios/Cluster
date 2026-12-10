@@ -289,7 +289,7 @@ export function registerPacketRoutes(deps: any) {
           tags: JSON.stringify(["packet", body.kind]),
           visibility: "internal",
           versionLabel: body.versionLabel,
-          metadata: JSON.stringify({ packet: true, folderColor: "#7aa8ff", folderIcon: "note" }),
+          metadata: JSON.stringify({ packet: true, folderColor: "#7aa8ff", folderIcon: "icon:tabler:notes" }),
           source: "packet"
         },
         include: itemInclude
