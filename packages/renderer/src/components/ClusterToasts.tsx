@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "./ClusterIcon";
 import { runtimeStyle } from "../core/runtime-style";
+import { API_URL } from "../core/api";
 import { dismissToast, subscribeToastPosition, subscribeToasts, type ClusterToast, type ClusterToastPosition } from "../core/toasts";
 import "./cluster-toasts.css";
 
@@ -43,22 +44,32 @@ function ToastCard({ toast }: { toast: ClusterToast }) {
     const timer = window.setTimeout(() => dismissToast(toast.id), remaining.current);
     return () => { window.clearTimeout(timer); remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current)); };
   }, [running, toast.id]);
+  const icon = <ClusterIcon name={toast.icon || TONE_ICON[toast.tone]} />;
   const body = <>
-    <span className="ct-icon" aria-hidden="true"><ClusterIcon name={toast.icon || TONE_ICON[toast.tone]} /></span>
+    {toast.avatarUrl
+      ? <span className="ct-avatar" aria-hidden="true"><img src={toast.avatarUrl.startsWith("http") ? toast.avatarUrl : `${API_URL}${toast.avatarUrl}`} alt="" /><span className="ct-badge">{icon}</span></span>
+      : <span className="ct-icon" aria-hidden="true">{icon}</span>}
     <span className="ct-copy">
-      {toast.label ? <small>{toast.label}</small> : null}
       <strong>{toast.title}</strong>
       {toast.message ? <span>{toast.message}</span> : null}
     </span>
   </>;
+  const when = toast.at ? (Date.now() - new Date(toast.at).getTime() < 60_000 ? "now" : new Date(toast.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) : "now";
   return <article className="ct" data-tone={toast.tone} role={toast.tone === "danger" ? "alert" : "status"}
     onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}
     onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-    {toast.onOpen
-      ? <ClusterButton unstyled type="button" className="ct-body" onClick={() => { toast.onOpen?.(); dismissToast(toast.id); }}>{body}</ClusterButton>
-      : <div className="ct-body">{body}</div>}
-    {toast.action ? <ClusterButton size="compact" variant="secondary" className="ct-action" onClick={() => { toast.action?.onSelect(); dismissToast(toast.id); }}>{toast.action.label}</ClusterButton> : null}
-    <ClusterButton unstyled type="button" className="ct-close" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}><ClusterIcon name="close" /></ClusterButton>
     {toast.duration ? <i className="ct-timer" data-running={running || undefined} style={runtimeStyle({ "--ct-duration": `${toast.duration}ms` })} aria-hidden="true" /> : null}
+    <header className="ct-head">
+      <span className="ct-app" aria-hidden="true">{icon}</span>
+      <small>{toast.label || "Cluster"}</small>
+      <time>{when}</time>
+      <ClusterButton unstyled type="button" className="ct-close" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}><ClusterIcon name="close" /></ClusterButton>
+    </header>
+    <div className="ct-main">
+      {toast.onOpen
+        ? <ClusterButton unstyled type="button" className="ct-body" onClick={() => { toast.onOpen?.(); dismissToast(toast.id); }}>{body}</ClusterButton>
+        : <div className="ct-body">{body}</div>}
+      {toast.action ? <ClusterButton size="compact" variant="secondary" className="ct-action" onClick={() => { toast.action?.onSelect(); dismissToast(toast.id); }}>{toast.action.label}</ClusterButton> : null}
+    </div>
   </article>;
 }

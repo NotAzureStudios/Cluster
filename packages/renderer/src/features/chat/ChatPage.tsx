@@ -8,7 +8,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { PresenceAvatar } from "../../components/PresenceAvatar";
 import { type StudioAudience } from "@cluster/shared";
 import { AudienceField, describeAudience, useAudienceCatalog, type AudienceCatalog } from "./AudienceField";
-import { ChatPrivacy, ConversationMark, ConversationRoom, NewConversation, type Conversation } from "./ChatConversation";
+import { ChatPrivacy, ConversationMark, ConversationRoom, NewConversation, isMuted, type Conversation } from "./ChatConversation";
 import { CHAT_OPEN_EVENT, takePendingChatConversation } from "./chat-navigation";
 import "./chat.css";
 
@@ -94,7 +94,7 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
           {conversations && !conversations.length && external ? <p className="chat__note">Messages from the studio show here.</p> : null}
           {conversations?.map((entry) => <ClusterButton key={entry.id} unstyled type="button" data-unread={entry.unread ? "" : undefined}
             className={`chat__channel${room.kind === "conversation" && room.id === entry.id ? " is-active" : ""}`} onClick={() => setRoom({ kind: "conversation", id: entry.id })}>
-            <ConversationMark conversation={entry} /><span>{entry.title}</span>{entry.unread ? <b>{entry.unread}</b> : null}
+            <ConversationMark conversation={entry} /><span>{entry.title}</span>{entry.priority ? <ClusterIcon name="star-filled" className="chat__vip" /> : null}{isMuted(entry.settings) ? <ClusterIcon name="mute" className="chat__mute-mark" /> : null}{entry.unread ? <b data-muted={isMuted(entry.settings) ? "" : undefined}>{entry.unread}</b> : null}
           </ClusterButton>)}
         </div>
       </> : null}

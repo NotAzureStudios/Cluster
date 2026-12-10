@@ -10,7 +10,7 @@
 .chat__channel b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--cluster-black, #000); font-size: .62rem; line-height: 18px; text-align: center; }
 .chat__channel.chat__channel:hover { background: var(--surface-hover); }
 .chat__channel.chat__channel.is-active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
-.chat__room { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; border-radius: 14px; background: var(--cluster-surface-1); overflow: hidden; }
+.chat__room { display: flex; flex-direction: column; min-height: 0; border-radius: 14px; background: var(--cluster-surface-1); overflow: hidden; }
 .chat__head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; box-shadow: inset 0 -1px 0 var(--cluster-border); }
 .chat__head h2 { margin: 0; font-size: .95rem; }
 .chat__head > div { flex: 1; min-width: 0; }
@@ -171,3 +171,28 @@
 .chat__picker small { color: var(--muted); font-size: .66rem; }
 .chat__privacy { display: grid; gap: 8px; margin: 4px 4px 8px; padding: 10px; border-radius: 10px; background: var(--cluster-surface-2); }
 .chat__people em { margin-left: auto; color: var(--muted); font-size: .66rem; font-style: normal; }
+
+/* Messages read as bubbles: yours on the right in the accent colour, others on the left. */
+.chat__bubble:hover { background: none; }
+.chat__bubble-main > .chat__md:not(.chat__deleted) { width: fit-content; max-width: min(620px, 100%); padding: 6px 11px; border-radius: 14px; background: var(--cluster-surface-2); line-height: 1.45; }
+.chat__bubble[data-mine] { grid-template-columns: minmax(0, 1fr); }
+.chat__bubble[data-mine] > .chat__avatar { display: none; }
+.chat__bubble[data-mine] .chat__bubble-main { justify-items: end; }
+.chat__bubble[data-mine] .chat__bubble-main > .chat__md:not(.chat__deleted) { background: var(--accent); color: #04141f; }
+.chat__bubble[data-mine] .chat__mention { background: rgba(255, 255, 255, .35); color: inherit; }
+.chat__bubble[data-mine] header { justify-content: flex-end; }
+.chat__bubble[data-mine] .chat__actions { right: auto; left: 8px; }
+.chat__bubble[data-mine] .chat__media, .chat__bubble[data-mine] .chat__reactions { justify-content: flex-end; }
+.chat__bubble[data-important] .chat__bubble-main > .chat__md { box-shadow: inset 0 0 0 1.5px var(--warning, #f5a524); }
+.chat__important { display: inline-flex; align-items: center; gap: 4px; color: var(--warning, #f5a524); font-size: .66rem; font-weight: 700; }
+.chat__important svg { width: 11px; height: 11px; }
+.chat__flag[aria-pressed="true"] { background: color-mix(in srgb, var(--warning, #f5a524) 18%, transparent); color: var(--warning, #f5a524); }
+.chat__muted { display: grid; color: var(--muted); }
+.chat__muted svg { width: 14px; height: 14px; }
+.chat__vip { flex: none; width: 11px; height: 11px; color: var(--warning, #f5a524); }
+.chat__mute-mark { flex: none; width: 12px; height: 12px; color: var(--muted); }
+.chat__channel b[data-muted] { background: var(--cluster-surface-2); color: var(--muted); }
+.chat__settings { display: grid; gap: 8px; padding: 10px 18px; box-shadow: inset 0 -1px 0 var(--cluster-border); }
+.chat__setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: .78rem; }
+.chat__room > .chat__stream, .chat__room > .chat__dm, .chat__room > .chat__new { flex: 1 1 auto; min-height: 0; }
+.chat__room > * { flex: none; }

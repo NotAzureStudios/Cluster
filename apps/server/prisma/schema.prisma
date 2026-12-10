@@ -5042,6 +5042,10 @@ model ChatParticipant {
   userId         String
   lastReadAt     DateTime @default(now())
   joinedAt       DateTime @default(now())
+  // This person's choices for this conversation; null follows their Chat setting.
+  readReceipts   Boolean?
+  typing         Boolean?
+  mutedUntil     DateTime?
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -5056,6 +5060,8 @@ model ChatMessage {
   authorId       String
   body           String
   replyToId      String?
+  // "high" marks a message important: it notifies everyone, even in a muted chat.
+  priority       String    @default("normal")
   // Library items shared in the message, as a JSON array of ids.
   libraryItemIds String    @default("[]")
   editedAt       DateTime?

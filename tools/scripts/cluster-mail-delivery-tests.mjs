@@ -181,7 +181,7 @@ await check("a message really traverses SMTP, over STARTTLS, with the password n
   const { server, session, port } = await startSmtpServer();
   try {
     const result = await sendStudioMail(settingsFor(port), {
-      to: "brady@azurestudios.dev",
+      to: "alex@azurestudios.dev",
       subject: "Cluster mail is working",
       text: "Line one.\nLine two.",
     });
@@ -191,13 +191,13 @@ await check("a message really traverses SMTP, over STARTTLS, with the password n
     // The spaces Google shows in an app password must not reach the wire.
     assert.deepEqual(session.auth, { user: "no-reply@azurestudios.dev", pass: "abcdefghijklmnop" });
     assert.equal(session.mailFrom, "no-reply@azurestudios.dev", "the envelope sender defaults to the authenticated mailbox");
-    assert.deepEqual(session.rcptTo, ["brady@azurestudios.dev"]);
+    assert.deepEqual(session.rcptTo, ["alex@azurestudios.dev"]);
     assert.match(session.data, /^From: Azure Studios <no-reply@azurestudios\.dev>$/m);
-    assert.match(session.data, /^To: brady@azurestudios\.dev$/m);
+    assert.match(session.data, /^To: alex@azurestudios\.dev$/m);
     assert.match(session.data, /^Subject: Cluster mail is working$/m);
     assert.match(session.data, /Line one\./);
     assert.match(session.data, /Line two\./);
-    assert.deepEqual(result.accepted, ["brady@azurestudios.dev"]);
+    assert.deepEqual(result.accepted, ["alex@azurestudios.dev"]);
     assert.ok(result.messageId, "a sent message carries an id");
   } finally {
     server.close();
@@ -222,7 +222,7 @@ await check("a 535 is reported as a credential fault and never retried", async (
   const { server, port } = await startSmtpServer({ rejectAuth: true });
   try {
     await assert.rejects(
-      () => sendStudioMail(settingsFor(port), { to: "brady@azurestudios.dev", subject: "s", text: "t" }),
+      () => sendStudioMail(settingsFor(port), { to: "alex@azurestudios.dev", subject: "s", text: "t" }),
       (error) => {
         assert.ok(error instanceof MailSendError);
         assert.equal(error.code, "MAIL_AUTH_REJECTED");
@@ -259,7 +259,7 @@ await check("a mail server that is not listening is retryable", async () => {
   const { server, port } = await startSmtpServer();
   await new Promise((resolve) => server.close(resolve));
   await assert.rejects(
-    () => sendStudioMail(settingsFor(port), { to: "brady@azurestudios.dev", subject: "s", text: "t" }),
+    () => sendStudioMail(settingsFor(port), { to: "alex@azurestudios.dev", subject: "s", text: "t" }),
     (error) => {
       assert.ok(error instanceof MailSendError, `expected MailSendError, got ${error?.name}`);
       assert.equal(error.permanent, false, "an unreachable server is worth another attempt");
@@ -273,7 +273,7 @@ await check("an explicit sender and reply-to reach the headers", async () => {
   const { server, session, port } = await startSmtpServer();
   try {
     await sendStudioMail(settingsFor(port, { mailFromAddress: "studio@azurestudios.dev" }), {
-      to: "brady@azurestudios.dev",
+      to: "alex@azurestudios.dev",
       subject: "Reply handling",
       text: "body",
       replyTo: "people@azurestudios.dev",

@@ -555,7 +555,7 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
       where: { userId: user.id },
       select: {
         id: true, quantity: true, status: true, assignedAt: true, revokedAt: true, expiresAt: true, dueAt: true, lastUsedAt: true, idleNoticeAt: true,
-        asset: { select: { id: true, title: true, kind: true, provider: true, status: true, photoExt: true, url: true } },
+        asset: { select: { id: true, title: true, kind: true, provider: true, status: true, photoExt: true, url: true, reference: true, location: true, notes: true, warrantyUntil: true, renewsOn: true, revision: true } },
       },
       orderBy: { id: "asc" },
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

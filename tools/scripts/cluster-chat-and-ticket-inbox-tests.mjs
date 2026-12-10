@@ -60,9 +60,15 @@ check("the portal follows the studio's primary colour", /--portal-accent:\s*var\
 
 check("public projects are settable on create and edit",  /"isPublic" BOOLEAN NOT NULL DEFAULT false/.test(publicMigration) && (projectRoutes.match(/isPublic: z\.boolean\(\)/g) || []).length === 2);
 check("the portal lists public projects and archives the archived ones", /isPublic: true, archived/.test(ticketRoutes) && ticketRoutes.includes("playerProjects(true)") && player.includes("<h2>Archive</h2>"));
-check("chat round one is the latest migration", storage.includes('"20261210120000_chat_round_one"') && /CREATE TABLE "ChatReaction"/.test(chatMigration) && /CREATE TABLE "ChatAttachment"/.test(chatMigration) && /"libraryItemIds"/.test(chatMigration));
-check("read receipts and typing respect each person's choice", chatRoutes.includes("userChatReadReceipts !== false") && chatRoutes.includes("userChatTyping !== false") && /sharesReceipts\(user\)/.test(chatRoutes) && /sharesTyping\(user\)/.test(chatRoutes));
+check("chat tables for reactions, attachments and Library items exist", /CREATE TABLE "ChatReaction"/.test(chatMigration) && /CREATE TABLE "ChatAttachment"/.test(chatMigration) && /"libraryItemIds"/.test(chatMigration));
+check("read receipts and typing respect each person's choice", chatRoutes.includes("userChatReadReceipts !== false") && chatRoutes.includes("userChatTyping !== false") && /sharesReceipts\(user, own\)/.test(chatRoutes) && /sharesTyping\(user, own\)/.test(chatRoutes));
 check("conversations with clients and contractors stay text only", /conversation\.basic && \(body\.attachments\.length \|\| body\.replyToId \|\| libraryItemIds\.length\)/.test(chatRoutes) && /CHAT = \[/.test(boundary));
 check("shared Library items must be ones the sender can open", /canViewLibraryItem\(request, itemId\)/.test(chatRoutes));
 check("mentions and replies reach the Inbox and open the conversation", chatRoutes.includes('entityType: "chat_conversation"') && chatUi.includes("ChatPrivacy") && chatUi.includes("LibraryPicker"));
+const settingsMigration = read("../../apps/server/prisma/migrations/20261210150000_chat_settings/migration.sql");
+check("per-chat receipts, typing and mute are the latest migration", storage.includes('"20261210150000_chat_settings"') && /"mutedUntil"/.test(settingsMigration) && /"priority"/.test(settingsMigration));
+check("a per-chat choice overrides the Chat setting", chatRoutes.includes("entry?.readReceipts ??") && chatRoutes.includes("entry?.typing ??"));
+check("muted chats only count important messages and priority people", /FILTER \(WHERE m\."priority" = 'high' OR m\."authorId" = ANY/.test(chatRoutes));
+check("important messages notify everyone in the conversation", /if \(important\) for \(const entry of others\)/.test(chatRoutes));
+check("your own messages sit on the right", /\.chat__bubble\[data-mine\] \.chat__bubble-main \{ justify-items: end; \}/.test(read("../../packages/renderer/src/features/chat/chat.css")));
 console.log(`\n${passed} chat and ticket inbox checks passed.`);

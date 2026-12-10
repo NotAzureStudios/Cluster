@@ -10,7 +10,7 @@ final class DecodingTests: XCTestCase {
     func testAnnouncementFeed() throws {
         let feed = try decode("""
         {"manager":true,"announcements":[{"id":"a1","title":"Server maintenance","body":"Down **tonight**","priority":"urgent",
-        "requiresAcknowledgement":true,"publishedAt":"2026-11-28T10:16:41.026Z","author":{"id":"u1","name":"Brady","avatarUrl":null},
+        "requiresAcknowledgement":true,"publishedAt":"2026-11-28T10:16:41.026Z","author":{"id":"u1","name":"Alex","avatarUrl":null},
         "deliveryId":"d1","read":false,"acknowledgedAt":null,"homeBanner":true,"bannerActive":true,"channels":["studio"],
         "audience":{"mode":"all","targets":[]},"reach":{"delivered":4,"read":2,"acknowledged":1}}]}
         """, as: AnnouncementFeed.self)
@@ -50,18 +50,18 @@ final class DecodingTests: XCTestCase {
         {"id":"c1","listId":"l1","title":"Bug hunt","description":"","priority":"high","dueDate":"2026-11-24T09:18:44.355Z",
         "labels":["gameplay"],"revision":2,"assignee":null,"list":{"id":"l1","title":"Doing","boardId":"b1","isDone":false},
         "checklistItems":[{"id":"i1","cardId":"c1","text":"Repro","completed":false,"position":0}],
-        "comments":[{"id":"m1","body":"On it","createdAt":"2026-11-28T20:27:49.504Z","user":{"id":"u1","username":"brady","displayName":"Brady"}}]}
+        "comments":[{"id":"m1","body":"On it","createdAt":"2026-11-28T20:27:49.504Z","user":{"id":"u1","username":"alex","displayName":"Alex"}}]}
         """, as: CardDetail.self)
         XCTAssertEqual(card.list?.boardId, "b1")
         XCTAssertEqual(card.checklistItems?.first?.text, "Repro")
-        XCTAssertEqual(card.comments?.first?.user?.name, "Brady")
+        XCTAssertEqual(card.comments?.first?.user?.name, "Alex")
     }
 
     func testPortalRequest() throws {
         let detail = try decode("""
         {"id":"r1","code":"X7WQ-NENV","audience":"client","kind":"request","title":"Logo on end card","body":"Brand guide attached.",
         "status":"waiting","contactName":"Rowan Hale","contactEmail":null,"projectId":null,"cardId":null,"createdAt":"2026-11-28T10:16:41.026Z",
-        "messages":[{"id":"m1","authorKind":"studio","author":"Brady","body":"On it.","createdAt":"2026-11-28T10:16:52.572Z"}]}
+        "messages":[{"id":"m1","authorKind":"studio","author":"Alex","body":"On it.","createdAt":"2026-11-28T10:16:52.572Z"}]}
         """, as: PortalRequestDetail.self)
         XCTAssertTrue(detail.messages[0].fromStudio)
         XCTAssertEqual(RequestStatus.label(detail.status), "Waiting")

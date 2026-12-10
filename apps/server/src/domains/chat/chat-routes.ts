@@ -30,9 +30,11 @@ const personSelect = { id: true, displayName: true, preferredName: true, usernam
 const personName = (user: any) => String(user?.preferredName || user?.displayName || user?.username || "Someone");
 const person = (user: any) => ({ id: user.id, name: personName(user), avatarUrl: user.avatarUrl || null, ...(isExternalAccount(user) ? { external: true } : {}) });
 const prefs = (user: any) => { try { return JSON.parse(String(user?.preferences || "{}")) || {}; } catch { return {}; } };
-/** People choose whether others see that they've read or are typing. */
-const sharesReceipts = (user: any) => prefs(user).userChatReadReceipts !== false;
-const sharesTyping = (user: any) => prefs(user).userChatTyping !== false;
+/** People choose whether others see that they've read or are typing: per chat, else their Chat setting. */
+const sharesReceipts = (user: any, entry?: any) => entry?.readReceipts ?? (prefs(user).userChatReadReceipts !== false);
+const sharesTyping = (user: any, entry?: any) => entry?.typing ?? (prefs(user).userChatTyping !== false);
+const priorityPeople = (user: any): string[] => Array.isArray(prefs(user).userChatPriorityPeople) ? prefs(user).userChatPriorityPeople.map(String) : [];
+const isMuted = (entry: any) => Boolean(entry?.mutedUntil && new Date(entry.mutedUntil).getTime() > Date.now());
 const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️){1,16}$/u;
 const idParam = z.object({ id: z.string().min(1).max(200) });
 
@@ -61,14 +63,18 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     if (!row) return null;
     return { ...row, basic: row.participants.some((entry: any) => isExternalAccount(entry.user)), userIds: row.participants.map((entry: any) => String(entry.userId)) as string[] };
   }
-  async function unreadCounts(userId: string) {
-    const rows: Array<{ conversationId: string; unread: bigint | number }> = await prisma.$queryRaw`
-      SELECT p."conversationId", COUNT(m."id") AS unread
+  /** Unread per conversation, and how many of those break through a mute (important, or from a priority person). */
+  async function unreadCounts(user: any) {
+    const vips = priorityPeople(user);
+    const rows: Array<{ conversationId: string; unread: bigint | number; loud: bigint | number; muted: boolean }> = await prisma.$queryRaw`
+      SELECT p."conversationId", COUNT(m."id") AS unread,
+        COUNT(m."id") FILTER (WHERE m."priority" = 'high' OR m."authorId" = ANY(${vips}::text[])) AS loud,
+        BOOL_OR(p."mutedUntil" IS NOT NULL AND p."mutedUntil" > NOW()) AS muted
       FROM "ChatParticipant" p
       JOIN "ChatMessage" m ON m."conversationId" = p."conversationId" AND m."createdAt" > p."lastReadAt" AND m."authorId" <> p."userId" AND m."deletedAt" IS NULL
-      WHERE p."userId" = ${userId}
+      WHERE p."userId" = ${user.id}
       GROUP BY p."conversationId"`;
-    return new Map(rows.map((row) => [String(row.conversationId), Number(row.unread)]));
+    return new Map(rows.map((row) => [String(row.conversationId), { unread: Number(row.unread), counted: row.muted ? Number(row.loud) : Number(row.unread) }]));
   }
   const libraryIds = (message: any): string[] => { try { const value = JSON.parse(String(message.libraryItemIds || "[]")); return Array.isArray(value) ? value.map(String) : []; } catch { return []; } };
   /** Titles of the Library items in these messages. Opening one still checks the viewer's own access. */
@@ -87,7 +93,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
       reactions.set(reaction.emoji, entry);
     }
     return {
-      id: message.id, conversationId: message.conversationId, createdAt: message.createdAt, editedAt: message.editedAt || null,
+      id: message.id, conversationId: message.conversationId, createdAt: message.createdAt, editedAt: message.editedAt || null, priority: message.priority === "high" ? "high" : "normal",
       deleted, body: deleted ? "" : message.body,
       author: person(message.author),
       replyTo: message.replyTo ? { id: message.replyTo.id, author: personName(message.replyTo.author), body: message.replyTo.deletedAt ? "" : String(message.replyTo.body).slice(0, 160), deleted: Boolean(message.replyTo.deletedAt) } : null,
@@ -110,15 +116,20 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const others = conversation.participants.filter((entry: any) => entry.userId !== author.id);
     const handles = new Set([...String(message.body).matchAll(/@([\w.-]{2,64})/g)].map((match) => match[1].toLowerCase()));
     const mentioned = others.filter((entry: any) => handles.has(String(entry.user.username || "").toLowerCase()) || (handles.has("everyone") && conversation.kind === "group"));
-    const targets = new Map<string, "mention" | "comment">(mentioned.map((entry: any) => [String(entry.userId), "mention"] as [string, "mention"]));
-    if (replyAuthorId && replyAuthorId !== author.id && !targets.has(replyAuthorId) && conversation.userIds.includes(replyAuthorId)) targets.set(replyAuthorId, "comment");
-    const where = conversation.kind === "group" ? (conversation.title || "a group") : "a message";
+    const important = message.priority === "high";
+    const targets = new Map<string, "mention" | "comment" | "important">(mentioned.map((entry: any) => [String(entry.userId), "mention"] as [string, "mention"]));
+    const replyTarget = replyAuthorId ? others.find((entry: any) => entry.userId === replyAuthorId) : null;
+    // A reply in a muted chat stays quiet unless the author is one of your priority people.
+    if (replyTarget && !targets.has(replyTarget.userId) && (!isMuted(replyTarget) || priorityPeople(replyTarget.user).includes(author.id))) targets.set(String(replyTarget.userId), "comment");
+    if (important) for (const entry of others) targets.set(String(entry.userId), "important");
+    const where = conversation.kind === "group" ? ` in ${conversation.title || "a group"}` : "";
+    const verb = { mention: "mentioned you", comment: "replied to you", important: "sent an important message" };
     for (const [userId, signal] of targets) {
       const row = await prisma.notificationInboxItem.create({ data: {
-        userId, category: "activity", priority: "normal", signal, tool: "inbox",
-        title: `${personName(author)} ${signal === "mention" ? "mentioned you" : "replied to you"} in ${where}`,
+        userId, category: "mentions", priority: important ? "high" : "normal", signal: signal === "important" ? "mention" : signal, tool: "inbox", requiresAction: important,
+        title: `${personName(author)} ${verb[signal]}${where}`,
         message: String(message.body).slice(0, 280), entityType: "chat_conversation", entityId: conversation.id, actorLabel: personName(author),
-        metadata: JSON.stringify({ messageId: message.id }),
+        metadata: JSON.stringify({ messageId: message.id, actorId: author.id, actorAvatarUrl: author.avatarUrl || null }),
       } }).catch(() => null);
       if (row) notifications?.publishRecord?.(row);
     }
@@ -129,10 +140,10 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const user = await chatter(request, reply);
     if (!user) return;
     const [counts, announcements] = await Promise.all([
-      unreadCounts(user.id),
+      unreadCounts(user),
       prisma.notificationInboxItem.count({ where: { userId: user.id, entityType: "announcement", readAt: null } }),
     ]);
-    const messages = [...counts.values()].reduce((sum, value) => sum + value, 0);
+    const messages = [...counts.values()].reduce((sum, value) => sum + value.counted, 0);
     reply.header("Cache-Control", "private, no-store");
     return { ok: true, messages, announcements, total: messages + announcements };
   });
@@ -148,11 +159,13 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
         messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: personSelect }, attachments: { select: { id: true } } } },
       },
     });
-    const counts = await unreadCounts(user.id);
+    const counts = await unreadCounts(user);
+    const vips = new Set(priorityPeople(user));
     reply.header("Cache-Control", "private, no-store");
     return {
       ok: true,
       conversations: rows.map((row: any) => {
+        const own = row.participants.find((entry: any) => entry.userId === user.id);
         const others = row.participants.filter((entry: any) => entry.userId !== user.id).map((entry: any) => person(entry.user));
         const last = row.messages[0];
         const text = last ? (String(last.body).slice(0, 120) || (last.attachments.length ? "Sent an attachment" : "")) : "";
@@ -160,10 +173,12 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
           id: row.id, kind: row.kind, iconId: row.iconId || null, color: row.color || null, named: Boolean(row.title),
           title: row.title || others.map((entry: any) => entry.name).join(", ") || "Just you",
           people: others, basic: row.participants.some((entry: any) => isExternalAccount(entry.user)),
-          lastMessageAt: row.lastMessageAt, unread: counts.get(row.id) || 0,
+          lastMessageAt: row.lastMessageAt, unread: counts.get(row.id)?.unread || 0,
+          priority: row.kind === "direct" && others.some((entry: any) => vips.has(entry.id)),
+          settings: { readReceipts: own?.readReceipts ?? null, typing: own?.typing ?? null, mutedUntil: own?.mutedUntil || null },
           preview: last ? `${last.authorId === user.id ? "You: " : row.kind === "group" ? `${personName(last.author)}: ` : ""}${text}` : "",
         };
-      }),
+      }).sort((a: any, b: any) => Number(b.priority) - Number(a.priority)),
     };
   });
 
@@ -216,6 +231,22 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     return reply.code(201).send({ ok: true, id: created.id });
   });
 
+  // Your own settings for one conversation: receipts, typing (null follows your Chat setting) and mute.
+  app.patch("/api/chat/conversations/:id/settings", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const body = z.object({ readReceipts: z.boolean().nullable().optional(), typing: z.boolean().nullable().optional(), mutedUntil: z.string().datetime().nullable().optional() }).strict().parse(request.body || {});
+    const updated = await prisma.chatParticipant.updateMany({ where: { conversationId: id, userId: user.id }, data: {
+      ...(body.readReceipts !== undefined ? { readReceipts: body.readReceipts } : {}),
+      ...(body.typing !== undefined ? { typing: body.typing } : {}),
+      ...(body.mutedUntil !== undefined ? { mutedUntil: body.mutedUntil ? new Date(body.mutedUntil) : null } : {}),
+    } });
+    if (!updated.count) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    liveEvents.publish([user.id], "chat", { kind: "conversation", conversationId: id });
+    return { ok: true };
+  });
+
   // Rename a group or change its icon; anyone in it can.
   app.patch("/api/chat/conversations/:id", async (request: any, reply: any) => {
     const user = await chatter(request, reply, { studioOnly: true });
@@ -243,7 +274,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     });
     // Read receipts, only from people who share theirs, and never in plain-text conversations.
     const seen = conversation.basic ? [] : conversation.participants
-      .filter((entry: any) => entry.userId !== user.id && sharesReceipts(entry.user))
+      .filter((entry: any) => entry.userId !== user.id && sharesReceipts(entry.user, entry))
       .map((entry: any) => ({ ...person(entry.user), lastReadAt: entry.lastReadAt }));
     reply.header("Cache-Control", "private, no-store");
     const library = await libraryTitles(rows);
@@ -254,7 +285,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const user = await chatter(request, reply);
     if (!user) return;
     const { id } = idParam.parse(request.params);
-    const body = z.object({ body: z.string().trim().max(8000).default(""), replyToId: z.string().max(200).optional(), attachments: attachmentsSchema(MAX_FILES), libraryItemIds: z.array(z.string().min(1).max(200)).max(MAX_FILES).default([]) }).strict().parse(request.body || {});
+    const body = z.object({ body: z.string().trim().max(8000).default(""), replyToId: z.string().max(200).optional(), attachments: attachmentsSchema(MAX_FILES), libraryItemIds: z.array(z.string().min(1).max(200)).max(MAX_FILES).default([]), priority: z.enum(["normal", "high"]).default("normal") }).strict().parse(request.body || {});
     const conversation = await conversationFor(id, user.id);
     if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
     const libraryItemIds = [...new Set(body.libraryItemIds)];
@@ -267,7 +298,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const messageId = randomBytes(12).toString("hex");
     const files = body.attachments.map((file) => { const fileId = randomBytes(12).toString("hex"); return { id: fileId, fileName: file.name, mimeType: file.type, sizeBytes: file.size, storagePath: storagePathFor(messageId, fileId, file.name) }; });
     const [created] = await prisma.$transaction([
-      prisma.chatMessage.create({ data: { id: messageId, conversationId: id, authorId: user.id, body: body.body, replyToId: replyTo?.id || null, libraryItemIds: JSON.stringify(libraryItemIds), createdAt: now, attachments: { create: files } } }),
+      prisma.chatMessage.create({ data: { id: messageId, conversationId: id, authorId: user.id, body: body.body, replyToId: replyTo?.id || null, libraryItemIds: JSON.stringify(libraryItemIds), priority: body.priority, createdAt: now, attachments: { create: files } } }),
       prisma.chatConversation.update({ where: { id }, data: { lastMessageAt: now } }),
       prisma.chatParticipant.update({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, data: { lastReadAt: now } }),
     ]);
@@ -359,7 +390,8 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const { id } = idParam.parse(request.params);
     const conversation = await conversationFor(id, user.id);
     if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
-    if (!conversation.basic && sharesTyping(user)) liveEvents.publish(conversation.userIds.filter((userId: string) => userId !== user.id), "chat", { kind: "typing", conversationId: id, person: person(user) });
+    const own = conversation.participants.find((entry: any) => entry.userId === user.id);
+    if (!conversation.basic && sharesTyping(user, own)) liveEvents.publish(conversation.userIds.filter((userId: string) => userId !== user.id), "chat", { kind: "typing", conversationId: id, person: person(user) });
     return { ok: true };
   });
 
@@ -372,7 +404,8 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const at = new Date();
     await prisma.chatParticipant.update({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, data: { lastReadAt: at } });
     liveEvents.publish([user.id], "chat", { kind: "read", conversationId: id });
-    if (!conversation.basic && sharesReceipts(user)) liveEvents.publish(conversation.userIds.filter((userId: string) => userId !== user.id), "chat", { kind: "seen", conversationId: id, person: person(user), at });
+    const own = conversation.participants.find((entry: any) => entry.userId === user.id);
+    if (!conversation.basic && sharesReceipts(user, own)) liveEvents.publish(conversation.userIds.filter((userId: string) => userId !== user.id), "chat", { kind: "seen", conversationId: id, person: person(user), at });
     return { ok: true };
   });
 }

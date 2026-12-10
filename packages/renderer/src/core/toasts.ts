@@ -13,6 +13,10 @@ export type ClusterToast = {
   /** Small line above the title, e.g. a category or project. */
   label?: string;
   icon?: ClusterIconName;
+  /** A person's picture, shown in place of the icon (which becomes a badge on it). */
+  avatarUrl?: string | null;
+  /** When it happened; shown as "now" or a short time. */
+  at?: string;
   /** Milliseconds on screen; 0 keeps it until dismissed. */
   duration?: number;
   /** Clicking the toast body. */

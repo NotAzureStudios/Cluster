@@ -73,6 +73,7 @@ const userPreferenceSchema = z
     userAutoSaveDrafts: z.boolean().optional(),
     userChatReadReceipts: z.boolean().optional(),
     userChatTyping: z.boolean().optional(),
+    userChatPriorityPeople: z.array(z.string().min(1).max(200)).max(200).optional(),
     userCalendarDefaultView: z
       .enum(["day", "week", "month", "agenda"])
       .nullable()

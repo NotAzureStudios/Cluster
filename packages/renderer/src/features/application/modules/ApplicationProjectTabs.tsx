@@ -327,6 +327,8 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       id: `notification-${token}`,
       tone: item.priority === "critical" ? "danger" : item.priority === "high" ? "warning" : "info",
       icon: notificationCategoryIcon(item.category),
+      avatarUrl: typeof (item as any).metadata?.actorAvatarUrl === "string" ? (item as any).metadata.actorAvatarUrl : null,
+      at: item.createdAt,
       label: [category, item.projectName].filter(Boolean).join(" · "),
       title: item.title,
       message: item.message || undefined,

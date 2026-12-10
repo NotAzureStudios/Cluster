@@ -18,7 +18,7 @@ function load(file){
   return mod.exports;
 }
 const {departmentLeadChoices,departmentParentChoices}=load("packages/renderer/src/features/settings/department-assignment-choices.ts");
-const leads=[{id:"a",label:"Alice Smith",username:"alice"},{id:"b",label:"brady",username:"brady"}];
+const leads=[{id:"a",label:"Alice Smith",username:"alice"},{id:"b",label:"alex",username:"alex"}];
 assert.deepEqual(Array.from(departmentLeadChoices(leads,"a"), x=>x.id),["a","b"]);
 assert.equal(departmentLeadChoices(leads,"a")[0].meta,"@alice");
 assert.equal(departmentLeadChoices(leads,"b")[1].meta,undefined);

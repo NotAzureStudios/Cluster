@@ -11,12 +11,14 @@ import { uploadPortalAttachments } from "../portal/PortalRequestForm";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 
 export type Person = { id: string; name: string; avatarUrl: string | null; external?: boolean };
-export type Conversation = { id: string; kind: "direct" | "group"; title: string; named: boolean; iconId: string | null; color: string | null; people: Person[]; basic: boolean; lastMessageAt: string; unread: number; preview: string };
+export type ChatSettings = { readReceipts: boolean | null; typing: boolean | null; mutedUntil: string | null };
+export type Conversation = { id: string; kind: "direct" | "group"; title: string; named: boolean; iconId: string | null; color: string | null; people: Person[]; basic: boolean; lastMessageAt: string; unread: number; preview: string; priority: boolean; settings: ChatSettings };
+export const isMuted = (settings?: ChatSettings | null) => Boolean(settings?.mutedUntil && new Date(settings.mutedUntil).getTime() > Date.now());
 type Attachment = { id: string; name: string; type: string; size: number; url: string };
 type LibraryLink = { id: string; title: string; type: string; projectId: string | null };
 type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
 type Message = {
-  id: string; conversationId: string; body: string; createdAt: string; editedAt: string | null; deleted: boolean;
+  id: string; conversationId: string; body: string; createdAt: string; editedAt: string | null; deleted: boolean; priority: "normal" | "high";
   author: Person; replyTo: { id: string; author: string; body: string; deleted: boolean } | null;
   reactions: Reaction[]; attachments: Attachment[]; library: LibraryLink[]; pendingAttachments: number; pending?: boolean;
 };
@@ -75,6 +77,8 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
   const [picking, setPicking] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [editingGroup, setEditingGroup] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [important, setImportant] = useState(false);
   const stream = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
@@ -143,18 +147,19 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
     if (!body && !files.length && !shared.length) return;
     const sending = files;
     const sharing = shared;
+    const priority = important ? "high" : "normal";
     const replyTo = replying;
-    setDraft(""); setFiles([]); setShared([]); setBrowsing(false); setReplying(null); setError("");
+    setDraft(""); setFiles([]); setShared([]); setBrowsing(false); setReplying(null); setImportant(false); setError("");
     stick.current = true;
-    const pending: Message = { id: `pending-${Date.now()}`, conversationId: id, body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, author: { id: me, name: "You", avatarUrl: null }, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null, reactions: [], attachments: [], library: sharing, pendingAttachments: sending.length, pending: true };
+    const pending: Message = { id: `pending-${Date.now()}`, conversationId: id, body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, priority, author: { id: me, name: "You", avatarUrl: null }, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null, reactions: [], attachments: [], library: sharing, pendingAttachments: sending.length, pending: true };
     setItems((current) => [...(current || []), pending]);
     try {
-      const result = await api<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), libraryItemIds: sharing.map((item) => item.id) }) });
+      const result = await api<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), libraryItemIds: sharing.map((item) => item.id), priority }) });
       setItems((current) => (current || []).filter((entry) => entry.id !== pending.id && entry.id !== result.message.id).concat(result.message));
       if (sending.length) await uploadPortalAttachments("/api/chat/attachments", "", result.uploads, sending, () => undefined).catch(() => setError("Some files didn't upload."));
     } catch (reason) {
       setItems((current) => (current || []).filter((entry) => entry.id !== pending.id));
-      setDraft(body); setFiles(sending); setShared(sharing); setReplying(replyTo);
+      setDraft(body); setFiles(sending); setShared(sharing); setReplying(replyTo); setImportant(priority === "high");
       setError(reason instanceof Error ? reason.message : "That didn't send.");
     }
   }
@@ -179,18 +184,22 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
     <header className="chat__head">
       {conversation ? <ConversationMark conversation={conversation} /> : null}
       <div><h2>{conversation?.title || "Conversation"}</h2>{conversation?.kind === "group" ? <span>{conversation.people.length + 1} people</span> : basic ? <span>Text only</span> : null}</div>
+      {isMuted(conversation?.settings) ? <span className="chat__muted" title={`Muted until ${new Date(conversation!.settings.mutedUntil!).toLocaleString()}`}><ClusterIcon name="mute" /></span> : null}
       {conversation?.kind === "group" && !basic ? <button type="button" className="chat__head-btn" aria-label="Edit group" title="Name and icon" onClick={() => setEditingGroup(!editingGroup)}><ClusterIcon name="pen" /></button> : null}
+      {conversation ? <button type="button" className="chat__head-btn" aria-label="Conversation settings" aria-pressed={settingsOpen} title="Mute, receipts, typing" onClick={() => setSettingsOpen(!settingsOpen)}><ClusterIcon name="more" /></button> : null}
     </header>
+    {settingsOpen && conversation ? <ConversationSettings conversation={conversation} basic={basic} onChanged={onChanged} /> : null}
     {editingGroup && conversation ? <GroupEditor conversation={conversation} onDone={() => { setEditingGroup(false); onChanged(); }} /> : null}
     <div className="chat__dm" ref={stream} onScroll={(event) => { const el = event.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
       {more ? <ClusterButton size="compact" variant="quiet" onClick={() => void older()}>Earlier messages</ClusterButton> : null}
       {items === null ? <p className="chat__empty">{error || "Loading…"}</p> : !items.length ? <p className="chat__empty">Say hello.</p>
         : rows.map(({ day, message, first }) => <Fragment key={message.id}>
           {day ? <span className="chat__day">{day}</span> : null}
-          <article id={`chat-msg-${message.id}`} className="chat__bubble" data-first={first ? "" : undefined} data-pending={message.pending ? "" : undefined} data-mine={message.author.id === me ? "" : undefined}>
+          <article id={`chat-msg-${message.id}`} className="chat__bubble" data-important={message.priority === "high" && !message.deleted ? "" : undefined} data-first={first ? "" : undefined} data-pending={message.pending ? "" : undefined} data-mine={message.author.id === me ? "" : undefined}>
             <Avatar person={message.author} />
             <div className="chat__bubble-main">
-              {first ? <header><strong>{message.author.name}</strong><time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()}>{clock(message.createdAt)}</time></header> : null}
+              {first ? <header>{message.author.id === me ? null : <strong>{message.author.name}</strong>}<time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()}>{clock(message.createdAt)}</time></header> : null}
+              {message.priority === "high" && !message.deleted ? <span className="chat__important"><ClusterIcon name="warning" />Important</span> : null}
               {message.replyTo ? <button type="button" className="chat__quote" onClick={() => jumpTo(message.replyTo!.id)}><ClusterIcon name="undo" /><strong>{message.replyTo.author}</strong><span>{message.replyTo.deleted ? "Deleted message" : message.replyTo.body || "Attachment"}</span></button> : null}
               {message.deleted ? <div className="chat__md chat__deleted">Message deleted</div> : message.body ? <Body text={message.body} /> : null}
               {message.attachments.length ? <div className="chat__media">{message.attachments.map((file) => file.type.startsWith("video/")
@@ -220,6 +229,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
       {files.length ? <div className="chat__files">{files.map((file, index) => <span key={`${file.name}-${index}`}><ClusterIcon name={file.type.startsWith("video/") ? "video" : "image"} />{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}</div> : null}
       <div className="chat__send-row">
         {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Attach pictures or videos" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button> : null}
+        {!editing ? <button type="button" className="chat__attach chat__flag" aria-label="Mark important" title="Important: notifies everyone, even if they muted this chat" aria-pressed={important} onClick={() => setImportant(!important)}><ClusterIcon name="warning" /></button> : null}
         {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share from the Library" title="Library" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="library" /></button> : null}
         <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(event) => addFiles(event.target.files)} />
         <textarea ref={box} rows={1} value={draft} placeholder={`Message ${conversation?.title || ""}`.trim()} aria-label="Message" maxLength={8000}
@@ -235,6 +245,44 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
       {error ? <span className="chat__error" role="alert">{error}</span> : null}
     </form>
   </section>;
+}
+
+const MUTE_FOR: Array<[string, number | null]> = [["1 hour", 1], ["8 hours", 8], ["1 day", 24], ["1 week", 168], ["Until I unmute", null]];
+const choice = (value: boolean | null) => value === null ? "default" : value ? "on" : "off";
+
+/** Your settings for this conversation: mute, read receipts, typing, and (direct chats) priority person. */
+function ConversationSettings({ conversation, basic, onChanged }: { conversation: Conversation; basic: boolean; onChanged: () => void }) {
+  const [settings, setSettings] = useState(conversation.settings);
+  const [priority, setPriority] = useState(conversation.priority);
+  const [error, setError] = useState("");
+  const muted = isMuted(settings);
+  async function save(patch: Partial<ChatSettings>) {
+    const previous = settings;
+    setSettings({ ...settings, ...patch }); setError("");
+    try { await api(`/api/chat/conversations/${conversation.id}/settings`, { method: "PATCH", body: JSON.stringify(patch) }); onChanged(); }
+    catch { setSettings(previous); setError("That setting didn't save."); }
+  }
+  async function togglePriority() {
+    const person = conversation.people[0];
+    if (!person) return;
+    const current = await api<{ preferences: Record<string, unknown> }>("/api/me/preferences");
+    const list = Array.isArray(current.preferences.userChatPriorityPeople) ? (current.preferences.userChatPriorityPeople as string[]) : [];
+    const next = priority ? list.filter((id) => id !== person.id) : [...new Set([...list, person.id])];
+    await api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ preferences: { userChatPriorityPeople: next } }) });
+    setPriority(!priority); onChanged();
+  }
+  const segment = (label: string, value: boolean | null, key: "readReceipts" | "typing") => <div className="chat__setting"><span>{label}</span>
+    <div className="chat__seg" role="radiogroup" aria-label={label}>{(["default", "on", "off"] as const).map((option) => <button key={option} type="button" role="radio" aria-checked={choice(value) === option} onClick={() => void save({ [key]: option === "default" ? null : option === "on" })}>{option === "default" ? "Default" : option === "on" ? "On" : "Off"}</button>)}</div></div>;
+  return <div className="chat__settings" role="dialog" aria-label="Conversation settings">
+    <div className="chat__setting"><span>{muted ? `Muted until ${new Date(settings.mutedUntil!).getFullYear() > 9000 ? "you unmute" : new Date(settings.mutedUntil!).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "Mute"}</span>
+      <div className="chat__seg">{muted ? <button type="button" onClick={() => void save({ mutedUntil: null })}>Unmute</button>
+        : MUTE_FOR.map(([label, hours]) => <button key={label} type="button" onClick={() => void save({ mutedUntil: new Date(hours ? Date.now() + hours * 3_600_000 : Date.UTC(9999, 0, 1)).toISOString() })}>{label}</button>)}</div></div>
+    {!basic ? segment("Read receipts", settings.readReceipts, "readReceipts") : null}
+    {!basic ? segment("Typing indicator", settings.typing, "typing") : null}
+    {conversation.kind === "direct" && conversation.people[0] && !conversation.people[0].external ? <div className="chat__setting"><span>Priority person</span>
+      <ClusterToggle checked={priority} onCheckedChange={() => void togglePriority()} aria-label={`${conversation.people[0].name} is a priority person`} title="Their messages reach you even when muted, and their chat stays at the top" /></div> : null}
+    {error ? <span className="chat__error" role="alert">{error}</span> : null}
+  </div>;
 }
 
 /** Find a Library item to share: anything you can open. */

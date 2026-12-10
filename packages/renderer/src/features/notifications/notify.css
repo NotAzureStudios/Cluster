@@ -76,7 +76,7 @@
 .nt-pop__foot { display: flex; justify-content: center; padding: var(--space-1-5); box-shadow: inset 0 1px 0 var(--cluster-workbench-border); }
 
 /* ---------- Inbox page ---------- */
-.nt-inbox { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: var(--space-2); min-width: 0; padding: var(--space-2) 0 var(--space-4); }
+.nt-inbox { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); max-width: 1180px; margin-inline: auto; width: 100%; gap: var(--space-2); min-width: 0; padding: var(--space-2) 0 var(--space-4); }
 .nt-inbox__head { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; }
 .nt-inbox__head h1 { margin: 0; font-size: var(--cluster-font-size-lg, 18px); font-weight: 600; letter-spacing: -.01em; }
 .nt-inbox__status { overflow: hidden; color: var(--warning); font-size: var(--cluster-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
@@ -94,25 +94,7 @@
 .nt-group-select { display: flex; align-items: center; gap: var(--space-1-5); color: var(--muted); font-size: var(--cluster-font-size-xs); }
 .nt-inbox .nt-group-select select { height: 30px !important; min-height: 30px !important; padding-block: 0; font-size: var(--cluster-font-size-sm); }
 
-.nt-inbox__body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-3); align-items: start; min-height: 0; }
-
-.nt-lanes { position: sticky; top: calc(var(--cl-titlebar-h, 44px) + var(--space-2)); display: grid; gap: var(--space-2); }
-.nt-lanes nav { display: grid; gap: 1px; }
-.nt-lanes nav > button {
-  display: flex; align-items: center; gap: var(--space-2); height: 30px; padding: 0 var(--space-2);
-  border: 0; border-radius: var(--cluster-radius-control); background: transparent; color: var(--muted);
-  font: inherit; font-size: var(--cluster-font-size-sm); text-align: left; cursor: pointer;
-}
-.nt-lanes nav > button:hover { background: var(--cluster-button-fill); color: var(--text); }
-.nt-lanes nav > button.is-active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); font-weight: 600; }
-.nt-lanes nav > button svg.cluster-icon-svg { flex: none; inline-size: 15px; block-size: 15px; }
-.nt-lanes nav > button > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-lanes nav > button > b { min-width: 18px; padding: 0 5px; border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-.nt-lanes nav > button > b[data-tone="danger"] { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
-.nt-lanes nav > button > b[data-tone="warning"] { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
-.nt-lanes__more { font-size: var(--cluster-font-size-xs); }
-.nt-lanes__more p { display: flex; gap: var(--space-1-5); margin: 2px 0; }
-.nt-lanes__more label { display: flex; align-items: center; gap: var(--space-1-5); }
+.nt-inbox__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; min-height: 0; }
 
 .nt-queue { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-2); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
 .nt-queue__head { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; padding: 0 var(--space-1); color: var(--muted); font-size: var(--cluster-font-size-xs); }
@@ -122,10 +104,6 @@
 
 @media (max-width: 900px) {
   .nt-inbox__body { grid-template-columns: minmax(0, 1fr); }
-  .nt-lanes { position: static; }
-  .nt-lanes nav { display: flex; overflow-x: auto; }
-  .nt-lanes nav > button { flex: none; }
-  .nt-lanes__more { display: none; }
   .nt-inbox__head { flex-wrap: wrap; }
   .nt-inbox__tools { width: 100%; }
   .nt-search { flex: 1; width: auto; }
@@ -137,3 +115,25 @@
   .nt-inbox__tools > .nt-search { flex: 1 1 100%; }
   .nt-inbox__tools > .cluster-button-v425:last-child { margin-left: auto; }
 }
+
+/* Views as one row of pills under the header. */
+.nt-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.nt-tabs > button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--cluster-button-fill); color: var(--muted); font: inherit; font-size: var(--cluster-font-size-sm); cursor: pointer; }
+.nt-tabs > button:hover { color: var(--text); }
+.nt-tabs > button.is-active { background: var(--accent); color: var(--cluster-black, #000); font-weight: 600; }
+.nt-tabs > button > b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.nt-tabs > button.is-active > b { background: rgb(0 0 0 / .18); }
+.nt-tabs > button > b[data-tone="danger"] { background: color-mix(in srgb, var(--danger) 22%, transparent); color: var(--danger); }
+.nt-tabs > button > b[data-tone="warning"] { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
+.nt-tabs > button.is-active > b[data-tone] { color: inherit; }
+/* Rows: a person's picture with the kind as a badge; quick actions on hover. */
+.nt-row { position: relative; }
+.nt-avatar { position: relative; flex: none; width: 32px; height: 32px; }
+.nt-avatar > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.nt-avatar .nt-icon--badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; min-width: 0; border-radius: 5px; box-shadow: 0 0 0 2px var(--cluster-workbench-panel, var(--panel)); }
+.nt-avatar .nt-icon--badge svg.cluster-icon-svg { inline-size: 10px; block-size: 10px; }
+.nt-row__actions { position: absolute; top: 50%; right: 8px; display: none; gap: 2px; padding: 2px; border-radius: 9px; background: var(--cluster-workbench-panel, var(--panel)); box-shadow: 0 2px 8px rgb(0 0 0 / .25); transform: translateY(-50%); }
+.nt-row:hover .nt-row__actions, .nt-row:focus-within .nt-row__actions { display: flex; }
+.nt-row__actions > button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.nt-row__actions > button:hover { background: var(--cluster-button-fill); color: var(--text); }
+.nt-row__actions svg.cluster-icon-svg { inline-size: 14px; block-size: 14px; }

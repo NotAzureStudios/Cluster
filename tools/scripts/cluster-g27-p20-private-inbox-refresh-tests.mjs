@@ -5,11 +5,10 @@ let passed=0;function test(name,fn){fn();passed++;console.log('PASS '+name)}
 const ui=read('packages/renderer/src/features/notifications/NotificationInboxPage.tsx');
 const routes=read('apps/server/src/domains/notifications/notification-routes.ts');
 const query=read('packages/renderer/src/core/api/query.ts');
-test('Inbox list and private digest/threads use direct server reads, never persisted query cache',()=>{
+test('Inbox list uses direct server reads, never persisted query cache',()=>{
  const start=ui.indexOf('async function load('),end=ui.indexOf('  function scheduleInboxRevalidation',start);
  const block=ui.slice(start,end);
  assert.match(block,/api<InboxPage>\(pagePath\)/);
- for(const path of ['/api/notifications/digest?hours=24','/api/notifications/groups?hours=168&groupBy=thread&includeRead=false&limit=8','/api/notifications/digest/status']) assert.ok(block.includes(`api<`)&&block.includes(`("${path}")`),path);
  assert.doesNotMatch(block,/queryApi/);
  assert.match(query,/if \(!options.force && durable && durable.expiresAt/); // formerly cacheable path
 });

@@ -1,15 +1,11 @@
-import { CLUSTER_TOOL_PERMISSION_MANIFEST } from "@cluster/shared";
-import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { formatRelativeTime, levelLabel } from "../../core/format";
-import { useServerState } from "../../core/server-state";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { NotificationRow, notificationCategoryIcon } from "./NotificationRow";
 import { ClusterActionGroup, ClusterButton } from "../../components/ClusterButton";
 import { ClusterActionMenu, ClusterBulkActionBar, ClusterUndoBar } from "../../components/ClusterContextActions";
-import { SavedViewsToolbar } from "../../components/SavedViewsToolbar";
 import { ClusterMasterDetail, useClusterDetailHistory } from "../../components/ClusterMasterDetail";
 import { LoadingState } from "../../components/LoadingState";
 import { RequestEmptyState, RequestErrorState } from "../../components/RequestState";
@@ -19,7 +15,7 @@ import type { Settings, User } from "../application/application-models";
 import { notificationCategoryEnabled, notificationPriorityAllowed, notificationToolAllowed, notificationProjectAllowed } from "./notification-preferences";
 import { isMandatorySecurityNotification } from "./notification-mandatory-security";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
-import type { NotificationGroupSummary, NotificationItem } from "@cluster/shared";
+import type { NotificationItem } from "@cluster/shared";
 import { notificationWorkNavigation, notificationWorkSource } from "./notification-navigation";
 import { WorkActionMenu } from "../workflow/WorkActionMenu";
 import { useVisibleRefresh } from "../../core/visible-refresh";
@@ -33,18 +29,12 @@ export type InboxItem = NotificationItem;
 
 type InboxSummary = { total: number; unread: number; snoozed: number; critical: number; high: number; requiresAction?: number; unacknowledged?: number; categories: Record<string, number>; tools?: Record<string, number> };
 type InboxPage = { items: InboxItem[]; nextCursor?: string | null; hasMore?: boolean; summary: InboxSummary };
-type Digest = { rows: Array<{ category: string; priority: string; _count?: { _all?: number } }>; top: InboxItem[]; since: string };
-type DigestStatus = { cadence: string; periodKey: string; deliveredAt?: string | null; scheduledFor?: string | null } | null;
 
 type InboxLane = "all" | "unread" | "action" | "critical" | "high" | "mentions" | "approvals" | "delivery" | "qa" | "schedule" | "work" | "system" | "snoozed";
 type InboxGroupMode = "date" | "thread" | "project" | "category" | "tool";
 type ProjectNotificationMode = "all" | "important" | "off";
 
-const DEFAULT_RULES: Record<string, boolean> = { mentions: true, approvals: true, delivery: true, qa: true, schedule: true, work: true, system: true, activity: true };
 function userPreferences(user: User): Partial<Settings> { return user.preferences && typeof user.preferences === "object" ? user.preferences as Partial<Settings> : {}; }
-function ruleDefaults(_user: User) {
-  return { ...DEFAULT_RULES };
-}
 function projectAllowed(item: InboxItem, user: User) {
   return notificationProjectAllowed(user, item.projectId, item.category, item.priority);
 }
@@ -92,9 +82,6 @@ function groupLabel(item: InboxItem, mode: InboxGroupMode) {
 export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTickets, onOpenTime, onOpenCalendar, onOpenActivity, onOpenUserAdmin }: { currentUser: User; onOpenProject: (projectId: string) => void; onOpenTickets: () => void; onOpenTime: () => void; onOpenCalendar: () => void; onOpenActivity: () => void; onOpenUserAdmin: () => void }) {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [summary, setSummary] = useState<InboxSummary>({ total: 0, unread: 0, snoozed: 0, critical: 0, high: 0, categories: {} });
-  const [digest, setDigest] = useState<Digest | null>(null);
-  const [digestStatus, setDigestStatus] = useState<DigestStatus>(null);
-  const [threadGroups, setThreadGroups] = useState<NotificationGroupSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [filter, setFilter] = useState<InboxLane>("all");
   const [groupMode, setGroupMode] = useState<InboxGroupMode>("date");
@@ -109,7 +96,6 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
   const [loadError, setLoadError] = useState<unknown>(null);
   const [lastDismissed, setLastDismissed] = useState<{ ids: string[]; message: string } | null>(null);
   const [status, setStatus] = useState("Loading inbox…");
-  const [rules, setRules] = useServerState<Record<string, boolean>>("user", "notifications.view-rules", ruleDefaults(currentUser), { merge: (value, fallback) => ({ ...fallback, ...value }) });
   const inboxRequests = useRef(createInboxRequestOwnership());
   const inboxMutations = useRef(createInboxMutationOwnership());
   const [mutationBusy, setMutationBusy] = useState(false);
@@ -127,15 +113,10 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
       const params = new URLSearchParams({ limit: "200", includeRead: "true", includeSnoozed: "true" });
       if (cursor) params.set("cursor", cursor);
       const pagePath = `/api/notifications?${params.toString()}`;
-      const [page, digestResult, groupResult, digestStatusResult] = await Promise.all([
-        // Inbox records contain private titles and recipient projections.
-        // Do not persist them in IndexedDB or serve an older authorized cache
-        // after another client revokes a Project/Packet/Library permission.
-        api<InboxPage>(pagePath),
-        reset ? api<{ ok: true } & Digest>("/api/notifications/digest?hours=24").catch(() => null) : Promise.resolve(null),
-        reset ? api<{ ok: true; groups: NotificationGroupSummary[] }>("/api/notifications/groups?hours=168&groupBy=thread&includeRead=false&limit=8").catch(() => null) : Promise.resolve(null),
-        reset ? api<{ ok: true; latest: DigestStatus }>("/api/notifications/digest/status").catch(() => null) : Promise.resolve(null),
-      ]);
+      // Inbox records contain private titles and recipient projections.
+      // Do not persist them in IndexedDB or serve an older authorized cache
+      // after another client revokes a Project/Packet/Library permission.
+      const page = await api<InboxPage>(pagePath);
       if (!inboxRequests.current.isCurrent(sequence)) return;
       setItems((current) => reset ? page.items : [...current, ...page.items.filter((item) => !current.some((existing) => existing.id === item.id))]);
       if (reset) {
@@ -144,9 +125,6 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
       }
       if (page.summary) setSummary(page.summary);
       setNextCursor(page.nextCursor || null);
-      if (digestResult) setDigest(digestResult);
-      if (groupResult) setThreadGroups(groupResult.groups || []);
-      if (digestStatusResult) setDigestStatus(digestStatusResult.latest || null);
       setStatus(`Inbox synced · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
     } catch (error) {
       if (inboxRequests.current.isCurrent(sequence)) {
@@ -194,13 +172,12 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
     if (!isMandatorySecurityNotification(item) && !notificationCategoryEnabled(currentUser, item.category)) return false;
     if (!notificationPriorityAllowed(currentUser, item.priority, item.category)) return false;
     if (!notificationToolAllowed(currentUser, item.tool, item.priority, item.category)) return false;
-    if (rules[item.category] === false) return false;
     if (!item.projectId || item.category === "mentions" || item.category === "system") return true;
     const mode = projectModes[item.projectId] || "all";
     if (mode === "off") return false;
     if (mode === "important") return item.priority === "critical" || item.priority === "high";
     return true;
-  }), [items, rules, projectModes, currentUser]);
+  }), [items, projectModes, currentUser]);
   const active = visible.filter((item) => !item.snoozedUntil || new Date(item.snoozedUntil).getTime() <= now);
   const snoozed = visible.filter((item) => item.snoozedUntil && new Date(item.snoozedUntil).getTime() > now);
   const unread = active.filter((item) => !item.read);
@@ -392,43 +369,26 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
     ["mentions", active.filter((item) => item.category === "mentions").length], ["approvals", active.filter((item) => item.category === "approvals").length], ["delivery", active.filter((item) => item.category === "delivery").length],
     ["qa", active.filter((item) => item.category === "qa").length], ["schedule", active.filter((item) => item.category === "schedule").length], ["work", active.filter((item) => item.category === "work").length], ["system", active.filter((item) => item.category === "system").length], ["snoozed", snoozed.length],
   ];
-  const digestCount = digest?.rows.reduce((sum, row) => sum + Number(row._count?._all || 0), 0) || 0;
-  const savedInboxView = useMemo(() => ({ filter, groupMode, query }), [filter, groupMode, query]);
-  function applySavedInboxView(values: Record<string, string>) {
-    if (["all", "unread", "action", "critical", "high", "mentions", "approvals", "delivery", "qa", "schedule", "work", "system", "snoozed"].includes(values.filter || "")) setFilter(values.filter as InboxLane);
-    if (["date", "thread", "project", "category", "tool"].includes(values.groupMode || "")) setGroupMode(values.groupMode as InboxGroupMode);
-    setQuery(values.query || "");
-    setSelectedIds([]);
-    notificationDetailHistory.closeDetail();
-  }
-
   return (
     <section className="page nt-inbox" aria-busy={mutationBusy}>
       <header className="nt-inbox__head">
-        <h1>Inbox</h1>
-        {unread.length ? <span className="nt-pop__count">{unread.length}</span> : null}
+        <h1>Notifications</h1>
         {mutationBusy || refreshing ? <ClusterStatus state="loading" compact>{mutationBusy ? "Saving change" : "Refreshing"}</ClusterStatus> : <span className="nt-inbox__status" title={status}>{/fail|already|not available/i.test(status) ? status : ""}</span>}
         <span className="nt-inbox__tools">
-          <ClusterSearchField className="nt-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search inbox" />
-          <label className="nt-group-select"><span>Group</span><ClusterNativeSelect aria-label="Group notifications by" value={groupMode} onChange={(event) => setGroupMode(event.target.value as InboxGroupMode)}>{(["date", "thread", "project", "category", "tool"] as InboxGroupMode[]).map((mode) => <option key={mode} value={mode}>{levelLabel(mode)}</option>)}</ClusterNativeSelect></label>
+          <ClusterSearchField className="nt-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search notifications" />
           {unread.length > 0 ? <ClusterButton variant="secondary" size="compact" disabled={mutationBusy} onClick={() => void setRead(unread.map((item) => item.id), true)} title={nextCursor ? "Marks the notifications loaded so far" : undefined}>Mark {unread.length} read</ClusterButton> : null}
-          <ClusterActionMenu iconOnly label="More inbox actions" items={[
-            { id: "refresh", label: "Refresh", icon: "refresh", onSelect: () => load(true, null, true) },
+          <ClusterActionMenu iconOnly label="More notification actions" items={[
+            ...(["date", "project", "category"] as InboxGroupMode[]).map((mode, index) => ({ id: `group-${mode}`, label: `Group by ${mode}`, icon: (groupMode === mode ? "check" : undefined) as ClusterIconName | undefined, separatorBefore: index === 0 ? false : undefined, onSelect: () => setGroupMode(mode) })),
+            { id: "refresh", label: "Refresh", icon: "refresh", separatorBefore: true, onSelect: () => load(true, null, true) },
             { id: "restore", label: "Restore dismissed", icon: "archive", onSelect: () => restoreDismissed() },
           ]} />
         </span>
       </header>
       {lastDismissed ? <ClusterUndoBar message={lastDismissed.message} onUndo={() => restoreDismissed(lastDismissed.ids)} onDismiss={() => setLastDismissed(null)} /> : null}
-      <SavedViewsToolbar scope="notifications.inbox" label="Inbox view" current={savedInboxView} onApply={applySavedInboxView} summary="Save the inbox lane, grouping mode, and search together." />
+      <nav className="nt-tabs" aria-label="Notification views">{lanes.filter(([lane, count]) => count > 0 || ["all", "unread", "mentions", "action"].includes(lane) || filter === lane).map(([lane, count]) => <ClusterButton unstyled type="button" key={lane} data-lane={lane} className={filter === lane ? "is-active" : ""} aria-current={filter === lane || undefined} onClick={() => { setFilter(lane); setSelectedIds([]); notificationDetailHistory.closeDetail(); }}>
+        <span>{lane === "high" ? "Important" : lane === "qa" ? "QA" : levelLabel(lane)}</span>{count ? <b data-tone={lane === "critical" ? "danger" : lane === "action" || lane === "high" ? "warning" : undefined}>{count}</b> : null}
+      </ClusterButton>)}</nav>
       <div className="nt-inbox__body">
-        <aside className="nt-lanes" aria-label="Inbox lanes">
-          <nav>{lanes.filter(([lane, count]) => count > 0 || ["all", "unread", "action"].includes(lane) || filter === lane).map(([lane, count]) => <ClusterButton unstyled type="button" key={lane} data-lane={lane} className={filter === lane ? "is-active" : ""} aria-current={filter === lane || undefined} onClick={() => { setFilter(lane); setSelectedIds([]); notificationDetailHistory.closeDetail(); }}>
-            <ClusterIcon name={laneIcon(lane)} /><span>{lane === "high" ? "Important" : lane === "qa" ? "QA" : levelLabel(lane)}</span>{count ? <b data-tone={lane === "critical" ? "danger" : lane === "action" || lane === "high" ? "warning" : undefined}>{count}</b> : null}
-          </ClusterButton>)}</nav>
-          <ClusterDisclosureGroup className="nt-lanes__more" title="Last 24 hours" headerTrailing={<span>{digestCount}</span>}>{digest?.rows.length ? digest.rows.slice(0, 8).map((row) => <p key={`${row.category}-${row.priority}`}><strong>{row._count?._all || 0}</strong><span>{levelLabel(row.category)} · {priorityLabel(row.priority as InboxItem["priority"])}</span></p>) : <small>Nothing in the last day.</small>}{digestStatus?.deliveredAt ? <small>Last {digestStatus.cadence} digest {formatRelativeTime(digestStatus.deliveredAt)}</small> : null}</ClusterDisclosureGroup>
-          <ClusterDisclosureGroup className="nt-lanes__more" title="Threads" headerTrailing={<span>{threadGroups.length}</span>}>{threadGroups.length ? threadGroups.slice(0, 8).map((group) => <p key={group.key}><strong>{group.unread || group.count}</strong><span>{group.label}{group.requiresAction ? ` · ${group.requiresAction} action` : ""}</span></p>) : <small>No active threads.</small>}</ClusterDisclosureGroup>
-          <ClusterDisclosureGroup className="nt-lanes__more" title="Sources" headerTrailing={<span>{Object.keys(DEFAULT_RULES).filter((kind) => rules[kind] !== false).length}/{Object.keys(DEFAULT_RULES).length}</span>}>{Object.keys(DEFAULT_RULES).map((kind) => <label key={kind}><ClusterInput type="checkbox" checked={rules[kind] !== false} onChange={(event) => setRules((current) => ({ ...current, [kind]: event.target.checked }))} /> {levelLabel(kind)}</label>)}</ClusterDisclosureGroup>
-        </aside>
         <ClusterMasterDetail className="notification-master-detail-v429" label="Notification queue and inspector" masterLabel="Notification queue" detailLabel="Notification inspector" detailOpen={Boolean(selected)} onCloseDetail={notificationDetailHistory.closeDetail} detailSize="narrow" persistKey="notifications" master={<main className="nt-queue"><header className="nt-queue__head"><label><ClusterInput type="checkbox" checked={allSelected} onChange={() => setSelectedIds(allSelected ? [] : filtered.map((item) => item.id))} disabled={mutationBusy || !filtered.length} aria-label="Select all" /><span>{selectedVisible.length ? `${selectedVisible.length} selected` : `${filtered.length} ${filtered.length === 1 ? "notification" : "notifications"}`}</span></label></header>
           <ClusterBulkActionBar selectionCount={mutationBusy ? 0 : selectedVisible.length} label="Selected notification actions" onClear={() => setSelectedIds([])} className="notification-bulk-actions-v428">
             <ClusterButton size="compact" disabled={mutationBusy} onClick={() => void setRead(selectedVisible, true)}>Mark read</ClusterButton>
@@ -440,9 +400,14 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
           </ClusterBulkActionBar>
           <div ref={inboxScroll.elementRef} onScroll={inboxScroll.onScroll} className="nt-queue__rows" aria-busy={loading || refreshing || mutationBusy}>{loading && !items.length ? <LoadingState label="Loading inbox" rows={8} compact /> : loadError && !items.length ? <RequestErrorState error={loadError} title="Inbox unavailable" onRetry={() => void load(true, null, true)} compact /> : grouped.length ? grouped.map(([group, rows]) => <section className="nt-day" key={group} aria-label={group}><h3 className="nt-group">{group}<span>{rows.length}</span></h3>{rows.map((item) => <NotificationRow key={item.id} item={item} selected={selected?.id === item.id}
               leading={<ClusterInput type="checkbox" checked={selectedIds.includes(item.id)} disabled={mutationBusy} onChange={() => setSelectedIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} aria-label={`Select ${item.title}`} />}
+              actions={<>
+                <ClusterButton unstyled type="button" aria-label={item.read ? "Mark unread" : "Mark read"} title={item.read ? "Mark unread" : "Mark read"} disabled={mutationBusy} onClick={() => void setRead([item.id], !item.read)}><ClusterIcon name={item.read ? "mail" : "check"} /></ClusterButton>
+                <ClusterButton unstyled type="button" aria-label="Snooze 1 hour" title="Snooze 1 hour" disabled={mutationBusy} onClick={() => void snooze([item.id], 1)}><ClusterIcon name="clock" /></ClusterButton>
+                <ClusterButton unstyled type="button" aria-label="Dismiss" title="Dismiss" disabled={mutationBusy} onClick={() => void dismiss([item.id])}><ClusterIcon name="close" /></ClusterButton>
+              </>}
               onOpen={() => { notificationDetailHistory.openDetail(item.id); if (!item.read) void setRead([item.id], true); }} />)}</section>) : <RequestEmptyState title={query || filter !== "all" ? "Nothing matches" : "All clear"} description={query || filter !== "all" ? "Try another lane or clear the search." : "New notifications land here."} kind={query || filter !== "all" ? "filtered" : "empty"} compact />}{Boolean(loadError) && items.length > 0 && <RequestErrorState error={loadError} title="Inbox refresh failed" onRetry={() => void load(true, null, true)} compact />}{nextCursor ? <ClusterButton className="notification-load-more-v387" onClick={() => void load(false, nextCursor)}>Load older</ClusterButton> : null}</div>
         </main>}
-        detail={<aside className="notification-detail-v251 notification-detail-v252">{selected ? <><header><span className="notification-kind-pill-v252" data-kind={selected.category} data-severity={selected.priority}>{priorityLabel(selected.priority)} · {levelLabel(selected.category)}{selected.requiresAction ? selected.acknowledgedAt ? " · Acknowledged" : " · Action required" : ""}</span><small>{formatRelativeTime(selected.createdAt)}</small></header><div><div className="notification-detail-title-v252"><h2>{selected.title}</h2>{!selected.read && <span>Unread</span>}</div><p>{selected.message || "No additional details."}</p><dl><div><dt>Workspace</dt><dd>{selected.projectName || "Workspace"}</dd></div><div><dt>Source</dt><dd>{selected.actor || levelLabel(selected.category)}</dd></div>{selected.tool ? <div><dt>Tool</dt><dd>{(CLUSTER_TOOL_PERMISSION_MANIFEST as Record<string, { label: string }>)[String(selected.tool)]?.label || levelLabel(selected.tool)}</dd></div> : null}{selected.signal ? <div><dt>Signal</dt><dd>{levelLabel(selected.signal)}</dd></div> : null}{selected.escalationLevel ? <div><dt>Escalation</dt><dd>Level {selected.escalationLevel}{selected.lastEscalatedAt ? ` · ${formatRelativeTime(selected.lastEscalatedAt)}` : ""}</dd></div> : null}{selected.acknowledgedAt ? <div><dt>Acknowledged</dt><dd>{new Date(selected.acknowledgedAt).toLocaleString()}</dd></div> : null}{selected.projectId && <div className="notification-project-policy-v416"><dt>Project alerts</dt><dd><ClusterNativeSelect aria-label={`${selected.projectName || "Project"} notification level`} value={projectModes[selected.projectId] || "all"} disabled={mutationBusy} onChange={(event) => void setProjectMode(selected.projectId!, event.target.value as ProjectNotificationMode)}><option value="all">All high-signal</option><option value="important">Important only</option><option value="off">Off</option></ClusterNativeSelect></dd></div>}<div><dt>Received</dt><dd>{new Date(selected.createdAt).toLocaleString()}</dd></div></dl></div><footer>{(selected.entityType === "announcement" || selected.resource?.kind === "announcement") ? null : <ClusterButton variant="primary" onClick={() => open(selected)}>Open source</ClusterButton>}{selected.requiresAction ? <ClusterButton size="compact" onClick={() => void acknowledge([selected.id], !selected.acknowledgedAt)}>{selected.acknowledgedAt ? "Unacknowledge" : "Acknowledge"}</ClusterButton> : <ClusterButton size="compact" onClick={() => void setRead([selected.id], !selected.read)}>{selected.read ? "Mark unread" : "Mark read"}</ClusterButton>}{notificationWorkContext(selected) ? <WorkActionMenu context={notificationWorkContext(selected)!} label="Notification work actions" triggerLabel="Work actions" exclude={["open"]} allowMention={notificationWorkContext(selected)!.source.kind === "user"} /> : null}<ClusterActionMenu label="More notification actions" items={[{ id: "snooze-1", label: "Snooze 1 hour", onSelect: () => snooze([selected.id], 1) }, { id: "snooze-4", label: "Snooze 4 hours", onSelect: () => snooze([selected.id], 4) }, { id: "snooze-24", label: "Snooze until tomorrow", onSelect: () => snooze([selected.id], 24) }, ...(selected.snoozedUntil ? [{ id: "unsnooze", label: "Unsnooze", onSelect: () => snooze([selected.id], null) }] : []), { id: "dismiss", label: "Dismiss notification", danger: true, separatorBefore: true, onSelect: () => dismiss([selected.id]) }]} /></footer></> : <RequestEmptyState title="Select a notification" description="Its source, project and actions show here." compact />}</aside>}
+        detail={<aside className="notification-detail-v251 notification-detail-v252">{selected ? <><header><span className="notification-kind-pill-v252" data-kind={selected.category} data-severity={selected.priority}>{priorityLabel(selected.priority)} · {levelLabel(selected.category)}{selected.requiresAction ? selected.acknowledgedAt ? " · Acknowledged" : " · Action required" : ""}</span><small>{formatRelativeTime(selected.createdAt)}</small></header><div><div className="notification-detail-title-v252"><h2>{selected.title}</h2>{!selected.read && <span>Unread</span>}</div>{selected.message ? <p>{selected.message}</p> : null}<dl>{selected.projectName ? <div><dt>Project</dt><dd>{selected.projectName}</dd></div> : null}{selected.actor ? <div><dt>From</dt><dd>{selected.actor}</dd></div> : null}{selected.escalationLevel ? <div><dt>Escalation</dt><dd>Level {selected.escalationLevel}{selected.lastEscalatedAt ? ` · ${formatRelativeTime(selected.lastEscalatedAt)}` : ""}</dd></div> : null}{selected.acknowledgedAt ? <div><dt>Acknowledged</dt><dd>{new Date(selected.acknowledgedAt).toLocaleString()}</dd></div> : null}{selected.projectId && <div className="notification-project-policy-v416"><dt>Project alerts</dt><dd><ClusterNativeSelect aria-label={`${selected.projectName || "Project"} notification level`} value={projectModes[selected.projectId] || "all"} disabled={mutationBusy} onChange={(event) => void setProjectMode(selected.projectId!, event.target.value as ProjectNotificationMode)}><option value="all">All high-signal</option><option value="important">Important only</option><option value="off">Off</option></ClusterNativeSelect></dd></div>}<div><dt>Received</dt><dd>{new Date(selected.createdAt).toLocaleString()}</dd></div></dl></div><footer>{(selected.entityType === "announcement" || selected.resource?.kind === "announcement") ? null : <ClusterButton variant="primary" onClick={() => open(selected)}>Open source</ClusterButton>}{selected.requiresAction ? <ClusterButton size="compact" onClick={() => void acknowledge([selected.id], !selected.acknowledgedAt)}>{selected.acknowledgedAt ? "Unacknowledge" : "Acknowledge"}</ClusterButton> : <ClusterButton size="compact" onClick={() => void setRead([selected.id], !selected.read)}>{selected.read ? "Mark unread" : "Mark read"}</ClusterButton>}{notificationWorkContext(selected) ? <WorkActionMenu context={notificationWorkContext(selected)!} label="Notification work actions" triggerLabel="Work actions" exclude={["open"]} allowMention={notificationWorkContext(selected)!.source.kind === "user"} /> : null}<ClusterActionMenu label="More notification actions" items={[{ id: "snooze-1", label: "Snooze 1 hour", onSelect: () => snooze([selected.id], 1) }, { id: "snooze-4", label: "Snooze 4 hours", onSelect: () => snooze([selected.id], 4) }, { id: "snooze-24", label: "Snooze until tomorrow", onSelect: () => snooze([selected.id], 24) }, ...(selected.snoozedUntil ? [{ id: "unsnooze", label: "Unsnooze", onSelect: () => snooze([selected.id], null) }] : []), { id: "dismiss", label: "Dismiss notification", danger: true, separatorBefore: true, onSelect: () => dismiss([selected.id]) }]} /></footer></> : <RequestEmptyState title="Select a notification" description="Its source, project and actions show here." compact />}</aside>}
         />
       </div>
     </section>

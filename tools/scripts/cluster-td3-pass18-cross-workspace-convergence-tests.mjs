@@ -21,16 +21,12 @@ own('projects/ProjectIntelligencePanel.tsx','Advanced operations & evidence','pr
 own('projects/ProjectsPage.tsx','Portfolio signals','projects-intelligence-v30d');
 own('projects/ProjectQaRunsPanel.tsx','More QA context');
 own('viewer/ViewerInspector.tsx','Sensitive metadata','cluster-viewer-inspector-section');
-own('notifications/NotificationInboxPage.tsx','Last 24 hours','nt-lanes__more');
-own('notifications/NotificationInboxPage.tsx','Threads');
-own('notifications/NotificationInboxPage.tsx','Sources');
 own('library/LibraryGovernancePanel.tsx','Child item evidence');
 own('library/LibraryGovernancePanel.tsx','Version evidence');
 for(const [label,field] of [['release stage','releaseStage'],['QA gate count','platformReadyCount'],['release blockers','blockers.length']])test(`Builds header keeps ${label}`,()=>assert.ok(texts['projects/ProjectBuildsPanel.tsx'].includes(field)));
 for(const f of ['ProjectDeliveryRiskPanel','LinkedWorkPanel','SharedWorkEvidencePanel','SharedWorkWatchControl','CollaborationPanel'])test(`QA keeps ${f}`,()=>assert.ok(texts['projects/ProjectQaRunsPanel.tsx'].includes(`<${f}`)));
 for(const f of ['ClusterMetricStrip','portfolioIntelligence.highPressureOwners','portfolioIntelligence.atRisk'])test(`Portfolio keeps ${f}`,()=>assert.ok(texts['projects/ProjectsPage.tsx'].includes(f)));
 for(const f of ['createProjectDependency','ensureDeliveryPipeline','snapshot?.activity'])test(`Intelligence retains ${f}`,()=>assert.ok(texts['projects/ProjectIntelligencePanel.tsx'].includes(f)));
-for(const field of ['digest?.rows.length','threadGroups.length','rules[kind] !== false'])test(`Inbox keeps ${field}`,()=>assert.ok(texts['notifications/NotificationInboxPage.tsx'].includes(field)));
 for(const field of ['viewSensitiveMetadata','onLoadSensitiveMetadata','session.sensitiveMetadata','accessDiagnostics'])test(`Viewer preserves ${field}`,()=>assert.ok(texts['viewer/ViewerInspector.tsx'].includes(field)));
 for(const field of ['preview.evidence.children','preview.evidence.versions','retention.reason'])test(`Library retains ${field}`,()=>assert.ok(texts['library/LibraryGovernancePanel.tsx'].includes(field)));
 // Each person row expands into the server's authorization explanation.
