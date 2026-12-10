@@ -119,7 +119,7 @@ final class ScreenshotTour: XCTestCase {
         if tap(app.buttons["New event"]) { snap("30 New event"); _ = tap(app.buttons["Cancel"]) }
         root("Projects")
         if tap(app.buttons["New project"]) { snap("31 New project"); _ = tap(app.buttons["Cancel"]) }
-        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Channels'")).firstMatch) {
+        if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Channels'")).firstMatch) {
             snap("35 Channels")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Studios'")).firstMatch) { snap("36 Channel"); back() }
             back()
@@ -127,8 +127,9 @@ final class ScreenshotTour: XCTestCase {
         root("Home")
         if tap(app.buttons["Your profile"]) {
             snap("32 Me")
-            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
-            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Status'")).firstMatch) { snap("34 Status"); back() }
+            // The Home toolbar behind the sheet has a Notifications button too: use the sheet's list.
+            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
+            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Status'")).firstMatch) { snap("34 Status"); back() }
             _ = tap(app.buttons["Done"])
         }
     }
