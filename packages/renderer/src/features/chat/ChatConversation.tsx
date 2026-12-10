@@ -16,9 +16,9 @@ export type ChatSettings = { readReceipts: boolean | null; typing: boolean | nul
 export type Conversation = { id: string; kind: "direct" | "group"; title: string; named: boolean; iconId: string | null; color: string | null; people: Person[]; basic: boolean; lastMessageAt: string; unread: number; preview: string; priority: boolean; settings: ChatSettings };
 export const isMuted = (settings?: ChatSettings | null) => Boolean(settings?.mutedUntil && new Date(settings.mutedUntil).getTime() > Date.now());
 type Attachment = { id: string; name: string; type: string; size: number; url: string };
-type ObjectKind = "project" | "board" | "card" | "whiteboard" | "library" | "packet" | "user";
+type ObjectKind = "project" | "board" | "card" | "whiteboard" | "library" | "packet" | "user" | "contact";
 type ChatObject = { kind: ObjectKind; id: string; title: string; detail: string; projectId: string | null; avatarUrl?: string | null };
-const OBJECT_ICON: Record<ObjectKind, ClusterIconName> = { project: "project", board: "grid", card: "ticket", whiteboard: "pen", library: "file", packet: "packet", user: "user" };
+const OBJECT_ICON: Record<ObjectKind, ClusterIconName> = { project: "project", board: "grid", card: "ticket", whiteboard: "pen", library: "file", packet: "packet", user: "user", contact: "book" };
 const LIBRARY_ICON: Record<string, ClusterIconName> = { Board: "grid", Whiteboard: "pen", Folder: "folder" };
 const iconFor = (item: ChatObject): ClusterIconName => item.kind === "library" ? LIBRARY_ICON[item.detail.split(" · ")[0]] || "file" : OBJECT_ICON[item.kind];
 const objectKey = (item: { kind: string; id: string }) => `${item.kind}:${item.id}`;
@@ -238,7 +238,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
       <div className="chat__send-row">
         {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Attach pictures or videos" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button> : null}
         {!editing ? <button type="button" className="chat__attach chat__flag" aria-label="Mark important" title="Important: notifies everyone, even if they muted this chat" aria-pressed={important} onClick={() => setImportant(!important)}><ClusterIcon name="warning" /></button> : null}
-        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share a project, board, card, file or person" title="Share something from Cluster" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="link" /></button> : null}
+        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share a project, board, card, file, person or contact" title="Share something from Cluster" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="link" /></button> : null}
         <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(event) => addFiles(event.target.files)} />
         <textarea ref={box} rows={1} value={draft} placeholder={`Message ${conversation?.title || ""}`.trim()} aria-label="Message" maxLength={8000}
           onChange={(event) => { setDraft(event.target.value); noteTyping(); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px`; }}
@@ -309,9 +309,14 @@ function ObjectPicker({ picked, onPick, onClose }: { picked: ChatObject[]; onPic
     const timer = window.setTimeout(() => {
       const request = needle.length < 2
         ? api<{ items: Array<{ id: string; title: string; type: string; projectId: string | null }> }>("/api/chat/library", { signal: controller.signal }).then((value) => value.items.map((item): ChatObject => ({ kind: "library", id: item.id, title: item.title, detail: item.type.charAt(0).toUpperCase() + item.type.slice(1), projectId: item.projectId })))
-        : api<{ results: SearchResult[] }>(`/api/command/search?${new URLSearchParams({ q: needle, limit: "30" })}`, { signal: controller.signal }).then((value) => [
+        : Promise.all([
+          api<{ results: SearchResult[] }>(`/api/command/search?${new URLSearchParams({ q: needle, limit: "30" })}`, { signal: controller.signal }),
+          // Contacts may be off for this studio or this person.
+          api<{ contacts: Array<{ id: string; name: string; company: string; role: string }> }>(`/api/contacts?${new URLSearchParams({ q: needle, limit: "5" })}`, { signal: controller.signal }).then((value) => value.contacts).catch(() => []),
+        ]).then(([value, contacts]) => [
           ...people.filter((entry) => `${entry.name} ${entry.username}`.toLowerCase().includes(needle.toLowerCase())).slice(0, 5)
             .map((entry): ChatObject => ({ kind: "user", id: entry.id, title: entry.name, detail: entry.type ? "Client" : "Person", projectId: null, avatarUrl: entry.avatarUrl })),
+          ...contacts.map((entry): ChatObject => ({ kind: "contact", id: entry.id, title: entry.name, detail: [entry.role, entry.company].filter(Boolean).join(" · ") || "Contact", projectId: null })),
           // A board or whiteboard also has a Library entry; show it once.
           ...value.results.filter((row) => SEARCH_KIND[row.kind] && !(row.kind === "file" && value.results.some((other) => ["board", "whiteboard"].includes(other.kind) && other.title === row.title && other.projectId === row.projectId)))
             .map((row): ChatObject => ({ kind: SEARCH_KIND[row.kind], id: row.id, title: row.title, detail: row.detail, projectId: row.projectId || null })),
@@ -321,7 +326,7 @@ function ObjectPicker({ picked, onPick, onClose }: { picked: ChatObject[]; onPic
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, people]);
   return <div className="chat__picker" role="dialog" aria-label="Share something">
-    <input autoFocus value={query} placeholder="Search projects, boards, cards, files, people" aria-label="Search" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
+    <input autoFocus value={query} placeholder="Search projects, boards, cards, files, people, contacts" aria-label="Search" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
     <ul>{results === null ? <li className="chat__note">Searching…</li> : !results.length ? <li className="chat__note">No matches</li>
       : results.map((item) => <li key={objectKey(item)}><button type="button" aria-pressed={picked.some((entry) => objectKey(entry) === objectKey(item))} onClick={() => onPick(item)}><ClusterIcon name={iconFor(item)} /><span>{item.title}</span><small>{item.detail}</small></button></li>)}</ul>
   </div>;

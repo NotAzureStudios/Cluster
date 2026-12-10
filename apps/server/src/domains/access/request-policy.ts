@@ -42,6 +42,7 @@ export function requestCapabilityForPath(pathname: string): ClusterToolPermissio
   if (path.startsWith("/api/access-rules")) return "projects";
   if (path.startsWith("/api/projects") || path.startsWith("/api/project-workflows")) return "projects";
   if (path.startsWith("/api/packets")) return "packets";
+  if (path.startsWith("/api/contacts")) return "contacts";
   if (path.startsWith("/api/me/inventory") || path.startsWith("/api/admin/inventory")) return "inventory";
   if (path.startsWith("/api/admin/vault")) return "vault";
   if (path.startsWith("/api/desktop-libraries") || path.startsWith("/api/library")) return "library";

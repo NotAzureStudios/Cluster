@@ -123,6 +123,7 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
           {canOpenScreen(user, "mywork") && <SidebarNavItem icon="check" label={screenLabel("mywork")} active={screen === "mywork"}
             onPointerEnter={() => prefetch("mywork")} onFocus={() => prefetch("mywork")} onClick={() => navigate("mywork")} />}
           {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
+          {canOpenScreen(user, "contacts") && <SidebarNavItem icon="book" label={screenLabel("contacts")} active={screen === "contacts"} onClick={() => navigate("contacts")} />}
           {canSeeTickets && <SidebarNavItem icon="ticket" label={screenLabel("tickets")} active={screen === "tickets"} badge={ticketsWaiting || undefined}
             onPointerEnter={() => prefetch("tickets")} onFocus={() => prefetch("tickets")} onClick={() => navigate("tickets")} />}
           {canSeeProjects && <SidebarNavItem icon="project" label="Projects" active={screen === "projects" || screen === "project"}

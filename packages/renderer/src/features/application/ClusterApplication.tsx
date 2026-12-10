@@ -1,6 +1,7 @@
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 
 import { openChatConversation } from "../chat/chat-navigation";
+import { openContact } from "../contacts/contacts-navigation";
 import { clusterAccountPortal } from "@cluster/shared";
 import { writePreferenceStorage } from "../../core/preference-storage";
 import { configureClusterSounds, installClusterUiSoundInteractions } from "../../core/cluster-sounds";
@@ -77,7 +78,7 @@ import { canUseProject, getProjectPermission } from "../projects/project-access-
 import { MAX_PROJECT_TABS, THEME_STORAGE_KEY, applyCustomization, applyTheme, getStoredTheme, userPreferencesFromUser } from "./modules/application-shell-runtime";
 import { openSharedCreate } from "../create/shared-create-handoff";
 import { clearIncompatibleRouteContext, clearProjectSwitchRouteContext, nextOpenProjectTabs } from "./modules/project-tab-workspace";
-import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazySourceControlAdminPage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
+import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazySourceControlAdminPage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
 import { toolConfigSettingsPatch } from "./modules/tool-config-settings";
 import { Sidebar } from "./modules/ApplicationSidebar";
 
@@ -889,6 +890,7 @@ export default function App() {
       clearPendingDesktopWorkNavigation(target);
       if (target.screen === "settings" && target.inspectScope === "inventory-seat") { void setScreen("settings", { section: "licenses" }); return; }
       if (target.screen === "chat" && target.inspectScope === "chat-conversation" && target.inspectId) { openChatConversation(target.inspectId); void setScreen("chat"); return; }
+      if (target.screen === "contacts" && target.inspectScope === "contact" && target.inspectId) { openContact(target.inspectId); void setScreen("contacts"); return; }
 
       const url = new URL(window.location.href);
       const params = url.searchParams;
@@ -1423,6 +1425,7 @@ export default function App() {
           />
         )}
         {screen === "chat" && <LazyFeatureBoundary label="Chat"><LazyChatPage me={activeUser.id} /></LazyFeatureBoundary>}
+        {screen === "contacts" && <LazyFeatureBoundary label="Contacts"><LazyContactsPage /></LazyFeatureBoundary>}
         {screen === "mywork" && (
           <LazyFeatureBoundary label="My Work"><LazyMyWorkPage
             user={activeUser}

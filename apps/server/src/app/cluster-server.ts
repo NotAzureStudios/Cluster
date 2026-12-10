@@ -52,6 +52,7 @@ import { registerChangelogRoutes } from "../domains/changelog/changelog-routes.j
 import { registerPortalRoutes } from "../domains/portal/portal-routes.js";
 import { createPortalRequest, registerPortalRequestRoutes } from "../domains/portal/portal-requests-routes.js";
 import { registerChatRoutes } from "../domains/chat/chat-routes.js";
+import { contactAccess, registerContactsRoutes } from "../domains/contacts/contacts-routes.js";
 import { registerStudioInventoryVaultRoutes } from "../domains/inventory/studio-inventory-vault-routes.js";
 import { registerDomainManagementRoutes } from "../domains/domains/domain-management-routes.js";
 import { registerDomainConnectionRoutes } from "../domains/domains/domain-connection-routes.js";
@@ -660,7 +661,9 @@ registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
 registerChangelogRoutes({ app, getCurrentUser, fetchWithTimeout });
 registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity });
 registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Portal Requests") });
-registerChatRoutes({ app, prisma, authorization, getCurrentUser, notifications: notificationService, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Chat"), canViewLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view") });
+const contacts = contactAccess(prisma, () => readSettings());
+registerChatRoutes({ app, prisma, authorization, getCurrentUser, notifications: notificationService, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Chat"), canViewLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view"), canSeeContact: async (contactId, user) => Boolean(await contacts.contactFor(contactId, user)) });
+registerContactsRoutes({ app, prisma, authorization, getCurrentUser, access: contacts });
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
 registerInventoryAssetExtras({ app, prisma, admin: (request: any, reply: any) => authorization.requireAdmin(request, reply), getCurrentUser, runtimeRoot: DATA_LAYOUT.runtimeRoot });

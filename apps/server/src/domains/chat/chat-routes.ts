@@ -21,6 +21,8 @@ type Deps = {
   attachmentsRoot: string;
   /** Whether the sender can see a Library item they share. */
   canViewLibraryItem: (request: any, itemId: string) => Promise<boolean>;
+  /** Whether this person can see a contact they share. */
+  canSeeContact: (contactId: string, user: any) => Promise<boolean>;
 };
 
 const MAX_GROUP = 20;
@@ -46,7 +48,7 @@ const messageInclude = {
   attachments: true,
 };
 
-export function registerChatRoutes({ app, prisma, authorization, notifications, getCurrentUser, attachmentsRoot, canViewLibraryItem }: Deps) {
+export function registerChatRoutes({ app, prisma, authorization, notifications, getCurrentUser, attachmentsRoot, canViewLibraryItem, canSeeContact }: Deps) {
   /** Studio members with the Inbox tool, and clients and contractors (in their own conversations). */
   async function chatter(request: any, reply: any, options: { studioOnly?: boolean } = {}) {
     const user = await getCurrentUser(request);
@@ -286,7 +288,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const objects = [...new Map(body.objects.map((ref) => [objectKey(ref), ref])).values()];
     if (conversation.basic && (body.attachments.length || body.replyToId || objects.length)) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
     if (!body.body && !body.attachments.length && !objects.length) return reply.code(400).send({ ok: false, error: "Write something first." });
-    for (const ref of objects) if (!(await canShareChatObject({ prisma, authorization, canViewLibraryItem }, request, ref))) return reply.code(400).send({ ok: false, error: "You can only share things you can open." });
+    for (const ref of objects) if (!(await canShareChatObject({ prisma, authorization, canViewLibraryItem, canSeeContact: (contactId) => canSeeContact(contactId, user) }, request, ref))) return reply.code(400).send({ ok: false, error: "You can only share things you can open." });
     const replyTo = body.replyToId ? await prisma.chatMessage.findFirst({ where: { id: body.replyToId, conversationId: id }, select: { id: true, authorId: true } }) : null;
     if (body.replyToId && !replyTo) return reply.code(400).send({ ok: false, error: "That message isn't in this conversation." });
     const now = new Date();

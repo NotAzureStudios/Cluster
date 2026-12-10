@@ -47,6 +47,7 @@ const CLUSTER_RESOURCE_ENTITY_ALIASES: Readonly<Record<string, ClusterResourceKi
   file: "file",
   user: "user",
   person: "user",
+  contact: "contact",
   team: "team",
   department: "department",
   job_role: "job_role",
@@ -188,7 +189,7 @@ export function serializeClusterDeepLink(target: ClusterDeepLinkTarget): string 
   const supported: readonly ClusterResourceKind[] = [
     "project", "board", "card", "ticket", "whiteboard", "review_asset",
     "build", "qa_plan", "qa_session", "release", "control", "calendar",
-    "scheduler", "timeline", "library", "file", "user", "packet", "policy",
+    "scheduler", "timeline", "library", "file", "user", "contact", "packet", "policy",
     "source_repository", "source_review", "source_commit", "studio_form", "form_submission", "approval",
   ];
   if (!supported.includes(kind)) return null;

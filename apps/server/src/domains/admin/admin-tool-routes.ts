@@ -65,7 +65,8 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
     ],
     youtube: [
       { id: "sync-now", label: "Sync channels now" }
-    ]
+    ],
+    contacts: []
   };
 
   // Defined once, not reconstructed for each API write. Constraint definitions
@@ -156,6 +157,10 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
         prisma.scheduleBlock.count({ where: { calendarSync: true, endsAt: { gte: new Date() } } }),
       ]);
       return { records, active: running, stale, scheduled, locked, resources, maintenanceResources, mirroredWindows, detail: `${running} running · ${scheduled} scheduled · ${resources} resources` };
+    }
+    if (tool === "contacts") {
+      const [records, shared] = await Promise.all([prisma.contact.count(), prisma.contact.count({ where: { shared: true } })]);
+      return { records, active: shared, detail: `${records} contact${records === 1 ? "" : "s"} · ${shared} shared` };
     }
     if (tool === "youtube") {
       const [records, active, videos] = await Promise.all([prisma.youTubeChannel.count(), prisma.youTubeChannel.count({ where: { status: "active" } }), prisma.youTubeVideo.count()]);

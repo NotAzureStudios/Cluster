@@ -9,6 +9,7 @@ export const TOOL_AVAILABILITY = {
   library: { flag: "libraryEnabled", label: "Library" },
   packets: { flag: "packetsEnabled", label: "Packets" },
   youtube: { flag: "youtubeEnabled", label: "Channels" },
+  contacts: { flag: "contactsEnabled", label: "Contacts" },
 } as const satisfies Record<ClusterAdminConfigurableToolId, { flag: string; label: string }>;
 
 export const CONFIGURABLE_TOOL_SETTING_FLAGS = Object.values(TOOL_AVAILABILITY).map((definition) => definition.flag);

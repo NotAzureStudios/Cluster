@@ -185,7 +185,7 @@ export function requestWorkPolicy(input: {
     return { cost: 12, workClass: "critical", bodyLimitBytes: Math.min(globalLimit, 512 * KIB) };
   }
 
-  if (/\/api\/(?:sync\/batch|knowledge\/bulk|persistence\/bulk-status|context-packs\/import|discord\/(?:messages|forums)\/import)/.test(path)) {
+  if (/\/api\/(?:sync\/batch|knowledge\/bulk|persistence\/bulk-status|context-packs\/import|contacts\/import|discord\/(?:messages|forums)\/import)/.test(path)) {
     return { cost: 6, workClass: "heavy", bodyLimitBytes: Math.min(globalLimit, 16 * MIB) };
   }
 

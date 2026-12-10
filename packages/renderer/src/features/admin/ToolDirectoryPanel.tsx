@@ -11,7 +11,7 @@ import type { ClusterIconName } from "../../components/ClusterIcon";
 const GROUPS = ["Production", "Planning", "Resources", "Studio", "Platform"] as const;
 type ToolGroup = (typeof GROUPS)[number];
 const TOOL_GROUPS: Record<ClusterToolPermissionKey, ToolGroup> = {
-  mywork: "Production", inbox: "Production", projects: "Production", boards: "Production",
+  mywork: "Production", inbox: "Production", contacts: "Studio", projects: "Production", boards: "Production",
   whiteboards: "Production", viewer: "Production", builds: "Production", qa: "Production", tickets: "Production",
   timeline: "Planning", calendar: "Planning", scheduler: "Planning",
   library: "Resources", packets: "Resources", inventory: "Resources", youtube: "Resources", vault: "Resources", sourceControl: "Resources",
@@ -19,7 +19,7 @@ const TOOL_GROUPS: Record<ClusterToolPermissionKey, ToolGroup> = {
   settings: "Platform", serverConfig: "Platform",
 };
 const TOOL_ICONS: Record<ClusterToolPermissionKey, ClusterIconName> = {
-  mywork: "work", inbox: "bell", projects: "project", boards: "grid", whiteboards: "palette",
+  mywork: "work", inbox: "bell", contacts: "book", projects: "project", boards: "grid", whiteboards: "palette",
   viewer: "video", builds: "code", qa: "check", tickets: "ticket", timeline: "timeline",
   calendar: "calendar", scheduler: "clock", library: "library", packets: "packet", inventory: "inventory", youtube: "video",
   vault: "lock", sourceControl: "code", integrations: "link", people: "users", activity: "activity",

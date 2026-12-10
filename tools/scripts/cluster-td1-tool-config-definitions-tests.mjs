@@ -30,7 +30,7 @@ const inspect=(spec,val)=>{
   throw new Error('Unknown spec kind '+spec.kind);
 };
 check('all six configurable tools have exactly matching storage, field and resolved-default keys',()=>{
-  assert.equal(tools.length,7);
+  assert.equal(tools.length,8);
   for(const tool of tools){
     const mapped=Object.keys(CLUSTER_TOOL_SETTING_KEYS[tool]).sort();
     const defined=Object.keys(CLUSTER_TOOL_CONFIG_FIELDS[tool]).sort();
@@ -91,7 +91,7 @@ check('server builds its schemas once using shared constraints and still validat
 });
 check('renderer fallback uses the canonical projection for all six tools',()=>{
   for(const tool of tools)assert(editor.includes(`config: clusterResolveToolConfig("${tool}", input || {})`),tool);
-  assert.equal((editor.match(/config: clusterResolveToolConfig\(/g)||[]).length,7);
+  assert.equal((editor.match(/config: clusterResolveToolConfig\(/g)||[]).length,8);
 });
 check('renderer numeric fields consume constraints instead of hard-coded copies',()=>{
   const inputs=[...editor.matchAll(/<NumericField\b.*?\/>/gs)].map(x=>x[0]);

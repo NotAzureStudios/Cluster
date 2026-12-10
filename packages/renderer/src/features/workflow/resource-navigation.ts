@@ -24,6 +24,7 @@ export function clusterResourceNavigation(resource?: ClusterResourceAddress | nu
   if (kind === "policy") return { screen: "packets", policyId: id };
   if (kind === "file") return projectId ? { screen: "project", projectId, projectTab: "assets", inspectScope: "project-asset", inspectId: id } : null;
   if (kind === "user") return { screen: "people", inspectScope: "person", inspectId: id };
+  if (kind === "contact") return { screen: "contacts", inspectScope: "contact", inspectId: id };
   if (kind === "source_repository") return projectId ? { screen: "project", projectId, projectTab: "source", inspectScope: "source-repository", inspectId: id } : null;
   if (kind === "source_review") return projectId ? { screen: "project", projectId, projectTab: "source", inspectScope: "source-review", inspectId: id } : null;
   if (kind === "source_commit") return projectId ? { screen: "project", projectId, projectTab: "source", inspectScope: "source-commit", inspectId: id } : null;

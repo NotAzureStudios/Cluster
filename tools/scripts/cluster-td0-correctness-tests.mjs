@@ -91,7 +91,7 @@ check('Request policy and availability guard use the same six canonical tool ide
 check('Configurable tool map tracks the canonical admin-configurable manifest IDs', () => {
   const manifest = read('packages/shared/src/cluster-manifest.ts');
   const ids = [...manifest.matchAll(/^\s{2}(\w+):\s*\{[^\n]*adminConfigurable:\s*true/gm)].map(m=>m[1]);
-  assert.equal(ids.length, 7, `Expected exactly seven manifest configurable tools, got ${ids}`);
+  assert.equal(ids.length, 8, `Expected exactly eight manifest configurable tools, got ${ids}`);
   for (const id of ids) assert.equal(availability.isConfigurableToolCapability(id), true, id);
 });
 check('Server middleware enforces availability through centralized helper, not stale time alias', () => {

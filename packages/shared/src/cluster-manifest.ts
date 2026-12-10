@@ -56,6 +56,7 @@ export const CLUSTER_RESOURCE_MANIFEST = {
   library: { label: "Library item", plural: "Library items", ownerDomain: "library", lifecycle: "active", projectScoped: true, capabilities: ["view", "comment", "watch", "relate", "export", "automate", "archive", "collaborate"] },
   file: { label: "File", plural: "Files", ownerDomain: "library", lifecycle: "active", projectScoped: true, capabilities: ["view", "comment", "watch", "relate", "export", "archive"] },
   user: { label: "Person", plural: "People", ownerDomain: "people", lifecycle: "active", projectScoped: false, capabilities: ["view", "relate", "export"] },
+  contact: { label: "Contact", plural: "Contacts", ownerDomain: "people", lifecycle: "active", projectScoped: false, capabilities: ["view", "export"] },
   team: { label: "Team", plural: "Teams", ownerDomain: "people", lifecycle: "active", projectScoped: false, capabilities: ["view", "export"] },
   department: { label: "Department", plural: "Departments", ownerDomain: "people", lifecycle: "active", projectScoped: false, capabilities: ["view", "export"] },
   job_role: { label: "Job role", plural: "Job roles", ownerDomain: "people", lifecycle: "active", projectScoped: false, capabilities: ["view", "export"] },
@@ -116,6 +117,7 @@ export type ClusterToolPermissionDefinition = {
 export const CLUSTER_TOOL_PERMISSION_MANIFEST = {
   mywork: { label: PRODUCT_TERMS.myWork, description: "Personal assignments, due items, schedule, and work requiring attention.", lifecycle: "active" },
   inbox: { label: PRODUCT_TERMS.inbox, description: "Assignments, mentions, approvals, reminders, and other actionable notifications.", lifecycle: "active" },
+  contacts: { label: "Contacts", description: "People outside the studio: clients, vendors, talent and press.", lifecycle: "active", adminConfigurable: true, adminGroup: "Workflow" },
   projects: { label: PRODUCT_TERMS.projects, description: "Project directory, project workspaces, and project lifecycle context.", lifecycle: "active" },
   boards: { label: PRODUCT_TERMS.boards, description: "Boards, lists, cards, and board-level production work.", lifecycle: "active" },
   whiteboards: { label: PRODUCT_TERMS.whiteboards, description: "Visual planning, diagrams, and collaborative whiteboards.", lifecycle: "active" },
@@ -343,6 +345,7 @@ export const CLUSTER_APP_ROUTE_MANIFEST = {
   people: { label: PRODUCT_TERMS.people, group: "people", tool: "people", action: { id: "navigation.people", group: "navigation", description: "Directory, profiles, and contact information.", aliases: ["people", "team", "users"], keywords: ["users", "team"], paletteKey: "page-people" } },
   mywork: { label: PRODUCT_TERMS.myWork, group: "work", tool: "mywork", startEligible: true, action: { id: "navigation.my-work", group: "navigation", description: "Personal assignments and due items.", aliases: ["mw", "mine", "assignments"], paletteKey: "page-mywork" } },
   chat: { label: "Chat", group: "work", tool: "inbox", startEligible: true, action: { id: "navigation.chat", group: "navigation", description: "Channels, announcements and messages.", aliases: ["announcements", "messages"], paletteKey: "page-chat" } },
+  contacts: { label: "Contacts", group: "work", tool: "contacts", startEligible: true, action: { id: "navigation.contacts", group: "navigation", description: "Clients, vendors, talent and press.", aliases: ["address book", "clients", "vendors"], keywords: ["phone", "email"], paletteKey: "page-contacts" } },
   inbox: { label: PRODUCT_TERMS.inbox, group: "work", tool: "inbox", startEligible: true, action: { id: "navigation.inbox", group: "navigation", description: "Assignments, mentions, approvals, reminders, and attention items.", aliases: ["in", "mentions", "notifications"], paletteKey: "page-inbox" } },
   projects: { label: PRODUCT_TERMS.projects, group: "projects", tool: "projects", startEligible: true, action: { id: "navigation.projects", group: "navigation", description: "Project directory.", aliases: ["p", "proj", "projects"], paletteKey: "page-projects" } },
   project: { label: "Project", group: "projects", tool: "projects", parent: "projects", projectContext: true },

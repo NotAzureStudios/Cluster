@@ -151,6 +151,7 @@ model User {
   extraDepartments UserDepartment[]
   chatParticipations ChatParticipant[]
   chatMessages ChatMessage[]
+  contacts     Contact[]
   chatReactions ChatReaction[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
@@ -5186,4 +5187,29 @@ model YouTubeChannelDay {
   channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
 
   @@id([channelId, day])
+}
+
+/// People outside the studio. Private to whoever adds them, or shared with the studio.
+model Contact {
+  id        String   @id @default(cuid())
+  ownerId   String
+  shared    Boolean  @default(false)
+  name      String
+  company   String   @default("")
+  role      String   @default("")
+  // JSON arrays of {"label","value"}.
+  emails    String   @default("[]")
+  phones    String   @default("[]")
+  website   String   @default("")
+  address   String   @default("")
+  // YYYY-MM-DD, or --MM-DD without a year.
+  birthday  String   @default("")
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([shared])
 }
