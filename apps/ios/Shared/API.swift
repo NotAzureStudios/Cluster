@@ -213,8 +213,10 @@ final class ClusterAPI: @unchecked Sendable {
     private func uploadDirect(_ file: URL, uploadId: String, size: Int64, partSize: Int?, totalParts: Int?,
                               progress: @escaping (Double) -> Void) async throws {
         struct Part: Decodable { let url: String?; let sizeBytes: Int64?; let completed: Bool? }
-        let part = Int64(max(5 * 1024 * 1024, partSize ?? 16 * 1024 * 1024))
-        let parts = max(1, totalParts ?? Int((size + part - 1) / part))
+        let requested: Int = partSize ?? 16 * 1024 * 1024
+        let part = Int64(Swift.max(5 * 1024 * 1024, requested))
+        let estimated = Int((size + part - 1) / part)
+        let parts: Int = Swift.max(1, totalParts ?? estimated)
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         for number in 1...parts {
@@ -226,7 +228,8 @@ final class ClusterAPI: @unchecked Sendable {
                     throw APIError(status: 0, code: "UPLOAD_DIRECT_URL_MISSING", message: "The server didn't return an upload address.")
                 }
                 try handle.seek(toOffset: UInt64(start))
-                let chunk = try handle.read(upToCount: Int(min(signed.sizeBytes ?? part, size - start))) ?? Data()
+                let length: Int64 = Swift.min(signed.sizeBytes ?? part, size - start)
+                let chunk = try handle.read(upToCount: Int(length)) ?? Data()
                 var request = URLRequest(url: url)
                 request.httpMethod = "PUT"
                 request.timeoutInterval = 300
@@ -240,7 +243,8 @@ final class ClusterAPI: @unchecked Sendable {
                 }
                 try await call("POST", "/api/uploads/\(uploadId)/parts/\(number)/complete", ["etag": etag, "sizeBytes": chunk.count])
             }
-            progress(Double(min(size, start + part)) / Double(max(size, 1)))
+            let sent: Int64 = Swift.min(size, start + part)
+            progress(Double(sent) / Double(Swift.max(size, Int64(1))))
         }
     }
 
