@@ -24,7 +24,7 @@ type WorkItem = { id: string; title: string; description: string; kind: string; 
 type Home = { projects: Project[]; work: WorkItem[]; time: { active: { id: string; title: string; startedAt: string } | null; weekMinutes: number } };
 type View = "home" | ClusterContractorPortalFeature;
 
-const VIEW_ICON: Record<View, ClusterIconName> = { home: "home", work: "check", forms: "list", files: "folder", time: "clock", calendar: "calendar", announcements: "bell" };
+const VIEW_ICON: Record<View, ClusterIconName> = { home: "home", work: "check", forms: "list", files: "folder", time: "clock", calendar: "calendar", announcements: "comment" };
 const hours = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 const dayLabel = (value: string) => new Date(value).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 
@@ -103,7 +103,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
       <div className="portal__brand"><strong>{context.studioName}</strong><span className="portal__badge">{info.label} portal</span></div>
       <nav className="portal__nav" aria-label="Portal">
         {views.map((id) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
-          <ClusterIcon name={VIEW_ICON[id]} /><span>{id === "home" ? "Home" : CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[id].label}</span>
+          <ClusterIcon name={VIEW_ICON[id]} /><span>{id === "home" ? "Home" : id === "announcements" ? "Chat" : CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[id].label}</span>
         </button>)}
       </nav>
       <PortalThemeToggle />
@@ -126,7 +126,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
       {view === "forms" ? <section className="portal__panel"><MyFormsPanel /></section> : null}
       {view === "files" ? <FilesView projects={home?.projects || []} readOnly={user.readOnly} /> : null}
       {view === "time" ? <TimeView home={home} onChanged={load} readOnly={user.readOnly} /> : null}
-      {view === "announcements" ? <div className="portal__chat"><ChatPage messages={false} /></div> : null}
+      {view === "announcements" ? <div className="portal__chat"><ChatPage me={context.user?.id} external /></div> : null}
     </main>
   </div>;
 }

@@ -86,7 +86,12 @@ export function configureNotificationVisibility(deps: {
       visibleEventIds = new Set(visibleEvents.map((event: any) => String(event.id)));
     }
 
+    // Chat mentions and replies: only while the person is still in the conversation.
+    const chatIds = [...new Set((items || []).filter((item: any) => item?.entityType === "chat_conversation" && item?.entityId).map((item: any) => String(item.entityId)))];
+    const inChats = new Set<string>(chatIds.length ? (await prisma.chatParticipant.findMany({ where: { userId, conversationId: { in: chatIds } }, select: { conversationId: true } })).map((row: any) => String(row.conversationId)) : []);
+
     return (items || []).filter((item: any) => {
+      if (item?.entityType === "chat_conversation") return inChats.has(String(item.entityId || ""));
       const eventId = String(item?.activityEventId || "").trim();
       if (eventId) return visibleEventIds.has(eventId);
       // Administrative credential warnings remain administrative after a role

@@ -151,6 +151,7 @@ model User {
   extraDepartments UserDepartment[]
   chatParticipations ChatParticipant[]
   chatMessages ChatMessage[]
+  chatReactions ChatReaction[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
   presenceContext PresenceContext?
@@ -5022,6 +5023,8 @@ model ChatConversation {
   title         String?
   // Sorted participant ids of a direct conversation, so two people share one.
   directKey     String?  @unique
+  iconId        String?
+  color         String?
   createdById   String?
   lastMessageAt DateTime @default(now())
   createdAt     DateTime @default(now())
@@ -5052,12 +5055,50 @@ model ChatMessage {
   conversationId String
   authorId       String
   body           String
+  replyToId      String?
+  // Library items shared in the message, as a JSON array of ids.
+  libraryItemIds String    @default("[]")
+  editedAt       DateTime?
+  deletedAt      DateTime?
   createdAt      DateTime @default(now())
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author       User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  replyTo      ChatMessage?     @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      ChatMessage[]    @relation("ChatReplies")
+  reactions    ChatReaction[]
+  attachments  ChatAttachment[]
 
   @@index([conversationId, createdAt])
+}
+
+model ChatReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+}
+
+model ChatAttachment {
+  id            String   @id
+  messageId     String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  receivedBytes Int      @default(0)
+  storagePath   String
+  complete      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
 }
 
 model PortalRequestMessage {

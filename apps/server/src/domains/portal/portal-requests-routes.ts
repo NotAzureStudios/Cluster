@@ -1,9 +1,7 @@
 import { describeMailConfiguration } from "../../core/mail-transport.js";
 import { liveEvents } from "../../core/live-events.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import fs from "node:fs/promises";
-import { createReadStream } from "node:fs";
-import path from "node:path";
+import { ATTACHMENT_CHUNK_BYTES, attachmentsSchema as chunkedAttachmentsSchema, attachmentView, receiveAttachmentChunk, sendAttachmentFile, storagePathFor, type AnnouncedAttachment } from "../../core/chunked-attachments.js";
 import { z } from "zod";
 import { readPortalSettings } from "./portal-boundary.js";
 
@@ -30,28 +28,9 @@ const ACTIVE = ["open", "in_progress", "waiting"];
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 // Pictures and videos people can attach, by what the file actually starts with.
-const ATTACHMENT_TYPES: Record<string, { video: boolean; sniff: (head: Buffer) => boolean }> = {
-  "image/png": { video: false, sniff: (head) => head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  "image/jpeg": { video: false, sniff: (head) => head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff },
-  "image/gif": { video: false, sniff: (head) => head.subarray(0, 4).toString("latin1") === "GIF8" },
-  "image/webp": { video: false, sniff: (head) => head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP" },
-  "video/mp4": { video: true, sniff: (head) => head.subarray(4, 8).toString("latin1") === "ftyp" },
-  "video/quicktime": { video: true, sniff: (head) => ["ftyp", "moov", "wide", "mdat", "free"].includes(head.subarray(4, 8).toString("latin1")) },
-  "video/webm": { video: true, sniff: (head) => head.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) },
-};
 const MAX_ATTACHMENTS = 6;
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
-export const ATTACHMENT_CHUNK_BYTES = 4 * 1024 * 1024;
-
-const attachmentSchema = z.object({ name: z.string().trim().min(1).max(200), type: z.string().trim().toLowerCase().max(100), size: z.number().int().positive() });
-const attachmentsSchema = z.array(attachmentSchema).max(MAX_ATTACHMENTS).default([]).superRefine((list, context) => {
-  for (const file of list) {
-    const kind = ATTACHMENT_TYPES[file.type];
-    if (!kind) context.addIssue({ code: "custom", message: `${file.name}: only pictures (PNG, JPEG, GIF, WebP) and videos (MP4, MOV, WebM) can be attached.` });
-    else if (file.size > (kind.video ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) context.addIssue({ code: "custom", message: `${file.name} is too large (pictures up to 20 MB, videos up to 300 MB).` });
-  }
-});
+const attachmentsSchema = chunkedAttachmentsSchema(MAX_ATTACHMENTS);
+export { ATTACHMENT_CHUNK_BYTES };
 
 /** What someone fills in, by kind. The fields become the ticket's text. */
 const requestFields = z.object({
@@ -191,59 +170,28 @@ export function registerPortalRequestRoutes(deps: Deps) {
 
   // ---- Attachments ----------------------------------------------------------
 
-  async function prepareAttachments(requestId: string, files: Array<z.infer<typeof attachmentSchema>>) {
+  async function prepareAttachments(requestId: string, files: AnnouncedAttachment[]) {
     const created = [];
     for (const file of files) {
       const id = randomBytes(12).toString("hex");
-      const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-80) || "file";
-      const row = await prisma.portalRequestAttachment.create({ data: { id, requestId, fileName: file.name, mimeType: file.type, sizeBytes: file.size, storagePath: path.join(requestId, `${id}-${safe}`) } });
+      const row = await prisma.portalRequestAttachment.create({ data: { id, requestId, fileName: file.name, mimeType: file.type, sizeBytes: file.size, storagePath: storagePathFor(requestId, id, file.name) } });
       created.push({ id: row.id, name: row.fileName });
     }
     return created;
   }
-  /** Append one chunk at the offset the server expects; the first chunk must look like what it claims to be. */
   async function receiveChunk(requestId: string, attachmentId: string, offset: number, chunk: unknown, reply: any) {
     const attachment = await prisma.portalRequestAttachment.findFirst({ where: { id: attachmentId, requestId } });
     if (!attachment) return notFound(reply);
-    if (!Buffer.isBuffer(chunk) || !chunk.length || chunk.length > ATTACHMENT_CHUNK_BYTES) return reply.code(400).send({ ok: false, error: "Send the file in chunks of up to 4 MB." });
-    if (attachment.complete) return { ok: true, received: attachment.receivedBytes, complete: true };
-    if (offset !== attachment.receivedBytes) return reply.code(409).send({ ok: false, error: "Resume from the server's offset.", received: attachment.receivedBytes });
-    if (offset + chunk.length > attachment.sizeBytes) return reply.code(400).send({ ok: false, error: "That's more than the file's size." });
-    if (offset === 0 && !ATTACHMENT_TYPES[attachment.mimeType]?.sniff(chunk)) {
-      await prisma.portalRequestAttachment.delete({ where: { id: attachment.id } }).catch(() => undefined);
-      return reply.code(415).send({ ok: false, error: `${attachment.fileName} isn't a picture or video Cluster can take.` });
-    }
-    const target = path.join(attachmentsRoot, attachment.storagePath);
-    if (!target.startsWith(path.resolve(attachmentsRoot) + path.sep)) return notFound(reply);
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.appendFile(target, chunk);
-    const received = offset + chunk.length;
-    await prisma.portalRequestAttachment.update({ where: { id: attachment.id }, data: { receivedBytes: received, complete: received === attachment.sizeBytes } });
-    return { ok: true, received, complete: received === attachment.sizeBytes };
+    return receiveAttachmentChunk({ root: attachmentsRoot, attachment, offset, chunk, reply,
+      save: (receivedBytes, complete) => prisma.portalRequestAttachment.update({ where: { id: attachment.id }, data: { receivedBytes, complete } }),
+      discard: () => prisma.portalRequestAttachment.delete({ where: { id: attachment.id } }) });
   }
   async function sendAttachment(requestId: string, attachmentId: string, request: any, reply: any) {
     const attachment = await prisma.portalRequestAttachment.findFirst({ where: { id: attachmentId, requestId, complete: true } });
     if (!attachment) return notFound(reply);
-    const target = path.join(attachmentsRoot, attachment.storagePath);
-    if (!target.startsWith(path.resolve(attachmentsRoot) + path.sep)) return notFound(reply);
-    const size = attachment.sizeBytes;
-    const range = /^bytes=(\d*)-(\d*)$/.exec(String(request.headers.range || ""));
-    reply.header("Content-Type", attachment.mimeType);
-    reply.header("Accept-Ranges", "bytes");
-    reply.header("Cache-Control", "private, max-age=3600");
-    reply.header("X-Content-Type-Options", "nosniff");
-    reply.header("Content-Disposition", `inline; filename="${attachment.fileName.replace(/["\\\r\n]/g, "")}"`);
-    if (range && (range[1] || range[2])) {
-      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-      if (start > end || start >= size) return reply.code(416).header("Content-Range", `bytes */${size}`).send();
-      reply.code(206).header("Content-Range", `bytes ${start}-${end}/${size}`).header("Content-Length", end - start + 1);
-      return reply.send(createReadStream(target, { start, end }));
-    }
-    reply.header("Content-Length", size);
-    return reply.send(createReadStream(target));
+    return sendAttachmentFile(attachmentsRoot, attachment, request, reply);
   }
-  const attachmentList = (rows: any[], base: string) => rows.filter((row) => row.complete).map((row) => ({ id: row.id, name: row.fileName, type: row.mimeType, size: row.sizeBytes, url: `${base}/${row.id}` }));
+  const attachmentList = (rows: any[], base: string) => attachmentView(rows, base);
 
   const publicView = (row: any, messages: any[]) => ({
     code: row.code, kind: row.kind, title: row.title, body: row.body, status: row.status, createdAt: row.createdAt, lastActivityAt: row.lastActivityAt,

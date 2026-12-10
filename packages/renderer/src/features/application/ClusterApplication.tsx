@@ -1,5 +1,6 @@
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 
+import { openChatConversation } from "../chat/chat-navigation";
 import { clusterAccountPortal } from "@cluster/shared";
 import { writePreferenceStorage } from "../../core/preference-storage";
 import { configureClusterSounds, installClusterUiSoundInteractions } from "../../core/cluster-sounds";
@@ -887,6 +888,7 @@ export default function App() {
       // boundary has accepted it; the resource endpoint still authorizes data.
       clearPendingDesktopWorkNavigation(target);
       if (target.screen === "settings" && target.inspectScope === "inventory-seat") { void setScreen("settings", { section: "licenses" }); return; }
+      if (target.screen === "chat" && target.inspectScope === "chat-conversation" && target.inspectId) { openChatConversation(target.inspectId); void setScreen("chat"); return; }
 
       const url = new URL(window.location.href);
       const params = url.searchParams;
@@ -1420,7 +1422,7 @@ export default function App() {
             }}
           />
         )}
-        {screen === "chat" && <LazyFeatureBoundary label="Chat"><LazyChatPage /></LazyFeatureBoundary>}
+        {screen === "chat" && <LazyFeatureBoundary label="Chat"><LazyChatPage me={activeUser.id} /></LazyFeatureBoundary>}
         {screen === "mywork" && (
           <LazyFeatureBoundary label="My Work"><LazyMyWorkPage
             user={activeUser}

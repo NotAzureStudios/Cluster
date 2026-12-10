@@ -19,7 +19,7 @@ type View = "home" | "projects" | "requests" | "announcements";
 type ClientProject = { id: string; name: string; color: string | null; status: string; targetDate: string | null; progress: { done: number; total: number }; milestones: Array<{ id: string; title: string; date: string; past: boolean }>; deliveries: Array<{ id: string; title: string; version: string; platform: string; publishedAt: string | null; notes: string; features: string[]; fixes: string[] }> };
 const KIND: Record<string, string> = { request: "Request", bug: "Bug", help: "Get help", feedback: "Feedback" };
 const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
-const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["requests", "Requests", "ticket"], ["announcements", "Announcements", "bell"]];
+const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["requests", "Requests", "ticket"], ["announcements", "Chat", "comment"]];
 
 /** The client portal: send the studio requests and tickets, follow their
  *  status (and the tickets they became), talk it through, and read
@@ -51,16 +51,12 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
     </header>
     <main className="portal__main">
       {view === "home" ? <div className="portal__home">
-        <header className="portal__hello"><h1>Hi, {user.name.split(" ")[0]}</h1><p>Send the studio a request, or pick up a conversation.</p></header>
+        <header className="portal__hello"><h1>Hi, {user.name.split(" ")[0]}</h1></header>
         <HomeBanners />
         <div className="portal__grid">
           <section className="portal__panel">
             <header><h2>Open requests</h2><button type="button" onClick={() => { setView("requests"); setComposing(true); setOpenCode(null); }}>New request</button></header>
             {rows === null ? <p className="portal__empty">Loading…</p> : active.length ? <RequestList rows={active.slice(0, 8)} onOpen={open} /> : <p className="portal__empty">No open requests.</p>}
-          </section>
-          <section className="portal__panel"><header><h2>Need something?</h2></header>
-            <p className="portal__muted">Requests go straight to the studio. You'll see replies and status here, and if it becomes a ticket, where it is.</p>
-            <ClusterButton variant="primary" onClick={() => { setView("requests"); setComposing(true); setOpenCode(null); }}><ClusterIcon name="plus" />New request</ClusterButton>
           </section>
         </div>
       </div> : null}
@@ -71,7 +67,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
           <section className="portal__panel">{rows === null ? <p className="portal__empty">Loading…</p> : rows.length ? <RequestList rows={rows} onOpen={open} /> : <p className="portal__empty">You haven't sent any requests yet.</p>}</section>
         </section> : null}
       {view === "projects" ? <ClientProjects /> : null}
-      {view === "announcements" ? <div className="portal__chat"><ChatPage messages={false} /></div> : null}
+      {view === "announcements" ? <div className="portal__chat"><ChatPage me={user.id} external /></div> : null}
     </main>
   </div>;
 }

@@ -20,6 +20,8 @@ const CONTRACTOR_FEATURES: Record<string, RegExp[]> = {
   time: [/^\/api\/time\/(active|start|stop)$/],
 };
 const CLIENT = [/^\/api\/announcements(\/banners)?$/];
+// Plain-text chat with the studio, in conversations a studio member started.
+const CHAT = [/^\/api\/chat\/summary$/, /^\/api\/chat\/conversations$/, /^\/api\/chat\/conversations\/[^/]+\/(messages|read)$/, /^\/api\/chat\/messages\/[^/]+$/];
 
 export const isExternalAccount = (user: any) => Boolean(CLUSTER_ACCOUNT_TYPE_INFO[clusterAccountType(user?.accountType)].portal);
 
@@ -41,6 +43,7 @@ export function portalApiAllowed(pathname: string, method: string, portal: Clust
   for (const [pattern, feature] of gated) if (pattern.test(pathname)) return audiences.includes("contractor") && portal.contractor.features.includes(feature as any);
   if (ALWAYS.some((pattern) => pattern.test(pathname))) return true;
   if (audiences.includes("client") && CLIENT.some((pattern) => pattern.test(pathname))) return true;
+  if ((audiences.includes("client") || audiences.includes("contractor")) && CHAT.some((pattern) => pattern.test(pathname))) return true;
   if (!audiences.includes("contractor")) return false;
   const features = portal.contractor.features;
   for (const feature of features) if (CONTRACTOR_FEATURES[feature]?.some((pattern) => pattern.test(pathname))) return true;

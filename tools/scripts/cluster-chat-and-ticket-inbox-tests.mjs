@@ -11,6 +11,10 @@ const stream = read("../../apps/server/src/domains/notifications/notification-ro
 const migration = read("../../apps/server/prisma/migrations/20261210060000_chat_and_tickets/migration.sql");
 const publicMigration = read("../../apps/server/prisma/migrations/20261210090000_public_projects/migration.sql");
 const projectRoutes = read("../../apps/server/src/domains/projects/project-routes.ts");
+const chunked = read("../../apps/server/src/core/chunked-attachments.ts");
+const chatUi = read("../../packages/renderer/src/features/chat/ChatConversation.tsx");
+const boundary = read("../../apps/server/src/domains/portal/portal-boundary.ts");
+const chatMigration = read("../../apps/server/prisma/migrations/20261210120000_chat_round_one/migration.sql");
 const storage = read("../../apps/server/src/core/storage-migrations.ts");
 const sidebar = read("../../packages/renderer/src/features/application/modules/ApplicationSidebar.tsx");
 const chatPage = read("../../packages/renderer/src/features/chat/ChatPage.tsx");
@@ -44,7 +48,7 @@ check("chat refuses portal accounts and dedupes direct conversations", chatRoute
 check("new messages go live to the conversation", /liveEvents\.publish\([^)]*"chat"/.test(chatRoutes));
 check("ticket visibility covers assignee, teams, departments and unrouted", /export function ticketVisibilityWhere/.test(ticketRoutes)
   && ticketRoutes.includes("assigneeUserId") && ticketRoutes.includes("teamId") && ticketRoutes.includes("departmentId"));
-check("attachments are sniffed, size-capped and Range-served", ticketRoutes.includes("ATTACHMENT_CHUNK_BYTES") && /sniff/i.test(ticketRoutes) && /Content-Range/i.test(ticketRoutes));
+check("attachments are sniffed, size-capped and Range-served, for tickets and chat", /sniff/i.test(chunked) && /Content-Range/i.test(chunked) && ticketRoutes.includes("receiveAttachmentChunk") && chatRoutes.includes("receiveAttachmentChunk"));
 check("bug reports route to the project's team", /projectId/.test(ticketRoutes) && /studioTeam/.test(ticketRoutes));
 check("the old portal request room is gone", !ticketRoutes.includes("/api/studio/portal-requests") && !chatPage.includes("PortalRequestsRoom"));
 
@@ -54,6 +58,11 @@ check("portal uploads go in chunks", /uploadPortalAttachments/.test(form) && /oc
 check("the portal keeps no filler hero", !player.includes("How can we help") && !portalCss.includes(".pp__hero"));
 check("the portal follows the studio's primary colour", /--portal-accent:\s*var\(--accent\)/.test(portalCss));
 
-check("public projects are the latest migration and settable on create and edit", storage.includes('"20261210090000_public_projects"') && /"isPublic" BOOLEAN NOT NULL DEFAULT false/.test(publicMigration) && (projectRoutes.match(/isPublic: z\.boolean\(\)/g) || []).length === 2);
+check("public projects are settable on create and edit",  /"isPublic" BOOLEAN NOT NULL DEFAULT false/.test(publicMigration) && (projectRoutes.match(/isPublic: z\.boolean\(\)/g) || []).length === 2);
 check("the portal lists public projects and archives the archived ones", /isPublic: true, archived/.test(ticketRoutes) && ticketRoutes.includes("playerProjects(true)") && player.includes("<h2>Archive</h2>"));
+check("chat round one is the latest migration", storage.includes('"20261210120000_chat_round_one"') && /CREATE TABLE "ChatReaction"/.test(chatMigration) && /CREATE TABLE "ChatAttachment"/.test(chatMigration) && /"libraryItemIds"/.test(chatMigration));
+check("read receipts and typing respect each person's choice", chatRoutes.includes("userChatReadReceipts !== false") && chatRoutes.includes("userChatTyping !== false") && /sharesReceipts\(user\)/.test(chatRoutes) && /sharesTyping\(user\)/.test(chatRoutes));
+check("conversations with clients and contractors stay text only", /conversation\.basic && \(body\.attachments\.length \|\| body\.replyToId \|\| libraryItemIds\.length\)/.test(chatRoutes) && /CHAT = \[/.test(boundary));
+check("shared Library items must be ones the sender can open", /canViewLibraryItem\(request, itemId\)/.test(chatRoutes));
+check("mentions and replies reach the Inbox and open the conversation", chatRoutes.includes('entityType: "chat_conversation"') && chatUi.includes("ChatPrivacy") && chatUi.includes("LibraryPicker"));
 console.log(`\n${passed} chat and ticket inbox checks passed.`);

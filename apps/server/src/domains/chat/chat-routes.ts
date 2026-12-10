@@ -1,46 +1,132 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { z } from "zod";
 import { liveEvents } from "../../core/live-events.js";
+import { attachmentsSchema, attachmentView, receiveAttachmentChunk, sendAttachmentFile, storagePathFor } from "../../core/chunked-attachments.js";
 import { isExternalAccount } from "../portal/portal-boundary.js";
 
 /**
- * Chat messages: direct conversations between two studio members, and small
- * groups. Text only for now. New messages reach everyone in the conversation
- * live, over their notification stream.
+ * Chat: direct messages and named groups between studio members, with
+ * replies, reactions, pictures and videos, Library items, edits, read
+ * receipts and typing.
+ * Clients and contractors can be added to a conversation; those
+ * conversations stay plain text. Everything reaches the people in a
+ * conversation live, over their notification stream.
  */
 type Deps = {
-  app: any; prisma: any; authorization: any;
+  app: any; prisma: any; authorization: any; notifications: any;
   getCurrentUser: (request: any) => Promise<any>;
+  attachmentsRoot: string;
+  /** Whether the sender can see a Library item they share. */
+  canViewLibraryItem: (request: any, itemId: string) => Promise<boolean>;
 };
 
 const MAX_GROUP = 20;
-const personSelect = { id: true, displayName: true, preferredName: true, username: true, avatarUrl: true };
+const MAX_FILES = 10;
+const PAGE = 60;
+const CHATTING_EXTERNALS = ["client", "contractor"];
+const personSelect = { id: true, displayName: true, preferredName: true, username: true, avatarUrl: true, accountType: true, preferences: true };
 const personName = (user: any) => String(user?.preferredName || user?.displayName || user?.username || "Someone");
+const person = (user: any) => ({ id: user.id, name: personName(user), avatarUrl: user.avatarUrl || null, ...(isExternalAccount(user) ? { external: true } : {}) });
+const prefs = (user: any) => { try { return JSON.parse(String(user?.preferences || "{}")) || {}; } catch { return {}; } };
+/** People choose whether others see that they've read or are typing. */
+const sharesReceipts = (user: any) => prefs(user).userChatReadReceipts !== false;
+const sharesTyping = (user: any) => prefs(user).userChatTyping !== false;
+const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️){1,16}$/u;
+const idParam = z.object({ id: z.string().min(1).max(200) });
 
-export function registerChatRoutes({ app, prisma, authorization, getCurrentUser }: Deps) {
-  async function member(request: any, reply: any) {
+const messageInclude = {
+  author: { select: personSelect },
+  replyTo: { select: { id: true, body: true, deletedAt: true, author: { select: personSelect } } },
+  reactions: { select: { emoji: true, userId: true, user: { select: personSelect } }, orderBy: { createdAt: "asc" as const } },
+  attachments: true,
+};
+
+export function registerChatRoutes({ app, prisma, authorization, notifications, getCurrentUser, attachmentsRoot, canViewLibraryItem }: Deps) {
+  /** Studio members with the Inbox tool, and clients and contractors (in their own conversations). */
+  async function chatter(request: any, reply: any, options: { studioOnly?: boolean } = {}) {
     const user = await getCurrentUser(request);
     if (!user) { reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Sign in first." }); return null; }
-    if (isExternalAccount(user)) { reply.code(403).send({ ok: false, code: "FORBIDDEN", error: "Chat is for studio members." }); return null; }
+    if (isExternalAccount(user)) {
+      if (options.studioOnly || !CHATTING_EXTERNALS.includes(String(user.accountType))) { reply.code(403).send({ ok: false, code: "FORBIDDEN", error: "That's for studio members." }); return null; }
+      return user;
+    }
     if (!(await authorization.requireTool(request, reply, "inbox", "view"))) return null;
     return user;
   }
-  async function participant(conversationId: string, userId: string) {
-    return prisma.chatParticipant.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
+  /** The conversation, if this person is in it, with everyone in it. */
+  async function conversationFor(id: string, userId: string) {
+    const row = await prisma.chatConversation.findFirst({ where: { id, participants: { some: { userId } } }, include: { participants: { include: { user: { select: personSelect } } } } });
+    if (!row) return null;
+    return { ...row, basic: row.participants.some((entry: any) => isExternalAccount(entry.user)), userIds: row.participants.map((entry: any) => String(entry.userId)) as string[] };
   }
   async function unreadCounts(userId: string) {
     const rows: Array<{ conversationId: string; unread: bigint | number }> = await prisma.$queryRaw`
       SELECT p."conversationId", COUNT(m."id") AS unread
       FROM "ChatParticipant" p
-      JOIN "ChatMessage" m ON m."conversationId" = p."conversationId" AND m."createdAt" > p."lastReadAt" AND m."authorId" <> p."userId"
+      JOIN "ChatMessage" m ON m."conversationId" = p."conversationId" AND m."createdAt" > p."lastReadAt" AND m."authorId" <> p."userId" AND m."deletedAt" IS NULL
       WHERE p."userId" = ${userId}
       GROUP BY p."conversationId"`;
     return new Map(rows.map((row) => [String(row.conversationId), Number(row.unread)]));
   }
-  const serializeMessage = (message: any) => ({ id: message.id, conversationId: message.conversationId, body: message.body, createdAt: message.createdAt, author: { id: message.author.id, name: personName(message.author), avatarUrl: message.author.avatarUrl || null } });
+  const libraryIds = (message: any): string[] => { try { const value = JSON.parse(String(message.libraryItemIds || "[]")); return Array.isArray(value) ? value.map(String) : []; } catch { return []; } };
+  /** Titles of the Library items in these messages. Opening one still checks the viewer's own access. */
+  async function libraryTitles(messages: any[]) {
+    const ids = [...new Set(messages.flatMap(libraryIds))];
+    if (!ids.length) return new Map<string, any>();
+    const rows = await prisma.libraryItem.findMany({ where: { id: { in: ids }, status: "active" }, select: { id: true, title: true, type: true, projectId: true } });
+    return new Map<string, any>(rows.map((row: any) => [row.id, { id: row.id, title: row.title, type: row.type, projectId: row.projectId || null }]));
+  }
+  function serialize(message: any, viewerId: string, library: Map<string, any> = new Map()) {
+    const deleted = Boolean(message.deletedAt);
+    const reactions = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
+    for (const reaction of deleted ? [] : message.reactions || []) {
+      const entry = reactions.get(reaction.emoji) || { emoji: reaction.emoji, count: 0, mine: false, names: [] as string[] };
+      entry.count += 1; entry.mine ||= reaction.userId === viewerId; entry.names.push(personName(reaction.user));
+      reactions.set(reaction.emoji, entry);
+    }
+    return {
+      id: message.id, conversationId: message.conversationId, createdAt: message.createdAt, editedAt: message.editedAt || null,
+      deleted, body: deleted ? "" : message.body,
+      author: person(message.author),
+      replyTo: message.replyTo ? { id: message.replyTo.id, author: personName(message.replyTo.author), body: message.replyTo.deletedAt ? "" : String(message.replyTo.body).slice(0, 160), deleted: Boolean(message.replyTo.deletedAt) } : null,
+      reactions: [...reactions.values()],
+      attachments: deleted ? [] : attachmentView(message.attachments || [], "/api/chat/attachments"),
+      library: deleted ? [] : libraryIds(message).map((id) => library.get(id)).filter(Boolean),
+      pendingAttachments: deleted ? 0 : (message.attachments || []).filter((row: any) => !row.complete).length,
+    };
+  }
+  /** Tell everyone in the conversation; each viewer's copy marks their own reactions. */
+  async function broadcastMessage(conversation: { userIds: string[] }, messageId: string, kind: "message" | "updated") {
+    const message = await prisma.chatMessage.findUnique({ where: { id: messageId }, include: messageInclude });
+    if (!message) return null;
+    const library = await libraryTitles([message]);
+    for (const userId of conversation.userIds) liveEvents.publish([userId], "chat", { kind, message: serialize(message, userId, library) });
+    return { message, library };
+  }
+  /** @mentions and replies land in the Inbox of the people they're for. */
+  async function notifyInbox(conversation: any, author: any, message: any, replyAuthorId: string | null) {
+    const others = conversation.participants.filter((entry: any) => entry.userId !== author.id);
+    const handles = new Set([...String(message.body).matchAll(/@([\w.-]{2,64})/g)].map((match) => match[1].toLowerCase()));
+    const mentioned = others.filter((entry: any) => handles.has(String(entry.user.username || "").toLowerCase()) || (handles.has("everyone") && conversation.kind === "group"));
+    const targets = new Map<string, "mention" | "comment">(mentioned.map((entry: any) => [String(entry.userId), "mention"] as [string, "mention"]));
+    if (replyAuthorId && replyAuthorId !== author.id && !targets.has(replyAuthorId) && conversation.userIds.includes(replyAuthorId)) targets.set(replyAuthorId, "comment");
+    const where = conversation.kind === "group" ? (conversation.title || "a group") : "a message";
+    for (const [userId, signal] of targets) {
+      const row = await prisma.notificationInboxItem.create({ data: {
+        userId, category: "activity", priority: "normal", signal, tool: "inbox",
+        title: `${personName(author)} ${signal === "mention" ? "mentioned you" : "replied to you"} in ${where}`,
+        message: String(message.body).slice(0, 280), entityType: "chat_conversation", entityId: conversation.id, actorLabel: personName(author),
+        metadata: JSON.stringify({ messageId: message.id }),
+      } }).catch(() => null);
+      if (row) notifications?.publishRecord?.(row);
+    }
+  }
 
   // Everything unread in Chat, for the sidebar badge: messages, announcements.
   app.get("/api/chat/summary", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+    const user = await chatter(request, reply);
     if (!user) return;
     const [counts, announcements] = await Promise.all([
       unreadCounts(user.id),
@@ -52,14 +138,14 @@ export function registerChatRoutes({ app, prisma, authorization, getCurrentUser 
   });
 
   app.get("/api/chat/conversations", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+    const user = await chatter(request, reply);
     if (!user) return;
     const rows = await prisma.chatConversation.findMany({
       where: { participants: { some: { userId: user.id } } },
       orderBy: { lastMessageAt: "desc" }, take: 100,
       include: {
         participants: { include: { user: { select: personSelect } } },
-        messages: { orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: personSelect } } },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: personSelect }, attachments: { select: { id: true } } } },
       },
     });
     const counts = await unreadCounts(user.id);
@@ -67,36 +153,58 @@ export function registerChatRoutes({ app, prisma, authorization, getCurrentUser 
     return {
       ok: true,
       conversations: rows.map((row: any) => {
-        const others = row.participants.filter((entry: any) => entry.userId !== user.id).map((entry: any) => ({ id: entry.user.id, name: personName(entry.user), avatarUrl: entry.user.avatarUrl || null }));
+        const others = row.participants.filter((entry: any) => entry.userId !== user.id).map((entry: any) => person(entry.user));
         const last = row.messages[0];
+        const text = last ? (String(last.body).slice(0, 120) || (last.attachments.length ? "Sent an attachment" : "")) : "";
         return {
-          id: row.id, kind: row.kind,
-          title: row.title || others.map((person: any) => person.name).join(", ") || "Just you",
-          people: others, lastMessageAt: row.lastMessageAt, unread: counts.get(row.id) || 0,
-          preview: last ? `${last.authorId === user.id ? "You: " : row.kind === "group" ? `${personName(last.author)}: ` : ""}${String(last.body).slice(0, 120)}` : "",
+          id: row.id, kind: row.kind, iconId: row.iconId || null, color: row.color || null, named: Boolean(row.title),
+          title: row.title || others.map((entry: any) => entry.name).join(", ") || "Just you",
+          people: others, basic: row.participants.some((entry: any) => isExternalAccount(entry.user)),
+          lastMessageAt: row.lastMessageAt, unread: counts.get(row.id) || 0,
+          preview: last ? `${last.authorId === user.id ? "You: " : row.kind === "group" ? `${personName(last.author)}: ` : ""}${text}` : "",
         };
       }),
     };
   });
 
-  // Start a conversation: one other person reuses your direct conversation with them.
-  // Studio members anyone in Chat can message; the full user directory stays with people managers.
+  // Studio members, plus the clients and contractors they can bring into a conversation.
   app.get("/api/chat/people", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+    const user = await chatter(request, reply, { studioOnly: true });
     if (!user) return;
-    const rows = await prisma.user.findMany({ where: { archived: false, id: { not: user.id } }, select: { ...personSelect, accountType: true }, orderBy: { username: "asc" }, take: 2000 });
-    return { ok: true, people: rows.filter((row: any) => !isExternalAccount(row)).map((row: any) => ({ id: row.id, name: personName(row), username: row.username, avatarUrl: row.avatarUrl || null })) };
+    const rows = await prisma.user.findMany({ where: { archived: false, id: { not: user.id } }, select: personSelect, orderBy: { username: "asc" }, take: 2000 });
+    return { ok: true, people: rows.filter((row: any) => !isExternalAccount(row) || CHATTING_EXTERNALS.includes(String(row.accountType))).map((row: any) => ({ ...person(row), username: row.username, type: isExternalAccount(row) ? String(row.accountType) : null })) };
   });
 
-  app.post("/api/chat/conversations", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+  // Library items to share: recent first, only ones this person can open.
+  app.get("/api/chat/library", async (request: any, reply: any) => {
+    const user = await chatter(request, reply, { studioOnly: true });
     if (!user) return;
-    const body = z.object({ userIds: z.array(z.string().min(1).max(200)).min(1).max(MAX_GROUP), title: z.string().trim().max(80).optional() }).strict().parse(request.body || {});
+    const { q } = z.object({ q: z.string().trim().max(120).default("") }).parse(request.query || {});
+    const rows = await prisma.libraryItem.findMany({
+      where: { status: "active", lifecycleState: "active", ...(q ? { title: { contains: q, mode: "insensitive" } } : {}) },
+      orderBy: { updatedAt: "desc" }, take: 60, select: { id: true, title: true, type: true, projectId: true },
+    });
+    const items = [];
+    for (const row of rows) {
+      if (items.length >= 12) break;
+      if (await canViewLibraryItem(request, row.id)) items.push({ id: row.id, title: row.title, type: row.type, projectId: row.projectId || null });
+    }
+    reply.header("Cache-Control", "private, no-store");
+    return { ok: true, items };
+  });
+
+  const groupLook = { title: z.string().trim().max(80).optional(), iconId: z.string().trim().max(120).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional() };
+
+  // Start a conversation: one other person reuses your direct conversation with them.
+  app.post("/api/chat/conversations", async (request: any, reply: any) => {
+    const user = await chatter(request, reply, { studioOnly: true });
+    if (!user) return;
+    const body = z.object({ userIds: z.array(z.string().min(1).max(200)).min(1).max(MAX_GROUP), ...groupLook }).strict().parse(request.body || {});
     const ids = [...new Set(body.userIds.filter((id) => id !== user.id))];
     if (!ids.length) return reply.code(400).send({ ok: false, error: "Pick someone to message." });
     const people = await prisma.user.findMany({ where: { id: { in: ids }, archived: false }, select: { id: true, accountType: true } });
-    if (people.length !== ids.length || people.some((person: any) => isExternalAccount(person))) return reply.code(400).send({ ok: false, error: "You can only message studio members." });
-    if (ids.length === 1) {
+    if (people.length !== ids.length || people.some((entry: any) => isExternalAccount(entry) && !CHATTING_EXTERNALS.includes(String(entry.accountType)))) return reply.code(400).send({ ok: false, error: "Some of those people can't be messaged." });
+    if (ids.length === 1 && !body.title) {
       const directKey = [user.id, ids[0]].sort().join(":");
       const existing = await prisma.chatConversation.findUnique({ where: { directKey }, select: { id: true } });
       if (existing) return { ok: true, id: existing.id };
@@ -104,49 +212,167 @@ export function registerChatRoutes({ app, prisma, authorization, getCurrentUser 
         .catch(async () => prisma.chatConversation.findUnique({ where: { directKey }, select: { id: true } }));
       return reply.code(201).send({ ok: true, id: created.id });
     }
-    const created = await prisma.chatConversation.create({ data: { kind: "group", title: body.title || null, createdById: user.id, participants: { create: [user.id, ...ids].map((userId) => ({ userId })) } }, select: { id: true } });
+    const created = await prisma.chatConversation.create({ data: { kind: "group", title: body.title || null, iconId: body.iconId || null, color: body.color || null, createdById: user.id, participants: { create: [user.id, ...ids].map((userId) => ({ userId })) } }, select: { id: true } });
     return reply.code(201).send({ ok: true, id: created.id });
   });
 
-  app.get("/api/chat/conversations/:id/messages", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+  // Rename a group or change its icon; anyone in it can.
+  app.patch("/api/chat/conversations/:id", async (request: any, reply: any) => {
+    const user = await chatter(request, reply, { studioOnly: true });
     if (!user) return;
-    const { id } = z.object({ id: z.string().min(1).max(200) }).parse(request.params);
+    const { id } = idParam.parse(request.params);
+    const body = z.object(groupLook).strict().parse(request.body || {});
+    const conversation = await conversationFor(id, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    if (conversation.kind !== "group") return reply.code(400).send({ ok: false, error: "Only groups have a name and icon." });
+    await prisma.chatConversation.update({ where: { id }, data: { ...(body.title !== undefined ? { title: body.title || null } : {}), ...(body.iconId !== undefined ? { iconId: body.iconId } : {}), ...(body.color !== undefined ? { color: body.color } : {}) } });
+    liveEvents.publish(conversation.userIds, "chat", { kind: "conversation", conversationId: id });
+    return { ok: true };
+  });
+
+  app.get("/api/chat/conversations/:id/messages", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
     const query = z.object({ before: z.string().datetime().optional() }).parse(request.query || {});
-    if (!(await participant(id, user.id))) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    const conversation = await conversationFor(id, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
     const rows = await prisma.chatMessage.findMany({
       where: { conversationId: id, ...(query.before ? { createdAt: { lt: new Date(query.before) } } : {}) },
-      orderBy: { createdAt: "desc" }, take: 60, include: { author: { select: personSelect } },
+      orderBy: { createdAt: "desc" }, take: PAGE, include: messageInclude,
     });
+    // Read receipts, only from people who share theirs, and never in plain-text conversations.
+    const seen = conversation.basic ? [] : conversation.participants
+      .filter((entry: any) => entry.userId !== user.id && sharesReceipts(entry.user))
+      .map((entry: any) => ({ ...person(entry.user), lastReadAt: entry.lastReadAt }));
     reply.header("Cache-Control", "private, no-store");
-    return { ok: true, messages: rows.reverse().map(serializeMessage), more: rows.length === 60 };
+    const library = await libraryTitles(rows);
+    return { ok: true, basic: conversation.basic, seen, messages: rows.reverse().map((row: any) => serialize(row, user.id, library)), more: rows.length === PAGE };
   });
 
   app.post("/api/chat/conversations/:id/messages", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+    const user = await chatter(request, reply);
     if (!user) return;
-    const { id } = z.object({ id: z.string().min(1).max(200) }).parse(request.params);
-    const body = z.object({ body: z.string().trim().min(1).max(8000) }).strict().parse(request.body || {});
-    if (!(await participant(id, user.id))) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    const { id } = idParam.parse(request.params);
+    const body = z.object({ body: z.string().trim().max(8000).default(""), replyToId: z.string().max(200).optional(), attachments: attachmentsSchema(MAX_FILES), libraryItemIds: z.array(z.string().min(1).max(200)).max(MAX_FILES).default([]) }).strict().parse(request.body || {});
+    const conversation = await conversationFor(id, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    const libraryItemIds = [...new Set(body.libraryItemIds)];
+    if (conversation.basic && (body.attachments.length || body.replyToId || libraryItemIds.length)) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
+    if (!body.body && !body.attachments.length && !libraryItemIds.length) return reply.code(400).send({ ok: false, error: "Write something first." });
+    for (const itemId of libraryItemIds) if (!(await canViewLibraryItem(request, itemId))) return reply.code(400).send({ ok: false, error: "You can only share Library items you can open." });
+    const replyTo = body.replyToId ? await prisma.chatMessage.findFirst({ where: { id: body.replyToId, conversationId: id }, select: { id: true, authorId: true } }) : null;
+    if (body.replyToId && !replyTo) return reply.code(400).send({ ok: false, error: "That message isn't in this conversation." });
     const now = new Date();
-    const [message] = await prisma.$transaction([
-      prisma.chatMessage.create({ data: { conversationId: id, authorId: user.id, body: body.body, createdAt: now }, include: { author: { select: personSelect } } }),
+    const messageId = randomBytes(12).toString("hex");
+    const files = body.attachments.map((file) => { const fileId = randomBytes(12).toString("hex"); return { id: fileId, fileName: file.name, mimeType: file.type, sizeBytes: file.size, storagePath: storagePathFor(messageId, fileId, file.name) }; });
+    const [created] = await prisma.$transaction([
+      prisma.chatMessage.create({ data: { id: messageId, conversationId: id, authorId: user.id, body: body.body, replyToId: replyTo?.id || null, libraryItemIds: JSON.stringify(libraryItemIds), createdAt: now, attachments: { create: files } } }),
       prisma.chatConversation.update({ where: { id }, data: { lastMessageAt: now } }),
       prisma.chatParticipant.update({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, data: { lastReadAt: now } }),
     ]);
-    const people = await prisma.chatParticipant.findMany({ where: { conversationId: id }, select: { userId: true } });
-    const serialized = serializeMessage(message);
-    liveEvents.publish(people.map((row: any) => String(row.userId)), "chat", { kind: "message", message: serialized });
-    return reply.code(201).send({ ok: true, message: serialized });
+    const sent = await broadcastMessage(conversation, created.id, "message");
+    void notifyInbox(conversation, user, created, replyTo?.authorId || null);
+    return reply.code(201).send({ ok: true, message: serialize(sent!.message, user.id, sent!.library), uploads: files.map((file) => ({ id: file.id, name: file.fileName })) });
+  });
+
+  app.patch("/api/chat/messages/:id", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const body = z.object({ body: z.string().trim().min(1).max(8000) }).strict().parse(request.body || {});
+    const message = await prisma.chatMessage.findFirst({ where: { id, authorId: user.id, deletedAt: null } });
+    if (!message) return reply.code(404).send({ ok: false, error: "Message not found." });
+    const conversation = await conversationFor(message.conversationId, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Message not found." });
+    await prisma.chatMessage.update({ where: { id }, data: { body: body.body, editedAt: new Date() } });
+    await broadcastMessage(conversation, id, "updated");
+    return { ok: true };
+  });
+
+  app.delete("/api/chat/messages/:id", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const message = await prisma.chatMessage.findFirst({ where: { id, authorId: user.id, deletedAt: null }, include: { attachments: true } });
+    if (!message) return reply.code(404).send({ ok: false, error: "Message not found." });
+    const conversation = await conversationFor(message.conversationId, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Message not found." });
+    await prisma.$transaction([
+      prisma.chatMessage.update({ where: { id }, data: { body: "", deletedAt: new Date() } }),
+      prisma.chatAttachment.deleteMany({ where: { messageId: id } }),
+      prisma.chatReaction.deleteMany({ where: { messageId: id } }),
+    ]);
+    await fs.rm(path.join(attachmentsRoot, id), { recursive: true, force: true }).catch(() => undefined);
+    await broadcastMessage(conversation, id, "updated");
+    return { ok: true };
+  });
+
+  // Toggle one emoji reaction on a message.
+  app.post("/api/chat/messages/:id/reactions", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const { emoji } = z.object({ emoji: z.string().trim().min(1).max(32).regex(EMOJI, "Pick an emoji.") }).strict().parse(request.body || {});
+    const message = await prisma.chatMessage.findFirst({ where: { id, deletedAt: null }, select: { id: true, conversationId: true } });
+    const conversation = message ? await conversationFor(message.conversationId, user.id) : null;
+    if (!message || !conversation) return reply.code(404).send({ ok: false, error: "Message not found." });
+    if (conversation.basic) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
+    const key = { messageId_userId_emoji: { messageId: id, userId: user.id, emoji } };
+    const existing = await prisma.chatReaction.findUnique({ where: key });
+    if (existing) await prisma.chatReaction.delete({ where: key });
+    else await prisma.chatReaction.create({ data: { messageId: id, userId: user.id, emoji } }).catch(() => undefined);
+    await broadcastMessage(conversation, id, "updated");
+    return { ok: true, reacted: !existing };
+  });
+
+  app.put("/api/chat/attachments/:id", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const { offset } = z.object({ offset: z.coerce.number().int().min(0) }).parse(request.query || {});
+    const attachment = await prisma.chatAttachment.findFirst({ where: { id, message: { authorId: user.id, deletedAt: null } }, include: { message: { select: { id: true, conversationId: true } } } });
+    if (!attachment) return reply.code(404).send({ ok: false, error: "Not found." });
+    const result = await receiveAttachmentChunk({ root: attachmentsRoot, attachment, offset, chunk: request.body, reply,
+      save: (receivedBytes, complete) => prisma.chatAttachment.update({ where: { id }, data: { receivedBytes, complete } }),
+      discard: () => prisma.chatAttachment.delete({ where: { id } }) });
+    if (result?.complete) {
+      const conversation = await conversationFor(attachment.message.conversationId, user.id);
+      if (conversation) await broadcastMessage(conversation, attachment.message.id, "updated");
+    }
+    return result;
+  });
+
+  app.get("/api/chat/attachments/:id", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const attachment = await prisma.chatAttachment.findFirst({ where: { id, complete: true, message: { deletedAt: null, conversation: { participants: { some: { userId: user.id } } } } } });
+    if (!attachment) return reply.code(404).send({ ok: false, error: "Not found." });
+    return sendAttachmentFile(attachmentsRoot, attachment, request, reply);
+  });
+
+  // "Typing…", sent only by people who share it.
+  app.post("/api/chat/conversations/:id/typing", async (request: any, reply: any) => {
+    const user = await chatter(request, reply);
+    if (!user) return;
+    const { id } = idParam.parse(request.params);
+    const conversation = await conversationFor(id, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    if (!conversation.basic && sharesTyping(user)) liveEvents.publish(conversation.userIds.filter((userId: string) => userId !== user.id), "chat", { kind: "typing", conversationId: id, person: person(user) });
+    return { ok: true };
   });
 
   app.post("/api/chat/conversations/:id/read", async (request: any, reply: any) => {
-    const user = await member(request, reply);
+    const user = await chatter(request, reply);
     if (!user) return;
-    const { id } = z.object({ id: z.string().min(1).max(200) }).parse(request.params);
-    const updated = await prisma.chatParticipant.updateMany({ where: { conversationId: id, userId: user.id }, data: { lastReadAt: new Date() } });
-    if (!updated.count) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    const { id } = idParam.parse(request.params);
+    const conversation = await conversationFor(id, user.id);
+    if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
+    const at = new Date();
+    await prisma.chatParticipant.update({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, data: { lastReadAt: at } });
     liveEvents.publish([user.id], "chat", { kind: "read", conversationId: id });
+    if (!conversation.basic && sharesReceipts(user)) liveEvents.publish(conversation.userIds.filter((userId: string) => userId !== user.id), "chat", { kind: "seen", conversationId: id, person: person(user), at });
     return { ok: true };
   });
 }

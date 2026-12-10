@@ -660,7 +660,7 @@ registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
 registerChangelogRoutes({ app, getCurrentUser, fetchWithTimeout });
 registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity });
 registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Portal Requests") });
-registerChatRoutes({ app, prisma, authorization, getCurrentUser });
+registerChatRoutes({ app, prisma, authorization, getCurrentUser, notifications: notificationService, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Chat"), canViewLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view") });
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
 registerInventoryAssetExtras({ app, prisma, admin: (request: any, reply: any) => authorization.requireAdmin(request, reply), getCurrentUser, runtimeRoot: DATA_LAYOUT.runtimeRoot });
