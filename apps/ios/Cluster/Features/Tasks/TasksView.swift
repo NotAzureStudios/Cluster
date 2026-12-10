@@ -31,11 +31,13 @@ struct TasksView: View {
     @Environment(AppModel.self) private var model
     @State private var showDone = false
     @State private var mode = "tasks"
+    @State private var addingEvent = false
+    @State private var calendarVersion = 0
 
     var body: some View {
         NavigationStack {
             Group {
-                if mode == "tasks" { taskList } else { CalendarList() }
+                if mode == "tasks" { taskList } else { CalendarList().id(calendarVersion) }
             }
             .safeAreaInset(edge: .top) {
                 Picker("View", selection: $mode.animation(.snappy)) {
@@ -48,6 +50,12 @@ struct TasksView: View {
             }
             .navigationTitle(mode == "tasks" ? "Tasks" : "Calendar")
             .toolbar {
+                if mode == "calendar" {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { addingEvent = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("New event")
+                    }
+                }
                 if mode == "tasks" {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink(value: Route.forms) { Image(systemName: "doc.text") }
@@ -62,6 +70,7 @@ struct TasksView: View {
                     }
                 }
             }
+            .sheet(isPresented: $addingEvent) { NewEventView { calendarVersion += 1 } }
             .clusterRoutes()
         }
     }

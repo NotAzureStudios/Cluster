@@ -3,9 +3,12 @@ import SwiftUI
 struct ProjectsView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
+    @State private var path = NavigationPath()
+    @State private var creating = false
+    @State private var version = 0
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Loader(load: { try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true } }) { projects, _ in
                 let shown = query.nonEmpty.map { term in projects.filter { $0.name.localizedCaseInsensitiveContains(term) || ($0.clientName ?? "").localizedCaseInsensitiveContains(term) } } ?? projects
                 List {
@@ -16,7 +19,22 @@ struct ProjectsView: View {
                 }
                 .searchable(text: $query, prompt: "Search projects")
             }
+            .id(version)
             .navigationTitle("Projects")
+            .toolbar {
+                if model.user?.isAdmin == true {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { creating = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("New project")
+                    }
+                }
+            }
+            .sheet(isPresented: $creating) {
+                NewProjectView { project in
+                    version += 1
+                    path.append(Route.project(id: project.id, name: project.name))
+                }
+            }
             .clusterRoutes()
         }
     }

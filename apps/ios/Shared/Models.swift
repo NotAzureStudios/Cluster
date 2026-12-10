@@ -206,8 +206,8 @@ struct Assignment: Decodable {
 
 // MARK: Projects and boards
 
-struct Project: Decodable, Identifiable {
-    struct BoardSummary: Decodable, Identifiable { let id: String; let name: String }
+struct Project: Decodable, Identifiable, Hashable {
+    struct BoardSummary: Decodable, Identifiable, Hashable { let id: String; let name: String }
     let id: String
     let name: String
     let description: String?

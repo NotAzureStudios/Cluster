@@ -96,6 +96,12 @@ final class ScreenshotTour: XCTestCase {
             snap("29 Search")
             back()
         }
+        tab("Tasks")
+        let calendarSegment = app.segmentedControls.buttons["Calendar"]
+        if calendarSegment.waitForExistence(timeout: 3) { calendarSegment.tap() }
+        if tap(app.buttons["New event"]) { snap("30 New event"); _ = tap(app.buttons["Cancel"]) }
+        tab("Projects")
+        if tap(app.buttons["New project"]) { snap("31 New project"); _ = tap(app.buttons["Cancel"]) }
     }
 
     private func back() {
