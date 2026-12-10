@@ -7,7 +7,8 @@ server with the same session, CSRF and 2FA rules as the web app.
 - **Scan**: point the camera at an inventory label to see who has it, check it in, or check it out to yourself.
 - **Tasks**: everything assigned to you, grouped by when it's due.
 - **Projects**: progress, boards, cards. Move cards, tick checklists, comment.
-- **Chat**: announcements (acknowledge, post if you manage them) and player/client requests.
+- **Chat**: announcements (acknowledge, post if you manage them), direct messages and named groups (replies, reactions, photos and videos, things shared from Cluster, read receipts, typing, mute), and player/client tickets.
+- **Contacts** (in Chat): shared and private contacts, import from and save to the iPhone's Contacts.
 - **Me**: profile, server, sign out.
 
 ## Run it

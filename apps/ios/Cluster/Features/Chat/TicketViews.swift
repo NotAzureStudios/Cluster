@@ -12,7 +12,7 @@ struct TicketsView: View {
             List {
                 Section {
                     Picker("Show", selection: $view) {
-                        Text("Up for grabs").tag("open")
+                        Text("Unclaimed").tag("open")
                         Text("Mine").tag("mine")
                         Text("Teams").tag("teams")
                         Text("All").tag("all")
@@ -112,7 +112,6 @@ struct TicketDetailView: View {
         Loader(load: { try await model.client.get("/api/studio/tickets/\(ticketId)", as: TicketDetail.self) }) { ticket, reload in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    header(ticket, reload: reload)
                     TicketBubble(author: ticket.contactName ?? "Requester", text: ticket.body, date: ticket.createdAt, fromStudio: false)
                     if let attachments = ticket.attachments, !attachments.isEmpty {
                         MediaStrip(attachments: attachments, alignment: .leading) { open($0) }
@@ -125,6 +124,13 @@ struct TicketDetailView: View {
                 .padding()
             }
             .defaultScrollAnchor(.bottom)
+            // The ticket stays at the top while its thread scrolls, like a conversation.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                header(ticket, reload: reload)
+                    .padding(.horizontal)
+                    .padding(.vertical, 10)
+                    .background(.bar)
+            }
             .safeAreaInset(edge: .bottom) {
                 if ticket.status != "closed" {
                     Composer(placeholder: "Reply") { text in
