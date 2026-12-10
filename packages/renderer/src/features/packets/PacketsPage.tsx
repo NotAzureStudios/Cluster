@@ -255,6 +255,11 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const [revokeConfirmation, setRevokeConfirmation] = useState("");
   const [revokePending, setRevokePending] = useState(false);
   const [releaseRefreshIndex, setReleaseRefreshIndex] = useState(0);
+  const [packetTab, setPacketTab] = useState<"contents" | "releases" | "people">("contents");
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishVersion, setPublishVersion] = useState("");
+  const [publishError, setPublishError] = useState("");
+  const [publishOptions, setPublishOptions] = useState<{ notes: "text" | "pdf" | "off"; sourcePdf: boolean; images: boolean; audio: boolean }>({ notes: "text", sourcePdf: false, images: false, audio: false });
   const [packetFormDocument, setPacketFormDocument] = useState<StudioFormDocument | null>(null);
   const [packetFormError, setPacketFormError] = useState("");
   const [pdfWorkspaceOpen, setPdfWorkspaceOpen] = useState(false);
@@ -265,6 +270,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const releaseCatalogSequence = useRef(0);
 
   const activePacket = packets.find((packet) => packet.id === activePacketId) || null;
+  useEffect(() => { setPacketTab("contents"); setPublishOpen(false); }, [activePacketId]);
   const activePolicy = policyFeed.policies.find((entry) => entry.policy.id === activePolicyId) || null;
 
   async function loadPackets(selectId?: string, force = false, preserveMessage = false): Promise<boolean> {
@@ -405,8 +411,10 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
     setRequirementStatus("all"); setRequirementError(""); setRequirementPending(false);
     ++deliveryEvidenceSequence.current;
     setDeliveryEvidence(null); setDeliveryEvidencePending(false); setDeliveryEvidenceError("");
-    if (!activePacketId) return () => { cancelled = true; };
-    if (packets.find((row) => row.id === activePacketId)?.canAuthor) {
+    // A remembered Packet can be gone (deleted, or access removed); only ask
+    // about Packets in the loaded list, never a stale saved id.
+    if (!activePacketId || !activePacket) return () => { cancelled = true; };
+    if (activePacket.canAuthor) {
       void api<{ releases: ManagedPacketRelease[] }>(`/api/packets/${activePacketId}/releases`).then((result) => {
         if (!cancelled) setManagedReleases(result.releases);
       }).catch((error) => { if (!cancelled) setReleaseLoadError(error instanceof Error ? error.message : "Release management unavailable."); });
@@ -415,7 +423,11 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
       if (!cancelled) setPublishedReleases(result.releases);
     }).catch((error) => { if (!cancelled) setReleaseLoadError(error instanceof Error ? error.message : "Published releases unavailable."); });
     return () => { cancelled = true; };
-  }, [activePacketId, publicationPending, releaseRefreshIndex, currentUser.isAdmin, activePacket?.canAuthor]);
+  }, [activePacketId, activePacket?.id, publicationPending, releaseRefreshIndex, currentUser.isAdmin, activePacket?.canAuthor]);
+  // The saved selection can arrive after the list (or point at a removed Packet): fall back to the first one.
+  useEffect(() => {
+    if (!loading && packets.length && activePacketId && !activePacket) setActivePacketId(packets[0].id);
+  }, [loading, packets, activePacketId, activePacket]);
 
   async function loadReleaseRequirements(releaseId: string, cursor?: string, status: PacketRequirementStatus = requirementStatus, allowPending = false): Promise<boolean> {
     if (!activePacketId || (requirementPending && !allowPending)) return false;
@@ -539,7 +551,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
       // Revocation succeeded; never offer a stale downloadable catalogue.
       setPublishedCatalog(null);
       setManagedReleases((rows) => rows.map((row) => row.id === target.id ? { ...row, revokedAt: new Date().toISOString() } : row));
-      setMessage(`Packet release v${target.versionLabel} revoked. Prior download links can no longer be used.`);
+      setMessage(`v${target.versionLabel} withdrawn. Its downloads no longer work.`); setRevokeReleaseId("");
       setReleaseRefreshIndex((current) => current + 1);
     } else if (outcome.status === "failed") setMessage(outcome.error instanceof Error ? outcome.error.message : "Release revocation failed.");
     setRevokePending(false);
@@ -652,11 +664,30 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
     catch { setCompletionForms([]); }
   }
 
+  function draftFromPacket(packet: PacketFolder): PacketAuthorDraft {
+    const definition = packet.packetDefinition;
+    return { title: packet.title, description: packet.body || "", kind: definition.kind, versionLabel: definition.versionLabel || "1.0", audience: definition.audience || { mode: "all", targets: [] }, completionMode: definition.completionMode, completionFormId: definition.completionFormId || "", required: definition.required, dueDays: definition.dueDays ? String(definition.dueDays) : "", recertifyDays: definition.recertifyDays ? String(definition.recertifyDays) : "", recordCompletion: Boolean(definition.recordCompletion) };
+  }
   function beginEditDefinition() {
     if (!activePacket) return;
-    const definition = activePacket.packetDefinition;
-    setDefinitionDraft({ title: activePacket.title, description: activePacket.body || "", kind: definition.kind, versionLabel: definition.versionLabel || "1.0", audience: definition.audience || { mode: "all", targets: [] }, completionMode: definition.completionMode, completionFormId: definition.completionFormId || "", required: definition.required, dueDays: definition.dueDays ? String(definition.dueDays) : "", recertifyDays: definition.recertifyDays ? String(definition.recertifyDays) : "", recordCompletion: Boolean(definition.recordCompletion) });
+    setDefinitionDraft(draftFromPacket(activePacket));
     setEditingDefinition(true); void loadCompletionForms();
+  }
+  /** The next free version: 1.0 → 1.1, 2 → 3, anything else gets ".1". */
+  function nextVersion(current: string) {
+    const taken = new Set(releaseRows.map((row) => row.versionLabel));
+    let candidate = current;
+    for (let step = 0; step < 50 && taken.has(candidate); step += 1) {
+      const match = /^(.*?)(\d+)$/.exec(candidate);
+      candidate = match ? `${match[1]}${Number(match[2]) + 1}` : `${candidate}.1`;
+    }
+    return candidate;
+  }
+  function openPublish() {
+    if (!activePacket) return;
+    setPublishVersion(nextVersion(activePacket.packetDefinition.versionLabel || "1.0"));
+    setPublishError(""); setPublishOpen(true);
+    void previewActivePacketPublication();
   }
   function packetPayload(value: PacketAuthorDraft) { return { title: value.title.trim(), description: value.description.trim(), kind: value.kind, versionLabel: value.versionLabel.trim() || "1.0", audience: value.audience, completionMode: value.completionMode, completionFormId: value.completionMode === "form" ? value.completionFormId || null : null, required: value.required, dueDays: value.dueDays.trim() ? Number(value.dueDays) : null, recertifyDays: value.recertifyDays.trim() ? Number(value.recertifyDays) : null, recordCompletion: value.recordCompletion }; }
 
@@ -692,16 +723,26 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   async function publishActivePacket(textDerivatives = false, pdfDerivatives = false, imageDerivatives = false, sourcePdfDerivatives = false, audioDerivatives = false) {
     if (!activePacket || packetWriteGate.current.busy()) return;
     const packetId = activePacket.id;
-    setPublicationPending(true); setMessage("");
+    setPublicationPending(true); setMessage(""); setPublishError("");
+    const version = publishVersion.trim() || activePacket.packetDefinition.versionLabel;
+    if (version !== activePacket.packetDefinition.versionLabel) {
+      try { await api(`/api/packets/${encodeURIComponent(packetId)}/definition`, { method: "PATCH", body: JSON.stringify(packetPayload({ ...draftFromPacket(activePacket), versionLabel: version })) }); }
+      catch (error) { setPublishError(error instanceof Error ? error.message : "The version couldn't be saved."); setPublicationPending(false); return; }
+      await loadPackets(packetId, true, true);
+    }
     const result = await packetWriteGate.current.run(() => api<{ release: { versionLabel: string; sourceCount: number; derivativeCount: number } }>(`/api/packets/${encodeURIComponent(packetId)}/releases`, {
       method: "POST", body: JSON.stringify({ textDerivatives, pdfDerivatives, imageDerivatives, sourcePdfDerivatives, audioDerivatives,
         ...(pdfDerivatives || sourcePdfDerivatives || imageDerivatives ? { watermarkLabel: publicationWatermarkLabel } : {}) }),
     }));
     if (result.status === "committed") {
-      setMessage(`Published v${result.value.release.versionLabel} with ${result.value.release.sourceCount} pinned sources and ${result.value.release.derivativeCount || 0} detached derivatives. Original Library files are never granted.`);
+      setMessage(`Published v${result.value.release.versionLabel} · ${result.value.release.sourceCount} items, ${result.value.release.derivativeCount || 0} downloadable.`);
+      setPublishOpen(false); setPacketTab("releases");
       setReleaseRefreshIndex((index) => index + 1);
       setPublicationPreview(null);
-    } else if (result.status === "failed") setMessage(result.error instanceof Error ? result.error.message : "Packet publication failed.");
+    } else if (result.status === "failed") {
+      const code = (result.error as { code?: string } | null)?.code;
+      setPublishError(code === "PACKET_RELEASE_EXISTS" ? `v${version} is already published. Pick another version.` : result.error instanceof Error ? result.error.message : "Publishing failed.");
+    }
     setPublicationPending(false);
   }
 
@@ -752,6 +793,11 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const visiblePackets = filteredPackets.slice(0, catalogLimit);
   const showDescriptions = settings?.packetsShowDescriptions !== false;
   const filters: Array<[ResourceFilter, string]> = [["all", "All"], ["pdf", "PDF"], ["video", "Video"], ["link", "Links"], ["file", "Files"]];
+  // One list of releases: what this account can open, plus withdrawn ones its authors manage.
+  const releaseRows = [
+    ...publishedReleases.map((row) => ({ id: row.releaseId, versionLabel: row.versionLabel, count: row.contentsCount as number | null, publishedAt: row.publishedAt as string | null, visible: true, revoked: false, managed: managedReleases.some((release) => release.id === row.releaseId), required: Boolean(row.requiredAcknowledgment), acknowledged: Boolean(row.requiredAcknowledgment?.acknowledgedAt) })),
+    ...managedReleases.filter((release) => !publishedReleases.some((row) => row.releaseId === release.id)).map((release) => ({ id: release.id, versionLabel: release.versionLabel, count: null, publishedAt: null, visible: false, revoked: Boolean(release.revokedAt), managed: true, required: false, acknowledged: false })),
+  ];
 
   return <section className={`page packets-page-v248 ${activePacket && !catalogOpen ? "reader-focused-v249 packet-tool-fullscreen-v268" : ""}`} data-user-id={currentUser.id} tabIndex={-1} onKeyDown={onWorkspaceKeyDown}>
     <header className="packets-header-v248">
@@ -803,155 +849,125 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
             <span><strong>{packet.title}</strong><em className="packet-structure-meta-v34f">{packet.packetDefinition.kind} · v{packet.packetDefinition.versionLabel}{packet.packetDefinition.required ? " · Required" : ""}</em>{showDescriptions && packet.body && <em>{packet.body}</em>}<small>{packet.packetStats.pdfs} PDF · {packet.packetStats.videos} video · {packet.packetStats.files + packet.packetStats.links} other{packetUpdated(packet) ? ` · ${packetUpdated(packet)}` : ""}</small></span>
           </ClusterButton>) : <div className="packet-state-v248"><strong>No packets</strong><span>Create a packet or add a folder inside Library › Packets.</span></div>}
         </div>
-      </section> : <main className="packet-reader-v248 packet-reader-v269">
+      </section> : <main className="packet-reader-v248 packet-reader-v269 pk">
         {activePacket ? <>
-          <header className="packet-reader-head-v248">
-            <div><h2>{activePacket.title}</h2><span className="packet-structure-meta-v34f">{activePacket.packetDefinition.kind} · v{activePacket.packetDefinition.versionLabel}{activePacket.packetDefinition.required ? " · Required" : ""}{activePacket.packetDefinition.completionMode !== "none" ? ` · ${activePacket.packetDefinition.completionMode}` : ""}{activePacket.completion ? " · Completed" : ""}</span>{showDescriptions && activePacket.body && <span>{activePacket.body}</span>}</div>
-            {activePacket.canAuthor && <label className="field"><span>Optional PDF / image publication watermark</span><ClusterTextInput aria-label="PDF and image publication watermark" value={publicationWatermarkLabel} maxLength={60} placeholder="e.g. Internal studio copy" onChange={(event) => setPublicationWatermarkLabel(event.target.value)} /><small>Added to newly generated PDF and image derivatives at publication. Original Library files remain unchanged. This label is shared by recipients, not person-specific. Preview sizes exclude its overhead.</small></label>}
-            <div className="button-row">{!activePacket.completion && activePacket.packetDefinition.completionMode === "read" && <ClusterButton type="button" className="" disabled={completionPending} onClick={() => void completeActivePacket()} variant="primary">{completionPending ? "Saving…" : "Mark read"}</ClusterButton>}{!activePacket.completion && activePacket.packetDefinition.completionMode === "acknowledge" && <ClusterButton type="button" className="" disabled={completionPending} onClick={() => void completeActivePacket()} variant="primary">{completionPending ? "Saving…" : "Acknowledge"}</ClusterButton>}<ClusterButton type="button" className="" aria-label={catalogOpen ? "Open packet" : "Browse packets"} onClick={() => setCatalogOpen((open) => !open)} variant="quiet" size="compact">{catalogOpen ? "Open packet" : "Exit packet"}</ClusterButton><ClusterButton type="button" className="" onClick={() => void loadPacket(activePacket.id, true)} variant="quiet" size="compact">Refresh</ClusterButton>{activePacket.canAuthor && <><ClusterButton type="button" disabled={publicationPending || previewPending} onClick={() => void previewActivePacketPublication()} variant="quiet" title="Inspect candidate files and verified derivative sizes before freezing a Packet release. Uploaded PDF candidates are estimates until conversion.">{previewPending ? "Checking…" : "Preview publication"}</ClusterButton><ClusterButton type="button" disabled={publicationPending} onClick={() => void publishActivePacket()} variant="secondary" title="Freeze this version's source manifest. Does not grant recipients access to original Library files.">{publicationPending ? "Publishing…" : "Publish snapshot"}</ClusterButton><ClusterButton type="button" disabled={publicationPending} onClick={() => void publishActivePacket(true)} variant="secondary" title="Publish the version with detached copies of eligible notes and checksum-verified plain-text Library files. PDFs, images, audio and video require separate adapters.">Publish + text notes & files</ClusterButton><ClusterButton type="button" disabled={publicationPending} onClick={() => void publishActivePacket(false, true)} variant="secondary" title="Publish fresh PDFs built from eligible text notes and verified uploaded plain-text files. Original PDFs and binary media are never relayed.">Publish + PDF text</ClusterButton><ClusterButton type="button" disabled={publicationPending} onClick={() => void publishActivePacket(false, true, true, true)} variant="secondary" title="Publish fresh, flattened PDFs of approved uploaded PDF sources, generated PDF text copies and metadata-free image derivatives. PDF rasterization may take time and requires server processing dependencies.">Publish + PDF &amp; images</ClusterButton><ClusterButton type="button" disabled={publicationPending} onClick={() => void publishActivePacket(true, false, true)} variant="secondary" title="Publish detached text notes, checked plain-text files and independently re-encoded, metadata-free JPG/PNG/WebP images. Never publishes original image bytes.">Publish + text &amp; images</ClusterButton><ClusterButton type="button" disabled={publicationPending} onClick={() => void publishActivePacket(false, false, false, false, true)} variant="secondary" title="Publish approved PCM WAV sources as fresh, metadata-free, eight-second 12 kHz mono audio previews. Only original source checksum-verified files are read; entire songs and unsupported formats remain unavailable.">Publish + audio previews</ClusterButton><ClusterButton type="button" className="" onClick={beginEditDefinition} variant="secondary">Packet settings</ClusterButton><ClusterButton type="button" className="" onClick={() => onOpenLibrary(activePacket.id)} variant="secondary">Edit resources</ClusterButton></>} </div>
-          </header>
-          <section className="settings-card-v092" aria-label="Published Packet releases">
-            <p className="eyebrow">Published releases</p>
-            <p className="muted tight">Immutable catalogues are checked against their publication hashes and original audiences. Source Library files are never granted by a Packet release. Text-note and checked plain-text file derivatives can be published explicitly. PDF copies can be generated from eligible notes and uploaded plain-text files. Eligible JPG, PNG and WebP images may be re-encoded into small metadata-free WebP copies. Uploaded PDF sources may be rasterized into newly flattened PDFs. Eligible PCM WAV uploads can be converted into reduced-quality eight-second preview excerpts, never full audio copies. Video and unsupported audio formats remain blocked.</p>
-            {releaseLoadError && <p role="alert" className="error-box">{releaseLoadError}</p>}
-            {publicationPreview && <p className="muted tight" role="status">Preview for v{publicationPreview.versionLabel}: {publicationPreview.sourceCount} sources, {publicationPreview.eligibleNotes} text notes, {publicationPreview.eligibleTextFiles} checksum-verified plain-text files and {publicationPreview.eligibleImages} re-encoded images and {publicationPreview.eligibleAudioPreviews} detached audio preview excerpts ({Math.ceil(publicationPreview.audioPreviewBytes / 1024)} KiB), plus {publicationPreview.candidateSourcePdfs || 0} candidate uploaded PDFs (PDFs still require conversion validation) ({Math.ceil((publicationPreview.noteBytes + publicationPreview.textFileBytes + publicationPreview.imageBytes + publicationPreview.audioPreviewBytes) / 1024)} KiB total), and {publicationPreview.pendingDerivatives} entries requiring other derivative adapters. Publication revalidates these counts.</p>}
-            {publishedReleases.length ? <div className="button-row">{publishedReleases.map((release) => <ClusterButton type="button" key={release.releaseId} variant="quiet" size="compact" onClick={() => void inspectPublishedRelease(release.releaseId)}>v{release.versionLabel} · {release.contentsCount} entries{release.requiredAcknowledgment ? (release.requiredAcknowledgment.acknowledgedAt ? " · Acknowledged" : " · Required") : ""}</ClusterButton>)}</div> : <p className="muted tight">No published release available to this account.</p>}
-            {publishedCatalog && <div><strong>Published v{publishedCatalog.versionLabel}</strong>{publishedCatalog.contents.some((entry) => entry.downloadable) && activePacket && <ClusterLinkButton variant="secondary" size="compact" href={`${API_URL}/api/packets/${encodeURIComponent(activePacket.id)}/deliveries/${encodeURIComponent(publishedCatalog.releaseId)}/bundle`} download="packet-deliveries.zip" onClick={(event) => { event.preventDefault(); void downloadAuthenticatedClusterFile({ fileName: "packet-deliveries.zip", url: event.currentTarget.href }).then(() => setMessage("Packet download requested in your browser.")).catch((error) => setMessage(error instanceof Error ? error.message : "Packet download failed.")); }}>Download available derivatives (ZIP)</ClusterLinkButton>}{publishedCatalog.publicationWatermarkLabel && <p className="muted tight">Published watermark: {publishedCatalog.publicationWatermarkLabel} · embedded in eligible PDF/image derivatives, not personalized to this download.</p>}<p className="muted tight">{publishedCatalog.contents.length} entries · {publishedCatalog.deliveryStatus === "partially_available" ? "detached downloads available" : "derivative delivery pending"} · SHA-256: {publishedCatalog.manifestSha256.slice(0, 16)}…</p><ul>{publishedCatalog.contents.map((entry) => <li key={entry.position}>{entry.title} · {entry.kind} {entry.downloadable && activePacket ? <ClusterLinkButton variant="quiet" size="compact" href={`${API_URL}/api/packets/${encodeURIComponent(activePacket.id)}/deliveries/${encodeURIComponent(publishedCatalog.releaseId)}/artifacts/${entry.position}`} download={`packet-derivative-${entry.position}.${entry.format === "pdf" ? "pdf" : entry.format === "webp" ? "webp" : entry.format === "wav" ? "wav" : "txt"}`} onClick={(event) => { event.preventDefault(); void downloadAuthenticatedClusterFile({ fileName: `packet-derivative-${entry.position}.${entry.format === "pdf" ? "pdf" : entry.format === "webp" ? "webp" : entry.format === "wav" ? "wav" : "txt"}`, url: event.currentTarget.href }).then(() => setMessage("Packet file download requested.")).catch((error) => setMessage(error instanceof Error ? error.message : "Packet file download failed.")); }}>Download {entry.previewOnly ? "Audio preview (up to 8 sec, reduced quality)" : entry.format === "pdf" ? "PDF" : entry.format === "webp" ? "image" : "text"}</ClusterLinkButton> : <span className="muted">· derivative pending</span>}</li>)}</ul></div>}
-            {publishedCatalog && <div className="settings-card-v092" aria-label="Published release acknowledgment">
-              <strong>Recipient acknowledgment · v{publishedCatalog.versionLabel}</strong>
-              <p className="muted tight">This is a voluntary statement about this exact published version, not evidence that a download finished. It does not replace a required Packet form or completion.</p>
-              {publishedReleases.find((row) => row.releaseId === publishedCatalog.releaseId)?.requiredAcknowledgment &&
-                <p role="status" className="muted tight">Required for this published version
-                  {publishedReleases.find((row) => row.releaseId === publishedCatalog.releaseId)?.requiredAcknowledgment?.dueAt
-                    ? ` · Due ${new Date(publishedReleases.find((row) => row.releaseId === publishedCatalog.releaseId)!.requiredAcknowledgment!.dueAt!).toLocaleDateString()}` : ""}
-                  {releaseAcknowledgment ? " · Complete" : " · Awaiting your acknowledgment"}</p>}
-              {releaseAcknowledgment ? <p role="status" className="muted tight">Acknowledged on {new Date(releaseAcknowledgment.acknowledgedAt).toLocaleString()} · Release SHA-256: {releaseAcknowledgment.manifestSha256.slice(0, 16)}…</p> : <>
-                <label className="packet-required-toggle-v34f"><ClusterInput type="checkbox" checked={acknowledgmentConfirmed} onChange={(event) => setAcknowledgmentConfirmed(event.target.checked)} /><span>I have reviewed the published v{publishedCatalog.versionLabel} contents and acknowledge this exact version.</span></label>
-                <ClusterButton type="button" variant="primary" disabled={!acknowledgmentConfirmed || acknowledgmentPending} onClick={() => void acknowledgePublishedRelease()}>{acknowledgmentPending ? "Recording…" : "Record my acknowledgment"}</ClusterButton>
+          <header className="pk-head">
+            <ClusterButton type="button" variant="quiet" size="compact" className="pk-back" onClick={() => setCatalogOpen(true)}><ClusterIcon name="chevron-left" />Packets</ClusterButton>
+            <div className="pk-title"><h2>{activePacket.title}</h2><span>{[activePacket.packetDefinition.kind, `v${activePacket.packetDefinition.versionLabel}`, activePacket.packetDefinition.required ? "Required" : "", activePacket.completion ? "Completed" : ""].filter(Boolean).join(" · ")}</span></div>
+            <div className="pk-actions">
+              {!activePacket.completion && activePacket.packetDefinition.completionMode === "read" && <ClusterButton type="button" variant="primary" size="compact" busy={completionPending} onClick={() => void completeActivePacket()}>Mark read</ClusterButton>}
+              {!activePacket.completion && activePacket.packetDefinition.completionMode === "acknowledge" && <ClusterButton type="button" variant="primary" size="compact" busy={completionPending} onClick={() => void completeActivePacket()}>Acknowledge</ClusterButton>}
+              {activePacket.canAuthor && <>
+                <ClusterButton type="button" variant="quiet" size="compact" onClick={() => onOpenLibrary(activePacket.id)}>Edit resources</ClusterButton>
+                <ClusterButton type="button" variant="quiet" size="compact" aria-label="Packet settings" title="Packet settings" onClick={beginEditDefinition}><ClusterIcon name="settings" /></ClusterButton>
+                <ClusterButton type="button" variant="primary" size="compact" disabled={publicationPending} onClick={openPublish}>Publish</ClusterButton>
               </>}
-              {acknowledgmentError && <p className="error-box" role="alert">{acknowledgmentError}</p>}
-            </div>}
-            {activePacket.canAuthor && <div className="settings-card-v092" aria-label="Required release acknowledgments">
-              <strong>Required published acknowledgments</strong>
-              <p className="muted tight">Assign specific eligible users to one immutable published release. This does not replace Packet completion, and withdrawal preserves historic assignments.</p>
-              <div className="button-row">{managedReleases.filter((release) => !release.revokedAt).map((release) =>
-                <ClusterButton key={release.id} type="button" size="compact" variant="secondary" disabled={requirementPending}
-                  onClick={() => void loadReleaseRequirements(release.id)}>Manage v{release.versionLabel}</ClusterButton>)}</div>
-              {requirementReleaseId && <div>
-                {requirementSummary && <>
-                  <p className="muted tight">v{requirementReport?.versionLabel || ""} · {requirementSummary.total} assigned across the entire release · {requirementSummary.acknowledged} acknowledged · {requirementSummary.awaiting} awaiting · {requirementSummary.overdue} overdue · {requirementSummary.dueSoon} due within 7 days · {requirementSummary.noDeadline} without a deadline{requirementSummary.integrityIssues ? ` · ${requirementSummary.integrityIssues} integrity exceptions` : ""}</p>
-                  <p className="muted tight">Acknowledgment requires the recipient's explicit assertion about this frozen release. Downloads, notification delivery and read receipts do not count. Counts reflect current database evidence, not a locked historical snapshot.</p>
-                </>}
-                <div className="button-row" aria-label="Filter required acknowledgments">
-                  {([ ["all", "All"], ["awaiting", "Awaiting"], ["overdue", "Overdue"], ["due_soon", "Due soon"], ["acknowledged", "Acknowledged"], ["no_deadline", "No deadline"], ["integrity_issue", "Integrity exceptions"] ] as const).map(([status, label]) =>
-                    <ClusterButton key={status} type="button" size="compact" variant={requirementStatus === status ? "primary" : "secondary"}
-                      disabled={requirementPending} onClick={() => void loadReleaseRequirements(requirementReleaseId, undefined, status)}>{label}</ClusterButton>)}
-                </div>
-                <p className="muted tight">Showing {requirementReport?.requirements.length || 0} loaded {requirementStatus === "all" ? "assignments" : requirementStatus.replaceAll("_", " ") + " assignments"}. Filters apply to the whole release, not just these rows.</p>
-                {!requirementReport?.revoked && <>
-                  <div className="button-row">
-                    <label className="field"><span>Find eligible recipients</span><ClusterSearchField value={candidateQuery} placeholder="Search username or display name"
-                      onChange={(event) => setCandidateQuery(event.target.value)} /></label>
-                    <ClusterButton type="button" size="compact" variant="secondary" disabled={candidatePending || requirementPending}
-                      onClick={() => void searchRequirementCandidates()}>Search recipients</ClusterButton>
-                  </div>
-                  <p className="muted tight">{requirementCandidates.length} eligible accounts loaded · {requirementRecipients.length} selected. Search and pagination do not clear selections; the server checks eligibility again when assigning.</p>
-                  <div className="packet-requirement-recipients-vg26">
-                    {requirementCandidates.map((person) => <label key={person.id} className="packet-required-toggle-v34f">
-                      <ClusterInput type="checkbox" checked={requirementRecipients.includes(person.id)}
-                        onChange={(event) => setRequirementRecipients((current) => event.target.checked ? [...current, person.id] : current.filter((id) => id !== person.id))} />
-                      <span>{person.displayName || person.username} ({person.username})</span>
-                    </label>)}
-                  </div>
-                  {candidateCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={candidatePending || requirementPending}
-                    onClick={() => void searchRequirementCandidates(candidateCursor)}>Load more eligible recipients</ClusterButton>}
-                  {candidatePending && <p className="muted tight" role="status">Loading eligible recipients…</p>}
-                  <label className="field"><span>Optional due date</span><ClusterInput type="date" value={requirementDueDate} onChange={(event) => setRequirementDueDate(event.target.value)} /></label>
-                  <ClusterButton type="button" variant="primary" size="compact" disabled={requirementPending || !requirementRecipients.length || requirementRecipients.length > 100}
-                    onClick={() => void assignRequiredReleaseAcknowledgments()}>Assign required acknowledgments ({requirementRecipients.length})</ClusterButton>
-                </>}
-                {requirementReport?.requirements.length ? <ul>{requirementReport.requirements.map((row) => <li key={row.id}>
-                  {row.recipient?.displayName || row.recipient?.username || "Former account"} · {row.integrityIssue ? "Manifest integrity exception" : row.acknowledgedAt ? "Acknowledged" : row.dueAt && new Date(row.dueAt).getTime() < new Date(requirementSummary?.asOf || Date.now()).getTime() ? "Overdue" : "Awaiting acknowledgment"}
-                  {row.dueAt ? ` · Due ${new Date(row.dueAt).toLocaleDateString()}` : ""}
-                  {row.lastRemindedAt ? ` · Last reminded ${new Date(row.lastRemindedAt).toLocaleDateString()}` : ""}
-                  {!row.acknowledgedAt && !row.integrityIssue && !requirementReport.revoked && <ClusterButton type="button" variant="quiet" size="compact"
-                    disabled={requirementPending || Boolean(row.lastRemindedAt && Date.now() - new Date(row.lastRemindedAt).getTime() < 7 * 24 * 60 * 60 * 1000)}
-                    onClick={() => void sendRequiredPacketReminder(row.id)}>Send reminder</ClusterButton>}
-                </li>)}</ul> : null}
-                {requirementReport?.nextCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={requirementPending}
-                  onClick={() => void loadReleaseRequirements(requirementReleaseId, requirementReport.nextCursor!, requirementStatus)}>Load more assignments</ClusterButton>}
-              </div>}
-              {requirementError && <p className="error-box" role="alert">{requirementError}</p>}
-            </div>}
-            {currentUser.isAdmin && <div className="settings-card-v092" aria-label="Published release acknowledgment evidence">
-              <strong>Recipient acknowledgment history</strong>
-              <p className="muted tight">Explicit recipient assertions about a specific frozen release. Separate from downloads issued, read tracking, and completion requirements. A withdrawn release retains prior evidence.</p>
-              <div className="button-row">{managedReleases.map((release) => <ClusterButton type="button" key={release.id} size="compact" variant="secondary" disabled={acknowledgmentReportPending} onClick={() => void inspectReleaseAcknowledgments(release.id)}>Inspect v{release.versionLabel}{release.revokedAt ? " (withdrawn)" : ""}</ClusterButton>)}</div>
-              {acknowledgmentReportError && <p className="error-box" role="alert">{acknowledgmentReportError}</p>}
-              {acknowledgmentReportPending && <p className="muted tight" role="status">Loading acknowledgments…</p>}
-              {acknowledgmentReport && <div><p className="muted tight">v{acknowledgmentReport.versionLabel} · {acknowledgmentReport.total} acknowledgments{acknowledgmentReport.revoked ? " · Withdrawn" : ""}</p>
-                {acknowledgmentReport.acknowledgments.length ? <ul>{acknowledgmentReport.acknowledgments.map((entry) => <li key={entry.id}><strong>{entry.recipient?.displayName || entry.recipient?.username || "Former/unknown account"}</strong> · {new Date(entry.acknowledgedAt).toLocaleString()}</li>)}</ul> : <p className="muted tight">No one has acknowledged this release.</p>}
-                {acknowledgmentReport.nextCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={acknowledgmentReportPending} onClick={() => void inspectReleaseAcknowledgments(acknowledgmentReport.releaseId, acknowledgmentReport.nextCursor!)}>Load earlier acknowledgments</ClusterButton>}
-              </div>}
-            </div>}
-            {currentUser.isAdmin && <div className="settings-card-v092" aria-label="Packet delivery evidence">
-              <strong>Delivery issuance history</strong>
-              <p className="muted tight">Review which recipient accounts were issued detached published files. Entries are durable evidence of authorization and bytes prepared by Cluster, not proof that the recipient saved or opened a download. Revocation does not erase history.</p>
-              <div className="button-row">{managedReleases.map((release) => <ClusterButton type="button" key={release.id} size="compact" variant="secondary" disabled={deliveryEvidencePending} onClick={() => void inspectDeliveryEvidence(release.id)}>Inspect v{release.versionLabel}{release.revokedAt ? " (withdrawn)" : ""}</ClusterButton>)}</div>
-              {deliveryEvidenceError && <p className="error-box" role="alert">{deliveryEvidenceError}</p>}
-              {deliveryEvidencePending && <p className="muted tight" role="status">Loading issuance evidence…</p>}
-              {deliveryEvidence && <div><p className="muted tight">v{deliveryEvidence.versionLabel} · {deliveryEvidence.total} issuances ({deliveryEvidence.bundleCount} ZIP, {deliveryEvidence.artifactCount} individual){deliveryEvidence.revoked ? " · Withdrawn" : ""}</p>
-                {deliveryEvidence.receipts.length ? <ul>{deliveryEvidence.receipts.map((entry) => <li key={entry.id}><strong>{entry.recipient?.displayName || entry.recipient?.username || "Former/unknown account"}</strong> · {entry.kind === "bundle" ? "ZIP bundle" : `Derivative ${entry.position}`} · {formatBytes(entry.sizeBytes)} · {new Date(entry.issuedAt).toLocaleString()}</li>)}</ul> : <p className="muted tight">No derivative issuance recorded for this release.</p>}
-                {deliveryEvidence.nextCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={deliveryEvidencePending} onClick={() => void inspectDeliveryEvidence(deliveryEvidence.releaseId, deliveryEvidence.nextCursor!)}>Load earlier issuances</ClusterButton>}
-              </div>}
-            </div>}
-            {currentUser.isAdmin && managedReleases.some((release) => !release.revokedAt) && <div className="settings-card-v092" aria-label="Revoke published release">
-              <strong>Withdraw a published release</strong>
-              <p className="muted tight">This blocks all recipient catalogues, individual downloads and ZIP downloads for the selected version. Immutable release records and Library source protections are retained.</p>
-              <label><span>Published version</span><ClusterNativeSelect value={revokeReleaseId} onChange={(event) => setRevokeReleaseId(event.target.value)}><option value="">Choose a release…</option>{managedReleases.filter((release) => !release.revokedAt).map((release) => <option key={release.id} value={release.id}>v{release.versionLabel}</option>)}</ClusterNativeSelect></label>
-              <label><span>Reason (10 characters minimum)</span><ClusterTextArea value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} /></label>
-              <label><span>Type REVOKE RELEASE to confirm</span><ClusterTextInput value={revokeConfirmation} onChange={(event) => setRevokeConfirmation(event.target.value)} /></label>
-              <ClusterButton type="button" variant="danger" disabled={!revokeReleaseId || revokeReason.trim().length < 10 || revokeConfirmation !== "REVOKE RELEASE" || revokePending || publicationPending || acknowledgmentPending} onClick={() => void revokePublishedRelease()}>{revokePending ? "Withdrawing…" : "Revoke published version"}</ClusterButton>
-            </div>}
-          </section>
-          {!activePacket.completion && activePacket.packetDefinition.completionMode === "form" && <div className="settings-card-v092">
-            <p className="eyebrow">Completion form</p>
-            {activePacket.completionFormSubmissionId ? <div><p className="muted tight">You already completed the configured form. Use it to finish this packet.</p><ClusterButton type="button" variant="primary" disabled={completionPending} onClick={() => void completePacketWithForm(activePacket.completionFormSubmissionId!)}>{completionPending ? "Saving…" : "Complete packet"}</ClusterButton></div> : packetFormDocument ? <StudioFormRunner document={packetFormDocument} submitLabel="Complete packet form" submit={async (payload) => { const submission = await api<{ id: string }>(`/api/forms/${packetFormDocument.form.key}/submissions`, { method: "POST", body: JSON.stringify(payload) }); await completePacketWithForm(submission.id); return { ...submission, confirmationMessage: "Packet completed." }; }} /> : packetFormError ? <div className="error-box" role="alert">{packetFormError}</div> : <span>Loading completion form…</span>}
-          </div>}
+            </div>
+          </header>
+          {showDescriptions && activePacket.body ? <p className="pk-desc">{activePacket.body}</p> : null}
+          {!activePacket.completion && activePacket.packetDefinition.completionMode === "form" && <section className="pk-card">
+            <h3>Completion form</h3>
+            {activePacket.completionFormSubmissionId ? <ClusterButton type="button" variant="primary" size="compact" busy={completionPending} onClick={() => void completePacketWithForm(activePacket.completionFormSubmissionId!)}>Complete with your submitted form</ClusterButton> : packetFormDocument ? <StudioFormRunner document={packetFormDocument} submitLabel="Complete packet" submit={async (payload) => { const submission = await api<{ id: string }>(`/api/forms/${packetFormDocument.form.key}/submissions`, { method: "POST", body: JSON.stringify(payload) }); await completePacketWithForm(submission.id); return { ...submission, confirmationMessage: "Packet completed." }; }} /> : packetFormError ? <div className="error-box" role="alert">{packetFormError}</div> : <span className="muted">Loading form…</span>}
+          </section>}
+          {activePacket.canAuthor ? <ClusterSegmentedControl value={packetTab} onChange={(value) => setPacketTab(value as typeof packetTab)} label="Packet sections" options={[{ value: "contents", label: `Contents · ${items.length}` }, { value: "releases", label: `Releases · ${releaseRows.length}` }, { value: "people", label: "People" }]} /> : null}
 
-          {activePacket.canAuthor ? <>
+          {activePacket.canAuthor && packetTab === "contents" ? <>
           <div className="packet-resource-tools-v248">
             <ClusterSearchField value={resourceQuery} onChange={(event) => setResourceQuery(event.target.value)} placeholder="Search this packet" aria-label="Search packet resources" />
             <div className="packet-filter-bar-v248">{filters.map(([value, label]) => <ClusterButton type="button" variant="quiet" size="compact" key={value} className={resourceFilter === value ? "active" : ""} selected={resourceFilter === value} onClick={() => setResourceFilter(value)}>{label}<b>{resourceCounts[value]}</b></ClusterButton>)}</div>
           </div>
-
           <div className="packet-reader-layout-v248">
             <nav className="packet-resource-list-v248" aria-label={`${activePacket.title} resources`}>
-              {packetLoadError ? <RequestErrorState error={packetLoadError} title="Packet resources could not be loaded" onRetry={() => void loadPacket(activePacket.id, true)} compact /> : loadingPacket ? <div className="packet-state-v248">Loading resources…</div> : visibleItems.length ? visibleItems.map((item, index) => <ClusterButton type="button" variant="quiet" key={item.id} className={activeItemId === item.id ? "active" : ""} selected={activeItemId === item.id} onClick={() => { setActiveItemId(item.id); if (isPdfResource(item)) setPdfWorkspaceOpen(true); }}>
+              {packetLoadError ? <RequestErrorState error={packetLoadError} title="Resources couldn't load" onRetry={() => void loadPacket(activePacket.id, true)} compact /> : loadingPacket ? <div className="packet-state-v248">Loading…</div> : visibleItems.length ? visibleItems.map((item, index) => <ClusterButton type="button" variant="quiet" key={item.id} className={activeItemId === item.id ? "active" : ""} selected={activeItemId === item.id} onClick={() => { setActiveItemId(item.id); if (isPdfResource(item)) setPdfWorkspaceOpen(true); }}>
                 <span className="packet-resource-index-v248">{String(index + 1).padStart(2, "0")}</span>
                 <LibraryIcon name={itemIconName(item)} size={19} />
                 <span><strong>{item.title}</strong><em>{resourceKind(item)}{formatBytes(item.sizeBytes) ? ` · ${formatBytes(item.sizeBytes)}` : ""}</em></span>
                 {item.pinned && <LibraryIcon name="star" size={13} />}
-              </ClusterButton>) : <div className="packet-state-v248"><strong>{items.length ? "No matches" : "Empty packet"}</strong><span>{items.length ? "Change the search or filter." : "Add resources from Library."}</span>{!items.length && <ClusterButton type="button" className="" onClick={() => onOpenLibrary(activePacket.id)} variant="primary">Edit packet</ClusterButton>}</div>}
+              </ClusterButton>) : <div className="packet-state-v248"><strong>{items.length ? "No matches" : "Empty packet"}</strong>{!items.length && <ClusterButton type="button" onClick={() => onOpenLibrary(activePacket.id)} variant="primary" size="compact">Add resources</ClusterButton>}</div>}
             </nav>
-
             <section className="packet-preview-v248">
               {activeItem ? <>
                 <header>
                   <div><strong>{activeItem.title}</strong><span>{resourceKind(activeItem)}{formatBytes(activeItem.sizeBytes) ? ` · ${formatBytes(activeItem.sizeBytes)}` : ""}{activeVisibleIndex >= 0 ? ` · ${activeVisibleIndex + 1} of ${visibleItems.length}` : ""}{activeItem.project?.name ? ` · ${activeItem.project.name}` : ""}</span></div>
-                  <div className="packet-preview-actions-v248">{activeItem.projectId && onOpenProject ? <ClusterButton type="button" className="" onClick={() => onOpenProject(activeItem.projectId!)} variant="quiet" size="compact">Open project</ClusterButton> : null}
+                  <div className="packet-preview-actions-v248">{activeItem.projectId && onOpenProject ? <ClusterButton type="button" onClick={() => onOpenProject(activeItem.projectId!)} variant="quiet" size="compact">Open project</ClusterButton> : null}
                     <ClusterButton type="button" variant="quiet" size="compact" disabled={!previousItem} onClick={() => previousItem && setActiveItemId(previousItem.id)} aria-label="Previous resource"><LibraryIcon name="previous" size={18} /></ClusterButton>
                     <ClusterButton type="button" variant="quiet" size="compact" disabled={!nextItem} onClick={() => nextItem && setActiveItemId(nextItem.id)} aria-label="Next resource"><LibraryIcon name="next" size={18} /></ClusterButton>
-                    {isPdfResource(activeItem) && <ClusterButton type="button" className="" onClick={() => setPdfWorkspaceOpen(true)} variant="quiet" size="compact">Open viewer</ClusterButton>}
-                    {activeItem.hasFile && <ClusterLinkButton className="" href={libraryFileUrl(activeItem, true)} variant="quiet" size="compact">Download</ClusterLinkButton>}
-                    {activeItem.externalUrl && !activeItem.youtubeEmbedUrl && <ClusterLinkButton className="" href={activeItem.externalUrl} target="_blank" rel="noreferrer" variant="quiet" size="compact">Open</ClusterLinkButton>}
+                    {isPdfResource(activeItem) && <ClusterButton type="button" onClick={() => setPdfWorkspaceOpen(true)} variant="quiet" size="compact">Open viewer</ClusterButton>}
+                    {activeItem.hasFile && <ClusterLinkButton href={libraryFileUrl(activeItem, true)} variant="quiet" size="compact">Download</ClusterLinkButton>}
+                    {activeItem.externalUrl && !activeItem.youtubeEmbedUrl && <ClusterLinkButton href={activeItem.externalUrl} target="_blank" rel="noreferrer" variant="quiet" size="compact">Open</ClusterLinkButton>}
                   </div>
                 </header>
                 <div className="packet-preview-body-v248"><LibraryPreview item={activeItem} expanded controls={{ onPrevious: previousItem ? () => setActiveItemId(previousItem.id) : undefined, onNext: nextItem ? () => setActiveItemId(nextItem.id) : undefined, hasPrevious: Boolean(previousItem), hasNext: Boolean(nextItem) }} /></div>
               </> : <div className="packet-state-v248"><LibraryIcon name="note" size={54} /><strong>Select a resource</strong></div>}
             </section>
           </div>
-          </> : <section className="settings-card-v092" aria-label="Published Packet recipient access"><strong>Published delivery only</strong><p className="muted tight">This Packet grants access to the frozen published catalogues and detached derivatives above. Original Library records, source filenames, versions, and editing tools remain restricted to separately authorized staff.</p></section>}
+          </> : null}
+
+          {!activePacket.canAuthor || packetTab === "releases" ? <section className="pk-releases">
+            {releaseLoadError && <p role="alert" className="error-box slim">{releaseLoadError}</p>}
+            {releaseRows.length ? <ul className="pk-list">{releaseRows.map((row) => <li key={row.id} data-active={publishedCatalog?.releaseId === row.id || undefined}>
+              <button type="button" disabled={row.revoked || !row.visible} onClick={() => void inspectPublishedRelease(row.id)}>
+                <strong>v{row.versionLabel}</strong>
+                <span>{[row.count != null ? `${row.count} ${row.count === 1 ? "item" : "items"}` : "", row.publishedAt ? new Date(row.publishedAt).toLocaleDateString() : ""].filter(Boolean).join(" · ")}</span>
+                {row.revoked ? <em data-tone="muted">Withdrawn</em> : row.required ? <em data-tone={row.acknowledged ? "good" : "warning"}>{row.acknowledged ? "Acknowledged" : "Required"}</em> : null}
+              </button>
+              {currentUser.isAdmin && !row.revoked && row.managed ? <ClusterButton type="button" variant="quiet" size="compact" onClick={() => { setRevokeReleaseId(row.id); setRevokeReason(""); setRevokeConfirmation(""); }}>Withdraw</ClusterButton> : null}
+            </li>)}</ul> : <div className="packet-state-v248"><strong>Nothing published yet</strong>{activePacket.canAuthor ? <ClusterButton type="button" variant="primary" size="compact" onClick={openPublish}>Publish</ClusterButton> : null}</div>}
+            {publishedCatalog && <section className="pk-card" aria-label={`Release v${publishedCatalog.versionLabel}`}>
+              <header className="pk-card__head"><h3>v{publishedCatalog.versionLabel}</h3><span>{publishedCatalog.contents.length} items{publishedCatalog.publicationWatermarkLabel ? ` · Watermark "${publishedCatalog.publicationWatermarkLabel}"` : ""}</span>
+                {publishedCatalog.contents.some((entry) => entry.downloadable) && <ClusterLinkButton variant="secondary" size="compact" href={`${API_URL}/api/packets/${encodeURIComponent(activePacket.id)}/deliveries/${encodeURIComponent(publishedCatalog.releaseId)}/bundle`} download="packet.zip" onClick={(event) => { event.preventDefault(); void downloadAuthenticatedClusterFile({ fileName: `${activePacket.title} v${publishedCatalog.versionLabel}.zip`, url: event.currentTarget.href }).catch((error) => setMessage(error instanceof Error ? error.message : "Download failed.")); }}><ClusterIcon name="download" />Download all</ClusterLinkButton>}
+              </header>
+              <ul className="pk-list pk-list--plain">{publishedCatalog.contents.map((entry) => { const extension = entry.format === "pdf" ? "pdf" : entry.format === "webp" ? "webp" : entry.format === "wav" ? "wav" : "txt"; return <li key={entry.position}>
+                <span className="pk-entry"><strong>{entry.title}</strong><span>{entry.previewOnly ? "Audio preview" : entry.format ? entry.format.toUpperCase() : entry.kind}{entry.sizeBytes ? ` · ${formatBytes(entry.sizeBytes)}` : ""}</span></span>
+                {entry.downloadable ? <ClusterLinkButton variant="quiet" size="compact" href={`${API_URL}/api/packets/${encodeURIComponent(activePacket.id)}/deliveries/${encodeURIComponent(publishedCatalog.releaseId)}/artifacts/${entry.position}`} download={`${entry.title}.${extension}`} onClick={(event) => { event.preventDefault(); void downloadAuthenticatedClusterFile({ fileName: `${entry.title}.${extension}`, url: event.currentTarget.href }).catch((error) => setMessage(error instanceof Error ? error.message : "Download failed.")); }} aria-label={`Download ${entry.title}`}><ClusterIcon name="download" /></ClusterLinkButton> : <em className="muted">Not downloadable</em>}
+              </li>; })}</ul>
+              <footer className="pk-ack">
+                {releaseAcknowledgment ? <span className="pk-done"><ClusterIcon name="check" />Acknowledged {new Date(releaseAcknowledgment.acknowledgedAt).toLocaleDateString()}</span> : <>
+                  <label className="packet-required-toggle-v34f"><ClusterInput type="checkbox" checked={acknowledgmentConfirmed} onChange={(event) => setAcknowledgmentConfirmed(event.target.checked)} /><span>I've reviewed v{publishedCatalog.versionLabel}</span></label>
+                  <ClusterButton type="button" variant="primary" size="compact" disabled={!acknowledgmentConfirmed} busy={acknowledgmentPending} onClick={() => void acknowledgePublishedRelease()}>Acknowledge</ClusterButton>
+                </>}
+                {acknowledgmentError && <span className="error-box slim" role="alert">{acknowledgmentError}</span>}
+              </footer>
+            </section>}
+          </section> : null}
+
+          {activePacket.canAuthor && packetTab === "people" ? <section className="pk-people">
+            {managedReleases.some((release) => !release.revokedAt) ? <>
+              <label className="pk-inline"><span>Release</span><ClusterNativeSelect value={requirementReleaseId} onChange={(event) => { const id = event.target.value; if (!id) return; void loadReleaseRequirements(id, undefined, "all"); if (currentUser.isAdmin) { void inspectReleaseAcknowledgments(id); void inspectDeliveryEvidence(id); } }}>
+                <option value="">Choose a release…</option>{managedReleases.map((release) => <option key={release.id} value={release.id}>v{release.versionLabel}{release.revokedAt ? " (withdrawn)" : ""}</option>)}</ClusterNativeSelect></label>
+              {requirementReleaseId ? <>
+                {requirementSummary ? <div className="pk-stats">{([["Assigned", requirementSummary.total], ["Acknowledged", requirementSummary.acknowledged], ["Waiting", requirementSummary.awaiting], ["Overdue", requirementSummary.overdue], ["Due soon", requirementSummary.dueSoon], ...(requirementSummary.integrityIssues ? [["Integrity issues", requirementSummary.integrityIssues] as [string, number]] : [])] as Array<[string, number]>).map(([label, value]) => <div key={label}><b>{value}</b><span>{label}</span></div>)}</div> : null}
+                {!requirementReport?.revoked && <section className="pk-card">
+                  <h3>Assign</h3>
+                  <div className="pk-inline"><ClusterSearchField value={candidateQuery} placeholder="Find people" aria-label="Find people" onChange={(event) => setCandidateQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void searchRequirementCandidates(); }} />
+                    <ClusterInput type="date" aria-label="Due date" value={requirementDueDate} onChange={(event) => setRequirementDueDate(event.target.value)} />
+                    <ClusterButton type="button" variant="primary" size="compact" disabled={!requirementRecipients.length || requirementRecipients.length > 100} busy={requirementPending} onClick={() => void assignRequiredReleaseAcknowledgments()}>Assign{requirementRecipients.length ? ` ${requirementRecipients.length}` : ""}</ClusterButton></div>
+                  <div className="packet-requirement-recipients-vg26">
+                    {requirementCandidates.map((person) => <label key={person.id} className="packet-required-toggle-v34f">
+                      <ClusterInput type="checkbox" checked={requirementRecipients.includes(person.id)} onChange={(event) => setRequirementRecipients((current) => event.target.checked ? [...current, person.id] : current.filter((id) => id !== person.id))} />
+                      <span>{person.displayName || person.username}</span>
+                    </label>)}
+                  </div>
+                  {candidateCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={candidatePending} onClick={() => void searchRequirementCandidates(candidateCursor)}>More people</ClusterButton>}
+                </section>}
+                <ClusterSegmentedControl value={requirementStatus} onChange={(value) => void loadReleaseRequirements(requirementReleaseId, undefined, value as PacketRequirementStatus)} label="Filter" options={[{ value: "all", label: "All" }, { value: "awaiting", label: "Waiting" }, { value: "overdue", label: "Overdue" }, { value: "due_soon", label: "Due soon" }, { value: "acknowledged", label: "Done" }]} />
+                {requirementReport?.requirements.length ? <ul className="pk-list pk-list--plain">{requirementReport.requirements.map((row) => {
+                  const overdue = !row.acknowledgedAt && row.dueAt && new Date(row.dueAt).getTime() < new Date(requirementSummary?.asOf || Date.now()).getTime();
+                  return <li key={row.id}><span className="pk-entry"><strong>{row.recipient?.displayName || row.recipient?.username || "Former account"}</strong><span>{[row.dueAt ? `Due ${new Date(row.dueAt).toLocaleDateString()}` : "", row.lastRemindedAt ? `Reminded ${new Date(row.lastRemindedAt).toLocaleDateString()}` : ""].filter(Boolean).join(" · ")}</span></span>
+                    <em data-tone={row.integrityIssue ? "danger" : row.acknowledgedAt ? "good" : overdue ? "danger" : "warning"}>{row.integrityIssue ? "Integrity issue" : row.acknowledgedAt ? "Done" : overdue ? "Overdue" : "Waiting"}</em>
+                    {!row.acknowledgedAt && !row.integrityIssue && !requirementReport.revoked ? <ClusterButton type="button" variant="quiet" size="compact" disabled={requirementPending || Boolean(row.lastRemindedAt && Date.now() - new Date(row.lastRemindedAt).getTime() < 7 * 86_400_000)} onClick={() => void sendRequiredPacketReminder(row.id)}>Remind</ClusterButton> : null}</li>; })}</ul>
+                  : requirementPending ? <p className="muted">Loading…</p> : <p className="muted">No one in this view.</p>}
+                {requirementReport?.nextCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={requirementPending} onClick={() => void loadReleaseRequirements(requirementReleaseId, requirementReport.nextCursor!, requirementStatus)}>More</ClusterButton>}
+                {currentUser.isAdmin && acknowledgmentReport ? <details className="pk-card"><summary>Acknowledgments · {acknowledgmentReport.total}</summary>
+                  <ul className="pk-list pk-list--plain">{acknowledgmentReport.acknowledgments.map((entry) => <li key={entry.id}><span className="pk-entry"><strong>{entry.recipient?.displayName || entry.recipient?.username || "Former account"}</strong><span>{new Date(entry.acknowledgedAt).toLocaleString()}</span></span></li>)}</ul>
+                  {acknowledgmentReport.nextCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={acknowledgmentReportPending} onClick={() => void inspectReleaseAcknowledgments(acknowledgmentReport.releaseId, acknowledgmentReport.nextCursor!)}>More</ClusterButton>}</details> : null}
+                {currentUser.isAdmin && deliveryEvidence ? <details className="pk-card"><summary>Downloads · {deliveryEvidence.total}</summary>
+                  <ul className="pk-list pk-list--plain">{deliveryEvidence.receipts.map((entry) => <li key={entry.id}><span className="pk-entry"><strong>{entry.recipient?.displayName || entry.recipient?.username || "Former account"}</strong><span>{entry.kind === "bundle" ? "Everything (ZIP)" : `Item ${entry.position}`} · {formatBytes(entry.sizeBytes)} · {new Date(entry.issuedAt).toLocaleString()}</span></span></li>)}</ul>
+                  {deliveryEvidence.nextCursor && <ClusterButton type="button" variant="quiet" size="compact" disabled={deliveryEvidencePending} onClick={() => void inspectDeliveryEvidence(deliveryEvidence.releaseId, deliveryEvidence.nextCursor!)}>More</ClusterButton>}</details> : null}
+              </> : null}
+              {requirementError || acknowledgmentReportError || deliveryEvidenceError ? <p className="error-box slim" role="alert">{requirementError || acknowledgmentReportError || deliveryEvidenceError}</p> : null}
+            </> : <div className="packet-state-v248"><strong>Publish a release first</strong><span>People are assigned to a published release.</span></div>}
+          </section> : null}
         </> : <div className="packet-state-v248"><LibraryIcon name="note" size={62} /><strong>Select a packet</strong></div>}
       </main>}
     </div>}
@@ -969,6 +985,27 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
       total={visibleItems.length || undefined}
     />}
 
+    {knowledgeView === "packets" && publishOpen && activePacket?.canAuthor && <ClusterModal open onClose={() => { if (!publicationPending) setPublishOpen(false); }} className="modal-card packet-create-modal-v248 pk-modal" ariaLabel={`Publish ${activePacket.title}`}>
+      <header><div><h2>Publish</h2><span className="muted">{publicationPreview ? `${publicationPreview.sourceCount} items` : previewPending ? "Checking…" : ""}</span></div><ClusterButton type="button" variant="quiet" size="compact" aria-label="Close" disabled={publicationPending} onClick={() => setPublishOpen(false)}><ClusterIcon name="close" /></ClusterButton></header>
+      <p className="muted">Recipients get copies to download, never the original Library files.</p>
+      <label className="field"><span>Version</span><ClusterTextInput value={publishVersion} maxLength={40} onChange={(event) => setPublishVersion(event.target.value)} /></label>
+      <fieldset className="pk-options"><legend>Downloadable copies</legend>
+        <div className="pk-option"><span>Notes and text files</span>{publicationPreview ? <b>{publicationPreview.eligibleNotes + publicationPreview.eligibleTextFiles}</b> : null}
+          <div className="pk-seg" role="radiogroup" aria-label="Notes and text files as">{([["text", "Text"], ["pdf", "PDF"], ["off", "Off"]] as const).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={publishOptions.notes === value} onClick={() => setPublishOptions({ ...publishOptions, notes: value })}>{label}</button>)}</div></div>
+        {([["sourcePdf", "Uploaded PDFs (flattened)", publicationPreview?.candidateSourcePdfs ?? null], ["images", "Images", publicationPreview?.eligibleImages ?? null], ["audio", "Audio previews (8 seconds)", publicationPreview?.eligibleAudioPreviews ?? null]] as Array<["sourcePdf" | "images" | "audio", string, number | null]>).map(([key, label, count]) =>
+          <label key={key}><ClusterInput type="checkbox" checked={publishOptions[key]} onChange={(event) => setPublishOptions({ ...publishOptions, [key]: event.target.checked })} /><span>{label}</span>{count != null ? <b>{count}</b> : null}</label>)}
+      </fieldset>
+      {publishOptions.notes === "pdf" || publishOptions.sourcePdf || publishOptions.images ? <label className="field"><span>Watermark</span><ClusterTextInput value={publicationWatermarkLabel} maxLength={60} placeholder="Internal studio copy" onChange={(event) => setPublicationWatermarkLabel(event.target.value)} /></label> : null}
+      {publishError || releaseLoadError ? <p className="error-box slim" role="alert">{publishError || releaseLoadError}</p> : null}
+      <footer><ClusterButton type="button" variant="secondary" disabled={publicationPending} onClick={() => setPublishOpen(false)}>Cancel</ClusterButton><ClusterButton type="button" variant="primary" busy={publicationPending} disabled={!publishVersion.trim()} onClick={() => void publishActivePacket(publishOptions.notes === "text", publishOptions.notes === "pdf", publishOptions.images, publishOptions.sourcePdf, publishOptions.audio)}>Publish</ClusterButton></footer>
+    </ClusterModal>}
+    {knowledgeView === "packets" && revokeReleaseId && activePacket && currentUser.isAdmin && <ClusterModal open onClose={() => { if (!revokePending) setRevokeReleaseId(""); }} className="modal-card packet-create-modal-v248 pk-modal" ariaLabel="Withdraw release">
+      <header><div><h2>Withdraw v{managedReleases.find((release) => release.id === revokeReleaseId)?.versionLabel}</h2></div><ClusterButton type="button" variant="quiet" size="compact" aria-label="Close" disabled={revokePending} onClick={() => setRevokeReleaseId("")}><ClusterIcon name="close" /></ClusterButton></header>
+      <p className="muted">Its downloads stop working for everyone. The record and who acknowledged it are kept.</p>
+      <label className="field"><span>Reason</span><ClusterTextArea value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} placeholder="At least 10 characters" /></label>
+      <label className="field"><span>Type REVOKE RELEASE to confirm</span><ClusterTextInput value={revokeConfirmation} onChange={(event) => setRevokeConfirmation(event.target.value)} /></label>
+      <footer><ClusterButton type="button" variant="secondary" disabled={revokePending} onClick={() => setRevokeReleaseId("")}>Cancel</ClusterButton><ClusterButton type="button" variant="danger" busy={revokePending} disabled={revokeReason.trim().length < 10 || revokeConfirmation !== "REVOKE RELEASE" || publicationPending} onClick={() => void revokePublishedRelease()}>Withdraw</ClusterButton></footer>
+    </ClusterModal>}
     {knowledgeView === "packets" && editingDefinition && activePacket?.canAuthor && <ClusterModal open onClose={() => { if (!definitionPending) setEditingDefinition(false); }} className="modal-card packet-create-modal-v248" ariaLabel={`Packet settings ${activePacket.title}`}><header><div><p className="eyebrow">Packet settings</p><h2>{activePacket.title}</h2></div><ClusterButton type="button" variant="quiet" size="compact" onClick={() => { if (!definitionPending) setEditingDefinition(false); }} disabled={definitionPending} aria-label="Close"><ClusterIcon name="close" /></ClusterButton></header><PacketAuthorFields value={definitionDraft} onChange={setDefinitionDraft} completionForms={completionForms} /><footer><ClusterButton type="button" disabled={definitionPending} onClick={() => setEditingDefinition(false)} variant="secondary">Cancel</ClusterButton><ClusterButton type="button" disabled={definitionPending || !definitionDraft.title.trim() || (definitionDraft.completionMode === "form" && !definitionDraft.completionFormId)} onClick={() => void savePacketDefinition()} variant="primary">Save settings</ClusterButton></footer></ClusterModal>}
   </section>;
 }

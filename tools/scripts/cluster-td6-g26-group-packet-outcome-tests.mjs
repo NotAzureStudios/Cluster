@@ -137,7 +137,7 @@ await check('pagination limits are applied before expensive strict-audience chec
 });
 await check('author UI includes global truth, filters, remnant pagination, search and no automatic reminders',()=>{
  const src=readFileSync('packages/renderer/src/features/packets/PacketsPage.tsx','utf8');
- for(const needle of ['requirementSummary','dueSoon','integrityIssues','Filter required acknowledgments','loadReleaseRequirements(requirementReleaseId, requirementReport.nextCursor!, requirementStatus)','searchRequirementCandidates','Load more eligible recipients','candidateLoadedQuery','Manifest integrity exception'])assert.ok(src.includes(needle),needle);
+ for(const needle of ['requirementSummary','dueSoon','integrityIssues','label="Filter"','loadReleaseRequirements(requirementReleaseId, requirementReport.nextCursor!, requirementStatus)','searchRequirementCandidates','searchRequirementCandidates(candidateCursor)','candidateLoadedQuery','Integrity issue'])assert.ok(src.includes(needle),needle);
  assert.match(src,/sendRequiredPacketReminder\(row\.id\)/);
 });
 console.log(`Grouped G26 Packet outcome/recipient tests: ${count}/${count} passed`);

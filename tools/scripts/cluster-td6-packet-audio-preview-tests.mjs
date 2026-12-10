@@ -139,7 +139,7 @@ try {
     const routes=readFileSync('apps/server/src/domains/library/packet-routes.ts','utf8');
     const ui=readFileSync('packages/renderer/src/features/packets/PacketsPage.tsx','utf8');
     for(const marker of ['audioDerivatives','buildPacketFileAudioDerivatives','audio/wav','eligibleAudioPreviews'])assert.ok(routes.includes(marker),marker);
-    for(const marker of ['Publish + audio previews','eligibleAudioPreviews','previewOnly','packet-deliveries.zip','Audio preview (up to 8 sec, reduced quality)'])assert.ok(ui.includes(marker),marker);
+    for(const marker of ['Audio previews (8 seconds)','eligibleAudioPreviews','previewOnly','packet.zip','"Audio preview"'])assert.ok(ui.includes(marker),marker);
     const artifactRoute=routes.split('app.get("/api/packets/:packetId/deliveries/:releaseId/artifacts/:position"')[1].split('app.get("/api/packets/:packetId/deliveries/:releaseId/bundle"')[0];
     for(const marker of ['packetRecipientCatalog(release)','publishedPacketAudience(release)','studioAudienceMatchesUser','verifyPacketDerivative(artifact)','audio/wav'])assert.ok(artifactRoute.includes(marker),marker);
     assert.ok(!artifactRoute.includes('readPacketVerifiedSourceFile'));

@@ -152,8 +152,9 @@ await test('Packet list explicitly separates recipient catalogue and Library aut
 await test('recipient UI renders detached releases without fetching Library sources',async()=>{
   const ui=readFileSync('packages/renderer/src/features/packets/PacketsPage.tsx','utf8');
   assert.match(ui,/if \(!packets\.find\(\(entry\) => entry\.id === packetId\)\?\.canAuthor\)/);
-  assert.match(ui,/activePacket\.canAuthor \? <>/);
-  assert.match(ui,/Published delivery only/);
+  // Recipients only get the Releases view; Library contents are for authors.
+  assert.match(ui,/activePacket\.canAuthor && packetTab === "contents"/);
+  assert.match(ui,/!activePacket\.canAuthor \|\| packetTab === "releases"/);
   assert.match(ui,/activePacket\?\.canAuthor && activeItem/);
 });
 await test('schema and UI have a real reporting contract',async()=>{
@@ -161,6 +162,6 @@ await test('schema and UI have a real reporting contract',async()=>{
   const ui=readFileSync('packages/renderer/src/features/packets/PacketsPage.tsx','utf8');
   const sql=readFileSync('apps/server/prisma/migrations/20261019161500_td6_g03_packet_delivery_receipts/migration.sql','utf8');
   assert.match(schema,/model PacketDeliveryReceipt/);assert.match(sql,/PacketDeliveryReceipt_releaseId_fkey/);
-  for(const marker of ['Delivery issuance history','inspectDeliveryEvidence','authorized_issuance_not_confirmed_download','Load earlier issuances'])assert.ok(ui.includes(marker),marker);
+  for(const marker of ['Downloads · {deliveryEvidence.total}','inspectDeliveryEvidence','authorized_issuance_not_confirmed_download','inspectDeliveryEvidence(deliveryEvidence.releaseId, deliveryEvidence.nextCursor!)'])assert.ok(ui.includes(marker),marker);
 });
 console.log(`TD6 G03 Packet delivery evidence: ${checks}/${checks} executable checks passed`);

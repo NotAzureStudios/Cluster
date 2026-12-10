@@ -88,5 +88,5 @@ await test('only recipient-owned Packet reminder notifications are visible witho
  assert.equal(list.length,1); assert.equal(list[0].signal,'packet_acknowledgment_due');
 });
 await test('migration retains release and requirement evidence without cascading',()=>{const migration=readFileSync('apps/server/prisma/migrations/20261031000000_td6_g26_packet_requirement_reminders/migration.sql','utf8');assert.match(migration,/ON DELETE RESTRICT/g);assert.match(migration,/requirementId_sentAt_idx/);});
-await test('manager interface exposes a per-recipient reminder action and cooldown',()=>{const ui=readFileSync('packages/renderer/src/features/packets/PacketsPage.tsx','utf8');assert.match(ui,/sendRequiredPacketReminder/);assert.match(ui,/Last reminded/);assert.match(ui,/Send reminder/);assert.match(ui,/7 \* 24 \* 60 \* 60 \* 1000/);});
+await test('manager interface exposes a per-recipient reminder action and cooldown',()=>{const ui=readFileSync('packages/renderer/src/features/packets/PacketsPage.tsx','utf8');assert.match(ui,/sendRequiredPacketReminder/);assert.match(ui,/`Reminded \$\{/);assert.match(ui,/>Remind</);assert.match(ui,/7 \* 86_400_000/);});
 console.log(`G26 WS7 recipient reminders/privacy: ${checks}/${checks} passed`);
