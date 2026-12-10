@@ -208,6 +208,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
         body: JSON.stringify({
           name: draft.name.trim(),
           externalName: draft.externalName.trim() || null,
+          isPublic: draft.isPublic,
           codename: draft.codename.trim() || null,
           aliases: draft.aliases.split(",").map((alias) => alias.trim()).filter(Boolean),
           description: draft.description.trim() || null,

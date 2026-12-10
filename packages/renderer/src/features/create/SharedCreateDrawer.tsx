@@ -10,6 +10,7 @@ import { addDays, toDateTimeLocalInput, toLocalDateInput } from "../../core/date
 import { formatRelativeTime, levelLabel } from "../../core/format";
 import { uploadNativeProjectFile } from "../../core/desktop";
 import { ClusterButton } from "../../components/ClusterButton";
+import { ClusterToggle } from "../../components/ClusterToggle";
 import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
@@ -126,6 +127,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const [projectType, setProjectType] = useState<ProjectKind>((settings?.defaultProjectTypeId || "general") as ProjectKind);
   const [productionProfile, setProductionProfile] = useState("generic");
   const [projectExternalName, setProjectExternalName] = useState("");
+  const [projectIsPublic, setProjectIsPublic] = useState(false);
   const [projectCodename, setProjectCodename] = useState("");
   const [projectAliases, setProjectAliases] = useState("");
   const [workspacePresetKey, setWorkspacePresetKey] = useState("standard");
@@ -254,6 +256,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     projectType,
     productionProfile,
     projectExternalName,
+    projectIsPublic,
     projectCodename,
     projectAliases,
     workspacePresetKey,
@@ -738,6 +741,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setProjectType(value.projectType || projectType);
     setProductionProfile(value.productionProfile || productionProfile);
     setProjectExternalName(value.projectExternalName || "");
+    setProjectIsPublic(Boolean(value.projectIsPublic));
     setProjectCodename(value.projectCodename || "");
     setProjectAliases(value.projectAliases || "");
     setWorkspacePresetKey(value.workspacePresetKey || workspacePresetKey);
@@ -1047,7 +1051,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
         const memberIds = unique([projectLeadId, projectExternal ? externalOwnerId : ""].filter(Boolean));
         const roleLabels = Object.fromEntries(memberIds.map((id, index) => [id, index === 0 ? "Project Lead" : "Partner Owner"]));
         const provisioningRequest = {
-          name: title.trim(), externalName: projectExternalName.trim() || null, codename: projectCodename.trim() || null, aliases: projectAliases.split(",").map((alias) => alias.trim()).filter(Boolean), description: details || null, objective: projectObjective.trim() || null, clientName: projectClientName.trim() || null,
+          name: title.trim(), externalName: projectExternalName.trim() || null, isPublic: projectIsPublic, codename: projectCodename.trim() || null, aliases: projectAliases.split(",").map((alias) => alias.trim()).filter(Boolean), description: details || null, objective: projectObjective.trim() || null, clientName: projectClientName.trim() || null,
           startDate: projectStartDate || null, targetDate: projectTargetDate || null, priority: projectPriority,
           tags: projectTags.split(",").map((tag) => tag.trim()).filter(Boolean), color: projectColor, healthNote: null,
           projectType: selectedProjectType.id, productionProfile: selectedProductionProfile.id, blueprintKey: projectTypeTemplate || null, workspacePresetKey, projectTypeTemplate: projectTypeTemplate || null,
@@ -1591,8 +1595,8 @@ ${bugActual}`,
                           })),
                       ]}
                     />
-                    
                   </div>
+                  <div className="field"><ClusterToggle checked={projectIsPublic} onCheckedChange={setProjectIsPublic} label="Public" description="Show on the player portal" /></div>
                   {showAdvanced && <SharedCreateProjectAdvancedOptions
                     projectExternalName={projectExternalName}
                     setProjectExternalName={setProjectExternalName}

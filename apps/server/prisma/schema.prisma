@@ -881,6 +881,7 @@ model Project {
   pinnedLinks   String   @default("[]")
   status        String   @default("active")
   productionTracks String @default("[\"studio\"]")
+  isPublic      Boolean  @default(false)
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -929,6 +930,7 @@ model Project {
   @@index([externalName])
   @@index([codename])
   @@index([departmentId, archived])
+  @@index([isPublic, archived])
 }
 
 model IntegrationConnection {

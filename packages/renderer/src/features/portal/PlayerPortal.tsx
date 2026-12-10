@@ -27,6 +27,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
   const [page, setPageState] = useState<Page>(() => pageFromLocation(base));
   const [news, setNews] = useState<News[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [archive, setArchive] = useState<Array<Project & { archivedAt: string }>>([]);
   const [applications, setApplications] = useState<Application[] | null>(null);
   const setPage = useCallback((next: Page) => {
     const path = next.name === "ticket" ? `${base}/t/${next.code}#k=${next.key}` : `${base || "/"}`;
@@ -37,7 +38,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
   useEffect(() => { const back = () => setPageState(pageFromLocation(base)); window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, [base]);
   useEffect(() => {
     document.title = `${context.studioName} · Community`;
-    void api<{ announcements: News[]; projects: Project[] }>("/api/portal/public/home").then((value) => { setNews(value.announcements); setProjects(value.projects || []); }).catch(() => undefined);
+    void api<{ announcements: News[]; projects: Project[]; archive: Array<Project & { archivedAt: string }> }>("/api/portal/public/home").then((value) => { setNews(value.announcements); setProjects(value.projects || []); setArchive(value.archive || []); }).catch(() => undefined);
     void api<{ applications: Application[] }>("/api/public/v1/studio-cover").then((value) => setApplications(value.applications)).catch(() => setApplications([]));
   }, []);
 
@@ -49,7 +50,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
       {context.user ? <span className="portal__muted">Signed in as {context.user.name}</span> : onSignIn ? <ClusterButton size="compact" variant="quiet" onClick={onSignIn}>Sign in</ClusterButton> : null}
     </header>
     <main className="portal__main portal__main--narrow">
-      {page.name === "home" ? <PlayerHome news={news} projects={projects} applicationsOpen={Boolean(applications?.length)} go={setPage} /> : null}
+      {page.name === "home" ? <PlayerHome news={news} projects={projects} archive={archive} applicationsOpen={Boolean(applications?.length)} go={setPage} /> : null}
       {page.name === "apply" ? <Apply applications={applications} onBack={() => setPage({ name: "home" })} onCreated={(saved) => { remember(saved); setPage({ name: "ticket", code: saved.code, key: saved.key }); }} /> : null}
       {page.name === "ticket" ? <TicketView code={page.code} secret={page.key} onBack={() => setPage({ name: "home" })} /> : null}
     </main>
@@ -73,7 +74,7 @@ function linkedRequest(value: string) {
   } catch { return null; }
 }
 
-function PlayerHome({ news, projects, applicationsOpen, go }: { news: News[]; projects: Project[]; applicationsOpen: boolean; go: (page: Page) => void }) {
+function PlayerHome({ news, projects, archive, applicationsOpen, go }: { news: News[]; projects: Project[]; archive: Array<Project & { archivedAt: string }>; applicationsOpen: boolean; go: (page: Page) => void }) {
   const [saved, setSaved] = useState(readSaved);
   const [query, setQuery] = useState("");
   const [projectId, setProjectId] = useState<string | undefined>();
@@ -84,6 +85,7 @@ function PlayerHome({ news, projects, applicationsOpen, go }: { news: News[]; pr
   const shownSaved = saved.filter((item) => hit(`${item.code} ${item.title}`));
   const shownNews = news.filter((item) => hit(`${item.title} ${item.body}`));
   const shownProjects = projects.filter((project) => hit(project.name));
+  const shownArchive = archive.filter((project) => hit(project.name));
   return <div className="pp">
     <label className="pp__search"><ClusterIcon name="search" /><input value={query} placeholder="Search, or paste a request link" aria-label="Search" onChange={(event) => setQuery(event.target.value)} />
       {query ? <button type="button" aria-label="Clear" onClick={() => setQuery("")}><ClusterIcon name="close" /></button> : null}</label>
@@ -109,7 +111,10 @@ function PlayerHome({ news, projects, applicationsOpen, go }: { news: News[]; pr
     {shownNews.length ? <section className="pp__section"><h2>News</h2>
       {shownNews.map((item) => <article key={item.id} className="pp__news"><header><strong>{item.title}</strong><time>{formatRelativeTime(item.publishedAt)}</time></header><div className="pp__md">{renderMarkdown(item.body)}</div></article>)}
     </section> : null}
-    {needle && !linked && !shownSaved.length && !shownNews.length && !shownProjects.length ? <p className="portal__empty">No matches</p> : null}
+    {shownArchive.length ? <section className="pp__section"><h2>Archive</h2>
+      <div className="pp__tiles pp__tiles--archive">{shownArchive.map((project) => <div key={project.id}><i style={{ background: project.color || "var(--portal-accent)" }} /><span>{project.name}</span><time>{new Date(project.archivedAt).getFullYear()}</time></div>)}</div>
+    </section> : null}
+    {needle && !linked && !shownSaved.length && !shownNews.length && !shownProjects.length && !shownArchive.length ? <p className="portal__empty">No matches</p> : null}
     {applicationsOpen ? <button type="button" className="pp__apply" onClick={() => go({ name: "apply" })}><ClusterIcon name="users" />Apply to join the team<ClusterIcon name="chevron-right" /></button> : null}
   </div>;
 }

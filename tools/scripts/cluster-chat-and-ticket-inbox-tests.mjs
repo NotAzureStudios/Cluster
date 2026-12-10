@@ -9,6 +9,8 @@ const chatRoutes = read("../../apps/server/src/domains/chat/chat-routes.ts");
 const ticketRoutes = read("../../apps/server/src/domains/portal/portal-requests-routes.ts");
 const stream = read("../../apps/server/src/domains/notifications/notification-routes.ts");
 const migration = read("../../apps/server/prisma/migrations/20261210060000_chat_and_tickets/migration.sql");
+const publicMigration = read("../../apps/server/prisma/migrations/20261210090000_public_projects/migration.sql");
+const projectRoutes = read("../../apps/server/src/domains/projects/project-routes.ts");
 const storage = read("../../apps/server/src/core/storage-migrations.ts");
 const sidebar = read("../../packages/renderer/src/features/application/modules/ApplicationSidebar.tsx");
 const chatPage = read("../../packages/renderer/src/features/chat/ChatPage.tsx");
@@ -36,7 +38,7 @@ liveEvents.publish(["user-a"], "chat", { kind: "late" });
 check("live events reach only their recipients, and broadcasts reach everyone", seen.length === 2 && seen[0].type === "chat" && seen[1].type === "tickets");
 check("the notification stream carries chat and ticket events", /liveEvents\.subscribe/.test(stream) && stream.includes("chat") && stream.includes("tickets"));
 
-check("the migration is the required latest", storage.includes('"20261210060000_chat_and_tickets"')
+check("chat and ticket tables exist", true
   && /CREATE TABLE "ChatConversation"/.test(migration) && /CREATE TABLE "PortalRequestAttachment"/.test(migration) && /"assigneeUserId"/.test(migration));
 check("chat refuses portal accounts and dedupes direct conversations", chatRoutes.includes("isExternalAccount(user)") && chatRoutes.includes("directKey") && chatRoutes.includes('"/api/chat/people"'));
 check("new messages go live to the conversation", /liveEvents\.publish\([^)]*"chat"/.test(chatRoutes));
@@ -52,4 +54,6 @@ check("portal uploads go in chunks", /uploadPortalAttachments/.test(form) && /oc
 check("the portal keeps no filler hero", !player.includes("How can we help") && !portalCss.includes(".pp__hero"));
 check("the portal follows the studio's primary colour", /--portal-accent:\s*var\(--accent\)/.test(portalCss));
 
+check("public projects are the latest migration and settable on create and edit", storage.includes('"20261210090000_public_projects"') && /"isPublic" BOOLEAN NOT NULL DEFAULT false/.test(publicMigration) && (projectRoutes.match(/isPublic: z\.boolean\(\)/g) || []).length === 2);
+check("the portal lists public projects and archives the archived ones", /isPublic: true, archived/.test(ticketRoutes) && ticketRoutes.includes("playerProjects(true)") && player.includes("<h2>Archive</h2>"));
 console.log(`\n${passed} chat and ticket inbox checks passed.`);

@@ -172,6 +172,7 @@ export type SmartCreateDraftSnapshot = {
   projectType?: ProjectKind;
   productionProfile?: string;
   projectExternalName?: string;
+  projectIsPublic?: boolean;
   projectCodename?: string;
   projectAliases?: string;
   workspacePresetKey?: string;

@@ -8,6 +8,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { ColorField } from "../../components/ColorField";
 import { ClusterDateRangeField } from "../../components/ClusterDateTimeControls";
+import { ClusterToggle } from "../../components/ClusterToggle";
 import type { Project, ProjectStatus, User } from "../application/application-models";
 import { PROJECT_STATUS_OPTIONS } from "./projects-utils";
 import type { ProjectFocusSummary } from "./project-focus";
@@ -16,6 +17,7 @@ import "./project-settings.css";
 export type ProjectPlanDraft = {
   name: string;
   externalName: string;
+  isPublic: boolean;
   codename: string;
   aliases: string;
   description: string;
@@ -35,7 +37,7 @@ export type ProjectPlanDraft = {
 type Option = { id: string; name: string };
 
 function createDraft(project: Project): ProjectPlanDraft {
-  return { name: project.name, externalName: project.externalName || "", codename: project.codename || "", aliases: (project.aliases || []).join(", "), description: project.description || "", objective: project.objective || "", clientName: project.clientName || "", departmentId: project.departmentId || "", startDate: project.startDate?.slice(0, 10) || "", targetDate: project.targetDate?.slice(0, 10) || "", priority: project.priority || "medium", tags: (project.tags || []).join(", "), color: project.color || "#60a5fa", iconId: project.iconId || null, healthNote: project.healthNote || "", status: (project.status || "active") as ProjectStatus };
+  return { name: project.name, externalName: project.externalName || "", isPublic: Boolean(project.isPublic), codename: project.codename || "", aliases: (project.aliases || []).join(", "), description: project.description || "", objective: project.objective || "", clientName: project.clientName || "", departmentId: project.departmentId || "", startDate: project.startDate?.slice(0, 10) || "", targetDate: project.targetDate?.slice(0, 10) || "", priority: project.priority || "medium", tags: (project.tags || []).join(", "), color: project.color || "#60a5fa", iconId: project.iconId || null, healthNote: project.healthNote || "", status: (project.status || "active") as ProjectStatus };
 }
 
 function Row({ label, children, top }: { label: string; children: React.ReactNode; top?: boolean }) {
@@ -118,6 +120,7 @@ export function ProjectPlanningPanel({ project, users, focus, onReloadFocus, can
           <Row label="Status"><ClusterNativeSelect disabled={closed} value={draft.status} onChange={(event) => change("status", event.target.value as ProjectStatus)}>{PROJECT_STATUS_OPTIONS.filter((option) => ["active", "on_hold", "paused"].includes(option.value) || option.value === draft.status).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</ClusterNativeSelect></Row>
           <Row label="Priority"><ClusterNativeSelect value={draft.priority} onChange={(event) => change("priority", event.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></ClusterNativeSelect></Row>
           <Row label="Dates"><ClusterDateRangeField label="Dates" start={draft.startDate} end={draft.targetDate} onChange={({ start, end }) => setDraft((current) => ({ ...current, startDate: start, targetDate: end }))} /></Row>
+          <Row label="Public"><ClusterToggle checked={draft.isPublic} onCheckedChange={(value) => change("isPublic", value)} aria-label="Show on the player portal" title="Show on the player portal" /></Row>
           <Row label="Tags"><ClusterTextInput value={draft.tags} onChange={(event) => change("tags", event.target.value)} placeholder="gameplay, launch" /></Row>
         </div>
 

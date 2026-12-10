@@ -182,11 +182,11 @@ export function registerPortalRequestRoutes(deps: Deps) {
     return {};
   }
 
-  /** Projects shown in the player portal: the ones the studio picked, or every active one. */
-  async function playerProjects() {
-    const portal = readPortalSettings(await readSettings());
-    const picked = portal.player.projectIds || [];
-    return prisma.project.findMany({ where: { archived: false, ...(picked.length ? { id: { in: picked } } : {}) }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" }, take: 100 });
+  /** Public projects for the player portal, shown by their public name. Active
+   *  ones take bug reports; archived ones are listed in the portal's archive. */
+  async function playerProjects(archived = false) {
+    const rows = await prisma.project.findMany({ where: { isPublic: true, archived }, select: { id: true, name: true, externalName: true, color: true, updatedAt: true }, orderBy: archived ? { updatedAt: "desc" } : { name: "asc" }, take: 100 });
+    return rows.map((row: any) => ({ id: row.id, name: row.externalName || row.name, color: row.color, ...(archived ? { archivedAt: row.updatedAt } : {}) }));
   }
 
   // ---- Attachments ----------------------------------------------------------
@@ -255,12 +255,13 @@ export function registerPortalRequestRoutes(deps: Deps) {
   app.get("/api/portal/public/home", async (_request: any, reply: any) => {
     if (!(await playerPortalOn())) return notFound(reply);
     const settings = await readSettings();
-    const [announcements, projects] = await Promise.all([
+    const [announcements, projects, archive] = await Promise.all([
       prisma.studioAnnouncement.findMany({ where: { status: "published", channels: { contains: "player" } }, orderBy: { publishedAt: "desc" }, take: 10, select: { id: true, title: true, body: true, priority: true, publishedAt: true } }),
       playerProjects(),
+      playerProjects(true),
     ]);
     reply.header("Cache-Control", "no-store");
-    return { studioName: String(settings.studioName || settings.workspaceName || "Studio"), announcements, projects };
+    return { studioName: String(settings.studioName || settings.workspaceName || "Studio"), announcements, projects, archive };
   });
 
   app.post("/api/portal/public/requests", async (request: any, reply: any) => {

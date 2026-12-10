@@ -72,6 +72,7 @@ export type Project = {
   id: string;
   name: string;
   externalName?: string | null;
+  isPublic?: boolean;
   codename?: string | null;
   aliases?: string[];
   description?: string | null;

@@ -201,6 +201,9 @@
 .pp__tiles button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--cluster-surface-1, var(--panel)); color: var(--text); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
 .pp__tiles button:hover { background: var(--cluster-surface-2, var(--panel-2)); }
 .pp__tiles button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--portal-accent); }
+.pp__tiles--archive > div { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: 10px; background: var(--cluster-surface-1, var(--panel)); color: var(--muted); font-size: .82rem; }
+.pp__tiles--archive i { opacity: .55; }
+.pp__tiles--archive time { margin-left: auto; font-size: .7rem; }
 .pp__tiles i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .pp__tiles span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp__news { padding: 10px 14px; border-radius: 10px; background: var(--cluster-surface-1, var(--panel)); }

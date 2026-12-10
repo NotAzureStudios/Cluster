@@ -77,14 +77,13 @@ export type ClusterPortalSiteSettings = { enabled: boolean; host: string };
 export type ClusterExternalPortalSettings = {
   contractor: ClusterPortalSiteSettings & { features: ClusterContractorPortalFeature[] };
   client: ClusterPortalSiteSettings;
-  // Projects players can pick when reporting a bug; empty shows every active project.
-  player: ClusterPortalSiteSettings & { projectIds: string[] };
+  player: ClusterPortalSiteSettings;
 };
 
 export const CLUSTER_EXTERNAL_PORTAL_DEFAULTS: ClusterExternalPortalSettings = {
   contractor: { enabled: true, host: "", features: ["work", "forms", "files", "time", "announcements"] },
   client: { enabled: false, host: "" },
-  player: { enabled: false, host: "", projectIds: [] },
+  player: { enabled: false, host: "" },
 };
 
 /** A host name, lower-cased, without scheme, path or port. Empty when unset. */
@@ -102,8 +101,7 @@ export function normalizeExternalPortalSettings(value: unknown): ClusterExternal
   const features = Array.isArray(input?.contractor?.features)
     ? CLUSTER_CONTRACTOR_PORTAL_FEATURES.filter((feature) => input.contractor.features.includes(feature))
     : [...CLUSTER_EXTERNAL_PORTAL_DEFAULTS.contractor.features];
-  const projectIds = Array.isArray(input?.player?.projectIds) ? [...new Set<string>(input.player.projectIds.map(String).filter((id: string) => /^[A-Za-z0-9_-]{1,128}$/.test(id)))].slice(0, 200) : [];
-  return { contractor: { ...site("contractor"), features }, client: site("client"), player: { ...site("player"), projectIds } };
+  return { contractor: { ...site("contractor"), features }, client: site("client"), player: site("player") };
 }
 
 /** Which portals a host serves. Portals without their own host are served on
