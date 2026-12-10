@@ -24,7 +24,9 @@ export const ATTACHMENT_CHUNK_BYTES = 4 * 1024 * 1024;
 
 export const attachmentSchema = z.object({ name: z.string().trim().min(1).max(200), type: z.string().trim().toLowerCase().max(100), size: z.number().int().positive() });
 export type AnnouncedAttachment = z.infer<typeof attachmentSchema>;
-export const attachmentsSchema = (max: number) => z.array(attachmentSchema).max(max).default([]).superRefine((list, context) => {
+/** `totalBytes` caps everything in one announcement together (anonymous senders). */
+export const attachmentsSchema = (max: number, totalBytes = Infinity) => z.array(attachmentSchema).max(max).default([]).superRefine((list, context) => {
+  if (list.reduce((sum, file) => sum + file.size, 0) > totalBytes) context.addIssue({ code: "custom", message: `Attachments can add up to ${Math.round(totalBytes / 1024 / 1024)} MB.` });
   for (const file of list) {
     const kind = ATTACHMENT_TYPES[file.type];
     if (!kind) context.addIssue({ code: "custom", message: `${file.name}: only pictures (PNG, JPEG, GIF, WebP) and videos (MP4, MOV, WebM) can be attached.` });
@@ -76,7 +78,9 @@ export async function sendAttachmentFile(root: string, attachment: StoredAttachm
   reply.header("Accept-Ranges", "bytes");
   reply.header("Cache-Control", "private, max-age=3600");
   reply.header("X-Content-Type-Options", "nosniff");
-  reply.header("Content-Disposition", `inline; filename="${attachment.fileName.replace(/["\\\r\n]/g, "")}"`);
+  // Headers are Latin-1: an ASCII fallback, and the real name (emoji, any script) UTF-8 encoded.
+  const ascii = attachment.fileName.replace(/[^\x20-\x7e]+/g, "_").replace(/["\\]/g, "") || "file";
+  reply.header("Content-Disposition", `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(attachment.fileName)}`);
   if (range && (range[1] || range[2])) {
     const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;

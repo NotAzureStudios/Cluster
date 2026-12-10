@@ -38,7 +38,8 @@ const sharesReceipts = (user: any, entry?: any) => entry?.readReceipts ?? (prefs
 const sharesTyping = (user: any, entry?: any) => entry?.typing ?? (prefs(user).userChatTyping !== false);
 const priorityPeople = (user: any): string[] => Array.isArray(prefs(user).userChatPriorityPeople) ? prefs(user).userChatPriorityPeople.map(String) : [];
 const isMuted = (entry: any) => Boolean(entry?.mutedUntil && new Date(entry.mutedUntil).getTime() > Date.now());
-const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️){1,16}$/u;
+// Digits, # and * are emoji components too; a reaction needs a picture, a flag or a keycap.
+const EMOJI = /^(?=.*(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3))(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️){1,16}$/u;
 const idParam = z.object({ id: z.string().min(1).max(200) });
 
 const messageInclude = {
@@ -288,6 +289,8 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     const objects = [...new Map(body.objects.map((ref) => [objectKey(ref), ref])).values()];
     if (conversation.basic && (body.attachments.length || body.replyToId || objects.length)) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
     if (!body.body && !body.attachments.length && !objects.length) return reply.code(400).send({ ok: false, error: "Write something first." });
+    // Only studio members flag a message important (it reaches people through a mute).
+    if (body.priority === "high" && isExternalAccount(user)) return reply.code(403).send({ ok: false, error: "Only the studio can mark a message important." });
     for (const ref of objects) if (!(await canShareChatObject({ prisma, authorization, canViewLibraryItem, canSeeContact: (contactId) => canSeeContact(contactId, user) }, request, ref))) return reply.code(400).send({ ok: false, error: "You can only share things you can open." });
     const replyTo = body.replyToId ? await prisma.chatMessage.findFirst({ where: { id: body.replyToId, conversationId: id }, select: { id: true, authorId: true } }) : null;
     if (body.replyToId && !replyTo) return reply.code(400).send({ ok: false, error: "That message isn't in this conversation." });

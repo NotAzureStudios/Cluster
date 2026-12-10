@@ -76,4 +76,15 @@ check("a per-chat choice overrides the Chat setting", chatRoutes.includes("entry
 check("muted chats only count important messages and priority people", /FILTER \(WHERE m\."priority" = 'high' OR m\."authorId" = ANY/.test(chatRoutes));
 check("important messages notify everyone in the conversation", /if \(important\) for \(const entry of others\)/.test(chatRoutes));
 check("your own messages sit on the right", /\.chat__bubble\[data-mine\] \.chat__bubble-main \{ justify-items: end; \}/.test(read("../../packages/renderer/src/features/chat/chat.css")));
+
+// Found in the pre-release bug hunt.
+const { attachmentsSchema } = await import("../../apps/server/src/core/chunked-attachments.ts");
+check("attachment names in any script or emoji download (headers are Latin-1)", /filename\*=UTF-8''\$\{encodeURIComponent\(attachment\.fileName\)\}/.test(chunked) && /replace\(\/\[\^\\x20-\\x7e\]\+\/g, "_"\)/.test(chunked));
+check("anonymous player tickets carry at most 300 MB of attachments", !attachmentsSchema(6, 300 * 1024 * 1024).safeParse([{ name: "a.mp4", type: "video/mp4", size: 200e6 }, { name: "b.mp4", type: "video/mp4", size: 200e6 }]).success && attachmentsSchema(6, 300 * 1024 * 1024).safeParse([{ name: "a.mp4", type: "video/mp4", size: 200e6 }]).success && /attachments: publicAttachmentsSchema/.test(ticketRoutes));
+const emoji = new RegExp(chatRoutes.match(/const EMOJI = \/(.+)\/u;/)[1], "u");
+check("reactions are emoji, not digits or #", emoji.test("👍") && emoji.test("🇺🇸") && emoji.test("1️⃣") && emoji.test("👍🏽") && !emoji.test("123") && !emoji.test("#"));
+check("only studio members mark a message important", /body\.priority === "high" && isExternalAccount\(user\)/.test(chatRoutes) && /\{!editing && !basic \? <button type="button" className="chat__attach chat__flag"/.test(chatUi));
+check("a project archived since the caller listed it doesn't fail a cross-project read", /const projectIds: string\[\] = requested\.filter/.test(read("../../apps/server/src/domains/projects/project-workflow-routes.ts")));
+check("message actions sit over the bubble's own edge", /\.chat__bubble\[data-mine\] \.chat__actions \{ left: auto; right: 8px; \}/.test(read("../../packages/renderer/src/features/chat/chat.css")));
+check("packet lists count notes and forms", /packet\.packetStats\.total - packet\.packetStats\.pdfs - packet\.packetStats\.videos/.test(read("../../packages/renderer/src/features/packets/PacketsPage.tsx")));
 console.log(`\n${passed} chat and ticket inbox checks passed.`);

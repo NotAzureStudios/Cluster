@@ -144,10 +144,12 @@ export function registerProjectWorkflowRoutes(deps: ProjectWorkflowRouteDependen
   app.get("/api/project-workflows/:kind", async (request, reply) => {
     const params = bulkParamsSchema.parse(request.params);
     const query = bulkQuerySchema.parse(request.query);
-    const projectIds: string[] = Array.from(new Set<string>(query.projectIds.split(",").map((value) => value.trim()).filter(Boolean))).slice(0, 100);
+    const requested: string[] = Array.from(new Set<string>(query.projectIds.split(",").map((value) => value.trim()).filter(Boolean))).slice(0, 100);
+    if (!requested.length) return { kind: params.kind, projectIds: [], records: [] };
+    // A read across projects: ones archived or deleted since the caller listed them are left out, not an error.
+    const projects = await prisma.project.findMany({ where: { id: { in: requested }, archived: false } });
+    const projectIds: string[] = requested.filter((id) => projects.some((project: any) => project.id === id));
     if (!projectIds.length) return { kind: params.kind, projectIds: [], records: [] };
-    const projects = await prisma.project.findMany({ where: { id: { in: projectIds }, archived: false } });
-    if (projects.length !== projectIds.length) throw createHttpError("PROJECT_NOT_FOUND", "One or more projects were not found.", 404);
     const projectsById = new Map(projects.map((project: any) => [project.id, project]));
     for (const projectId of projectIds) {
       const project = projectsById.get(projectId);

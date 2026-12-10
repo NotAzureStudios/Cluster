@@ -30,6 +30,8 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 // Pictures and videos people can attach, by what the file actually starts with.
 const MAX_ATTACHMENTS = 6;
 const attachmentsSchema = chunkedAttachmentsSchema(MAX_ATTACHMENTS);
+/** Anonymous players: one long video's worth in all, so the portal can't fill the disk. */
+const publicAttachmentsSchema = chunkedAttachmentsSchema(MAX_ATTACHMENTS, 300 * 1024 * 1024);
 export { ATTACHMENT_CHUNK_BYTES };
 
 /** What someone fills in, by kind. The fields become the ticket's text. */
@@ -216,6 +218,7 @@ export function registerPortalRequestRoutes(deps: Deps) {
     if (!(await playerPortalOn())) return notFound(reply);
     const body = requestFields.extend({
       kind: z.enum(["bug", "help", "feedback"]),
+      attachments: publicAttachmentsSchema,
       contactName: z.string().trim().max(120).optional(), contactEmail: z.string().trim().email().max(200).optional().or(z.literal("")), website: z.string().optional(),
     }).parse(request.body || {});
     if (body.website) return reply.code(201).send({ ok: true, code: "SENT", key: "", uploads: [] });
