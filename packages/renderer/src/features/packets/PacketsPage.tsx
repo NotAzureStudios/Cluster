@@ -28,6 +28,12 @@ import { openSharedCreate } from "../create/shared-create-handoff";
 import { PersonnelRecordsPanel } from "../people/PersonnelRecordsPanel";
 import { createPacketWorkflowGate } from "./packet-workflow-gate";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { ClusterActionMenu } from "../../components/ClusterContextActions";
+import { NoteDocument } from "../notes/NoteDocument";
+import { FormItemModal } from "../forms/FormEditor";
+import { openLinkedLibraryItem } from "../library/library-linked-items";
+import { LibraryDropZone } from "../projects/ProjectOverviewWorkbench";
+import "../notes/notes.css";
 
 type PacketStats = {
   total: number;
@@ -80,7 +86,7 @@ type PacketRequirementReport = { releaseId: string; versionLabel: string; revoke
     recipient: { id: string; username: string; displayName: string } | null; integrityIssue?: boolean }> };
 type PacketRequirementCandidate = { id: string; username: string; displayName: string | null };
 type PacketView = "grid" | "list";
-type ResourceFilter = "all" | "pdf" | "video" | "link" | "file";
+type ResourceFilter = "all" | "note" | "pdf" | "video" | "link" | "file";
 
 type PacketCompletionFormOption = { id: string; key: string; title: string; purpose: string; version: number };
 type PacketAuthorDraft = {
@@ -136,7 +142,9 @@ function isLinkResource(item: LibraryItem) {
   return item.type === "link" || item.previewKind === "external";
 }
 
+const CREATED_KIND: Record<string, string> = { note: "Note", form: "Form", whiteboard: "Whiteboard", board: "Board" };
 function resourceKind(item: LibraryItem) {
+  if (CREATED_KIND[item.type]) return CREATED_KIND[item.type];
   if (isPdfResource(item)) return "PDF";
   if (item.type === "youtube-playlist") return "Playlist";
   if (item.type === "youtube-video") return "YouTube";
@@ -156,10 +164,11 @@ function resourceAllowed(item: LibraryItem, settings?: PacketSettings) {
 
 function resourceMatchesFilter(item: LibraryItem, filter: ResourceFilter) {
   if (filter === "all") return true;
+  if (filter === "note") return item.type === "note";
   if (filter === "pdf") return isPdfResource(item);
   if (filter === "video") return isVideoResource(item);
   if (filter === "link") return isLinkResource(item);
-  return !isPdfResource(item) && !isVideoResource(item) && !isLinkResource(item);
+  return item.type !== "note" && !isPdfResource(item) && !isVideoResource(item) && !isLinkResource(item);
 }
 
 function packetUpdated(packet: PacketFolder) {
@@ -258,6 +267,11 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const [packetTab, setPacketTab] = useState<"contents" | "releases" | "people">("contents");
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishVersion, setPublishVersion] = useState("");
+  const [formOpenId, setFormOpenId] = useState<string | null>(null);
+  const [freshNoteId, setFreshNoteId] = useState("");
+  const [linkDraft, setLinkDraft] = useState<{ url: string; title: string } | null>(null);
+  const uploadRef = useRef<((files: File[]) => void) | null>(null);
+  const uploadInput = useRef<HTMLInputElement | null>(null);
   const [publishError, setPublishError] = useState("");
   const [publishOptions, setPublishOptions] = useState<{ notes: "text" | "pdf" | "off"; sourcePdf: boolean; images: boolean; audio: boolean }>({ notes: "text", sourcePdf: false, images: false, audio: false });
   const [packetFormDocument, setPacketFormDocument] = useState<StudioFormDocument | null>(null);
@@ -653,6 +667,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const nextItem = activeVisibleIndex >= 0 && activeVisibleIndex < visibleItems.length - 1 ? visibleItems[activeVisibleIndex + 1] : null;
   const resourceCounts = useMemo(() => ({
     all: items.length,
+    note: items.filter((item) => item.type === "note").length,
     pdf: items.filter(isPdfResource).length,
     video: items.filter(isVideoResource).length,
     link: items.filter(isLinkResource).length,
@@ -707,6 +722,35 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
       if (!refreshed) setMessage("Packet settings saved. Refresh the Packet catalog to reconcile the changes.");
     } else if (result.status === "failed") setMessage(result.error instanceof Error ? result.error.message : "Packet settings could not be saved.");
     setDefinitionPending(false);
+  }
+
+  // The Create suite inside a packet: new notes, forms and links land in its folder.
+  async function createInPacket(body: Record<string, unknown>) {
+    if (!activePacket) return null;
+    const packetId = activePacket.id;
+    try {
+      const item = await api<LibraryItem>("/api/library", { method: "POST", body: JSON.stringify({ ...body, parentId: packetId }) });
+      await loadPacket(packetId, true);
+      setResourceFilter("all"); setResourceQuery(""); setActiveItemId(item.id);
+      return item;
+    } catch (error) { setMessage(error instanceof Error ? error.message : "That wasn't created."); return null; }
+  }
+  async function newNote() { const item = await createInPacket({ title: "Untitled", type: "note", body: "" }); if (item) setFreshNoteId(item.id); }
+  async function newForm() { const item = await createInPacket({ title: "Untitled form", type: "form" }); if (item?.originRef) setFormOpenId(item.originRef); }
+  async function addLink() {
+    const url = linkDraft?.url.trim();
+    if (!url) return;
+    const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    const item = await createInPacket({ title: linkDraft?.title.trim() || href.replace(/^https?:\/\//, "").split("/")[0], type: "link", externalUrl: href });
+    if (item) setLinkDraft(null);
+  }
+  /** A form in this packet becomes the form people fill in to complete it. */
+  async function useAsCompletionForm(item: LibraryItem) {
+    if (!activePacket || !item.originRef || packetWriteGate.current.busy()) return;
+    const packetId = activePacket.id;
+    const result = await packetWriteGate.current.run(() => api(`/api/packets/${encodeURIComponent(packetId)}/definition`, { method: "PATCH", body: JSON.stringify(packetPayload({ ...draftFromPacket(activePacket), completionMode: "form", completionFormId: item.originRef! })) }));
+    if (result.status === "committed") { setMessage(`"${item.title}" is now this packet's completion form.`); await loadPackets(packetId, true, true); }
+    else if (result.status === "failed") setMessage(result.error instanceof Error ? result.error.message : "Publish the form first, then try again.");
   }
 
   async function previewActivePacketPublication() {
@@ -792,7 +836,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const catalogLimit = Math.max(1, Math.min(100, Number(settings?.packetsFeaturedLimit || 100)));
   const visiblePackets = filteredPackets.slice(0, catalogLimit);
   const showDescriptions = settings?.packetsShowDescriptions !== false;
-  const filters: Array<[ResourceFilter, string]> = [["all", "All"], ["pdf", "PDF"], ["video", "Video"], ["link", "Links"], ["file", "Files"]];
+  const filters: Array<[ResourceFilter, string]> = [["all", "All"], ["note", "Notes"], ["pdf", "PDF"], ["video", "Video"], ["link", "Links"], ["file", "Files"]];
   // One list of releases: what this account can open, plus withdrawn ones its authors manage.
   const releaseRows = [
     ...publishedReleases.map((row) => ({ id: row.releaseId, versionLabel: row.versionLabel, count: row.contentsCount as number | null, publishedAt: row.publishedAt as string | null, visible: true, revoked: false, managed: managedReleases.some((release) => release.id === row.releaseId), required: Boolean(row.requiredAcknowledgment), acknowledged: Boolean(row.requiredAcknowledgment?.acknowledgedAt) })),
@@ -873,9 +917,23 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
 
           {activePacket.canAuthor && packetTab === "contents" ? <>
           <div className="packet-resource-tools-v248">
+            <ClusterActionMenu label="New in this packet" triggerLabel="New" icon="plus" items={[
+              { id: "note", label: "Note", icon: "note", onSelect: () => void newNote() },
+              ...(currentUser.isAdmin ? [{ id: "form", label: "Form", icon: "list" as const, onSelect: () => void newForm() }] : []),
+              { id: "link", label: "Link", icon: "link", onSelect: () => setLinkDraft({ url: "", title: "" }) },
+              { id: "upload", label: "Upload files", icon: "upload", separatorBefore: true, onSelect: () => uploadInput.current?.click() },
+            ]} />
+            <input ref={uploadInput} type="file" multiple hidden onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; if (files.length) uploadRef.current?.(files); }} />
             <ClusterSearchField value={resourceQuery} onChange={(event) => setResourceQuery(event.target.value)} placeholder="Search this packet" aria-label="Search packet resources" />
             <div className="packet-filter-bar-v248">{filters.map(([value, label]) => <ClusterButton type="button" variant="quiet" size="compact" key={value} className={resourceFilter === value ? "active" : ""} selected={resourceFilter === value} onClick={() => setResourceFilter(value)}>{label}<b>{resourceCounts[value]}</b></ClusterButton>)}</div>
           </div>
+          {linkDraft ? <form className="pk-inline pk-link" onSubmit={(event) => { event.preventDefault(); void addLink(); }}>
+            <ClusterTextInput autoFocus value={linkDraft.url} placeholder="https://" aria-label="Link" onChange={(event) => setLinkDraft({ ...linkDraft, url: event.target.value })} onKeyDown={(event) => { if (event.key === "Escape") setLinkDraft(null); }} />
+            <ClusterTextInput value={linkDraft.title} placeholder="Title" aria-label="Link title" onChange={(event) => setLinkDraft({ ...linkDraft, title: event.target.value })} />
+            <ClusterButton type="submit" size="compact" variant="primary" disabled={!linkDraft.url.trim()}>Add</ClusterButton>
+            <ClusterButton type="button" size="compact" variant="quiet" onClick={() => setLinkDraft(null)}>Cancel</ClusterButton>
+          </form> : null}
+          <LibraryDropZone folderId={activePacket.id} enabled label={activePacket.title} uploadRef={uploadRef} onUploaded={() => loadPacket(activePacket.id, true)}>
           <div className="packet-reader-layout-v248">
             <nav className="packet-resource-list-v248" aria-label={`${activePacket.title} resources`}>
               {packetLoadError ? <RequestErrorState error={packetLoadError} title="Resources couldn't load" onRetry={() => void loadPacket(activePacket.id, true)} compact /> : loadingPacket ? <div className="packet-state-v248">Loading…</div> : visibleItems.length ? visibleItems.map((item, index) => <ClusterButton type="button" variant="quiet" key={item.id} className={activeItemId === item.id ? "active" : ""} selected={activeItemId === item.id} onClick={() => { setActiveItemId(item.id); if (isPdfResource(item)) setPdfWorkspaceOpen(true); }}>
@@ -883,7 +941,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
                 <LibraryIcon name={itemIconName(item)} size={19} />
                 <span><strong>{item.title}</strong><em>{resourceKind(item)}{formatBytes(item.sizeBytes) ? ` · ${formatBytes(item.sizeBytes)}` : ""}</em></span>
                 {item.pinned && <LibraryIcon name="star" size={13} />}
-              </ClusterButton>) : <div className="packet-state-v248"><strong>{items.length ? "No matches" : "Empty packet"}</strong>{!items.length && <ClusterButton type="button" onClick={() => onOpenLibrary(activePacket.id)} variant="primary" size="compact">Add resources</ClusterButton>}</div>}
+              </ClusterButton>) : <div className="packet-state-v248"><strong>{items.length ? "No matches" : "Empty packet"}</strong>{!items.length && <span className="pk-inline"><ClusterButton type="button" onClick={() => void newNote()} variant="primary" size="compact"><ClusterIcon name="note" />New note</ClusterButton><ClusterButton type="button" onClick={() => uploadInput.current?.click()} variant="secondary" size="compact"><ClusterIcon name="upload" />Upload</ClusterButton></span>}</div>}
             </nav>
             <section className="packet-preview-v248">
               {activeItem ? <>
@@ -897,10 +955,18 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
                     {activeItem.externalUrl && !activeItem.youtubeEmbedUrl && <ClusterLinkButton href={activeItem.externalUrl} target="_blank" rel="noreferrer" variant="quiet" size="compact">Open</ClusterLinkButton>}
                   </div>
                 </header>
-                <div className="packet-preview-body-v248"><LibraryPreview item={activeItem} expanded controls={{ onPrevious: previousItem ? () => setActiveItemId(previousItem.id) : undefined, onNext: nextItem ? () => setActiveItemId(nextItem.id) : undefined, hasPrevious: Boolean(previousItem), hasNext: Boolean(nextItem) }} /></div>
+                {activeItem.type === "note" ? <div className="packet-preview-body-v248 pk-note"><NoteDocument key={activeItem.id} id={activeItem.id} canEdit autoFocusTitle={freshNoteId === activeItem.id} onChange={(doc) => setItems((current) => current.map((entry) => entry.id === activeItem.id && doc.title !== entry.title ? { ...entry, title: doc.title } : entry))} onDelete={() => { setActiveItemId(""); void loadPacket(activePacket.id, true); }} /></div>
+                : activeItem.type === "form" ? <div className="packet-preview-body-v248 pk-form">
+                  <ClusterIcon name="list" /><strong>{activeItem.title}</strong>
+                  <span className="pk-inline"><ClusterButton type="button" variant="primary" size="compact" onClick={() => openLinkedLibraryItem(activeItem, setFormOpenId)}>Edit form</ClusterButton>
+                    {activePacket.packetDefinition.completionFormId === activeItem.originRef ? <span className="pk-done"><ClusterIcon name="check" />Completion form</span>
+                      : <ClusterButton type="button" variant="secondary" size="compact" onClick={() => void useAsCompletionForm(activeItem)}>Use to complete this packet</ClusterButton>}</span>
+                </div>
+                : <div className="packet-preview-body-v248"><LibraryPreview item={activeItem} expanded controls={{ onPrevious: previousItem ? () => setActiveItemId(previousItem.id) : undefined, onNext: nextItem ? () => setActiveItemId(nextItem.id) : undefined, hasPrevious: Boolean(previousItem), hasNext: Boolean(nextItem) }} /></div>}
               </> : <div className="packet-state-v248"><LibraryIcon name="note" size={54} /><strong>Select a resource</strong></div>}
             </section>
           </div>
+          </LibraryDropZone>
           </> : null}
 
           {!activePacket.canAuthor || packetTab === "releases" ? <section className="pk-releases">
@@ -985,6 +1051,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
       total={visibleItems.length || undefined}
     />}
 
+    {formOpenId ? <FormItemModal formId={formOpenId} onClose={() => { setFormOpenId(null); if (activePacket) void loadPacket(activePacket.id, true); }} /> : null}
     {knowledgeView === "packets" && publishOpen && activePacket?.canAuthor && <ClusterModal open onClose={() => { if (!publicationPending) setPublishOpen(false); }} className="modal-card packet-create-modal-v248 pk-modal" ariaLabel={`Publish ${activePacket.title}`}>
       <header><div><h2>Publish</h2><span className="muted">{publicationPreview ? `${publicationPreview.sourceCount} items` : previewPending ? "Checking…" : ""}</span></div><ClusterButton type="button" variant="quiet" size="compact" aria-label="Close" disabled={publicationPending} onClick={() => setPublishOpen(false)}><ClusterIcon name="close" /></ClusterButton></header>
       <p className="muted">Recipients get copies to download, never the original Library files.</p>

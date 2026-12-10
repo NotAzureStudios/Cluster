@@ -121,3 +121,11 @@ details.pk-card summary { cursor: pointer; }
 .pk-inline input[type="date"] { width: auto; }
 .pk-people > .pk-inline select { max-width: 280px; }
 .modal-card.pk-modal { background: var(--cluster-workbench-panel, var(--panel)) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* The Create suite inside a packet: notes edit in place; forms offer their actions. */
+.pk .packet-preview-body-v248.pk-note { display: block; overflow: auto; padding: 0; }
+.pk .packet-preview-body-v248.pk-form { display: grid; place-content: center; justify-items: center; gap: 10px; }
+.pk-form > svg { width: 34px; height: 34px; color: var(--accent); }
+.pk-form > strong { font-size: .95rem; }
+.pk-link { padding: 8px 10px; border-radius: 10px; background: var(--cluster-workbench-panel, var(--panel)); }
+.pk .pj-drop { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 420px; }
+.pk-form .pk-inline > * { flex: 0 0 auto; }

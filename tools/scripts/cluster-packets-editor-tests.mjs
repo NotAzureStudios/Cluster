@@ -16,4 +16,7 @@ check("an already published version gets the next one suggested", ui.includes("f
 check("withdrawing a release asks for a reason and REVOKE RELEASE", ui.includes('revokeConfirmation !== "REVOKE RELEASE"') && ui.includes("revokeReason.trim().length < 10"));
 check("authors get Contents, Releases and People", ui.includes('{ value: "contents"') && ui.includes('{ value: "releases"') && ui.includes('{ value: "people"'));
 
+check("notes open and edit inside the packet", /activeItem\.type === "note" \? <div className="packet-preview-body-v248 pk-note"><NoteDocument/.test(ui));
+check("New makes notes, forms and links in the packet's folder, and files drop in", ui.includes("parentId: packetId") && ui.includes("<LibraryDropZone folderId={activePacket.id}"));
+check("a form in the packet can become its completion form", ui.includes("function useAsCompletionForm(") && ui.includes('completionMode: "form", completionFormId: item.originRef!'));
 console.log(`\n${passed} packets editor checks passed.`);

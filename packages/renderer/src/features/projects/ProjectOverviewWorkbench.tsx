@@ -238,8 +238,10 @@ function ProjectNotes({ project, canEdit, onSaved }: { project: Project; canEdit
 /* ---------- drop files anywhere on Overview ---------- */
 
 /** Drop files anywhere inside to upload them to the project folder (or `resolveFolder`'s folder). */
-export function ProjectFileDropZone({ project, enabled, onUploaded, children, label, resolveFolder, uploadRef }: {
-  project: Project;
+/** Drop or pick files to upload into a Library folder (a project folder, a packet…). */
+export function LibraryDropZone({ folderId, projectId = null, enabled, onUploaded, children, label, resolveFolder, uploadRef }: {
+  folderId: string | null;
+  projectId?: string | null;
   enabled: boolean;
   onUploaded: () => Promise<void> | void;
   children: ReactNode;
@@ -250,14 +252,14 @@ export function ProjectFileDropZone({ project, enabled, onUploaded, children, la
   const [over, setOver] = useState(false);
   const [status, setStatus] = useState("");
   const depth = useRef(0);
-  const active = enabled && Boolean(project.libraryFolderId);
+  const active = enabled && Boolean(folderId || resolveFolder);
   const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types || []).includes("Files");
 
   async function send(file: File, parentId: string) {
     await uploadApi("/api/library/transfers/finalize", {
       file,
       label: `Transfer ${file.name}`,
-      body: { parentId, projectId: project.id, originalName: file.name, relativePath: file.name, mimeType: file.type || "application/octet-stream", conflictPolicy: "rename", classification: "internal", tags: [], metadata: { browserLastModified: file.lastModified } },
+      body: { parentId, projectId, originalName: file.name, relativePath: file.name, mimeType: file.type || "application/octet-stream", conflictPolicy: "rename", classification: "internal", tags: [], metadata: { browserLastModified: file.lastModified } },
       invalidate: ["/api/library"],
       persistBeforeTransfer: false,
     });
@@ -266,8 +268,8 @@ export function ProjectFileDropZone({ project, enabled, onUploaded, children, la
   async function upload(files: File[]) {
     let done = 0;
     try {
-      const parentId = resolveFolder ? await resolveFolder() : project.libraryFolderId;
-      if (!parentId) throw new Error("This project has no Library folder.");
+      const parentId = resolveFolder ? await resolveFolder() : folderId;
+      if (!parentId) throw new Error("There is no folder to upload into.");
       for (const file of files) {
         setStatus(`${file.name.toLowerCase().endsWith(".clo") ? "Importing" : "Uploading"} ${file.name} (${done + 1}/${files.length})…`);
         // A .clo rebuilds its object here; its embedded files upload as themselves.
@@ -275,7 +277,7 @@ export function ProjectFileDropZone({ project, enabled, onUploaded, children, la
         else await send(file, parentId);
         done += 1;
       }
-      setStatus(`${done} file${done === 1 ? "" : "s"} added to ${label || "the project folder"}.`);
+      setStatus(`${done} file${done === 1 ? "" : "s"} added to ${label || "the folder"}.`);
       // Transfers finish processing on the server; refresh twice to pick them up.
       await onUploaded();
       window.setTimeout(() => void onUploaded(), 4000);
@@ -298,7 +300,19 @@ export function ProjectFileDropZone({ project, enabled, onUploaded, children, la
       void filesFromDrop(event.dataTransfer).then((files) => { if (files.length) void upload(files); });
     }}>
     {children}
-    {over ? <div className="pj-drop__veil" aria-hidden="true"><ClusterIcon name="upload" /><strong>Drop to add to {label || project.name}</strong></div> : null}
+    {over ? <div className="pj-drop__veil" aria-hidden="true"><ClusterIcon name="upload" /><strong>Drop to add to {label || "this folder"}</strong></div> : null}
     {status ? <div className="pj-drop__status" role="status">{status}</div> : null}
   </div>;
+}
+
+export function ProjectFileDropZone({ project, label, ...rest }: {
+  project: Project;
+  enabled: boolean;
+  onUploaded: () => Promise<void> | void;
+  children: ReactNode;
+  label?: string;
+  resolveFolder?: () => Promise<string | null>;
+  uploadRef?: MutableRefObject<((files: File[]) => void) | null>;
+}) {
+  return <LibraryDropZone folderId={project.libraryFolderId || null} projectId={project.id} label={label || project.name} {...rest} />;
 }
