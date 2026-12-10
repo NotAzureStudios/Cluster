@@ -172,6 +172,8 @@ enum Route: Hashable {
     case packets
     case packet(id: String, title: String)
     case search
+    case channels
+    case channel(id: String, title: String)
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -211,6 +213,8 @@ extension View {
             case .packets: PacketsView()
             case let .packet(id, title): PacketView(packetId: id, title: title)
             case .search: SearchView()
+            case .channels: ChannelsView()
+            case let .channel(id, title): ChannelView(channelId: id, title: title)
             }
         }
     }

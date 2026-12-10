@@ -99,4 +99,23 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(FolderLook.symbol("icon:simple-icons:github"), "folder.fill")
         XCTAssertEqual(FolderLook.symbol(nil), "folder.fill")
     }
+
+    func testChannelStats() throws {
+        XCTAssertEqual(Stat.change(120, 100)!, 0.2, accuracy: 0.0001)
+        XCTAssertNil(Stat.change(5, 0))
+        XCTAssertEqual(Stat.duration(199), "3:19")
+        XCTAssertEqual(Stat.signed(0), "0")
+        let data = try decode("""
+        {"ok":true,"channel":{"id":"c1","channelId":"UC","title":"Azure Studios","handle":"@azurestudios","thumbnailUrl":null,"subscriberCount":4820,
+        "videoCount":10,"viewCount":183400,"status":"reauth","lastError":"Connect again.","lastSyncedAt":"2026-12-04T16:56:31.133Z"},"days":28,"lastDay":"2026-12-02",
+        "totals":{"current":{"views":36039,"watchHours":1922.1,"subscribers":364,"avgViewSeconds":199,"likes":1120},
+        "previous":{"views":28061,"watchHours":1496.6,"subscribers":364,"avgViewSeconds":200,"likes":1120}},
+        "series":[{"day":"2026-11-05","views":503,"watchMinutes":1610,"subscribers":11}],
+        "videos":[{"videoId":"demo0abc","channelId":"c1","title":"Raft","publishedAt":"2026-12-04T16:56:31.143Z","thumbnailUrl":null,"durationSeconds":480,
+        "privacyStatus":"public","views":30000,"likes":900,"comments":120,"views28d":8000,"watchMinutes28d":24000,"avgViewSeconds28d":200,
+        "avgViewPercent28d":52,"subscribersGained28d":40,"projectId":null}]}
+        """, as: ChannelAnalytics.self)
+        XCTAssertEqual(data.series.first?.date, ClusterDate.parse("2026-11-05"))
+        XCTAssertEqual(data.videos.first?.avgViewPercent28d, 52)
+    }
 }

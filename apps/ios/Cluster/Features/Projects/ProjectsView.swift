@@ -6,12 +6,25 @@ struct ProjectsView: View {
     @State private var path = NavigationPath()
     @State private var creating = false
     @State private var version = 0
+    /// Connected channels, or nil when Channels is off for you.
+    @State private var channels: Int?
 
     var body: some View {
         NavigationStack(path: $path) {
             Loader(load: { try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true } }) { projects, _ in
                 let shown = query.nonEmpty.map { term in projects.filter { $0.name.localizedCaseInsensitiveContains(term) || ($0.clientName ?? "").localizedCaseInsensitiveContains(term) } } ?? projects
                 List {
+                    if query.isEmpty, let channels {
+                        Section {
+                            NavigationLink(value: Route.channels) {
+                                LabeledContent {
+                                    Text(channels == 1 ? "1 channel" : "\(channels) channels")
+                                } label: {
+                                    Label("Channels", systemImage: "play.rectangle")
+                                }
+                            }
+                        }
+                    }
                     if shown.isEmpty { EmptyNote(text: query.isEmpty ? "No projects yet" : "No matches") }
                     ForEach(shown.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }) { project in
                         NavigationLink(value: Route.project(id: project.id, name: project.name)) { ProjectRow(project: project) }
@@ -20,6 +33,7 @@ struct ProjectsView: View {
                 .searchable(text: $query, prompt: "Search projects")
             }
             .id(version)
+            .task { channels = (try? await model.client.get("/api/youtube/overview", as: ChannelOverview.self))?.channels.count }
             .navigationTitle("Projects")
             .toolbar {
                 if model.user?.isAdmin == true {

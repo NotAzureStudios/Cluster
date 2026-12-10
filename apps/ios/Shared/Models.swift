@@ -800,3 +800,50 @@ struct SearchResult: Decodable, Identifiable, Hashable {
 }
 
 struct SearchResults: Decodable { let results: [SearchResult] }
+
+// MARK: Channels
+
+struct YouTubeChannel: Decodable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let handle: String?
+    let thumbnailUrl: String?
+    let subscriberCount: Int?
+    let videoCount: Int?
+    let viewCount: Int?
+    let status: String?
+    let lastError: String?
+    let lastSyncedAt: Date?
+}
+
+struct ChannelOverview: Decodable { let canManage: Bool?; let channels: [YouTubeChannel] }
+
+struct ChannelAnalytics: Decodable {
+    struct Totals: Decodable { let views: Int; let watchHours: Double; let subscribers: Int; let avgViewSeconds: Int; let likes: Int }
+    struct Period: Decodable { let current: Totals; let previous: Totals }
+    struct Day: Decodable, Identifiable { let day: String; let views: Int; let watchMinutes: Int; let subscribers: Int; var id: String { day }
+        var date: Date { ClusterDate.parse(day) ?? .distantPast }
+    }
+    struct Video: Decodable, Identifiable, Hashable {
+        let videoId: String
+        let title: String
+        let publishedAt: Date?
+        let thumbnailUrl: String?
+        let durationSeconds: Int?
+        let privacyStatus: String?
+        let views: Int?
+        let likes: Int?
+        let comments: Int?
+        let views28d: Int?
+        let avgViewPercent28d: Double?
+        let subscribersGained28d: Int?
+        let projectId: String?
+        var id: String { videoId }
+    }
+    let channel: YouTubeChannel
+    let days: Int
+    let lastDay: String?
+    let totals: Period
+    let series: [Day]
+    let videos: [Video]
+}
