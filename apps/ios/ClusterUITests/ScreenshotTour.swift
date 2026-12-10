@@ -89,6 +89,13 @@ final class ScreenshotTour: XCTestCase {
             snap("28 Note")
             _ = tap(app.buttons["Done"])
         }
+        tab("Home")
+        if tap(app.buttons["Search"]) {
+            let field = app.searchFields.firstMatch
+            if field.waitForExistence(timeout: 5) { field.typeText("dock") }
+            snap("29 Search")
+            back()
+        }
     }
 
     private func back() {

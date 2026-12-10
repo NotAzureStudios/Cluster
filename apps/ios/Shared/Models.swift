@@ -781,3 +781,19 @@ struct PacketAcknowledgment: Decodable {
     struct Record: Decodable { let acknowledgedAt: Date? }
     let acknowledgment: Record?
 }
+
+// MARK: Search
+
+struct SearchResult: Decodable, Identifiable, Hashable {
+    struct Resource: Decodable, Hashable { let kind: String; let id: String; let projectId: String? }
+    let id: String
+    let kind: String
+    let title: String
+    let detail: String?
+    let projectId: String?
+    let projectName: String?
+    let avatarUrl: String?
+    let resource: Resource?
+}
+
+struct SearchResults: Decodable { let results: [SearchResult] }

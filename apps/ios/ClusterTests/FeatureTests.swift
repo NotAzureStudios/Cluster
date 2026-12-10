@@ -78,4 +78,19 @@ final class FeatureTests: XCTestCase {
         // Same spot: this side's insert goes first, as on the server.
         XCTAssertEqual(TextOT.merge(base: "", local: "A", server: "B"), "AB")
     }
+
+    func testSearch() throws {
+        let found = try decode("""
+        {"users":[],"results":[{"id":"c1","kind":"comment","title":"second probe","detail":"Azure · Island","projectId":"p1",
+        "resource":{"kind":"card","id":"card1","projectId":"p1"},"flags":[],"score":40},
+        {"id":"u1","kind":"person","title":"Mara Quill","detail":"Art","resource":{"kind":"user","id":"u1"},"avatarUrl":null},
+        {"id":"t1","kind":"timeline","title":"Milestone","projectId":"p1","projectName":"Azure","resource":{"kind":"timeline","id":"t1","projectId":"p1"}},
+        {"id":"x1","kind":"mystery","title":"Unknown","resource":null}]}
+        """, as: SearchResults.self).results
+        XCTAssertEqual(SearchView.route(found[0]), .card(id: "card1"))
+        XCTAssertEqual(SearchView.route(found[1]), .person(id: "u1"))
+        XCTAssertEqual(SearchView.route(found[2]), .project(id: "p1", name: "Azure"))
+        XCTAssertNil(SearchView.route(found[3]))
+        XCTAssertEqual(SearchView.groups(found).map(\.title), ["People", "Work", "Schedule", "More"])
+    }
 }

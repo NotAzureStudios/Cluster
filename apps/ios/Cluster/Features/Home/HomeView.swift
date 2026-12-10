@@ -73,6 +73,8 @@ struct HomeView: View {
             .navigationTitle(Format.greeting(model.user?.name))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("Search")
                     Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
                         .accessibilityLabel("Scan an inventory label")
                     NavigationLink(value: Route.notifications) {
