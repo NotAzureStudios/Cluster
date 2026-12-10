@@ -8,7 +8,7 @@ import { ChatPage } from "../chat/ChatPage";
 import { HomeBanners } from "../chat/HomeBanners";
 import { nativeShell, switchServer } from "../mobile/native-shell";
 import type { PortalContext } from "./portal-context";
-import { PortalRequestForm, type PortalKind, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
+import { PortalComposer, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
 import { PortalThemeToggle } from "./portal-theme";
 import { PortalMedia } from "./PlayerPortal";
 
@@ -85,14 +85,11 @@ function RequestList({ rows, onOpen }: { rows: Row[]; onOpen: (code: string) => 
 }
 
 function NewClientRequest({ onCancel, onCreated }: { onCancel: () => void; onCreated: (code: string) => void }) {
-  const [kind, setKind] = useState<PortalKind>("request");
   const [projects, setProjects] = useState<PortalProject[]>([]);
   useEffect(() => { void api<{ projects: PortalProject[] }>("/api/portal/client/projects").then((value) => setProjects(value.projects.map((project) => ({ id: project.id, name: project.name })))).catch(() => undefined); }, []);
   return <section className="portal__page">
-    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onCancel}><ClusterIcon name="chevron-left" /></button><h1>New request</h1>
-      <div className="portal__seg" role="radiogroup">{(["request", "bug", "help", "feedback"] as const).map((value) => <button key={value} type="button" role="radio" aria-selected={kind === value} onClick={() => setKind(value)}>{KIND[value]}</button>)}</div>
-    </header>
-    <PortalRequestForm key={kind} kind={kind} projects={projects} contact={false}
+    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onCancel} aria-label="Back"><ClusterIcon name="chevron-left" /></button><h1>New request</h1></header>
+    <PortalComposer kinds={["request", "bug", "help", "feedback"]} projects={projects} contact={false}
       onSubmit={(payload) => api<PortalSubmitResult>("/api/portal/client/requests", { method: "POST", body: JSON.stringify(payload) })}
       attachmentTarget={(result) => ({ base: `/api/portal/client/requests/${result.code}/attachments`, query: "" })}
       onDone={(result) => onCreated(result.code)} />
