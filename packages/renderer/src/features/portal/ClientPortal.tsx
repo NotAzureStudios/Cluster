@@ -9,6 +9,7 @@ import { HomeBanners } from "../chat/HomeBanners";
 import { nativeShell, switchServer } from "../mobile/native-shell";
 import type { PortalContext } from "./portal-context";
 import { PortalRequestForm, type PortalKind, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
+import { PortalThemeToggle } from "./portal-theme";
 import { PortalMedia } from "./PlayerPortal";
 
 type Ticket = { title: string; stage: string; done: boolean; archived: boolean } | null;
@@ -38,8 +39,9 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
 
   return <div className="portal" data-audience="client">
     <header className="portal__bar">
-      <div className="portal__brand"><strong>{context.studioName}</strong><span className="portal__badge">Client portal</span></div>
+      <div className="portal__brand"><strong>{context.studioName}</strong></div>
       <nav className="portal__nav" aria-label="Portal">{VIEWS.map(([id, label, icon]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setOpenCode(null); setComposing(false); void load(); }}><ClusterIcon name={icon} /><span>{label}</span></button>)}</nav>
+      <PortalThemeToggle />
       <div className="portal__account">
         <button type="button" className="portal__me" aria-expanded={menu} onClick={() => setMenu(!menu)}>{user.avatarUrl ? <img src={`${API_URL}${user.avatarUrl}`} alt="" /> : <span>{user.name.slice(0, 1).toUpperCase()}</span>}</button>
         {menu ? <div className="portal__menu" role="menu"><p><strong>{user.name}</strong><small>@{user.username} · Client</small></p>
@@ -122,7 +124,7 @@ function ClientThread({ code, onBack }: { code: string; onBack: () => void }) {
         {detail.messages.map((message) => <article key={message.id} className="pp__msg" data-from={message.from}><strong>{message.from === "studio" ? "Studio" : "You"}</strong><div className="pp__md">{renderMarkdown(message.body)}</div><time>{formatRelativeTime(message.createdAt)}</time></article>)}
       </div>
       {detail.status !== "closed" ? <form className="portal__panel pp__reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        <textarea value={reply} rows={3} maxLength={8000} placeholder="Write a reply…" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
+        <textarea value={reply} rows={3} maxLength={8000} placeholder="Reply" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
         <ClusterButton type="submit" variant="primary" busy={busy} disabled={!reply.trim()}>Send</ClusterButton>
         {error ? <p className="portal__error" role="alert">{error}</p> : null}
       </form> : <p className="portal__muted">This conversation is closed.</p>}

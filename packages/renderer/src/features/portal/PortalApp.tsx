@@ -16,6 +16,7 @@ import { nativeShell, switchServer } from "../mobile/native-shell";
 import { loadPortalContext, type PortalContext } from "./portal-context";
 import { PlayerPortal } from "./PlayerPortal";
 import { ClientPortal } from "./ClientPortal";
+import { applyPortalTheme, PortalThemeToggle } from "./portal-theme";
 import "./portal.css";
 
 type Project = { id: string; name: string; color: string | null; status: string; targetDate: string | null; libraryFolderId: string | null; access: string };
@@ -35,12 +36,13 @@ export default function PortalApp({ initialContext }: { initialContext: PortalCo
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const reload = useCallback(() => loadPortalContext().then((next) => { setContext(next); setSigningIn(false); }).catch(() => undefined), []);
+  useEffect(() => { applyPortalTheme(); }, []);
   useEffect(() => { document.title = `${context.studioName} · Portal`; }, [context.studioName]);
   // The studio's primary color leads, as in Cluster.
   useEffect(() => {
     const root = document.documentElement.style;
-    if (context.colors?.primary) root.setProperty("--accent", context.colors.primary);
-    if (context.colors?.secondary) root.setProperty("--accent-2", context.colors.secondary);
+    root.setProperty("--accent", context.colors?.primary || "#57c1ff");
+    root.setProperty("--accent-2", context.colors?.secondary || "#8ae7ff");
   }, [context.colors?.primary, context.colors?.secondary]);
   useEffect(() => { if (!context.user) void api<AuthConfig>("/api/auth/config").then(setAuthConfig).catch(() => undefined); }, [context.user]);
   const signOut = async () => { await api("/api/auth/logout", { method: "POST" }).catch(() => undefined); await reload(); };
@@ -104,6 +106,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
           <ClusterIcon name={VIEW_ICON[id]} /><span>{id === "home" ? "Home" : CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[id].label}</span>
         </button>)}
       </nav>
+      <PortalThemeToggle />
       <div className="portal__account">
         <button type="button" className="portal__me" aria-expanded={menu} onClick={() => setMenu(!menu)}>
           {user.avatarUrl ? <img src={`${API_URL}${user.avatarUrl}`} alt="" /> : <span>{user.name.slice(0, 1).toUpperCase()}</span>}

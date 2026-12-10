@@ -63,7 +63,6 @@ const requestFields = z.object({
   expected: z.string().trim().max(2000).optional(),
   platform: z.string().trim().max(120).optional(),
   category: z.string().trim().max(40).optional(),
-  rating: z.number().int().min(1).max(5).optional(),
   attachments: attachmentsSchema,
 });
 type RequestFields = z.infer<typeof requestFields>;
@@ -75,7 +74,6 @@ function composeBody(fields: RequestFields) {
     if (fields.expected) parts.push(`**Expected**\n${fields.expected}`);
     if (fields.platform) parts.push(`**Platform** ${fields.platform}`);
   }
-  if (fields.kind === "feedback" && fields.rating) parts.push(`**Rating** ${"★".repeat(fields.rating)}${"☆".repeat(5 - fields.rating)}`);
   return parts.join("\n\n").slice(0, 16000);
 }
 function categoryFor(fields: RequestFields) {

@@ -47,7 +47,7 @@ check("bug reports route to the project's team", /projectId/.test(ticketRoutes) 
 check("the old portal request room is gone", !ticketRoutes.includes("/api/studio/portal-requests") && !chatPage.includes("PortalRequestsRoom"));
 
 check("the sidebar badges Chat and Tickets", /badge=\{chatUnread/.test(sidebar) && /badge=\{ticketsWaiting/.test(sidebar) && sidebar.includes("/api/studio/tickets/summary") && sidebar.includes("/api/chat/summary"));
-check("each portal form fits its use", form.includes("Steps to reproduce") && form.includes("Topic") && form.includes("Rating") && form.includes("Pick a project"));
+check("each portal form fits its use", form.includes("<span>Steps</span>") && form.includes("Topic") && form.includes("Pick a project"));
 check("portal uploads go in chunks", /uploadPortalAttachments/.test(form) && /octet-stream/.test(form));
 check("the portal keeps no filler hero", !player.includes("How can we help") && !portalCss.includes(".pp__hero"));
 check("the portal follows the studio's primary colour", /--portal-accent:\s*var\(--accent\)/.test(portalCss));

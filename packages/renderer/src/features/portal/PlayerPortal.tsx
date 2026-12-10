@@ -6,6 +6,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { StudioFormRunner, type StudioFormDocument } from "../studio-systems/StudioFormRunner";
 import type { PortalContext } from "./portal-context";
+import { PortalThemeToggle } from "./portal-theme";
 import { PortalRequestForm, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
 
 type Kind = "bug" | "help" | "feedback";
@@ -14,10 +15,10 @@ type Ticket = { code: string; kind: string; title: string; body: string; status:
 type Application = { id: string; key: string; title: string; description?: string | null; versions?: StudioFormDocument["version"][] };
 type Page = { name: "home" } | { name: "new"; kind: Kind } | { name: "apply" } | { name: "ticket"; code: string; key: string } | { name: "find" };
 
-const KINDS: Record<Kind, { label: string; icon: ClusterIconName; hint: string }> = {
-  bug: { label: "Report a bug", icon: "warning", hint: "Something broke" },
-  help: { label: "Get help", icon: "ticket", hint: "Open a support ticket" },
-  feedback: { label: "Send feedback", icon: "spark", hint: "Ideas and thoughts" },
+const KINDS: Record<Kind, { label: string; icon: ClusterIconName }> = {
+  bug: { label: "Report a bug", icon: "warning" },
+  help: { label: "Get help", icon: "ticket" },
+  feedback: { label: "Send feedback", icon: "spark" },
 };
 const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
 const STORE = "cluster.portal.requests";
@@ -46,8 +47,9 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
 
   return <div className="portal" data-audience="player">
     <header className="portal__bar">
-      <button type="button" className="portal__brand portal__brand--link" onClick={() => setPage({ name: "home" })}><strong>{context.studioName}</strong><span className="portal__badge">Community</span></button>
+      <button type="button" className="portal__brand portal__brand--link" onClick={() => setPage({ name: "home" })}><strong>{context.studioName}</strong></button>
       <span className="portal__spacer" />
+      <PortalThemeToggle />
       {context.user ? <span className="portal__muted">Signed in as {context.user.name}</span> : onSignIn ? <ClusterButton size="compact" variant="quiet" onClick={onSignIn}>Sign in</ClusterButton> : null}
     </header>
     <main className="portal__main portal__main--narrow">
@@ -70,12 +72,12 @@ function pageFromLocation(base: string): Page {
 function PlayerHome({ context, news, applicationsOpen, go }: { context: PortalContext; news: Array<{ id: string; title: string; body: string; publishedAt: string }>; applicationsOpen: boolean; go: (page: Page) => void }) {
   const saved = readSaved();
   return <div className="pp">
-    <div className="pp__actions">
-      {(Object.keys(KINDS) as Kind[]).map((kind) => <button key={kind} type="button" onClick={() => go({ name: "new", kind })}><ClusterIcon name={KINDS[kind].icon} /><strong>{KINDS[kind].label}</strong><small>{KINDS[kind].hint}</small></button>)}
-      {applicationsOpen ? <button type="button" onClick={() => go({ name: "apply" })}><ClusterIcon name="users" /><strong>Apply to join</strong></button> : null}
-      <button type="button" onClick={() => go({ name: "find" })}><ClusterIcon name="search" /><strong>Check a request</strong></button>
-    </div>
-    {saved.length ? <section className="portal__panel"><header><h2>Your requests</h2><small>on this device</small></header>
+    <nav className="pp__menu" aria-label="What do you need?">
+      {(Object.keys(KINDS) as Kind[]).map((kind) => <button key={kind} type="button" onClick={() => go({ name: "new", kind })}><i data-kind={kind}><ClusterIcon name={KINDS[kind].icon} /></i><strong>{KINDS[kind].label}</strong><ClusterIcon name="chevron-right" /></button>)}
+      {applicationsOpen ? <button type="button" onClick={() => go({ name: "apply" })}><i data-kind="apply"><ClusterIcon name="users" /></i><strong>Apply to join</strong><ClusterIcon name="chevron-right" /></button> : null}
+      <button type="button" onClick={() => go({ name: "find" })}><i data-kind="find"><ClusterIcon name="search" /></i><strong>Check a request</strong><ClusterIcon name="chevron-right" /></button>
+    </nav>
+    {saved.length ? <section className="portal__panel"><header><h2>Your requests</h2></header>
       <ul className="pp__list">{saved.map((item) => <li key={item.code}><button type="button" onClick={() => go({ name: "ticket", code: item.code, key: item.key })}><code>{item.code}</code><span>{item.title}</span><ClusterIcon name="chevron-right" /></button></li>)}</ul>
     </section> : null}
     {news.length ? <section className="portal__panel"><header><h2>News</h2></header>
@@ -143,7 +145,7 @@ function TicketView({ code, secret, onBack }: { code: string; secret: string; on
     </header>
     {error && !ticket ? <p className="portal__empty">{error}</p> : null}
     {ticket ? <>
-      <p className="pp__keep">Request <code>{ticket.code}</code>. Keep this page's link to come back: <button type="button" onClick={() => void navigator.clipboard?.writeText(link)}>Copy link</button></p>
+      <p className="pp__keep"><code>{ticket.code}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(link)}>Copy link</button></p>
       <div className="portal__panel pp__thread">
         {ticket.body ? <article className="pp__msg" data-from="you"><div className="pp__md">{renderMarkdown(ticket.body)}</div>
           {ticket.attachments?.length ? <PortalMedia files={ticket.attachments} query={`?key=${encodeURIComponent(secret)}`} /> : null}
@@ -152,7 +154,7 @@ function TicketView({ code, secret, onBack }: { code: string; secret: string; on
         {ticket.messages.map((message) => <article key={message.id} className="pp__msg" data-from={message.from}><strong>{message.from === "studio" ? "Studio" : "You"}</strong><div className="pp__md">{renderMarkdown(message.body)}</div><time>{formatRelativeTime(message.createdAt)}</time></article>)}
       </div>
       {ticket.status !== "closed" ? <form className="portal__panel pp__reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        <textarea value={reply} rows={3} maxLength={8000} placeholder="Write a reply…" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
+        <textarea value={reply} rows={3} maxLength={8000} placeholder="Reply" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
         <ClusterButton type="submit" variant="primary" busy={busy} disabled={!reply.trim()}>Send</ClusterButton>
         {error ? <p className="portal__error" role="alert">{error}</p> : null}
       </form> : <p className="portal__muted">This conversation is closed.</p>}

@@ -44,7 +44,7 @@ export function PortalRequestForm({ kind, projects, contact, submitLabel = "Send
   attachmentTarget: (result: PortalSubmitResult) => { base: string; query: string };
   onDone: (result: PortalSubmitResult, title: string, failedUploads: number) => void;
 }) {
-  const [draft, setDraft] = useState({ title: "", body: "", steps: "", expected: "", platform: "", category: kind === "help" ? "" : kind === "feedback" ? "idea" : "", projectId: projects.length === 1 ? projects[0].id : "", rating: 0, contactName: "", contactEmail: "", website: "" });
+  const [draft, setDraft] = useState({ title: "", body: "", steps: "", expected: "", platform: "", category: kind === "help" ? "" : kind === "feedback" ? "idea" : "", projectId: projects.length === 1 ? projects[0].id : "", contactName: "", contactEmail: "", website: "" });
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -70,7 +70,6 @@ export function PortalRequestForm({ kind, projects, contact, submitLabel = "Send
         kind, title: draft.title.trim(), body: draft.body.trim(),
         ...(kind === "bug" ? { steps: draft.steps.trim() || undefined, expected: draft.expected.trim() || undefined, platform: draft.platform.trim() || undefined } : {}),
         ...(kind === "help" || kind === "feedback" ? { category: draft.category || undefined } : {}),
-        ...(kind === "feedback" && draft.rating ? { rating: draft.rating } : {}),
         ...(draft.projectId ? { projectId: draft.projectId } : {}),
         ...(contact ? { contactName: draft.contactName.trim() || undefined, contactEmail: draft.contactEmail.trim(), website: draft.website } : {}),
         attachments: files.map((file) => ({ name: file.name, type: file.type, size: file.size })),
@@ -90,24 +89,21 @@ export function PortalRequestForm({ kind, projects, contact, submitLabel = "Send
   return <form className="portal__panel pp__form" onSubmit={(event) => { event.preventDefault(); void send(); }}>
     {kind === "bug" && projects.length ? <label><span>Project</span><select value={draft.projectId} required onChange={(event) => set({ projectId: event.target.value })}>
       <option value="">Pick a project…</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label> : null}
-    {kind === "request" && projects.length ? <label><span>Project <small>optional</small></span><select value={draft.projectId} onChange={(event) => set({ projectId: event.target.value })}>
+    {kind === "request" && projects.length ? <label><span>Project</span><select value={draft.projectId} onChange={(event) => set({ projectId: event.target.value })}>
       <option value="">None</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label> : null}
     {kind === "help" ? <label><span>Topic</span><select value={draft.category} required onChange={(event) => set({ category: event.target.value })}>
       <option value="">Pick a topic…</option>{HELP_TOPICS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}
     {kind === "feedback" ? <div className="pp__field"><span>Type</span><div className="portal__seg" role="radiogroup">{FEEDBACK_TYPES.map(([value, label]) => <button key={value} type="button" role="radio" aria-selected={draft.category === value} onClick={() => set({ category: value })}>{label}</button>)}</div></div> : null}
-    <label><span>{kind === "bug" ? "Summary" : "Subject"}</span><input value={draft.title} maxLength={160} required minLength={3} placeholder={kind === "bug" ? "Crash when opening the map" : ""} onChange={(event) => set({ title: event.target.value })} /></label>
-    <label><span>{kind === "bug" ? "What happened" : kind === "feedback" ? "Your feedback" : "Details"}</span><textarea value={draft.body} maxLength={8000} rows={kind === "bug" ? 4 : 6} required onChange={(event) => set({ body: event.target.value })} /></label>
+    <label><span>{kind === "bug" ? "Summary" : "Subject"}</span><input value={draft.title} maxLength={160} required minLength={3} onChange={(event) => set({ title: event.target.value })} /></label>
+    <label><span>{kind === "feedback" ? "Feedback" : "Details"}</span><textarea value={draft.body} maxLength={8000} rows={kind === "bug" ? 4 : 6} required onChange={(event) => set({ body: event.target.value })} /></label>
     {kind === "bug" ? <>
-      <label><span>Steps to reproduce <small>optional</small></span><textarea value={draft.steps} maxLength={4000} rows={3} placeholder={"1. \n2. \n3. "} onChange={(event) => set({ steps: event.target.value })} /></label>
+      <label><span>Steps</span><textarea value={draft.steps} maxLength={4000} rows={3} onChange={(event) => set({ steps: event.target.value })} /></label>
       <div className="pp__row">
-        <label><span>What you expected <small>optional</small></span><input value={draft.expected} maxLength={2000} onChange={(event) => set({ expected: event.target.value })} /></label>
-        <label><span>Platform and version <small>optional</small></span><input value={draft.platform} maxLength={120} placeholder="Windows 11, build 0.4.2" onChange={(event) => set({ platform: event.target.value })} /></label>
+        <label><span>Expected</span><input value={draft.expected} maxLength={2000} onChange={(event) => set({ expected: event.target.value })} /></label>
+        <label><span>Platform</span><input value={draft.platform} maxLength={120} onChange={(event) => set({ platform: event.target.value })} /></label>
       </div>
     </> : null}
-    {kind === "feedback" ? <div className="pp__field"><span>Rating <small>optional</small></span><div className="pp__stars" role="radiogroup" aria-label="Rating">
-      {[1, 2, 3, 4, 5].map((value) => <button key={value} type="button" role="radio" aria-checked={draft.rating === value} aria-label={`${value} of 5`} data-on={draft.rating >= value || undefined} onClick={() => set({ rating: draft.rating === value ? 0 : value })}>★</button>)}
-    </div></div> : null}
-    <div className="pp__field"><span>{kind === "bug" ? "Screenshots or clips" : "Pictures or videos"} <small>optional · up to {MAX_FILES}</small></span>
+    <div className="pp__field"><span>Attachments</span>
       <div className="pp__files">
         {files.map((file, index) => <span key={`${file.name}-${index}`} className="pp__file"><ClusterIcon name={file.type.startsWith("video/") ? "video" : "image"} /><span>{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}
         {files.length < MAX_FILES ? <button type="button" className="pp__add-file" onClick={() => picker.current?.click()}><ClusterIcon name="plus" />Add</button> : null}
@@ -116,8 +112,8 @@ export function PortalRequestForm({ kind, projects, contact, submitLabel = "Send
     </div>
     {contact ? <>
       <div className="pp__row">
-        <label><span>Name <small>optional</small></span><input value={draft.contactName} maxLength={120} onChange={(event) => set({ contactName: event.target.value })} /></label>
-        <label><span>Email <small>{kind === "help" ? "for replies" : "optional"}</small></span><input type="email" value={draft.contactEmail} maxLength={200} onChange={(event) => set({ contactEmail: event.target.value })} /></label>
+        <label><span>Name</span><input value={draft.contactName} maxLength={120} onChange={(event) => set({ contactName: event.target.value })} /></label>
+        <label><span>Email</span><input type="email" value={draft.contactEmail} maxLength={200} onChange={(event) => set({ contactEmail: event.target.value })} /></label>
       </div>
       <label className="pp__trap" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={draft.website} onChange={(event) => set({ website: event.target.value })} /></label>
     </> : null}
