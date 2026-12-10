@@ -177,6 +177,7 @@ struct StatusEditor: View {
                             if availability == option.0 { Image(systemName: "checkmark").foregroundStyle(Color.clusterAccent) }
                         }
                     }
+                    .tint(.primary)
                 }
             }
             Section("Status message") {

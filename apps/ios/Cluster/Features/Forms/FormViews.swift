@@ -301,6 +301,7 @@ private struct FormFieldInput: View {
             }
             .contentShape(Rectangle())
         }
+        .tint(.primary)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
