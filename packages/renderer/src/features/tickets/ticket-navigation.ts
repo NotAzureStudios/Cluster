@@ -38,3 +38,8 @@ export function readPendingTicketWorkspaceContext(): ClusterTicketWorkspaceConte
   pendingTicketWorkspaceContext = null;
   return unwrapSessionHandoff(pending);
 }
+
+/** Whether a ticket workspace handoff is waiting, without taking it. */
+export function hasPendingTicketWorkspaceContext() {
+  return Boolean(pendingTicketWorkspaceContext);
+}

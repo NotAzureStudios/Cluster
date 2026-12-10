@@ -52,6 +52,7 @@ export function PortalSettingsPanel() {
       {settings[site.key].enabled ? <div className="psp__body">
         <label className="psp__field"><span>Address</span><input value={settings[site.key].host} placeholder="portal.yourstudio.com" spellCheck={false} autoCapitalize="off" onChange={(event) => patchSite(site.key, { host: event.target.value.trim().toLowerCase() })} /></label>
         <p className="psp__muted">{settings[site.key].host ? <>Point <code>{settings[site.key].host}</code> at this server the same way as the main address (DNS plus your proxy or tunnel). Studio pages and APIs aren't reachable there.</> : <>Served at <code>/portal</code> on the main address.</>}</p>
+        {site.key === "player" ? <PlayerProjects value={settings.player.projectIds} onChange={(projectIds) => setSettings({ ...settings, player: { ...settings.player, projectIds } })} /> : null}
         {site.key === "contractor" ? <fieldset className="psp__features"><legend>Contractors can use</legend>
           {CLUSTER_CONTRACTOR_PORTAL_FEATURES.map((feature) => <label key={feature}><input type="checkbox" checked={settings.contractor.features.includes(feature)} onChange={(event) => setSettings({ ...settings, contractor: { ...settings.contractor, features: event.target.checked ? CLUSTER_CONTRACTOR_PORTAL_FEATURES.filter((entry) => entry === feature || settings.contractor.features.includes(entry)) : settings.contractor.features.filter((entry) => entry !== feature) } })} />
             <span><strong>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].label}</strong><small>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].description}</small></span></label>)}
@@ -64,4 +65,14 @@ export function PortalSettingsPanel() {
       <dl>{CLUSTER_ACCOUNT_TYPES.map((type) => <div key={type}><dt>{CLUSTER_ACCOUNT_TYPE_INFO[type].label}</dt><dd>{CLUSTER_ACCOUNT_TYPE_INFO[type].description}{CLUSTER_ACCOUNT_TYPE_INFO[type].requiresExpiry ? " Needs an access end date." : ""}</dd></div>)}</dl>
     </section>
   </div>;
+}
+
+/** Which projects players can pick when they report a bug. None picked: every active project. */
+function PlayerProjects({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => { void api<Array<{ id: string; name: string; archived?: boolean }>>("/api/projects").then((rows) => setProjects((Array.isArray(rows) ? rows : []).filter((row) => !row.archived))).catch(() => undefined); }, []);
+  return <fieldset className="psp__features"><legend>Projects in bug reports</legend>
+    <p className="psp__muted">{value.length ? "Players pick from these." : "Players pick from every active project. Choose some to limit the list."}</p>
+    {projects.map((project) => <label key={project.id}><input type="checkbox" checked={value.includes(project.id)} onChange={(event) => onChange(event.target.checked ? [...value, project.id] : value.filter((id) => id !== project.id))} /><span><strong>{project.name}</strong></span></label>)}
+  </fieldset>;
 }

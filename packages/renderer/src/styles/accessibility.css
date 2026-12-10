@@ -212,7 +212,7 @@
 }
 .cluster-select-menu-v227 > .cluster-select-option-v370 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cluster-select-menu-v227 > .cluster-select-option-v370 > em { color: var(--muted); font-size: 10px; font-style: normal; }
-.cluster-select-menu-v227 > .cluster-select-option-v370 > svg { width: 15px; height: 15px; color: var(--accent-2); }
+.cluster-select-menu-v227 > .cluster-select-option-v370 > svg { width: 15px; height: 15px; color: var(--accent); }
 @media  (forced-colors: active) {
   .cluster-accessibility-v370 :where(button, input, textarea, select, summary, [role="option"]) { forced-color-adjust: auto; }
   .cluster-accessibility-v370 :where(.active, [aria-selected="true"], [aria-current="page"]) { outline: 2px solid Highlight; }

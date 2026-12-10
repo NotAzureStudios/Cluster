@@ -21,6 +21,7 @@ export const LazyPacketsPage = lazy(() => import("./application-workspace-core")
 export const LazyQuickCreateDrawer = lazy(() => import("./application-quick-create-route").then((module) => ({ default: module.QuickCreateDrawer })));
 
 export const LazyTicketSystemPage = lazy(() => import("./application-ticket-route").then((module) => ({ default: module.TicketSystemPage })));
+export const LazyTicketsPage = lazy(() => import("../../tickets/TicketsPage").then((module) => ({ default: module.TicketsPage })));
 export const LazyBuildsFoldedIntoProjectsPage = lazy(() => import("./application-builds-route").then((module) => ({ default: module.BuildsFoldedIntoProjectsPage })));
 export const LazyBoardPage = lazy(() => import("./application-board-routes").then((module) => ({ default: module.BoardPage })));
 export const LazyWhiteboardPage = lazy(() => import("./application-board-routes").then((module) => ({ default: module.WhiteboardPage })));

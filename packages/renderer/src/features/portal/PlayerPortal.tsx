@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../core/api";
+import { api, API_URL } from "../../core/api";
 import { renderMarkdown } from "../../core/markdown";
 import { formatRelativeTime } from "../../core/format";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { StudioFormRunner, type StudioFormDocument } from "../studio-systems/StudioFormRunner";
 import type { PortalContext } from "./portal-context";
+import { PortalRequestForm, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
 
 type Kind = "bug" | "help" | "feedback";
 type Saved = { code: string; key: string; title: string; kind: string };
-type Ticket = { code: string; kind: string; title: string; body: string; status: string; stage: string | null; createdAt: string; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
+type Ticket = { code: string; kind: string; title: string; body: string; status: string; stage: string | null; createdAt: string; attachments: Array<{ id: string; name: string; type: string; url: string }>; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
 type Application = { id: string; key: string; title: string; description?: string | null; versions?: StudioFormDocument["version"][] };
 type Page = { name: "home" } | { name: "new"; kind: Kind } | { name: "apply" } | { name: "ticket"; code: string; key: string } | { name: "find" };
 
-const KINDS: Record<Kind, { label: string; icon: ClusterIconName; prompt: string; title: string }> = {
-  bug: { label: "Report a bug", icon: "warning", prompt: "What happened, and what did you expect? Include steps to reproduce if you can.", title: "Short summary of the bug" },
-  help: { label: "Get help", icon: "comment", prompt: "What do you need help with?", title: "What's this about?" },
-  feedback: { label: "Send feedback", icon: "spark", prompt: "Tell us what you think.", title: "Topic" },
+const KINDS: Record<Kind, { label: string; icon: ClusterIconName; hint: string }> = {
+  bug: { label: "Report a bug", icon: "warning", hint: "Something broke" },
+  help: { label: "Get help", icon: "ticket", hint: "Open a support ticket" },
+  feedback: { label: "Send feedback", icon: "spark", hint: "Ideas and thoughts" },
 };
 const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
 const STORE = "cluster.portal.requests";
@@ -28,6 +29,7 @@ const remember = (entry: Saved) => { try { localStorage.setItem(STORE, JSON.stri
 export function PlayerPortal({ context, base, onSignIn }: { context: PortalContext; base: string; onSignIn?: () => void }) {
   const [page, setPageState] = useState<Page>(() => pageFromLocation(base));
   const [news, setNews] = useState<Array<{ id: string; title: string; body: string; publishedAt: string }>>([]);
+  const [projects, setProjects] = useState<PortalProject[]>([]);
   const [applications, setApplications] = useState<Application[] | null>(null);
   const setPage = useCallback((next: Page) => {
     const path = next.name === "ticket" ? `${base}/t/${next.code}#k=${next.key}` : `${base || "/"}`;
@@ -38,7 +40,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
   useEffect(() => { const back = () => setPageState(pageFromLocation(base)); window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, [base]);
   useEffect(() => {
     document.title = `${context.studioName} · Community`;
-    void api<{ announcements: typeof news }>("/api/portal/public/home").then((value) => setNews(value.announcements)).catch(() => undefined);
+    void api<{ announcements: typeof news; projects: PortalProject[] }>("/api/portal/public/home").then((value) => { setNews(value.announcements); setProjects(value.projects || []); }).catch(() => undefined);
     void api<{ applications: Application[] }>("/api/public/v1/studio-cover").then((value) => setApplications(value.applications)).catch(() => setApplications([]));
   }, []);
 
@@ -50,7 +52,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
     </header>
     <main className="portal__main portal__main--narrow">
       {page.name === "home" ? <PlayerHome context={context} news={news} applicationsOpen={Boolean(applications?.length)} go={setPage} /> : null}
-      {page.name === "new" ? <NewRequest kind={page.kind} onBack={() => setPage({ name: "home" })} onCreated={(saved) => { remember(saved); setPage({ name: "ticket", code: saved.code, key: saved.key }); }} /> : null}
+      {page.name === "new" ? <NewRequest kind={page.kind} projects={projects} onBack={() => setPage({ name: "home" })} onCreated={(saved) => { remember(saved); setPage({ name: "ticket", code: saved.code, key: saved.key }); }} /> : null}
       {page.name === "apply" ? <Apply applications={applications} onBack={() => setPage({ name: "home" })} onCreated={(saved) => { remember(saved); setPage({ name: "ticket", code: saved.code, key: saved.key }); }} /> : null}
       {page.name === "ticket" ? <TicketView code={page.code} secret={page.key} onBack={() => setPage({ name: "home" })} /> : null}
       {page.name === "find" ? <FindTicket onBack={() => setPage({ name: "home" })} onFound={(code, key) => setPage({ name: "ticket", code, key })} /> : null}
@@ -68,9 +70,8 @@ function pageFromLocation(base: string): Page {
 function PlayerHome({ context, news, applicationsOpen, go }: { context: PortalContext; news: Array<{ id: string; title: string; body: string; publishedAt: string }>; applicationsOpen: boolean; go: (page: Page) => void }) {
   const saved = readSaved();
   return <div className="pp">
-    <section className="pp__hero"><h1>How can we help?</h1><p>Talk to the {context.studioName} team directly.</p></section>
     <div className="pp__actions">
-      {(Object.keys(KINDS) as Kind[]).map((kind) => <button key={kind} type="button" onClick={() => go({ name: "new", kind })}><ClusterIcon name={KINDS[kind].icon} /><strong>{KINDS[kind].label}</strong></button>)}
+      {(Object.keys(KINDS) as Kind[]).map((kind) => <button key={kind} type="button" onClick={() => go({ name: "new", kind })}><ClusterIcon name={KINDS[kind].icon} /><strong>{KINDS[kind].label}</strong><small>{KINDS[kind].hint}</small></button>)}
       {applicationsOpen ? <button type="button" onClick={() => go({ name: "apply" })}><ClusterIcon name="users" /><strong>Apply to join</strong></button> : null}
       <button type="button" onClick={() => go({ name: "find" })}><ClusterIcon name="search" /><strong>Check a request</strong></button>
     </div>
@@ -83,32 +84,18 @@ function PlayerHome({ context, news, applicationsOpen, go }: { context: PortalCo
   </div>;
 }
 
-function NewRequest({ kind, onBack, onCreated }: { kind: Kind; onBack: () => void; onCreated: (saved: Saved) => void }) {
-  const [draft, setDraft] = useState({ title: "", body: "", contactName: "", contactEmail: "", website: "" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const info = KINDS[kind];
-  async function send() {
-    setBusy(true); setError("");
-    try {
-      const result = await api<{ code: string; key: string }>("/api/portal/public/requests", { method: "POST", body: JSON.stringify({ kind, ...draft, contactEmail: draft.contactEmail.trim() }) });
-      if (result.key) onCreated({ code: result.code, key: result.key, title: draft.title.trim(), kind });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send. Try again."); }
-    finally { setBusy(false); }
-  }
+function NewRequest({ kind, projects, onBack, onCreated }: { kind: Kind; projects: PortalProject[]; onBack: () => void; onCreated: (saved: Saved) => void }) {
+  const [warning, setWarning] = useState("");
   return <section className="portal__page">
-    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onBack}><ClusterIcon name="chevron-left" /></button><h1>{info.label}</h1></header>
-    <form className="portal__panel pp__form" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <label><span>{info.title}</span><input value={draft.title} maxLength={160} required minLength={3} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-      <label><span>Details</span><textarea value={draft.body} maxLength={8000} rows={7} required placeholder={info.prompt} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></label>
-      <div className="pp__row">
-        <label><span>Name <small>optional</small></span><input value={draft.contactName} maxLength={120} onChange={(event) => setDraft({ ...draft, contactName: event.target.value })} /></label>
-        <label><span>Email <small>optional</small></span><input type="email" value={draft.contactEmail} maxLength={200} onChange={(event) => setDraft({ ...draft, contactEmail: event.target.value })} /></label>
-      </div>
-      <label className="pp__trap" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={draft.website} onChange={(event) => setDraft({ ...draft, website: event.target.value })} /></label>
-      {error ? <p className="portal__error" role="alert">{error}</p> : null}
-      <ClusterButton type="submit" variant="primary" busy={busy} disabled={draft.title.trim().length < 3 || !draft.body.trim()}>Send</ClusterButton>
-    </form>
+    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onBack}><ClusterIcon name="chevron-left" /></button><h1>{KINDS[kind].label}</h1></header>
+    {warning ? <p className="portal__error" role="alert">{warning}</p> : null}
+    <PortalRequestForm kind={kind} projects={projects} contact
+      onSubmit={(payload) => api<PortalSubmitResult>("/api/portal/public/requests", { method: "POST", body: JSON.stringify(payload) })}
+      attachmentTarget={(result) => ({ base: `/api/portal/public/requests/${result.code}/attachments`, query: `&key=${encodeURIComponent(result.key || "")}` })}
+      onDone={(result, title, failed) => {
+        if (failed) setWarning("Your ticket was sent, but the files didn't upload.");
+        if (result.key) onCreated({ code: result.code, key: result.key, title, kind });
+      }} />
   </section>;
 }
 
@@ -158,7 +145,9 @@ function TicketView({ code, secret, onBack }: { code: string; secret: string; on
     {ticket ? <>
       <p className="pp__keep">Request <code>{ticket.code}</code>. Keep this page's link to come back: <button type="button" onClick={() => void navigator.clipboard?.writeText(link)}>Copy link</button></p>
       <div className="portal__panel pp__thread">
-        {ticket.body ? <article className="pp__msg" data-from="you"><div className="pp__md">{renderMarkdown(ticket.body)}</div><time>{formatRelativeTime(ticket.createdAt)}</time></article> : null}
+        {ticket.body ? <article className="pp__msg" data-from="you"><div className="pp__md">{renderMarkdown(ticket.body)}</div>
+          {ticket.attachments?.length ? <PortalMedia files={ticket.attachments} query={`?key=${encodeURIComponent(secret)}`} /> : null}
+          <time>{formatRelativeTime(ticket.createdAt)}</time></article> : null}
         {ticket.kind === "application" && !ticket.messages.length ? <p className="portal__muted">Your application was received. The studio will reply here.</p> : null}
         {ticket.messages.map((message) => <article key={message.id} className="pp__msg" data-from={message.from}><strong>{message.from === "studio" ? "Studio" : "You"}</strong><div className="pp__md">{renderMarkdown(message.body)}</div><time>{formatRelativeTime(message.createdAt)}</time></article>)}
       </div>
@@ -191,4 +180,11 @@ function FindTicket({ onBack, onFound }: { onBack: () => void; onFound: (code: s
       <ClusterButton type="submit" variant="primary" disabled={!value.trim()}>Open</ClusterButton>
     </form>
   </section>;
+}
+
+/** Pictures and videos sent with a ticket. */
+export function PortalMedia({ files, query = "" }: { files: Array<{ id: string; name: string; type: string; url: string }>; query?: string }) {
+  return <div className="pp__media">{files.map((file) => file.type.startsWith("video/")
+    ? <video key={file.id} src={`${API_URL}${file.url}${query}#t=0.1`} controls preload="metadata" playsInline crossOrigin="use-credentials" />
+    : <a key={file.id} href={`${API_URL}${file.url}${query}`} target="_blank" rel="noreferrer"><img src={`${API_URL}${file.url}${query}`} alt={file.name} loading="lazy" crossOrigin="use-credentials" /></a>)}</div>;
 }

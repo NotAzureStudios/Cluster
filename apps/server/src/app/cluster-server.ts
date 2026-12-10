@@ -51,6 +51,7 @@ import { registerAnnouncementFeedRoutes } from "../domains/studio-systems/announ
 import { registerChangelogRoutes } from "../domains/changelog/changelog-routes.js";
 import { registerPortalRoutes } from "../domains/portal/portal-routes.js";
 import { createPortalRequest, registerPortalRequestRoutes } from "../domains/portal/portal-requests-routes.js";
+import { registerChatRoutes } from "../domains/chat/chat-routes.js";
 import { registerStudioInventoryVaultRoutes } from "../domains/inventory/studio-inventory-vault-routes.js";
 import { registerDomainManagementRoutes } from "../domains/domains/domain-management-routes.js";
 import { registerDomainConnectionRoutes } from "../domains/domains/domain-connection-routes.js";
@@ -658,7 +659,8 @@ registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logAc
 registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
 registerChangelogRoutes({ app, getCurrentUser, fetchWithTimeout });
 registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity });
-registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue });
+registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Portal Requests") });
+registerChatRoutes({ app, prisma, authorization, getCurrentUser });
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
 registerInventoryAssetExtras({ app, prisma, admin: (request: any, reply: any) => authorization.requireAdmin(request, reply), getCurrentUser, runtimeRoot: DATA_LAYOUT.runtimeRoot });

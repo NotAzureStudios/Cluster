@@ -36,6 +36,12 @@ export default function PortalApp({ initialContext }: { initialContext: PortalCo
   const [signingIn, setSigningIn] = useState(false);
   const reload = useCallback(() => loadPortalContext().then((next) => { setContext(next); setSigningIn(false); }).catch(() => undefined), []);
   useEffect(() => { document.title = `${context.studioName} · Portal`; }, [context.studioName]);
+  // The studio's primary color leads, as in Cluster.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (context.colors?.primary) root.setProperty("--accent", context.colors.primary);
+    if (context.colors?.secondary) root.setProperty("--accent-2", context.colors.secondary);
+  }, [context.colors?.primary, context.colors?.secondary]);
   useEffect(() => { if (!context.user) void api<AuthConfig>("/api/auth/config").then(setAuthConfig).catch(() => undefined); }, [context.user]);
   const signOut = async () => { await api("/api/auth/logout", { method: "POST" }).catch(() => undefined); await reload(); };
 
@@ -117,7 +123,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
       {view === "forms" ? <section className="portal__panel"><MyFormsPanel /></section> : null}
       {view === "files" ? <FilesView projects={home?.projects || []} readOnly={user.readOnly} /> : null}
       {view === "time" ? <TimeView home={home} onChanged={load} readOnly={user.readOnly} /> : null}
-      {view === "announcements" ? <div className="portal__chat"><ChatPage /></div> : null}
+      {view === "announcements" ? <div className="portal__chat"><ChatPage messages={false} /></div> : null}
     </main>
   </div>;
 }

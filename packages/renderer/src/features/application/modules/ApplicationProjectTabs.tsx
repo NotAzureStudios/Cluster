@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { emitLive } from "../../../core/live-events";
 import { nativeShell, switchServer } from "../../mobile/native-shell";
 import { isClosedTicketStage } from "@cluster/shared";
 import { ClusterNativeSelect } from "../../../components/ClusterNativeControls";
@@ -479,10 +480,16 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
         };
         source.onopen = markStreamLive;
         source.addEventListener("ready", markStreamLive);
+        // Chat messages and ticket changes go to whichever page or badge is listening.
+        for (const type of ["chat", "tickets"] as const) source.addEventListener(type, (event) => {
+          if (!alive) return;
+          try { emitLive(type, JSON.parse((event as MessageEvent).data)); } catch { /* malformed frame */ }
+        });
         source.addEventListener("notification", (event) => {
           if (!alive) return;
           try {
             const item = JSON.parse((event as MessageEvent).data) as NotificationPreview;
+            emitLive("notification", item);
             enqueueNotification(item);
             notificationStreamRevisionRef.current++;
             notificationRequestGateRef.current.invalidateReads();

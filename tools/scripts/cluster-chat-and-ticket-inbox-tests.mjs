@@ -1,0 +1,55 @@
+// Chat messages, the ticket inbox and the portal request forms.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const policy = await import("../../apps/server/src/domains/access/request-policy.ts");
+const { liveEvents } = await import("../../apps/server/src/core/live-events.ts");
+const chatRoutes = read("../../apps/server/src/domains/chat/chat-routes.ts");
+const ticketRoutes = read("../../apps/server/src/domains/portal/portal-requests-routes.ts");
+const stream = read("../../apps/server/src/domains/notifications/notification-routes.ts");
+const migration = read("../../apps/server/prisma/migrations/20261210060000_chat_and_tickets/migration.sql");
+const storage = read("../../apps/server/src/core/storage-migrations.ts");
+const sidebar = read("../../packages/renderer/src/features/application/modules/ApplicationSidebar.tsx");
+const chatPage = read("../../packages/renderer/src/features/chat/ChatPage.tsx");
+const form = read("../../packages/renderer/src/features/portal/PortalRequestForm.tsx");
+const player = read("../../packages/renderer/src/features/portal/PlayerPortal.tsx");
+const portalCss = read("../../packages/renderer/src/features/portal/portal.css");
+
+let passed = 0;
+const check = (name, condition) => { assert.ok(condition, name); passed += 1; console.log(`PASS ${name}`); };
+
+check("players may upload attachments to their own request without signing in",
+  policy.isPublicRequest("/api/portal/public/requests/ABCD-1234/attachments/abc123", "PUT")
+  && !policy.isPublicRequest("/api/portal/public/requests/ABCD-1234", "PUT")
+  && !policy.isPublicRequest("/api/portal/public/requests/ABCD-1234/attachments/abc/extra", "PUT")
+  && !policy.isPublicRequest("/api/portal/public/requests/ABCD-1234/attachments/abc123", "DELETE"));
+check("chat and the ticket inbox need a session", !policy.isPublicRequest("/api/chat/summary") && !policy.isPublicRequest("/api/studio/tickets/summary"));
+
+const seen = [];
+const stop = liveEvents.subscribe("user-a", (type, payload) => seen.push({ type, payload }));
+liveEvents.publish(["user-a", "user-b"], "chat", { kind: "message" });
+liveEvents.publish(["user-b"], "chat", { kind: "message" });
+liveEvents.broadcast("tickets", { id: "t1" });
+stop();
+liveEvents.publish(["user-a"], "chat", { kind: "late" });
+check("live events reach only their recipients, and broadcasts reach everyone", seen.length === 2 && seen[0].type === "chat" && seen[1].type === "tickets");
+check("the notification stream carries chat and ticket events", /liveEvents\.subscribe/.test(stream) && stream.includes("chat") && stream.includes("tickets"));
+
+check("the migration is the required latest", storage.includes('"20261210060000_chat_and_tickets"')
+  && /CREATE TABLE "ChatConversation"/.test(migration) && /CREATE TABLE "PortalRequestAttachment"/.test(migration) && /"assigneeUserId"/.test(migration));
+check("chat refuses portal accounts and dedupes direct conversations", chatRoutes.includes("isExternalAccount(user)") && chatRoutes.includes("directKey") && chatRoutes.includes('"/api/chat/people"'));
+check("new messages go live to the conversation", /liveEvents\.publish\([^)]*"chat"/.test(chatRoutes));
+check("ticket visibility covers assignee, teams, departments and unrouted", /export function ticketVisibilityWhere/.test(ticketRoutes)
+  && ticketRoutes.includes("assigneeUserId") && ticketRoutes.includes("teamId") && ticketRoutes.includes("departmentId"));
+check("attachments are sniffed, size-capped and Range-served", ticketRoutes.includes("ATTACHMENT_CHUNK_BYTES") && /sniff/i.test(ticketRoutes) && /Content-Range/i.test(ticketRoutes));
+check("bug reports route to the project's team", /projectId/.test(ticketRoutes) && /studioTeam/.test(ticketRoutes));
+check("the old portal request room is gone", !ticketRoutes.includes("/api/studio/portal-requests") && !chatPage.includes("PortalRequestsRoom"));
+
+check("the sidebar badges Chat and Tickets", /badge=\{chatUnread/.test(sidebar) && /badge=\{ticketsWaiting/.test(sidebar) && sidebar.includes("/api/studio/tickets/summary") && sidebar.includes("/api/chat/summary"));
+check("each portal form fits its use", form.includes("Steps to reproduce") && form.includes("Topic") && form.includes("Rating") && form.includes("Pick a project"));
+check("portal uploads go in chunks", /uploadPortalAttachments/.test(form) && /octet-stream/.test(form));
+check("the portal keeps no filler hero", !player.includes("How can we help") && !portalCss.includes(".pp__hero"));
+check("the portal follows the studio's primary colour", /--portal-accent:\s*var\(--accent\)/.test(portalCss));
+
+console.log(`\n${passed} chat and ticket inbox checks passed.`);

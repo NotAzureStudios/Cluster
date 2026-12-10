@@ -146,7 +146,7 @@ background: linear-gradient(135deg, var(--accent), var(--accent-2)) !important;
 a,
 .text-button:hover,
 .control-result {
-color: var(--accent-2) !important;
+color: var(--accent) !important;
 }
 .danger-micro {
 --danger-local: var(--danger);

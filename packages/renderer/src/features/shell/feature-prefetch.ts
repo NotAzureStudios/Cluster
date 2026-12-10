@@ -35,7 +35,7 @@ const loaders: Partial<Record<PrefetchableScreen, () => Promise<unknown>>> = {
   board: () => import("../boards/BoardWorkspacePage"),
   whiteboard: () => import("../whiteboards/WhiteboardWorkspacePage"),
   timeline: () => import("../timeline/TimelineWorkspacePage"),
-  tickets: () => import("../tickets/TicketSystemPage"),
+  tickets: () => import("../tickets/TicketsPage"),
   calendar: () => import("../calendar/CalendarPage"),
   scheduler: () => import("../time/TimeWorkspacePage"),
   library: () => import("../library/LibraryWorkspacePage"),

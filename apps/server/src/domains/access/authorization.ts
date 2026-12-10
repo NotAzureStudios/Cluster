@@ -3,7 +3,7 @@ import { CLUSTER_ACCESS_TARGET_KINDS, CLUSTER_TOOL_PERMISSION_KEYS, createCluste
 import { membershipIsLead, projectMembershipForUser } from "../projects/project-membership.js";
 import { decisionResource, minimumForAuthorizationAction, type AuthorizationAction, type AuthorizationActor, type AuthorizationContext, type AuthorizationDecision, type AuthorizationResource } from "./authorization-decision.js";
 import { workforceAuthorityProjection } from "../workforce/workforce-user-authority.js";
-import { canAccessCalendarEvent } from "../planning/calendar-access.js";
+import { canAccessCalendarEvent, canAccessCalendarEventAsActor } from "../planning/calendar-access.js";
 
 export const TOOL_PERMISSION_ORDER: Record<string, number> = { none: 0, view: 1, edit: 2, manage: 3 };
 export const PROJECT_PERMISSION_ORDER: Record<string, number> = { none: 0, view: 1, contribute: 2, manage: 3 };
@@ -753,7 +753,11 @@ export function createAuthorizationService(deps: AuthorizationDependencies) {
     if (entityTargetKind === "calendar" && entityId) {
       const calendarEvent = await prisma.calendarEvent.findUnique({ where: { id: entityId }, include: { project: { include: { memberships: { where: { status: "active" } } } } } }).catch(() => null);
       if (!calendarEvent) return baseDecision(action, { kind: "target", targetKind: "calendar", targetId: entityId, project }, context, { allowed: false, code: "RESOURCE_NOT_FOUND", reason: "Calendar event not found.", contributors: [{ source: "calendar-visibility", id: entityId, effect: "deny", detail: "The referenced Calendar event no longer exists." }] });
-      const allowed = await canAccessCalendarEvent({ identityForRequest, hasToolPermission, requestCanTarget, requestCanUserScope } as any, actor, calendarEvent, minimum === "manage" ? "manage" : minimum === "contribute" ? "edit" : "view");
+      const calendarMinimum = minimum === "manage" ? "manage" : minimum === "contribute" ? "edit" : "view";
+      // Activity feeds check events for a resolved person, not a live request.
+      const allowed = actor && typeof actor === "object" && "raw" in actor && "url" in actor
+        ? await canAccessCalendarEvent({ identityForRequest, hasToolPermission, requestCanTarget, requestCanUserScope } as any, actor, calendarEvent, calendarMinimum)
+        : await canAccessCalendarEventAsActor({ authorize, hasToolPermission } as any, actor as AuthorizationActor, calendarEvent, calendarMinimum);
       if (!allowed) return baseDecision(action, { kind: "target", targetKind: "calendar", targetId: entityId, project: calendarEvent.project }, context, { allowed: false, code: "CALENDAR_VISIBILITY_DENIED", reason: "Calendar visibility does not permit access to this activity.", contributors: [{ source: "calendar-visibility", id: entityId, effect: "deny", detail: `Calendar event visibility is ${String(calendarEvent.visibility || "project")}.` }] });
       return finish(await decide({ kind: "target", targetKind: "calendar", targetId: entityId, project: calendarEvent.project }));
     }

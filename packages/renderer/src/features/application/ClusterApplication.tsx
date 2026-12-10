@@ -76,7 +76,7 @@ import { canUseProject, getProjectPermission } from "../projects/project-access-
 import { MAX_PROJECT_TABS, THEME_STORAGE_KEY, applyCustomization, applyTheme, getStoredTheme, userPreferencesFromUser } from "./modules/application-shell-runtime";
 import { openSharedCreate } from "../create/shared-create-handoff";
 import { clearIncompatibleRouteContext, clearProjectSwitchRouteContext, nextOpenProjectTabs } from "./modules/project-tab-workspace";
-import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazySourceControlAdminPage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
+import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazySourceControlAdminPage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
 import { toolConfigSettingsPatch } from "./modules/tool-config-settings";
 import { Sidebar } from "./modules/ApplicationSidebar";
 
@@ -1441,7 +1441,7 @@ export default function App() {
         {screen === "qa" && <LazyQAFoldedIntoProjectsPage projects={visibleProjects} onOpenProject={openProject} />}
         {screen === "tickets" &&
           (appSettings.ticketsEnabled !== false ? (
-            <LazyTicketSystemPage
+            <LazyFeatureBoundary label="Tickets"><LazyTicketsPage currentUserId={activeUser.id} tracker={<LazyTicketSystemPage
               projects={visibleProjects}
               currentUser={activeUser}
               onOpenTickets={() => setScreen("tickets")}
@@ -1452,7 +1452,7 @@ export default function App() {
               }}
               onOpenProject={openProject}
               onOpenUser={(id) => { openClusterWorkNavigation({ screen: "people", inspectScope: "person", inspectId: id }); }}
-            />
+            />} /></LazyFeatureBoundary>
           ) : (
             <ToolDisabledPage label="Tickets" />
           ))}

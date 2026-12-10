@@ -164,6 +164,11 @@ export function requestWorkPolicy(input: {
     return { cost: 12, workClass: "critical", bodyLimitBytes: Math.min(globalLimit, 46 * MIB) };
   }
 
+  // Pictures and videos sent with a portal ticket, in 4 MB chunks.
+  if (/^\/api\/portal\/(?:public|client)\/requests\/[^/]+\/attachments\/[^/]+$/.test(path) && method === "PUT") {
+    return { cost: 4, workClass: "heavy", bodyLimitBytes: Math.min(globalLimit, 5 * MIB) };
+  }
+
   if (/\/api\/uploads\/[^/]+\/chunks$/.test(path) && method === "PUT") {
     return { cost: 4, workClass: "heavy", bodyLimitBytes: Math.min(globalLimit, 9 * MIB) };
   }
@@ -202,6 +207,7 @@ export function isTransferRequest(pathname: string, method: string) {
   const verb = upper(method);
   if (pathname.startsWith("/git/")) return true;
   if (verb === "PUT" && /^\/api\/uploads\/[^/]+\/chunks$/.test(pathname)) return true;
+  if (verb === "PUT" && /^\/api\/portal\/(?:public|client)\/requests\/[^/]+\/attachments\/[^/]+$/.test(pathname)) return true;
   if (verb !== "GET" && verb !== "HEAD") return false;
   return /^\/api\/.+\/(?:file|download)$/.test(pathname) || /^\/api\/portal\/files\/[^/]+$/.test(pathname);
 }

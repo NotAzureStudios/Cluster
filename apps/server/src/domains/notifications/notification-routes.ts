@@ -1,3 +1,4 @@
+import { liveEvents } from "../../core/live-events.js";
 import { z } from "zod";
 import { notificationAcknowledgeMutationSchema, notificationGroupQuerySchema, notificationQuerySchema, notificationStateMutationSchema, notificationSnoozeMutationSchema } from "@cluster/shared";
 import { apiError } from "../../core/api-response.js";
@@ -74,7 +75,10 @@ export function registerNotificationRoutes(deps: any) {
       return true;
     };
     send("ready", { ok: true, serverTime: Date.now(), streamVersion: 2 });
-    const unsubscribe = notificationService.subscribe(user.id, (item: any) => send("notification", item));
+    const unsubscribeNotifications = notificationService.subscribe(user.id, (item: any) => send("notification", item));
+    // Chat messages and ticket changes ride the same stream.
+    const unsubscribeLive = liveEvents.subscribe(user.id, (type, payload) => { if (/^(chat|tickets)$/.test(type)) send(type, payload); });
+    const unsubscribe = () => { unsubscribeNotifications(); unsubscribeLive(); };
     const heartbeat = setInterval(() => send("ping", { serverTime: Date.now() }), 25_000);
     heartbeat.unref?.();
     let checkingAccess = false;

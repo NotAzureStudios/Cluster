@@ -8,13 +8,15 @@ import { ChatPage } from "../chat/ChatPage";
 import { HomeBanners } from "../chat/HomeBanners";
 import { nativeShell, switchServer } from "../mobile/native-shell";
 import type { PortalContext } from "./portal-context";
+import { PortalRequestForm, type PortalKind, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
+import { PortalMedia } from "./PlayerPortal";
 
 type Ticket = { title: string; stage: string; done: boolean; archived: boolean } | null;
 type Row = { code: string; kind: string; title: string; status: string; lastActivityAt: string; studioReplied: boolean; ticket: Ticket };
-type Detail = { code: string; kind: string; title: string; body: string; status: string; createdAt: string; ticket: Ticket; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
+type Detail = { code: string; kind: string; title: string; body: string; status: string; createdAt: string; ticket: Ticket; attachments: Array<{ id: string; name: string; type: string; url: string }>; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
 type View = "home" | "projects" | "requests" | "announcements";
 type ClientProject = { id: string; name: string; color: string | null; status: string; targetDate: string | null; progress: { done: number; total: number }; milestones: Array<{ id: string; title: string; date: string; past: boolean }>; deliveries: Array<{ id: string; title: string; version: string; platform: string; publishedAt: string | null; notes: string; features: string[]; fixes: string[] }> };
-const KIND: Record<string, string> = { request: "Request", bug: "Bug", help: "Help", feedback: "Feedback" };
+const KIND: Record<string, string> = { request: "Request", bug: "Bug", help: "Get help", feedback: "Feedback" };
 const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
 const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["requests", "Requests", "ticket"], ["announcements", "Announcements", "bell"]];
 
@@ -67,7 +69,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
           <section className="portal__panel">{rows === null ? <p className="portal__empty">Loading…</p> : rows.length ? <RequestList rows={rows} onOpen={open} /> : <p className="portal__empty">You haven't sent any requests yet.</p>}</section>
         </section> : null}
       {view === "projects" ? <ClientProjects /> : null}
-      {view === "announcements" ? <div className="portal__chat"><ChatPage /></div> : null}
+      {view === "announcements" ? <div className="portal__chat"><ChatPage messages={false} /></div> : null}
     </main>
   </div>;
 }
@@ -81,24 +83,17 @@ function RequestList({ rows, onOpen }: { rows: Row[]; onOpen: (code: string) => 
 }
 
 function NewClientRequest({ onCancel, onCreated }: { onCancel: () => void; onCreated: (code: string) => void }) {
-  const [draft, setDraft] = useState({ kind: "request", title: "", body: "" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function send() {
-    setBusy(true); setError("");
-    try { const result = await api<{ code: string }>("/api/portal/client/requests", { method: "POST", body: JSON.stringify(draft) }); onCreated(result.code); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); }
-    finally { setBusy(false); }
-  }
+  const [kind, setKind] = useState<PortalKind>("request");
+  const [projects, setProjects] = useState<PortalProject[]>([]);
+  useEffect(() => { void api<{ projects: PortalProject[] }>("/api/portal/client/projects").then((value) => setProjects(value.projects.map((project) => ({ id: project.id, name: project.name })))).catch(() => undefined); }, []);
   return <section className="portal__page">
-    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onCancel}><ClusterIcon name="chevron-left" /></button><h1>New request</h1></header>
-    <form className="portal__panel pp__form" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <div className="portal__seg" role="radiogroup">{Object.entries(KIND).map(([value, label]) => <button key={value} type="button" role="radio" aria-selected={draft.kind === value} onClick={() => setDraft({ ...draft, kind: value })}>{label}</button>)}</div>
-      <label><span>Title</span><input value={draft.title} maxLength={160} minLength={3} required onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-      <label><span>Details</span><textarea value={draft.body} rows={7} maxLength={8000} required onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></label>
-      {error ? <p className="portal__error" role="alert">{error}</p> : null}
-      <ClusterButton type="submit" variant="primary" busy={busy} disabled={draft.title.trim().length < 3 || !draft.body.trim()}>Send</ClusterButton>
-    </form>
+    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onCancel}><ClusterIcon name="chevron-left" /></button><h1>New request</h1>
+      <div className="portal__seg" role="radiogroup">{(["request", "bug", "help", "feedback"] as const).map((value) => <button key={value} type="button" role="radio" aria-selected={kind === value} onClick={() => setKind(value)}>{KIND[value]}</button>)}</div>
+    </header>
+    <PortalRequestForm key={kind} kind={kind} projects={projects} contact={false}
+      onSubmit={(payload) => api<PortalSubmitResult>("/api/portal/client/requests", { method: "POST", body: JSON.stringify(payload) })}
+      attachmentTarget={(result) => ({ base: `/api/portal/client/requests/${result.code}/attachments`, query: "" })}
+      onDone={(result) => onCreated(result.code)} />
   </section>;
 }
 
@@ -123,7 +118,7 @@ function ClientThread({ code, onBack }: { code: string; onBack: () => void }) {
     {detail ? <>
       {detail.ticket ? <p className="cp__ticket"><ClusterIcon name="ticket" /> Ticket <strong>{detail.ticket.title}</strong> · {detail.ticket.done ? "Done" : detail.ticket.stage}</p> : null}
       <div className="portal__panel pp__thread">
-        <article className="pp__msg" data-from="you"><div className="pp__md">{renderMarkdown(detail.body)}</div><time>{formatRelativeTime(detail.createdAt)}</time></article>
+        <article className="pp__msg" data-from="you"><div className="pp__md">{renderMarkdown(detail.body)}</div>{detail.attachments?.length ? <PortalMedia files={detail.attachments} /> : null}<time>{formatRelativeTime(detail.createdAt)}</time></article>
         {detail.messages.map((message) => <article key={message.id} className="pp__msg" data-from={message.from}><strong>{message.from === "studio" ? "Studio" : "You"}</strong><div className="pp__md">{renderMarkdown(message.body)}</div><time>{formatRelativeTime(message.createdAt)}</time></article>)}
       </div>
       {detail.status !== "closed" ? <form className="portal__panel pp__reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>

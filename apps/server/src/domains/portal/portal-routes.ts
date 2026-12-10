@@ -39,6 +39,7 @@ export function registerPortalRoutes(deps: Deps) {
   }
 
   // Who this address and session are, and what the portal should show.
+  const hexColor = (value: unknown) => /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : null;
   app.get("/api/portal/context", async (request: any, reply: any) => {
     const settings = await readSettings();
     const portal = readPortalSettings(settings);
@@ -51,6 +52,8 @@ export function registerPortalRoutes(deps: Deps) {
     reply.header("Cache-Control", "private, no-store");
     return {
       studioName: String(settings.studioName || settings.workspaceName || "Studio"),
+      // The studio's colors, so the portal looks like the studio's.
+      colors: { primary: hexColor(settings.studioPrimaryColor), secondary: hexColor(settings.studioSecondaryColor) },
       mainUrl,
       hostAudiences: audiences,
       portals: Object.fromEntries((["contractor", "client", "player"] as const).map((key) => [key, { enabled: portal[key].enabled, url: siteUrl(key), ownHost: Boolean(portal[key].host) }])),
@@ -70,7 +73,7 @@ export function registerPortalRoutes(deps: Deps) {
     const site = z.object({ enabled: z.boolean(), host: z.string().max(253) });
     const body = z.object({
       contractor: site.extend({ features: z.array(z.enum(CLUSTER_CONTRACTOR_PORTAL_FEATURES)).max(CLUSTER_CONTRACTOR_PORTAL_FEATURES.length) }),
-      client: site, player: site,
+      client: site, player: site.extend({ projectIds: z.array(z.string().max(128)).max(200).default([]) }),
     }).parse(request.body || {});
     for (const key of ["contractor", "client", "player"] as const) {
       if (body[key].host.trim() && !normalizePortalHost(body[key].host)) return reply.code(400).send({ ok: false, error: `The ${key} portal address isn't a valid host name.` });

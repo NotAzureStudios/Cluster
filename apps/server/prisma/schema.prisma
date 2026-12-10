@@ -149,6 +149,8 @@ model User {
   savedDataViews SavedDataView[] @relation("SavedDataViewOwner")
   employment Employment? @relation("EmploymentUser")
   extraDepartments UserDepartment[]
+  chatParticipations ChatParticipant[]
+  chatMessages ChatMessage[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
   presenceContext PresenceContext?
@@ -4972,14 +4974,88 @@ model PortalRequest {
   cardId          String?
   submissionId    String?  @unique
   requesterUserId String?
-  lastActivityAt  DateTime @default(now())
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  // Ticket routing: a team, department or person picks it up.
+  category        String?
+  priority        String    @default("normal")
+  assigneeUserId  String?
+  teamId          String?
+  departmentId    String?
+  claimedAt       DateTime?
+  firstResponseAt DateTime?
+  lastActivityAt  DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  messages PortalRequestMessage[]
+  messages    PortalRequestMessage[]
+  attachments PortalRequestAttachment[]
 
   @@index([audience, status, lastActivityAt])
   @@index([requesterUserId, lastActivityAt])
+  @@index([assigneeUserId, status])
+  @@index([teamId, status])
+  @@index([departmentId, status])
+}
+
+/// A picture or video sent with a portal request, uploaded in chunks.
+model PortalRequestAttachment {
+  id            String   @id @default(cuid())
+  requestId     String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  receivedBytes Int      @default(0)
+  storagePath   String
+  complete      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  request PortalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+}
+
+/// Chat: a direct (two people) or group conversation between studio members.
+model ChatConversation {
+  id            String   @id @default(cuid())
+  kind          String   @default("direct")
+  title         String?
+  // Sorted participant ids of a direct conversation, so two people share one.
+  directKey     String?  @unique
+  createdById   String?
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  participants ChatParticipant[]
+  messages     ChatMessage[]
+
+  @@index([lastMessageAt])
+}
+
+model ChatParticipant {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  lastReadAt     DateTime @default(now())
+  joinedAt       DateTime @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  authorId       String
+  body           String
+  createdAt      DateTime @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author       User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
 }
 
 model PortalRequestMessage {

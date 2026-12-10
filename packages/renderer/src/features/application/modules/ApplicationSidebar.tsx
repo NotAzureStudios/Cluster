@@ -11,6 +11,7 @@ import { resolveSidebarCollapsed, nextSidebarMode } from "../../shell/sidebar-pr
 import type { User, Project, Settings } from "../application-models";
 import { canUseProject } from "../../projects/project-access-policy";
 import { ClusterSidebarShell, SidebarNavItem, SidebarSection } from "../../shell/ShellPrimitives";
+import { useLiveCount } from "../../../core/live-events";
 
 import type { SidebarPresentationMode } from "../../shell/sidebar-presentation";
 export function Sidebar({ status, screen, currentRoute, setScreen, user, settings, projects, currentProjectId, onOpenProject, onOpenChangelog, open = false, onClose }: { status?: ReactNode; screen: AppScreen; currentRoute?: string; setScreen: (screen: AppScreen, options?: { section?: string | null; subsection?: string | null }) => void; user: User; settings: Settings; projects: Project[]; currentProjectId?: string | null; onOpenProject: (projectId: string) => void; onOpenChangelog: () => void; open?: boolean; onClose?: () => void }) {
@@ -48,6 +49,10 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
     };
   }, [effectiveCollapsed, sidebarMode]);
   const canSeeProjects = canOpenScreen(user, "projects");
+  const canSeeTickets = canOpenScreen(user, "tickets") && (settings as Record<string, unknown>).ticketsEnabled !== false;
+  // Unread messages and announcements; tickets nobody has picked up plus yours waiting on a reply.
+  const chatUnread = useLiveCount("/api/chat/summary", ["chat", "chat-read", "notification"], canOpenScreen(user, "chat"));
+  const ticketsWaiting = useLiveCount("/api/studio/tickets/summary", ["tickets"], canSeeTickets);
   const isAdmin = Boolean(user.isAdmin);
   const desktopHost = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("clusterDesktop") === "1";
   const sidebarSections = useMemo(() => APP_SIDEBAR_SECTIONS
@@ -117,7 +122,9 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
           <SidebarNavItem icon="home" label={screenLabel("dashboard")} active={screen === "dashboard"} onClick={() => navigate("dashboard")} />
           {canOpenScreen(user, "mywork") && <SidebarNavItem icon="check" label={screenLabel("mywork")} active={screen === "mywork"}
             onPointerEnter={() => prefetch("mywork")} onFocus={() => prefetch("mywork")} onClick={() => navigate("mywork")} />}
-          {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} active={screen === "chat"} onClick={() => navigate("chat")} />}
+          {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
+          {canSeeTickets && <SidebarNavItem icon="ticket" label={screenLabel("tickets")} active={screen === "tickets"} badge={ticketsWaiting || undefined}
+            onPointerEnter={() => prefetch("tickets")} onFocus={() => prefetch("tickets")} onClick={() => navigate("tickets")} />}
           {canSeeProjects && <SidebarNavItem icon="project" label="Projects" active={screen === "projects" || screen === "project"}
             badge={visibleProjects.length || undefined} onPointerEnter={() => prefetch("projects")} onFocus={() => prefetch("projects")}
             onClick={() => navigate("projects")} />}
