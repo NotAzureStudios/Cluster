@@ -5,10 +5,11 @@ import { z } from "zod";
 import { liveEvents } from "../../core/live-events.js";
 import { attachmentsSchema, attachmentView, receiveAttachmentChunk, sendAttachmentFile, storagePathFor } from "../../core/chunked-attachments.js";
 import { isExternalAccount } from "../portal/portal-boundary.js";
+import { canShareChatObject, chatObjectsSchema, describeChatObjects, objectKey, parseChatObjects, type ChatObjectView } from "./chat-objects.js";
 
 /**
  * Chat: direct messages and named groups between studio members, with
- * replies, reactions, pictures and videos, Library items, edits, read
+ * replies, reactions, pictures and videos, Cluster objects, edits, read
  * receipts and typing.
  * Clients and contractors can be added to a conversation; those
  * conversations stay plain text. Everything reaches the people in a
@@ -76,15 +77,9 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
       GROUP BY p."conversationId"`;
     return new Map(rows.map((row) => [String(row.conversationId), { unread: Number(row.unread), counted: row.muted ? Number(row.loud) : Number(row.unread) }]));
   }
-  const libraryIds = (message: any): string[] => { try { const value = JSON.parse(String(message.libraryItemIds || "[]")); return Array.isArray(value) ? value.map(String) : []; } catch { return []; } };
-  /** Titles of the Library items in these messages. Opening one still checks the viewer's own access. */
-  async function libraryTitles(messages: any[]) {
-    const ids = [...new Set(messages.flatMap(libraryIds))];
-    if (!ids.length) return new Map<string, any>();
-    const rows = await prisma.libraryItem.findMany({ where: { id: { in: ids }, status: "active" }, select: { id: true, title: true, type: true, projectId: true } });
-    return new Map<string, any>(rows.map((row: any) => [row.id, { id: row.id, title: row.title, type: row.type, projectId: row.projectId || null }]));
-  }
-  function serialize(message: any, viewerId: string, library: Map<string, any> = new Map()) {
+  /** What the objects in these messages are called now. */
+  const objectViews = (messages: any[]) => describeChatObjects(prisma, messages.flatMap(parseChatObjects));
+  function serialize(message: any, viewerId: string, objects: Map<string, ChatObjectView> = new Map()) {
     const deleted = Boolean(message.deletedAt);
     const reactions = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
     for (const reaction of deleted ? [] : message.reactions || []) {
@@ -99,7 +94,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
       replyTo: message.replyTo ? { id: message.replyTo.id, author: personName(message.replyTo.author), body: message.replyTo.deletedAt ? "" : String(message.replyTo.body).slice(0, 160), deleted: Boolean(message.replyTo.deletedAt) } : null,
       reactions: [...reactions.values()],
       attachments: deleted ? [] : attachmentView(message.attachments || [], "/api/chat/attachments"),
-      library: deleted ? [] : libraryIds(message).map((id) => library.get(id)).filter(Boolean),
+      objects: deleted ? [] : parseChatObjects(message).map((ref) => objects.get(objectKey(ref))).filter(Boolean),
       pendingAttachments: deleted ? 0 : (message.attachments || []).filter((row: any) => !row.complete).length,
     };
   }
@@ -107,9 +102,9 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
   async function broadcastMessage(conversation: { userIds: string[] }, messageId: string, kind: "message" | "updated") {
     const message = await prisma.chatMessage.findUnique({ where: { id: messageId }, include: messageInclude });
     if (!message) return null;
-    const library = await libraryTitles([message]);
-    for (const userId of conversation.userIds) liveEvents.publish([userId], "chat", { kind, message: serialize(message, userId, library) });
-    return { message, library };
+    const objects = await objectViews([message]);
+    for (const userId of conversation.userIds) liveEvents.publish([userId], "chat", { kind, message: serialize(message, userId, objects) });
+    return { message, objects };
   }
   /** @mentions and replies land in the Inbox of the people they're for. */
   async function notifyInbox(conversation: any, author: any, message: any, replyAuthorId: string | null) {
@@ -277,34 +272,34 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
       .filter((entry: any) => entry.userId !== user.id && sharesReceipts(entry.user, entry))
       .map((entry: any) => ({ ...person(entry.user), lastReadAt: entry.lastReadAt }));
     reply.header("Cache-Control", "private, no-store");
-    const library = await libraryTitles(rows);
-    return { ok: true, basic: conversation.basic, seen, messages: rows.reverse().map((row: any) => serialize(row, user.id, library)), more: rows.length === PAGE };
+    const objects = await objectViews(rows);
+    return { ok: true, basic: conversation.basic, seen, messages: rows.reverse().map((row: any) => serialize(row, user.id, objects)), more: rows.length === PAGE };
   });
 
   app.post("/api/chat/conversations/:id/messages", async (request: any, reply: any) => {
     const user = await chatter(request, reply);
     if (!user) return;
     const { id } = idParam.parse(request.params);
-    const body = z.object({ body: z.string().trim().max(8000).default(""), replyToId: z.string().max(200).optional(), attachments: attachmentsSchema(MAX_FILES), libraryItemIds: z.array(z.string().min(1).max(200)).max(MAX_FILES).default([]), priority: z.enum(["normal", "high"]).default("normal") }).strict().parse(request.body || {});
+    const body = z.object({ body: z.string().trim().max(8000).default(""), replyToId: z.string().max(200).optional(), attachments: attachmentsSchema(MAX_FILES), objects: chatObjectsSchema, priority: z.enum(["normal", "high"]).default("normal") }).strict().parse(request.body || {});
     const conversation = await conversationFor(id, user.id);
     if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
-    const libraryItemIds = [...new Set(body.libraryItemIds)];
-    if (conversation.basic && (body.attachments.length || body.replyToId || libraryItemIds.length)) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
-    if (!body.body && !body.attachments.length && !libraryItemIds.length) return reply.code(400).send({ ok: false, error: "Write something first." });
-    for (const itemId of libraryItemIds) if (!(await canViewLibraryItem(request, itemId))) return reply.code(400).send({ ok: false, error: "You can only share Library items you can open." });
+    const objects = [...new Map(body.objects.map((ref) => [objectKey(ref), ref])).values()];
+    if (conversation.basic && (body.attachments.length || body.replyToId || objects.length)) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
+    if (!body.body && !body.attachments.length && !objects.length) return reply.code(400).send({ ok: false, error: "Write something first." });
+    for (const ref of objects) if (!(await canShareChatObject({ prisma, authorization, canViewLibraryItem }, request, ref))) return reply.code(400).send({ ok: false, error: "You can only share things you can open." });
     const replyTo = body.replyToId ? await prisma.chatMessage.findFirst({ where: { id: body.replyToId, conversationId: id }, select: { id: true, authorId: true } }) : null;
     if (body.replyToId && !replyTo) return reply.code(400).send({ ok: false, error: "That message isn't in this conversation." });
     const now = new Date();
     const messageId = randomBytes(12).toString("hex");
     const files = body.attachments.map((file) => { const fileId = randomBytes(12).toString("hex"); return { id: fileId, fileName: file.name, mimeType: file.type, sizeBytes: file.size, storagePath: storagePathFor(messageId, fileId, file.name) }; });
     const [created] = await prisma.$transaction([
-      prisma.chatMessage.create({ data: { id: messageId, conversationId: id, authorId: user.id, body: body.body, replyToId: replyTo?.id || null, libraryItemIds: JSON.stringify(libraryItemIds), priority: body.priority, createdAt: now, attachments: { create: files } } }),
+      prisma.chatMessage.create({ data: { id: messageId, conversationId: id, authorId: user.id, body: body.body, replyToId: replyTo?.id || null, objects: JSON.stringify(objects), priority: body.priority, createdAt: now, attachments: { create: files } } }),
       prisma.chatConversation.update({ where: { id }, data: { lastMessageAt: now } }),
       prisma.chatParticipant.update({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, data: { lastReadAt: now } }),
     ]);
     const sent = await broadcastMessage(conversation, created.id, "message");
     void notifyInbox(conversation, user, created, replyTo?.authorId || null);
-    return reply.code(201).send({ ok: true, message: serialize(sent!.message, user.id, sent!.library), uploads: files.map((file) => ({ id: file.id, name: file.fileName })) });
+    return reply.code(201).send({ ok: true, message: serialize(sent!.message, user.id, sent!.objects), uploads: files.map((file) => ({ id: file.id, name: file.fileName })) });
   });
 
   app.patch("/api/chat/messages/:id", async (request: any, reply: any) => {

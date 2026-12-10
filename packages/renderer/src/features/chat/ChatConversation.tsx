@@ -2,25 +2,32 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, API_URL } from "../../core/api";
 import { useLiveEvent } from "../../core/live-events";
 import { ClusterButton } from "../../components/ClusterButton";
-import { ClusterIcon } from "../../components/ClusterIcon";
+import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterToggle } from "../../components/ClusterToggle";
 import { ColorField } from "../../components/ColorField";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
 import { uploadPortalAttachments } from "../portal/PortalRequestForm";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
+import { clusterResourceNavigation } from "../workflow/resource-navigation";
 
 export type Person = { id: string; name: string; avatarUrl: string | null; external?: boolean };
 export type ChatSettings = { readReceipts: boolean | null; typing: boolean | null; mutedUntil: string | null };
 export type Conversation = { id: string; kind: "direct" | "group"; title: string; named: boolean; iconId: string | null; color: string | null; people: Person[]; basic: boolean; lastMessageAt: string; unread: number; preview: string; priority: boolean; settings: ChatSettings };
 export const isMuted = (settings?: ChatSettings | null) => Boolean(settings?.mutedUntil && new Date(settings.mutedUntil).getTime() > Date.now());
 type Attachment = { id: string; name: string; type: string; size: number; url: string };
-type LibraryLink = { id: string; title: string; type: string; projectId: string | null };
+type ObjectKind = "project" | "board" | "card" | "whiteboard" | "library" | "packet" | "user";
+type ChatObject = { kind: ObjectKind; id: string; title: string; detail: string; projectId: string | null; avatarUrl?: string | null };
+const OBJECT_ICON: Record<ObjectKind, ClusterIconName> = { project: "project", board: "grid", card: "ticket", whiteboard: "pen", library: "file", packet: "packet", user: "user" };
+const LIBRARY_ICON: Record<string, ClusterIconName> = { Board: "grid", Whiteboard: "pen", Folder: "folder" };
+const iconFor = (item: ChatObject): ClusterIconName => item.kind === "library" ? LIBRARY_ICON[item.detail.split(" · ")[0]] || "file" : OBJECT_ICON[item.kind];
+const objectKey = (item: { kind: string; id: string }) => `${item.kind}:${item.id}`;
+const openObject = (item: ChatObject) => openClusterWorkNavigation(clusterResourceNavigation({ kind: item.kind, id: item.id, projectId: item.projectId } as never));
 type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
 type Message = {
   id: string; conversationId: string; body: string; createdAt: string; editedAt: string | null; deleted: boolean; priority: "normal" | "high";
   author: Person; replyTo: { id: string; author: string; body: string; deleted: boolean } | null;
-  reactions: Reaction[]; attachments: Attachment[]; library: LibraryLink[]; pendingAttachments: number; pending?: boolean;
+  reactions: Reaction[]; attachments: Attachment[]; objects: ChatObject[]; pendingAttachments: number; pending?: boolean;
 };
 type Seen = Person & { lastReadAt: string };
 
@@ -72,7 +79,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
   const [replying, setReplying] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [shared, setShared] = useState<LibraryLink[]>([]);
+  const [shared, setShared] = useState<ChatObject[]>([]);
   const [browsing, setBrowsing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -151,10 +158,10 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
     const replyTo = replying;
     setDraft(""); setFiles([]); setShared([]); setBrowsing(false); setReplying(null); setImportant(false); setError("");
     stick.current = true;
-    const pending: Message = { id: `pending-${Date.now()}`, conversationId: id, body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, priority, author: { id: me, name: "You", avatarUrl: null }, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null, reactions: [], attachments: [], library: sharing, pendingAttachments: sending.length, pending: true };
+    const pending: Message = { id: `pending-${Date.now()}`, conversationId: id, body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, priority, author: { id: me, name: "You", avatarUrl: null }, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null, reactions: [], attachments: [], objects: sharing, pendingAttachments: sending.length, pending: true };
     setItems((current) => [...(current || []), pending]);
     try {
-      const result = await api<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), libraryItemIds: sharing.map((item) => item.id), priority }) });
+      const result = await api<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), objects: sharing.map((item) => ({ kind: item.kind, id: item.id })), priority }) });
       setItems((current) => (current || []).filter((entry) => entry.id !== pending.id && entry.id !== result.message.id).concat(result.message));
       if (sending.length) await uploadPortalAttachments("/api/chat/attachments", "", result.uploads, sending, () => undefined).catch(() => setError("Some files didn't upload."));
     } catch (reason) {
@@ -205,7 +212,8 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
               {message.attachments.length ? <div className="chat__media">{message.attachments.map((file) => file.type.startsWith("video/")
                 ? <video key={file.id} src={`${API_URL}${file.url}`} controls preload="metadata" />
                 : <a key={file.id} href={`${API_URL}${file.url}`} target="_blank" rel="noreferrer"><img src={`${API_URL}${file.url}`} alt={file.name} loading="lazy" /></a>)}</div> : null}
-              {message.library.length ? <div className="chat__library">{message.library.map((item) => <button key={item.id} type="button" onClick={() => openClusterWorkNavigation({ screen: "library", projectId: item.projectId, inspectScope: "library-item", inspectId: item.id })}><ClusterIcon name={item.type === "folder" ? "folder" : "file"} /><span>{item.title}</span><ClusterIcon name="chevron-right" /></button>)}</div> : null}
+              {message.objects.length ? <div className="chat__library">{message.objects.map((item) => <button key={objectKey(item)} type="button" data-kind={item.kind} onClick={() => openObject(item)}>
+                {item.kind === "user" && item.avatarUrl ? <img src={`${API_URL}${item.avatarUrl}`} alt="" /> : <ClusterIcon name={iconFor(item)} />}<span><strong>{item.title}</strong><small>{item.detail}</small></span><ClusterIcon name="chevron-right" /></button>)}</div> : null}
               {message.pendingAttachments ? <small className="chat__note">Uploading {message.pendingAttachments} file{message.pendingAttachments === 1 ? "" : "s"}…</small> : null}
               {message.editedAt && !message.deleted ? <small className="chat__note">Edited</small> : null}
               {message.reactions.length ? <div className="chat__reactions">{message.reactions.map((reaction) => <button key={reaction.emoji} type="button" aria-pressed={reaction.mine} title={reaction.names.join(", ")} onClick={() => react(message, reaction.emoji)}>{reaction.emoji}<span>{reaction.count}</span></button>)}</div> : null}
@@ -224,13 +232,13 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
     <div className="chat__typing" aria-live="polite">{typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : ""}</div>
     <form className="chat__send" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       {replying || editing ? <div className="chat__context"><ClusterIcon name={editing ? "pen" : "undo"} /><span>{editing ? "Editing" : <>Replying to <strong>{replying!.author.name}</strong></>}</span><button type="button" aria-label="Cancel" onClick={cancel}><ClusterIcon name="close" /></button></div> : null}
-      {browsing ? <LibraryPicker picked={shared} onPick={(item) => { setShared([...shared.filter((entry) => entry.id !== item.id), item].slice(0, MAX_FILES)); setBrowsing(false); box.current?.focus(); }} onClose={() => setBrowsing(false)} /> : null}
-      {shared.length ? <div className="chat__files">{shared.map((item) => <span key={item.id}><ClusterIcon name="file" />{item.title}<button type="button" aria-label={`Remove ${item.title}`} onClick={() => setShared(shared.filter((entry) => entry.id !== item.id))}><ClusterIcon name="close" /></button></span>)}</div> : null}
+      {browsing ? <ObjectPicker picked={shared} onPick={(item) => { setShared([...shared.filter((entry) => objectKey(entry) !== objectKey(item)), item].slice(0, MAX_FILES)); setBrowsing(false); box.current?.focus(); }} onClose={() => setBrowsing(false)} /> : null}
+      {shared.length ? <div className="chat__files">{shared.map((item) => <span key={objectKey(item)}><ClusterIcon name={iconFor(item)} />{item.title}<button type="button" aria-label={`Remove ${item.title}`} onClick={() => setShared(shared.filter((entry) => objectKey(entry) !== objectKey(item)))}><ClusterIcon name="close" /></button></span>)}</div> : null}
       {files.length ? <div className="chat__files">{files.map((file, index) => <span key={`${file.name}-${index}`}><ClusterIcon name={file.type.startsWith("video/") ? "video" : "image"} />{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}</div> : null}
       <div className="chat__send-row">
         {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Attach pictures or videos" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button> : null}
         {!editing ? <button type="button" className="chat__attach chat__flag" aria-label="Mark important" title="Important: notifies everyone, even if they muted this chat" aria-pressed={important} onClick={() => setImportant(!important)}><ClusterIcon name="warning" /></button> : null}
-        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share from the Library" title="Library" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="library" /></button> : null}
+        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share a project, board, card, file or person" title="Share something from Cluster" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="link" /></button> : null}
         <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(event) => addFiles(event.target.files)} />
         <textarea ref={box} rows={1} value={draft} placeholder={`Message ${conversation?.title || ""}`.trim()} aria-label="Message" maxLength={8000}
           onChange={(event) => { setDraft(event.target.value); noteTyping(); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px`; }}
@@ -285,23 +293,37 @@ function ConversationSettings({ conversation, basic, onChanged }: { conversation
   </div>;
 }
 
-/** Find a Library item to share: anything you can open. */
-function LibraryPicker({ picked, onPick, onClose }: { picked: LibraryLink[]; onPick: (item: LibraryLink) => void; onClose: () => void }) {
+const SEARCH_KIND: Record<string, ObjectKind> = { project: "project", board: "board", card: "card", ticket: "card", whiteboard: "whiteboard", file: "library", packet: "packet" };
+type SearchResult = { kind: string; id: string; title: string; detail: string; projectId?: string | null };
+type Teammate = { id: string; name: string; username: string; avatarUrl: string | null; type: string | null };
+
+/** Find something to share: projects, boards, cards, whiteboards, files, packets, people. Recent files before you type. */
+function ObjectPicker({ picked, onPick, onClose }: { picked: ChatObject[]; onPick: (item: ChatObject) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<LibraryLink[] | null>(null);
+  const [results, setResults] = useState<ChatObject[] | null>(null);
+  const [people, setPeople] = useState<Teammate[]>([]);
+  useEffect(() => { void api<{ people: Teammate[] }>("/api/chat/people").then((value) => setPeople(value.people)).catch(() => undefined); }, []);
   useEffect(() => {
     const controller = new AbortController();
+    const needle = query.trim();
     const timer = window.setTimeout(() => {
-      void api<{ items: LibraryLink[] }>(`/api/chat/library?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal })
-        .then((value) => setResults(value.items))
-        .catch(() => undefined);
+      const request = needle.length < 2
+        ? api<{ items: Array<{ id: string; title: string; type: string; projectId: string | null }> }>("/api/chat/library", { signal: controller.signal }).then((value) => value.items.map((item): ChatObject => ({ kind: "library", id: item.id, title: item.title, detail: item.type.charAt(0).toUpperCase() + item.type.slice(1), projectId: item.projectId })))
+        : api<{ results: SearchResult[] }>(`/api/command/search?${new URLSearchParams({ q: needle, limit: "30" })}`, { signal: controller.signal }).then((value) => [
+          ...people.filter((entry) => `${entry.name} ${entry.username}`.toLowerCase().includes(needle.toLowerCase())).slice(0, 5)
+            .map((entry): ChatObject => ({ kind: "user", id: entry.id, title: entry.name, detail: entry.type ? "Client" : "Person", projectId: null, avatarUrl: entry.avatarUrl })),
+          // A board or whiteboard also has a Library entry; show it once.
+          ...value.results.filter((row) => SEARCH_KIND[row.kind] && !(row.kind === "file" && value.results.some((other) => ["board", "whiteboard"].includes(other.kind) && other.title === row.title && other.projectId === row.projectId)))
+            .map((row): ChatObject => ({ kind: SEARCH_KIND[row.kind], id: row.id, title: row.title, detail: row.detail, projectId: row.projectId || null })),
+        ]);
+      void request.then(setResults).catch(() => undefined);
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query]);
-  return <div className="chat__picker" role="dialog" aria-label="Share from the Library">
-    <input autoFocus value={query} placeholder="Search the Library" aria-label="Search the Library" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
+  }, [query, people]);
+  return <div className="chat__picker" role="dialog" aria-label="Share something">
+    <input autoFocus value={query} placeholder="Search projects, boards, cards, files, people" aria-label="Search" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
     <ul>{results === null ? <li className="chat__note">Searching…</li> : !results.length ? <li className="chat__note">No matches</li>
-      : results.map((item) => <li key={item.id}><button type="button" aria-pressed={picked.some((entry) => entry.id === item.id)} onClick={() => onPick(item)}><ClusterIcon name="file" /><span>{item.title}</span><small>{item.type}</small></button></li>)}</ul>
+      : results.map((item) => <li key={objectKey(item)}><button type="button" aria-pressed={picked.some((entry) => objectKey(entry) === objectKey(item))} onClick={() => onPick(item)}><ClusterIcon name={iconFor(item)} /><span>{item.title}</span><small>{item.detail}</small></button></li>)}</ul>
   </div>;
 }
 
@@ -328,7 +350,7 @@ function GroupEditor({ conversation, onDone }: { conversation: Conversation; onD
 export function NewConversation({ onStarted }: { onStarted: (id: string) => void }) {
   const [people, setPeople] = useState<Array<Person & { username: string; type: string | null }>>([]);
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<Person[]>([]);
+  const [picked, setPicked] = useState<Teammate[]>([]);
   const [title, setTitle] = useState("");
   const [iconId, setIconId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -196,3 +196,9 @@
 .chat__setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: .78rem; }
 .chat__room > .chat__stream, .chat__room > .chat__dm, .chat__room > .chat__new { flex: 1 1 auto; min-height: 0; }
 .chat__room > * { flex: none; }
+/* Shared Cluster objects: an icon (or the person's picture), the name and what it is. */
+.chat__library button > span { display: grid; flex: 1; min-width: 0; }
+.chat__library button > span strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.chat__library button > span small { overflow: hidden; color: var(--muted); font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
+.chat__library button > img { flex: none; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.chat__library button { min-height: 44px; }

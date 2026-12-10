@@ -5062,8 +5062,8 @@ model ChatMessage {
   replyToId      String?
   // "high" marks a message important: it notifies everyone, even in a muted chat.
   priority       String    @default("normal")
-  // Library items shared in the message, as a JSON array of ids.
-  libraryItemIds String    @default("[]")
+  // Cluster objects shared in the message: a JSON array of {"kind","id"}.
+  objects        String    @default("[]")
   editedAt       DateTime?
   deletedAt      DateTime?
   createdAt      DateTime @default(now())
