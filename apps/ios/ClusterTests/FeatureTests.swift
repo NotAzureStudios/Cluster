@@ -94,6 +94,22 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(SearchView.groups(found).map(\.title), ["People", "Work", "Schedule", "More"])
     }
 
+    func testIconPaths() {
+        // A tabler circle is two arcs; its box should be the circle's.
+        let circle = SVGPath.path("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0").boundingRect
+        XCTAssertEqual(circle.minX, 3, accuracy: 0.05); XCTAssertEqual(circle.maxX, 21, accuracy: 0.05)
+        XCTAssertEqual(circle.minY, 3, accuracy: 0.05); XCTAssertEqual(circle.maxY, 21, accuracy: 0.05)
+        // Compact numbers: ".5.5" is two numbers, "1-2" is two numbers.
+        let compact = SVGPath.path("M.5.5l1-2h3v4z").boundingRect
+        XCTAssertEqual(compact.minX, 0.5, accuracy: 0.001); XCTAssertEqual(compact.maxX, 4.5, accuracy: 0.001)
+        XCTAssertEqual(compact.minY, -1.5, accuracy: 0.001); XCTAssertEqual(compact.maxY, 2.5, accuracy: 0.001)
+        // Stroke icons inherit paint from their group; brand icons are filled.
+        let stroked = SVGGlyph.parse(#"<g fill="none" stroke="currentColor" stroke-width="2"><path d="M0 0h24"/></g>"#, width: 24, height: 24)
+        XCTAssertEqual(stroked.shapes.count, 1); XCTAssertFalse(stroked.shapes[0].fill); XCTAssertEqual(stroked.shapes[0].stroke, 2)
+        let filled = SVGGlyph.parse(#"<path fill="currentColor" d="M0 0h24v24z"/>"#, width: 24, height: 24)
+        XCTAssertTrue(filled.shapes[0].fill); XCTAssertNil(filled.shapes[0].stroke)
+    }
+
     func testFolderLook() {
         XCTAssertEqual(FolderLook.symbol("icon:tabler:photo"), "photo")
         XCTAssertEqual(FolderLook.symbol("icon:simple-icons:github"), "folder.fill")

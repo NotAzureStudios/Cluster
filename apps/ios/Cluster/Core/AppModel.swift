@@ -55,6 +55,7 @@ final class AppModel {
     /// Views below the tab bar exist only once signed in.
     var client: ClusterAPI { api! }
     var serverHost: String { api?.baseURL.host ?? "" }
+    var serverBaseURL: URL? { api?.baseURL }
     /// The studio this server belongs to, shown beside Cluster's logo.
     private(set) var studio: StudioBrand?
     var studioLogoURL: URL? {

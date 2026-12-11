@@ -82,7 +82,7 @@ struct FolderSheet: View {
                         let tint = Color(hex: color) ?? .clusterAccent
                         ZStack {
                             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.18))
-                            Image(systemName: FolderLook.symbol(icon)).font(.system(size: 22, weight: .medium)).foregroundStyle(tint)
+                            IconGlyph(id: icon, fallback: FolderLook.symbol(icon)).frame(width: 24, height: 24).foregroundStyle(tint)
                         }
                         .frame(width: 52, height: 52)
                         TextField("Folder name", text: $name).font(.cHeadline)

@@ -354,7 +354,11 @@ struct LibraryRow: View {
         let folderTint = item.isFolder ? Color(hex: item.folderColor) ?? tint : tint
         return ZStack {
             folderTint.opacity(0.15)
-            Image(systemName: item.isFolder ? FolderLook.symbol(item.folderIcon) : name).font(.system(size: 18, weight: .medium)).foregroundStyle(folderTint)
+            if item.isFolder {
+                IconGlyph(id: item.folderIcon, fallback: FolderLook.symbol(item.folderIcon)).frame(width: 20, height: 20).foregroundStyle(folderTint)
+            } else {
+                Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(folderTint)
+            }
         }
     }
 }
