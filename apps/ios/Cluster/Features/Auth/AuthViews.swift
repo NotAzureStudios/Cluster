@@ -14,9 +14,10 @@ private struct AuthScreen<Fields: View, Footer: View>: View {
                 VStack(spacing: 14) {
                     Image("Logo")
                         .resizable()
-                        .frame(width: 84, height: 84)
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .scaledToFit()
+                        .frame(height: 92)
                         .shadow(color: Color.clusterAccent.opacity(0.45), radius: 24, y: 8)
+                        .accessibilityLabel("Cluster")
                     Text(title).font(Brand.font(28, .bold, relativeTo: .largeTitle))
                     Text(subtitle).font(.cFootnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
