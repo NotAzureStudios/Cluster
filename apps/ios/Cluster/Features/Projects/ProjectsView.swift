@@ -33,7 +33,13 @@ struct ProjectsView: View {
                 .searchable(text: $query, prompt: "Search projects")
             }
             .id(version)
-            .task { channels = (try? await model.client.get("/api/youtube/overview", as: ChannelOverview.self))?.channels.count }
+            .task {
+                // One retry: a dropped request shouldn't hide Channels until the next launch.
+                for attempt in 0..<2 where channels == nil {
+                    if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
+                    channels = (try? await model.client.get("/api/youtube/overview", as: ChannelOverview.self))?.channels.count
+                }
+            }
             .navigationTitle("Projects")
             .toolbar {
                 if model.user?.isAdmin == true {
