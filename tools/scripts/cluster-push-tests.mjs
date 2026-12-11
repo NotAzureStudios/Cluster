@@ -88,10 +88,11 @@ const prisma = {
 const reply = () => { const state = { code: 200, body: null, headers: {} }; return Object.assign(state, { code(value) { state.status = value; return state; }, send(body) { state.body = body; return state; }, header(name, value) { state.headers[name] = value; return state; } }); };
 const apnsCalls = [];
 let apnsAnswer = { status: 200, reason: null };
+let currentUser = "u1";
 const push = registerPushRoutes({
   app, prisma,
   authorization: { requireAdmin: async () => ({ id: "u1", isAdmin: true }) },
-  getCurrentUser: async () => ({ id: "u1" }),
+  getCurrentUser: async () => ({ id: currentUser }),
   getCurrentSession: async () => ({ id: "s1" }),
   notifications: { summary: async () => ({ unread: 3 }) },
   sender: createApnsSender(async (request) => { apnsCalls.push(request); return apnsAnswer; }),
@@ -125,6 +126,21 @@ check("an uninstalled app's token is retired", devices[0].disabledAt instanceof 
 await routes.get("DELETE /api/me/push-devices/:token")({ params: { token: "ab".repeat(32) } }, reply());
 check("signing out removes the device", devices.length === 0);
 
+const panel = read("../../packages/renderer/src/features/admin/PushNotificationsPanel.tsx");
+// Setup needs only the .p8: the admin's own iPhone app reports team and bundle.
+await routes.get("DELETE /api/admin/push")({}, reply());
+currentUser = "u2";
+await routes.get("POST /api/me/push-devices")({ body: { token: "CD".repeat(32), environment: "production", bundleId: "evil.example", deviceName: "iPhone", teamId: "ZZZZZZZZZZ" } }, reply());
+check("someone else's phone doesn't fill in the admin's setup", (await routes.get("GET /api/admin/push")({}, reply())).teamId === "");
+currentUser = "u1";
+await routes.get("POST /api/me/push-devices")({ body: { token: "EF".repeat(32), environment: "production", bundleId: "dev.azurestudios.cluster", deviceName: "iPhone", teamId: "TEAM123456" } }, reply());
+const detected = await routes.get("GET /api/admin/push")({}, reply());
+check("the admin's phone fills in the Team ID", detected.teamId === "TEAM123456" && detected.bundleId === "dev.azurestudios.cluster" && detected.fromPhone === true && !detected.configured);
+const badTeam = await routes.get("POST /api/me/push-devices")({ body: { token: "EF".repeat(32), environment: "production", teamId: "not a team" } }, reply()).catch((error) => error);
+check("a malformed team ID is refused", badTeam instanceof Error);
+check("choosing the .p8 saves when the rest is known", /AuthKey_\(\[A-Z0-9\]\{10\}\)/.test(panel) && /await save\(\{ keyId: nextKeyId, privateKey: text \}\)/.test(panel));
+check("the iPhone app reports its signing team", /ClusterTeamID/.test(read("../../apps/ios/Info.plist")) && /body\["teamId"\] = team/.test(read("../../apps/ios/Cluster/Core/AppModel.swift")));
+
 // Wiring.
 const server = read("../../apps/server/src/app/cluster-server.ts");
 const service = read("../../apps/server/src/domains/notifications/notification-service.ts");
@@ -133,7 +149,6 @@ const migration = read("../../apps/server/prisma/migrations/20261210230000_push_
 const schema = read("../../apps/server/prisma/schema.prisma");
 const rewrap = read("../../apps/server/src/domains/auth/security-secret-rewrap.ts");
 const preferences = read("../../apps/server/src/domains/users/user-preference-routes.ts");
-const panel = read("../../packages/renderer/src/features/admin/PushNotificationsPanel.tsx");
 check("Discord and pushes both run after a notification lands", /addExternalDeliveryHandler/.test(service) && /addExternalDeliveryHandler\(\(record: any\) => discord/.test(discord) && /notificationService\.addExternalDeliveryHandler\(\(record: any\) => \{ void push\.deliver\(record\); \}\)/.test(server));
 check("devices are a table tied to their owner", /CREATE TABLE "PushDevice"/.test(migration) && /"PushDevice_token_key"/.test(migration) && /ON DELETE CASCADE/.test(migration) && /model PushDevice \{/.test(schema));
 check("the APNs key is re-encrypted with the other server secrets", /rewrapPushSecrets\(prisma\)/.test(rewrap));

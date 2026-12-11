@@ -148,6 +148,10 @@ final class AppModel {
         #endif
         var body: [String: Any] = ["token": token, "environment": environment, "bundleId": Bundle.main.bundleIdentifier ?? "", "deviceName": UIDevice.current.name]
         if let start = UserDefaults.standard.string(forKey: liveStartTokenKey) { body["liveActivityToken"] = start }
+        // Lets the server fill in its push setup, so an admin only adds the .p8.
+        if let team = Bundle.main.object(forInfoDictionaryKey: "ClusterTeamID") as? String, team.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil {
+            body["teamId"] = team
+        }
         try? await api.call("POST", "/api/me/push-devices", body)
     }
 

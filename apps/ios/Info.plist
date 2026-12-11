@@ -37,6 +37,8 @@
 			<string>magnifyingglass</string>
 		</dict>
 	</array>
+	<key>ClusterTeamID</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID confirms it's you instead of your Cluster PIN.</string>
 	<key>CFBundleURLTypes</key>
