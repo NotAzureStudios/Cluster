@@ -269,13 +269,13 @@ struct MeetingLockScreenView: View {
                     .frame(width: 38, height: 38)
                     .background(Color.clusterAccent.opacity(0.18), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(attributes.title).font(Brand.font(16, .bold)).lineLimit(1)
+                    Text(attributes.title).font(Brand.font(16, .bold)).lineLimit(2).minimumScaleFactor(0.85)
                     if let detail = Self.detail(attributes) { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(state.phase == "live" ? "Ends in" : state.phase == "ended" ? "" : "Starts in").font(.cCaption).foregroundStyle(.secondary)
-                    MeetingClock(state: state).font(.system(size: 22, weight: .semibold, design: .rounded)).multilineTextAlignment(.trailing).frame(maxWidth: 96, alignment: .trailing)
+                    MeetingClock(state: state).font(.system(size: 22, weight: .semibold, design: .rounded)).multilineTextAlignment(.trailing).frame(maxWidth: 80, alignment: .trailing)
                 }
             }
             HStack(spacing: 10) {

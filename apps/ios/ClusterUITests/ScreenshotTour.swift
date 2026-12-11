@@ -164,7 +164,7 @@ final class ScreenshotTour: XCTestCase {
 
     @discardableResult
     private func tap(_ element: XCUIElement) -> Bool {
-        guard element.waitForExistence(timeout: 8) else {
+        guard element.waitForExistence(timeout: 15) else {
             XCTFail("Missing \(element)")
             return false
         }

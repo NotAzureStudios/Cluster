@@ -182,6 +182,7 @@ struct InboxWidgetView: View {
                                     Text([item.title, relative(item.createdAt)].joined(separator: " · ")).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
+                            .foregroundStyle(.primary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -240,6 +241,7 @@ struct MessagesWidgetView: View {
                                         .background(Color.clusterAccent, in: Capsule())
                                 }
                             }
+                            .foregroundStyle(.primary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -293,6 +295,7 @@ struct LibraryWidgetView: View {
                                     Spacer(minLength: 4)
                                     if family != .systemSmall { Text(relative(item.updatedAt)).font(.system(size: 10)).foregroundStyle(.secondary) }
                                 }
+                                .foregroundStyle(.primary)
                             }
                         }
                     }
@@ -313,6 +316,7 @@ struct LibraryWidgetView: View {
             .padding(8)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .foregroundStyle(.primary)
         }
     }
 }
