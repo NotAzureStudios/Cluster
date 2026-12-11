@@ -16,6 +16,7 @@ import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { useClusterSelection } from "./useClusterSelection";
 import { useClusterRowWindow } from "./useClusterRowWindow";
 import { copyClusterText } from "../core/clipboard";
+import "./cluster-data-table.css";
 
 
 const EMPTY_SELECTED_KEYS: ReadonlySet<string> = new Set<string>();
@@ -213,6 +214,7 @@ export function ClusterDataTable<T>({
   onLayoutChange,
   virtualization,
   incremental,
+  tools,
   className = "",
 }: {
   rows: readonly T[];
@@ -241,6 +243,8 @@ export function ClusterDataTable<T>({
   onLayoutChange?: (layout: ClusterDataViewLayout) => void;
   virtualization?: ClusterDataTableVirtualization;
   incremental?: ClusterDataTableIncremental;
+  /** Controls shown beside Display, such as grouping. */
+  tools?: ReactNode;
   className?: string;
 }) {
   const selectable = Boolean(selectedKeys && onSelectionChange);
@@ -486,12 +490,15 @@ export function ClusterDataTable<T>({
     </td>;
   }
 
+  // One totals line: what's loaded, or the full result while more rows can load.
+  const partial = Boolean(incremental?.hasMore) && Boolean(summaryRows?.some((summary) => summary.scope === "dataset"));
+  const footerRows = (summaryRows || []).filter((summary) => summary.scope === (partial ? "visible" : "dataset") ? false : true);
+
   return (
-    <section className={className} aria-label={label}>
-      {configurableColumns ? <div className="cluster-data-table-display-tools-v535"><ClusterColumnManager label={label} columns={columns} orderedColumns={orderedColumns} visibleColumnIds={visibleColumns.map((column) => column.id)} pinnedColumnIds={pinnedSet} widthForColumn={(column) => columnWidth(column, layout)} onVisibleColumnsChange={updateVisibleColumns} onMoveColumn={moveColumn} onTogglePinned={togglePinned} onResizeColumn={resizeColumn} onReset={resetLayout} /></div> : null}
+    <section className={`cl-data-table ${className}`.trim()} aria-label={label}>
+      {configurableColumns || tools ? <div className="cluster-data-table-display-tools-v535">{tools}{configurableColumns ? <ClusterColumnManager label={label} columns={columns} orderedColumns={orderedColumns} visibleColumnIds={visibleColumns.map((column) => column.id)} pinnedColumnIds={pinnedSet} widthForColumn={(column) => columnWidth(column, layout)} onVisibleColumnsChange={updateVisibleColumns} onMoveColumn={moveColumn} onTogglePinned={togglePinned} onResizeColumn={resizeColumn} onReset={resetLayout} /> : null}</div> : null}
       {selectable && selectedCount > 0 ? (
         <ClusterBulkActionBar selectionCount={selectedCount} label={`${label} selection`} onClear={selection.clear}>
-          <span className="muted">Bulk actions apply only to selected rows you can modify.</span>
           {bulkActions}
           <ClusterButton size="compact" variant="quiet" onClick={() => void copySelectedRows()}>Copy selected TSV</ClusterButton>
           <ClusterButton size="compact" variant="quiet" onClick={selection.invertVisible}>Invert visible</ClusterButton>
@@ -526,7 +533,7 @@ export function ClusterDataTable<T>({
           <tbody>
             {virtualized && rowWindow.beforeHeight > 0 ? <tr aria-hidden="true" className="cluster-data-virtual-spacer-v504"><td colSpan={renderedColumns.length + (selectable ? 1 : 0)} style={runtimeStyle({ height: `${rowWindow.beforeHeight}px`, padding: "0px", border: "0px" })} /></tr> : null}
             {renderedTableEntries.map((entry, entryIndex) => {
-              if (entry.kind === "group") return <Fragment key={entry.key}><tr className="cluster-data-group-row-v504" data-depth={entry.depth} data-collapsed={entry.collapsed || undefined}><th colSpan={renderedColumns.length + (selectable ? 1 : 0)} scope="rowgroup"><ClusterButton size="compact" variant="quiet" className="cluster-data-group-toggle-v504" onClick={() => toggleGroupCollapsed(entry.key)} aria-expanded={!entry.collapsed}><ClusterIcon name={entry.collapsed ? "chevron-right" : "chevron-down"} /><span>{entry.label}</span><small>{(exactGroupSummary(entry)?.count ?? entry.count)} row{(exactGroupSummary(entry)?.count ?? entry.count) === 1 ? "" : "s"}{exactGroupSummary(entry) ? " · full query" : ""}</small>{groupSubtotalMode === "header" && groupMetrics?.length ? <span className="cluster-data-group-metrics-v504" aria-label={exactGroupSummary(entry) ? "Full-query group summary" : "Loaded group summary"}>{groupMetrics.map((metric) => { const exact = exactGroupSummary(entry); const exactValue = exact && metric.aggregationId ? exact.values[metric.aggregationId] : undefined; return <small key={metric.id}><b>{metric.label}</b> {exact && metric.aggregationId ? (metric.formatExact ? metric.formatExact(exactValue ?? null, exact.count) : String(exactValue ?? "—")) : metric.value(entry.rows)}</small>; })}</span> : null}</ClusterButton></th></tr>{groupSubtotalMode === "row" && groupMetrics?.length ? <tr className="cluster-data-group-subtotal-v504" data-depth={entry.depth}>{selectable ? <td style={selectionCellStyle} /> : null}{renderedColumns.map((column, index) => { const metrics = groupMetrics.filter((metric) => metric.columnId === column.id || (!metric.columnId && index === 0)); return <td key={column.id} style={cellStyle(column)} data-pinned={pinnedSet.has(column.id) || undefined} data-label={columnLabel(column)}>{index === 0 ? <span className="cluster-data-summary-label-v504"><strong>{entry.label} subtotal</strong><small>{exactGroupSummary(entry) ? "full authorized query" : "loaded group"}</small></span> : null}{metrics.map((metric) => { const exact = exactGroupSummary(entry); const exactValue = exact && metric.aggregationId ? exact.values[metric.aggregationId] : undefined; return <span key={metric.id} className="cluster-data-summary-value-v504"><b>{metric.label}</b> {exact && metric.aggregationId ? (metric.formatExact ? metric.formatExact(exactValue ?? null, exact.count) : String(exactValue ?? "—")) : metric.value(entry.rows)}</span>; })}</td>; })}</tr> : null}</Fragment>;
+              if (entry.kind === "group") return <Fragment key={entry.key}><tr className="cluster-data-group-row-v504" data-depth={entry.depth} data-collapsed={entry.collapsed || undefined}><th colSpan={renderedColumns.length + (selectable ? 1 : 0)} scope="rowgroup"><ClusterButton size="compact" variant="quiet" className="cluster-data-group-toggle-v504" onClick={() => toggleGroupCollapsed(entry.key)} aria-expanded={!entry.collapsed}><ClusterIcon name={entry.collapsed ? "chevron-right" : "chevron-down"} /><span>{entry.label}</span><small>{exactGroupSummary(entry)?.count ?? entry.count}</small>{groupSubtotalMode === "header" && groupMetrics?.length ? <span className="cluster-data-group-metrics-v504" aria-label={exactGroupSummary(entry) ? "Full-query group summary" : "Loaded group summary"}>{groupMetrics.map((metric) => { const exact = exactGroupSummary(entry); const exactValue = exact && metric.aggregationId ? exact.values[metric.aggregationId] : undefined; return <small key={metric.id}><b>{metric.label}</b> {exact && metric.aggregationId ? (metric.formatExact ? metric.formatExact(exactValue ?? null, exact.count) : String(exactValue ?? "—")) : metric.value(entry.rows)}</small>; })}</span> : null}</ClusterButton></th></tr>{groupSubtotalMode === "row" && groupMetrics?.length ? <tr className="cluster-data-group-subtotal-v504" data-depth={entry.depth}>{selectable ? <td style={selectionCellStyle} /> : null}{renderedColumns.map((column, index) => { const metrics = groupMetrics.filter((metric) => metric.columnId === column.id || (!metric.columnId && index === 0)); return <td key={column.id} style={cellStyle(column)} data-pinned={pinnedSet.has(column.id) || undefined} data-label={columnLabel(column)}>{index === 0 ? <span className="cluster-data-summary-label-v504"><strong>{entry.label}</strong></span> : null}{metrics.map((metric) => { const exact = exactGroupSummary(entry); const exactValue = exact && metric.aggregationId ? exact.values[metric.aggregationId] : undefined; return <span key={metric.id} className="cluster-data-summary-value-v504"><b>{metric.label}</b> {exact && metric.aggregationId ? (metric.formatExact ? metric.formatExact(exactValue ?? null, exact.count) : String(exactValue ?? "—")) : metric.value(entry.rows)}</span>; })}</td>; })}</tr> : null}</Fragment>;
               const row = entry.row;
               const key = stableRowKey(row);
               const itemLabel = rowLabel?.(row) || key;
@@ -538,9 +545,9 @@ export function ClusterDataTable<T>({
             })}
             {virtualized && rowWindow.afterHeight > 0 ? <tr aria-hidden="true" className="cluster-data-virtual-spacer-v504"><td colSpan={renderedColumns.length + (selectable ? 1 : 0)} style={runtimeStyle({ height: `${rowWindow.afterHeight}px`, padding: "0px", border: "0px" })} /></tr> : null}
           </tbody>
-          {(summaryRows?.length || (groupMetrics?.length && authoritativeGrandTotal())) ? <tfoot className="cluster-data-summary-footer-v504">
-            {summaryRows?.map((summary) => <tr key={summary.key} data-scope={summary.scope}>{selectable ? <td style={selectionCellStyle} /> : null}{renderedColumns.map((column, index) => <td key={column.id} style={cellStyle(column)} data-pinned={pinnedSet.has(column.id) || undefined} data-label={columnLabel(column)}>{index === 0 ? <span className="cluster-data-summary-label-v504"><strong>{summary.label}</strong><small>{summary.scope}</small></span> : null}{summary.values[column.id] != null ? <span className="cluster-data-summary-value-v504">{summary.values[column.id]}</span> : null}</td>)}</tr>)}
-            {groupMetrics?.length && authoritativeGrandTotal() ? <tr key="authorized-grand-total" data-scope="dataset">{selectable ? <td style={selectionCellStyle} /> : null}{renderedColumns.map((column, index) => { const total = authoritativeGrandTotal()!; const metrics = groupMetrics.filter((metric) => metric.columnId === column.id || (!metric.columnId && index === 0)); return <td key={column.id} style={cellStyle(column)} data-pinned={pinnedSet.has(column.id) || undefined} data-label={columnLabel(column)}>{index === 0 ? <span className="cluster-data-summary-label-v504"><strong>Grand total</strong><small>full authorized query · {total.count} rows</small></span> : null}{metrics.map((metric) => { const value = metric.aggregationId ? total.values[metric.aggregationId] : undefined; return metric.aggregationId ? <span key={metric.id} className="cluster-data-summary-value-v504"><b>{metric.label}</b> {metric.formatExact ? metric.formatExact(value ?? null, total.count) : String(value ?? "—")}</span> : null; })}</td>; })}</tr> : null}
+          {(footerRows.length || (groupMetrics?.length && authoritativeGrandTotal())) ? <tfoot className="cluster-data-summary-footer-v504">
+            {footerRows.map((summary) => <tr key={summary.key} data-scope={summary.scope}>{selectable ? <td style={selectionCellStyle} /> : null}{renderedColumns.map((column, index) => <td key={column.id} style={cellStyle(column)} data-pinned={pinnedSet.has(column.id) || undefined} data-label={columnLabel(column)}>{index === 0 && summary.values[column.id] == null ? <span className="cluster-data-summary-label-v504"><strong>{summary.label}</strong></span> : null}{summary.values[column.id] != null ? <span className="cluster-data-summary-value-v504">{summary.values[column.id]}</span> : null}</td>)}</tr>)}
+            {groupMetrics?.length && authoritativeGrandTotal() ? <tr key="authorized-grand-total" data-scope="dataset">{selectable ? <td style={selectionCellStyle} /> : null}{renderedColumns.map((column, index) => { const total = authoritativeGrandTotal()!; const metrics = groupMetrics.filter((metric) => metric.columnId === column.id || (!metric.columnId && index === 0)); return <td key={column.id} style={cellStyle(column)} data-pinned={pinnedSet.has(column.id) || undefined} data-label={columnLabel(column)}>{index === 0 ? <span className="cluster-data-summary-label-v504"><strong>Total</strong><small>{total.count}</small></span> : null}{metrics.map((metric) => { const value = metric.aggregationId ? total.values[metric.aggregationId] : undefined; return metric.aggregationId ? <span key={metric.id} className="cluster-data-summary-value-v504"><b>{metric.label}</b> {metric.formatExact ? metric.formatExact(value ?? null, total.count) : String(value ?? "—")}</span> : null; })}</td>; })}</tr> : null}
           </tfoot> : null}
         </table>
         {!sortedRows.length ? empty || <div className="empty-state">No rows to show.</div> : null}

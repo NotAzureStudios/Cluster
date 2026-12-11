@@ -984,8 +984,8 @@ const ticketTypeSlugs = TICKET_TYPE_SLUGS;
             <div className="button-row"><span className="soft-pill">{filteredTickets.length}</span><ClusterSegmentedControl value={queueView} onChange={setQueueView} label="Ticket queue layout" options={[{ value: "list", label: "List" }, { value: "table", label: "Table" }]} /></div>
           </div>
           {queueView === "table" ? <>
-            <DataViewGroupControl fields={ticketDataFields} groups={ticketGroups} onChange={setTicketGroups} label="Group tickets" />
             <ClusterDataTable
+              tools={<DataViewGroupControl fields={ticketDataFields} groups={ticketGroups} onChange={setTicketGroups} label="Group tickets" />}
             rows={orderedTickets}
             columns={ticketTableColumns}
             rowKey={(card) => card.id}

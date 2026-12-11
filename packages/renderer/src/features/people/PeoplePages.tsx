@@ -958,8 +958,8 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
       <ClusterMasterDetail className="people-layout-v244" label="People directory and profile inspector" masterLabel="People directory" detailLabel="Person profile" detailOpen={Boolean(profile)} onCloseDetail={() => { setProfileExpanded(false); personDetailHistory.closeDetail(); }} detailSize="wide" persistKey="people" resizable={!profileExpanded} master={<aside className="panel people-directory-v244" aria-label="People directory">
           {directoryMode === "table" ? (
             !users.length && loadStatus.startsWith("Loading") ? <LoadingState label="Loading people" rows={7} compact /> : <>
-            <DataViewGroupControl fields={peopleDataFields} groups={directoryGroups} onChange={setDirectoryGroups} label="Group people" />
             <ClusterDataTable
+              tools={<DataViewGroupControl fields={peopleDataFields} groups={directoryGroups} onChange={setDirectoryGroups} label="Group people" />}
               rows={peopleProgress.visibleItems}
               columns={peopleTableColumns}
               rowKey={(person) => person.id}

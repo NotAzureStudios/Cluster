@@ -25,24 +25,15 @@ export function DataViewGroupControl({
   const bounded = groups.slice(0, Math.max(1, Math.min(maxLevels, 4)));
   function update(index: number, patch: Partial<ClusterDataGroup>) { onChange(bounded.map((group, groupIndex) => groupIndex === index ? { ...group, ...patch } : group)); }
   function remove(index: number) { onChange(bounded.filter((_, groupIndex) => groupIndex !== index)); }
-  function move(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= bounded.length) return;
-    const next = [...bounded];
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
-  }
   const used = new Set(bounded.map((group) => group.fieldId));
   const available = groupable.filter((field) => !used.has(field.id));
   return <div className="cluster-data-group-controls-v504" aria-label={label}>
     {bounded.map((group, index) => <div key={`${group.fieldId}:${index}`} className="cluster-data-group-control-v504">
-      <label><span>{index ? `Then by ${index + 1}` : label}</span><ClusterNativeSelect value={group.fieldId} onChange={(event) => update(index, { fieldId: event.target.value })}>{groupable.filter((field) => field.id === group.fieldId || !used.has(field.id)).map((field) => <option key={field.id} value={field.id}>{field.label}</option>)}</ClusterNativeSelect></label>
-      <ClusterButton size="compact" variant="quiet" onClick={() => update(index, { direction: group.direction === "desc" ? "asc" : "desc" })}>{group.direction === "desc" ? "Descending" : "Ascending"}</ClusterButton>
-      <ClusterButton size="compact" variant="quiet" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move group ${index + 1} earlier`}><ClusterIcon name="chevron-up" /></ClusterButton>
-      <ClusterButton size="compact" variant="quiet" disabled={index === bounded.length - 1} onClick={() => move(index, 1)} aria-label={`Move group ${index + 1} later`}><ClusterIcon name="chevron-down" /></ClusterButton>
-      <ClusterButton size="compact" variant="quiet" onClick={() => remove(index)} aria-label={`Remove group ${index + 1}`}>Remove</ClusterButton>
+      <label><span>{index ? "Then" : "Group"}</span><ClusterNativeSelect value={group.fieldId} onChange={(event) => update(index, { fieldId: event.target.value })}>{groupable.filter((field) => field.id === group.fieldId || !used.has(field.id)).map((field) => <option key={field.id} value={field.id}>{field.label}</option>)}</ClusterNativeSelect></label>
+      <ClusterIconButton size="compact" variant="quiet" label={group.direction === "desc" ? "Descending" : "Ascending"} onClick={() => update(index, { direction: group.direction === "desc" ? "asc" : "desc" })}><ClusterIcon name={group.direction === "desc" ? "chevron-down" : "chevron-up"} /></ClusterIconButton>
+      <ClusterIconButton size="compact" variant="quiet" label={`Stop grouping by ${groupable.find((field) => field.id === group.fieldId)?.label || "this field"}`} onClick={() => remove(index)}><ClusterIcon name="close" /></ClusterIconButton>
     </div>)}
-    {bounded.length < Math.min(maxLevels, groupable.length) && available.length ? <label className="cluster-data-group-add-v504"><span>Add group</span><ClusterNativeSelect value="" onChange={(event) => { if (event.target.value) onChange([...bounded, { fieldId: event.target.value, direction: "asc" }]); }}><option value="">Choose field…</option>{available.map((field) => <option key={field.id} value={field.id}>{field.label}</option>)}</ClusterNativeSelect></label> : null}
+    {bounded.length < Math.min(maxLevels, groupable.length) && available.length ? <label className="cluster-data-group-add-v504"><span>{bounded.length ? "Then" : "Group"}</span><ClusterNativeSelect value="" onChange={(event) => { if (event.target.value) onChange([...bounded, { fieldId: event.target.value, direction: "asc" }]); }}><option value="">None</option>{available.map((field) => <option key={field.id} value={field.id}>{field.label}</option>)}</ClusterNativeSelect></label> : null}
   </div>;
 }
 

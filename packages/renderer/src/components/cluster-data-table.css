@@ -1,0 +1,68 @@
+/* List tables (People, Projects, Tickets, admin lists): compact rows, quiet
+   headers, resize on the column edge, one small totals line. */
+.cl-data-table { display: grid; gap: 8px; min-width: 0; }
+.cl-data-table .cluster-data-table-display-tools-v535 { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; flex-wrap: wrap; }
+
+.cl-data-table .data-table-shell { border-radius: 12px; overflow: auto; }
+.cl-data-table .data-table-shell table { width: 100%; border-collapse: separate; border-spacing: 0; }
+
+.cl-data-table .data-table-shell thead th {
+  position: relative; height: 34px; padding: 0 12px; text-align: left; vertical-align: middle; white-space: nowrap;
+  font-size: var(--cluster-font-size-xs, 12px); font-weight: 600; color: var(--muted);
+  border-bottom: 1px solid var(--cluster-border, var(--border));
+}
+.cl-data-table .data-table-shell thead th > button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; border: 0;
+  background: none !important; box-shadow: none; color: inherit !important; font: inherit;
+}
+.cl-data-table .data-table-shell thead th > button:hover { color: var(--text) !important; }
+.cl-data-table .data-table-shell thead th > button svg { width: 12px; height: 12px; }
+
+/* Resize: an invisible strip on the column's right edge, a line on hover. */
+.cl-data-table .data-table-shell thead th > [role="separator"] {
+  position: absolute; inset-block: 0; inset-inline-end: -4px; width: 8px; z-index: 1; cursor: col-resize;
+  padding: 0; border: 0; background: none; outline-offset: -2px;
+}
+.cl-data-table .data-table-shell thead th > [role="separator"] > span { display: none; }
+.cl-data-table .data-table-shell thead th > [role="separator"]::after {
+  content: ""; position: absolute; inset-block: 8px; inset-inline-start: 3px; width: 2px; border-radius: 1px; background: transparent;
+}
+.cl-data-table .data-table-shell thead th > [role="separator"]:is(:hover, :focus-visible)::after { background: var(--studio-primary, var(--accent)); }
+
+.cl-data-table .data-table-shell tbody td {
+  height: 44px; padding: 6px 12px; vertical-align: middle; font-size: var(--cluster-font-size-sm, 13px);
+  border-bottom: 1px solid color-mix(in srgb, var(--cluster-border, var(--border)) 60%, transparent);
+}
+.cl-data-table .data-table-shell tbody tr:last-child td { border-bottom: 0; }
+.cl-data-table .data-table-shell tbody tr:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.cl-data-table .data-table-shell tbody tr[data-activatable="true"] { cursor: default; }
+
+/* A cell's primary link (a person, a project) reads as text, not a button. */
+.cl-data-table .data-table-shell td button:is(:not([class]), [class=""]) {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 0; padding: 0; border: 0;
+  background: none; box-shadow: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 0;
+}
+.cl-data-table .data-table-shell td button:is(:not([class]), [class=""]) > strong { font-weight: 600; }
+.cl-data-table .data-table-shell td button:is(:not([class]), [class=""]) > .muted { font-size: var(--cluster-font-size-xs, 12px); }
+.cl-data-table .data-table-shell td button:is(:not([class]), [class=""]):hover > :first-child { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Group rows and totals: small and muted. */
+.cl-data-table .cluster-data-group-row-v504 th { padding: 6px 12px; text-align: left; font-size: var(--cluster-font-size-xs, 12px); }
+.cl-data-table .cluster-data-group-toggle-v504 { gap: 6px; padding: 0; min-height: 0; background: none; border: 0; color: var(--text); font-weight: 600; }
+.cl-data-table .cluster-data-group-toggle-v504 small { color: var(--muted); font-weight: 500; }
+.cl-data-table .cluster-data-summary-footer-v504 td {
+  height: 34px; padding: 0 12px; font-size: var(--cluster-font-size-xs, 12px); color: var(--muted);
+  border-top: 1px solid var(--cluster-border, var(--border)); border-bottom: 0;
+}
+.cl-data-table .cluster-data-summary-footer-v504 tr + tr td { border-top: 0; }
+.cl-data-table .cluster-data-summary-footer-v504 :where(strong, b) { font-weight: 600; color: var(--muted); }
+.cl-data-table .cluster-data-summary-label-v504 { display: inline-flex; gap: 6px; align-items: baseline; }
+.cl-data-table .cluster-data-summary-value-v504 { font-size: inherit; }
+
+/* Grouping sits beside Display as one small control per level. */
+.cl-data-table .cluster-data-group-controls-v504 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; margin-inline-end: auto; }
+.cl-data-table .cluster-data-group-control-v504 { display: inline-flex; align-items: center; gap: 2px; }
+.cl-data-table :where(.cluster-data-group-control-v504 label, .cluster-data-group-add-v504) { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cl-data-table :where(.cluster-data-group-control-v504 label, .cluster-data-group-add-v504) > span { color: var(--muted); font-size: var(--cluster-font-size-xs, 12px); font-weight: 600; }
+.cl-data-table :where(.cluster-data-group-control-v504, .cluster-data-group-add-v504) select { width: auto; min-width: 0; height: 28px; padding-block: 0; font-size: var(--cluster-font-size-xs, 12px); }
+.cl-data-table .data-table-shell td :where(.soft-pill, .pill, .badge) { white-space: nowrap; }

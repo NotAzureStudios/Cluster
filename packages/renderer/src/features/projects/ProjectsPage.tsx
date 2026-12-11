@@ -867,8 +867,8 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
           <div className={`pl-work ${inspectorOpen ? "has-inspector" : ""}`.trim()}>
             <section className="pl-index" aria-label="Project list">
               {viewMode === "table" ? <>
-                <DataViewGroupControl fields={projectDataFields} groups={projectGroups} onChange={setProjectGroups} label="Group projects" />
                 <ClusterDataTable
+                  tools={<DataViewGroupControl fields={projectDataFields} groups={projectGroups} onChange={setProjectGroups} label="Group projects" />}
                 rows={sortedFacts}
                 columns={projectTableColumns}
                 rowKey={(fact) => fact.project.id}
