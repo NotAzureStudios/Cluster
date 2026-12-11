@@ -113,7 +113,7 @@ final class ScreenshotTour: XCTestCase {
         tab("Home")
         if tap(app.buttons["Search"]) {
             let field = app.searchFields.firstMatch
-            if field.waitForExistence(timeout: 5) { field.typeText("dock") }
+            if field.waitForExistence(timeout: 5) { field.tap(); field.typeText("dock") }
             // The first keyboard use shows a typing tip over the results.
             if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap() }
             snap("29 Search")
