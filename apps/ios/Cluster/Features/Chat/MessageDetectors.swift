@@ -41,7 +41,7 @@ enum MessageDetectors {
             }
             if let item {
                 attributed[lower..<upper].link = item.url
-                attributed[lower..<upper].underlineStyle = .init(pattern: .patternDot, color: nil)
+                attributed[lower..<upper].underlineStyle = .init(pattern: .dot, color: nil)
             } else if match.resultType == .link, let url = match.url, ["http", "https"].contains(url.scheme ?? "") {
                 attributed[lower..<upper].link = url
             }
