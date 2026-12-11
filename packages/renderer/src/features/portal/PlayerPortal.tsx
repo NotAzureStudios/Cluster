@@ -8,6 +8,7 @@ import { StudioFormRunner, type StudioFormDocument } from "../studio-systems/Stu
 import type { PortalContext } from "./portal-context";
 import { PortalThemeToggle } from "./portal-theme";
 import { PortalComposer, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
+import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 type Saved = { code: string; key: string; title: string; kind: string };
 type Ticket = { code: string; kind: string; title: string; body: string; status: string; stage: string | null; createdAt: string; attachments: Array<{ id: string; name: string; type: string; url: string }>; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
@@ -44,7 +45,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
 
   return <div className="portal" data-audience="player">
     <header className="portal__bar">
-      <button type="button" className="portal__brand portal__brand--link" onClick={() => setPage({ name: "home" })}><strong>{context.studioName}</strong></button>
+      <button type="button" className="portal__brand--link" onClick={() => setPage({ name: "home" })}><ClusterStudioMark className="portal__brand" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} /></button>
       <span className="portal__spacer" />
       <PortalThemeToggle />
       {context.user ? <span className="portal__muted">Signed in as {context.user.name}</span> : onSignIn ? <ClusterButton size="compact" variant="quiet" onClick={onSignIn}>Sign in</ClusterButton> : null}

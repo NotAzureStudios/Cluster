@@ -18,6 +18,7 @@ import { PlayerPortal } from "./PlayerPortal";
 import { ClientPortal } from "./ClientPortal";
 import { applyPortalTheme, PortalThemeToggle } from "./portal-theme";
 import "./portal.css";
+import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 type Project = { id: string; name: string; color: string | null; status: string; targetDate: string | null; libraryFolderId: string | null; access: string };
 type WorkItem = { id: string; title: string; description: string; kind: string; priority: string; dueDate: string | null; projectId: string; projectName: string; boardName: string; listTitle: string; done: boolean; checklist: { done: number; total: number } };
@@ -53,7 +54,7 @@ export default function PortalApp({ initialContext }: { initialContext: PortalCo
   const serves = (audience: "contractor" | "client" | "player") => context.portals[audience].enabled && (onPortalHost ? context.hostAudiences.includes(audience) : !context.portals[audience].ownHost);
   const base = onPortalHost ? "" : "/portal";
   const accountsHere = serves("contractor") || serves("client");
-  const login = <div className="portal portal--signin" data-audience={context.hostAudiences.find((audience) => audience !== "player") || "contractor"}><LoginScreen config={authConfig} studioName={`${context.studioName} portal`} onLogin={() => void reload()} onRetryConfig={() => void api<AuthConfig>("/api/auth/config").then(setAuthConfig)} /></div>;
+  const login = <div className="portal portal--signin" data-audience={context.hostAudiences.find((audience) => audience !== "player") || "contractor"}><LoginScreen config={authConfig} studioName={`${context.studioName} portal`} studioLogoUrl={context.studioLogoUrl} onLogin={() => void reload()} onRetryConfig={() => void api<AuthConfig>("/api/auth/config").then(setAuthConfig)} /></div>;
 
   if (context.user?.setupRequired) return <PortalAccountSetup onDone={() => void reload()} onSignOut={signOut} />;
   const audience = context.user?.portal || null;
@@ -78,7 +79,7 @@ function PortalAccountSetup({ onDone, onSignOut }: { onDone: () => void; onSignO
 
 function PortalNotice({ context, title, body, action, onSignOut }: { context: PortalContext; title: string; body: string; action?: React.ReactNode; onSignOut?: () => void }) {
   return <div className="portal portal--notice" data-audience={context.user?.portal || context.hostAudiences[0] || "contractor"}><main>
-    <span className="portal__studio">{context.studioName}</span>
+    <ClusterStudioMark className="portal__studio" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} />
     <h1>{title}</h1><p>{body}</p>
     <div className="portal__notice-actions">{action}{onSignOut ? <ClusterButton variant="secondary" onClick={onSignOut}>Sign out</ClusterButton> : null}</div>
   </main></div>;
@@ -100,7 +101,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
 
   return <div className="portal" data-audience="contractor">
     <header className="portal__bar">
-      <div className="portal__brand"><strong>{context.studioName}</strong><span className="portal__badge">{info.label} portal</span></div>
+      <ClusterStudioMark className="portal__brand" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} label={`${info.label} portal`} />
       <nav className="portal__nav" aria-label="Portal">
         {views.map((id) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
           <ClusterIcon name={VIEW_ICON[id]} /><span>{id === "home" ? "Home" : id === "announcements" ? "Chat" : CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[id].label}</span>

@@ -72,6 +72,7 @@ struct HomeView: View {
             }
             .navigationTitle(Format.greeting(model.user?.name))
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { StudioMark(height: 22) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel("Search")

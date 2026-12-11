@@ -33,7 +33,7 @@ const prisma={studioAnnouncement:{
  },
  findUnique:async({where})=>{dbReads++;return rows.find(row=>row.id===where.id)||null;},
 }};
-const stubSource={
+const stubSource={'../../core/studio-branding.js':{studioLogoUrl:()=>null},
  '@cluster/shared':shared,
  'zod':{z},
  '../../core/cursor-pagination.js':cursor,

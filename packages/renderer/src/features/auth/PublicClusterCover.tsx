@@ -6,6 +6,7 @@ import { StudioFormRunner, type StudioFormDocument } from "../studio-systems/Stu
 import { LoginScreen, type AuthConfig, type ClusterAuthUser } from "./AuthScreens";
 import { AccountInvitationActivation } from "./AccountInvitationActivation";
 import { AuthEntryLayout } from "./AuthEntryLayout";
+import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 type PublicApplication = {
   id: string;
@@ -39,12 +40,13 @@ function captureActivationFragment(): string | null {
  * when somebody actually opens Apply, which is a click rather than a page
  * load, so a member signing in never waits for a query they will not use.
  */
-export function PublicClusterCover({ onLogin, recoveryMessage, authConfig, applicationsOpen, studioName, onRetryAuthConfig }: {
+export function PublicClusterCover({ onLogin, recoveryMessage, authConfig, applicationsOpen, studioName, studioLogoUrl, onRetryAuthConfig }: {
   onLogin: (user: ClusterAuthUser) => void;
   recoveryMessage?: string | null;
   authConfig: AuthConfig | null;
   applicationsOpen: boolean;
   studioName: string;
+  studioLogoUrl?: string | null;
   onRetryAuthConfig: () => void;
 }) {
   const [mode, setMode] = useState<"signin" | "apply">("signin");
@@ -81,7 +83,7 @@ export function PublicClusterCover({ onLogin, recoveryMessage, authConfig, appli
     : null;
 
   if (mode === "apply") return <AuthEntryLayout cardClassName="cluster-auth-application-v11">
-    <div className="managed-auth-brand-row"><img className="cluster-brand-logo" src="/cluster-logo.png" alt="Cluster" /><span className="managed-auth-studio-v2">{studioName}</span></div>
+    <div className="managed-auth-brand-row"><ClusterStudioMark size="large" studioName={studioName} studioLogoUrl={studioLogoUrl} /></div>
     <h1>Apply</h1>
     {applicationError && <div className="error-box" role="alert">{applicationError}</div>}
     {!applications && !applicationError && <p className="cluster-auth-inline-status-v11" role="status">Loading the application form…</p>}
@@ -97,7 +99,7 @@ export function PublicClusterCover({ onLogin, recoveryMessage, authConfig, appli
     <div className="button-row"><ClusterButton type="button" variant="quiet" onClick={() => setMode("signin")}>Back to sign in</ClusterButton></div>
   </AuthEntryLayout>;
 
-  return <LoginScreen recoveryMessage={recoveryMessage} onLogin={onLogin} studioName={studioName}
+  return <LoginScreen recoveryMessage={recoveryMessage} onLogin={onLogin} studioName={studioName} studioLogoUrl={studioLogoUrl}
     config={authConfig} onRetryConfig={onRetryAuthConfig}
     onApply={applicationsOpen ? () => void openApply() : undefined} />;
 }

@@ -124,7 +124,6 @@
 .cluster-auth-entry-v2 > .cluster-auth-application-v11 { width:min(560px,100%); }
 .cluster-auth-entry-v2 .managed-auth-brand-row { justify-content:flex-start; gap:10px; min-height:0; }
 .cluster-auth-entry-v2 .managed-auth-brand-row .cluster-brand-logo { display:block; width:30px; height:30px; object-fit:contain; }
-.cluster-auth-entry-v2 .managed-auth-studio-v2 { font-size:.82rem; font-weight:600; color:var(--muted); }
 .cluster-auth-entry-v2 .managed-auth-brand-row:has(.managed-auth-server-switch) { justify-content:flex-start; }
 .cluster-auth-entry-v2 .cluster-auth-entry-card-v11 h1 { font-size:1.35rem; letter-spacing:-.02em; margin:2px 0 0; }
 .cluster-auth-entry-v2 .managed-auth-form { gap:12px; }

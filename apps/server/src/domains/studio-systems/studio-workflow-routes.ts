@@ -21,6 +21,7 @@ import { appendSecurityAuditEvent } from "../../core/security-audit-store.js";
 import { loadStudioAudienceUserContext, studioAudienceMatchesContext } from "../access/studio-audience.js";
 import { buildApplicationProfile, ApplicationMappingError } from "./studio-application-profile.js";
 import { announcementCreateDigest, isAnnouncementCreateUniqueConflict } from "./studio-announcement-create-intents.js";
+import { studioLogoUrl } from "../../core/studio-branding.js";
 
 const APPLICATION_PROFILE_MAPPING_KEYS = new Set([
   "displayName", "email", "legalName", "preferredName", "pronouns", "phoneNumber", "alternatePhoneNumber",
@@ -80,7 +81,7 @@ export function registerStudioWorkflowRoutes(deps: any) {
       const serialized = serializeStudioForm(form, { publicView: true });
       return [{ ...serialized, versions: [serializeStudioFormVersion(version, { publicView: true })] }];
     });
-    return { ok: true, studioName: String(settings.studioName || settings.workspaceName || "Studio").slice(0, 120), applications };
+    return { ok: true, studioName: String(settings.studioName || settings.workspaceName || "Studio").slice(0, 120), studioLogoUrl: studioLogoUrl(settings), applications };
   });
 
   app.post("/api/public/v1/applications/:formKey/submissions", async (request: any, reply: any) => {

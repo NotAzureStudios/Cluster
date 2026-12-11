@@ -25,7 +25,7 @@ const inputSchema = { parse: value => {
   if (!Number.isInteger(value.revision) || value.revision < 1) throw Error('invalid revision');
   return value;
 } };
-const studio = load('apps/server/src/domains/studio-systems/studio-workflow-routes.ts', {
+const studio = load('apps/server/src/domains/studio-systems/studio-workflow-routes.ts', {'../../core/studio-branding.js':{studioLogoUrl:()=>null},
   '@cluster/shared': {
     studioAnnouncementDraftEditSchema: inputSchema,
     studioAnnouncementAudiencePreviewSchema: { parse: value => { if (!value?.audience) throw Error('Missing audience'); return value; } },

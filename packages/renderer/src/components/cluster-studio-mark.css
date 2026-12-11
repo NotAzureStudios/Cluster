@@ -1,0 +1,10 @@
+.cl-studio-mark { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.cl-studio-mark__cluster, .cl-studio-mark__studio { flex: none; width: 22px; height: 22px; object-fit: contain; }
+.cl-studio-mark__studio { border-radius: 5px; }
+.cl-studio-mark__rule { flex: none; width: 1px; height: 16px; background: var(--cluster-border-subtle, rgba(127, 127, 127, 0.35)); }
+.cl-studio-mark__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cl-studio-mark__label { flex: none; color: var(--muted, inherit); font-size: 0.82em; }
+.cl-studio-mark[data-size="large"] { gap: 10px; }
+.cl-studio-mark[data-size="large"] :where(.cl-studio-mark__cluster, .cl-studio-mark__studio) { width: 30px; height: 30px; }
+.cl-studio-mark[data-size="large"] .cl-studio-mark__studio { border-radius: 7px; }
+.cl-studio-mark[data-size="large"] .cl-studio-mark__rule { height: 22px; }

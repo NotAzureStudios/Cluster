@@ -1328,7 +1328,7 @@ export default function App() {
   if (signedOutKiosk) return <LazyFeatureBoundary label="Kiosk"><LazySignedOutKioskPage exitShortcut={nativeKioskExitShortcut} /></LazyFeatureBoundary>;
   if (!user) {
     return <PublicClusterCover recoveryMessage={sessionRecoveryMessage} authConfig={bootAuthConfig} applicationsOpen={applicationsOpen}
-      studioName={setupStatus?.studioName || ""} onRetryAuthConfig={() => setBootAttempt((attempt) => attempt + 1)} onLogin={(loggedInUser) => {
+      studioName={setupStatus?.studioName || ""} studioLogoUrl={setupStatus?.studioLogoUrl} onRetryAuthConfig={() => setBootAttempt((attempt) => attempt + 1)} onLogin={(loggedInUser) => {
       setUser(loggedInUser as User);
       setSessionRecoveryMessage(null);
     }} />;

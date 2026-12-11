@@ -11,6 +11,7 @@ import type { PortalContext } from "./portal-context";
 import { PortalComposer, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
 import { PortalThemeToggle } from "./portal-theme";
 import { PortalMedia } from "./PlayerPortal";
+import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 type Ticket = { title: string; stage: string; done: boolean; archived: boolean } | null;
 type Row = { code: string; kind: string; title: string; status: string; lastActivityAt: string; studioReplied: boolean; ticket: Ticket };
@@ -39,7 +40,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
 
   return <div className="portal" data-audience="client">
     <header className="portal__bar">
-      <div className="portal__brand"><strong>{context.studioName}</strong></div>
+      <ClusterStudioMark className="portal__brand" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} label="Client portal" />
       <nav className="portal__nav" aria-label="Portal">{VIEWS.map(([id, label, icon]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setOpenCode(null); setComposing(false); void load(); }}><ClusterIcon name={icon} /><span>{label}</span></button>)}</nav>
       <PortalThemeToggle />
       <div className="portal__account">

@@ -9,6 +9,7 @@ import { ClusterButton, ClusterLinkButton } from "../../components/ClusterButton
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
 import { ClusterInput } from "../../components/ClusterNativeControls";
 import { createWebAuthnCredential, getWebAuthnCredential, requireWebAuthnBrowserOrigin, webAuthnAvailable } from "../../core/webauthn-client";
+import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 export type ClusterAuthUser = {
   id: string;
@@ -108,7 +109,7 @@ function PasswordFields({
   </>;
 }
 
-export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, config, onRetryConfig }: { onLogin: (user: ClusterAuthUser) => void; recoveryMessage?: string | null; onApply?: () => void; studioName?: string; config: AuthConfig | null; onRetryConfig: () => void }) {
+export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, studioLogoUrl, config, onRetryConfig }: { onLogin: (user: ClusterAuthUser) => void; recoveryMessage?: string | null; onApply?: () => void; studioName?: string; studioLogoUrl?: string | null; config: AuthConfig | null; onRetryConfig: () => void }) {
   const authActionRef = useRef(false);
   const identifierFieldId = useId();
   const passwordFieldId = useId();
@@ -228,7 +229,7 @@ export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, con
   }
 
   return <AuthEntryLayout>
-    <div className="managed-auth-brand-row"><img className="cluster-brand-logo" src="/cluster-logo.png" alt="Cluster" /><span className="managed-auth-studio-v2">{studioName || "Cluster"}</span>{typeof window !== "undefined" && window.clusterDesktop?.showConnection && <ClusterButton unstyled type="button" className="managed-auth-server-switch" onClick={() => { void window.clusterDesktop?.showConnection?.(); }}><span>Connected server</span><strong>{window.clusterDesktop.serverUrl || API_URL}</strong><em>Switch</em></ClusterButton>}</div>
+    <div className="managed-auth-brand-row"><ClusterStudioMark size="large" studioName={studioName || "Cluster"} studioLogoUrl={studioLogoUrl} />{typeof window !== "undefined" && window.clusterDesktop?.showConnection && <ClusterButton unstyled type="button" className="managed-auth-server-switch" onClick={() => { void window.clusterDesktop?.showConnection?.(); }}><span>Connected server</span><strong>{window.clusterDesktop.serverUrl || API_URL}</strong><em>Switch</em></ClusterButton>}</div>
     <h1>{mfaChallenge ? "Verify it's you" : recoveryMode === "request" ? "Reset password" : "Sign in"}</h1>
     {!config && <div className="error-box" role="alert">Could not reach the studio authentication service. <ClusterButton type="button" variant="secondary" size="compact" onClick={onRetryConfig}>Retry connection</ClusterButton></div>}
     {config && !config.passwordLoginEnabled && recoveryMode === "none" && !mfaChallenge && <p className="cluster-auth-inline-status-v11" role="status">Password sign-in is disabled by studio policy. Use an available passkey or contact an administrator.</p>}

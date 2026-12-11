@@ -27,6 +27,7 @@ import { createClusterStorageRuntimeFromEnvironment, managedWorkspaceBlobStorage
 import { decryptContextPackStorageValue } from "../core/setting-crypto.js";
 import { CONTEXT_PACK_SETTING_KEYS, containsContextPackSecrets, projectContextPackPayload } from "../core/context-pack-policy.js";
 import type { SettingPayload } from "./server-composition-types.js";
+import { studioLogoUrl } from "../core/studio-branding.js";
 
 
 export function createRequestDomainServices(deps: Record<string, any>) {
@@ -657,6 +658,7 @@ export function createRequestDomainServices(deps: Record<string, any>) {
       ok: true,
       version: CLUSTER_VERSION,
       studioName: cleanOptionalString(settings.studioName) || cleanOptionalString(workspace?.description) || "Cluster Studio",
+      studioLogoUrl: studioLogoUrl(settings),
       workspaceName: cleanOptionalString(settings.workspaceName) || cleanOptionalString(workspace?.name) || "Cluster Workspace",
       setupComplete: setupIsComplete(settings),
       setupCompletedAt: settings.setupCompletedAt || null,

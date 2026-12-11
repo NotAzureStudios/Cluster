@@ -12,12 +12,8 @@ private struct AuthScreen<Fields: View, Footer: View>: View {
         ScrollView {
             VStack(spacing: 28) {
                 VStack(spacing: 14) {
-                    Image("Logo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 92)
+                    StudioMark(height: 84)
                         .shadow(color: Color.clusterAccent.opacity(0.45), radius: 24, y: 8)
-                        .accessibilityLabel("Cluster")
                     Text(title).font(Brand.font(28, .bold, relativeTo: .largeTitle))
                     Text(subtitle).font(.cFootnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
@@ -142,7 +138,7 @@ struct SignInView: View {
     @FocusState private var passwordFocused: Bool
 
     var body: some View {
-        AuthScreen(title: "Welcome back", subtitle: model.serverHost) {
+        AuthScreen(title: "Welcome back", subtitle: model.studio?.studioName ?? model.serverHost) {
             AuthField(icon: "person") {
                 TextField("Username or email", text: $username)
                     .textContentType(.username)

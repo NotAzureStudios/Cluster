@@ -7,9 +7,8 @@
 .portal__theme:hover { background: var(--cluster-surface-1, var(--panel)); color: var(--text); }
 .portal__theme svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .portal .portal__theme.portal__theme { min-width: 0; min-height: 0; }
-.portal__brand { display: grid; line-height: 1.15; }
+.portal__brand { line-height: 1.15; }
 .portal__brand strong { font-size: .92rem; }
-.portal__brand span { color: var(--muted); font-size: .66rem; }
 .portal__nav { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .portal__nav::-webkit-scrollbar { display: none; }
 .portal__nav button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: .8rem; white-space: nowrap; cursor: pointer; }
@@ -84,7 +83,7 @@
 .portal--notice main { display: grid; justify-items: center; gap: 10px; max-width: 420px; text-align: center; }
 .portal--notice h1 { margin: 0; font-size: 1.3rem; }
 .portal--notice p { margin: 0; color: var(--muted); }
-.portal__studio { color: var(--portal-accent); font-size: .78rem; font-weight: 700; }
+.portal__studio { color: var(--portal-accent); font-size: .78rem; }
 .portal__notice-actions { display: flex; gap: 8px; margin-top: 6px; }
 .portal__link-button { display: inline-grid; place-items: center; min-height: 36px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: #04141f; font-weight: 700; text-decoration: none; }
 @media (max-width: 760px) {

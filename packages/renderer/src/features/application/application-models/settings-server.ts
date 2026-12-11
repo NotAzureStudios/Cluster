@@ -10,6 +10,7 @@ export type SetupStatus = {
   setupComplete: boolean;
   /** Sent by the server and shown on the sign-in screen before anyone is signed in. */
   studioName?: string;
+  studioLogoUrl?: string | null;
   workspaceName?: string;
   setupCompletedAt?: string | null;
   serverInstanceId?: string | null;

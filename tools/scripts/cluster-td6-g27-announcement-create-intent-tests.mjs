@@ -39,7 +39,7 @@ const prisma={studioAnnouncement:{
   return created;
  },
 }};
-const imports={
+const imports={'../../core/studio-branding.js':{studioLogoUrl:()=>null},
  '@cluster/shared':shared,'zod':{z},'../../core/cursor-pagination.js':cursor,
  '../access/studio-audience.js':{parseStudioAudience:(raw)=>JSON.parse(raw)},
  './studio-form-runtime.js':{},'./studio-onboarding-runtime.js':{},'../workforce/workforce-normalization.js':{},

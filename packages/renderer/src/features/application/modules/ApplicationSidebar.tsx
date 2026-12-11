@@ -14,6 +14,7 @@ import { ClusterSidebarShell, SidebarNavItem, SidebarSection } from "../../shell
 import { useLiveCount } from "../../../core/live-events";
 
 import type { SidebarPresentationMode } from "../../shell/sidebar-presentation";
+import { ClusterStudioMark } from "../../../components/ClusterStudioMark";
 export function Sidebar({ status, screen, currentRoute, setScreen, user, settings, projects, currentProjectId, onOpenProject, onOpenChangelog, open = false, onClose }: { status?: ReactNode; screen: AppScreen; currentRoute?: string; setScreen: (screen: AppScreen, options?: { section?: string | null; subsection?: string | null }) => void; user: User; settings: Settings; projects: Project[]; currentProjectId?: string | null; onOpenProject: (projectId: string) => void; onOpenChangelog: () => void; open?: boolean; onClose?: () => void }) {
   const sidebarRef = useRef<HTMLElement | null>(null);
   const [sidebarMode, setSidebarMode] = useState<SidebarPresentationMode>(() => {
@@ -94,10 +95,8 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
   return (
     <ClusterSidebarShell sidebarRef={sidebarRef} collapsed={effectiveCollapsed} open={activeMobileDrawer} mode={sidebarMode}>
       <div className="cl-sb__header">
-        {settings.organizationLogoUrl ? <img className="cl-sb__logo" src={settings.organizationLogoUrl} alt="" /> : <img className="cl-sb__logo" src="/cluster-logo.png" alt="" />}
-        {/* One line: the studio's name. "Cluster" over it repeated what the
-            logo already says. */}
-        <strong className="cl-sb__brand" title={settings.studioName || "Cluster"}>{settings.studioName || "Cluster"}</strong>
+        {/* Cluster's logo, the studio's beside it, then the studio's name. */}
+        <ClusterStudioMark className="cl-sb__brand" studioName={settings.studioName || "Cluster"} studioLogoUrl={settings.organizationLogoUrl} />
         <ClusterButton
           unstyled
           type="button"

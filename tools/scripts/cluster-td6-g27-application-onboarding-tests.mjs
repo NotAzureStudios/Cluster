@@ -85,7 +85,7 @@ function fixture({status='approved',plan='published',allowed=true,failAudit=fals
     },
   }}
   const parser={ parse:value=>value };
-  const workflow=load('apps/server/src/domains/studio-systems/studio-workflow-routes.ts', {
+  const workflow=load('apps/server/src/domains/studio-systems/studio-workflow-routes.ts', {'../../core/studio-branding.js':{studioLogoUrl:()=>null},
     '@cluster/shared':{publicApplicationSubmissionSchema:parser,studioAnnouncementCreateSchema:parser,studioAnnouncementScheduleSchema:parser,studioAnnouncementDraftEditSchema:parser,studioAnnouncementAudiencePreviewSchema:parser,
       studioApplicationConversionSchema:parser,studioApplicationListQuerySchema:parser,studioApplicationReviewSchema:parser,projectVisibleStudioFormAnswers:()=>({})},
     zod:{z},'../../core/cursor-pagination.js':{buildCursorPage:()=>({}),cursorWhere:()=>null,decodeCursor:()=>null},

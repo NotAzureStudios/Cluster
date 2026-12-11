@@ -3,6 +3,7 @@ import { api } from "../../core/api";
 
 export type PortalContext = {
   studioName: string;
+  studioLogoUrl: string | null;
   colors?: { primary: string | null; secondary: string | null };
   mainUrl: string;
   hostAudiences: ClusterPortalAudience[];

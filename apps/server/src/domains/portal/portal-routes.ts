@@ -3,6 +3,7 @@ import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, clusterA
 import { expectedServerConfigFields } from "../../core/server-config-preconditions.js";
 import { activeProjectMemberships } from "../projects/project-membership.js";
 import { audiencesForRequest, isExternalAccount, readPortalSettings } from "./portal-boundary.js";
+import { studioLogoUrl } from "../../core/studio-branding.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any;
@@ -52,6 +53,7 @@ export function registerPortalRoutes(deps: Deps) {
     reply.header("Cache-Control", "private, no-store");
     return {
       studioName: String(settings.studioName || settings.workspaceName || "Studio"),
+      studioLogoUrl: studioLogoUrl(settings),
       // The studio's colors, so the portal looks like the studio's.
       colors: { primary: hexColor(settings.studioPrimaryColor), secondary: hexColor(settings.studioSecondaryColor) },
       mainUrl,

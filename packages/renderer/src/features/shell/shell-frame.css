@@ -321,8 +321,7 @@
   height: var(--cl-titlebar-h);
   padding: 0 var(--space-1) 0 var(--space-2-5);
 }
-.cl-sb__logo { width: 22px; height: 22px; flex: none; object-fit: contain; }
-.cl-sb__brand { flex: 1; min-width: 0; overflow: hidden; font-size: var(--cluster-font-size-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cl-sb__brand { flex: 1; font-size: var(--cluster-font-size-md); }
 .cl-sb__toggle,
 .cl-sb__close {
   display: inline-grid;
@@ -411,7 +410,7 @@
 /* Icon rail */
 .cl-sb[data-collapsed="true"] { padding-inline: var(--space-1-5); }
 .cl-sb[data-collapsed="true"] .cl-sb__header { justify-content: center; padding: 0; }
-.cl-sb[data-collapsed="true"] :where(.cl-sb__logo, .cl-sb__brand, .cl-sb__section-label, .cl-sb__sublabel, .cl-sb-item__label, .cl-sb-item__badge, .cl-sb-item__trailing) { display: none; }
+.cl-sb[data-collapsed="true"] :where(.cl-sb__brand, .cl-sb__section-label, .cl-sb__sublabel, .cl-sb-item__label, .cl-sb-item__badge, .cl-sb-item__trailing) { display: none; }
 .cl-sb[data-collapsed="true"] .cl-sb-item { grid-template-columns: 1fr; justify-items: center; padding: 0; }
 .cl-sb[data-collapsed="true"] .cl-sb__footer { flex-direction: column; align-items: stretch; }
 .cl-sb[data-collapsed="true"] .cl-sb__footer > .cluster-button-v425 { justify-content: center; padding: 0; font-size: 0; }
@@ -503,3 +502,8 @@ main.content-shell:focus, :where(main, section, div, article, h1, h2, h3)[tabind
   /* Taskbar sheets (inbox, account, tickets) are opaque over the page. */
   .taskbar-floating-menu-v522.cluster-floating-surface-v504 { background: var(--cluster-workbench-panel-raised, var(--panel-2)) !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+/* Narrow column: the two logos sit together and a long name wraps to two lines. */
+.cl-sb__brand.cl-studio-mark { gap: 5px; }
+.cl-sb__brand :where(.cl-studio-mark__cluster, .cl-studio-mark__studio) { width: 20px; height: 20px; }
+.cl-sb__brand .cl-studio-mark__rule { display: none; }
+.cl-sb__brand .cl-studio-mark__name { margin-left: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.15; }

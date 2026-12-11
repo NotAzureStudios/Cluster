@@ -88,7 +88,7 @@ await test('scheduler is connected to durable job lifecycle',()=>{
 await test('actual announcement routes create scheduled item and reject premature publish',async()=>{
  const handlers=new Map(),records=new Map();let next=0;
  const dates=value=>value ? new Date(value) : null;
- const workflow=load('apps/server/src/domains/studio-systems/studio-workflow-routes.ts',{
+ const workflow=load('apps/server/src/domains/studio-systems/studio-workflow-routes.ts',{'../../core/studio-branding.js':{studioLogoUrl:()=>null},
   '@cluster/shared':{
    studioAnnouncementCreateSchema:{parse:body=>({...body,scheduledAt:dates(body.scheduledAt)})},
    studioAnnouncementScheduleSchema:{parse:body=>({...body,scheduledAt:dates(body.scheduledAt)})},

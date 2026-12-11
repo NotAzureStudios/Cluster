@@ -55,6 +55,12 @@ final class AppModel {
     /// Views below the tab bar exist only once signed in.
     var client: ClusterAPI { api! }
     var serverHost: String { api?.baseURL.host ?? "" }
+    /// The studio this server belongs to, shown beside Cluster's logo.
+    private(set) var studio: StudioBrand?
+    var studioLogoURL: URL? {
+        guard let path = studio?.studioLogoUrl, let api else { return nil }
+        return path.hasPrefix("/") ? URL(string: path, relativeTo: api.baseURL)?.absoluteURL : URL(string: path)
+    }
     var recentServers: [String] { UserDefaults.standard.stringArray(forKey: recentKey) ?? [] }
 
     func start() async {
@@ -328,6 +334,8 @@ final class AppModel {
             Task { @MainActor in if self?.phase == .ready { self?.endSession() } }
         }
         self.api = api
+        studio = nil
+        Task { studio = try? await api.get("/api/setup/status", as: StudioBrand.self) }
     }
 
     private func restoreSession() async {
