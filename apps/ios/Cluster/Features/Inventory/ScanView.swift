@@ -78,7 +78,8 @@ struct ScanView: View {
         // The camera reports the same code many times a second.
         if !typed, let last = lastPayload, last.0 == payload, Date.now.timeIntervalSince(last.1) < 3 { return }
         lastPayload = (payload, .now)
-        let id = InventoryLabel.assetID(from: payload) ?? (await byReference(payload))
+        var id = InventoryLabel.assetID(from: payload)
+        if id == nil { id = await byReference(payload) }
         guard let id else {
             notice = model.user?.isAdmin == true ? "No item matches \(payload.prefix(40))" : "That isn't a Cluster label"
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
