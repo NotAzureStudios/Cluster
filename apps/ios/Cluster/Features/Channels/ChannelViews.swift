@@ -94,6 +94,7 @@ struct ChannelView: View {
                     if data.videos.isEmpty { EmptyNote(text: "No videos yet") }
                     ForEach(data.videos) { video in
                         Link(destination: URL(string: "https://youtu.be/\(video.videoId)")!) { VideoRow(video: video) }
+                            .tint(.primary)
                             .contextMenu {
                                 Button("Link to project", systemImage: "folder") { linking = video }
                                 if video.projectId != nil {
