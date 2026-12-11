@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -13,6 +14,7 @@ struct ClusterWidgetBundle: WidgetBundle {
         StatusWidget()
         TimerLiveActivity()
         MeetingLiveActivity()
+        if #available(iOS 18.0, *) { ClusterControls().body }
     }
 }
 
@@ -226,5 +228,79 @@ struct StatusWidget: Widget {
         .configurationDisplayName("Service status")
         .description("Whether your Cluster server and its services are healthy. For admins.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+    }
+}
+
+// MARK: Control Center, Lock Screen and Action button
+
+@available(iOS 18.0, *)
+struct ClockControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dev.azurestudios.cluster.clock", provider: ClockControlProvider()) { clockedIn in
+            ControlWidgetToggle("Time clock", isOn: clockedIn, action: ToggleClockIntent()) { on in
+                Label(on ? "Clocked in" : "Clocked out", systemImage: on ? "timer.circle.fill" : "timer")
+            }
+            .tint(.clusterAccent)
+        }
+        .displayName("Clock In or Out")
+        .description("Start or stop your Cluster timer. Face ID confirms it.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct ClockControlProvider: ControlValueProvider {
+    var previewValue: Bool { false }
+    func currentValue() async throws -> Bool { await ClockState.active() != nil }
+}
+
+@available(iOS 18.0, *)
+struct ScanControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dev.azurestudios.cluster.scan") {
+            ControlWidgetButton(action: ScanLabelIntent()) { Label("Scan Label", systemImage: "qrcode.viewfinder") }
+        }
+        .displayName("Scan Inventory Label")
+    }
+}
+
+@available(iOS 18.0, *)
+struct NewNoteControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dev.azurestudios.cluster.note") {
+            ControlWidgetButton(action: NewNoteIntent()) { Label("New Note", systemImage: "square.and.pencil") }
+        }
+        .displayName("New Cluster Note")
+    }
+}
+
+@available(iOS 18.0, *)
+struct SearchControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dev.azurestudios.cluster.search") {
+            ControlWidgetButton(action: SearchClusterIntent()) { Label("Search Cluster", systemImage: "magnifyingglass") }
+        }
+        .displayName("Search Cluster")
+    }
+}
+
+@available(iOS 18.0, *)
+struct InboxControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "dev.azurestudios.cluster.inbox") {
+            ControlWidgetButton(action: OpenInboxIntent()) { Label("Cluster Inbox", systemImage: "bell") }
+        }
+        .displayName("Cluster Inbox")
+    }
+}
+
+/// Controls need iOS 18; WidgetBundle builders take one availability check.
+@available(iOS 18.0, *)
+struct ClusterControls: WidgetBundle {
+    var body: some Widget {
+        ClockControl()
+        ScanControl()
+        NewNoteControl()
+        SearchControl()
+        InboxControl()
     }
 }

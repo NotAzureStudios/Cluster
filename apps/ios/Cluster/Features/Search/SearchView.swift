@@ -34,6 +34,7 @@ struct SearchView: View {
         .searchable(text: $query, isPresented: $presented, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Cluster")
         .autocorrectionDisabled()
         .task(id: query) { await search() }
+        .onAppear { if let asked = model.pendingSearch { model.pendingSearch = nil; query = asked } }
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
     }

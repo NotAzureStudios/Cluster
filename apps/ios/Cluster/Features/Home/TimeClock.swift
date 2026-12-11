@@ -43,6 +43,11 @@ struct TimeClockRow: View {
             TimeClockSheet(action: action, active: active, done: reload)
                 .presentationDetents([.medium, .large])
         }
+        // Siri, a control or a widget asked to clock in or out.
+        .onChange(of: model.clockRequested, initial: true) { _, asked in
+            if asked { model.clockRequested = false; action = active == nil ? .clockIn : .clockOut }
+        }
+        .onChange(of: model.clockChanged) { Task { await reload() } }
     }
 }
 

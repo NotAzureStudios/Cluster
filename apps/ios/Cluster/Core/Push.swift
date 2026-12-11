@@ -58,6 +58,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
+    /// Home screen quick actions arrive through the scene; their type is a cluster:// link.
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let link = options.shortcutItem.flatMap({ URL(string: $0.type) }) {
+            Task { @MainActor in AppDelegate.model?.open(url: link) }
+        }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = QuickActionSceneDelegate.self
+        return configuration
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in await AppDelegate.model?.registerPush(token: token) }
@@ -72,5 +83,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let target = PushTarget(userInfo: response.notification.request.content.userInfo)
         await MainActor.run { AppDelegate.model?.open(target) }
+    }
+}
+
+final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem) async -> Bool {
+        guard let link = URL(string: shortcutItem.type) else { return false }
+        await MainActor.run { AppDelegate.model?.open(url: link) }
+        return true
     }
 }

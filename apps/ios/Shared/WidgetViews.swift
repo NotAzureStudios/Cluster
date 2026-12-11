@@ -180,7 +180,12 @@ struct UpNextWidgetView: View {
 
     private func taskLine(_ card: AssignedCard) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Circle().fill(Priority.color(card.priority)).frame(width: 7, height: 7).padding(.top, 5)
+            // Tick it off right here: moves the card to its board's Done column.
+            Button(intent: CompleteCardIntent(cardId: card.id)) {
+                Image(systemName: "circle").font(.system(size: 15, weight: .medium)).foregroundStyle(Priority.color(card.priority))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Complete \(card.title)")
             VStack(alignment: .leading, spacing: 1) {
                 Text(card.title).font(Brand.font(13, .semibold)).lineLimit(1)
                 Text([card.dueDate.map(Format.due), card.projectName].compactMap { $0 }.joined(separator: " · "))

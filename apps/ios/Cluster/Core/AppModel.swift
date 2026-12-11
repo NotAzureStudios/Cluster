@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import UIKit
 import UserNotifications
+import WidgetKit
 
 struct LiveEntry: Identifiable {
     let id: Int
@@ -24,7 +25,11 @@ final class AppModel {
         case blocked(String)
     }
 
-    var phase: Phase = .launching
+    var phase: Phase = .launching {
+        // A link that arrived during launch (quick action, widget) opens once signed in.
+        didSet { if phase == .ready, let link = pendingLink { pendingLink = nil; open(url: link) } }
+    }
+    private var pendingLink: URL?
     var tab = "home"
     var user: User?
     private(set) var api: ClusterAPI?
@@ -183,7 +188,8 @@ final class AppModel {
 
     /// `cluster://` links from widgets, Live Activities, controls and shortcuts.
     func open(url: URL) {
-        guard url.scheme == "cluster", phase == .ready else { return }
+        guard url.scheme == "cluster" else { return }
+        guard phase == .ready else { pendingLink = url; return }
         let id = url.pathComponents.dropFirst().first
         switch (url.host ?? "", id) {
         case ("tasks", _): tab = "tasks"
@@ -195,7 +201,10 @@ final class AppModel {
         case let ("library", id?): deepLink = DeepLink(route: .libraryItem(id: id))
         case ("library", nil): tab = "library"
         case ("announcements", _): deepLink = DeepLink(route: .announcements)
-        case ("search", _): deepLink = DeepLink(route: .search)
+        case ("search", _):
+            pendingSearch = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value
+            deepLink = DeepLink(route: .search)
+        case ("clock", _): Task { _ = try? await toggleClock() }
         case ("inventory", _): deepLink = DeepLink(route: .inventory)
         case let ("asset", id?): deepLink = DeepLink(route: .asset(id: id))
         case ("scan", _): tab = "home"; scanRequested = true
@@ -207,7 +216,34 @@ final class AppModel {
         }
     }
 
+    /// Clocks in or out from Siri, a control or a widget. With Face ID on it
+    /// happens right away; otherwise Home opens the clock sheet for the PIN.
+    func toggleClock() async throws -> String {
+        guard phase == .ready, let api else { throw IntentFailure.signedOut }
+        let active = try await api.get("/api/time/active", as: ActiveTime.self).active
+        guard FaceUnlock.isOn(api) else {
+            tab = "home"
+            clockRequested = true
+            return active == nil ? "Enter your PIN to clock in." : "Enter your PIN to clock out."
+        }
+        let proof = try await FaceUnlock.proof(api, purpose: active == nil ? "clock_in" : "clock_out", reason: active == nil ? "Clock in" : "Clock out")
+        if active == nil {
+            try await api.call("POST", "/api/time/start", ["title": "Work session", "pin": proof, "timezone": TimeZone.current.identifier])
+        } else {
+            try await api.call("POST", "/api/time/stop", ["pin": proof])
+        }
+        let now = try? await api.get("/api/time/active", as: ActiveTime.self)
+        await LiveTimer.sync(now?.active)
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+        clockChanged += 1
+        return active == nil ? "Clocked in." : "Clocked out."
+    }
+
     /// One-shot requests from links, read and cleared by the screen that acts on them.
+    var clockRequested = false
+    var clockChanged = 0
+    var pendingSearch: String?
     var calendarRequested = false
     var scanRequested = false
     var newNoteRequested = false

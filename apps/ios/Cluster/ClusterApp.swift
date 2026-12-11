@@ -13,7 +13,11 @@ struct ClusterApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .onAppear { AppDelegate.model = model }
+                .onAppear {
+                    AppDelegate.model = model
+                    IntentBridge.openURL = { model.open(url: $0) }
+                    IntentBridge.toggleClock = { try await model.toggleClock() }
+                }
                 .font(.cBody)
                 .tint(.clusterAccent)
                 // Widget, Live Activity, control and shortcut taps.
