@@ -117,9 +117,7 @@ struct InventoryView: View {
                 if !data.keys.isEmpty {
                     Section {
                         ForEach(data.keys) { key in keyRow(key) }
-                    } header: { Text("License keys") } footer: {
-                        Text("Keys show for 20 seconds after \(FaceUnlock.isOn(model.api) ? FaceUnlock.name : "you enter your PIN").")
-                    }
+                    } header: { Text("License keys") }
                 }
                 if let all = data.all {
                     if data.pending > 0 {
