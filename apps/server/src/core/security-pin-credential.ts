@@ -1,4 +1,5 @@
 import { hashCredential, verifyCredential } from "./credential-security.js";
+import { BIOMETRIC_PROOF_PREFIX, verifyBiometricProof } from "../domains/auth/biometric-keys.js";
 
 export const SECURITY_PIN_FAILURE_LIMIT = 5;
 export const SECURITY_PIN_LOCK_MS = 10 * 60 * 1000;
@@ -21,6 +22,10 @@ export async function verifySecurityPinCredential(input: {
   request?: any;
   logSecurityEvent: (event: any) => Promise<unknown>;
 }) {
+  // Face ID on an enrolled phone stands in for the PIN on everyday actions.
+  if (String(input.pin || "").startsWith(BIOMETRIC_PROOF_PREFIX)) {
+    return verifyBiometricProof({ prisma: input.prisma, userId: input.userId, proof: String(input.pin), purpose: input.purpose, request: input.request, logSecurityEvent: input.logSecurityEvent });
+  }
   const fresh = await input.prisma.user.findUnique({ where: { id: input.userId } });
   if (!fresh?.pinHash) throw new Error("Set a security PIN in Account Settings before using this action.");
   if (fresh.pinLockedUntil && new Date(fresh.pinLockedUntil).getTime() > Date.now()) {

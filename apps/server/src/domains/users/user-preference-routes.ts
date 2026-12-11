@@ -146,6 +146,7 @@ const userPreferenceSchema = z
     notificationQuietHoursBehavior: z.enum(["silent", "critical-only", "normal"]).optional(),
     notificationDiscordDelivery: z.enum(["off", "mentions", "action-required", "all"]).optional(),
     notificationMobilePush: z.enum(["all", "important", "off"]).optional(),
+    liveActivityMeetings: z.boolean().optional(),
     desktopLaunchAtStartup: z.boolean().optional(),
     desktopMinimizeToTray: z.boolean().optional(),
     desktopCloseBehavior: z.enum(["ask", "minimize", "quit"]).optional(),

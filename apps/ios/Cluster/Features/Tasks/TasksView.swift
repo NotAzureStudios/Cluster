@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TaskGroup: Identifiable {
     let title: String
@@ -52,6 +53,10 @@ struct TasksView: View {
             .toolbar {
                 if mode == "calendar" {
                     ToolbarItem(placement: .topBarTrailing) {
+                        Button { Task { await subscribeInCalendar() } } label: { Image(systemName: "calendar.badge.plus") }
+                            .accessibilityLabel("Add to Apple Calendar")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button { addingEvent = true } label: { Image(systemName: "plus") }
                             .accessibilityLabel("New event")
                     }
@@ -71,8 +76,18 @@ struct TasksView: View {
                 }
             }
             .sheet(isPresented: $addingEvent) { NewEventView { calendarVersion += 1 } }
+            .onChange(of: model.calendarRequested, initial: true) { _, asked in if asked { model.calendarRequested = false; mode = "calendar" } }
             .clusterRoutes()
         }
+    }
+
+    /// Subscribes the Calendar app to your Cluster calendar feed, so events
+    /// stay in sync there (and on your Mac, through iCloud).
+    private func subscribeInCalendar() async {
+        struct Feed: Decodable { let enabled: Bool; let webcal: String? }
+        var feed = try? await model.client.get("/api/me/calendar-feed", as: Feed.self)
+        if feed?.enabled != true { feed = try? await model.client.call("POST", "/api/me/calendar-feed", [String: Any](), as: Feed.self) }
+        if let link = feed?.webcal, let url = URL(string: link) { await UIApplication.shared.open(url) }
     }
 
     private struct Work { let cards: [AssignedCard]; let forms: [AvailableForm] }

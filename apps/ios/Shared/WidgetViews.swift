@@ -229,3 +229,66 @@ struct TimerLockScreenView: View {
         .padding(16)
     }
 }
+
+/// Counts down to the start, then down to the end once it's live.
+struct MeetingClock: View {
+    let state: MeetingAttributes.ContentState
+    var body: some View {
+        Group {
+            if state.phase == "live" {
+                Text(timerInterval: state.startsAt...max(state.endsAt, state.startsAt.addingTimeInterval(60)), countsDown: true)
+            } else if state.phase == "ended" {
+                Text("Ended")
+            } else {
+                Text(timerInterval: Date.now...max(state.startsAt, Date.now), countsDown: true)
+            }
+        }
+        .monospacedDigit()
+    }
+}
+
+struct MeetingLockScreenView: View {
+    let attributes: MeetingAttributes
+    let state: MeetingAttributes.ContentState
+
+    static func detail(_ attributes: MeetingAttributes) -> String? {
+        [attributes.location, attributes.project].compactMap { $0 }.joined(separator: " · ").nonEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.clusterAccent)
+                    .frame(width: 38, height: 38)
+                    .background(Color.clusterAccent.opacity(0.18), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(attributes.title).font(Brand.font(16, .bold)).lineLimit(1)
+                    if let detail = Self.detail(attributes) { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(state.phase == "live" ? "Ends in" : state.phase == "ended" ? "" : "Starts in").font(.cCaption).foregroundStyle(.secondary)
+                    MeetingClock(state: state).font(.system(size: 22, weight: .semibold, design: .rounded)).multilineTextAlignment(.trailing).frame(maxWidth: 96, alignment: .trailing)
+                }
+            }
+            HStack(spacing: 10) {
+                if state.phase == "live" {
+                    ProgressView(timerInterval: state.startsAt...max(state.endsAt, state.startsAt.addingTimeInterval(60)), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .tint(Color.clusterAccent)
+                } else {
+                    Text(state.startsAt, style: .time).font(.cCaption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                if let join = attributes.joinURL.flatMap(URL.init(string:)) {
+                    Link(destination: join) {
+                        Label("Join", systemImage: "video.fill").font(Brand.font(13, .bold)).padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Color.clusterAccent, in: Capsule()).foregroundStyle(.white)
+                    }
+                }
+            }
+        }
+        .padding(16)
+    }
+}

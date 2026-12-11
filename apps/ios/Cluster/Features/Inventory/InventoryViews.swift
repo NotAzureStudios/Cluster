@@ -108,7 +108,9 @@ struct InventoryView: View {
                 if !data.keys.isEmpty {
                     Section {
                         ForEach(data.keys) { key in keyRow(key) }
-                    } header: { Text("License keys") } footer: { Text("Keys show for 20 seconds after you enter your PIN.") }
+                    } header: { Text("License keys") } footer: {
+                        Text("Keys show for 20 seconds after \(FaceUnlock.isOn(model.api) ? FaceUnlock.name : "you enter your PIN").")
+                    }
                 }
                 if let all = data.all {
                     Section {
@@ -144,7 +146,7 @@ struct InventoryView: View {
                 Label(key.pool.title, systemImage: "key.horizontal").font(.cBody)
                 Spacer()
                 if key.status == "assigned" && revealed?.id != key.id {
-                    Button("Show") { revealing = key }.font(.cFootnote)
+                    Button("Show") { Task { await show(key) } }.font(.cFootnote)
                 }
             }
             if let revealed, revealed.id == key.id {
@@ -177,8 +179,20 @@ struct InventoryView: View {
         return Loaded(mine: try await mine.allocations.filter { $0.status == "active" }, keys: (await keys)?.keys ?? [], all: all, pending: pending)
     }
 
-    private func reveal(_ key: AssignedKey) async {
-        let code = pin
+    /// Face ID when it's on, otherwise the PIN prompt.
+    private func show(_ key: AssignedKey) async {
+        guard FaceUnlock.isOn(model.api) else { revealing = key; return }
+        do {
+            let proof = try await FaceUnlock.proof(model.client, purpose: "reveal_assigned_inventory_key", reason: "Show the key for \(key.pool.title)")
+            await reveal(key, credential: proof)
+        } catch FaceUnlock.Failure.cancelled {
+        } catch {
+            revealing = key // fall back to the PIN
+        }
+    }
+
+    private func reveal(_ key: AssignedKey, credential: String? = nil) async {
+        let code = credential ?? pin
         pin = ""
         revealing = nil
         struct Revealed: Decodable { let value: String }

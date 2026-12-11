@@ -31,5 +31,29 @@ final class WidgetRenderTests: XCTestCase {
         render("Widget lock screen", UpNextWidgetView(snapshot: .sample, family: .accessoryRectangular), width: 172, height: 76, dark: true)
         render("Live Activity", TimerLockScreenView(title: "Footstep audio pass", project: "Azure Archipelago",
                                                     startedAt: .now.addingTimeInterval(-4980)), width: 364, height: 100, dark: true)
+        let studio = StudioSnapshot.sample
+        render("Widget inbox", InboxWidgetView(snapshot: studio, family: .systemMedium), width: 364, height: 170)
+        render("Widget messages", MessagesWidgetView(snapshot: studio, family: .systemMedium), width: 364, height: 170)
+        render("Widget messages small", MessagesWidgetView(snapshot: studio, family: .systemSmall), width: 170, height: 170)
+        render("Widget announcements", AnnouncementsWidgetView(snapshot: studio, family: .systemMedium), width: 364, height: 170)
+        render("Widget library", LibraryWidgetView(snapshot: studio, family: .systemMedium), width: 364, height: 170)
+        render("Widget status", StatusWidgetView(snapshot: studio, family: .systemMedium), width: 364, height: 170)
+        render("Widget status small", StatusWidgetView(snapshot: studio, family: .systemSmall), width: 170, height: 170)
+        let meeting = MeetingAttributes(key: "la1", title: "Lighting review", location: "Studio B", joinURL: "https://meet.example.com/x", project: "Azure Archipelago")
+        render("Meeting soon", MeetingLockScreenView(attributes: meeting, state: .init(startsAt: .now.addingTimeInterval(540), endsAt: .now.addingTimeInterval(2340), phase: "upcoming")),
+               width: 364, height: 130, dark: true)
+        render("Meeting now", MeetingLockScreenView(attributes: meeting, state: .init(startsAt: .now.addingTimeInterval(-600), endsAt: .now.addingTimeInterval(1200), phase: "live")),
+               width: 364, height: 130, dark: true)
+    }
+
+    /// The server's push-to-start payload decodes into the activity's types.
+    func testMeetingPayloadDecodes() throws {
+        let json = """
+        {"startsAt":787152600,"endsAt":787153500,"phase":"upcoming"}
+        """
+        let state = try JSONDecoder().decode(MeetingAttributes.ContentState.self, from: Data(json.utf8))
+        XCTAssertEqual(state.startsAt, Date(timeIntervalSinceReferenceDate: 787152600))
+        let attributes = try JSONDecoder().decode(MeetingAttributes.self, from: Data(#"{"key":"la1","title":"Standup","location":null,"joinURL":"https://meet.example.com/x","project":null}"#.utf8))
+        XCTAssertEqual(attributes.joinURL, "https://meet.example.com/x")
     }
 }

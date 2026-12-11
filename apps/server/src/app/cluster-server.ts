@@ -1,6 +1,7 @@
 import { registerInventoryAssetExtras } from "../domains/inventory/inventory-asset-extras.js";
 import { registerYouTubeRoutes } from "../domains/youtube/youtube-routes.js";
 import { registerPushRoutes } from "../domains/push/push-routes.js";
+import { registerBiometricKeyRoutes } from "../domains/auth/biometric-keys.js";
 import { operationsCadenceMilliseconds } from "../core/operations-maintenance-cadence.js";
 import { canAccessCalendarEventAsActor } from "../domains/planning/calendar-access.js";
 import fs from "node:fs/promises";
@@ -672,6 +673,7 @@ registerYouTubeRoutes({ app, prisma, authorization, getCurrentUser, webOrigin: W
 const push = registerPushRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, notifications: notificationService,
   logger: { warn: (data, message) => app.log.warn(data, message) } });
 notificationService.addExternalDeliveryHandler((record: any) => { void push.deliver(record); });
+registerBiometricKeyRoutes({ app, prisma, getCurrentUser, verifyUserPin, logSecurityEvent });
 registerDomainManagementRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerDomainConnectionRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerManagedPackageRoutes({ app, prisma, storageRuntime, authorization, requireConfirmation, logSecurityEvent, getCurrentSession });

@@ -72,13 +72,16 @@ export function createApnsSender(transport: ApnsTransport = http2Transport()) {
     return cached.token;
   };
   return {
-    async send(credentials: ApnsCredentials, environment: ApnsEnvironment, deviceToken: string, payload: unknown, options: { collapseId?: string | null } = {}) {
+    /** `liveactivity` pushes start, update or end a Live Activity instead of showing an alert. */
+    async send(credentials: ApnsCredentials, environment: ApnsEnvironment, deviceToken: string, payload: unknown,
+      options: { collapseId?: string | null; pushType?: "alert" | "liveactivity"; priority?: 5 | 10; expiresInSeconds?: number } = {}) {
+      const live = options.pushType === "liveactivity";
       const headers: Record<string, string> = {
         authorization: `bearer ${token(credentials)}`,
-        "apns-topic": credentials.bundleId,
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        "apns-expiration": String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
+        "apns-topic": live ? `${credentials.bundleId}.push-type.liveactivity` : credentials.bundleId,
+        "apns-push-type": live ? "liveactivity" : "alert",
+        "apns-priority": String(options.priority ?? 10),
+        "apns-expiration": String(Math.floor(Date.now() / 1000) + (options.expiresInSeconds ?? 24 * 60 * 60)),
       };
       if (options.collapseId) headers["apns-collapse-id"] = options.collapseId.slice(0, 64);
       const result = await transport({ host: HOSTS[environment], path: `/3/device/${deviceToken}`, headers, body: JSON.stringify(payload) });

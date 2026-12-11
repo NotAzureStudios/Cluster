@@ -233,7 +233,8 @@ struct NotificationSettingsView: View {
                     Picker("Push to this iPhone", selection: binding("notificationMobilePush", default: "all", snapshot)) {
                         ForEach(Self.phone, id: \.0) { Text($0.1).tag($0.0) }
                     }
-                } footer: { Text("Important only keeps high-priority work, requests and mentions.") }
+                    Toggle("Meeting countdowns", isOn: flag("liveActivityMeetings", snapshot))
+                } footer: { Text("Important only keeps high-priority work, requests and mentions. Meeting countdowns appear on the lock screen 15 minutes before your events.") }
                 Section {
                     Picker("Show", selection: binding("notificationPriorityFloor", default: "all", snapshot)) {
                         ForEach(Self.floors, id: \.0) { Text($0.1).tag($0.0) }

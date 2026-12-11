@@ -128,6 +128,7 @@ app.post("/api/admin/users/:userId/authenticators/reset", async (request, reply)
   const nextGeneration = nextVerificationGeneration(target);
   await (prisma as any).$transaction([
     (prisma as any).authenticator.updateMany({ where: { userId: target.id, revokedAt: null }, data: { state: "revoked", revokedAt: now } }),
+    (prisma as any).biometricKey.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: now } }),
     (prisma as any).authenticatorRecoveryCode.deleteMany({ where: { userId: target.id } }),
     (prisma as any).authenticatorChallenge.deleteMany({ where: { userId: target.id } }),
     (prisma as any).user.update({ where: { id: target.id }, data: { verificationGeneration: nextGeneration } }),
@@ -251,6 +252,7 @@ app.patch("/api/admin/users/:userId/account-state", async (request, reply) => {
       operations.push(
         (prisma as any).deviceRegistration.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: now, proofStatus: "revoked" } }),
         (prisma as any).authenticator.updateMany({ where: { userId: target.id, revokedAt: null }, data: { state: "revoked", revokedAt: now } }),
+        (prisma as any).biometricKey.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: now } }),
         (prisma as any).authenticatorRecoveryCode.deleteMany({ where: { userId: target.id } }),
         (prisma as any).discordLinkChallenge.deleteMany({ where: { userId: target.id } }),
       );

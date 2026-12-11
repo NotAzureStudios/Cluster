@@ -97,6 +97,7 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showingMe) { MeView() }
             .fullScreenCover(isPresented: $scanning) { ScanView() }
+            .onChange(of: model.scanRequested, initial: true) { _, asked in if asked { model.scanRequested = false; scanning = true } }
             .clusterRoutes()
         }
     }

@@ -153,6 +153,7 @@ model User {
   chatMessages ChatMessage[]
   contacts     Contact[]
   pushDevices  PushDevice[]
+  biometricKeys BiometricKey[]
   chatReactions ChatReaction[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
@@ -2349,6 +2350,7 @@ model CalendarEvent {
   reminderDispatches CalendarEventReminderDispatch[]
   occurrenceExceptions CalendarEventOccurrenceException[]
   meetingOccurrenceResponses CalendarMeetingOccurrenceResponse[]
+  liveActivities LiveActivity[]
 
   @@index([startsAt])
   @@index([projectId, startsAt])
@@ -5229,10 +5231,51 @@ model PushDevice {
   lastSentAt    DateTime?
   failureReason String?
   disabledAt    DateTime?
+  liveActivityToken String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  liveActivities LiveActivity[]
 
   @@index([userId, disabledAt])
+}
+
+/// A meeting countdown running on one iPhone, so the server can switch it to
+/// "now" and end it. The event link clears if the event is deleted, which
+/// ends the activity.
+model LiveActivity {
+  id                 String    @id @default(cuid())
+  userId             String
+  pushDeviceId       String
+  calendarEventId    String?
+  occurrenceStartsAt DateTime
+  startsAt           DateTime
+  endsAt             DateTime
+  phase              String    @default("upcoming")
+  updateToken        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  device PushDevice     @relation(fields: [pushDeviceId], references: [id], onDelete: Cascade)
+  event  CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+
+  @@unique([pushDeviceId, calendarEventId, occurrenceStartsAt], map: "LiveActivity_device_event_occurrence_key")
+  @@index([phase, startsAt])
+}
+
+/// A phone's Secure Enclave key that signs after Face ID, accepted in place of
+/// the security PIN for everyday actions.
+model BiometricKey {
+  id            String    @id @default(cuid())
+  userId        String
+  name          String
+  publicKeySpki String
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
 }

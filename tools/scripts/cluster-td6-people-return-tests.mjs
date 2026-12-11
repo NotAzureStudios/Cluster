@@ -86,7 +86,7 @@ function fixture({caseRow=originalCase,user=originalUser,otherCases=[],failCreat
       personnelRecord:{create:async({data})=>{if(failCreate)throw Error('DATABASE_WRITE_FAILED');const record={id:'return-record-'+(getState().records.length+1),...data};getState().records.push(record);return record;}},
       $queryRaw:async()=>[{id:getState().user.id}],
     };
-    for (const type of ['session','securityVerificationGrant','deviceRegistration','authenticator','authenticatorRecoveryCode','authenticatorChallenge','discordLinkChallenge'])stateModel[type]=mapMany(type);
+    for (const type of ['session','securityVerificationGrant','deviceRegistration','authenticator','biometricKey','authenticatorRecoveryCode','authenticatorChallenge','discordLinkChallenge'])stateModel[type]=mapMany(type);
     return stateModel;
   }
   const database=db(()=>state,s=>{state=s});

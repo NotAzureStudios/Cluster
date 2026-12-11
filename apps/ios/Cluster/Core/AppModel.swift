@@ -1,3 +1,4 @@
+import ActivityKit
 import Foundation
 import Observation
 import UIKit
@@ -103,6 +104,8 @@ final class AppModel {
         if let token = UserDefaults.standard.string(forKey: pushTokenKey) {
             try? await api?.call("DELETE", "/api/me/push-devices/\(token)")
         }
+        if let api { await FaceUnlock.disable(api) }
+        for activity in Activity<MeetingAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
         try? await api?.call("POST", "/api/auth/logout")
         endSession()
     }
@@ -138,9 +141,76 @@ final class AppModel {
         #else
         let environment = "production"
         #endif
-        try? await api.call("POST", "/api/me/push-devices", ["token": token, "environment": environment,
-                                                              "bundleId": Bundle.main.bundleIdentifier ?? "", "deviceName": UIDevice.current.name])
+        var body: [String: Any] = ["token": token, "environment": environment, "bundleId": Bundle.main.bundleIdentifier ?? "", "deviceName": UIDevice.current.name]
+        if let start = UserDefaults.standard.string(forKey: liveStartTokenKey) { body["liveActivityToken"] = start }
+        try? await api.call("POST", "/api/me/push-devices", body)
     }
+
+    private let liveStartTokenKey = "cluster.liveActivityStartToken"
+
+    /// Hands ActivityKit's tokens to the server: the push-to-start token lets it
+    /// start meeting countdowns, each activity's own token lets it update and end them.
+    func watchLiveActivities() async {
+        #if DEBUG
+        if Demo.isOn { return }
+        #endif
+        let hex = { (data: Data) in data.map { String(format: "%02x", $0) }.joined() }
+        await withTaskGroup(of: Void.self) { group in
+            if #available(iOS 17.2, *) {
+                group.addTask { @MainActor in
+                    for await data in Activity<MeetingAttributes>.pushToStartTokenUpdates {
+                        UserDefaults.standard.set(hex(data), forKey: self.liveStartTokenKey)
+                        if let token = UserDefaults.standard.string(forKey: self.pushTokenKey) { await self.registerPush(token: token) }
+                    }
+                }
+            }
+            group.addTask { @MainActor in
+                for activity in Activity<MeetingAttributes>.activities { self.reportToken(of: activity) }
+                for await activity in Activity<MeetingAttributes>.activityUpdates { self.reportToken(of: activity) }
+            }
+        }
+    }
+
+    private func reportToken(of activity: Activity<MeetingAttributes>) {
+        let key = activity.attributes.key
+        Task { @MainActor in
+            for await data in activity.pushTokenUpdates {
+                let token = data.map { String(format: "%02x", $0) }.joined()
+                try? await api?.call("POST", "/api/me/live-activities/\(key)/token", ["token": token])
+            }
+        }
+    }
+
+    /// `cluster://` links from widgets, Live Activities, controls and shortcuts.
+    func open(url: URL) {
+        guard url.scheme == "cluster", phase == .ready else { return }
+        let id = url.pathComponents.dropFirst().first
+        switch (url.host ?? "", id) {
+        case ("tasks", _): tab = "tasks"
+        case ("time", _): tab = "home"
+        case ("calendar", _): tab = "tasks"; calendarRequested = true
+        case ("inbox", _), ("notification", _): deepLink = DeepLink(route: .notifications)
+        case let ("chat", id?): deepLink = DeepLink(route: .conversation(id: id, title: "Chat"))
+        case ("chat", nil): tab = "chat"
+        case let ("library", id?): deepLink = DeepLink(route: .libraryItem(id: id))
+        case ("library", nil): tab = "library"
+        case ("announcements", _): deepLink = DeepLink(route: .announcements)
+        case ("search", _): deepLink = DeepLink(route: .search)
+        case ("inventory", _): deepLink = DeepLink(route: .inventory)
+        case let ("asset", id?): deepLink = DeepLink(route: .asset(id: id))
+        case ("scan", _): tab = "home"; scanRequested = true
+        case ("note", _): tab = "library"; newNoteRequested = true
+        case ("status", _):
+            // Server health lives in Admin on the web.
+            if let base = api?.baseURL, let page = URL(string: "\(base.absoluteString)/#admin") { UIApplication.shared.open(page) }
+        default: tab = "home"
+        }
+    }
+
+    /// One-shot requests from links, read and cleared by the screen that acts on them.
+    var calendarRequested = false
+    var scanRequested = false
+    var newNoteRequested = false
 
     func open(_ target: PushTarget) {
         guard phase == .ready else { return }

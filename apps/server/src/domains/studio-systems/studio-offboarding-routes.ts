@@ -397,6 +397,7 @@ export function registerStudioOffboardingRoutes(deps: any) {
       const revokedSessions = await tx.session.updateMany({ where: { userId: current.subjectUserId, revokedAt: null }, data: { revokedAt: now, revocationReason: "OFFBOARDING" } });
       const revokedDevices = await tx.deviceRegistration.updateMany({ where: { userId: current.subjectUserId, revokedAt: null }, data: { revokedAt: now, proofStatus: "revoked" } });
       const revokedAuthenticators = await tx.authenticator.updateMany({ where: { userId: current.subjectUserId, revokedAt: null }, data: { state: "revoked", revokedAt: now } });
+      await tx.biometricKey.updateMany({ where: { userId: current.subjectUserId, revokedAt: null }, data: { revokedAt: new Date() } });
       const removedRecoveryCodes = await tx.authenticatorRecoveryCode.deleteMany({ where: { userId: current.subjectUserId } });
       const removedAuthenticatorChallenges = await tx.authenticatorChallenge.deleteMany({ where: { userId: current.subjectUserId } });
       const removedDiscordChallenges = await tx.discordLinkChallenge.deleteMany({ where: { userId: current.subjectUserId } });
@@ -562,6 +563,7 @@ export function registerStudioOffboardingRoutes(deps: any) {
         await tx.securityVerificationGrant.updateMany({ where: { userId: subject.id, revokedAt: null }, data: { revokedAt: now } });
         await tx.deviceRegistration.updateMany({ where: { userId: subject.id, revokedAt: null }, data: { revokedAt: now, proofStatus: "revoked" } });
         await tx.authenticator.updateMany({ where: { userId: subject.id, revokedAt: null }, data: { revokedAt: now, state: "revoked" } });
+        await tx.biometricKey.updateMany({ where: { userId: subject.id, revokedAt: null }, data: { revokedAt: now } });
         await tx.authenticatorRecoveryCode.deleteMany({ where: { userId: subject.id } });
         await tx.authenticatorChallenge.deleteMany({ where: { userId: subject.id } });
         await tx.discordLinkChallenge.deleteMany({ where: { userId: subject.id } });

@@ -94,6 +94,7 @@ const push = registerPushRoutes({
   getCurrentSession: async () => ({ id: "s1" }),
   notifications: { summary: async () => ({ unread: 3 }) },
   sender: createApnsSender(async (request) => { apnsCalls.push(request); return apnsAnswer; }),
+  liveActivityIntervalMs: 0,
 });
 check("config, test and device routes are registered", ["GET /api/admin/push", "PUT /api/admin/push", "DELETE /api/admin/push", "POST /api/admin/push/test", "POST /api/me/push-devices", "DELETE /api/me/push-devices/:token"].every((key) => routes.has(key)));
 

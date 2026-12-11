@@ -132,6 +132,9 @@ struct LibraryFolderView: View {
         }
         .photosPicker(isPresented: $showingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
         .sheet(isPresented: $creatingFolder) { FolderSheet(parentId: folderId) { reloadToken += 1 } }
+        .onChange(of: model.newNoteRequested, initial: true) { _, asked in
+            if asked && folderId == nil { model.newNoteRequested = false; Task { await newNote() } }
+        }
         .sheet(item: $styling) { folder in FolderSheet(parentId: folderId, editing: folder) { reloadToken += 1 } }
         .sheet(item: $sharing) { folder in FolderAccessView(folder: folder) }
         .sheet(item: $moving) { item in

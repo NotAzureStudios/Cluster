@@ -1,4 +1,5 @@
 import { GitAccessPanel } from "./GitAccessPanel";
+import { BiometricKeysCard } from "./BiometricKeysCard";
 import { reconcileAfterCommit } from "../../core/post-commit-reconciliation";
 import { decideDraftRecovery } from "./settings-draft-authority";
 import { AccountRequestAuthority, type AccountRequestTicket } from "./account-request-authority";
@@ -1357,6 +1358,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     Open PIN pad
                   </ClusterButton>
                 </section>
+                <BiometricKeysCard />
               </div>
             </div>
           )}

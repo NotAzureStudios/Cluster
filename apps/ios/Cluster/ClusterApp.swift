@@ -16,14 +16,8 @@ struct ClusterApp: App {
                 .onAppear { AppDelegate.model = model }
                 .font(.cBody)
                 .tint(.clusterAccent)
-                // Widget taps: cluster://tasks, cluster://time.
-                .onOpenURL { url in
-                    switch url.host {
-                    case "tasks": model.tab = "tasks"
-                    case "time": model.tab = "home"
-                    default: break
-                    }
-                }
+                // Widget, Live Activity, control and shortcut taps.
+                .onOpenURL { model.open(url: $0) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshBadges() } }
@@ -73,6 +67,7 @@ struct MainTabView: View {
         .task { await model.runLive() }
         .task { await model.refreshBadges() }
         .task { await model.enablePush() }
+        .task { await model.watchLiveActivities() }
         .sheet(item: Bindable(model).deepLink) { link in
             NavigationStack {
                 RouteView(route: link.route)

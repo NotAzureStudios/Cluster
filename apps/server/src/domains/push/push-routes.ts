@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import { apnsTokenGone, assertApnsKey, createApnsSender, type ApnsCredentials, type ApnsEnvironment } from "./apns.js";
+import { createLiveActivityRunner } from "./live-activities.js";
 
 /**
  * Push notifications to the iOS app. Each Cluster server uses its own APNs key,
@@ -21,6 +22,8 @@ type Deps = {
   notifications: { summary: (userId: string) => Promise<{ unread?: number }> };
   logger?: { warn: (data: unknown, message: string) => void };
   sender?: ReturnType<typeof createApnsSender>;
+  /** 0 turns the minute-by-minute meeting sweep off (tests). */
+  liveActivityIntervalMs?: number;
 };
 
 export type PushConfig = ApnsCredentials & { previews: "full" | "hidden" };
@@ -109,6 +112,8 @@ const deviceSchema = z.object({
   environment: z.enum(["production", "sandbox"]),
   bundleId: z.string().trim().max(155).optional(),
   deviceName: z.string().trim().max(120).optional(),
+  // ActivityKit push-to-start token: lets the server start meeting countdowns.
+  liveActivityToken: z.string().trim().regex(/^[a-fA-F0-9]{64,400}$/).optional().nullable(),
 }).strict();
 
 export function registerPushRoutes(deps: Deps) {
@@ -220,8 +225,9 @@ export function registerPushRoutes(deps: Deps) {
     // A token moves with whoever signs in on that phone now.
     await prisma.pushDevice.upsert({
       where: { token },
-      create: { token, userId: user.id, sessionId: session?.id || null, environment: body.environment, bundleId: body.bundleId || "", deviceName: body.deviceName || "" },
-      update: { userId: user.id, sessionId: session?.id || null, environment: body.environment, bundleId: body.bundleId || "", deviceName: body.deviceName || "", disabledAt: null, failureReason: null },
+      create: { token, userId: user.id, sessionId: session?.id || null, environment: body.environment, bundleId: body.bundleId || "", deviceName: body.deviceName || "", liveActivityToken: body.liveActivityToken?.toLowerCase() || null },
+      update: { userId: user.id, sessionId: session?.id || null, environment: body.environment, bundleId: body.bundleId || "", deviceName: body.deviceName || "", disabledAt: null, failureReason: null,
+        ...(body.liveActivityToken !== undefined ? { liveActivityToken: body.liveActivityToken?.toLowerCase() || null } : {}) },
     });
     const extra = await prisma.pushDevice.findMany({ where: { userId: user.id, disabledAt: null }, orderBy: { updatedAt: "desc" }, skip: MAX_DEVICES_PER_USER, select: { id: true } });
     if (extra.length) await prisma.pushDevice.updateMany({ where: { id: { in: extra.map((row: any) => row.id) } }, data: { disabledAt: new Date(), failureReason: "Replaced" } });
@@ -236,5 +242,27 @@ export function registerPushRoutes(deps: Deps) {
     return { ok: true };
   });
 
-  return { deliver };
+  // The phone reports each started activity's own token so the server can
+  // switch it to "now" and end it.
+  app.post("/api/me/live-activities/:key/token", async (request: any, reply: any) => {
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
+    const { key } = z.object({ key: z.string().min(1).max(64) }).parse(request.params);
+    const { token } = z.object({ token: z.string().trim().regex(/^[a-fA-F0-9]{64,400}$/) }).strict().parse(request.body || {});
+    const result = await prisma.liveActivity.updateMany({ where: { id: key, userId: user.id }, data: { updateToken: token.toLowerCase() } });
+    if (!result.count) return reply.code(404).send({ ok: false, code: "LIVE_ACTIVITY_NOT_FOUND", error: "That activity has ended." });
+    return { ok: true };
+  });
+
+  const liveActivities = createLiveActivityRunner({
+    prisma, sender, sessionActive, readConfig: () => readPushConfig(prisma),
+    wantsMeetings: (preferences) => preferences.notificationMobilePush !== "off" && preferences.liveActivityMeetings !== false,
+    logger: deps.logger,
+  });
+  if (deps.liveActivityIntervalMs !== 0) {
+    const timer = setInterval(() => { void liveActivities.run().catch((error) => deps.logger?.warn(error, "Live Activity sweep failed")); }, deps.liveActivityIntervalMs ?? 60_000);
+    timer.unref?.();
+  }
+
+  return { deliver, liveActivities };
 }
