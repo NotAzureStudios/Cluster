@@ -200,11 +200,11 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
         </section>
         <section className="pv-card">
           <header><h3>Team</h3>{teamMembers.length ? <span className="pv-count">{teamMembers.length}</span> : null}
-            {onAddMember && addableUsers.length && !addingMember ? <ClusterIconButton size="compact" className="pv-add" label="Add someone" onClick={() => setAddingMember(true)}><ClusterIcon name="plus" /></ClusterIconButton> : null}
+            {onAddMember && addableUsers.length && !addingMember ? <ClusterIconButton size="compact" className="pv-add" label="Add member" onClick={() => setAddingMember(true)}><ClusterIcon name="plus" /></ClusterIconButton> : null}
             <ClusterButton variant="quiet" size="compact" onClick={() => onOpenSection("people")}>Manage</ClusterButton></header>
           {addingMember && onAddMember ? <div className="pv-quick">
             <ClusterNativeSelect autoFocus value="" aria-label="Add to team" onChange={(event) => { const id = event.target.value; if (id) void onAddMember(id).finally(() => setAddingMember(false)); }} onKeyDown={(event) => { if (event.key === "Escape") setAddingMember(false); }}>
-              <option value="">Add someone…</option>
+              <option value="">Add member…</option>
               {addableUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
             </ClusterNativeSelect>
             <ClusterIconButton size="compact" label="Cancel" onClick={() => setAddingMember(false)}><ClusterIcon name="close" /></ClusterIconButton>

@@ -1482,7 +1482,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                 <article><div><ClusterIcon name="palette" aria-hidden="true" /><span>Starter whiteboard</span></div><strong>{settings.defaultCreateStarterWhiteboard !== false ? "Included" : "Skipped"}</strong><SettingsStateChip tone={settings.defaultCreateStarterWhiteboard !== false ? "info" : "neutral"} icon={settings.defaultCreateStarterWhiteboard !== false ? "check" : "minus"}>{settings.defaultCreateStarterWhiteboard !== false ? "Created by default" : "Opted out"}</SettingsStateChip></article>
                 <article><div><ClusterIcon name="folder" aria-hidden="true" /><span>Library folder</span></div><strong>Included</strong><SettingsStateChip tone="neutral" icon="lock">Protected project folder</SettingsStateChip></article>
               </div>
-              <p className="muted tight studio-project-defaults-disclaimer-v103">Preview of the currently selected defaults. Project-type presets, object permissions and creation rules still determine the final project; this panel does not create anything.</p>
+              <p className="muted tight studio-project-defaults-disclaimer-v103">Preview only. Presets, permissions and creation rules decide the final project.</p>
                 </details>
               <div className="studio-defaults-layout-v272">
                 <section className="studio-settings-block-v272">

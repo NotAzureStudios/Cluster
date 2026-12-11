@@ -426,7 +426,7 @@ export function AdminSettingsCleanupPanel() {
         <div>
           <p className="eyebrow">Settings architecture</p>
           <h2>Admin settings map</h2>
-          <p className="muted tight">A cleaner admin structure so settings stop feeling like someone threw forms into a blender and called it enterprise.</p>
+          
         </div>
         <span className="soft-pill">{groups.length} groups</span>
       </div>

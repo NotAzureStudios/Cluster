@@ -544,7 +544,7 @@ export function DesktopNativeServicesPanel() {
       </article>
 
       <article className="desktop-native-card span-2">
-        <header><div><h3>Preview-first diagnostics</h3><p>Review the exact sanitized JSON before Cluster writes anything outside its native process.</p></div></header>
+        <header><div><h3>Preview-first diagnostics</h3><p>Review the sanitized JSON before it is written.</p></div></header>
         <div className="desktop-credential-list">
           <div><code>raw paths</code><span>excluded</span></div>
           <div><code>server addresses</code><span>excluded</span></div>

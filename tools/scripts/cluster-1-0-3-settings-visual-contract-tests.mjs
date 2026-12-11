@@ -37,7 +37,7 @@ const checks = [
   ["automation dry-run is explicitly non-executable", automation.includes("Preview only · no actions committed")],
   ["automation responsive metrics", automationCss.includes(".automation-overview-v103")],
   ["project preview is driven from current settings draft", studio.includes("studio-project-defaults-preview-v103") && studio.includes("settings.defaultCreateStarterBoard !== false")],
-  ["project visibility not effective permissions", studio.includes("Permissions apply separately") && studio.includes("does not create anything")],
+  ["project visibility not effective permissions", studio.includes("Permissions apply separately") && studio.includes("Preview only.")],
   ["project default responsive preview", settingsCss.includes(".studio-project-defaults-preview-v103")],
   ["project preview collapsed unless requested", studio.includes('<summary>Project creation preview</summary>') && studio.includes('studio-project-defaults-preview-v103') && studio.includes('</details>')],
   ["home widget rules available through a disclosure", studio.includes('<summary>Widgets ·') && studio.includes('studio-home-governance-grid-v486')],

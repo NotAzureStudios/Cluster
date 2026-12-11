@@ -1456,7 +1456,7 @@ export function DesktopDevicePackagesPanel({ available, runtimePlatform }: { ava
       <p>{nativeStage.filePlan.pendingRecovery
         ? "An active or interrupted destination operation needs inspection before another update."
         : nativeStage.filePlan.canUpdateSafely
-          ? "Eligible for a guarded update. Native checks files and current authorization again before changing anything."
+          ? "Ready to update. Files and access are checked again first."
           : "Normal updates will refuse these conflicts. Review affected files before choosing an explicit backup-and-replace operation."}</p>
       {!!nativeStage.filePlan.conflictExamples?.length && <div className="data-table-shell" style={{ maxHeight: 180, overflowY: "auto" }}>
         <table><thead><tr><th scope="col">Conflicting file</th><th scope="col">Reason</th></tr></thead><tbody>

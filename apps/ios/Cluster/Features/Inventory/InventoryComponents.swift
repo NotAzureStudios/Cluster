@@ -25,10 +25,7 @@ struct ScanHero: View {
                     .foregroundStyle(.white)
                     .frame(width: 54, height: 54)
                     .background(Color.clusterAccent.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Scan a label").font(.cHeadline).foregroundStyle(.primary)
-                    Text("Check gear in and out, or look anything up").font(.cCaption).foregroundStyle(.secondary)
-                }
+                Text("Scan a label").font(.cHeadline).foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }

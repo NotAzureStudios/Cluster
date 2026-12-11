@@ -213,7 +213,7 @@ export function BuiltInHomeWidget({ id, size, data, actions, note, onNoteChange,
     case "clock":
       return <Card id={id} size={size} className="hw-card-clock"><LocalClock size={size} config={config} /></Card>;
     case "note":
-      return <Card id={id} size={size} title={config?.noteTitle || "Note"} className="hw-card-note"><ClusterTextArea value={note} maxLength={600} placeholder="Write something…" aria-label={config?.noteTitle || "Note"} onChange={(event) => onNoteChange(event.target.value)} /></Card>;
+      return <Card id={id} size={size} title={config?.noteTitle || "Note"} className="hw-card-note"><ClusterTextArea value={note} maxLength={600} placeholder="Note" aria-label={config?.noteTitle || "Note"} onChange={(event) => onNoteChange(event.target.value)} /></Card>;
     case "quickCapture":
       return <Card id={id} size={size} className="hw-card-create"><div className="hw-create">{CREATE_MODE_CATALOG.slice(0, size === "small" ? 4 : 8).map((mode) => <ClusterButton key={mode.id} variant="quiet" size="compact" onClick={() => actions.quickCreate(mode.id)}>{mode.label}</ClusterButton>)}</div></Card>;
     case "brief": {

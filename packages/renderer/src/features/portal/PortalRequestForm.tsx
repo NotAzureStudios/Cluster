@@ -15,7 +15,7 @@ const MAX_FILES = 6;
 const CHUNK = 4 * 1024 * 1024;
 const tooBig = (file: File) => file.size > (file.type.startsWith("video/") ? 300 : 20) * 1024 * 1024;
 
-export const HELP_TOPICS: Array<[string, string]> = [["account", "Account"], ["gameplay", "Gameplay"], ["purchase", "Purchase or billing"], ["technical", "Technical problem"], ["other", "Something else"]];
+export const HELP_TOPICS: Array<[string, string]> = [["account", "Account"], ["gameplay", "Gameplay"], ["purchase", "Purchase or billing"], ["technical", "Technical problem"], ["other", "Other"]];
 export const FEEDBACK_TYPES: Array<[string, string]> = [["idea", "Idea"], ["praise", "Praise"], ["problem", "Problem"], ["other", "Other"]];
 
 /** Send each picked file to the ticket in 4 MB pieces. */

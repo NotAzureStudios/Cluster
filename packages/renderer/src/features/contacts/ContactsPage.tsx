@@ -23,7 +23,7 @@ type Scope = "all" | "shared" | "mine";
 const PHONE_LABELS = ["Mobile", "Work", "Home", "Main", "Other"];
 const EMAIL_LABELS = ["Work", "Home", "Other"];
 const EMPTY: Draft = { name: "", company: "", role: "", emails: [], phones: [], website: "", address: "", birthday: "", notes: "", shared: false };
-const failed = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
+const failed = (error: unknown) => (error instanceof Error ? error.message : "Request failed.");
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("") || "?";
 const subtitle = (contact: Pick<Contact, "role" | "company">) => [contact.role, contact.company].filter(Boolean).join(" · ");
 const websiteHref = (value: string) => (/^https?:\/\//i.test(value) ? value : `https://${value}`);

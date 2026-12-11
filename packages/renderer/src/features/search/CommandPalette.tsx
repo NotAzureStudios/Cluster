@@ -1026,7 +1026,7 @@ export function CommandPalette(props: CommandPaletteProps) {
           <ClusterButton unstyled type="button" className={commandMode ? "active" : ""} aria-pressed={commandMode} onClick={() => setQuery((value) => value.trimStart().startsWith(">") ? value : `> ${value}`)}>Commands</ClusterButton>
           {(favoriteRoutes.length > 0 || showFavoritesManager) && <ClusterButton type="button" variant="quiet" size="compact" aria-expanded={showFavoritesManager} onClick={() => setShowFavoritesManager((value) => !value)}>{showFavoritesManager ? "Close favorites" : `Manage favorites (${favoriteRoutes.length})`}</ClusterButton>}
           <span id="cluster-search-status" className="search-mode-strip-v415__count" aria-live="polite">{searchError ? "Search unavailable" : searching && !resultMeta ? "Searching…" : `${items.length} result${items.length === 1 ? "" : "s"}`}</span>
-          {!commandMode && <ClusterIconButton size="compact" label={query.trim() ? "Save this search" : "Type something to save a search"} disabled={!query.trim()} onClick={saveCurrentSearch}><ClusterIcon name="star" /></ClusterIconButton>}
+          {!commandMode && <ClusterIconButton size="compact" label="Save search" disabled={!query.trim()} onClick={saveCurrentSearch}><ClusterIcon name="star" /></ClusterIconButton>}
           {!commandMode && <ClusterIconButton size="compact" label="Search syntax" aria-pressed={showOperatorHelp} onClick={() => setShowOperatorHelp((value) => !value)}><ClusterIcon name="info" /></ClusterIconButton>}
           {user.isAdmin && <ClusterIconButton size="compact" label="Search diagnostics" aria-pressed={showDiagnostics} onClick={toggleDiagnostics}><ClusterIcon name="activity" /></ClusterIconButton>}
         </div>

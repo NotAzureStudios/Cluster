@@ -9,7 +9,7 @@ struct ClusterShortcuts: AppShortcutsProvider {
                     shortTitle: "What's Next", systemImageName: "checklist")
         AppShortcut(intent: CompleteTaskIntent(), phrases: ["Complete a task in \(.applicationName)", "Finish \(\.$task) in \(.applicationName)"],
                     shortTitle: "Complete Task", systemImageName: "checkmark.circle")
-        AppShortcut(intent: SearchClusterIntent(), phrases: ["Search \(.applicationName)", "Find something in \(.applicationName)"],
+        AppShortcut(intent: SearchClusterIntent(), phrases: ["Search \(.applicationName)", "Find in \(.applicationName)"],
                     shortTitle: "Search", systemImageName: "magnifyingglass")
         AppShortcut(intent: NewNoteIntent(), phrases: ["New \(.applicationName) note", "Write a note in \(.applicationName)"],
                     shortTitle: "New Note", systemImageName: "square.and.pencil")

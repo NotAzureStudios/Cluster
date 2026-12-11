@@ -35,7 +35,7 @@ export function ClusterHelpDialog({ open, screen, onClose, canAccess, onNavigate
         {active && <>
           <h3>{active.title}</h3><p>{active.purpose}</p>
           <h4>Common tasks</h4><ul>{active.tasks.map((task) => <li key={task}>{task}</li>)}</ul>
-          <h4>If something isn't working</h4><p>{active.recovery}</p>
+          <h4>Troubleshooting</h4><p>{active.recovery}</p>
           <p className="cluster-help-note">For studio-specific instructions, use the Packets knowledge base. This guide works offline and does not change permissions.</p>
           {canNavigateFromHelp(active.screen, canAccess) && <ClusterButton type="button" variant="secondary" size="compact" onClick={() => { if (canNavigateFromHelp(active.screen, canAccess)) onNavigate(active.screen); }}>Open {active.title}</ClusterButton>}
         </>}

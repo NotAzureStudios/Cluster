@@ -52,7 +52,7 @@ export function ProjectPinnedLinks({ project, canEdit, onSaved }: { project: Pro
   }
 
   async function add() {
-    const raw = await promptCluster({ title: "Pin a link", message: "Repo, Discord channel, store page, doc… anything the team opens often.", label: "URL", placeholder: "https://" });
+    const raw = await promptCluster({ title: "Pin a link", message: "", label: "URL", placeholder: "https://" });
     if (!raw?.trim()) return;
     const url = /^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`;
     if (!hostOf(url)) return;

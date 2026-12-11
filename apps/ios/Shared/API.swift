@@ -104,7 +104,7 @@ final class ClusterAPI: @unchecked Sendable {
             #if DEBUG
             print("Cluster decode \(T.self) failed:", error)
             #endif
-            throw APIError(status: 0, code: "DECODE", message: "This server sent something the app couldn't read. Update the app or the server.")
+            throw APIError(status: 0, code: "DECODE", message: "The server's reply couldn't be read. Update the app or the server.")
         }
     }
 

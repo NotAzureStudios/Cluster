@@ -288,7 +288,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     if (!conversation) return reply.code(404).send({ ok: false, error: "Conversation not found." });
     const objects = [...new Map(body.objects.map((ref) => [objectKey(ref), ref])).values()];
     if (conversation.basic && (body.attachments.length || body.replyToId || objects.length)) return reply.code(400).send({ ok: false, error: "Conversations with clients and contractors are text only." });
-    if (!body.body && !body.attachments.length && !objects.length) return reply.code(400).send({ ok: false, error: "Write something first." });
+    if (!body.body && !body.attachments.length && !objects.length) return reply.code(400).send({ ok: false, error: "The message is empty." });
     // Only studio members flag a message important (it reaches people through a mute).
     if (body.priority === "high" && isExternalAccount(user)) return reply.code(403).send({ ok: false, error: "Only the studio can mark a message important." });
     for (const ref of objects) if (!(await canShareChatObject({ prisma, authorization, canViewLibraryItem, canSeeContact: (contactId) => canSeeContact(contactId, user) }, request, ref))) return reply.code(400).send({ ok: false, error: "You can only share things you can open." });

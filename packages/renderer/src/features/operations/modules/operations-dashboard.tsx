@@ -354,7 +354,7 @@ export function GlobalSearchHub({ projects, onOpenProject, onOpenBoard }: { proj
       <div className="section-heading">
         <div>
           <p className="eyebrow">Global search</p>
-          <h2>Find anything</h2>
+          <h2>Search</h2>
           <p className="muted tight">Search projects, boards, whiteboards, and library items from Home.</p>
         </div>
         <span className="soft-pill">{rows.length} results</span>

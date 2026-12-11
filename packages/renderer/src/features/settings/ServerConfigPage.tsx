@@ -642,7 +642,7 @@ const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
   operationsEscalationIntervalMinutes: "Sweep unacknowledged incident deadlines using durable notification receipts. Two to five minutes; escalation policy deadlines are separate.",
   operationsNativeReconcileIntervalMinutes: "Import bounded native supervisor emergency events into durable Incidents after recovery. Two to five minutes.",
   operationsIntegrityScanHours: "Interval for the existing data-integrity reconciliation. One to twenty-four hours. A scan still runs on normal server startup.",
-  maintenanceWindowEnabled: "Plan service windows and show when maintenance would be permitted. Does NOT automatically restart, update or drain anything.",
+  maintenanceWindowEnabled: "Plans maintenance windows. Doesn't restart, update or drain the server.",
   maintenanceWindowTimezone: "IANA timezone for the local maintenance clock, for example America/New_York. Daylight saving time is handled by actual local instants.",
   maintenanceWindowDaysCsv: "Unique weekday abbreviations, comma-separated: Sun, Mon, Tue, Wed, Thu, Fri, Sat.",
   maintenanceWindowStart: "Local 24-hour start time. A missing spring DST time is skipped; the first repeated autumn time is used.",
@@ -2050,7 +2050,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
         <div className="server-config-groups-v238 server-config-integrations-v241">
           <section className="panel server-config-operations-v238 integration-mail-v512">
             <div className="server-config-group-head-v238">
-              <div><h2>Email delivery</h2><p className="muted tight">Verification links, password recovery and digests are sent over SMTP. Save the fields above, then prove the credentials work before anything depends on them.</p></div>
+              <div><h2>Email delivery</h2><p className="muted tight">Sends verification links, password resets and digests. Save, then verify.</p></div>
               <span>{mailStatus?.mail.configured ? "configured" : "not configured"}</span>
             </div>
             {mailStatus?.mail.configured
@@ -2063,7 +2063,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             <div className="button-row">
               <ClusterButton type="button" variant="secondary" disabled={mailBusy !== null || !mailStatus?.mail.configured} busy={mailBusy === "verify"} busyLabel="Connecting" onClick={() => void runMailAction("verify")}>Verify credentials</ClusterButton>
               <ClusterButton type="button" variant="primary" disabled={mailBusy !== null || !mailStatus?.mail.configured} busy={mailBusy === "test"} busyLabel="Sending" onClick={() => void runMailAction("test")}>Send test email</ClusterButton>
-              <span className="muted">Verifying connects and signs in without sending anything.</span>
+              <span className="muted">Signs in without sending mail.</span>
             </div>
             {mailOutcome && (mailOutcome.ok
               ? <div className="hint-box" role="status"><strong>Mail is working</strong><span>{mailOutcome.message}</span></div>

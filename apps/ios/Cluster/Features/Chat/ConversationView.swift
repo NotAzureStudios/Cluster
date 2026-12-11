@@ -460,7 +460,7 @@ private struct ChatComposer: View {
                     if !basic && editing == nil {
                         Menu {
                             Button("Photos and videos", systemImage: "photo.on.rectangle") { pickingPhotos = true }
-                            Button("Something from Cluster", systemImage: "link") { sharing = true }
+                            Button("From Cluster", systemImage: "link") { sharing = true }
                             Toggle(isOn: $important) { Label("Important", systemImage: "exclamationmark.triangle") }
                         } label: {
                             Image(systemName: important ? "exclamationmark.triangle.fill" : "plus")

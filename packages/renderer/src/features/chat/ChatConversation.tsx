@@ -238,7 +238,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
       <div className="chat__send-row">
         {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Attach pictures or videos" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button> : null}
         {!editing && !basic ? <button type="button" className="chat__attach chat__flag" aria-label="Mark important" title="Important: notifies everyone, even if they muted this chat" aria-pressed={important} onClick={() => setImportant(!important)}><ClusterIcon name="warning" /></button> : null}
-        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share a project, board, card, file, person or contact" title="Share something from Cluster" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="link" /></button> : null}
+        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share a project, board, card, file, person or contact" title="Share from Cluster" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="link" /></button> : null}
         <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(event) => addFiles(event.target.files)} />
         <textarea ref={box} rows={1} value={draft} placeholder={`Message ${conversation?.title || ""}`.trim()} aria-label="Message" maxLength={8000}
           onChange={(event) => { setDraft(event.target.value); noteTyping(); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px`; }}
@@ -325,7 +325,7 @@ function ObjectPicker({ picked, onPick, onClose }: { picked: ChatObject[]; onPic
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, people]);
-  return <div className="chat__picker" role="dialog" aria-label="Share something">
+  return <div className="chat__picker" role="dialog" aria-label="Share from Cluster">
     <input autoFocus value={query} placeholder="Search projects, boards, cards, files, people, contacts" aria-label="Search" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
     <ul>{results === null ? <li className="chat__note">Searching…</li> : !results.length ? <li className="chat__note">No matches</li>
       : results.map((item) => <li key={objectKey(item)}><button type="button" aria-pressed={picked.some((entry) => objectKey(entry) === objectKey(item))} onClick={() => onPick(item)}><ClusterIcon name={iconFor(item)} /><span>{item.title}</span><small>{item.detail}</small></button></li>)}</ul>
