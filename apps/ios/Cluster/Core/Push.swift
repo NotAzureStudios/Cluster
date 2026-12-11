@@ -54,7 +54,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     @MainActor static weak var model: AppModel?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.setNotificationCategories(NotificationActions.categories)
         return true
     }
 
@@ -81,8 +83,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let target = PushTarget(userInfo: response.notification.request.content.userInfo)
-        await MainActor.run { AppDelegate.model?.open(target) }
+        let info = response.notification.request.content.userInfo
+        let target = PushTarget(userInfo: info)
+        switch response.actionIdentifier {
+        case NotificationActions.reply:
+            await NotificationActions.reply((response as? UNTextInputNotificationResponse)?.userText ?? "", to: target, notificationId: (info["cluster"] as? [String: Any])?["id"] as? String)
+        case NotificationActions.markRead:
+            await NotificationActions.markRead((info["cluster"] as? [String: Any])?["id"] as? String)
+        case UNNotificationDismissActionIdentifier:
+            break
+        default:
+            await MainActor.run { AppDelegate.model?.open(target) }
+        }
     }
 }
 
@@ -91,5 +103,44 @@ final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
         guard let link = URL(string: shortcutItem.type) else { return false }
         await MainActor.run { AppDelegate.model?.open(url: link) }
         return true
+    }
+}
+
+/// Reply and Mark as read on the lock screen. They run without opening the
+/// app, so they use the session the app shares with its widgets.
+enum NotificationActions {
+    static let reply = "cluster.reply"
+    static let markRead = "cluster.markRead"
+
+    static var categories: Set<UNNotificationCategory> {
+        let read = UNNotificationAction(identifier: markRead, title: "Mark as Read", options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
+        let answer = UNTextInputNotificationAction(identifier: reply, title: "Reply", options: [.authenticationRequired],
+                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
+                                                   textInputButtonTitle: "Send", textInputPlaceholder: "Message")
+        return [
+            UNNotificationCategory(identifier: "CLUSTER_CHAT", actions: [answer, read], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: "CLUSTER_NOTIFICATION", actions: [read], intentIdentifiers: [], options: []),
+        ]
+    }
+
+    private static func api() -> ClusterAPI? {
+        guard let session = SharedStore.load() else { return nil }
+        return ClusterAPI(baseURL: session.server, cookies: session.cookies)
+    }
+
+    static func reply(_ text: String, to target: PushTarget, notificationId: String?) async {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty, target.entityType == "chat_conversation", let conversation = target.entityId, let api = api() else { return }
+        try? await api.call("POST", "/api/chat/conversations/\(conversation)/messages", ["body": body, "attachments": [Any](), "objects": [Any](), "priority": "normal"])
+        try? await api.call("POST", "/api/chat/conversations/\(conversation)/read")
+        await markRead(notificationId)
+    }
+
+    static func markRead(_ id: String?) async {
+        guard let id, let api = api() else { return }
+        try? await api.call("POST", "/api/notifications/read", ["ids": [id], "read": true])
+        if let summary = try? await api.get("/api/notifications/summary", as: NotificationSummary.self) {
+            try? await UNUserNotificationCenter.current().setBadgeCount(summary.summary.unread)
+        }
     }
 }

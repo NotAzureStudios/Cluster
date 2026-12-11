@@ -85,7 +85,8 @@ export function pushPayload(record: any, config: Pick<PushConfig, "previews">, b
       alert, sound: "default",
       ...(badge != null ? { badge } : {}),
       "thread-id": String(metadata.groupKey || record.entityType || "cluster").slice(0, 64),
-      ...(record.category ? { category: String(record.category) } : {}),
+      // Lock-screen actions: chats can be answered, everything can be marked read.
+      category: record.entityType === "chat_conversation" ? "CLUSTER_CHAT" : "CLUSTER_NOTIFICATION",
     },
     cluster: {
       id: String(record.id),

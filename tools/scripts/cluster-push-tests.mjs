@@ -53,6 +53,7 @@ const full = pushPayload(record(), { previews: "full" }, 4);
 check("a push has the title, project, message, badge and where to open", full.aps.alert.title === "Card commented" && full.aps.alert.subtitle === "Azure Archipelago"
   && full.aps.alert.body === "Island day/night cycle" && full.aps.badge === 4 && full.aps["thread-id"] === "card:c1" && full.cluster.cardId === "c1" && full.cluster.entityType === "card");
 const hidden = pushPayload(record(), { previews: "hidden" }, 4);
+check("chats can be answered from the notification, everything else marked read", full.aps.category === "CLUSTER_NOTIFICATION" && pushPayload(record({ entityType: "chat_conversation" }), { previews: "full" }, 1).aps.category === "CLUSTER_CHAT");
 check("hidden previews keep everything off the lock screen", !JSON.stringify(hidden.aps).includes("Island") && hidden.cluster.projectName === null && hidden.cluster.actor === null && hidden.cluster.entityId === "c1");
 
 // Routes and delivery against a stand-in database.
