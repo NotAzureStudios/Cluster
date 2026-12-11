@@ -5,6 +5,11 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterToggle } from "../../components/ClusterToggle";
 import { ColorField } from "../../components/ColorField";
+import { EmojiPicker } from "../../components/EmojiPicker";
+import { LibraryIcon } from "../../components/LibraryIcon";
+import { copyClusterText } from "../../core/clipboard";
+import { detectData, type Detected } from "../../core/data-detectors";
+import { showToast } from "../../core/toasts";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
 import { uploadPortalAttachments } from "../portal/PortalRequestForm";
@@ -56,16 +61,69 @@ const dayLabel = (value: string) => {
 const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 /** Plain text with @mentions picked out. */
+/** A message's text: @mentions, links, and dates, emails and phone numbers you can act on. */
 function Body({ text }: { text: string }) {
   const parts: ReactNode[] = [];
+  const spans = [
+    ...[...text.matchAll(/@[\w.-]{2,64}/g)].map((match) => ({ start: match.index || 0, end: (match.index || 0) + match[0].length, node: <span key={`m${match.index}`} className="chat__mention">{match[0]}</span> })),
+    ...detectData(text).map((item) => ({ start: item.start, end: item.end, node: item.kind === "url"
+      ? <a key={`d${item.start}`} href={item.url} target="_blank" rel="noopener noreferrer">{item.text}</a>
+      : <Detail key={`d${item.start}`} item={item} message={text} /> })),
+  ].sort((a, b) => a.start - b.start);
   let last = 0;
-  for (const match of text.matchAll(/@[\w.-]{2,64}/g)) {
-    parts.push(text.slice(last, match.index));
-    parts.push(<span key={match.index} className="chat__mention">{match[0]}</span>);
-    last = (match.index || 0) + match[0].length;
+  for (const span of spans) {
+    if (span.start < last) continue;
+    parts.push(text.slice(last, span.start), span.node);
+    last = span.end;
   }
   parts.push(text.slice(last));
   return <div className="chat__md">{parts}</div>;
+}
+
+const titleCase = (value: string) => value.replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()).trim();
+
+/** A date, email or phone number in a message, with what you can do with it. */
+function Detail({ item, message }: { item: Exclude<Detected, { kind: "url" }>; message: string }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const anchor = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => { if (event instanceof KeyboardEvent ? event.key === "Escape" : !anchor.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    try { await work(); setOpen(false); }
+    catch (reason) { showToast({ tone: "danger", title: reason instanceof Error ? reason.message : "That didn't work." }); }
+    finally { setBusy(false); }
+  }
+  const addToCalendar = () => run(async () => {
+    if (item.kind !== "date") return;
+    const title = (message.slice(0, item.start) + message.slice(item.end)).replace(/\s+/g, " ").replace(/\s+([,.!?])/g, "$1").trim().slice(0, 120) || "Event";
+    const end = new Date(item.date);
+    if (item.hasTime) end.setHours(end.getHours() + 1); else end.setDate(end.getDate() + 1);
+    await api("/api/calendar/events", { method: "POST", body: JSON.stringify({ title, eventType: "event", allDay: !item.hasTime, startsAt: item.date.toISOString(), endsAt: end.toISOString(),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, visibility: "private", attendeeIds: [], reminderAudience: "owner", reminderMinutes: item.hasTime ? 15 : null }) });
+    showToast({ tone: "success", icon: "calendar", title: "Added to your calendar", message: `${title} · ${item.date.toLocaleString([], item.hasTime ? { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { weekday: "short", month: "short", day: "numeric" })}` });
+  });
+  const saveContact = () => run(async () => {
+    const name = item.kind === "email" ? titleCase(item.email.split("@")[0]) : item.text.trim();
+    const body = item.kind === "email" ? { name, emails: [{ label: "", value: item.email }] } : { name, phones: [{ label: "", value: item.text.trim() }] };
+    const result = await api<{ contact: { id: string } }>("/api/contacts", { method: "POST", body: JSON.stringify(body) });
+    showToast({ tone: "success", icon: "book", title: "Saved to Contacts", message: name, action: { label: "Open", onSelect: () => openObject({ kind: "contact", id: result.contact.id } as ChatObject) } });
+  });
+  return <span ref={anchor} className="chat__detect-anchor">
+    <button type="button" className="chat__detect" data-kind={item.kind} aria-expanded={open} onClick={() => setOpen(!open)}>{item.text}</button>
+    {open ? <span className="chat__detect-menu" role="menu">
+      {item.kind === "date" ? <button type="button" role="menuitem" disabled={busy} onClick={() => void addToCalendar()}><ClusterIcon name="calendar" />Add to calendar</button> : null}
+      {item.kind === "email" ? <a role="menuitem" href={`mailto:${item.email}`} onClick={() => setOpen(false)}><ClusterIcon name="mail" />Email</a> : null}
+      {item.kind !== "date" ? <button type="button" role="menuitem" disabled={busy} onClick={() => void saveContact()}><ClusterIcon name="book" />Save as contact</button> : null}
+      <button type="button" role="menuitem" onClick={() => { void copyClusterText(item.text.trim()); setOpen(false); }}><LibraryIcon set="tabler" name="copy" />Copy</button>
+    </span> : null}
+  </span>;
 }
 
 /** One conversation: messages as they arrive, replies, reactions, pictures, receipts. */
@@ -82,6 +140,8 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
   const [shared, setShared] = useState<ChatObject[]>([]);
   const [browsing, setBrowsing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
+  const [anyEmoji, setAnyEmoji] = useState<string | null>(null);
+  const moreEmoji = useRef<HTMLButtonElement | null>(null);
   const [error, setError] = useState("");
   const [editingGroup, setEditingGroup] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -217,7 +277,8 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
               {message.pendingAttachments ? <small className="chat__note">Uploading {message.pendingAttachments} file{message.pendingAttachments === 1 ? "" : "s"}…</small> : null}
               {message.editedAt && !message.deleted ? <small className="chat__note">Edited</small> : null}
               {message.reactions.length ? <div className="chat__reactions">{message.reactions.map((reaction) => <button key={reaction.emoji} type="button" aria-pressed={reaction.mine} title={reaction.names.join(", ")} onClick={() => react(message, reaction.emoji)}>{reaction.emoji}<span>{reaction.count}</span></button>)}</div> : null}
-              {picking === message.id ? <div className="chat__quick" role="menu">{QUICK.map((emoji) => <button key={emoji} type="button" role="menuitem" onClick={() => react(message, emoji)}>{emoji}</button>)}</div> : null}
+              {picking === message.id ? <div className="chat__quick" role="menu">{QUICK.map((emoji) => <button key={emoji} type="button" role="menuitem" onClick={() => react(message, emoji)}>{emoji}</button>)}<button ref={moreEmoji} type="button" role="menuitem" aria-label="Any emoji" title="Any emoji" onClick={() => setAnyEmoji(message.id)}><ClusterIcon name="plus" /></button></div> : null}
+              {anyEmoji === message.id ? <EmojiPicker open anchorRef={moreEmoji} onClose={() => { setAnyEmoji(null); setPicking(null); }} onPick={(emoji) => react(message, emoji)} /> : null}
             </div>
             {!message.pending && !message.deleted ? <div className="chat__actions">
               {!basic ? <button type="button" aria-label="React" title="React" onClick={() => setPicking(picking === message.id ? null : message.id)}><ClusterIcon name="spark" /></button> : null}

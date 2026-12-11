@@ -240,6 +240,9 @@ private struct MessageBubble: View {
     let delete: () -> Void
     let jump: (String) -> Void
     let open: (MediaAttachment) -> Void
+    @State private var detail: DetectedItem?
+    @State private var pickingEmoji = false
+    @State private var failure: String?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
@@ -274,7 +277,12 @@ private struct MessageBubble: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.secondary.opacity(0.3)))
                 } else if !message.body.isEmpty {
-                    Text(Format.markdown(message.body))
+                    Text(MessageDetectors.text(message.body))
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard let item = MessageDetectors.item(from: url) else { return .systemAction }
+                            detail = item
+                            return .handled
+                        })
                         .font(.cCallout)
                         .foregroundStyle(mine ? Color.black : Color.primary)
                         .tint(mine ? Color.black : Color.clusterAccent)
@@ -314,6 +322,26 @@ private struct MessageBubble: View {
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
             .padding(mine ? .leading : .trailing, 44)
         }
+        .confirmationDialog(detail?.text ?? "", isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } }), titleVisibility: .visible, presenting: detail) { item in
+            if item.kind == .date && item.date != nil { Button("Add to calendar") { run { try await MessageDetectors.addToCalendar(item, message: message.body, api: model.client) } } }
+            if item.kind == .email, let mail = URL(string: "mailto:\(item.text)") { Button("Email") { UIApplication.shared.open(mail) } }
+            if item.kind != .date { Button("Save as contact") { run { try await MessageDetectors.saveContact(item, api: model.client) } } }
+            Button("Copy") { UIPasteboard.general.string = item.text }
+        }
+        .sheet(isPresented: $pickingEmoji) {
+            EmojiField { emoji in pickingEmoji = false; react(emoji) }
+                .frame(height: 80)
+                .padding()
+                .presentationDetents([.height(140)])
+        }
+        .alert("Couldn't do that", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {} message: { Text(failure ?? "") }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            catch { failure = error.localizedDescription }
+        }
     }
 
     @ViewBuilder
@@ -321,6 +349,7 @@ private struct MessageBubble: View {
         if !basic {
             Menu("React") {
                 ForEach(quickReactions, id: \.self) { emoji in Button(emoji) { react(emoji) } }
+                Button("Any emoji", systemImage: "face.smiling") { pickingEmoji = true }
             }
             Button("Reply", systemImage: "arrowshape.turn.up.left") { reply() }
         }

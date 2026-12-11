@@ -205,3 +205,15 @@
 .chat__library button > span small { overflow: hidden; color: var(--muted); font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
 .chat__library button > img { flex: none; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
 .chat__library button { min-height: 44px; }
+
+/* Dates, emails and phone numbers in a message: tap for actions. */
+.chat__md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.chat__detect-anchor { position: relative; }
+.chat__detect { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted color-mix(in srgb, var(--accent) 70%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.chat__detect:hover, .chat__detect[aria-expanded="true"] { color: var(--accent); }
+.chat__detect-menu { position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-start: 0; display: grid; min-width: 180px; padding: 4px; border-radius: 12px; background: var(--cluster-surface-2); box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+.chat__detect-menu :where(button, a) { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: var(--cluster-font-size-sm); text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.chat__detect-menu :where(button, a):hover { background: var(--surface-hover); }
+.chat__detect-menu svg { width: 16px; height: 16px; color: var(--muted); }
+.chat__bubble[data-mine] .chat__md a, .chat__bubble[data-mine] .chat__detect:is(:hover, [aria-expanded="true"]) { color: inherit; }
+.chat__bubble[data-mine] .chat__detect { text-decoration-color: currentColor; }

@@ -94,6 +94,17 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(SearchView.groups(found).map(\.title), ["People", "Work", "Schedule", "More"])
     }
 
+    func testMessageDetectors() {
+        let text = MessageDetectors.text("Review Friday at 3pm, mail alex@studio.dev or 555-123-4567")
+        let links = text.runs.compactMap { $0.link }
+        XCTAssertTrue(links.contains { $0.host == "date" }, "dates are tappable")
+        XCTAssertTrue(links.contains { $0.host == "email" }, "emails are tappable")
+        XCTAssertTrue(links.contains { $0.host == "phone" }, "phone numbers are tappable")
+        let item = MessageDetectors.item(from: DetectedItem(kind: .date, text: "Friday at 3pm").url)
+        XCTAssertEqual(item?.kind, .date); XCTAssertTrue(item?.hasTime ?? false); XCTAssertNotNil(item?.date)
+        XCTAssertFalse(MessageDetectors.hasTime("Dec 18"))
+    }
+
     func testNoteTables() {
         let blocks = NoteReader.blocks("Intro\n\n| Asset | Owner |\n| --- | :-: |\n| Dock \\| crate | Alex |\n| Raft |\n\nAfter")
         XCTAssertEqual(blocks, [.text("Intro"), .table(header: ["Asset", "Owner"], rows: [["Dock | crate", "Alex"], ["Raft"]]), .text("After")])
