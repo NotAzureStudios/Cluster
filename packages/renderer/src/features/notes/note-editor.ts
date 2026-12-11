@@ -9,10 +9,12 @@ import { InputRule, inputRules, textblockTypeInputRule, wrappingInputRule } from
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
+import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, tableEditing } from "prosemirror-tables";
 import { MEDIA_WIDTHS, noteSchema as S, parseNote, serializeNote, type MediaAttrs } from "./note-schema";
 import { noteFontFamily } from "../../core/note-fonts";
 import "prosemirror-view/style/prosemirror.css";
 import "prosemirror-gapcursor/style/gapcursor.css";
+import "prosemirror-tables/style/tables.css";
 
 // The live Notes editor: ProseMirror with Markdown shortcuts, a slash menu,
 // media you can paste, drop, resize and caption, and remote edits merged in
@@ -124,6 +126,26 @@ export function setBlock(kind: "paragraph" | "h1" | "h2" | "h3" | "quote" | "cod
 }
 
 /** Put a block node (divider, media) after the current block; typing continues below it. */
+// ---------- Tables ----------
+
+/** A new table: a header row and two empty rows. */
+export function newTable(columns = 3, bodyRows = 2) {
+  const row = (type: "table_header" | "table_cell") => S.nodes.table_row.create(null, Array.from({ length: columns }, () => S.nodes[type].create()));
+  return S.nodes.table.create(null, [row("table_header"), ...Array.from({ length: bodyRows }, () => row("table_cell"))]);
+}
+
+/** Tab and Enter walk the cells; past the last cell they add a row. */
+const nextCell: Command = (state, dispatch, view) => {
+  if (!isInTable(state)) return false;
+  if (goToNextCell(1)(state, dispatch)) return true;
+  if (!dispatch || !view) return true;
+  addRowAfter(state, dispatch);
+  return goToNextCell(1)(view.state, view.dispatch);
+};
+const previousCell: Command = (state, dispatch) => isInTable(state) && (goToNextCell(-1)(state, dispatch) || true);
+
+export { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, isInTable };
+
 export function insertBlock(node: PMNode): Command {
   return (state, dispatch) => {
     if (!dispatch) return true;
@@ -619,6 +641,8 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
   const state = EditorState.create({
     doc: parseNote(markdown),
     plugins: [
+      // First, so Enter, Tab and arrows go to an open slash menu before the editing keys.
+      slash(options),
       rules,
       keymap({
         "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo,
@@ -627,8 +651,8 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
         "Mod-Alt-0": setBlock("paragraph"), "Mod-Alt-1": setBlock("h1"), "Mod-Alt-2": setBlock("h2"), "Mod-Alt-3": setBlock("h3"),
         "Mod-Shift-7": toggleList("ordered"), "Mod-Shift-8": toggleList("bullet"), "Mod-Shift-9": toggleList("task"),
         "Mod-Enter": toggleTaskAtCursor,
-        Enter: splitItem, "Shift-Enter": hardBreak,
-        Tab: sinkListItem(S.nodes.list_item), "Shift-Tab": liftListItem(S.nodes.list_item),
+        Enter: chainCommands(nextCell, splitItem), "Shift-Enter": hardBreak,
+        Tab: chainCommands(nextCell, sinkListItem(S.nodes.list_item)), "Shift-Tab": chainCommands(previousCell, liftListItem(S.nodes.list_item)),
         Backspace: resetBlock,
       }),
       keymap(baseKeymap),
@@ -638,7 +662,7 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
       placeholder(options.editable),
       comments(),
       uploads(),
-      slash(options),
+      tableEditing(),
     ],
   });
   const view: EditorView = new EditorView(host, {

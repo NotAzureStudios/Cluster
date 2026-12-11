@@ -1,0 +1,5 @@
+/* Pipe tables in read-only Markdown (chat, descriptions, previews). */
+.md-table { overflow-x: auto; margin: .6em 0; }
+.md-table table { width: 100%; border-collapse: collapse; font-size: .94em; line-height: 1.45; }
+.md-table :where(th, td) { padding: 6px 10px; border: 1px solid var(--cluster-border, var(--border)); text-align: left; vertical-align: top; }
+.md-table th { background: color-mix(in srgb, var(--text) 5%, transparent); font-weight: 600; }

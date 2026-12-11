@@ -19,9 +19,18 @@ const exact = [
   "Text with ~~strike~~ and `code`",
   "para\n\n​",
   "- \n- [ ] ",
+  "| Asset | Owner |\n| --- | --- |\n| Dock **crate** | Alex |\n|  |  |",
+  "| a\\|b | c |\n| --- | --- |",
+  "Before\n\n| One |\n| --- |\n| 1 |\n\nAfter",
 ];
 for (const source of exact) assert.equal(serializeNote(parseNote(source)), source, JSON.stringify(source));
 assert.equal(serializeNote(parseNote("")), "");
+// Tables: loose pipe tables come back in one tidy shape; short rows are padded; a rule under text stays a rule.
+assert.equal(serializeNote(parseNote("|a|b|\n|:-|-:|\n|1|")), "| a | b |\n| --- | --- |\n| 1 |  |");
+assert.equal(parseNote("| A | B |\n| --- | --- |").firstChild.type.name, "table");
+assert.equal(parseNote("| A | B |\n| --- | --- |").firstChild.firstChild.firstChild.type.name, "table_header");
+assert.equal(parseNote("A | B\n---").firstChild.type.name, "paragraph", "a rule without bars isn't a table");
+assert.equal(parseNote("text\n| A |\n| --- |").childCount, 2, "a table can follow text directly");
 
 const media = parseNote("![Cut](library:abcdefgh123){video 60% left}").firstChild;
 assert.equal(media.type.name, "media");

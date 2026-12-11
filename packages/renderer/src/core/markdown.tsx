@@ -1,5 +1,6 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { NOTE_FONT_KEY, noteFontFamily } from "./note-fonts";
+import "./markdown.css";
 
 // A small Markdown renderer that builds React elements (never HTML strings):
 // headings, paragraphs, lists, checklists, quotes, code, rules, and inline
@@ -68,6 +69,13 @@ function inline(text: string, key: string): ReactNode[] {
 
 type ListItem = { line: number; text: string; checked: boolean | null };
 
+// Pipe tables: a header row, a `| --- |` rule, then rows. `\|` is a literal bar.
+const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+const isTableStart = (lines: string[], at: number) => Boolean(lines[at]?.includes("|") && lines[at + 1]?.includes("|") && lines[at + 1].includes("-") && TABLE_RULE.test(lines[at + 1]));
+function tableCells(line: string) {
+  return line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
 const MEDIA_LINE = /^!\[([^\]]*)\]\(library:([A-Za-z0-9_-]{8,128})\)(?:\{([a-z0-9% ]*)\})?\s*$/;
 
 function mediaBlock(match: RegExpExecArray, key: string, mediaUrl?: (itemId: string) => string) {
@@ -109,6 +117,17 @@ export function renderMarkdown(source: string, onToggle?: (line: number) => void
     if (/^(-{3,}|\*{3,})\s*$/.test(line)) { blocks.push(<hr key={key} />); i += 1; continue; }
     const media = MEDIA_LINE.exec(line);
     if (media) { blocks.push(mediaBlock(media, key, options.mediaUrl)); i += 1; continue; }
+    if (isTableStart(lines, i)) {
+      const header = tableCells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(tableCells(lines[i++]));
+      blocks.push(<div key={key} className="md-table"><table>
+        <thead><tr>{header.map((cell, index) => <th key={index}>{inline(cell, `${key}-h${index}`)}</th>)}</tr></thead>
+        <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{header.map((_, index) => <td key={index}>{inline(row[index] || "", `${key}-${rowIndex}-${index}`)}</td>)}</tr>)}</tbody>
+      </table></div>);
+      continue;
+    }
     if (/^>\s?/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) body.push(lines[i++].replace(/^>\s?/, ""));
@@ -134,7 +153,7 @@ export function renderMarkdown(source: string, onToggle?: (line: number) => void
       continue;
     }
     const body: string[] = [];
-    while (i < lines.length && lines[i].trim() && (!body.length || !/^(#{1,3}\s|```|>|\s*[-*+]\s|\s*\d+[.)]\s|-{3,}\s*$|!\[[^\]]*\]\(library:)/.test(lines[i]))) body.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && (!body.length || (!/^(#{1,3}\s|```|>|\s*[-*+]\s|\s*\d+[.)]\s|-{3,}\s*$|!\[[^\]]*\]\(library:)/.test(lines[i]) && !isTableStart(lines, i)))) body.push(lines[i++]);
     blocks.push(<p key={key}>{body.map((text, index) => <Fragment key={index}>{index ? <br /> : null}{inline(text, `${key}-${index}`)}</Fragment>)}</p>);
   }
   return blocks;
@@ -153,6 +172,8 @@ export function markdownToPlain(source: string) {
     .replace(/^!\[([^\]]*)\]\(library:[^)]*\)(\{[^}]*\})?\s*$/gm, "$1")
     .replace(/\u200b/g, "")
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/gm, " ")
+    .replace(/^\s*\|(.*)\|\s*$/gm, (_, cells: string) => cells.split(/(?<!\\)\|/).map((cell) => cell.trim()).join(" · "))
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\{[a-zA-Z0-9#\- ]+\}/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")

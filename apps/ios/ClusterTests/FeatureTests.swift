@@ -94,6 +94,12 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(SearchView.groups(found).map(\.title), ["People", "Work", "Schedule", "More"])
     }
 
+    func testNoteTables() {
+        let blocks = NoteReader.blocks("Intro\n\n| Asset | Owner |\n| --- | :-: |\n| Dock \\| crate | Alex |\n| Raft |\n\nAfter")
+        XCTAssertEqual(blocks, [.text("Intro"), .table(header: ["Asset", "Owner"], rows: [["Dock | crate", "Alex"], ["Raft"]]), .text("After")])
+        XCTAssertEqual(NoteReader.blocks("A | B\n---"), [.text("A | B\n---")], "a rule without bars isn't a table")
+    }
+
     func testIconPaths() {
         // A tabler circle is two arcs; its box should be the circle's.
         let circle = SVGPath.path("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0").boundingRect

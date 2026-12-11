@@ -198,3 +198,12 @@ input.note-media__caption:placeholder-shown { opacity: 0; }
 .pj-notes__picker-list button:hover { background: var(--cluster-button-fill); }
 .pj-notes__picker-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-notes__picker-list svg.cluster-icon-svg { flex: none; inline-size: 15px; block-size: 15px; color: var(--muted); }
+
+/* Tables in the editor (read-only Markdown tables: core/markdown.css). */
+.pj-notes__read table { width: 100%; margin: .8em 0; border-collapse: collapse; table-layout: fixed; font-size: .94em; line-height: 1.45; }
+.pj-notes__read :where(th, td) { padding: 6px 10px; border: 1px solid var(--cluster-border, var(--border)); text-align: left; vertical-align: top; }
+.pj-notes__read th { background: color-mix(in srgb, var(--text) 5%, transparent); font-weight: 600; }
+.pj-notes__read .tableWrapper { overflow-x: auto; }
+.pj-notes__read .selectedCell::after { background: color-mix(in srgb, var(--studio-primary, var(--accent)) 18%, transparent); }
+.pj-notes__table-tools { display: inline-flex; gap: 2px; margin-inline: 6px; }
+.pj-notes__table-tools svg { width: 16px; height: 16px; }

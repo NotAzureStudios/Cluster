@@ -1,4 +1,5 @@
 import { Fragment, Schema, type Mark, type MarkSpec, type Node as PMNode, type NodeSpec } from "prosemirror-model";
+import { tableNodes } from "prosemirror-tables";
 
 // The live Notes editor works on a ProseMirror document, but a note is stored,
 // synced and exported as Markdown. This file is the one place that maps
@@ -55,6 +56,8 @@ const nodes: Record<string, NodeSpec> = {
     attrs: { ref: {}, caption: { default: "" }, kind: { default: "image" }, width: { default: 100 }, align: { default: "center" } },
     toDOM: (node) => ["figure", { "data-media": node.attrs.ref, "data-kind": node.attrs.kind }],
   },
+  // Tables are Markdown pipe tables: one header row, then plain rows; cells hold one line of text.
+  ...tableNodes({ tableGroup: "block", cellContent: "inline*", cellAttributes: {} }),
   text: { group: "inline" },
   hard_break: { inline: true, group: "inline", selectable: false, parseDOM: [{ tag: "br" }], toDOM: () => ["br"] },
 };
@@ -154,6 +157,14 @@ function mediaFrom(match: RegExpExecArray) {
 const BULLET = /^(\s*)[-*+]\s+(.*)$/;
 const ORDERED = /^(\s*)(\d+)[.)]\s+(.*)$/;
 const BLOCK_START = /^(#{1,3}\s|```|>|\s*[-*+]\s|\s*\d+[.)]\s|(-{3,}|\*{3,})\s*$|!\[[^\]]*\]\(library:)/;
+const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+
+/** A pipe-table row's cells, with `\|` kept as a literal bar. */
+function tableCells(line: string) {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+const tableStart = (lines: string[], at: number) => Boolean(lines[at]?.includes("|") && lines[at + 1]?.includes("|") && lines[at + 1].includes("-") && TABLE_RULE.test(lines[at + 1]));
 
 type ListLine = { depth: number; ordered: boolean; start: number; checked: boolean | null; text: string };
 
@@ -213,6 +224,18 @@ export function parseNote(markdown: string): PMNode {
     if (/^(-{3,}|\*{3,})\s*$/.test(line)) { blocks.push(S.nodes.horizontal_rule.create()); i += 1; continue; }
     const media = MEDIA_LINE.exec(line);
     if (media) { blocks.push(mediaFrom(media)); i += 1; continue; }
+    if (tableStart(lines, i)) {
+      const header = tableCells(line);
+      const width = header.length;
+      const rows: PMNode[] = [];
+      const row = (cells: string[], type: "table_header" | "table_cell") => S.nodes.table_row.create(null,
+        Array.from({ length: width }, (_, index) => S.nodes[type].create(null, parseInline(cells[index] || ""))));
+      rows.push(row(header, "table_header"));
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(row(tableCells(lines[i++]), "table_cell"));
+      blocks.push(S.nodes.table.create(null, rows));
+      continue;
+    }
     if (/^>/.test(line)) {
       const body: string[] = [];
       while (i < lines.length && /^>/.test(lines[i])) body.push(lines[i++].replace(/^>\s?/, ""));
@@ -237,7 +260,7 @@ export function parseNote(markdown: string): PMNode {
       continue;
     }
     const body: string[] = [];
-    while (i < lines.length && (lines[i].trim() || lines[i] === EMPTY_LINE) && (!body.length || !BLOCK_START.test(lines[i]))) body.push(lines[i++]);
+    while (i < lines.length && (lines[i].trim() || lines[i] === EMPTY_LINE) && (!body.length || (!BLOCK_START.test(lines[i]) && !tableStart(lines, i)))) body.push(lines[i++]);
     blocks.push(S.nodes.paragraph.create(null, inlineLines(body)));
   }
   if (!blocks.length) blocks.push(S.nodes.paragraph.create());
@@ -364,12 +387,25 @@ function serializeBlock(node: PMNode): string {
     case "horizontal_rule": return "---";
     case "bullet_list": case "ordered_list": return serializeList(node, 0).join("\n");
     case "media": return mediaMarkdown(node.attrs as MediaAttrs);
+    case "table": return serializeTable(node);
     default: {
       const text = serializeInline(node);
       // A paragraph that would read as another block keeps its first line plain text.
       return text;
     }
   }
+}
+
+function serializeTable(table: PMNode) {
+  const rows: string[][] = [];
+  table.forEach((row) => {
+    const cells: string[] = [];
+    row.forEach((cell) => cells.push(serializeInline(cell).replace(/\n/g, " ").replace(EMPTY_LINE, "").replace(/\|/g, "\\|").trim()));
+    rows.push(cells);
+  });
+  const width = Math.max(1, ...rows.map((cells) => cells.length));
+  const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, index) => cells[index] || "").join(" | ")} |`;
+  return [line(rows[0] || []), `|${" --- |".repeat(width)}`, ...rows.slice(1).map(line)].join("\n");
 }
 
 export function serializeNote(doc: PMNode): string {

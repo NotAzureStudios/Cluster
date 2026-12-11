@@ -11,7 +11,8 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { collaborationColor, useToolCollaboration } from "../collaboration";
-import { applyRemoteMarkdown, createNoteEditor, findText, insertBlock, markActive, mediaNode, noteSchema as S, setBlock, setCommentQuotes, setLink, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
+import { addColumnAfter, addRowAfter, applyRemoteMarkdown, createNoteEditor, deleteColumn, deleteRow, deleteTable, findText, insertBlock, isInTable, markActive, mediaNode, newTable, noteSchema as S, setBlock, setCommentQuotes, setLink, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
+import { LibraryIcon } from "../../components/LibraryIcon";
 import { toggleMark } from "prosemirror-commands";
 import { TextSelection } from "prosemirror-state";
 import { promptCluster } from "../../components/cluster-dialog-service";
@@ -43,6 +44,7 @@ const SLASH_ITEMS: SlashItem[] = [
   { id: "task", label: "Checklist", hint: "[ ]", icon: "check", keywords: "task todo check checklist" },
   { id: "quote", label: "Quote", hint: ">", icon: "comment", keywords: "quote blockquote" },
   { id: "code", label: "Code", hint: "```", icon: "code", keywords: "code snippet" },
+  { id: "table", label: "Table", hint: "|", icon: "grid", keywords: "table grid rows columns" },
   { id: "divider", label: "Divider", hint: "---", icon: "minus", keywords: "divider rule line hr separator" },
 ];
 
@@ -289,6 +291,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (action === "media") mediaInput.current?.click();
     else if (action === "library") openLibraryPicker();
     else if (action === "divider") run(insertBlock(S.nodes.horizontal_rule.create()));
+    else if (action === "table") run(insertBlock(newTable()));
     else if (action === "bullet" || action === "ordered" || action === "task") run(toggleList(action));
     else run(setBlock(action as "paragraph" | "h1" | "h2" | "h3" | "quote" | "code"));
     setMenu(null);
@@ -509,11 +512,16 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         <button type="button" title="Checklist" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("task"))}><ClusterIcon name="check" /></button>
         <button type="button" title="Link" aria-pressed={active("link")} onMouseDown={(event) => event.preventDefault()} onClick={() => void addLink()}><ClusterIcon name="link" /></button>
         <button type="button" title="Code (⌘E)" aria-pressed={active("code")} onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleMark(S.marks.code))}><ClusterIcon name="code" /></button>
+        {editorState && isInTable(editorState) ? <span className="pj-notes__table-tools" role="group" aria-label="Table">
+          {([["row-insert-bottom", "Add row", addRowAfter], ["column-insert-right", "Add column", addColumnAfter], ["row-remove", "Delete row", deleteRow], ["column-remove", "Delete column", deleteColumn], ["table-off", "Delete table", deleteTable]] as const).map(([icon, title, run]) =>
+            <button key={icon} type="button" title={title} aria-label={title} onMouseDown={(event) => event.preventDefault()} onClick={() => command(run)}><LibraryIcon set="tabler" name={icon} /></button>)}
+        </span> : null}
         <span className="pj-notes__menu-anchor">
           <button type="button" title="Insert image, GIF or video" aria-expanded={menu === "insert" || menu === "library"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "insert" ? null : "insert")}><ClusterIcon name="image" /></button>
           {menu === "insert" ? <div className="pj-notes__menu" role="menu">
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("media")}><ClusterIcon name="upload" />Upload image or video</button>
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => openLibraryPicker()}><ClusterIcon name="library" />From Library</button>
+            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("table")}><ClusterIcon name="grid" />Table</button>
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("divider")}><ClusterIcon name="minus" />Divider</button>
           </div> : null}
           {menu === "library" ? <div className="pj-notes__menu pj-notes__picker" role="dialog" aria-label="Media from the Library">

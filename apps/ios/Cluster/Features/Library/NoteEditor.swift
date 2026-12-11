@@ -40,7 +40,7 @@ struct NoteEditor: View {
                             .padding(.bottom, 4)
                         if reading || readOnly {
                             ScrollView {
-                                Text(Format.markdown(text.nonEmpty ?? "This note is empty."))
+                                NoteReader(markdown: text.nonEmpty ?? "This note is empty.")
                                     .font(.cCallout)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
