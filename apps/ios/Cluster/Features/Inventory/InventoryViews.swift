@@ -82,6 +82,8 @@ struct InventoryView: View {
     @State private var revealed: (id: String, value: String)?
     @State private var scanning = false
     @State private var error: String?
+    @State private var filter = "all"
+    @State private var query = ""
 
     private struct Loaded {
         let mine: [MyAllocation]
@@ -93,6 +95,13 @@ struct InventoryView: View {
     var body: some View {
         Loader(load: load) { data, reload in
             List {
+                Section {
+                    ScanHero { scanning = true }
+                    if let all = data.all { InventoryStats(assets: all) }
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowSeparator(.hidden)
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section("Checked out to you") {
                     if data.mine.isEmpty { EmptyNote(text: "Nothing checked out to you") }
@@ -113,16 +122,33 @@ struct InventoryView: View {
                     }
                 }
                 if let all = data.all {
-                    Section {
-                        if data.pending > 0 {
+                    if data.pending > 0 {
+                        Section {
                             NavigationLink(value: Route.inventoryApprovals) {
                                 LabeledContent("Approvals") { Pill(text: "\(data.pending) waiting", color: .orange) }
                             }
                         }
-                        NavigationLink { AllAssetsView(assets: all) } label: { LabeledContent("All items", value: "\(all.count)") }
-                    } header: { Text("Studio") }
+                    }
+                    Section {
+                        Picker("Show", selection: $filter) {
+                            Text("All").tag("all"); Text("Available").tag("available"); Text("Out").tag("out")
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                        let shown = catalogue(all)
+                        if shown.isEmpty { EmptyNote(text: query.isEmpty ? "Nothing here" : "No matches") }
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            ForEach(shown) { asset in
+                                NavigationLink(value: Route.asset(id: asset.id)) { AssetCard(asset: asset) }.buttonStyle(.plain)
+                            }
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    } header: { Text("All items · \(all.count)") }
                 }
             }
+            .searchable(text: $query, prompt: "Search inventory")
             .alert("Enter your PIN", isPresented: Binding(get: { revealing != nil }, set: { if !$0 { revealing = nil; pin = "" } })) {
                 SecureField("PIN", text: $pin).keyboardType(.numberPad)
                 Button("Cancel", role: .cancel) {}
@@ -131,12 +157,17 @@ struct InventoryView: View {
         }
         .navigationTitle("Inventory")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }.accessibilityLabel("Scan a label")
-            }
-        }
         .fullScreenCover(isPresented: $scanning) { ScanView() }
+    }
+
+    private func catalogue(_ assets: [InventoryAsset]) -> [InventoryAsset] {
+        assets
+            .filter { filter == "all" || (filter == "available" ? AssetStatus($0) == .available : AssetStatus($0) == .out) }
+            .filter { asset in
+                guard let term = query.nonEmpty else { return true }
+                return [asset.title, asset.reference, asset.provider, asset.location].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(term) }
+            }
+            .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
     @ViewBuilder
@@ -254,38 +285,7 @@ struct AssetThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
     private var symbol: some View {
-        ZStack { Color.clusterAccent.opacity(0.14); Image(systemName: asset.symbol).foregroundStyle(Color.clusterAccent) }
-    }
-}
-
-/// Every item in the studio's inventory, searchable (admins).
-private struct AllAssetsView: View {
-    let assets: [InventoryAsset]
-    @State private var query = ""
-
-    var body: some View {
-        let shown = query.nonEmpty.map { term in assets.filter { [$0.title, $0.reference, $0.provider, $0.location].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(term) } } } ?? assets
-        List(shown.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }) { asset in
-            NavigationLink(value: Route.asset(id: asset.id)) {
-                HStack(spacing: 12) {
-                    AssetThumb(asset: asset).frame(width: 40, height: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(asset.title).font(.cBody)
-                        Text([asset.kind.capitalized, asset.reference, asset.location].compactMap { $0?.nonEmpty }.joined(separator: " · "))
-                            .font(.cCaption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    if let available = asset.available, let capacity = asset.capacity {
-                        Text("\(available)/\(capacity)").font(.cFootnote).monospacedDigit().foregroundStyle(available == 0 ? .orange : .secondary)
-                            .accessibilityLabel("\(available) of \(capacity) available")
-                    }
-                }
-            }
-        }
-        .clusterScreen()
-        .searchable(text: $query, prompt: "Search inventory")
-        .navigationTitle("All items")
-        .navigationBarTitleDisplayMode(.inline)
+        ZStack { Color.clusterAccent.opacity(0.14); Image(systemName: asset.symbol).font(.title2).foregroundStyle(Color.clusterAccent) }
     }
 }
 
@@ -323,14 +323,24 @@ struct AssetView: View {
             List {
                 if let asset = item.shown {
                     Section {
-                        HStack(spacing: 14) {
-                            AssetThumb(asset: asset).frame(width: 64, height: 64)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(asset.title).font(.cTitle)
-                                Text([asset.kind.capitalized, asset.provider].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(.cFootnote).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 12) {
+                            AssetThumb(asset: asset)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: asset.photoExt == nil ? 120 : 220)
+                            HStack(alignment: .firstTextBaseline) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(asset.title).font(.cTitle)
+                                    Text([asset.kind.capitalized, asset.provider, asset.reference].compactMap { $0?.nonEmpty }.joined(separator: " · "))
+                                        .font(.cFootnote).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                if model.user?.isAdmin == true || item.mine == nil { Pill(text: AssetStatus(asset).label, color: AssetStatus(asset).color) }
+                                else { Pill(text: "Yours", color: .clusterAccent) }
                             }
+                            quickActions(item, reload)
                         }
                         .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                     }
                     Section {
                         if let reference = asset.reference?.nonEmpty { LabeledContent("Reference", value: reference) }
@@ -408,6 +418,40 @@ struct AssetView: View {
         }
         .navigationTitle("Item")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The one thing you most likely came to do, as a big button.
+    @ViewBuilder
+    private func quickActions(_ item: AssetDetail, _ reload: @escaping () async -> Void) -> some View {
+        if model.user?.isAdmin == true, let asset = item.asset, asset.isEquipment, asset.status == "active", let me = model.user?.id {
+            let mine = item.allocations.first { $0.userId == me }
+            let canCheckOut = item.allocated < (asset.capacity ?? 1)
+            HStack(spacing: 10) {
+                if let mine {
+                    Button { Task { await act(reload) { try await checkIn(mine) } } } label: {
+                        Label("Check in", systemImage: "arrow.down.backward.circle.fill").frame(maxWidth: .infinity)
+                    }
+                    .glassButton(prominent: true)
+                } else if canCheckOut {
+                    Button { Task { await act(reload) { try await checkOut(to: me) } } } label: {
+                        Label("Check out", systemImage: "arrow.up.forward.circle.fill").frame(maxWidth: .infinity)
+                    }
+                    .glassButton(prominent: true)
+                } else if item.allocations.count == 1, let only = item.allocations.first {
+                    Button { Task { await act(reload) { try await checkIn(only) } } } label: {
+                        Label("Check in from \(item.names[only.userId] ?? "them")", systemImage: "arrow.down.backward.circle.fill").frame(maxWidth: .infinity)
+                    }
+                    .glassButton(prominent: true)
+                }
+                if canCheckOut && mine == nil {
+                    Button { choosing = true } label: { Image(systemName: "person.crop.circle.badge.plus") }
+                        .glassButton()
+                        .accessibilityLabel("Check out to someone")
+                }
+            }
+            .controlSize(.large)
+            .disabled(busy)
+        }
     }
 
     private func load() async throws -> AssetDetail {
