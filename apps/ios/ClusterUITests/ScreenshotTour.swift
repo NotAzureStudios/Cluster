@@ -25,6 +25,11 @@ final class ScreenshotTour: XCTestCase {
         tab("Tasks"); snap("04 Tasks")
         if tap(app.buttons["Calendar"]) { snap("05 Calendar") }
         tab("Projects"); snap("06 Projects")
+        if tap(app.collectionViews.staticTexts["Channels"].firstMatch) {
+            snap("35 Channels")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Studios'")).firstMatch) { snap("36 Channel"); back() }
+            back()
+        }
         // The Channels row sits above the projects: open a project by name.
         if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Archipelago'")).firstMatch) {
             snap("07 Project")
@@ -120,11 +125,6 @@ final class ScreenshotTour: XCTestCase {
         if tap(app.buttons["New event"]) { snap("30 New event"); _ = tap(app.buttons["Cancel"]) }
         root("Projects")
         if tap(app.buttons["New project"]) { snap("31 New project"); _ = tap(app.buttons["Cancel"]) }
-        if tap(app.collectionViews.staticTexts["Channels"].firstMatch) {
-            snap("35 Channels")
-            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Studios'")).firstMatch) { snap("36 Channel"); back() }
-            back()
-        }
         root("Home")
         if tap(app.buttons["Your profile"]) {
             snap("32 Me")
