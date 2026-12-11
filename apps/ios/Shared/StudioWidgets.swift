@@ -189,6 +189,7 @@ struct InboxWidgetView: View {
                 }
             }
         }
+        .tint(.primary)
         .widgetURL(URL(string: "cluster://inbox"))
     }
 }
@@ -248,6 +249,7 @@ struct MessagesWidgetView: View {
                 }
             }
         }
+        .tint(.primary)
         .widgetURL(URL(string: "cluster://chat"))
     }
 }
@@ -303,6 +305,7 @@ struct LibraryWidgetView: View {
                 }
             }
         }
+        .tint(.primary)
         .widgetURL(URL(string: "cluster://library"))
     }
 
