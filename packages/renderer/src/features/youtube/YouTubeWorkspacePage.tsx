@@ -7,7 +7,7 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { confirmCluster } from "../../components/cluster-dialog-service";
-import { OutlierBadge, VideoScorecard } from "./YouTubeInsights";
+import { OutlierBadge, VideoAnalytics } from "./YouTubeInsights";
 import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import "./youtube.css";
 
@@ -155,7 +155,7 @@ function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { anal
       <div className="yt__table" role="table" aria-label="Videos">
         <div role="row" className="yt__row yt__row--head"><span role="columnheader">Video</span><span role="columnheader">Views</span><span role="columnheader" title="Views in the first 7 days, against your usual first week">First week</span><span role="columnheader" title="Thumbnail click-through rate, 28 days">CTR</span><span role="columnheader">Avg viewed</span><span role="columnheader">Project</span></div>
         {videos.map((video) => <div role="row" className="yt__row" key={video.videoId}>
-          <button type="button" role="cell" className="yt__video" onClick={() => setOpen(video)}>
+          <button type="button" role="cell" className="yt__video" onClick={() => { setOpen(video); document.querySelector(".yt__body")?.scrollTo({ top: 0 }); }}>
             {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="yt__thumb" />}
             <span><strong>{video.title}</strong><small>{[video.publishedAt ? new Date(video.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null, video.durationSeconds ? duration(video.durationSeconds) : null, video.privacyStatus && video.privacyStatus !== "public" ? video.privacyStatus : null].filter(Boolean).join(" · ")}</small></span>
           </button>
@@ -167,6 +167,8 @@ function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { anal
         </div>)}
       </div>
     </section>;
+
+  if (open) return <VideoAnalytics video={open} typicalFirstWeek={analytics.typicalFirstWeek} onBack={() => setOpen(null)} />;
 
   return <>
     <ClusterSegmentedControl label="Section" value={shown} onChange={setTab} options={tabs} />
@@ -188,7 +190,6 @@ function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { anal
     </> : shown === "content" ? data ? <ContentPanels report={data}>{table}</ContentPanels> : <>{waiting}{table}</>
     : shown === "audience" ? data ? <AudiencePanels report={data} /> : waiting
     : data?.revenue ? <RevenuePanels report={data} /> : null}
-    {open ? <VideoScorecard video={open} typicalFirstWeek={analytics.typicalFirstWeek} onClose={() => setOpen(null)} /> : null}
   </>;
 }
 

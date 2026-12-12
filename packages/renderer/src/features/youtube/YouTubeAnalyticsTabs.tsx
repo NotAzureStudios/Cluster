@@ -73,10 +73,10 @@ export function Columns({ rows, format = compact, unit = "day" }: { rows: Array<
 }
 
 /** A number with its change against the range before. */
-export function Tile({ label, value, current, previous }: { label: string; value: string; current?: number; previous?: number | null }) {
+export function Tile({ label, value, current, previous, note }: { label: string; value: string; current?: number; previous?: number | null; note?: string }) {
   const delta = previous ? Math.round(((num(current) - previous) / Math.abs(previous)) * 100) : null;
   return <div className="yt__tile"><small>{label}</small><b>{value}</b>
-    {previous === undefined ? null : delta == null ? <span>—</span> : <span data-tone={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? "▲" : delta < 0 ? "▼" : ""} {Math.abs(delta)}%</span>}
+    {previous === undefined ? note ? <span>{note}</span> : null : delta == null ? <span>—</span> : <span data-tone={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? "▲" : delta < 0 ? "▼" : ""} {Math.abs(delta)}%</span>}
   </div>;
 }
 

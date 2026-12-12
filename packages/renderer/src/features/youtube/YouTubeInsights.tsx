@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { AudiencePanels, Bars, SOURCE, type ChannelReport } from "./YouTubeAnalyticsTabs";
-import { ClusterOverlayDrawer, ClusterPanelHeader } from "../../components/ClusterWorkspacePanel";
+import { AudiencePanels, Bars, duration, SOURCE, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import { LibraryIcon } from "../../components/LibraryIcon";
 import { api, apiErrorPresentation } from "../../core/api";
 
@@ -45,8 +44,8 @@ function RetentionCurve({ points }: { points: Retention[] }) {
   </figure>;
 }
 
-/** One video: how its first week went, reach, retention and how people found it. */
-export function VideoScorecard({ video, typicalFirstWeek, onClose }: { video: InsightVideo; typicalFirstWeek: number | null; onClose: () => void }) {
+/** One video's analytics, full page: early views, reach, engagement, retention, discovery and audience. */
+export function VideoAnalytics({ video, typicalFirstWeek, onBack }: { video: InsightVideo; typicalFirstWeek: number | null; onBack: () => void }) {
   const [data, setData] = useState<VideoReport | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -57,31 +56,52 @@ export function VideoScorecard({ video, typicalFirstWeek, onClose }: { video: In
       .catch((cause) => { if (live) setError(apiErrorPresentation(cause).message); });
     return () => { live = false; };
   }, [video.videoId]);
-  const stat = (label: string, value: string, note?: string) => <div className="yt__stat"><small>{label}</small><b>{value}</b>{note ? <span>{note}</span> : null}</div>;
-  return <ClusterOverlayDrawer open label="Video" onClose={onClose} className="yt__drawer" backdropClassName="yt__drawer-scrim" panelClassName="yt__scorecard">
-    <ClusterPanelHeader title={video.title} onClose={onClose} detail={<a href={`https://www.youtube.com/watch?v=${video.videoId}`} target="_blank" rel="noreferrer" className="yt__open">Open on YouTube <LibraryIcon set="tabler" name="external-link" /></a>} />
-    {video.thumbnailUrl ? <img className="yt__hero" src={video.thumbnailUrl} alt="" referrerPolicy="no-referrer" /> : null}
-    <div className="yt__stats">
-      {stat("First 48 hours", video.views2d == null ? "—" : compact(video.views2d))}
-      {stat(video.earlyFinal ? "First week" : "First week so far", video.views7d == null ? "—" : compact(video.views7d), video.outlier != null ? `${video.outlier}× usual` : typicalFirstWeek ? `Usual ${compact(typicalFirstWeek)}` : undefined)}
-      {stat("Impressions", video.impressions28d ? compact(video.impressions28d) : "—", "28 days")}
-      {stat("Click-through", video.ctr28d ? `${video.ctr28d.toFixed(1)}%` : "—", "28 days")}
-      {stat("Avg viewed", video.avgViewPercent28d ? `${Math.round(video.avgViewPercent28d)}%` : "—", "28 days")}
-      {stat("Subscribers", video.subscribersGained28d ? `+${compact(video.subscribersGained28d)}` : "—", "28 days")}
+  useEffect(() => {
+    // Capture phase: the shell's own Escape shortcut runs first otherwise. Dialogs, menus and fields keep their Escape.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']") || document.querySelector("[role='dialog'], [role='menu'], [role='listbox'], [aria-modal='true']")) return;
+      onBack();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onBack]);
+  const totals = data?.totals;
+  const net = totals ? totals.subscribersGained - totals.subscribersLost : 0;
+  return <>
+    <header className="yt__videohead">
+      <button type="button" className="yt__back" onClick={onBack} aria-label="Back to channel"><LibraryIcon set="tabler" name="chevron-left" /></button>
+      {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" referrerPolicy="no-referrer" /> : <span className="yt__thumb" />}
+      <div>
+        <strong>{video.title}</strong>
+        <span>{[video.publishedAt ? new Date(video.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null, video.durationSeconds ? duration(video.durationSeconds) : null, `${compact(video.views)} views`].filter(Boolean).join(" · ")}</span>
+        <a href={`https://www.youtube.com/watch?v=${video.videoId}`} target="_blank" rel="noreferrer" className="yt__open">Open on YouTube <LibraryIcon set="tabler" name="external-link" /></a>
+      </div>
+    </header>
+    <div className="yt__tiles yt__tiles--six">
+      <Tile label="First 48 hours" value={video.views2d == null ? "—" : compact(video.views2d)} />
+      <Tile label={video.earlyFinal ? "First week" : "First week so far"} value={video.views7d == null ? "—" : compact(video.views7d)} note={video.outlier != null ? `${video.outlier}× usual` : typicalFirstWeek ? `Usual ${compact(typicalFirstWeek)}` : undefined} />
+      <Tile label="Impressions" value={video.impressions28d ? compact(video.impressions28d) : "—"} note="28 days" />
+      <Tile label="Click-through" value={video.ctr28d ? `${video.ctr28d.toFixed(1)}%` : "—"} note="28 days" />
+      <Tile label="Avg viewed" value={video.avgViewPercent28d ? `${Math.round(video.avgViewPercent28d)}%` : "—"} note="28 days" />
+      <Tile label="Watch time" value={totals ? `${compact(Math.round(totals.estimatedMinutesWatched / 60))} h` : "—"} note="All time" />
     </div>
+    {totals ? <div className="yt__tiles yt__tiles--six">
+      <Tile label="Likes" value={compact(totals.likes)} note={totals.likes + totals.dislikes ? `${Math.round((totals.likes / (totals.likes + totals.dislikes)) * 100)}% liked` : undefined} />
+      <Tile label="Comments" value={compact(totals.comments)} />
+      <Tile label="Shares" value={compact(totals.shares)} />
+      <Tile label="Saved to playlists" value={compact(totals.videosAddedToPlaylists - totals.videosRemovedFromPlaylists)} />
+      <Tile label="Subscribers" value={`${net >= 0 ? "+" : ""}${compact(net)}`} note="All time" />
+      <Tile label="Avg view" value={duration(totals.averageViewDuration)} />
+    </div> : null}
     {error ? <p className="muted">{error}</p> : !data ? <p className="muted">Loading…</p> : <>
-      {data.totals ? <div className="yt__stats">
-        {stat("Watch time", `${compact(Math.round(data.totals.estimatedMinutesWatched / 60))} h`, "All time")}
-        {stat("Likes", compact(data.totals.likes), data.totals.likes + data.totals.dislikes ? `${Math.round((data.totals.likes / (data.totals.likes + data.totals.dislikes)) * 100)}% liked` : undefined)}
-        {stat("Comments", compact(data.totals.comments))}
-        {stat("Shares", compact(data.totals.shares))}
-        {stat("Saved", compact(data.totals.videosAddedToPlaylists - data.totals.videosRemovedFromPlaylists), "Playlists")}
-        {stat("Subscribers", `${data.totals.subscribersGained - data.totals.subscribersLost >= 0 ? "+" : ""}${compact(data.totals.subscribersGained - data.totals.subscribersLost)}`, "All time")}
-      </div> : null}
-      <section><h4>Retention</h4><RetentionCurve points={data.retention} /></section>
-      <section><h4>Traffic sources</h4><Bars rows={data.traffic.map((row) => ({ label: SOURCE(row.source), value: row.views }))} /></section>
-      <section><h4>Searches</h4><Searches rows={data.search} /></section>
+      <section className="yt__panel"><header><strong>Retention</strong></header><RetentionCurve points={data.retention} /></section>
+      <div className="yt__grid">
+        <section className="yt__panel"><header><strong>Traffic sources</strong></header><Bars rows={data.traffic.map((row) => ({ label: SOURCE(row.source), value: row.views }))} /></section>
+        <section className="yt__panel"><header><strong>YouTube searches</strong><small>28 days</small></header><Searches rows={data.search} /></section>
+      </div>
       <AudiencePanels report={data} />
     </>}
-  </ClusterOverlayDrawer>;
+  </>;
 }
