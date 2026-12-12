@@ -7,7 +7,8 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { confirmCluster } from "../../components/cluster-dialog-service";
-import { ChannelDiscovery, OutlierBadge, VideoScorecard } from "./YouTubeInsights";
+import { OutlierBadge, VideoScorecard } from "./YouTubeInsights";
+import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import "./youtube.css";
 
 type Channel = { id: string; channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null };
@@ -15,18 +16,13 @@ type Overview = { configured: boolean; canManage: boolean; setup: { clientId: st
 type Totals = { views: number; watchHours: number; subscribers: number; avgViewSeconds: number; likes: number };
 type Video = { videoId: string; title: string; publishedAt: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number;
   impressions28d: number; ctr28d: number; views2d: number | null; views7d: number | null; earlyFinal: boolean; outlier: number | null; projectId: string | null };
-type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number }>; videos: Video[]; typicalFirstWeek: number | null };
-type Range = "7" | "28" | "90";
+type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals | null }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number; unit: "day" | "week" | "month" }>; videos: Video[]; typicalFirstWeek: number | null };
+type Range = "7" | "28" | "90" | "365" | "0";
 type Metric = "views" | "watchMinutes" | "subscribers";
+type Tab = "overview" | "content" | "audience" | "revenue";
+const RANGES: Array<{ value: Range; label: string }> = [{ value: "7", label: "7D" }, { value: "28", label: "28D" }, { value: "90", label: "90D" }, { value: "365", label: "1Y" }, { value: "0", label: "All" }];
 
 const compact = (value: number) => Intl.NumberFormat(undefined, { notation: value >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
-const duration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
-
-function change(current: number, previous: number) {
-  if (!previous) return null;
-  const percent = Math.round(((current - previous) / Math.abs(previous)) * 100);
-  return { percent, tone: percent > 0 ? "up" : percent < 0 ? "down" : "flat" };
-}
 
 /** Connected channels, how they're doing, and which project each video came from. */
 export function YouTubeWorkspacePage() {
@@ -34,6 +30,7 @@ export function YouTubeWorkspacePage() {
   const [channelId, setChannelId] = useState("");
   const [range, setRange] = useState<Range>("28");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [report, setReport] = useState<{ key: string; data: ChannelReport | null; error: string } | null>(null);
   const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +57,11 @@ export function YouTubeWorkspacePage() {
   useEffect(() => {
     if (!channelId) { setAnalytics(null); return; }
     let live = true;
+    const key = `${channelId}:${range}`;
     api<Analytics>(`/api/youtube/channels/${channelId}/analytics?days=${range}`).then((result) => { if (live) setAnalytics(result); }).catch(() => undefined);
+    api<ChannelReport>(`/api/youtube/channels/${channelId}/insights?days=${range}`)
+      .then((data) => { if (live) setReport({ key, data, error: "" }); })
+      .catch((cause) => { if (live) setReport({ key, data: null, error: apiErrorPresentation(cause).message }); });
     return () => { live = false; };
   }, [channelId, range, overview]);
 
@@ -94,7 +95,7 @@ export function YouTubeWorkspacePage() {
   return <main className="cluster-resource-workspace yt" aria-label="Channels">
     <ToolPageHeader title="Channels" icon="video" actions={overview?.configured && overview.channels.length ? <div className="yt__actions">
       {overview.channels.length > 1 ? <ClusterSelect ariaLabel="Channel" value={channelId} onChange={setChannelId} options={overview.channels.map((entry) => ({ value: entry.id, label: entry.title }))} /> : null}
-      <ClusterSegmentedControl label="Range" value={range} onChange={setRange} options={[{ value: "7", label: "7 days" }, { value: "28", label: "28 days" }, { value: "90", label: "90 days" }]} />
+      <ClusterSegmentedControl label="Range" value={range} onChange={setRange} options={RANGES} />
       {overview.canManage ? <>
         <ClusterButton size="compact" variant="secondary" disabled={busy} onClick={() => void sync()}>Refresh</ClusterButton>
         <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void connect()}>Add channel</ClusterButton>
@@ -110,7 +111,7 @@ export function YouTubeWorkspacePage() {
         </div>
         : channel ? <>
           <ChannelHeader channel={channel} canManage={overview.canManage} onReconnect={() => void connect()} onDisconnect={() => void disconnect(channel)} />
-          {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} projects={projects} onLinkProject={linkProject} /> : null}
+          {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} report={report?.key === `${channel.id}:${range}` ? report : null} projects={projects} onLinkProject={linkProject} /> : null}
         </> : null}
     </section>
   </main>;
@@ -130,43 +131,23 @@ function ChannelHeader({ channel, canManage, onReconnect, onDisconnect }: { chan
   </div>;
 }
 
-function Tile({ label, value, current, previous }: { label: string; value: string; current: number; previous: number }) {
-  const delta = change(current, previous);
-  return <div className="yt__tile"><small>{label}</small><b>{value}</b>{delta ? <span data-tone={delta.tone}>{delta.percent > 0 ? "▲" : delta.percent < 0 ? "▼" : ""} {Math.abs(delta.percent)}%</span> : <span>—</span>}</div>;
-}
-
-function ChannelAnalytics({ analytics, projects, onLinkProject }: { analytics: Analytics; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void }) {
+function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { analytics: Analytics; report: { data: ChannelReport | null; error: string } | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void }) {
+  const [tab, setTab] = useState<Tab>("overview");
   const [metric, setMetric] = useState<Metric>("views");
   const [sort, setSort] = useState<"recent" | "top" | "outliers">("recent");
   const [open, setOpen] = useState<Video | null>(null);
   const { current, previous } = analytics.totals;
-  const peak = Math.max(1, ...analytics.series.map((row) => row[metric]));
+  const data = report?.data || null;
   const videos = useMemo(() => sort === "top" ? [...analytics.videos].sort((a, b) => b.views28d - a.views28d)
     : sort === "outliers" ? [...analytics.videos].filter((video) => video.outlier != null).sort((a, b) => (b.outlier || 0) - (a.outlier || 0))
     : analytics.videos, [analytics.videos, sort]);
   const projectOptions = useMemo(() => [{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))], [projects]);
+  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Content" }, { value: "audience", label: "Audience" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
+  const shown = tab === "revenue" && !data?.revenue ? "overview" : tab;
+  const unit = analytics.series[0]?.unit || "day";
+  const waiting = !report ? <p className="muted">Loading…</p> : report.error ? <p className="muted">{report.error}</p> : null;
 
-  return <>
-    <div className="yt__tiles">
-      <Tile label="Views" value={compact(current.views)} current={current.views} previous={previous.views} />
-      <Tile label="Watch hours" value={compact(current.watchHours)} current={current.watchHours} previous={previous.watchHours} />
-      <Tile label="Subscribers" value={`${current.subscribers >= 0 ? "+" : ""}${compact(current.subscribers)}`} current={current.subscribers} previous={previous.subscribers} />
-      <Tile label="Avg view" value={duration(current.avgViewSeconds)} current={current.avgViewSeconds} previous={previous.avgViewSeconds} />
-    </div>
-
-    <section className="yt__panel">
-      <header>
-        <ClusterSegmentedControl label="Chart" value={metric} onChange={setMetric} options={[{ value: "views", label: "Views" }, { value: "watchMinutes", label: "Watch time" }, { value: "subscribers", label: "Subscribers" }]} />
-        <small>Through {new Date(`${analytics.lastDay}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>
-      </header>
-      {analytics.series.length ? <div className="yt__chart" role="img" aria-label={`${metric} per day`}>
-        {analytics.series.map((row) => <span key={row.day} title={`${row.day}: ${compact(row[metric])}${metric === "watchMinutes" ? " min" : ""}`}><i style={{ height: `${Math.max(1, Math.round((Math.max(0, row[metric]) / peak) * 100))}%` }} /></span>)}
-      </div> : <p className="muted">No analytics yet. YouTube reports with a two-day delay.</p>}
-    </section>
-
-    <ChannelDiscovery channelId={analytics.channel.id} />
-
-    <section className="yt__panel">
+  const table = <section className="yt__panel">
       <header>
         <strong>Videos <span className="muted">{analytics.videos.length}</span></strong>
         <ClusterSegmentedControl label="Sort videos" value={sort} onChange={setSort} options={[{ value: "recent", label: "Recent" }, { value: "top", label: "Top 28 days" }, { value: "outliers", label: "Outliers" }]} />
@@ -185,7 +166,28 @@ function ChannelAnalytics({ analytics, projects, onLinkProject }: { analytics: A
           <span role="cell"><ClusterSelect ariaLabel={`Project for ${video.title}`} value={video.projectId || ""} onChange={(value) => onLinkProject(video, value)} options={projectOptions} /></span>
         </div>)}
       </div>
-    </section>
+    </section>;
+
+  return <>
+    <ClusterSegmentedControl label="Section" value={shown} onChange={setTab} options={tabs} />
+    {shown === "overview" ? <>
+      <div className="yt__tiles">
+        <Tile label="Views" value={compact(current.views)} current={current.views} previous={previous ? previous.views : undefined} />
+        <Tile label="Watch hours" value={compact(current.watchHours)} current={current.watchHours} previous={previous ? previous.watchHours : undefined} />
+        <Tile label="Subscribers" value={`${current.subscribers >= 0 ? "+" : ""}${compact(current.subscribers)}`} current={current.subscribers} previous={previous ? previous.subscribers : undefined} />
+        <Tile label="Avg view" value={duration(current.avgViewSeconds)} current={current.avgViewSeconds} previous={previous ? previous.avgViewSeconds : undefined} />
+      </div>
+      <section className="yt__panel">
+        <header>
+          <ClusterSegmentedControl label="Chart" value={metric} onChange={setMetric} options={[{ value: "views", label: "Views" }, { value: "watchMinutes", label: "Watch time" }, { value: "subscribers", label: "Subscribers" }]} />
+          <small>{unit === "day" ? "" : unit === "week" ? "By week · " : "By month · "}Through {new Date(`${analytics.lastDay}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>
+        </header>
+        <Columns rows={analytics.series.map((row) => ({ day: row.day, value: row[metric] }))} unit={unit} format={(value) => metric === "watchMinutes" ? `${compact(Math.round(value / 60))} h` : compact(value)} />
+      </section>
+      {data ? <DiscoveryPanels report={data} /> : waiting}
+    </> : shown === "content" ? data ? <ContentPanels report={data}>{table}</ContentPanels> : <>{waiting}{table}</>
+    : shown === "audience" ? data ? <AudiencePanels report={data} /> : waiting
+    : data?.revenue ? <RevenuePanels report={data} /> : null}
     {open ? <VideoScorecard video={open} typicalFirstWeek={analytics.typicalFirstWeek} onClose={() => setOpen(null)} /> : null}
   </>;
 }

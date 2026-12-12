@@ -1,6 +1,7 @@
 // Channels insights: reach, early views, outlier scores, retention, traffic
 // sources and search terms, against a stand-in for Google. No network.
 import assert from "node:assert/strict";
+process.env.CLUSTER_SETTINGS_ENCRYPTION_KEY ||= "yt-insights-test-key-0123456789abcdef0123456789ab";
 
 const { tsImport } = await import("tsx/esm/api");
 const api = await tsImport("../../apps/server/src/domains/youtube/youtube-api.ts", import.meta.url);
@@ -63,5 +64,58 @@ const cachedPrisma = { youTubeVideo: {
 const before = queries.length;
 const cached = await sync.videoInsights(cachedPrisma, "v1", { fetcher: google, now: new Date("2026-12-12T12:00:00Z") });
 check("fresh insights come from the cache without asking Google", cached.traffic[0].source === "X" && queries.length === before && writes === 0);
+
+// Any report: dimensions by name, metrics rounded.
+const generic = async (target) => json(200, table(["ageGroup", "gender", "viewerPercentage"], [["age25-34", "male", 41.236]]));
+const demo = await api.report(generic, "at", { startDate: "a", endDate: "b", dimensions: "ageGroup,gender", metrics: ["viewerPercentage"] });
+check("reports keep each dimension and round metrics", demo[0].ageGroup === "age25-34" && demo[0].gender === "male" && demo[0].viewerPercentage === 41.24);
+
+// Long ranges chart by week, then by month.
+const days = Array.from({ length: 400 }, (_, index) => ({ day: new Date(Date.UTC(2025, 0, 1) + index * 86_400_000).toISOString().slice(0, 10), views: 1, watchMinutes: 2, subscribers: 0 }));
+const weekly = routes.bucketSeries(days, 365), monthly = routes.bucketSeries(days, 2000), daily = routes.bucketSeries(days.slice(-28), 28);
+check("a year charts by Monday-started week", weekly[1].unit === "week" && new Date(`${weekly[1].day}T00:00:00Z`).getUTCDay() === 1 && weekly[1].views === 7);
+check("lifetime charts by month", monthly[0].unit === "month" && monthly[0].day === "2025-01-01" && monthly[0].views === 31);
+check("short ranges stay daily", daily.length === 28 && daily[0].unit === "day");
+
+// Channel insights: every report, the range before, titles, revenue only when there is any.
+const asked = [];
+let earning = false;
+const everything = async (target) => {
+  const { pathname, searchParams } = new URL(target);
+  if (pathname === "/token") return json(200, { access_token: "at", expires_in: 3599 });
+  if (pathname.endsWith("/videos")) return json(200, { items: [{ id: "other1", snippet: { title: "Someone else's video", thumbnails: {} }, contentDetails: {}, statistics: {}, status: {} }] });
+  const dimensions = searchParams.get("dimensions") || "", metrics = searchParams.get("metrics").split(","), filters = searchParams.get("filters") || "";
+  asked.push({ dimensions, metrics, filters, startDate: searchParams.get("startDate"), endDate: searchParams.get("endDate") });
+  if (metrics.includes("estimatedRevenue") && !earning) return json(403, { error: { code: 403, message: "Forbidden", errors: [{ reason: "forbidden" }] } });
+  const names = [...(dimensions ? dimensions.split(",") : []), ...metrics];
+  const value = (name) => name === "insightTrafficSourceDetail" ? (filters.includes("RELATED_VIDEO") ? "other1" : "example.com")
+    : name === "video" ? "v1" : name === "creatorContentType" ? "SHORTS" : name === "country" ? "US" : name === "day" ? "2026-12-01" : dimensions.split(",").includes(name) ? "X" : 10;
+  return json(200, table(names, [names.map(value)]));
+};
+const store = new Map();
+const config = { clientId: "cid", clientSecret: "secret", redirectUri: "https://cluster.test/api/youtube/oauth/callback" };
+const { encryptSecuritySecret } = await tsImport("../../apps/server/src/core/setting-crypto.ts", import.meta.url);
+let channelRow = { id: "c1", channelId: "UC1", encryptedRefreshToken: encryptSecuritySecret(sync.channelTokenPurpose("UC1"), "rt"), insightsJson: null };
+const fakePrisma = {
+  appSetting: { findUnique: async ({ where }) => store.get(where.key) || null, upsert: async ({ where, create, update }) => { store.set(where.key, { key: where.key, ...(store.get(where.key) || create), ...update }); } },
+  youTubeChannel: { findUnique: async () => channelRow, update: async ({ data }) => { channelRow = { ...channelRow, ...data }; } },
+  youTubeChannelDay: { findFirst: async () => ({ day: "2019-03-02" }) },
+  youTubeVideo: { findMany: async () => [{ videoId: "v1", title: "Our video", thumbnailUrl: null }] },
+};
+await sync.writeYouTubeConfig(fakePrisma, config);
+const now = new Date("2026-12-12T12:00:00Z");
+const month = await sync.channelInsights(fakePrisma, "c1", { fetcher: everything, now, days: 28 });
+check("engagement totals and the 28 days before", month.totals.likes === 10 && month.previous.views === 10 && asked.some((query) => query.startDate === "2026-11-15" && query.endDate === "2026-12-12") && asked.some((query) => query.startDate === "2026-10-18" && query.endDate === "2026-11-14"));
+check("audience, content type and discovery are all asked for", ["ageGroup,gender", "country", "deviceType", "operatingSystem", "insightPlaybackLocationType", "subscribedStatus", "sharingService", "creatorContentType"].every((dimension) => asked.some((query) => query.dimensions === dimension)));
+check("suggested videos are named, even other channels'", month.suggested[0].title === "Someone else's video");
+check("no revenue for a channel that can't report it", month.revenue === null);
+const lifetime = await sync.channelInsights(fakePrisma, "c1", { fetcher: everything, now, days: 0 });
+check("lifetime starts at the first stored day, with nothing to compare", asked.at(-1).startDate === "2019-03-02" && lifetime.previous === null);
+const askedBefore = asked.length;
+await sync.channelInsights(fakePrisma, "c1", { fetcher: everything, now, days: 28 });
+check("each range is cached on its own", asked.length === askedBefore && Object.keys(JSON.parse(channelRow.insightsJson)).sort().join() === "0,28");
+earning = true;
+const paid = await sync.channelInsights(fakePrisma, "c1", { fetcher: everything, now, days: 7 });
+check("a monetized channel reports revenue with top earners named", paid.revenue.totals.estimatedRevenue === 10 && paid.revenue.videos[0].title === "Our video" && paid.revenue.daily.length === 1);
 
 console.log(`\n${passed} Channels insights checks passed`);

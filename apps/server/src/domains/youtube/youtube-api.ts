@@ -7,6 +7,7 @@ export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 export const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.readonly",
   "https://www.googleapis.com/auth/yt-analytics.readonly",
+  "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
 ];
 export const YOUTUBE_OUTBOUND_HOSTS = ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "youtubeanalytics.googleapis.com"];
 
@@ -202,6 +203,27 @@ export async function searchTerms(fetcher: Fetcher, accessToken: string, startDa
   const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "insightTrafficSourceDetail", sort: "-views", maxResults: "25", metrics: "views",
     filters: `insightTrafficSourceType==YT_SEARCH${videoId ? `;video==${videoId}` : ""}` });
   return reportRows(body).map((row) => ({ term: String(row.insightTrafficSourceDetail), views: count(row.views) }));
+}
+
+export type ReportRow = Record<string, string | number>;
+
+/**
+ * Any Analytics report: dimensions come back as strings under their own
+ * names, metrics as numbers rounded to two places.
+ */
+export async function report(fetcher: Fetcher, accessToken: string, query: { startDate: string; endDate: string; metrics: string[]; dimensions?: string; sort?: string; max?: number; filters?: string }): Promise<ReportRow[]> {
+  const body = await analytics(fetcher, accessToken, {
+    startDate: query.startDate, endDate: query.endDate, metrics: query.metrics.join(","),
+    ...(query.dimensions ? { dimensions: query.dimensions } : {}), ...(query.sort ? { sort: query.sort } : {}),
+    ...(query.max ? { maxResults: String(query.max) } : {}), ...(query.filters ? { filters: query.filters } : {}),
+  });
+  const dimensions = query.dimensions ? query.dimensions.split(",") : [];
+  return reportRows(body).map((row) => {
+    const out: ReportRow = {};
+    for (const name of dimensions) out[name] = String(row[name]);
+    for (const name of query.metrics) out[name] = Math.round(count(row[name]) * 100) / 100;
+    return out;
+  });
 }
 
 /** The middle value; how a typical video did. */

@@ -2,7 +2,7 @@ import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
   channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
-  videoReachReport, videoRetention, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, type Fetcher,
+  videoReachReport, videoRetention, report, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, type Fetcher, type ReportRow,
 } from "./youtube-api.js";
 
 /** The studio's own Google OAuth client. The secret is encrypted at rest. */
@@ -58,8 +58,8 @@ export async function rewrapYouTubeSecrets(prisma: any) {
 
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000);
 
-/** Pull channel stats, uploads, 90 days of daily analytics and 28-day per-video numbers. */
-export async function syncYouTubeChannel(prisma: any, channel: { id: string; channelId: string; encryptedRefreshToken: string }, options: { fetcher?: Fetcher; config?: YouTubeConfig | null; now?: Date; onNotified?: (userIds: string[]) => void } = {}) {
+/** Pull channel stats, uploads, daily analytics (full history the first time) and 28-day per-video numbers. */
+export async function syncYouTubeChannel(prisma: any, channel: { id: string; channelId: string; encryptedRefreshToken: string; historyAt?: Date | null }, options: { fetcher?: Fetcher; config?: YouTubeConfig | null; now?: Date; onNotified?: (userIds: string[]) => void } = {}) {
   const fetcher = options.fetcher || googleFetch;
   const now = options.now || new Date();
   const config = options.config === undefined ? await readYouTubeConfig(prisma) : options.config;
@@ -78,7 +78,11 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       await prisma.youTubeVideo.upsert({ where: { videoId: video.videoId }, create: { videoId: video.videoId, ...data }, update: data });
     }
     const today = isoDay(now);
-    for (const row of await channelDailyReport(fetcher, accessToken, isoDay(daysAgo(now, 90)), today)) {
+    // The whole channel history once, then the last 90 days (late corrections) on every sync.
+    const history = !channel.historyAt;
+    const daily = await channelDailyReport(fetcher, accessToken, history ? FIRST_DAY : isoDay(daysAgo(now, 90)), today);
+    if (history) await prisma.youTubeChannelDay.createMany({ data: daily.map((row) => ({ channelId: channel.id, ...row })), skipDuplicates: true });
+    for (const row of history ? daily.filter((entry) => entry.day >= isoDay(daysAgo(now, 90))) : daily) {
       const { day, ...metrics } = row;
       await prisma.youTubeChannelDay.upsert({ where: { channelId_day: { channelId: channel.id, day } }, create: { channelId: channel.id, day, ...metrics }, update: metrics });
     }
@@ -97,7 +101,7 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       for (const row of reach) await prisma.youTubeVideo.updateMany({ where: { videoId: row.videoId, channelId: channel.id }, data: { impressions28d: row.impressions, ctr28d: row.ctr } });
     } catch (error) { if (error instanceof YouTubeReauthError) throw error; }
     await syncEarlyViews(prisma, channel.id, fetcher, accessToken, now);
-    await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "active", lastError: null, lastSyncedAt: now } });
+    await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "active", lastError: null, lastSyncedAt: now, ...(history ? { historyAt: now } : {}) } });
     return { videos: ids.length };
   } catch (error) {
     const lastError = (error instanceof Error ? error.message : String(error)).slice(0, 300);
@@ -155,7 +159,30 @@ const optional = async <T>(work: () => Promise<T[]>): Promise<T[]> => {
   try { return await work(); } catch (error) { if (error instanceof YouTubeReauthError) throw error; return []; }
 };
 
-/** Retention, traffic sources and search terms for one video, cached for 12 hours. */
+/** Engagement metrics every channel can report. */
+const ENGAGEMENT = ["views", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage", "likes", "dislikes", "comments", "shares",
+  "subscribersGained", "subscribersLost", "videosAddedToPlaylists", "videosRemovedFromPlaylists"];
+const CARDS = ["cardImpressions", "cardClicks", "cardClickRate", "cardTeaserImpressions", "cardTeaserClicks", "cardTeaserClickRate"];
+const REVENUE = ["estimatedRevenue", "estimatedAdRevenue", "estimatedRedPartnerRevenue", "grossRevenue", "cpm", "playbackBasedCpm", "adImpressions", "monetizedPlaybacks"];
+/** The first day YouTube Analytics can report. */
+const FIRST_DAY = "2005-04-23";
+
+/** Audience reports shared by channels and single videos. */
+function audienceReports(ask: (query: Omit<Parameters<typeof report>[2], "startDate" | "endDate">) => Promise<ReportRow[]>) {
+  return {
+    demographics: ask({ dimensions: "ageGroup,gender", metrics: ["viewerPercentage"] }),
+    countries: ask({ dimensions: "country", metrics: ["views", "estimatedMinutesWatched", "subscribersGained"], sort: "-views", max: 25 }),
+    devices: ask({ dimensions: "deviceType", metrics: ["views", "estimatedMinutesWatched"], sort: "-views" }),
+    os: ask({ dimensions: "operatingSystem", metrics: ["views"], sort: "-views", max: 10 }),
+    playback: ask({ dimensions: "insightPlaybackLocationType", metrics: ["views", "estimatedMinutesWatched"], sort: "-views" }),
+    subscribed: ask({ dimensions: "subscribedStatus", metrics: ["views", "estimatedMinutesWatched", "averageViewDuration"] }),
+    sharing: ask({ dimensions: "sharingService", metrics: ["shares"], sort: "-shares", max: 10 }),
+  };
+}
+const settle = async <T extends Record<string, Promise<unknown>>>(work: T) =>
+  Object.fromEntries(await Promise.all(Object.entries(work).map(async ([key, value]) => [key, await value]))) as { [K in keyof T]: Awaited<T[K]> };
+
+/** Everything YouTube reports for one video since it went up, cached for 12 hours. */
 export async function videoInsights(prisma: any, videoId: string, options: { fetcher?: Fetcher; now?: Date; refresh?: boolean } = {}) {
   const now = options.now || new Date();
   const video = await prisma.youTubeVideo.findUnique({ where: { videoId }, include: { channel: true } });
@@ -167,30 +194,93 @@ export async function videoInsights(prisma: any, videoId: string, options: { fet
   const fetcher = options.fetcher || googleFetch;
   const token = await channelAccessToken(video.channel, config, fetcher);
   const today = isoDay(now), since = isoDay(video.publishedAt ? new Date(video.publishedAt) : daysAgo(now, 365)), recent = isoDay(daysAgo(now, 28));
-  const insights = {
-    retention: await optional(() => videoRetention(fetcher, token, videoId, since, today)),
-    traffic: await optional(() => trafficSources(fetcher, token, since, today, videoId)),
-    search: await optional(() => searchTerms(fetcher, token, recent, today, videoId)),
-  };
+  const ask = (query: Omit<Parameters<typeof report>[2], "startDate" | "endDate">) =>
+    optional(() => report(fetcher, token, { startDate: since, endDate: today, ...query, filters: [`video==${videoId}`, query.filters].filter(Boolean).join(";") }));
+  const sections = await settle({
+    retention: optional(() => videoRetention(fetcher, token, videoId, since, today)),
+    traffic: optional(() => trafficSources(fetcher, token, since, today, videoId)),
+    search: optional(() => searchTerms(fetcher, token, recent, today, videoId)),
+    totals: ask({ metrics: ENGAGEMENT }),
+    cards: ask({ metrics: CARDS }),
+    ...audienceReports(ask),
+  });
+  const insights = { ...sections, totals: sections.totals[0] || null, cards: sections.cards[0] || null };
   await prisma.youTubeVideo.update({ where: { videoId }, data: { insightsJson: JSON.stringify(insights), insightsAt: now } });
   return { ...insights, fetchedAt: now };
 }
 
-/** How people found the channel over 28 days: traffic sources and top searches, cached for 12 hours. */
-export async function channelInsights(prisma: any, id: string, options: { fetcher?: Fetcher; now?: Date } = {}) {
+export const INSIGHT_RANGES = [7, 28, 90, 365, 0] as const;
+
+/**
+ * Everything YouTube reports for a channel over a range (0 = lifetime):
+ * engagement against the range before, reach, audience, content types,
+ * discovery and, for monetized channels, revenue. Cached per range for 12 hours.
+ */
+export async function channelInsights(prisma: any, id: string, options: { fetcher?: Fetcher; now?: Date; days?: number; refresh?: boolean } = {}) {
   const now = options.now || new Date();
+  const days = options.days ?? 28;
   const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
   if (!channel) return null;
-  const cached = readCached(channel.insightsJson, channel.insightsAt, now);
-  if (cached) return { ...cached, fetchedAt: channel.insightsAt };
+  let store: Record<string, { at: string; data: any }> = {};
+  try { store = channel.insightsJson ? JSON.parse(channel.insightsJson) : {}; } catch {}
+  const hit = store[String(days)];
+  if (!options.refresh && hit && now.getTime() - new Date(hit.at).getTime() <= INSIGHTS_TTL_MS) return { ...hit.data, fetchedAt: hit.at };
   const config = await readYouTubeConfig(prisma);
   if (!config) throw Object.assign(new Error("Set up the YouTube connection first."), { statusCode: 409, code: "YOUTUBE_NOT_CONFIGURED" });
   const fetcher = options.fetcher || googleFetch;
   const token = await channelAccessToken(channel, config, fetcher);
-  const today = isoDay(now), since = isoDay(daysAgo(now, 28));
-  const insights = { traffic: await optional(() => trafficSources(fetcher, token, since, today)), search: await optional(() => searchTerms(fetcher, token, since, today)) };
-  await prisma.youTubeChannel.update({ where: { id }, data: { insightsJson: JSON.stringify(insights), insightsAt: now } });
-  return { ...insights, fetchedAt: now };
+  const today = isoDay(now);
+  const first = days ? null : await prisma.youTubeChannelDay.findFirst({ where: { channelId: id }, orderBy: { day: "asc" }, select: { day: true } });
+  const since = days ? isoDay(daysAgo(now, days - 1)) : first?.day || FIRST_DAY;
+  const ask = (query: Omit<Parameters<typeof report>[2], "startDate" | "endDate">, startDate = since, endDate = today) =>
+    optional(() => report(fetcher, token, { startDate, endDate, ...query }));
+  const detail = (type: string) => ask({ dimensions: "insightTrafficSourceDetail", metrics: ["views"], sort: "-views", max: 10, filters: `insightTrafficSourceType==${type}` });
+  const sections = await settle({
+    totals: ask({ metrics: ENGAGEMENT }),
+    previous: days ? ask({ metrics: ENGAGEMENT }, isoDay(daysAgo(now, days * 2 - 1)), isoDay(daysAgo(now, days))) : Promise.resolve([]),
+    cards: ask({ metrics: CARDS }),
+    contentType: ask({ dimensions: "creatorContentType", metrics: ["views", "estimatedMinutesWatched", "averageViewDuration", "likes", "subscribersGained"], sort: "-views" }),
+    ...audienceReports(ask),
+    traffic: optional(() => trafficSources(fetcher, token, since, today)),
+    search: optional(() => searchTerms(fetcher, token, since, today)),
+    external: detail("EXT_URL"),
+    suggested: detail("RELATED_VIDEO"),
+    playlists: detail("PLAYLIST"),
+    revenue: ask({ metrics: REVENUE }),
+    revenueDaily: ask({ dimensions: "day", metrics: ["estimatedRevenue", "estimatedAdRevenue", "estimatedRedPartnerRevenue"], sort: "day" }),
+    revenueVideos: ask({ dimensions: "video", metrics: ["estimatedRevenue", "cpm", "monetizedPlaybacks"], sort: "-estimatedRevenue", max: 10 }),
+  });
+  const titles = await videoTitles(prisma, fetcher, token, [...sections.suggested.map((row) => String(row.insightTrafficSourceDetail)), ...sections.revenueVideos.map((row) => String(row.video))]);
+  const named = (rows: ReportRow[], key: string) => rows.map((row) => ({ ...row, title: titles.get(String(row[key]))?.title || null, thumbnailUrl: titles.get(String(row[key]))?.thumbnailUrl || null }));
+  const revenue = sections.revenue[0];
+  const insights = {
+    days, since, until: today,
+    totals: sections.totals[0] || null, previous: sections.previous[0] || null, cards: sections.cards[0] || null,
+    contentType: sections.contentType, demographics: sections.demographics, countries: sections.countries, devices: sections.devices, os: sections.os,
+    playback: sections.playback, subscribed: sections.subscribed, sharing: sections.sharing,
+    traffic: sections.traffic, search: sections.search, external: sections.external, playlists: sections.playlists,
+    suggested: named(sections.suggested, "insightTrafficSourceDetail"),
+    // A channel outside the Partner Program, or a grant without revenue access, reports nothing here.
+    revenue: revenue && (Number(revenue.estimatedRevenue) || Number(revenue.monetizedPlaybacks))
+      ? { totals: revenue, daily: sections.revenueDaily, videos: named(sections.revenueVideos, "video") } : null,
+  };
+  store[String(days)] = { at: now.toISOString(), data: insights };
+  await prisma.youTubeChannel.update({ where: { id }, data: { insightsJson: JSON.stringify(store) } });
+  return { ...insights, fetchedAt: now.toISOString() };
+}
+
+/** Titles for video IDs: the channel's own from Cluster, anyone else's from YouTube. */
+async function videoTitles(prisma: any, fetcher: Fetcher, token: string, ids: string[]) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const titles = new Map<string, { title: string; thumbnailUrl: string | null }>();
+  if (!unique.length) return titles;
+  for (const row of await prisma.youTubeVideo.findMany({ where: { videoId: { in: unique } }, select: { videoId: true, title: true, thumbnailUrl: true } })) titles.set(row.videoId, row);
+  const missing = unique.filter((videoId) => !titles.has(videoId));
+  if (missing.length) {
+    try { for (const video of await videoDetails(fetcher, token, missing)) titles.set(video.videoId, { title: video.title, thumbnailUrl: video.thumbnailUrl }); }
+    catch (error) { if (error instanceof YouTubeReauthError) throw error; }
+  }
+  return titles;
 }
 
 const INACTIVE_STATES = ["DISABLED", "SUSPENDED", "LOCKED", "PRIVACY_ERASED"];

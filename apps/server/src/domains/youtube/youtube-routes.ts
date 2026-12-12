@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import { authorizeUrl, exchangeCode, isoDay, median, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
-import { channelInsights, channelTokenPurpose, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, videoInsights, writeYouTubeConfig } from "./youtube-sync.js";
+import { channelInsights, channelTokenPurpose, INSIGHT_RANGES, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, videoInsights, writeYouTubeConfig } from "./youtube-sync.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any; getCurrentUser: (request: any) => Promise<any>;
@@ -12,6 +12,24 @@ type Deps = {
 const STATE_PREFIX = "_internal.youtube.oauthState.";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
+const rangeQuery = z.object({ days: z.coerce.number().int().refine((value) => (INSIGHT_RANGES as readonly number[]).includes(value)).default(28) });
+
+type SeriesRow = { day: string; views: number; watchMinutes: number; subscribers: number };
+/** Daily up to 90 days, weekly up to two years, monthly beyond. Each bucket is labelled by its first day. */
+export function bucketSeries(rows: SeriesRow[], span: number): Array<SeriesRow & { unit: "day" | "week" | "month" }> {
+  const unit = span <= 90 ? "day" : span <= 730 ? "week" : "month";
+  if (unit === "day") return rows.map((row) => ({ ...row, unit }));
+  const buckets = new Map<string, SeriesRow & { unit: "week" | "month" }>();
+  for (const row of rows) {
+    const date = new Date(`${row.day}T00:00:00Z`);
+    if (unit === "week") date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+    const key = unit === "week" ? isoDay(date) : `${row.day.slice(0, 7)}-01`;
+    const bucket = buckets.get(key) || { day: key, views: 0, watchMinutes: 0, subscribers: 0, unit };
+    bucket.views += row.views; bucket.watchMinutes += row.watchMinutes; bucket.subscribers += row.subscribers;
+    buckets.set(key, bucket);
+  }
+  return [...buckets.values()];
+}
 
 function serializeChannel(channel: any) {
   return {
@@ -51,14 +69,15 @@ export function registerYouTubeRoutes(deps: Deps) {
   const { app, prisma, authorization, getCurrentUser, webOrigin } = deps;
   const fetcher = deps.fetcher || googleFetch;
   const tool = (request: any, reply: any, level: "view" | "edit" | "manage") => authorization.requireTool(request, reply, "youtube", level);
+  const canManage = (user: any) => Boolean(user.isAdmin) || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "manage"));
 
   app.get("/api/youtube/overview", async (request: any, reply: any) => {
     const user = await tool(request, reply, "view"); if (!user) return;
     reply.header("Cache-Control", "no-store");
-    const canManage = Boolean(user.isAdmin) || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "manage"));
+    const manager = canManage(user);
     const config = await describeYouTubeConfig(prisma);
     const channels = await prisma.youTubeChannel.findMany({ orderBy: { createdAt: "asc" } });
-    return { ok: true, configured: config.configured, canManage, setup: canManage ? { clientId: config.clientId, redirectUri: config.redirectUri } : null, channels: channels.map(serializeChannel) };
+    return { ok: true, configured: config.configured, canManage: manager, setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri } : null, channels: channels.map(serializeChannel) };
   });
 
   app.put("/api/youtube/config", async (request: any, reply: any) => {
@@ -134,34 +153,38 @@ export function registerYouTubeRoutes(deps: Deps) {
     }
   });
 
-  // Daily series plus totals for the window and the window before it.
+  // Series plus totals for the range and the range before it (0 = lifetime).
   app.get("/api/youtube/channels/:id/analytics", async (request: any, reply: any) => {
     if (!(await tool(request, reply, "view"))) return;
     const { id } = idParam.parse(request.params);
-    const { days } = z.object({ days: z.coerce.number().int().refine((value) => [7, 28, 90].includes(value)).default(28) }).parse(request.query || {});
+    const { days } = rangeQuery.parse(request.query || {});
     const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
     if (!channel) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
     const rows: DailyRow[] = await prisma.youTubeChannelDay.findMany({ where: { channelId: id }, orderBy: { day: "asc" } });
     const lastDay = rows.length ? rows[rows.length - 1].day : isoDay(new Date());
-    const series = rows.filter((row) => new Date(`${row.day}T00:00:00Z`).getTime() > new Date(`${lastDay}T00:00:00Z`).getTime() - days * 86_400_000)
+    const span = days || (rows.length ? Math.round((Date.parse(`${lastDay}T00:00:00Z`) - Date.parse(`${rows[0].day}T00:00:00Z`)) / 86_400_000) + 1 : 1);
+    const daily = rows.filter((row) => Date.parse(`${row.day}T00:00:00Z`) > Date.parse(`${lastDay}T00:00:00Z`) - span * 86_400_000)
       .map((row) => ({ day: row.day, views: row.views, watchMinutes: row.watchMinutes, subscribers: row.subscribersGained - row.subscribersLost }));
     const videos = await prisma.youTubeVideo.findMany({ where: { channelId: id }, orderBy: { publishedAt: "desc" }, take: 500 });
     reply.header("Cache-Control", "no-store");
     const serialized = withOutliers(videos.map(serializeVideo));
     const settled = serialized.filter((video) => video.earlyFinal && video.views7d != null).slice(0, 30);
-    return { ok: true, channel: serializeChannel(channel), days, lastDay, totals: periodTotals(rows, lastDay, days), series, videos: serialized,
+    const totals = periodTotals(rows, lastDay, span);
+    return { ok: true, channel: serializeChannel(channel), days, lastDay, totals: days ? totals : { current: totals.current, previous: null },
+      series: bucketSeries(daily, span), videos: serialized,
       typicalFirstWeek: settled.length >= 3 ? Math.round(median(settled.map((video) => video.views7d))) : null };
   });
 
-  // How people find the channel: traffic sources and the searches behind them.
+  // Everything YouTube reports for the channel over a range. Revenue only for managers.
   app.get("/api/youtube/channels/:id/insights", async (request: any, reply: any) => {
-    if (!(await tool(request, reply, "view"))) return;
+    const user = await tool(request, reply, "view"); if (!user) return;
     const { id } = idParam.parse(request.params);
+    const { days } = rangeQuery.parse(request.query || {});
     try {
-      const insights = await channelInsights(prisma, id, { fetcher });
+      const insights = await channelInsights(prisma, id, { fetcher, days });
       if (!insights) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
       reply.header("Cache-Control", "no-store");
-      return { ok: true, ...insights };
+      return { ok: true, ...insights, revenue: canManage(user) ? insights.revenue : null };
     } catch (error) { return insightsFailure(reply, error); }
   });
 

@@ -95,3 +95,28 @@
 .yt__retention-fill { fill: color-mix(in srgb, var(--accent) 18%, transparent); }
 .yt__retention-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .yt__retention figcaption { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+
+/* Analytics sections */
+.yt__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-2); align-items: start; }
+.yt__tiles--six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.yt__tiles--six b { font-size: 19px; }
+.yt__terms a { color: inherit; text-decoration: none; }
+.yt__terms a:hover { color: var(--accent); }
+.yt__formats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.yt__formats .yt__stat span { white-space: nowrap; }
+.yt__splitbar { display: grid; gap: 8px; }
+.yt__splitbar > div { display: flex; height: 10px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.yt__splitbar > div i { display: block; height: 100%; }
+.yt__splitbar ul { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.yt__splitbar li { display: inline-flex; align-items: center; gap: 6px; }
+.yt__splitbar li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
+.yt__splitbar li b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.yt__splitbar i[data-part="0"], .yt__splitbar li[data-part="0"]::before { background: var(--accent); }
+.yt__splitbar i[data-part="1"], .yt__splitbar li[data-part="1"]::before { background: #a78bfa; }
+.yt__splitbar i[data-part="2"], .yt__splitbar li[data-part="2"]::before { background: #f59e0b; }
+.yt__grid .yt__panel > header strong, .yt__panel > header > strong:only-child { font-size: 13px; font-weight: 600; }
+.yt__scorecard .yt__grid { grid-template-columns: 1fr; gap: 14px; margin-top: 14px; }
+.yt__scorecard .yt__panel { padding: 0; background: none; box-shadow: none; }
+.yt__scorecard .yt__panel > header small { display: none; }
+.yt__scorecard .yt__panel > header strong { color: var(--muted); font-size: 12px; font-weight: 600; }
+@media (max-width: 1100px) { .yt__tiles--six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

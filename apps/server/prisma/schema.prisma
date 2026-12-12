@@ -5135,9 +5135,10 @@ model YouTubeChannel {
   videoCount            Int?
   viewCount             BigInt?
   uploadsPlaylistId     String?
-  /// Cached traffic sources and search terms for the channel, as JSON.
+  /// Cached insights per range in days ("0" = lifetime), as JSON.
   insightsJson          String?
-  insightsAt            DateTime?
+  /// When the full daily history was pulled; later syncs refresh 90 days.
+  historyAt             DateTime?
   encryptedRefreshToken String
   status                String    @default("active")
   lastError             String?
