@@ -8,7 +8,8 @@ import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterButton, ClusterLinkButton } from "../../components/ClusterButton";
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
 import { ClusterInput } from "../../components/ClusterNativeControls";
-import { createWebAuthnCredential, getWebAuthnCredential, requireWebAuthnBrowserOrigin, webAuthnAvailable } from "../../core/webauthn-client";
+import { createWebAuthnCredential, getWebAuthnCredential, passkeyAutofillAvailable, requireWebAuthnBrowserOrigin, webAuthnAvailable } from "../../core/webauthn-client";
+import { PASSKEY_OFFER_FLAG } from "../../core/passkeys";
 import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 export type ClusterAuthUser = {
@@ -111,6 +112,8 @@ function PasswordFields({
 
 export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, studioLogoUrl, config, onRetryConfig }: { onLogin: (user: ClusterAuthUser) => void; recoveryMessage?: string | null; onApply?: () => void; studioName?: string; studioLogoUrl?: string | null; config: AuthConfig | null; onRetryConfig: () => void }) {
   const authActionRef = useRef(false);
+  const autofill = useRef<AbortController | null>(null);
+  const [autofillGeneration, setAutofillGeneration] = useState(0);
   const identifierFieldId = useId();
   const passwordFieldId = useId();
   const mfaFieldId = useId();
@@ -151,6 +154,7 @@ export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, stu
         return;
       }
       if (!result.user) throw new Error("The server did not return an authenticated user.");
+      try { sessionStorage.setItem(PASSKEY_OFFER_FLAG, "1"); } catch {}
       const me = await api<{ user: ClusterAuthUser | null }>("/api/me").catch(() => ({ user: result.user || null }));
       onLogin(me.user || result.user);
     } catch (reason) { setError(errorMessage(reason, "Sign in failed.")); }
@@ -200,9 +204,41 @@ export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, stu
     finally { authActionRef.current = false; setBusy(false); }
   }
 
+  // Passkeys in the username field's autofill: the browser lists this site's
+  // passkeys, and picking one signs in without a password.
+  useEffect(() => {
+    if (!config || mfaChallenge) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    autofill.current = controller;
+    void (async () => {
+      if (!(await passkeyAutofillAvailable()) || cancelled) return;
+      try {
+        const start = await api<{ ok: boolean; challenge: string; expiresAt: string; publicKey: any }>("/api/auth/passkeys/login/start", { method: "POST" });
+        // The challenge expires; ask again shortly before it does.
+        const renew = window.setTimeout(() => { controller.abort(); setAutofillGeneration((value) => value + 1); }, Math.max(30_000, new Date(start.expiresAt).getTime() - Date.now() - 15_000));
+        controller.signal.addEventListener("abort", () => window.clearTimeout(renew));
+        const credential = await getWebAuthnCredential(start.publicKey, { mediation: "conditional", signal: controller.signal });
+        if (cancelled || authActionRef.current) return;
+        authActionRef.current = true;
+        setBusy(true); setError("");
+        try {
+          const result = await api<AuthResult>("/api/auth/passkeys/login/verify", { method: "POST", body: JSON.stringify({ challenge: start.challenge, credential }) });
+          if (!result.user) throw new Error("Passkey sign in did not return an authenticated user.");
+          const me = await api<{ user: ClusterAuthUser | null }>("/api/me").catch(() => ({ user: result.user || null }));
+          onLogin(me.user || result.user);
+        } catch (reason) { setError(errorMessage(reason, "Passkey sign in failed.")); }
+        finally { authActionRef.current = false; setBusy(false); }
+      } catch { /* aborted, dismissed or unsupported: the password form still works */ }
+    })();
+    return () => { cancelled = true; controller.abort(); };
+  }, [config, mfaChallenge, autofillGeneration]);
+
   async function submitPasswordlessPasskey() {
     if (!webAuthnAvailable()) { setError("Passkeys are not available in this browser or runtime."); return; }
     if (authActionRef.current || !config) return;
+    // Only one passkey request can run: stop the autofill one first.
+    autofill.current?.abort();
     authActionRef.current = true;
     setError(""); setRecoveryStatus(""); setBusy(true);
     try {
@@ -213,7 +249,7 @@ export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, stu
       const me = await api<{ user: ClusterAuthUser | null }>("/api/me").catch(() => ({ user: result.user || null }));
       onLogin(me.user || result.user);
     } catch (reason) { setError(errorMessage(reason, "Passkey sign in failed.")); }
-    finally { authActionRef.current = false; setBusy(false); }
+    finally { authActionRef.current = false; setBusy(false); setAutofillGeneration((value) => value + 1); }
   }
 
   async function devLogin() {
@@ -242,7 +278,7 @@ export function LoginScreen({ onLogin, recoveryMessage, onApply, studioName, stu
       {mfaPasskeyPublicKey && webAuthnAvailable() && <ClusterButton type="button" variant="secondary" disabled={busy} onClick={() => void submitPasskey()}>Use passkey or security key</ClusterButton>}
       <div className="managed-auth-help-v473">{mfaRecoveryAvailable && <ClusterButton unstyled type="button" disabled={busy} onClick={() => { setMfaUseRecovery((value) => !value); setError(""); }}>{mfaUseRecovery ? "Use authenticator code" : "Use recovery code"}</ClusterButton>}<ClusterButton unstyled type="button" disabled={busy} onClick={() => { setMfaChallenge(""); setMfaCode(""); setMfaRecoveryCode(""); setMfaUseRecovery(false); setMfaPasskeyPublicKey(null); setPassword(""); setError(""); }}>Back to sign in</ClusterButton></div>
     </form> : recoveryMode === "none" ? <form className="managed-auth-form" onSubmit={submit}>
-      <div className="field"><label htmlFor={identifierFieldId}>Username, email or phone</label><ClusterTextInput id={identifierFieldId} autoFocus autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></div>
+      <div className="field"><label htmlFor={identifierFieldId}>Username, email or phone</label><ClusterTextInput id={identifierFieldId} autoFocus autoComplete="username webauthn" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></div>
       <div className="field managed-auth-password-v473"><label htmlFor={passwordFieldId}>Password</label><div><ClusterInput id={passwordFieldId} type={showPassword ? "text" : "password"} autoComplete="current-password" enterKeyHint="go" value={password} onChange={(event) => setPassword(event.target.value)} required /><ClusterButton unstyled type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? "Hide" : "Show"}</ClusterButton></div></div>
       {error && <div className="error-box" role="alert">{error}</div>}
       <ClusterButton className="managed-auth-submit" disabled={busy || !config || !config.passwordLoginEnabled} type="submit" variant="primary">{busy ? "Signing in…" : "Sign in"}</ClusterButton>

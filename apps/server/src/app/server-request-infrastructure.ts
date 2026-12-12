@@ -532,9 +532,11 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
         });
         return;
       }
-      const freshLogin = requestedVerificationPolicy.freshLoginSatisfies
+      // Adding a passkey right after signing in shouldn't ask for the password again.
+      const passkeyEnrollment = ["/api/auth/mfa/passkeys/enroll/start", "/api/auth/mfa/passkeys/enroll/verify"].includes(policy.pathname);
+      const freshLogin = (requestedVerificationPolicy.freshLoginSatisfies || passkeyEnrollment)
         && !String(session.authMethod || "password").startsWith("reauth:")
-        && sessionRecentlyAuthenticated(session.createdAt, Date.now(), REAUTH_WINDOW_MS);
+        && sessionRecentlyAuthenticated(session.createdAt, Date.now(), requestedVerificationPolicy.freshLoginSatisfies ? REAUTH_WINDOW_MS : 5 * 60 * 1000);
       const scopedGrant = freshLogin ? true : await hasValidSecurityVerification(prisma, {
         sessionId: session.id,
         userId: user.id,

@@ -99,7 +99,8 @@ check('all MFA writers use immediate mutation gate', () => {
 });
 check('credential confirmation cannot cross account boundary', () => {
   assert.match(account, /if \(!approved \|\| !isCurrentMfaOwner\(owner\)\) return;/);
-  assert.match(account, /if \(!isCurrentMfaOwner\(owner\)\) return;\s*const credential/);
-  assert.match(account, /if \(!isCurrentMfaOwner\(owner\)\) return;\s*const result/);
+  assert.match(account, /const result = await addPasskey\(\(\) => isCurrentMfaOwner\(owner\)\);\s*if \(!isCurrentMfaOwner\(owner\)\) return;/);
+  const passkeys = readFileSync('packages/renderer/src/core/passkeys.ts', 'utf8');
+  assert.match(passkeys, /const credential = await createWebAuthnCredential\(start.publicKey\);[\s\S]*?if \(!stillCurrent\(\)\) throw[\s\S]*?enroll\/verify/);
 });
 console.log(`${checks}/${checks} G27 P24 security lifecycle checks passed`);

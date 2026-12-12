@@ -71,6 +71,7 @@ import { type ToolKey } from "../admin/AdminToolControls";
 import { isStandaloneToolRoute, StandaloneToolRoute } from "./modules/application-standalone-tool-registry";
 import { CalendarPage, ChangelogPage, PublicLegalPage, PublicSharePage } from "./application-entrypoints";
 import { publicLegalDocument } from "../legal/public-legal-path";
+import { PasskeyOffer } from "../auth/PasskeyOffer";
 import type { User, Project, WhiteboardSummary, Board, AppTheme, SetupStatus, Settings, SettingsSection, ServerConfigSection, RecentNavigation } from "./application-models";
 import { boardOptions, projectTypeBadge, writeProjectTypePresetsCache } from "./modules/project-shell-helpers";
 import { ClusterBootError, NavigationOperationalStatus, ServerStatusPill, normalizeAccountSettingsSection, normalizeServerConfigSection, usePersistentNavigationSidebarClose, useSettingsSectionNavigation, loadClusterStartup, initialNavigationRecoveryNotice, publicShareToken, type NavigationRecoveryNotice } from "./application-runtime-ux";
@@ -1340,6 +1341,7 @@ export default function App() {
   if (entryScreen) return entryScreen;
   return (
     <StudioPolicyGate onLogout={logout}><div className={`cl-shell ${resourceWindow ? "cluster-resource-window-v489" : ""}`.trim()}>
+      {!resourceWindow && !signedOutKiosk ? <PasskeyOffer userId={(user as User).id} /> : null}
       {desktopHost && !resourceWindow && !signedOutKiosk ? <Suspense fallback={null}><LazyDesktopPresencePublisher enabled navigation={currentNavigation} projects={projects} /></Suspense> : null}
       {!resourceWindow && <Sidebar status={<ServerStatusPill model={operationalStatus} />} screen={screen} currentRoute={currentNavigationRoute} setScreen={setScreen} user={activeUser} settings={appSettings} projects={projects} currentProjectId={projectId} onOpenProject={openProject} onOpenChangelog={() => setScreen("changelog")} open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)} />}
       {!resourceWindow && <ClusterButton unstyled type="button" className="mobile-sidebar-trigger-v289" data-drawer-open={mobileSidebarOpen ? "true" : "false"} onClick={() => setMobileSidebarOpen(true)} aria-label="Open navigation" aria-controls="cl-sidebar" aria-expanded={mobileSidebarOpen}>

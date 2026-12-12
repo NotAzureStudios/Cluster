@@ -57,7 +57,20 @@ export async function createWebAuthnCredential(options: any) {
   };
 }
 
-export async function getWebAuthnCredential(options: any) {
+/** Whether the browser can offer passkeys in a sign-in field's autofill. */
+export async function passkeyAutofillAvailable() {
+  if (!webAuthnAvailable()) return false;
+  const check = (window.PublicKeyCredential as any).isConditionalMediationAvailable;
+  return typeof check === "function" ? Boolean(await check.call(window.PublicKeyCredential).catch(() => false)) : false;
+}
+
+/** Whether this device has a built-in authenticator (Face ID, Touch ID, Windows Hello). */
+export async function platformPasskeyAvailable() {
+  if (!webAuthnAvailable()) return false;
+  return Boolean(await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false));
+}
+
+export async function getWebAuthnCredential(options: any, request: { mediation?: "conditional"; signal?: AbortSignal } = {}) {
   if (!webAuthnAvailable()) throw new Error("Passkeys are not available in this browser or runtime.");
   requireWebAuthnBrowserOrigin();
   const publicKey: PublicKeyCredentialRequestOptions = {
@@ -65,7 +78,7 @@ export async function getWebAuthnCredential(options: any) {
     challenge: bytesFromBase64Url(options.challenge),
     allowCredentials: (options.allowCredentials || []).map((item: any) => ({ ...item, id: bytesFromBase64Url(item.id) })),
   };
-  const credential = await navigator.credentials.get({ publicKey }) as PublicKeyCredential | null;
+  const credential = await navigator.credentials.get({ publicKey, ...(request.mediation ? { mediation: request.mediation as CredentialMediationRequirement } : {}), ...(request.signal ? { signal: request.signal } : {}) }) as PublicKeyCredential | null;
   if (!credential) throw new Error("Passkey verification was cancelled.");
   const response = credential.response as AuthenticatorAssertionResponse;
   return {

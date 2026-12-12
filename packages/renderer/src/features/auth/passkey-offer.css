@@ -1,0 +1,8 @@
+.passkey-offer { display: grid; justify-items: center; gap: 10px; width: min(380px, calc(100vw - 32px)); padding: 28px 24px 20px; text-align: center; }
+.passkey-offer > svg { width: 44px; height: 44px; color: var(--accent); }
+.passkey-offer h2 { margin: 4px 0 0; font-size: 1.25rem; }
+.passkey-offer p { margin: 0; color: var(--muted); }
+.passkey-offer__error { color: var(--danger, #ff6b6b) !important; }
+.passkey-offer__codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 16px; margin: 6px 0; font-size: 14px; }
+.passkey-offer__actions { display: flex; gap: 8px; width: 100%; margin-top: 8px; }
+.passkey-offer__actions > * { flex: 1; }

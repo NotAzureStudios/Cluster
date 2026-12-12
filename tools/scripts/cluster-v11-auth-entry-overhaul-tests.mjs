@@ -44,8 +44,8 @@ check("Password visibility is a deliberate accessible control",
   screen.includes('aria-pressed={showPassword}') &&
   screen.includes('autoComplete="current-password"'));
 check("Submission cannot be accidentally duplicated across methods",
-  (screen.match(/authActionRef.current = true;/g)||[]).length===6 &&
-  (screen.match(/authActionRef.current = false; setBusy\(false\);/g)||[]).length===6 &&
+  (screen.match(/authActionRef.current = true;/g)||[]).length===7 &&
+  (screen.match(/authActionRef.current = false; setBusy\(false\);/g)||[]).length===7 &&
   screen.includes('if (authActionRef.current || !mfaChallenge) return;'));
 check("MFA no longer retains the entered password in component state",
   screen.includes('setMfaChallenge(result.challenge);') &&

@@ -58,6 +58,7 @@ import { ACCOUNT_SETTINGS_DEPENDENCIES } from "./account-settings-dependencies";
 import { buildAccountSettingsSections } from "./account-settings-registry";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
+import { addPasskey } from "../../core/passkeys";
 
 /** "Chrome on Linux" from a user agent; empty when it can't tell. */
 function userAgentSummary(userAgent: string) {
@@ -1050,12 +1051,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     setStatus("");
     try {
       requireWebAuthnBrowserOrigin();
-      const start = await api<{ ok: boolean; publicKey: any }>("/api/auth/mfa/passkeys/enroll/start", { method: "POST", body: JSON.stringify({}) });
+      const result = await addPasskey(() => isCurrentMfaOwner(owner));
       if (!isCurrentMfaOwner(owner)) return;
-      const credential = await createWebAuthnCredential(start.publicKey);
-      if (!isCurrentMfaOwner(owner)) return;
-      const result = await api<{ ok: boolean; factor: MfaFactorRecord }>("/api/auth/mfa/passkeys/enroll/verify", { method: "POST", body: JSON.stringify({ credential }) });
-      if (!isCurrentMfaOwner(owner)) return;
+      // The first passkey turns on two-step sign-in; its recovery codes are shown once.
+      if (result.recoveryCodes?.length) setMfaRecoveryCodes(result.recoveryCodes);
       await loadMfaStatus();
       if (isCurrentMfaOwner(owner)) setStatus(`${result.factor.attachment === "cross-platform" ? "Security key" : "Passkey"} added.`);
     } catch (error) {

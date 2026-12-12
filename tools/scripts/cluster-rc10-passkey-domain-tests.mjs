@@ -40,5 +40,6 @@ assert.match(host,/http.StatusTemporaryRedirect/);
 assert.match(host,/http.StatusMisdirectedRequest/);
 assert.match(host,/!sameOriginRequest\(request\)/);
 assert.match(auth, /requireWebAuthnBrowserOrigin\(\);\s*const start = await api/);
-assert.match(settings, /requireWebAuthnBrowserOrigin\(\);\s*const start = await api/);
+assert.match(settings, /requireWebAuthnBrowserOrigin\(\);\s*const result = await addPasskey\(/);
+assert.match(fs.readFileSync(path.join(root,'packages/renderer/src/core/passkeys.ts'),'utf8'), /requireWebAuthnBrowserOrigin\(\);\s*const start = await api/);
 console.log('RC10 WebAuthn/loopback-origin regression checks passed (RP selection, invalid origins, client preflight, safe redirect)');
