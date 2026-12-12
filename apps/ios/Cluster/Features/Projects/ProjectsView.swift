@@ -6,12 +6,17 @@ struct ProjectsView: View {
     @State private var path = NavigationPath()
     @State private var creating = false
     @State private var version = 0
-    /// Connected channels, or nil when Channels is off for you.
-    @State private var channels: Int?
 
     var body: some View {
         NavigationStack(path: $path) {
-            Loader(load: { try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true } }) { projects, _ in
+            // Channels loads with the projects: a separate task could be cancelled while the tab settles.
+            Loader(load: {
+                async let channels = try? model.client.get("/api/youtube/overview", as: ChannelOverview.self)
+                let projects = try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true }
+                let overview = await channels
+                return (projects: projects, channels: overview?.channels.count)
+            }) { loaded, _ in
+                let projects = loaded.projects, channels = loaded.channels
                 let shown = query.nonEmpty.map { term in projects.filter { $0.name.localizedCaseInsensitiveContains(term) || ($0.clientName ?? "").localizedCaseInsensitiveContains(term) } } ?? projects
                 List {
                     if query.isEmpty, let channels {
@@ -33,13 +38,6 @@ struct ProjectsView: View {
                 .searchable(text: $query, prompt: "Search projects")
             }
             .id(version)
-            .task {
-                // One retry: a dropped request shouldn't hide Channels until the next launch.
-                for attempt in 0..<2 where channels == nil {
-                    if attempt > 0 { try? await Task.sleep(for: .seconds(2)) }
-                    channels = (try? await model.client.get("/api/youtube/overview", as: ChannelOverview.self))?.channels.count
-                }
-            }
             .navigationTitle("Projects")
             .toolbar {
                 if model.user?.isAdmin == true {
