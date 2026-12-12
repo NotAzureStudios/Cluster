@@ -1,6 +1,6 @@
 {
   "name": "cluster",
-  "version": "2.2.91",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "engines": {

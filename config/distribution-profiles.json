@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "2.2.91",
+  "sourceVersion": "2.3.0",
   "profiles": {
     "server-windows-x64": {
       "product": "cluster-server",

@@ -1,5 +1,5 @@
 {
-  "cluster": "2.2.91",
+  "cluster": "2.3.0",
   "node": {
     "channel": "lts",
     "version": "24.20.0"

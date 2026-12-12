@@ -21,7 +21,7 @@ export * from "./notification-contracts.js";
 export * from "./notification-quiet-hours.js";
 export * from "./delivery-contracts.js";
 export * from "./external-portal-contracts.js";
-export const CLUSTER_SHARED_VERSION = "2.2.91";
+export const CLUSTER_SHARED_VERSION = "2.3.0";
 
 export type ClusterEntityKind = ClusterResourceKind | "milestone" | "comment" | "notification" | "approval" | "time";
 export type ClusterLifecycleStatus =
