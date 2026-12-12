@@ -1,0 +1,12 @@
+.cl-legal { min-height: 100vh; background: var(--bg); color: var(--text); }
+.cl-legal__bar { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px max(20px, calc((100vw - 760px) / 2)); background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(16px); }
+.cl-legal .cl-legal__bar a { color: var(--text); text-decoration: none; }
+.cl-legal__bar nav { display: flex; gap: 16px; font-size: var(--cluster-font-size-sm); }
+.cl-legal .cl-legal__bar nav a { color: var(--muted); }
+.cl-legal .cl-legal__bar nav a[aria-current="page"] { color: var(--text); font-weight: 600; }
+.cl-legal__body { max-width: 760px; margin: 0 auto; padding: 24px 20px 80px; line-height: 1.65; }
+/* Markdown # renders as h2 and ## as h3. */
+.cl-legal__body h2 { margin: 0 0 4px; font-size: 2rem; }
+.cl-legal__body h3 { margin: 1.8em 0 .4em; font-size: 1.15rem; }
+.cl-legal__body a { color: var(--accent); }
+.cl-legal__date { color: var(--muted); font-size: var(--cluster-font-size-sm); }

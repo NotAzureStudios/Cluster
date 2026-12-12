@@ -57,6 +57,7 @@ import { DomainsManager } from "../domains/DomainsManager";
 import { VersioningAdminPage } from "../admin/ProductionIntegrationAdminPages";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { LegalPagesEditor } from "../legal/LegalPagesEditor";
 
 /** Navigation is the single section locator; avoid a second numbered progress rail. */
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
@@ -1112,7 +1113,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {/* The compliance centre hosted six panels built for public users;
               data retention is the one a self-hosted studio actually runs. */}
-          {section === "privacy" && currentUser.isAdmin && <DataRetentionAdminPanel />}
+          {section === "privacy" && currentUser.isAdmin && <><LegalPagesEditor /><DataRetentionAdminPanel /></>}
 
           {section === "kiosk" && currentUser.isAdmin && <StudioKioskSettingsSection settings={settings} patch={patch} />}
 

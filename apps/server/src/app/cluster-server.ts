@@ -45,6 +45,7 @@ import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-ro
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
 import { registerMetaDiagnosticsRoutes } from "../domains/admin/meta-diagnostics-routes.js";
 import { registerDataRetentionRoutes } from "../domains/legal/data-retention-routes.js";
+import { registerPublicLegalRoutes } from "../domains/legal/public-legal-routes.js";
 import { registerStudioSystemsRoutes } from "../domains/studio-systems/studio-systems-routes.js";
 import { registerStudioOnboardingRoutes, runStudioOnboardingLifecycleTick } from "../domains/studio-systems/studio-onboarding-routes.js";
 import { runStudioFormReminderTick } from "../domains/studio-systems/studio-form-reminders.js";
@@ -656,6 +657,7 @@ registerMetaDiagnosticsRoutes({
   },
 });
 registerDataRetentionRoutes({ app, prisma, authorization, readSettings, requireConfirmation, logSecurityEvent });
+registerPublicLegalRoutes({ app, prisma, authorization, readSettings });
 registerStudioSystemsRoutes({ app, prisma, authorization, getCurrentUser, logActivity });
 registerStudioOnboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, jobQueue });
 registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events: eventRuntime , trackApplication: async (input: any) => { const created = await createPortalRequest(prisma, { audience: "player", kind: "application", title: input.title, body: "", contactName: input.contactName, contactEmail: input.contactEmail, submissionId: input.submissionId }); return { code: created.request.code, key: created.key }; } });

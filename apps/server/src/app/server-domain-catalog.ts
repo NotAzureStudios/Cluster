@@ -32,7 +32,7 @@ export const SERVER_DOMAIN_CATALOG: readonly ServerDomainDescriptor[] = [
   { key: "source-control", label: "Source Control", routeRoots: ["/api/admin/source-control", "/api/projects/:projectId/source-control"], ownerModules: ["domains/source-control", "app/server-source-control-runtime"], asyncWork: true },
   { key: "automation", label: "Automation", routeRoots: ["/api/automation"], ownerModules: ["domains/automation", "domains/projects/project-automation-*"], asyncWork: true },
   { key: "uploads", label: "Upload sessions", routeRoots: ["/api/uploads"], ownerModules: ["domains/uploads"], asyncWork: true },
-  { key: "legal", label: "Legal & privacy", routeRoots: ["/api/legal", "/api/privacy", "/api/admin/legal", "/api/admin/privacy"], ownerModules: ["domains/legal"], asyncWork: true },
+  { key: "legal", label: "Legal & privacy", routeRoots: ["/api/legal", "/api/privacy", "/api/admin/legal", "/api/admin/privacy", "/api/public/v1/legal"], ownerModules: ["domains/legal"], asyncWork: true },
   { key: "admin", label: "Administration", routeRoots: ["/api/admin"], ownerModules: ["domains/admin", "app/server-routes-*"], asyncWork: true },
   { key: "jobs", label: "Durable background jobs", routeRoots: ["/api/admin/operations/jobs"], ownerModules: ["domains/jobs"], asyncWork: true },
   { key: "audit", label: "Audit & security evidence", routeRoots: ["/api/audit"], ownerModules: ["domains/audit"], asyncWork: false },

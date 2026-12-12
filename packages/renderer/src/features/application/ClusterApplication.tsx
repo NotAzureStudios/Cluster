@@ -69,7 +69,8 @@ import { authenticatedEntryScreen, entryStepFor } from "../auth/AuthenticatedEnt
 import { StudioPolicyGate } from "../legal/StudioPolicyGate";
 import { type ToolKey } from "../admin/AdminToolControls";
 import { isStandaloneToolRoute, StandaloneToolRoute } from "./modules/application-standalone-tool-registry";
-import { CalendarPage, ChangelogPage, PublicSharePage } from "./application-entrypoints";
+import { CalendarPage, ChangelogPage, PublicLegalPage, PublicSharePage } from "./application-entrypoints";
+import { publicLegalDocument } from "../legal/public-legal-path";
 import type { User, Project, WhiteboardSummary, Board, AppTheme, SetupStatus, Settings, SettingsSection, ServerConfigSection, RecentNavigation } from "./application-models";
 import { boardOptions, projectTypeBadge, writeProjectTypePresetsCache } from "./modules/project-shell-helpers";
 import { ClusterBootError, NavigationOperationalStatus, ServerStatusPill, normalizeAccountSettingsSection, normalizeServerConfigSection, usePersistentNavigationSidebarClose, useSettingsSectionNavigation, loadClusterStartup, initialNavigationRecoveryNotice, publicShareToken, type NavigationRecoveryNotice } from "./application-runtime-ux";
@@ -1305,6 +1306,8 @@ export default function App() {
     setSessionRecoveryMessage(null);
     clearAuthenticatedUiState();
   }
+  const legalDocument = publicLegalDocument();
+  if (legalDocument) return <PublicLegalPage document={legalDocument} />;
   if (loading) return <WorkspaceLoadingState />;
   if (shareToken) return <PublicSharePage token={shareToken} />;
   if (bootError) return <ClusterBootError error={bootError} onRetry={() => { setLoading(true); setBootError(null); setBootAttempt((current) => current + 1); }} />;

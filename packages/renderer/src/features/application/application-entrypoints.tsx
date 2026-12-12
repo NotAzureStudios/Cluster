@@ -5,6 +5,7 @@ import type { Project } from "./application-models";
 
 const LazyChangelogPage = lazy(() => import("../changelog/ChangelogPage"));
 const LazyPublicSharePage = lazy(() => import("../public-share/PublicSharePage"));
+const LazyPublicLegalPage = lazy(() => import("../legal/PublicLegalPage"));
 const LazyCalendarPage = lazy(() => import("../calendar/CalendarPage"));
 
 export const LazyTimeWorkspacePage = lazy(() => import("../time/TimeWorkspacePage"));
@@ -17,6 +18,10 @@ export function ChangelogPage() {
       <LazyChangelogPage />
     </Suspense>
   );
+}
+
+export function PublicLegalPage({ document }: { document: "privacy" | "terms" }) {
+  return <Suspense fallback={null}><LazyPublicLegalPage document={document} /></Suspense>;
 }
 
 export function PublicSharePage({ token }: { token: string }) {

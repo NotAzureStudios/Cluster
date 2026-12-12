@@ -77,7 +77,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 function AuthLegalLinks() {
-  return <div className="managed-auth-legal-v362"><a href="/legal/privacy">Privacy</a></div>;
+  return <div className="managed-auth-legal-v362"><a href="/legal/privacy">Privacy</a><a href="/legal/terms">Terms</a></div>;
 }
 
 function PasswordFields({

@@ -52,3 +52,8 @@
 .retention-policy-list-v365,
 .retention-inventory-grid-v365 {grid-template-columns:1fr}
 }
+.legal-pages-editor { display: grid; gap: 10px; margin-top: 12px; }
+.legal-pages-editor__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.legal-pages-editor__bar a { color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.legal-pages-editor textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; }
+.legal-pages-editor__actions { display: flex; justify-content: flex-end; gap: 8px; }
