@@ -50,11 +50,11 @@ struct LoginResponse: Decodable {
 }
 
 /// The server's WebAuthn request for a passkey sign-in.
-struct PasskeyRequest: Decodable {
+struct PasskeyRequest: Decodable, Equatable {
     let challenge: String
     let rpId: String?
     let allowCredentials: [Allowed]?
-    struct Allowed: Decodable { let id: String }
+    struct Allowed: Decodable, Equatable { let id: String }
 }
 
 // MARK: Home and Chat
