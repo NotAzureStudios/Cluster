@@ -10,12 +10,7 @@ enum Passkeys {
 
     static func supported(host: String) -> Bool { domains.contains(host.lowercased()) }
 
-    struct Request: Decodable {
-        let challenge: String
-        let rpId: String?
-        let allowCredentials: [Allowed]?
-        struct Allowed: Decodable { let id: String }
-    }
+    typealias Request = PasskeyRequest
 
     /// Shows Apple's passkey sheet and returns the assertion in the shape the
     /// server's WebAuthn verifier expects.
