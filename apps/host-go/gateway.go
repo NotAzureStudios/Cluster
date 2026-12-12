@@ -286,7 +286,10 @@ func (h *host) hostAllowed(rawHost string) bool {
 
 func sameOriginRequest(request *http.Request) bool {
 	if site := strings.ToLower(strings.TrimSpace(request.Header.Get("Sec-Fetch-Site"))); site == "cross-site" {
-		return false
+		// A person following a link (a video description, an email, Google
+		// sending them back after sign-in) opens a page; that's allowed.
+		// Anything else another site starts stays blocked.
+		return topLevelNavigation(request)
 	}
 	origin := strings.TrimSpace(request.Header.Get("Origin"))
 	if origin == "" {
@@ -300,6 +303,17 @@ func sameOriginRequest(request *http.Request) bool {
 		return false
 	}
 	return strings.EqualFold(parsed.Host, request.Host)
+}
+
+// topLevelNavigation is a link or address-bar visit that loads a page, never a
+// write or a script's request.
+func topLevelNavigation(request *http.Request) bool {
+	if request.Method != http.MethodGet && request.Method != http.MethodHead {
+		return false
+	}
+	mode := strings.ToLower(strings.TrimSpace(request.Header.Get("Sec-Fetch-Mode")))
+	dest := strings.ToLower(strings.TrimSpace(request.Header.Get("Sec-Fetch-Dest")))
+	return mode == "navigate" && (dest == "document" || dest == "")
 }
 
 func writeJSON(response http.ResponseWriter, status int, payload any) {

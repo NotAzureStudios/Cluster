@@ -152,6 +152,29 @@ func TestRemoteBindRequiresExplicitAddressAndSameOrigin(t *testing.T) {
 	if sameOriginRequest(request) {
 		t.Fatal("opaque/null origin request was accepted")
 	}
+	// Following a link from another site (a video description, Google's
+	// sign-in redirect) loads the page.
+	link := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:3000/portal", nil)
+	link.Header.Set("Sec-Fetch-Site", "cross-site")
+	link.Header.Set("Sec-Fetch-Mode", "navigate")
+	link.Header.Set("Sec-Fetch-Dest", "document")
+	if !sameOriginRequest(link) {
+		t.Fatal("a link from another site was refused")
+	}
+	// A form another site submits, a frame, or a script's request stays blocked.
+	for _, blocked := range []struct{ method, mode, dest string }{
+		{http.MethodPost, "navigate", "document"},
+		{http.MethodGet, "navigate", "iframe"},
+		{http.MethodGet, "cors", "empty"},
+	} {
+		attempt := httptest.NewRequest(blocked.method, "http://192.168.1.20:3000/api/projects", nil)
+		attempt.Header.Set("Sec-Fetch-Site", "cross-site")
+		attempt.Header.Set("Sec-Fetch-Mode", blocked.mode)
+		attempt.Header.Set("Sec-Fetch-Dest", blocked.dest)
+		if sameOriginRequest(attempt) {
+			t.Fatalf("cross-site %s %s/%s was accepted", blocked.method, blocked.mode, blocked.dest)
+		}
+	}
 }
 
 func TestOriginForRemoteBindKeepsLocalControlOrigin(t *testing.T) {
