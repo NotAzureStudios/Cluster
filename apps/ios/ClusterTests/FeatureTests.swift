@@ -94,6 +94,16 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(SearchView.groups(found).map(\.title), ["People", "Work", "Schedule", "More"])
     }
 
+    func testPasskeyEncoding() {
+        let bytes = Data([0xfb, 0xff, 0x00, 0x10, 0x3e])
+        XCTAssertEqual(bytes.base64URL, "-_8AED4")
+        XCTAssertEqual(Data(base64URL: "-_8AED4"), bytes)
+        XCTAssertTrue(Passkeys.supported(host: "Cluster.AzureStudios.dev"))
+        XCTAssertFalse(Passkeys.supported(host: "studio.example.com"), "only domains in the app's entitlement")
+        let request = try? JSONDecoder().decode(Passkeys.Request.self, from: Data(#"{"challenge":"abc","rpId":"cluster.azurestudios.dev","allowCredentials":[{"id":"AQID","type":"public-key"}]}"#.utf8))
+        XCTAssertEqual(request?.allowCredentials?.first?.id, "AQID")
+    }
+
     func testMessageDetectors() {
         let text = MessageDetectors.text("Review Friday at 3pm, mail alex@studio.dev or 555-123-4567")
         let links = text.runs.compactMap { $0.link }

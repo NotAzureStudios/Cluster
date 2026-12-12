@@ -92,7 +92,7 @@ let currentUser = "u1";
 const push = registerPushRoutes({
   app, prisma,
   authorization: { requireAdmin: async () => ({ id: "u1", isAdmin: true }) },
-  getCurrentUser: async () => ({ id: currentUser }),
+  getCurrentUser: async () => ({ id: currentUser, isAdmin: currentUser === "u1" }),
   getCurrentSession: async () => ({ id: "s1" }),
   notifications: { summary: async () => ({ unread: 3 }) },
   sender: createApnsSender(async (request) => { apnsCalls.push(request); return apnsAnswer; }),
@@ -140,6 +140,11 @@ const badTeam = await routes.get("POST /api/me/push-devices")({ body: { token: "
 check("a malformed team ID is refused", badTeam instanceof Error);
 check("choosing the .p8 saves when the rest is known", /AuthKey_\(\[A-Z0-9\]\{10\}\)/.test(panel) && /await save\(\{ keyId: nextKeyId, privateKey: text \}\)/.test(panel));
 check("the iPhone app reports its signing team", /ClusterTeamID/.test(read("../../apps/ios/Info.plist")) && /body\["teamId"\] = team/.test(read("../../apps/ios/Cluster/Core/AppModel.swift")));
+
+// Apple's association file names the app so it can use this server's passkeys.
+const association = await routes.get("GET /.well-known/apple-app-site-association")({}, reply());
+check("the association file names the iPhone app from what an admin's phone reported", JSON.stringify(association) === JSON.stringify({ webcredentials: { apps: ["TEAM123456.dev.azurestudios.cluster"] } }));
+check("the host passes the association file to the server", /pathValue == "\/\.well-known\/apple-app-site-association"/.test(read("../../apps/host-go/gateway.go")));
 
 // Wiring.
 const server = read("../../apps/server/src/app/cluster-server.ts");

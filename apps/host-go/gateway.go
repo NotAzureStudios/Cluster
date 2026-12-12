@@ -109,7 +109,7 @@ func (h *host) handler(target *url.URL) http.Handler {
 			_ = controller.SetReadDeadline(time.Time{})
 			_ = controller.SetWriteDeadline(time.Time{})
 			proxy.ServeHTTP(response, request)
-		case strings.HasPrefix(pathValue, "/health") || strings.HasPrefix(pathValue, "/api/") || pathValue == "/.well-known/security.txt" || pathValue == "/security.txt":
+		case strings.HasPrefix(pathValue, "/health") || strings.HasPrefix(pathValue, "/api/") || pathValue == "/.well-known/security.txt" || pathValue == "/security.txt" || pathValue == "/.well-known/apple-app-site-association":
 			proxy.ServeHTTP(response, request)
 		default:
 			if request.Method != http.MethodGet && request.Method != http.MethodHead {

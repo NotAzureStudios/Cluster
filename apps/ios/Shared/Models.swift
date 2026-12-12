@@ -45,6 +45,8 @@ struct LoginResponse: Decodable {
     let challenge: String?
     let recoveryAvailable: Bool?
     let minimumFactorStrength: String?
+    let passkeyAvailable: Bool?
+    let passkeyPublicKey: Passkeys.Request?
 }
 
 // MARK: Home and Chat

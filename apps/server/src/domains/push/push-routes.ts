@@ -186,6 +186,18 @@ export function registerPushRoutes(deps: Deps) {
     return { sent };
   }
 
+  // Apple's association file: lets the iPhone app use this server's passkeys.
+  // Team and bundle come from the push setup, or from an admin's iPhone app.
+  app.get("/.well-known/apple-app-site-association", async (_request: any, reply: any) => {
+    const row = await prisma.appSetting.findUnique({ where: { key: CONFIG_KEY } });
+    let saved: any = {};
+    try { saved = row ? JSON.parse(row.value) : {}; } catch {}
+    const reported = Object.values(await readDetected(prisma)).sort((a, b) => b.at.localeCompare(a.at))[0]; // admins only, see registration
+    const teamId = saved.teamId || reported?.teamId, bundleId = saved.bundleId || reported?.bundleId || "dev.azurestudios.cluster";
+    reply.header("Content-Type", "application/json").header("Cache-Control", "public, max-age=3600");
+    return { webcredentials: { apps: teamId ? [`${teamId}.${bundleId}`] : [] } };
+  });
+
   app.get("/api/admin/push", async (request: any, reply: any) => {
     const admin = await authorization.requireAdmin(request, reply); if (!admin) return;
     const row = await prisma.appSetting.findUnique({ where: { key: CONFIG_KEY } });
@@ -253,7 +265,8 @@ export function registerPushRoutes(deps: Deps) {
       update: { userId: user.id, sessionId: session?.id || null, environment: body.environment, bundleId: body.bundleId || "", deviceName: body.deviceName || "", disabledAt: null, failureReason: null,
         ...(body.liveActivityToken !== undefined ? { liveActivityToken: body.liveActivityToken?.toLowerCase() || null } : {}) },
     });
-    if (body.teamId && body.bundleId) await rememberDetected(prisma, user.id, body.teamId, body.bundleId);
+    // Only an admin's phone may fill in the push setup and the association file.
+    if (body.teamId && body.bundleId && (user as any).isAdmin) await rememberDetected(prisma, user.id, body.teamId, body.bundleId);
     const extra = await prisma.pushDevice.findMany({ where: { userId: user.id, disabledAt: null }, orderBy: { updatedAt: "desc" }, skip: MAX_DEVICES_PER_USER, select: { id: true } });
     if (extra.length) await prisma.pushDevice.updateMany({ where: { id: { in: extra.map((row: any) => row.id) } }, data: { disabledAt: new Date(), failureReason: "Replaced" } });
     return { ok: true, configured: Boolean(await readPushConfig(prisma)) };

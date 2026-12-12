@@ -13,8 +13,10 @@ struct LiveEntry: Identifiable {
 struct MFAChallenge: Equatable {
     let token: String
     let recoveryAvailable: Bool
-    /// The studio requires a passkey or security key, which this app can't do yet.
+    /// The studio requires a passkey or security key.
     let passkeyOnly: Bool
+    /// Present when one of the account's passkeys can finish sign-in.
+    let passkey: Passkeys.Request?
 }
 
 @Observable @MainActor
@@ -94,10 +96,26 @@ final class AppModel {
         let result = try await client.call("POST", "/api/auth/login", ["identifier": username, "password": password], as: LoginResponse.self)
         if result.mfaRequired == true, let token = result.challenge {
             phase = .mfa(MFAChallenge(token: token, recoveryAvailable: result.recoveryAvailable == true,
-                                      passkeyOnly: (result.minimumFactorStrength ?? "mfa") != "mfa"))
+                                      passkeyOnly: (result.minimumFactorStrength ?? "mfa") != "mfa",
+                                      passkey: result.passkeyAvailable == true ? result.passkeyPublicKey : nil))
             return
         }
         try accept(result)
+    }
+
+    /// Signs in with a passkey alone, no username or password.
+    func signInWithPasskey() async throws {
+        struct Start: Decodable { let challenge: String; let publicKey: Passkeys.Request }
+        let start = try await client.call("POST", "/api/auth/passkeys/login/start", [String: String](), as: Start.self)
+        let credential = try await Passkeys.assert(start.publicKey, host: serverHost)
+        try accept(try await client.call("POST", "/api/auth/passkeys/login/verify", ["challenge": start.challenge, "credential": credential], as: LoginResponse.self))
+    }
+
+    /// Finishes two-step sign-in with a passkey.
+    func verifyWithPasskey(_ challenge: MFAChallenge) async throws {
+        guard let request = challenge.passkey else { return }
+        let credential = try await Passkeys.assert(request, host: serverHost)
+        try accept(try await client.call("POST", "/api/auth/mfa/passkeys/challenge", ["challenge": challenge.token, "credential": credential], as: LoginResponse.self))
     }
 
     func verify(_ challenge: MFAChallenge, code: String, recovery: Bool) async throws {

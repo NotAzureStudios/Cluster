@@ -156,6 +156,14 @@ struct SignInView: View {
             }
             ErrorLine(error: error)
             PrimaryAction(title: "Sign in", busy: busy, enabled: username.nonEmpty != nil && !password.isEmpty, action: signIn)
+            if Passkeys.supported(host: model.serverHost) {
+                Button { run { try await model.signInWithPasskey() } } label: {
+                    Label("Sign in with a passkey", systemImage: "person.badge.key.fill").frame(maxWidth: .infinity, minHeight: 30)
+                }
+                .glassButton()
+                .controlSize(.large)
+                .disabled(busy)
+            }
         } footer: {
             Button("Use a different server") { Task { await model.switchServer() } }
                 .font(.cFootnote)
@@ -164,10 +172,17 @@ struct SignInView: View {
 
     private func signIn() {
         guard !busy, let name = username.nonEmpty, !password.isEmpty else { return }
+        run { try await model.signIn(username: name, password: password) }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
         busy = true
         error = nil
         Task {
-            do { try await model.signIn(username: name, password: password) } catch { withAnimation { self.error = error.localizedDescription } }
+            do { try await work() }
+            catch is CancellationError {}
+            catch { withAnimation { self.error = error.localizedDescription } }
             busy = false
         }
     }
@@ -182,9 +197,12 @@ struct MFAView: View {
     @State private var error: String?
 
     var body: some View {
-        AuthScreen(title: challenge.passkeyOnly ? "Security key required" : "Two-step verification",
-                   subtitle: challenge.passkeyOnly ? "Your studio requires a passkey or security key. Sign in to Cluster on the web for now."
+        AuthScreen(title: challenge.passkeyOnly ? "Passkey required" : "Two-step verification",
+                   subtitle: challenge.passkeyOnly ? (canUsePasskey ? "Your studio requires a passkey." : "Your studio requires a passkey or security key. Sign in to Cluster on the web for now.")
                        : recovery ? "Enter one of your recovery codes." : "Enter the code from your authenticator app.") {
+            if canUsePasskey {
+                PrimaryAction(title: "Use passkey", busy: busy, enabled: true, action: usePasskey)
+            }
             if !challenge.passkeyOnly {
                 TextField(recovery ? "Recovery code" : "000000", text: $code)
                     .textContentType(.oneTimeCode)
@@ -201,12 +219,27 @@ struct MFAView: View {
                     Toggle("Use a recovery code", isOn: $recovery.animation()).font(.cFootnote)
                 }
             } else {
-                PrimaryAction(title: "Back to sign in", busy: false, enabled: true) { model.phase = .signIn }
+                ErrorLine(error: error)
+                if !canUsePasskey { PrimaryAction(title: "Back to sign in", busy: false, enabled: true) { model.phase = .signIn } }
             }
         } footer: {
-            if !challenge.passkeyOnly {
+            if !challenge.passkeyOnly || canUsePasskey {
                 Button("Back to sign in") { model.phase = .signIn }.font(.cFootnote)
             }
+        }
+    }
+
+    private var canUsePasskey: Bool { challenge.passkey != nil && Passkeys.supported(host: challenge.passkey?.rpId ?? model.serverHost) }
+
+    private func usePasskey() {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        Task {
+            do { try await model.verifyWithPasskey(challenge) }
+            catch is CancellationError {}
+            catch { withAnimation { self.error = error.localizedDescription } }
+            busy = false
         }
     }
 
