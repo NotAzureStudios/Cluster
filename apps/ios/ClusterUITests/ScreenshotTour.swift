@@ -25,7 +25,7 @@ final class ScreenshotTour: XCTestCase {
         tab("Tasks"); snap("04 Tasks")
         if tap(app.buttons["Calendar"]) { snap("05 Calendar") }
         tab("Projects"); snap("06 Projects")
-        if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Channels'")).firstMatch) {
+        if tap(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Channels'")).firstMatch) {
             snap("35 Channels")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Studios'")).firstMatch) { snap("36 Channel"); back() }
             back()
