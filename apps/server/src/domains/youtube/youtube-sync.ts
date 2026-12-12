@@ -1,8 +1,8 @@
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
-  channelDailyReport, isoDay, myChannel, refreshAccessToken, uploadedVideoIds, videoDetails, videoPeriodReport,
-  YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, type Fetcher,
+  channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
+  videoReachReport, videoRetention, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, type Fetcher,
 } from "./youtube-api.js";
 
 /** The studio's own Google OAuth client. The secret is encrypted at rest. */
@@ -89,6 +89,14 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
         views28d: row.views, watchMinutes28d: row.watchMinutes, avgViewSeconds28d: row.avgViewSeconds, avgViewPercent28d: row.avgViewPercent, subscribersGained28d: row.subscribersGained,
       } });
     }
+    // Reach: impressions and click-through rate. Optional: an older channel or
+    // project without these metrics still syncs everything else.
+    try {
+      const reach = await videoReachReport(fetcher, accessToken, isoDay(daysAgo(now, 28)), today);
+      await prisma.youTubeVideo.updateMany({ where: { channelId: channel.id }, data: { impressions28d: 0, ctr28d: 0 } });
+      for (const row of reach) await prisma.youTubeVideo.updateMany({ where: { videoId: row.videoId, channelId: channel.id }, data: { impressions28d: row.impressions, ctr28d: row.ctr } });
+    } catch (error) { if (error instanceof YouTubeReauthError) throw error; }
+    await syncEarlyViews(prisma, channel.id, fetcher, accessToken, now);
     await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "active", lastError: null, lastSyncedAt: now } });
     return { videos: ids.length };
   } catch (error) {
@@ -102,6 +110,87 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
     }
     throw error;
   }
+}
+
+/** Analytics arrive about two days late, so a video's first week is complete ten days in. */
+const EARLY_SETTLED_DAYS = 10;
+
+/**
+ * Views in each video's first 2 and 7 days. A video is looked up until its
+ * week is fully reported, then never again; at most 25 per sync, newest first.
+ */
+export async function syncEarlyViews(prisma: any, channelId: string, fetcher: Fetcher, accessToken: string, now: Date) {
+  const pending = await prisma.youTubeVideo.findMany({
+    where: { channelId, earlyFinal: false, publishedAt: { not: null, lte: daysAgo(now, 1) } },
+    orderBy: { publishedAt: "desc" }, take: 25, select: { videoId: true, publishedAt: true },
+  });
+  for (const video of pending) {
+    const published = new Date(video.publishedAt);
+    const start = isoDay(published);
+    const weekEnd = new Date(Math.min(published.getTime() + 6 * 86_400_000, now.getTime()));
+    try {
+      const rows = await videoDailyViews(fetcher, accessToken, video.videoId, start, isoDay(weekEnd));
+      const secondDay = isoDay(new Date(published.getTime() + 86_400_000));
+      const views2d = rows.filter((row) => row.day <= secondDay).reduce((total, row) => total + row.views, 0);
+      const views7d = rows.reduce((total, row) => total + row.views, 0);
+      const earlyFinal = now.getTime() - published.getTime() >= EARLY_SETTLED_DAYS * 86_400_000;
+      await prisma.youTubeVideo.update({ where: { videoId: video.videoId }, data: { views2d, views7d, earlyFinal } });
+    } catch (error) { if (error instanceof YouTubeReauthError) throw error; }
+  }
+}
+
+/** A short-lived access token for a connected channel. */
+export async function channelAccessToken(channel: { channelId: string; encryptedRefreshToken: string }, config: YouTubeConfig, fetcher: Fetcher) {
+  const refreshToken = decryptSecuritySecret(channelTokenPurpose(channel.channelId), channel.encryptedRefreshToken);
+  return (await refreshAccessToken(fetcher, { clientId: config.clientId, clientSecret: config.clientSecret, refreshToken })).accessToken;
+}
+
+const INSIGHTS_TTL_MS = 12 * 60 * 60 * 1000;
+const readCached = (json: string | null, at: Date | null, now: Date) => {
+  if (!json || !at || now.getTime() - new Date(at).getTime() > INSIGHTS_TTL_MS) return null;
+  try { return JSON.parse(json); } catch { return null; }
+};
+/** One query that Google can't answer (too few views, no search traffic) leaves that part empty. */
+const optional = async <T>(work: () => Promise<T[]>): Promise<T[]> => {
+  try { return await work(); } catch (error) { if (error instanceof YouTubeReauthError) throw error; return []; }
+};
+
+/** Retention, traffic sources and search terms for one video, cached for 12 hours. */
+export async function videoInsights(prisma: any, videoId: string, options: { fetcher?: Fetcher; now?: Date; refresh?: boolean } = {}) {
+  const now = options.now || new Date();
+  const video = await prisma.youTubeVideo.findUnique({ where: { videoId }, include: { channel: true } });
+  if (!video) return null;
+  const cached = options.refresh ? null : readCached(video.insightsJson, video.insightsAt, now);
+  if (cached) return { ...cached, fetchedAt: video.insightsAt };
+  const config = await readYouTubeConfig(prisma);
+  if (!config) throw Object.assign(new Error("Set up the YouTube connection first."), { statusCode: 409, code: "YOUTUBE_NOT_CONFIGURED" });
+  const fetcher = options.fetcher || googleFetch;
+  const token = await channelAccessToken(video.channel, config, fetcher);
+  const today = isoDay(now), since = isoDay(video.publishedAt ? new Date(video.publishedAt) : daysAgo(now, 365)), recent = isoDay(daysAgo(now, 28));
+  const insights = {
+    retention: await optional(() => videoRetention(fetcher, token, videoId, since, today)),
+    traffic: await optional(() => trafficSources(fetcher, token, since, today, videoId)),
+    search: await optional(() => searchTerms(fetcher, token, recent, today, videoId)),
+  };
+  await prisma.youTubeVideo.update({ where: { videoId }, data: { insightsJson: JSON.stringify(insights), insightsAt: now } });
+  return { ...insights, fetchedAt: now };
+}
+
+/** How people found the channel over 28 days: traffic sources and top searches, cached for 12 hours. */
+export async function channelInsights(prisma: any, id: string, options: { fetcher?: Fetcher; now?: Date } = {}) {
+  const now = options.now || new Date();
+  const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
+  if (!channel) return null;
+  const cached = readCached(channel.insightsJson, channel.insightsAt, now);
+  if (cached) return { ...cached, fetchedAt: channel.insightsAt };
+  const config = await readYouTubeConfig(prisma);
+  if (!config) throw Object.assign(new Error("Set up the YouTube connection first."), { statusCode: 409, code: "YOUTUBE_NOT_CONFIGURED" });
+  const fetcher = options.fetcher || googleFetch;
+  const token = await channelAccessToken(channel, config, fetcher);
+  const today = isoDay(now), since = isoDay(daysAgo(now, 28));
+  const insights = { traffic: await optional(() => trafficSources(fetcher, token, since, today)), search: await optional(() => searchTerms(fetcher, token, since, today)) };
+  await prisma.youTubeChannel.update({ where: { id }, data: { insightsJson: JSON.stringify(insights), insightsAt: now } });
+  return { ...insights, fetchedAt: now };
 }
 
 const INACTIVE_STATES = ["DISABLED", "SUSPENDED", "LOCKED", "PRIVACY_ERASED"];

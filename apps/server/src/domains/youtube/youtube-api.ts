@@ -167,6 +167,51 @@ export async function videoPeriodReport(fetcher: Fetcher, accessToken: string, s
   }));
 }
 
+const analytics = (fetcher: Fetcher, accessToken: string, params: Record<string, string>) =>
+  googleJson(fetcher, `https://youtubeanalytics.googleapis.com/v2/reports?${new URLSearchParams({ ids: "channel==MINE", ...params })}`, bearer(accessToken));
+
+export type VideoReachRow = { videoId: string; impressions: number; ctr: number };
+
+/** Thumbnail impressions and click-through rate (percent) per video. */
+export async function videoReachReport(fetcher: Fetcher, accessToken: string, startDate: string, endDate: string): Promise<VideoReachRow[]> {
+  const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "video", sort: "-videoThumbnailImpressions", maxResults: "200",
+    metrics: "videoThumbnailImpressions,videoThumbnailImpressionsClickRate" });
+  return reportRows(body).map((row) => ({ videoId: String(row.video), impressions: count(row.videoThumbnailImpressions), ctr: Math.round(count(row.videoThumbnailImpressionsClickRate) * 100) / 100 }));
+}
+
+/** Views per day for one video over its first days. */
+export async function videoDailyViews(fetcher: Fetcher, accessToken: string, videoId: string, startDate: string, endDate: string) {
+  const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "day", sort: "day", metrics: "views", filters: `video==${videoId}` });
+  return reportRows(body).map((row) => ({ day: String(row.day), views: count(row.views) }));
+}
+
+/** Share of viewers still watching at each point of the video (0 to 1 of its length). */
+export async function videoRetention(fetcher: Fetcher, accessToken: string, videoId: string, startDate: string, endDate: string) {
+  const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "elapsedVideoTimeRatio", metrics: "audienceWatchRatio,relativeRetentionPerformance", filters: `video==${videoId}` });
+  return reportRows(body).map((row) => ({ at: count(row.elapsedVideoTimeRatio), watching: Math.round(count(row.audienceWatchRatio) * 1000) / 1000, relative: Math.round(count(row.relativeRetentionPerformance) * 1000) / 1000 }));
+}
+
+/** Where views came from (browse, suggested, search, external…), optionally for one video. */
+export async function trafficSources(fetcher: Fetcher, accessToken: string, startDate: string, endDate: string, videoId?: string) {
+  const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "insightTrafficSourceType", sort: "-views", metrics: "views,estimatedMinutesWatched", ...(videoId ? { filters: `video==${videoId}` } : {}) });
+  return reportRows(body).map((row) => ({ source: String(row.insightTrafficSourceType), views: count(row.views), watchMinutes: Math.round(count(row.estimatedMinutesWatched)) }));
+}
+
+/** The YouTube searches that led to views, optionally for one video. */
+export async function searchTerms(fetcher: Fetcher, accessToken: string, startDate: string, endDate: string, videoId?: string) {
+  const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "insightTrafficSourceDetail", sort: "-views", maxResults: "25", metrics: "views",
+    filters: `insightTrafficSourceType==YT_SEARCH${videoId ? `;video==${videoId}` : ""}` });
+  return reportRows(body).map((row) => ({ term: String(row.insightTrafficSourceDetail), views: count(row.views) }));
+}
+
+/** The middle value; how a typical video did. */
+export function median(values: number[]) {
+  const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
 export function isoDay(date: Date) { return date.toISOString().slice(0, 10); }
 
 /** Totals for a window of days, and the same-length window before it for comparison. */

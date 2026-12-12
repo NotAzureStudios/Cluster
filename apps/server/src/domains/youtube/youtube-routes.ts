@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
-import { authorizeUrl, exchangeCode, isoDay, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
-import { channelTokenPurpose, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, writeYouTubeConfig } from "./youtube-sync.js";
+import { authorizeUrl, exchangeCode, isoDay, median, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
+import { channelInsights, channelTokenPurpose, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, videoInsights, writeYouTubeConfig } from "./youtube-sync.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any; getCurrentUser: (request: any) => Promise<any>;
@@ -26,8 +26,25 @@ function serializeVideo(video: any) {
     videoId: video.videoId, channelId: video.channelId, title: video.title, publishedAt: video.publishedAt, thumbnailUrl: video.thumbnailUrl,
     durationSeconds: video.durationSeconds, privacyStatus: video.privacyStatus, views: Number(video.views), likes: video.likes, comments: video.comments,
     views28d: video.views28d, watchMinutes28d: video.watchMinutes28d, avgViewSeconds28d: video.avgViewSeconds28d, avgViewPercent28d: video.avgViewPercent28d,
-    subscribersGained28d: video.subscribersGained28d, projectId: video.projectId,
+    subscribersGained28d: video.subscribersGained28d, impressions28d: video.impressions28d, ctr28d: video.ctr28d,
+    views2d: video.views2d, views7d: video.views7d, earlyFinal: video.earlyFinal, projectId: video.projectId,
   };
+}
+
+/**
+ * How each video's first week compares with the channel's typical first week
+ * (the median of the 30 videos before it whose week is complete). 2 means
+ * twice as many views as usual.
+ */
+export function withOutliers(videos: any[]) {
+  const ordered = [...videos].sort((a, b) => new Date(a.publishedAt || 0).getTime() - new Date(b.publishedAt || 0).getTime());
+  const scores = new Map<string, number | null>();
+  ordered.forEach((video, index) => {
+    const earlier = ordered.slice(0, index).filter((other) => other.earlyFinal && other.views7d != null).slice(-30).map((other) => other.views7d);
+    const typical = median(earlier);
+    scores.set(video.videoId, video.views7d != null && earlier.length >= 3 && typical > 0 ? Math.round((video.views7d / typical) * 10) / 10 : null);
+  });
+  return videos.map((video) => ({ ...video, outlier: scores.get(video.videoId) ?? null }));
 }
 
 export function registerYouTubeRoutes(deps: Deps) {
@@ -130,8 +147,41 @@ export function registerYouTubeRoutes(deps: Deps) {
       .map((row) => ({ day: row.day, views: row.views, watchMinutes: row.watchMinutes, subscribers: row.subscribersGained - row.subscribersLost }));
     const videos = await prisma.youTubeVideo.findMany({ where: { channelId: id }, orderBy: { publishedAt: "desc" }, take: 500 });
     reply.header("Cache-Control", "no-store");
-    return { ok: true, channel: serializeChannel(channel), days, lastDay, totals: periodTotals(rows, lastDay, days), series, videos: videos.map(serializeVideo) };
+    const serialized = withOutliers(videos.map(serializeVideo));
+    const settled = serialized.filter((video) => video.earlyFinal && video.views7d != null).slice(0, 30);
+    return { ok: true, channel: serializeChannel(channel), days, lastDay, totals: periodTotals(rows, lastDay, days), series, videos: serialized,
+      typicalFirstWeek: settled.length >= 3 ? Math.round(median(settled.map((video) => video.views7d))) : null };
   });
+
+  // How people find the channel: traffic sources and the searches behind them.
+  app.get("/api/youtube/channels/:id/insights", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "view"))) return;
+    const { id } = idParam.parse(request.params);
+    try {
+      const insights = await channelInsights(prisma, id, { fetcher });
+      if (!insights) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
+      reply.header("Cache-Control", "no-store");
+      return { ok: true, ...insights };
+    } catch (error) { return insightsFailure(reply, error); }
+  });
+
+  // One video: its retention curve, traffic sources and search terms.
+  app.get("/api/youtube/videos/:videoId/insights", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "view"))) return;
+    const { videoId } = z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/) }).parse(request.params);
+    try {
+      const insights = await videoInsights(prisma, videoId, { fetcher });
+      if (!insights) return reply.code(404).send({ ok: false, code: "YOUTUBE_VIDEO_NOT_FOUND" });
+      reply.header("Cache-Control", "no-store");
+      return { ok: true, ...insights };
+    } catch (error) { return insightsFailure(reply, error); }
+  });
+
+  function insightsFailure(reply: any, error: unknown) {
+    if (error instanceof YouTubeReauthError) return reply.code(409).send({ ok: false, code: "YOUTUBE_REAUTH_REQUIRED", error: error.message });
+    if (error instanceof YouTubeApiError) return reply.code(502).send({ ok: false, code: "YOUTUBE_API_ERROR", error: error.message });
+    throw error;
+  }
 
   app.patch("/api/youtube/videos/:videoId", async (request: any, reply: any) => {
     if (!(await tool(request, reply, "edit"))) return;

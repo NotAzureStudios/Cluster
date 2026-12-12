@@ -7,13 +7,15 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { confirmCluster } from "../../components/cluster-dialog-service";
+import { ChannelDiscovery, OutlierBadge, VideoScorecard } from "./YouTubeInsights";
 import "./youtube.css";
 
 type Channel = { id: string; channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null };
 type Overview = { configured: boolean; canManage: boolean; setup: { clientId: string; redirectUri: string } | null; channels: Channel[] };
 type Totals = { views: number; watchHours: number; subscribers: number; avgViewSeconds: number; likes: number };
-type Video = { videoId: string; title: string; publishedAt: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number; projectId: string | null };
-type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number }>; videos: Video[] };
+type Video = { videoId: string; title: string; publishedAt: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number;
+  impressions28d: number; ctr28d: number; views2d: number | null; views7d: number | null; earlyFinal: boolean; outlier: number | null; projectId: string | null };
+type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number }>; videos: Video[]; typicalFirstWeek: number | null };
 type Range = "7" | "28" | "90";
 type Metric = "views" | "watchMinutes" | "subscribers";
 
@@ -135,10 +137,13 @@ function Tile({ label, value, current, previous }: { label: string; value: strin
 
 function ChannelAnalytics({ analytics, projects, onLinkProject }: { analytics: Analytics; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void }) {
   const [metric, setMetric] = useState<Metric>("views");
-  const [sort, setSort] = useState<"recent" | "top">("recent");
+  const [sort, setSort] = useState<"recent" | "top" | "outliers">("recent");
+  const [open, setOpen] = useState<Video | null>(null);
   const { current, previous } = analytics.totals;
   const peak = Math.max(1, ...analytics.series.map((row) => row[metric]));
-  const videos = useMemo(() => sort === "top" ? [...analytics.videos].sort((a, b) => b.views28d - a.views28d) : analytics.videos, [analytics.videos, sort]);
+  const videos = useMemo(() => sort === "top" ? [...analytics.videos].sort((a, b) => b.views28d - a.views28d)
+    : sort === "outliers" ? [...analytics.videos].filter((video) => video.outlier != null).sort((a, b) => (b.outlier || 0) - (a.outlier || 0))
+    : analytics.videos, [analytics.videos, sort]);
   const projectOptions = useMemo(() => [{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))], [projects]);
 
   return <>
@@ -159,25 +164,29 @@ function ChannelAnalytics({ analytics, projects, onLinkProject }: { analytics: A
       </div> : <p className="muted">No analytics yet. YouTube reports with a two-day delay.</p>}
     </section>
 
+    <ChannelDiscovery channelId={analytics.channel.id} />
+
     <section className="yt__panel">
       <header>
         <strong>Videos <span className="muted">{analytics.videos.length}</span></strong>
-        <ClusterSegmentedControl label="Sort videos" value={sort} onChange={setSort} options={[{ value: "recent", label: "Recent" }, { value: "top", label: "Top 28 days" }]} />
+        <ClusterSegmentedControl label="Sort videos" value={sort} onChange={setSort} options={[{ value: "recent", label: "Recent" }, { value: "top", label: "Top 28 days" }, { value: "outliers", label: "Outliers" }]} />
       </header>
       <div className="yt__table" role="table" aria-label="Videos">
-        <div role="row" className="yt__row yt__row--head"><span role="columnheader">Video</span><span role="columnheader">Views</span><span role="columnheader">28 days</span><span role="columnheader">Avg viewed</span><span role="columnheader">Project</span></div>
+        <div role="row" className="yt__row yt__row--head"><span role="columnheader">Video</span><span role="columnheader">Views</span><span role="columnheader" title="Views in the first 7 days, against your usual first week">First week</span><span role="columnheader" title="Thumbnail click-through rate, 28 days">CTR</span><span role="columnheader">Avg viewed</span><span role="columnheader">Project</span></div>
         {videos.map((video) => <div role="row" className="yt__row" key={video.videoId}>
-          <a role="cell" className="yt__video" href={`https://www.youtube.com/watch?v=${video.videoId}`} target="_blank" rel="noreferrer">
+          <button type="button" role="cell" className="yt__video" onClick={() => setOpen(video)}>
             {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="yt__thumb" />}
             <span><strong>{video.title}</strong><small>{[video.publishedAt ? new Date(video.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null, video.durationSeconds ? duration(video.durationSeconds) : null, video.privacyStatus && video.privacyStatus !== "public" ? video.privacyStatus : null].filter(Boolean).join(" · ")}</small></span>
-          </a>
+          </button>
           <span role="cell">{compact(video.views)}</span>
-          <span role="cell">{compact(video.views28d)}</span>
+          <span role="cell" className="yt__first">{video.views7d == null ? "—" : compact(video.views7d)}<OutlierBadge score={video.outlier} settled={video.earlyFinal} /></span>
+          <span role="cell">{video.ctr28d ? `${video.ctr28d.toFixed(1)}%` : "—"}</span>
           <span role="cell">{video.avgViewPercent28d ? `${Math.round(video.avgViewPercent28d)}%` : "—"}</span>
           <span role="cell"><ClusterSelect ariaLabel={`Project for ${video.title}`} value={video.projectId || ""} onChange={(value) => onLinkProject(video, value)} options={projectOptions} /></span>
         </div>)}
       </div>
     </section>
+    {open ? <VideoScorecard video={open} typicalFirstWeek={analytics.typicalFirstWeek} onClose={() => setOpen(null)} /> : null}
   </>;
 }
 
