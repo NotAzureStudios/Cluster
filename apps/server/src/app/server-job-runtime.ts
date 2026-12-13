@@ -73,6 +73,8 @@ export function createServerJobRuntime(input: {
   integrations?: IntegrationDeliveryService;
   queue?: BackgroundJobQueue;
   resourceGovernor?: ResourceGovernor;
+  /** Everyone who manages Channels, for channel alerts and the weekly digest. */
+  youtubeManagers?: () => Promise<string[]>;
 }) {
   // Diagnostics are not a control plane. A throwing or asynchronously rejecting
   // log sink must not turn a failed claim into a permanently stopped scheduler,
@@ -322,7 +324,7 @@ export function createServerJobRuntime(input: {
       if (await cancellationRequested()) return { cancelled: true };
       await updateProgress(10, "Syncing YouTube channels");
       const { syncAllYouTubeChannels } = await import("../domains/youtube/youtube-sync.js");
-      const result = await syncAllYouTubeChannels(input.prisma, (recipients) => { for (const id of recipients) input.notifications?.invalidateSummary?.(id); });
+      const result = await syncAllYouTubeChannels(input.prisma, { managers: input.youtubeManagers, onNotified: (recipients) => { for (const id of recipients) input.notifications?.invalidateSummary?.(id); } });
       await updateProgress(95, "YouTube sync complete");
       return result;
     })

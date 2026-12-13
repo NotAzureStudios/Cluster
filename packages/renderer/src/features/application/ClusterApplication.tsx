@@ -1,6 +1,7 @@
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 
 import { openChatConversation } from "../chat/chat-navigation";
+import { openChannelVideo } from "../youtube/youtube-navigation";
 import { openContact } from "../contacts/contacts-navigation";
 import { clusterAccountPortal } from "@cluster/shared";
 import { writePreferenceStorage } from "../../core/preference-storage";
@@ -892,6 +893,7 @@ export default function App() {
       clearPendingDesktopWorkNavigation(target);
       if (target.screen === "settings" && target.inspectScope === "inventory-seat") { void setScreen("settings", { section: "licenses" }); return; }
       if (target.screen === "chat" && target.inspectScope === "chat-conversation" && target.inspectId) { openChatConversation(target.inspectId); void setScreen("chat"); return; }
+      if (target.screen === "channels" && target.inspectScope === "youtube-video" && target.inspectId) { openChannelVideo(target.inspectId); void setScreen("channels"); return; }
       if (target.screen === "contacts" && target.inspectScope === "contact" && target.inspectId) { openContact(target.inspectId); void setScreen("contacts"); return; }
 
       const url = new URL(window.location.href);

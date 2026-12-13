@@ -8,6 +8,7 @@ import { libraryDisplayTitle, libraryFileExtension, makeLibraryPreviewText } fro
 import { ffprobeJson, inspectMediaTools } from "../../core/media-processing.js";
 import { extractWaveformData } from "../../core/media-waveform-runtime.js";
 import { hdrTransferOf, renderVideoThumbnail } from "../../core/media-gpu-pipeline.js";
+import { buildPlaybackCopy, buildStoryboard, playbackCopyReason } from "./library-video-derivatives.js";
 import { DEFAULT_RESOURCE_BUDGETS } from "@cluster/shared";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
 import { readLibraryPdfSnapshot } from "../../core/library-pdf-snapshot.js";
@@ -127,6 +128,8 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     const sourceInfo = await fs.stat(sourcePath); const sourceChecksum = await hashFile(sourcePath); if (sourceChecksum !== parsed.sourceChecksumSha256.toLowerCase()) throw Object.assign(new Error("Library source bytes no longer match the recorded checksum."), { code: "LIBRARY_DERIVATIVE_SOURCE_CHECKSUM" });
     const extension = String(item.extension || libraryFileExtension(item.originalName || item.title)).toLowerCase(); const kinds = libraryDerivativePlan(item); const tools = await inspectMediaTools().catch(() => null); const results: any[] = [];
     let facts: Record<string, unknown> = {};
+    let probed: Promise<any> | null = null;
+    const probe = () => (probed ||= tools?.ffprobeVersion ? ffprobeJson(tools, sourcePath).catch(() => null) : Promise.resolve(null));
     for (let index = 0; index < kinds.length; index += 1) {
       const kind = kinds[index]; await throwIfToolUnavailable(); await updateProgress(Math.max(5, Math.round((index) / Math.max(1, kinds.length) * 88)), `Building ${kind.replaceAll("-", " ")}`);
       const id = libraryDerivativeIdentity({ itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind }); const base = { id, itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256, generatedByJobId: job.id };
@@ -149,12 +152,28 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
           const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: "jpg" });
           await fs.mkdir(path.dirname(output), { recursive: true });
           // HDR game captures look washed out unless converted to SDR.
-          const probe = tools.hdrTonemap ? await ffprobeJson(tools, sourcePath).catch(() => null) : null;
-          const tonemap = hdrTransferOf(probe?.streams?.find((stream: any) => stream.codec_type === "video")?.color_transfer);
-          const rendered = await renderVideoThumbnail({ sourcePath, outputPath: output, seekSeconds: kind === "poster-frame" ? 1 : 0, mode: tools.thumbnailAcceleration === "cuda" ? "cuda" : "software", tonemap,
+          const tonemap = tools.hdrTonemap ? hdrTransferOf((await probe())?.streams?.find((stream: any) => stream.codec_type === "video")?.color_transfer) : null;
+          const rendered = await renderVideoThumbnail({ sourcePath, outputPath: output, seekSeconds: kind === "poster-frame" ? 1 : 0, mode: tools.thumbnailAcceleration === "cuda" ? "cuda" : "software", tonemap, gpuTonemap: Boolean(tonemap && tools.gpuTonemap),
             run: (args) => runProcess(tools.ffmpegPath, args, signal), removePartial: () => fs.rm(output, { force: true }), cancelled: async () => signal.aborted });
           const info = await fs.stat(output); storagePath = output; mimeType = "image/jpeg"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output);
           metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion, acceleration: rendered?.acceleration || "software" };
+        }
+        else if ((kind === "storyboard" || kind === "proxy") && tools?.ffmpegVersion) {
+          const isProxy = kind === "proxy";
+          const reason = isProxy ? playbackCopyReason(await probe(), extension) : "";
+          if (isProxy && !reason) { status = "deferred"; metadata = { ...metadata, reason: "original-plays", rebuildable: false }; }
+          else {
+            const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: isProxy ? "mp4" : "jpg" });
+            await fs.mkdir(path.dirname(output), { recursive: true });
+            const shared = { tools, sourcePath, outputPath: output, probe: await probe(), removePartial: () => fs.rm(output, { force: true }), cancelled: () => signal.aborted,
+              run: (args: string[]) => runProcess(tools.ffmpegPath, args, signal, isProxy ? 4 * 60 * 60_000 : 15 * 60_000) };
+            const built = isProxy ? await buildPlaybackCopy(shared) : await buildStoryboard({ ...shared, maxFrames: DEFAULT_RESOURCE_BUDGETS.maxStoryboardFrames });
+            if (!built) { status = "deferred"; metadata = { ...metadata, reason: "no-video-stream", rebuildable: false }; }
+            else {
+              const info = await fs.stat(output); storagePath = output; mimeType = isProxy ? "video/mp4" : "image/jpeg"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output);
+              metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion, ...built, ...(isProxy ? { reason } : {}) };
+            }
+          }
         }
         else if (["thumbnail", "poster-frame", "album-art"].includes(kind) && tools?.ffmpegVersion) { const outputExt = "jpg"; const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: outputExt }); await fs.mkdir(path.dirname(output), { recursive: true }); const args = kind === "album-art" ? ["-y", "-v", "error", "-i", sourcePath, "-map", "0:v:0", "-frames:v", "1", "-map_metadata", "-1", output] : ["-y", "-v", "error", ...(kind === "poster-frame" ? ["-ss", "1"] : []), "-i", sourcePath, "-vf", "scale='min(1280,iw)':-2", "-frames:v", "1", "-map_metadata", "-1", "-q:v", "4", output]; await runProcess(tools.ffmpegPath, args, signal); const info = await fs.stat(output); storagePath = output; mimeType = "image/jpeg"; sizeBytes = info.size; contentChecksumSha256 = await hashFile(output); metadata = { ...metadata, tool: "ffmpeg", toolVersion: tools.ffmpegVersion }; }
         else { status = "deferred"; metadata = { ...metadata, reason: kind === "archive-manifest" ? "archive-format-not-yet-server-parsed" : kind.startsWith("model-") ? "model-renderer-required" : "derivative-tool-unavailable", rebuildable: true }; }

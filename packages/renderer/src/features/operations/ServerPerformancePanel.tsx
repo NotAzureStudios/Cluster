@@ -21,6 +21,7 @@ type OperationsPerformance = {
   postgres?: { connections?: { total?: number; active?: number; max?: number; lockWaits?: number }; workload?: { cacheHitRatio?: number; indexScanRatio?: number; deadRowRatio?: number; liveRows?: number; deadRows?: number; temporaryBytes?: number }; statements?: { available?: boolean; hot?: Array<{ queryId: string; calls: number; totalMs: number; meanMs: number; rows: number; query: string }> }; tables?: Array<{ table: string; sequentialScans: number; indexScans: number; liveRows: number; deadRows: number; modifiedSinceAnalyze: number; tableBytes?: number; indexBytes?: number; totalBytes?: number }>; missingForeignKeyIndexes?: Array<{ table: string; constraint: string; definition: string }>; recommendations?: string[] };
   gpu?: { status: "available" | "partial" | "unavailable" | "stale"; sampledAt: string | null; provider: string; metricsSupported: boolean; devices: Array<{ id: string; name: string; vendor: string; utilizationPercent: number | null; memoryTotalMiB: number | null; memoryUsedMiB: number | null; temperatureC: number | null; powerWatts: number | null }> };
   gpuJobs?: Array<{ host: string; deviceId: string; active: number }>;
+  video?: { mode: "gpu" | "cpu" | "none"; encode: string | null; gpuDecode: boolean; gpuTonemap: boolean; reason: string | null; workers: Array<{ hostname: string; encoder: string | null; online: boolean }> };
   durableJobs?: { queued?: number; running?: number; deadLetter?: number };
   budgets?: { status: "pass" | "warn" | "fail"; failures: number; warnings: number; checks: BudgetCheck[] };
 };
@@ -112,6 +113,11 @@ export function ServerPerformancePanel({ compact = false }: { compact?: boolean 
       </div>
       </div></details>
       <div className="server-performance-budgets-v387" aria-label="Host GPU metrics">
+        {data?.video ? <article data-status={data.video.mode === "gpu" ? "pass" : data.video.mode === "cpu" ? "warn" : "fail"}>
+          <span>Video processing</span>
+          <strong>{data.video.mode === "gpu" ? `GPU · ${data.video.encode}` : data.video.mode === "cpu" ? "CPU only" : "Off"}</strong>
+          <small>{data.video.reason || [data.video.gpuDecode ? "GPU decode" : "CPU decode", data.video.gpuTonemap ? "HDR on GPU" : "HDR on CPU", ...data.video.workers.filter((worker) => worker.online).map((worker) => `${worker.hostname}: ${worker.encoder || "—"}`)].join(" · ")}</small>
+        </article> : null}
         {data?.gpu?.devices?.length ? data.gpu.devices.map((gpu) => <article key={gpu.id} data-status="pass"><span>{gpu.name}</span><strong>{gpu.utilizationPercent == null ? "Load unavailable" : `${gpu.utilizationPercent}% GPU`}</strong><small>{gpu.memoryTotalMiB == null || gpu.memoryUsedMiB == null ? "VRAM unavailable" : `${Math.round(gpu.memoryUsedMiB)} / ${Math.round(gpu.memoryTotalMiB)} MiB VRAM`} · {gpu.temperatureC == null ? "Temperature unavailable" : `${gpu.temperatureC}°C`} · {gpu.powerWatts == null ? "Power unavailable" : `${gpu.powerWatts} W`} · {data?.gpuJobs?.filter((job) => job.deviceId === gpu.id).reduce((sum, job) => sum + job.active, 0) ?? "—"} GPU jobs</small></article>) : <article data-status="unknown"><span>GPU telemetry</span><strong>{data?.gpu?.status === "stale" ? "Stale" : "Unavailable"}</strong><small>GPU usage requires a supported local sensor. CPU metrics remain available.</small></article>}
       </div>
       <div className="server-performance-budgets-v387">{checks.filter((check: BudgetCheck) => check.status === "fail" || check.status === "warn").map((check: BudgetCheck) => <article key={check.key} data-status={check.status}><span>{check.label}</span><strong>{budgetValue(check)}</strong><small>Target {check.direction === "max" ? "≤" : "≥"} {check.unit === "ratio" ? ratio(check.target) : check.unit === "ms" ? ms(check.target) : `${check.target} ${check.unit}`}</small></article>)}</div>

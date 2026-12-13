@@ -8,7 +8,7 @@ import { projectStorageDirectory } from "./data-layout.js";
 import { createModelGlbDerivative } from "./blender-preview.js";
 import { normalizedMetadataExportSelection, sanitizedExportExtension, writeSanitizedMediaDerivative } from "./media-sanitized-export.js";
 import { storyboardManifest } from "./media-storyboard.js";
-import { audioLoudnessArgs, encodeArgs as videoEncodeArgs, hdrTransferOf, renderVideoThumbnail, storyboardArgs, storyboardUsesKeyframes, supportsCudaThumbnail, supportsHdrTonemap, videoAnalysisArgs } from "./media-gpu-pipeline.js";
+import { audioLoudnessArgs, encodeArgs as videoEncodeArgs, hdrTransferOf, renderVideoThumbnail, storyboardArgs, storyboardUsesKeyframes, supportsCudaThumbnail, supportsHdrTonemap, videoAnalysisArgs, vulkanDeviceIsGpu } from "./media-gpu-pipeline.js";
 import { analyzeVideo, frameSamples, loudnessSamples } from "./media-insights.js";
 import { parseMediaRate as parseRate, safeMediaJsonArray as safeJsonArray } from "./media-value-utils.js";
 import { mediaLimits, mediaResourceBudgets } from "./media-resource-budgets.js";
@@ -48,6 +48,8 @@ export type MediaToolStatus = {
   thumbnailAcceleration?: "cuda" | "software";
   /** zscale + tonemap are built in, so HDR sources can be converted to SDR. */
   hdrTonemap?: boolean;
+  /** libplacebo is built in, so HDR tonemapping can run on the GPU (Vulkan). */
+  gpuTonemap?: boolean;
   capabilities: AssetProcessingCapability[];
   toolVersions: Record<string, string | null>;
   ready: boolean;
@@ -111,6 +113,7 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
   const accelerationProfiles: MediaAccelerationProfile[] = ["software"];
   let thumbnailAcceleration: "cuda" | "software" = "software";
   let hdrTonemap = false;
+  let gpuTonemap = false;
   if (ffmpeg.version) {
     const encoders = await captureCommand(ffmpeg.path, ["-hide_banner", "-encoders"], 15_000).catch(() => "");
     if (/\bh264_nvenc\b/.test(encoders)) accelerationProfiles.push("nvenc");
@@ -123,6 +126,11 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
     ]);
     if (supportsCudaThumbnail(hwaccels, filters)) thumbnailAcceleration = "cuda";
     hdrTonemap = supportsHdrTonemap(filters);
+    // libplacebo needs a real Vulkan GPU; a CPU-emulated device is no faster than zscale.
+    if (/\blibplacebo\b/.test(filters)) {
+      const probe = await captureCommand(ffmpeg.path, ["-hide_banner", "-v", "verbose", "-init_hw_device", "vulkan", "-f", "lavfi", "-i", "nullsrc=s=16x16:d=0.04", "-vf", "libplacebo=format=yuv420p", "-f", "null", "-"], 10_000).catch(() => "");
+      gpuTonemap = vulkanDeviceIsGpu(probe);
+    }
   }
   const pdfjsVersion = installedPackageVersion("pdfjs-dist", "pdfjs-dist/legacy/build/pdf.mjs");
   const pdfLibVersion = installedPackageVersion("pdf-lib");
@@ -142,6 +150,7 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
     accelerationProfiles,
     thumbnailAcceleration,
     hdrTonemap,
+    gpuTonemap,
     capabilities: [...new Set(capabilities)],
     toolVersions: { ffmpeg: ffmpeg.version, ffprobe: ffprobe.version, pdfjs: pdfjsVersion, pdfLib: pdfLibVersion, assimpjs: assimpVersion, clusterModelProbe: "1" },
     ready: capabilities.length > 0,
@@ -801,6 +810,7 @@ export async function executeMediaJob(input: {
     const durationSeconds = measured.durationSeconds;
     // HDR sources are converted to SDR for previews when FFmpeg can.
     const tonemap = tools.hdrTonemap && videoStream?.hdr ? hdrTransferOf(videoStream.colorTransfer) : null;
+    const gpuTonemap = Boolean(tonemap && tools.gpuTonemap);
     const frameMode: "cuda" | "software" = input.thumbnailAcceleration === "cuda" && tools.thumbnailAcceleration === "cuda" ? "cuda" : "software";
     const probedAt = extractedAt;
     const production = metadata.production && typeof metadata.production === "object" && !Array.isArray(metadata.production) ? metadata.production : {};
@@ -862,7 +872,7 @@ export async function executeMediaJob(input: {
         && input.thumbnailAcceleration === "cuda" && tools.thumbnailAcceleration === "cuda";
       await update(30, attemptGpu ? "Generating GPU video thumbnail" : "Generating thumbnail");
       const result = await renderVideoThumbnail({
-        sourcePath, outputPath, seekSeconds: thumbnailSeekSeconds, mode: attemptGpu ? "cuda" : "software", tonemap,
+        sourcePath, outputPath, seekSeconds: thumbnailSeekSeconds, mode: attemptGpu ? "cuda" : "software", tonemap, gpuTonemap,
         run: (args) => runProcess({ command: tools.ffmpegPath, args, cancellationRequested: input.cancellationRequested, timeoutMs: 10 * 60 * 1000, nvidiaGpuUuid: args.includes("cuda") ? input.nvidiaGpuUuid : undefined }),
         gpuBound: Boolean(input.nvidiaGpuUuid),
         deferSoftwareFallback: input.deferSoftwareFallback,
@@ -954,7 +964,8 @@ export async function executeMediaJob(input: {
       const columns = Math.min(6, frameCount);
       const rows = Math.ceil(frameCount / columns);
       const frameWidth = 320;
-      const frameHeight = Math.max(1, Math.round(frameWidth * Math.max(1, Number(videoStream.height || 180)) / Math.max(1, Number(videoStream.width || 320))));
+      // Even, because 4:2:0 video can't have odd dimensions.
+      const frameHeight = Math.max(2, Math.round(frameWidth * Math.max(1, Number(videoStream.height || 180)) / Math.max(1, Number(videoStream.width || 320)) / 2) * 2);
       const manifest = storyboardManifest(duration, columns, rows, frameWidth, frameHeight, frameCount);
       await pruneProjectCache(prisma, asset.projectId, 48 * 1024 * 1024);
       const outputPath = await mediaArtifactFilePath(prisma, asset, "storyboard", "contact-sheet", "jpg");
@@ -972,16 +983,18 @@ export async function executeMediaJob(input: {
       }
       const fps = Math.max(0.000001, frameCount / duration);
       const keyframesOnly = storyboardUsesKeyframes(duration, frameCount);
-      const storyboard = (mode: "cuda" | "software") => storyboardArgs({ sourcePath, outputPath, fps, frameWidth, frameHeight, columns, rows, padding: manifest.padding || 0, margin: manifest.margin || 0, mode, gpuBound: Boolean(input.nvidiaGpuUuid), keyframesOnly, tonemap });
-      const runStoryboard = (mode: "cuda" | "software") => runProcess({ command: tools.ffmpegPath, args: storyboard(mode), cancellationRequested: input.cancellationRequested, timeoutMs: 15 * 60 * 1000, nvidiaGpuUuid: mode === "cuda" ? input.nvidiaGpuUuid : undefined });
+      const storyboard = (mode: "cuda" | "software", placebo: boolean) => storyboardArgs({ sourcePath, outputPath, fps, frameWidth, frameHeight, columns, rows, padding: manifest.padding || 0, margin: manifest.margin || 0, mode, gpuBound: Boolean(input.nvidiaGpuUuid), keyframesOnly, tonemap, gpuTonemap: placebo });
+      const runStoryboard = (mode: "cuda" | "software", placebo: boolean) => runProcess({ command: tools.ffmpegPath, args: storyboard(mode, placebo), cancellationRequested: input.cancellationRequested, timeoutMs: 15 * 60 * 1000, nvidiaGpuUuid: mode === "cuda" ? input.nvidiaGpuUuid : undefined });
       await update(30, frameMode === "cuda" ? "Generating timeline storyboard on GPU" : "Generating timeline storyboard");
-      try { await runStoryboard(frameMode); }
+      try { await runStoryboard(frameMode, gpuTonemap); }
       catch (error) {
-        if (frameMode !== "cuda" || await input.cancellationRequested()) throw error;
+        if ((frameMode !== "cuda" && !gpuTonemap) || await input.cancellationRequested()) throw error;
         await fs.rm(outputPath, { force: true }).catch(() => undefined);
-        input.onGpuThumbnailFallback?.(String(error instanceof Error ? error.message : error).slice(0, 300));
-        if (input.deferSoftwareFallback) return null;
-        await runStoryboard("software");
+        if (frameMode === "cuda") {
+          input.onGpuThumbnailFallback?.(String(error instanceof Error ? error.message : error).slice(0, 300));
+          if (input.deferSoftwareFallback) return null;
+        }
+        await runStoryboard("software", false);
       }
       const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "storyboard", variantKey: "contact-sheet", fileName: outputPath, mimeType: "image/jpeg", metadataPolicy: "strip_all", recipeKey: storyboardRecipeKey, metadata: { manifest }, ...artifactContext });
       await update(96, "Storyboard ready");
@@ -1038,7 +1051,7 @@ export async function executeMediaJob(input: {
           await update(72 + index * 4, `Saving thumbnail pick ${index + 1}`);
           const pickPath = await mediaArtifactFilePath(prisma, asset, "thumbnail_pick", variantKey, "jpg");
           await renderVideoThumbnail({
-            sourcePath, outputPath: pickPath, seekSeconds: time, mode: frameMode, tonemap, gpuBound,
+            sourcePath, outputPath: pickPath, seekSeconds: time, mode: frameMode, tonemap, gpuTonemap, gpuBound,
             run: (args) => runProcess({ command: tools.ffmpegPath, args, cancellationRequested: input.cancellationRequested, timeoutMs: 5 * 60 * 1000, nvidiaGpuUuid: args.includes("cuda") ? input.nvidiaGpuUuid : undefined }),
             removePartial: () => fs.rm(pickPath, { force: true }), cancelled: input.cancellationRequested,
           });
@@ -1128,9 +1141,9 @@ export async function executeMediaJob(input: {
     const attempts: Array<{ profile: MediaAccelerationProfile; gpuDecode: boolean }> = requestedAcceleration === "nvenc" && tools.thumbnailAcceleration === "cuda"
       ? [{ profile: "nvenc", gpuDecode: true }, { profile: "nvenc", gpuDecode: false }]
       : requestedAcceleration === "software" ? [] : [{ profile: requestedAcceleration, gpuDecode: false }];
-    const encodeArgs = (attempt: { profile: MediaAccelerationProfile; gpuDecode: boolean }) => videoEncodeArgs({
+    const encodeArgs = (attempt: { profile: MediaAccelerationProfile; gpuDecode: boolean }, placebo = gpuTonemap) => videoEncodeArgs({
       sourcePath, outputPath, maxHeight: kind === "proxy" ? 720 : 1080, profile: attempt.profile, crf, preset, fast: kind === "proxy",
-      gpuDecode: attempt.gpuDecode, gpuBound: Boolean(input.nvidiaGpuUuid), tonemap,
+      gpuDecode: attempt.gpuDecode, gpuBound: Boolean(input.nvidiaGpuUuid), tonemap, gpuTonemap: placebo,
     });
     const label = (attempt: { profile: MediaAccelerationProfile; gpuDecode: boolean }) => attempt.gpuDecode ? `${attempt.profile} + GPU decode` : attempt.profile;
     const title = kind === "proxy" ? "Proxy" : "Review encode";
@@ -1157,7 +1170,10 @@ export async function executeMediaJob(input: {
         return null;
       }
       if (attempts.length) await update(22, "Retrying with software encoding");
-      await runProcess({ command: tools.ffmpegPath, args: encodeArgs({ profile: "software", gpuDecode: false }), durationSeconds, cancellationRequested: input.cancellationRequested, onProgress: async (fraction) => update(22 + fraction * 68, `${title} ${Math.round(fraction * 100)}% · software`) });
+      // The GPU tonemapper gets one try; the CPU one is the last resort.
+      const software = (placebo: boolean) => runProcess({ command: tools.ffmpegPath, args: encodeArgs({ profile: "software", gpuDecode: false }, placebo), durationSeconds, cancellationRequested: input.cancellationRequested, onProgress: async (fraction) => update(22 + fraction * 68, `${title} ${Math.round(fraction * 100)}% · software`) });
+      if (gpuTonemap) await software(true).catch(async (error) => { if (await input.cancellationRequested()) throw error; await fs.rm(outputPath, { force: true }).catch(() => undefined); await software(false); });
+      else await software(false);
     }
     const resultProbe = await ffprobeJson(tools, outputPath);
     const resultVideo = Array.isArray(resultProbe.streams) ? resultProbe.streams.find((stream: any) => stream.codec_type === "video") : null;

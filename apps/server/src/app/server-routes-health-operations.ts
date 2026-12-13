@@ -1,5 +1,7 @@
 
 import fs from "node:fs/promises";
+import { inspectMediaTools } from "../core/media-processing.js";
+import { videoAccelerationStatus } from "../core/video-acceleration-status.js";
 import path from "node:path";import { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import { kioskProfileForSession, normalizeClusterKioskProfiles } from "@cluster/shared";
@@ -333,11 +335,15 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
   app.get("/api/admin/operations/performance", async (request, reply) => {
     const admin = await requireAdminUserForRequest(request, reply);
     if (!admin) return { ok: false, error: "Admin required." };
-    const [postgres, durableJobs, gpuJobs] = await Promise.all([
+    const [postgres, durableJobs, gpuJobs, mediaTools, mediaWorkers] = await Promise.all([
       databaseDiagnostics.providerSnapshot(),
       deps.jobQueue.counts(),
       prisma.gpuMediaLease.groupBy({ by: ["host", "deviceId"], where: { expiresAt: { gt: new Date() } }, _count: { _all: true } }).catch(() => []),
+      inspectMediaTools().catch(() => null),
+      prisma.mediaWorkerHeartbeat.findMany({ select: { hostname: true, selectedAcceleration: true, lastSeenAt: true }, take: 32 }).catch(() => []),
     ]);
+    const gpu = deps.gpuTelemetry?.snapshot?.() || null;
+    const workerCutoff = Date.now() - 35_000;
     const runtime = runtimeTelemetry.snapshot();
     const databaseQueries = databaseDiagnostics.snapshot();
     const acceleration = deps.acceleration?.snapshot?.() || null;
@@ -351,8 +357,10 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
       generatedAt: new Date().toISOString(),
       runtime,
       databaseQueries,
-      gpu: deps.gpuTelemetry?.snapshot?.() || null,
+      gpu,
       gpuJobs: gpuJobs.map((row: any) => ({ host: row.host, deviceId: row.deviceId, active: Number(row._count?._all || 0) })),
+      video: videoAccelerationStatus({ server: mediaTools, gpuDevices: gpu?.devices?.length || 0,
+        workers: mediaWorkers.map((worker: any) => ({ hostname: worker.hostname, selectedAcceleration: worker.selectedAcceleration || null, online: new Date(worker.lastSeenAt).getTime() >= workerCutoff })) }),
       postgres,
       durableJobs,
       jobRuntime: deps.jobRuntime?.snapshot?.() || null,

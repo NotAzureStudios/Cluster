@@ -22,6 +22,21 @@ export function hdrTransferOf(colorTransfer: string | null | undefined): HdrTran
   return null;
 }
 
+/** HDR to SDR with libplacebo on a Vulkan GPU, resizing in the same pass. */
+export function placeboTonemap(width: string, height: string) {
+  return `libplacebo=w=${width}:h=${height}:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=auto:format=yuv420p`;
+}
+
+/** Global options libplacebo needs; empty unless the GPU tonemaps. */
+export function vulkanArgs(gpuTonemap: boolean | undefined, tonemap: HdrTransfer | null | undefined) {
+  return gpuTonemap && tonemap ? ["-init_hw_device", "vulkan"] : [];
+}
+
+/** True when FFmpeg picked a real (not CPU-emulated) Vulkan device, from `-v verbose` output. */
+export function vulkanDeviceIsGpu(output: string) {
+  return /Device \d+ selected: .*\((?:discrete|integrated|virtual)\)/i.test(output);
+}
+
 export type FrameMode = "cuda" | "software";
 
 export function cudaInputArgs(gpuBound = false) {
@@ -36,8 +51,12 @@ export function supportsHdrTonemap(filters: string) {
  * Scale (and tonemap) to a target size. `width`/`height` are FFmpeg size
  * expressions. With `keepOnGpu` the frames stay in CUDA memory for NVENC.
  */
-export function scaleChain(input: { mode: FrameMode; width: string; height: string; tonemap: HdrTransfer | null; keepOnGpu?: boolean }) {
+export function scaleChain(input: { mode: FrameMode; width: string; height: string; tonemap: HdrTransfer | null; keepOnGpu?: boolean; gpuTonemap?: boolean }) {
   const { mode, width, height, tonemap } = input;
+  if (tonemap && input.gpuTonemap) {
+    // CUDA frames are resized first so only a small 10-bit frame crosses to Vulkan.
+    return mode === "cuda" ? `scale_cuda=w=${width}:h=${height}:format=p010,hwdownload,format=p010le,${placeboTonemap("iw", "ih")}` : placeboTonemap(width, height);
+  }
   if (mode === "cuda") {
     if (tonemap) return `scale_cuda=w=${width}:h=${height}:format=p010,hwdownload,format=p010le,${hdrTonemap(tonemap)}`;
     const scaled = `scale_cuda=w=${width}:h=${height}:format=nv12`;
@@ -59,13 +78,13 @@ export function encodeCodecArgs(profile: EncodeProfile, input: { crf: string; pr
 /** H.264 proxy/review copy. `gpuDecode` only applies with NVENC. */
 export function encodeArgs(input: {
   sourcePath: string; outputPath: string; maxHeight: number; profile: EncodeProfile;
-  crf: string; preset: string; fast: boolean; gpuDecode: boolean; gpuBound: boolean; tonemap: HdrTransfer | null;
+  crf: string; preset: string; fast: boolean; gpuDecode: boolean; gpuBound: boolean; tonemap: HdrTransfer | null; gpuTonemap?: boolean;
 }) {
   const gpu = input.gpuDecode && input.profile === "nvenc";
   const keepOnGpu = gpu && !input.tonemap;
-  const filter = scaleChain({ mode: gpu ? "cuda" : "software", width: "-2", height: `'min(${input.maxHeight},ih)'`, tonemap: input.tonemap, keepOnGpu });
+  const filter = scaleChain({ mode: gpu ? "cuda" : "software", width: "-2", height: `'min(${input.maxHeight},ih)'`, tonemap: input.tonemap, keepOnGpu, gpuTonemap: input.gpuTonemap });
   return [
-    "-y", ...(gpu ? cudaInputArgs(input.gpuBound) : []), "-i", input.sourcePath,
+    "-y", ...vulkanArgs(input.gpuTonemap, input.tonemap), ...(gpu ? cudaInputArgs(input.gpuBound) : []), "-i", input.sourcePath,
     "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "-1", "-vf", filter,
     ...encodeCodecArgs(input.profile, input),
     // CUDA frames go straight to NVENC; a CPU pixel format would force a copy back.
@@ -81,15 +100,16 @@ export function encodeArgs(input: {
 export function storyboardArgs(input: {
   sourcePath: string; outputPath: string; fps: number; frameWidth: number; frameHeight: number;
   columns: number; rows: number; padding: number; margin: number;
-  mode: FrameMode; gpuBound: boolean; keyframesOnly: boolean; tonemap: HdrTransfer | null;
+  mode: FrameMode; gpuBound: boolean; keyframesOnly: boolean; tonemap: HdrTransfer | null; gpuTonemap?: boolean;
 }) {
   const tile = `tile=${input.columns}x${input.rows}:padding=${input.padding}:margin=${input.margin}`;
   const fps = `fps=${input.fps.toFixed(8)}`;
+  const size = { width: String(input.frameWidth), height: String(input.frameHeight), tonemap: input.tonemap, gpuTonemap: input.gpuTonemap };
   const filter = input.mode === "cuda"
-    ? `${scaleChain({ mode: "cuda", width: String(input.frameWidth), height: String(input.frameHeight), tonemap: input.tonemap })},${fps},${tile}`
-    : `${fps},${scaleChain({ mode: "software", width: String(input.frameWidth), height: String(input.frameHeight), tonemap: input.tonemap })},${tile}`;
+    ? `${scaleChain({ mode: "cuda", ...size })},${fps},${tile}`
+    : `${fps},${scaleChain({ mode: "software", ...size })},${tile}`;
   return [
-    "-y", ...(input.mode === "cuda" ? cudaInputArgs(input.gpuBound) : []), ...(input.keyframesOnly ? ["-skip_frame", "nokey"] : []),
+    "-y", ...vulkanArgs(input.gpuTonemap, input.tonemap), ...(input.mode === "cuda" ? cudaInputArgs(input.gpuBound) : []), ...(input.keyframesOnly ? ["-skip_frame", "nokey"] : []),
     "-i", input.sourcePath, "-an", "-vf", filter, "-frames:v", "1", "-map_metadata", "-1", "-q:v", "4", input.outputPath,
   ];
 }
@@ -121,10 +141,10 @@ export function audioLoudnessArgs(input: { sourcePath: string; metadataPath: str
 // Single video poster frames.
 export type ThumbnailMode = "cuda" | "software";
 
-export function videoThumbnailCommand(sourcePath: string, outputPath: string, seekSeconds: number, mode: ThumbnailMode, gpuBound = false, tonemap: HdrTransfer | null = null, maxWidth = 1280): string[] {
+export function videoThumbnailCommand(sourcePath: string, outputPath: string, seekSeconds: number, mode: ThumbnailMode, gpuBound = false, tonemap: HdrTransfer | null = null, maxWidth = 1280, gpuTonemap = false): string[] {
   const seek = seekSeconds > 0 ? ["-ss", String(seekSeconds)] : [];
-  const filter = scaleChain({ mode, width: `'min(${maxWidth},iw)'`, height: "-2", tonemap });
-  return ["-y", ...(mode === "cuda" ? cudaInputArgs(gpuBound) : []), ...seek, "-i", sourcePath,
+  const filter = scaleChain({ mode, width: `'min(${maxWidth},iw)'`, height: "-2", tonemap, gpuTonemap });
+  return ["-y", ...vulkanArgs(gpuTonemap, tonemap), ...(mode === "cuda" ? cudaInputArgs(gpuBound) : []), ...seek, "-i", sourcePath,
     "-frames:v", "1", "-vf", filter, "-map_metadata", "-1", "-q:v", "3", outputPath];
 }
 
@@ -146,6 +166,8 @@ export async function renderVideoThumbnail(input: {
   onFallback?: (reason: string) => void;
   gpuBound?: boolean;
   tonemap?: HdrTransfer | null;
+  /** Tonemap with libplacebo on the GPU; a failure retries with the CPU tonemapper. */
+  gpuTonemap?: boolean;
   maxWidth?: number;
   /** Return without software work so the outer GPU lease/gate can be released. */
   deferSoftwareFallback?: boolean;
@@ -153,7 +175,7 @@ export async function renderVideoThumbnail(input: {
   if (await input.cancelled()) throw new Error("MEDIA_JOB_CANCELLED: thumbnail was cancelled.");
   if (input.mode === "cuda") {
     try {
-      await input.run(videoThumbnailCommand(input.sourcePath, input.outputPath, input.seekSeconds, "cuda", input.gpuBound, input.tonemap, input.maxWidth));
+      await input.run(videoThumbnailCommand(input.sourcePath, input.outputPath, input.seekSeconds, "cuda", input.gpuBound, input.tonemap, input.maxWidth, input.gpuTonemap));
       return { acceleration: "cuda", fellBack: false };
     } catch (error) {
       if (await input.cancelled()) throw error;
@@ -165,7 +187,9 @@ export async function renderVideoThumbnail(input: {
   }
   if (await input.cancelled()) throw new Error("MEDIA_JOB_CANCELLED: thumbnail was cancelled.");
   try {
-    await input.run(videoThumbnailCommand(input.sourcePath, input.outputPath, input.seekSeconds, "software", false, input.tonemap, input.maxWidth));
+    const software = (gpuTonemap: boolean) => input.run(videoThumbnailCommand(input.sourcePath, input.outputPath, input.seekSeconds, "software", false, input.tonemap, input.maxWidth, gpuTonemap));
+    if (input.gpuTonemap && input.tonemap) await software(true).catch(async (error) => { if (await input.cancelled()) throw error; await input.removePartial(); await software(false); });
+    else await software(false);
   } catch (error) {
     // CPU failures/cancellation should not leave a corrupt file that can be reused.
     await input.removePartial();

@@ -1,4 +1,5 @@
 import { secureOutboundFetch } from "../../core/outbound-http.js";
+import { deliverAlerts, digestDue, isoWeek, milestoneAlert, topVideosLastWeek, videoAlerts, weeklyDigest, type ChannelAlert } from "./youtube-alerts.js";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
   channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
@@ -59,7 +60,9 @@ export async function rewrapYouTubeSecrets(prisma: any) {
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000);
 
 /** Pull channel stats, uploads, daily analytics (full history the first time) and 28-day per-video numbers. */
-export async function syncYouTubeChannel(prisma: any, channel: { id: string; channelId: string; encryptedRefreshToken: string; historyAt?: Date | null }, options: { fetcher?: Fetcher; config?: YouTubeConfig | null; now?: Date; onNotified?: (userIds: string[]) => void } = {}) {
+export type SyncOptions = { fetcher?: Fetcher; config?: YouTubeConfig | null; now?: Date; onNotified?: (userIds: string[]) => void; managers?: () => Promise<string[]> };
+
+export async function syncYouTubeChannel(prisma: any, channel: { id: string; channelId: string; encryptedRefreshToken: string; historyAt?: Date | null }, options: SyncOptions = {}) {
   const fetcher = options.fetcher || googleFetch;
   const now = options.now || new Date();
   const config = options.config === undefined ? await readYouTubeConfig(prisma) : options.config;
@@ -68,6 +71,7 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
     const refreshToken = decryptSecuritySecret(channelTokenPurpose(channel.channelId), channel.encryptedRefreshToken);
     const { accessToken } = await refreshAccessToken(fetcher, { clientId: config.clientId, clientSecret: config.clientSecret, refreshToken });
     const info = await myChannel(fetcher, accessToken);
+    const before = await prisma.youTubeChannel.findUnique({ where: { id: channel.id }, select: { subscriberCount: true, connectedById: true, lastSyncedAt: true } });
     await prisma.youTubeChannel.update({ where: { id: channel.id }, data: {
       title: info.title, handle: info.handle, thumbnailUrl: info.thumbnailUrl, subscriberCount: info.subscriberCount,
       videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId,
@@ -101,6 +105,10 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       for (const row of reach) await prisma.youTubeVideo.updateMany({ where: { videoId: row.videoId, channelId: channel.id }, data: { impressions28d: row.impressions, ctr28d: row.ctr } });
     } catch (error) { if (error instanceof YouTubeReauthError) throw error; }
     await syncEarlyViews(prisma, channel.id, fetcher, accessToken, now);
+    // Alerts are a bonus: a failure here never fails the sync.
+    await sendChannelAlerts(prisma, { id: channel.id, title: info.title, connectedById: before?.connectedById || null }, {
+      fetcher, token: accessToken, now, subscribersBefore: before?.lastSyncedAt ? before.subscriberCount : null, subscribersAfter: info.subscriberCount,
+    }, options).catch((error) => { if (error instanceof YouTubeReauthError) throw error; });
     await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "active", lastError: null, lastSyncedAt: now, ...(history ? { historyAt: now } : {}) } });
     return { videos: ids.length };
   } catch (error) {
@@ -114,6 +122,43 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
     }
     throw error;
   }
+}
+
+/** Videos taking off or running slow, subscriber milestones and the Monday digest, to channel managers. */
+async function sendChannelAlerts(prisma: any, channel: { id: string; title: string; connectedById: string | null }, facts: { fetcher: Fetcher; token: string; now: Date; subscribersBefore: number | null; subscribersAfter: number | null }, options: SyncOptions) {
+  const { now } = facts;
+  const videos = await prisma.youTubeVideo.findMany({ where: { channelId: channel.id }, orderBy: { publishedAt: "desc" }, take: 200,
+    select: { videoId: true, title: true, publishedAt: true, views2d: true, views7d: true, earlyFinal: true } });
+  const alerts: ChannelAlert[] = [...videoAlerts(channel.id, videos, now)];
+  const milestone = milestoneAlert(channel, facts.subscribersBefore, facts.subscribersAfter);
+  if (milestone) alerts.push(milestone);
+  const week = isoWeek(now);
+  if (digestDue(now) && !(await prisma.notificationInboxItem.count({ where: { groupKey: `youtube-digest:${channel.id}:${week}` } }))) {
+    const days = await prisma.youTubeChannelDay.findMany({ where: { channelId: channel.id }, orderBy: { day: "desc" }, take: 14 });
+    const lastDay = days[0]?.day;
+    const top = lastDay ? await topVideosLastWeek(prisma, facts.fetcher, facts.token, channel.id, isoDay(new Date(Date.parse(`${lastDay}T00:00:00Z`) - 6 * 86_400_000)), lastDay).catch((error) => { if (error instanceof YouTubeReauthError) throw error; return []; }) : [];
+    const uploads = videos.filter((video: any) => video.publishedAt && now.getTime() - new Date(video.publishedAt).getTime() <= 7 * 86_400_000).length;
+    const digest = weeklyDigest(channel, days, top, uploads, week);
+    if (digest) alerts.push(digest);
+  }
+  if (!alerts.length) return;
+  const recipients = await channelManagers(prisma, channel.connectedById, options.managers, now);
+  const notified = await deliverAlerts(prisma, alerts, recipients);
+  if (notified.length) options.onNotified?.(notified);
+}
+
+/** Everyone who manages Channels, plus whoever connected this one. Without a resolver: admins. */
+async function channelManagers(prisma: any, connectedById: string | null, managers: SyncOptions["managers"], now: Date) {
+  const base = managers ? await managers() : await adminIds(prisma, now);
+  return [...new Set<string>([...base, ...(connectedById ? [connectedById] : [])])];
+}
+
+async function adminIds(prisma: any, now: Date): Promise<string[]> {
+  const admins = await prisma.workspaceMember.findMany({
+    where: { role: { in: ["owner", "admin"] }, user: { archived: false, accountState: { notIn: INACTIVE_STATES }, OR: [{ accessExpiresAt: null }, { accessExpiresAt: { gt: now } }] } },
+    select: { userId: true }, take: 200,
+  });
+  return admins.map((row: { userId: string }) => row.userId);
 }
 
 /** Analytics arrive about two days late, so a video's first week is complete ten days in. */
@@ -290,11 +335,7 @@ export const RECONNECT_SIGNAL = "youtube_channel_reauth";
 export async function notifyReconnectNeeded(prisma: any, channelId: string, now = new Date()) {
   const channel = await prisma.youTubeChannel.findUnique({ where: { id: channelId }, select: { id: true, title: true, connectedById: true } });
   if (!channel) return [];
-  const admins = await prisma.workspaceMember.findMany({
-    where: { role: { in: ["owner", "admin"] }, user: { archived: false, accountState: { notIn: INACTIVE_STATES }, OR: [{ accessExpiresAt: null }, { accessExpiresAt: { gt: now } }] } },
-    select: { userId: true }, take: 200,
-  });
-  const recipients = [...new Set<string>([...admins.map((row: { userId: string }) => row.userId), ...(channel.connectedById ? [channel.connectedById] : [])])];
+  const recipients = [...new Set<string>([...await adminIds(prisma, now), ...(channel.connectedById ? [channel.connectedById] : [])])];
   if (!recipients.length) return [];
   await prisma.notificationInboxItem.createMany({ data: recipients.map((userId) => ({
     userId, category: "system", priority: "high", title: `Reconnect ${channel.title}`,
@@ -310,13 +351,13 @@ export async function clearReconnectNotices(prisma: any, channelId: string) {
 }
 
 /** Scheduled: every connected channel, one failure doesn't stop the rest. */
-export async function syncAllYouTubeChannels(prisma: any, onNotified?: (userIds: string[]) => void) {
+export async function syncAllYouTubeChannels(prisma: any, options: Pick<SyncOptions, "onNotified" | "managers"> = {}) {
   const config = await readYouTubeConfig(prisma);
   if (!config) return { channels: 0, failed: 0 };
-  const channels = await prisma.youTubeChannel.findMany({ where: { status: { not: "reauth" } }, select: { id: true, channelId: true, encryptedRefreshToken: true } });
+  const channels = await prisma.youTubeChannel.findMany({ where: { status: { not: "reauth" } }, select: { id: true, channelId: true, encryptedRefreshToken: true, historyAt: true } });
   let failed = 0;
   for (const channel of channels) {
-    try { await syncYouTubeChannel(prisma, channel, { config, onNotified }); } catch { failed += 1; }
+    try { await syncYouTubeChannel(prisma, channel, { config, ...options }); } catch { failed += 1; }
   }
   return { channels: channels.length, failed };
 }

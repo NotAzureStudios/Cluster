@@ -22,6 +22,8 @@ export const LIBRARY_DERIVATIVE_KINDS = [
   "model-thumbnail",
   "model-metadata",
   "archive-manifest",
+  "storyboard",
+  "proxy",
 ] as const;
 export type LibraryDerivativeKind = (typeof LIBRARY_DERIVATIVE_KINDS)[number];
 
@@ -35,7 +37,8 @@ export function libraryDerivativePlan(item: { type?: string | null; mimeType?: s
   const extension = cleanExtension(item.extension);
   const kinds = new Set<LibraryDerivativeKind>(["metadata"]);
   if (mime.startsWith("image/")) kinds.add("thumbnail");
-  if (mime.startsWith("video/")) { kinds.add("thumbnail"); kinds.add("poster-frame"); }
+  // The playback copy goes last: it is the slow one, and previews shouldn't wait on it.
+  if (mime.startsWith("video/")) { kinds.add("thumbnail"); kinds.add("poster-frame"); kinds.add("storyboard"); kinds.add("proxy"); }
   if (mime.startsWith("audio/")) { kinds.add("waveform"); kinds.add("album-art"); }
   if (mime === "application/pdf" || extension === "pdf") { kinds.add("pdf-preview"); kinds.add("text-preview"); }
   if (mime.startsWith("text/") || ["txt", "md", "csv", "json", "xml", "yaml", "yml", "ini", "log"].includes(extension)) kinds.add("text-preview");

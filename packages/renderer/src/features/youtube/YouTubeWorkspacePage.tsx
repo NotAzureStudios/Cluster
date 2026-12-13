@@ -8,6 +8,7 @@ import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { OutlierBadge, VideoAnalytics } from "./YouTubeInsights";
+import { CHANNEL_VIDEO_OPEN_EVENT, takePendingChannelVideo } from "./youtube-navigation";
 import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import "./youtube.css";
 
@@ -136,6 +137,17 @@ function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { anal
   const [metric, setMetric] = useState<Metric>("views");
   const [sort, setSort] = useState<"recent" | "top" | "outliers">("recent");
   const [open, setOpen] = useState<Video | null>(null);
+  // An Inbox alert can ask for one video's page.
+  const [wanted, setWanted] = useState<string | null>(() => takePendingChannelVideo());
+  useEffect(() => {
+    const onOpen = () => setWanted(takePendingChannelVideo());
+    window.addEventListener(CHANNEL_VIDEO_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(CHANNEL_VIDEO_OPEN_EVENT, onOpen);
+  }, []);
+  useEffect(() => {
+    const video = wanted ? analytics.videos.find((candidate) => candidate.videoId === wanted) : null;
+    if (video) { setOpen(video); setWanted(null); }
+  }, [wanted, analytics.videos]);
   const { current, previous } = analytics.totals;
   const data = report?.data || null;
   const videos = useMemo(() => sort === "top" ? [...analytics.videos].sort((a, b) => b.views28d - a.views28d)

@@ -316,6 +316,10 @@ const { projectAutomation, jobQueue, operationRuntime, studioAutomation, jobRunt
     return canAccessCalendarEventAsActor(authorization, { user, decorated, role: decorated?.workspaceRole || null }, event, "view");
   },
   logActivity: (input) => activityService.record(input as any), logger: app.log, backgroundTasks,
+  youtubeManagers: async () => {
+    const users = await prisma.user.findMany({ where: { archived: false, accountState: { notIn: ["SUSPENDED", "DISABLED", "LOCKED", "PRIVACY_ERASED"] } }, include: { memberships: { take: 1 } }, take: 2000 });
+    return users.filter((user: any) => authorization.hasToolPermission(user, user.memberships?.[0]?.role || null, "youtube", "manage")).map((user: any) => user.id);
+  },
   readSettings: (force) => readSettings(force), notifications: notificationService,
   onboarding: { runLifecycle: ({ now, limit } = {}) => runStudioOnboardingLifecycleTick({ prisma, logActivity, now, limit }) },
   forms: { runLifecycle: ({ now, maxDeliveries } = {}) => runStudioFormReminderTick({ prisma, logActivity, now, maxDeliveries }) },
