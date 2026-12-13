@@ -474,8 +474,11 @@ func consumeBrokerIntent(root string) error {
 	if installedServerReleaseSequence(root) != candidate.Sequence {
 		return errors.New("broker worker exited successfully but installed release differs")
 	}
-	if err := os.Remove(nativeBrokerServerUpdateRequestPath(root)+".claimed"); err != nil { return err }
-	if err := os.Remove(updateBrokerDispatchPath(root)); err != nil { return err }
+	// The worker already removes its own claim after committing; either may
+	// be gone by now, and that is the finished state, not a failure.
+	for _, path := range []string{nativeBrokerServerUpdateRequestPath(root) + ".claimed", updateBrokerDispatchPath(root)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) { return err }
+	}
 	_ = os.Remove(worker)
 	return nil
 }
