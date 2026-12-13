@@ -94,7 +94,7 @@ export function YouTubeWorkspacePage() {
 
   const channel = overview?.channels.find((entry) => entry.id === channelId) || null;
 
-  return <main className="cluster-resource-workspace yt" aria-label="Channels">
+  return <main className="yt" aria-label="Channels">
     <ToolPageHeader title="Channels" icon="video" actions={overview?.configured && overview.channels.length ? <div className="yt__actions">
       {overview.channels.length > 1 ? <ClusterSelect ariaLabel="Channel" value={channelId} onChange={setChannelId} options={overview.channels.map((entry) => ({ value: entry.id, label: entry.title }))} /> : null}
       <ClusterSegmentedControl label="Range" value={range} onChange={setRange} options={RANGES} />
@@ -103,7 +103,7 @@ export function YouTubeWorkspacePage() {
         <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void connect()}>Add channel</ClusterButton>
       </> : null}
     </div> : null} />
-    <section className="cluster-resource-workspace__body yt__body">
+    <section className="yt__body">
       {notice ? <p className={`yt__notice yt__notice--${notice.tone}`} role="status">{notice.text}<button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><ClusterIcon name="close" /></button></p> : null}
       {!overview ? null
         : !overview.configured ? overview.canManage ? <YouTubeSetup initial={overview.setup} onSaved={() => void loadOverview()} /> : <p className="yt__empty">YouTube isn't set up yet. An admin can connect the studio's channel.</p>

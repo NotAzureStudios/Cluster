@@ -7,7 +7,7 @@ const require=createRequire(import.meta.url);
 const ts=(()=>{try{return require('typescript')}catch{return require(`${execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim()}/typescript`)}})();
 import crypto from 'node:crypto';
 const source=fs.readFileSync('apps/server/src/domains/inventory/studio-inventory-vault-routes.ts','utf8');
-const ui=fs.readFileSync('packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx','utf8');
+const ui=fs.readFileSync('packages/renderer/src/features/inventory/AssetCatalog.tsx','utf8')+fs.readFileSync('packages/renderer/src/features/inventory/inventory-ui.tsx','utf8');
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const zChain={trim(){return this},min(){return this},max(){return this},int(){return this},positive(){return this},default(){return this},optional(){return this},nullable(){return this},datetime(){return this},strict(){return this},extend(){return Object.create(this)},parse(v){return v}};
 const z={object(){return Object.create(zChain)},string(){return Object.create(zChain)},number(){return Object.create(zChain)},enum(){return Object.create(zChain)},array(){return Object.create(zChain)}};
@@ -57,7 +57,7 @@ ctx.module.exports.registerStudioInventoryVaultRoutes({app,prisma:db,authorizati
 const invoke=async(method,path,body={},params={},query={})=>{const fn=routes.get(`${method} ${path}`);assert.ok(fn,`${method} ${path} is registered`);const reply={status:200,code(value){this.status=value;return this},header(){return this},send(value){return value}};const res=await fn({body,params,query},reply);return {status:reply.status,res}};
 let passed=0;
 const check=(assertion,name)=>{assertion();passed++;console.log('PASS',name)};
-check(()=>assert.equal(routes.size,31),'Inventory/Vault, overview and recipient routes are registered');
+check(()=>assert.equal(routes.size,30),'Inventory/Vault, overview and recipient routes are registered');
 let stock=await invoke('GET','/api/admin/inventory/assets');
 check(()=>{assert.equal(stock.res.assets[0].allocated,2);assert.equal(stock.res.assets[0].available,1);assert.equal(stock.res.assets[0].capacity,3)},'Catalog exposes active stock quantity without requesting allocation identities');
 let result=await invoke('GET','/api/admin/inventory/assets/:id/allocations',{}, {id:asset.id},{history:'true'});
@@ -146,5 +146,5 @@ result=await invoke('POST','/api/admin/inventory/assets/:id/lifecycle',{status:'
 check(()=>assert.equal(result.res,undefined),'Lifecycle transition requires explicit confirmation');
 confirmAllowed=true;
 check(()=>assert.ok(events.some(x=>x.event==='inventory.allocation_transferred') && events.some(x=>x.event==='inventory.asset_retired')),'Sensitive Inventory mutations are audited');
-check(()=>{for(const literal of ['Save changes','Confirm transfer','Confirm disposition','Show history','Retire asset','Reactivate asset','expectedRevision','inFlight.current'])assert.ok(ui.includes(literal),`Inventory UI missing ${literal}`)},'Inventory UI exposes complete asset and assignment workflow');
+check(()=>{for(const literal of ['Save changes','Confirm transfer','Confirm disposition','setHistory','"Retire"','"Reactivate"','expectedRevision','running.current'])assert.ok(ui.includes(literal),`Inventory UI missing ${literal}`)},'Inventory UI exposes complete asset and assignment workflow');
 console.log(`${passed}/${passed} Inventory behavioral and integration assertions passed`);

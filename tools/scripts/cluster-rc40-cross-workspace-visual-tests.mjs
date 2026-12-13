@@ -46,7 +46,7 @@ requireText(prefix+'features/admin/BackgroundJobsPanel.tsx', [
 requireText(prefix+'features/inventory/VaultManager.tsx', [
   'ClusterVisualComposition label={cursor ? "Loaded credentials · more available"',
   'record) => secretState(record) === "Revoked"',
-  'reviewsLoaded && rotationReviews.some',
+  'export function VaultRotationQueue',
   'conceal();',
 ]);
 requireText(prefix+'features/people/PeoplePages.tsx', [
@@ -75,9 +75,9 @@ requireText(prefix+'components/cluster-visual-metrics.css', [
   '@media (max-width:640px)',
   ':root[data-density="dense"] .cluster-visual-summary-grid',
 ]);
-requireText(prefix+'features/inventory/inventory-workspace.css', [
-  '.cluster-vault-summary { grid-template-columns:minmax(0,1fr) auto auto;',
-  '@media (max-width:650px)',
+requireText(prefix+'features/inventory/inventory.css', [
+  '.inv-view[data-panel="side"]',
+  '@media (max-width: 620px)',
 ]);
 // This pass may not introduce another visualization-driven server read loop.
 for(const file of ['features/admin/OperationsSystemsPanel.tsx','features/admin/BackgroundJobsPanel.tsx','features/inventory/VaultManager.tsx']){

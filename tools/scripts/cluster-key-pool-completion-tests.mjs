@@ -8,7 +8,7 @@ const ts=(()=>{try{return require('typescript')}catch{return require(`${execFile
 import vm from 'node:vm';
 
 const source = fs.readFileSync('apps/server/src/domains/inventory/studio-inventory-vault-routes.ts','utf8');
-const ui = fs.readFileSync('packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx','utf8');
+const ui = fs.readFileSync('packages/renderer/src/features/inventory/KeyPools.tsx','utf8');
 const schema = fs.readFileSync('apps/server/prisma/schema.prisma','utf8');
 const migration = fs.readFileSync('apps/server/prisma/migrations/20261010192000_inventory_commercial_key_pools/migration.sql','utf8');
 const zChain={regex(){return this},trim(){return this},min(){return this},max(){return this},int(){return this},positive(){return this},default(){return this},optional(){return this},nullable(){return this},datetime(){return this},strict(){return this},extend(){return Object.create(this)},parse(v){return v}};
@@ -65,7 +65,7 @@ ctx.module.exports.registerStudioInventoryVaultRoutes({app,prisma:db,authorizati
 });
 async function call(method,url,body={},params={},query={}){const fn=routes.get(`${method} ${url}`);assert.ok(fn,`${method} ${url}`);const reply={status:200,code(n){this.status=n;return this},header(k,v){assert.equal(k,'Cache-Control');assert.equal(v,'no-store');return this},send(obj){return obj}};const response=await fn({body,params,query},reply);return {status:reply.status,response};}
 let count=0;function check(name,fn){fn();count++;console.log(`PASS ${name}`)}
-check('Inventory registers protected recipient routes',()=>assert.equal(routes.size,31));
+check('Inventory registers protected recipient routes',()=>assert.equal(routes.size,30));
 let x=await call('POST','/api/admin/inventory/key-pools',{title:'Studio QA',kind:'game_key',provider:'Steam'});
 const id=x.response.pool.id;
 check('create pool',()=>{assert.equal(x.status,201);assert.equal(x.response.pool.revision,1)});
@@ -171,7 +171,7 @@ check('recipient pagination reaches remaining own keys',()=>{assert.ok(ownNext.r
 keys.splice(keys.length-extraOwn.length,extraOwn.length);
 check('recipient view conceals values on background and expiry',()=>{const panel=fs.readFileSync('packages/renderer/src/features/settings/MyInventoryLicensesPanel.tsx','utf8');assert.ok(panel.includes('visibilitychange'));assert.ok(panel.includes('20_000'));assert.ok(panel.includes('requestSecurityPin'))});
 check('recipient panel and account navigation are wired',()=>{const panel=fs.readFileSync('packages/renderer/src/features/settings/MyInventoryLicensesPanel.tsx','utf8');const account=fs.readFileSync('packages/renderer/src/features/settings/AccountSettingsPage.tsx','utf8');for(const value of ['My licenses','Reveal with PIN','Copy key','Hide now','Load more licenses','Load more assets','Equipment & licenses'])assert.ok(panel.includes(value),value);assert.ok(account.includes('MyInventoryLicensesPanel'))});
-check('UI provides full pool workflow',()=>{for(const text of ['Create key pool','Confirm encrypted import','Assign key','Reveal assigned key','Mark redeemed','Revoke key','Load more keys','20_000'])assert.ok(ui.includes(text),text)});
+check('UI provides full pool workflow',()=>{for(const text of ['Create key pool','IMPORT KEY POOL','Assign key','Reveal assigned key','Mark redeemed','Revoke key','Load more keys','20_000'])assert.ok(ui.includes(text),text)});
 check('schema and migration link Inventory to Vault',()=>{for(const text of ['model StudioInventoryKeyPool','model StudioInventoryKey','vaultSecretId','@@unique([poolId, fingerprint])'])assert.ok(schema.includes(text),text);assert.ok(migration.includes('FOREIGN KEY ("vaultSecretId")'))});
 authorized=false;
 x=await call('GET','/api/admin/inventory/key-pools');

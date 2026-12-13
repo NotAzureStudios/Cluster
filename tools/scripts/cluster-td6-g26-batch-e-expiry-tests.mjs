@@ -29,12 +29,16 @@ check('revoked Vault overrides advisory','vault_revoked',keyCustodyReason({...ba
 check('inactive account overrides advisory','recipient_inactive',keyCustodyReason({...base,expiresAt:inDays(1)},'active',{...person,archived:true},now));
 check('pool closed overrides advisory','pool_closed',keyCustodyReason({...base,expiresAt:inDays(1)},'closed',person,now));
 check('null expiry does not alarm','no_known_custody_blocker',keyCustodyReason({expiresAt:null,secret:{revokedAt:null,expiresAt:null}},'active',{...person,accessExpiresAt:null},now));
-const route=read('apps/server/src/domains/inventory/studio-inventory-vault-routes.ts');
-assert.match(route,/studioVaultSecret\.count\(\{ where: \{ revokedAt: null, expiresAt: \{ gt: now, lte: soon \} \} \}\)/);count++;
-assert.match(route,/studioVaultSecret\.count\(\{ where: \{ revokedAt: null, expiresAt: \{ lte: now \} \} \}\)/);count++;
-assert.match(route,/vaultExpiring, vaultPastDue \};/);count++;
+// Expired and expiring Vault secrets reach the shared attention list (and so the Secrets badge).
+const attentionFile='apps/server/src/domains/inventory/inventory-attention.ts';
+const attention={exports:{}};
+vm.runInNewContext(ts.transpileModule(read(attentionFile),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{module:attention,exports:attention.exports,Date,Map,Set,Math,Infinity,console},{filename:attentionFile});
+const empty={renewals:[],domains:[],reclaim:[],seats:[],keys:[],secrets:[],lowStock:[],approvals:{access:0,rotations:0}};
+const secretItems=attention.exports.attentionItems({...empty,secrets:[{id:'a',name:'Build signing',expiresAt:inDays(-2)},{id:'b',name:'Store API',expiresAt:inDays(4)}]},now);
+assert.equal(JSON.stringify(secretItems.map(i=>[i.id,i.tone])),JSON.stringify([['a','danger'],['b','warning']]));count++;
+assert.equal(attention.exports.attentionBySection(secretItems).secrets,2);count++;
+assert.match(read('apps/server/src/domains/inventory/inventory-asset-extras.ts'),/studioVaultSecret\.findMany\(\{ where: \{ inventoryKey: \{ is: null \}, revokedAt: null, expiresAt: \{ not: null, lte: expiryHorizon \} \}/);count++;
 const ui=read('packages/renderer/src/features/inventory/InventoryKeyCustodyReview.tsx');
 assert.match(ui,/recipient_access_expires_soon/);count++;
 assert.match(ui,/vault_expires_soon/);count++;
-assert.match(read('packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx'),/attention\.vaultPastDue/);count++;
 console.log(`G26 Batch E expiry checks: ${count}/${count} passed`);

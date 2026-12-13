@@ -36,8 +36,11 @@ check('Both routes mount lazy workspaces, not Settings shortcuts', () => {
   assert.match(registry, /<Inventory isAdmin=\{isAdmin\} pinConfigured=\{pinConfigured\}/);
   assert.match(registry, /definition.adminOnly && !context.isAdmin/);
   assert.match(workspace, /MyInventoryLicensesPanel/);
-  assert.match(workspace, /StudioInventoryPanel key=\{`\$\{assetKind\}:\$\{focusAsset\}`\} initialAssetId=\{focusAsset\} includeKeyPools=\{false\}/);
-  assert.match(workspace, /StudioInventoryKeyPools people=\{people\}/);
+  // One sidebar mounts each catalog; an item opened from elsewhere remounts its section focused on it.
+  assert.match(workspace, /<AssetCatalog key=\{key\} group="equipment" focusId=\{focus\.id\} \/>/);
+  assert.match(workspace, /<AssetCatalog key=\{key\} group="licenses" focusId=\{focus\.id\} \/>/);
+  assert.match(workspace, /<KeyPools key=\{key\} focusId=\{focus\.id\} \/>/);
+  assert.match(workspace, /<VaultManager key=\{key\} focusId=\{focus\.id\} \/>/);
   assert.doesNotMatch(studio, /<StudioVaultPanel|<StudioInventoryPanel/);
 });
 check('Vault uses server-side admin authorization and employee Inventory is separately scoped', () => {

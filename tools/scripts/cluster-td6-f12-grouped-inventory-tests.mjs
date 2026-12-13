@@ -121,16 +121,16 @@ await test('Offboarding ends digital access but retains physical custody and evi
  assert.match(read('packages/renderer/src/features/settings/StudioOffboardingPanel.tsx'),/physical allocations still awaiting custody disposition/);
 });
 await test('Inventory provides on-demand, secret-free deadline and custody summary',()=>{
- const route=read('apps/server/src/domains/inventory/studio-inventory-vault-routes.ts');
+ const route=read('apps/server/src/domains/inventory/inventory-asset-extras.ts');
  assert.match(route,/app\.get\("\/api\/admin\/inventory\/attention"/);
- assert.match(route,/digitalSeatsPastDue, physicalCustodyOpen, keysExpiring, keysPastDue/);
+ assert.match(route,/attention: \{ \.\.\.attentionBySection\(items\)/);
  assert.ok(!route.includes('encryptedValue: true, firstRevealedAt'));
- assert.match(read('packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx'),/Check expiring and overdue items/);
+ assert.match(read('packages/renderer/src/features/inventory/InventoryWorkspacePage.tsx'),/api<Attention>\("\/api\/admin\/inventory\/attention"\)/);
 });
 await test('Prisma migration and editor panels expose new lease/custody contracts',()=>{
  const schema=read('apps/server/prisma/schema.prisma');const mig=read('apps/server/prisma/migrations/20261019001500_td6_grouped_inventory_custody_leases/migration.sql');
  assert.ok(mig.includes('firstRevealedAt')&&mig.includes('expiresAt'));
  assert.match(schema,/model StudioInventoryAllocation \{/);
- assert.match(read('packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx'),/Extend seat lease/);
+ assert.match(read('packages/renderer/src/features/inventory/AssetCatalog.tsx'),/Extend seat lease/);
 });
 console.log(`${tests}/${tests} TD6 grouped Inventory/People/Key lifecycle checks passed`);

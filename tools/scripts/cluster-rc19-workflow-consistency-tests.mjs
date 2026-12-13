@@ -36,11 +36,12 @@ for (const [input,expected] of cases) check(()=>{
   if(expected!==null)assert.ok(actual?.includes(expected));
 });
 const server=read('apps/server/src/domains/integrations/integration-routes.ts');
-const inventory=read('packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx');
+const inventory=read('packages/renderer/src/features/inventory/AssetCatalog.tsx');
+const keys=read('packages/renderer/src/features/inventory/KeyPools.tsx');
 const vault=read('packages/renderer/src/features/inventory/VaultManager.tsx');
 const repo=read('packages/renderer/src/features/admin/ProductionIntegrationAdminPages.tsx');
-const css=read('packages/renderer/src/features/inventory/inventory-workspace.css');
-for(const file of ['apps/server/src/domains/source-control/repository-hosting-policy.ts','apps/server/src/domains/integrations/integration-routes.ts','packages/renderer/src/features/settings/StudioInventoryVaultPanel.tsx','packages/renderer/src/features/inventory/VaultManager.tsx','packages/renderer/src/features/admin/ProductionIntegrationAdminPages.tsx']){
+const css=read('packages/renderer/src/features/inventory/inventory.css');
+for(const file of ['apps/server/src/domains/source-control/repository-hosting-policy.ts','apps/server/src/domains/integrations/integration-routes.ts','packages/renderer/src/features/inventory/AssetCatalog.tsx','packages/renderer/src/features/inventory/KeyPools.tsx','packages/renderer/src/features/inventory/VaultManager.tsx','packages/renderer/src/features/admin/ProductionIntegrationAdminPages.tsx']){
   check(()=>{
     const parsed=ts.createSourceFile(file,read(file),ts.ScriptTarget.Latest,true,file.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
     assert.equal(parsed.parseDiagnostics.length,0,parsed.parseDiagnostics.map(d=>ts.flattenDiagnosticMessageText(d.messageText,' ')).join('\n'));
@@ -51,15 +52,17 @@ for(const [source,pattern,explanation] of [
   [repo,/hostingMode: repositoryConnectionId \? "remote" : "cluster"/,'explicit modes'],
   [repo,/if \(!id\) setRemoteUrl\(""\)/,'clear stale remote'],
   [repo,/"source_commit", "integration_connection"\], debounceMs: 750/,'no generic job refresh'],
-  [inventory,/allocationsLoadedFor === selected\.id && !allocationsLoading/,'capacity owner'],
-  [inventory,/!allocationsReady \|\| !assignment\.userId/,'assignment admission'],
-  [inventory,/sequence !== allocationSequence\.current \|\| selectedAssetRef\.current !== id/,'stale allocations'],
-  [inventory,/seq !== poolKeysSeq\.current \|\| chosenPoolRef\.current !== id/,'stale key pages'],
-  [inventory,/document\.visibilityState === "hidden"/,'hide plaintext on blur'],
-  [inventory,/poolSequence !== poolKeysSeq\.current/,'late key reveal'],
+  // The item panel is keyed by asset/pool id, so a response can only land in the panel that asked.
+  [inventory,/<AssetPanel key=\{selected\.id\}/,'capacity owner'],
+  [inventory,/disabled=\{!ready \|\| free < 1\}/,'assignment admission'],
+  [inventory,/if \(seq !== sequence\.current\) return;\n\s*setAllocations\(/,'stale allocations'],
+  [keys,/<PoolPanel key=\{selected\.id\}/,'key panel owner'],
+  [keys,/if \(seq !== sequence\.current\) return;\n\s*onPool\(response\.pool\)/,'stale key pages'],
+  [keys,/document\.visibilityState === "hidden"/,'hide plaintext on blur'],
+  [keys,/if \(seq !== sequence\.current \|\| document\.visibilityState === "hidden"\) return;/,'late key reveal'],
   [vault,/revealSequence !== revealRequestId\.current \|\| selectedSecretRef\.current !== item\.id/,'late vault reveal'],
-  [inventory,/poolCreatorOpen && <div className="cluster-key-pool-creator"/,'on-demand creator'],
-  [css,/\.cluster-key-pool-key-grid/,'key metadata cards'],
+  [keys,/panel=\{creating\s*\? <PoolCreator/,'on-demand creator'],
+  [css,/\.inv-key \{ display: grid;/,'key metadata rows'],
   [repo,/queryApi<RepositoryStateDetail>\(/,'on-demand repository history'],
   [repo,/repositoryDetail\?\.repositoryId === selectedRepository\.id/,'repository detail owner'],
   [repo,/detail\.commits\.slice\(0, 10\)/,'bounded commit history'],

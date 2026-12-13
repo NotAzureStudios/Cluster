@@ -3,11 +3,11 @@ import { api, formatApiError } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterButton } from "../../components/ClusterButton";
+import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
-import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterVisualComposition } from "../../components/ClusterVisualMetrics";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
-import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { InvBlock, InvEmpty, InvFacts, InvField, InvFilter, InvForm, InvList, InvPanel, InvRow, InvToolbar, InvView, due, shortDate, useInventory, type Tone } from "./inventory-ui";
 
 type VaultRecord = {
   id: string; name: string; kind: string; fingerprint: string;
@@ -15,80 +15,39 @@ type VaultRecord = {
   expiresAt?: string | null; revokedAt?: string | null;
 };
 type VaultPage = { secrets: VaultRecord[]; nextCursor: string | null };
-type VaultRotationReview = { id: string; secretId: string; expectedRevision: number; requestedById: string;
+export type VaultRotationReview = { id: string; secretId: string; expectedRevision: number; requestedById: string;
   reviewedById: string | null; status: string; reason: string; reviewReason: string | null;
   requestedAt: string; expiresAt: string; externalStatus: string | null; externalNote: string | null };
 
+const KINDS: Array<[string, string, ClusterIconName]> = [["integration", "Integration", "link"], ["password", "Password", "lock"], ["license_key", "License key", "ticket"], ["game_key", "Game key", "game"], ["other", "Other", "file"]];
+const kindLabel = (kind: string) => KINDS.find(([id]) => id === kind)?.[1] || kind;
+const kindIcon = (kind: string): ClusterIconName => KINDS.find(([id]) => id === kind)?.[2] || "lock";
 function secretState(item: VaultRecord) {
   return item.revokedAt ? "Revoked" : item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now() ? "Expired" : "Active";
 }
+function secretStatus(item: VaultRecord): { label: string; tone?: Tone } {
+  const state = secretState(item);
+  if (state === "Revoked") return { label: "Revoked" };
+  if (state === "Expired") return { label: "Expired", tone: "danger" };
+  const soon = due(item.expiresAt, "Expires", "Expired", 7);
+  return soon?.tone ? soon : { label: "Active", tone: "good" };
+}
 
 /** Raw values stay in component memory only. The list projection never requests ciphertext. */
-export function VaultManager() {
-  const [createOpen, setCreateOpen] = useState(false);
-  const [reviewsOpen, setReviewsOpen] = useState(false);
-  const [metadataOpen, setMetadataOpen] = useState(false);
-  const [rotationOpen, setRotationOpen] = useState(false);
+export function VaultManager({ focusId = "" }: { focusId?: string }) {
   const [records, setRecords] = useState<VaultRecord[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(focusId);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "expired" | "revoked">(focusId ? "all" : "active");
   const [kindFilter, setKindFilter] = useState("all");
-  const [createDraft, setCreateDraft] = useState({ name: "", kind: "integration", value: "", expiresAt: "" });
-  const [metadata, setMetadata] = useState({ name: "", kind: "integration", expiresAt: "" });
-  const [replacement, setReplacement] = useState("");
-  const [rotationReason, setRotationReason] = useState("");
-  const [externalStatus, setExternalStatus] = useState("pending_external_update");
-  const [externalNote, setExternalNote] = useState("");
-  const [rotationReviews, setRotationReviews] = useState<VaultRotationReview[]>([]);
-  const [rotationReviewsTruncated, setRotationReviewsTruncated] = useState(false);
-  const [reviewsError, setReviewsError] = useState("");
-  const [reviewsLoading, setReviewsLoading] = useState(false);
-  const [reviewsLoaded, setReviewsLoaded] = useState(false);
-  const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestId = useRef(0);
-  const revealRequestId = useRef(0);
-  const selectedSecretRef = useRef(selectedId);
-  selectedSecretRef.current = selectedId;
-  const reviewsRequestId = useRef(0);
-  const mutationLock = useRef(false);
   const mounted = useRef(true);
   const selected = records.find((item) => item.id === selectedId) || null;
-  const visible = records; // Status filtering happens in PostgreSQL before cursor pagination.
-  const detailsVisible = Boolean(selected || createOpen || reviewsOpen);
-
-  function conceal() {
-    revealRequestId.current++; // Late reveal responses must never reopen a concealed credential.
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setRevealed(null);
-  }
-
-  // Secret metadata search must never trigger a privileged review queue query.
-  // Keep the independent approval workflow isolated so a review failure cannot
-  // prevent an administrator from inspecting non-secret metadata.
-  async function loadReviews() {
-    const sequence = ++reviewsRequestId.current;
-    setReviewsLoading(true);
-    try {
-      const reviews = await api<{ reviews: VaultRotationReview[]; truncated: boolean }>("/api/admin/vault/rotation-reviews");
-      if (!mounted.current || sequence !== reviewsRequestId.current) return;
-      setRotationReviews(reviews.reviews || []);
-      setReviewsLoaded(true);
-      setRotationReviewsTruncated(Boolean(reviews.truncated));
-      setReviewsError("");
-    } catch (failure) {
-      if (mounted.current && sequence === reviewsRequestId.current) setReviewsError(formatApiError(failure));
-    } finally {
-      if (mounted.current && sequence === reviewsRequestId.current) setReviewsLoading(false);
-    }
-  }
 
   async function load(next: string | null = null, q = search) {
     const sequence = ++requestId.current;
@@ -104,7 +63,6 @@ export function VaultManager() {
       const rows = result.secrets || [];
       setRecords((current) => next ? [...current.filter((item) => !rows.some((row) => row.id === item.id)), ...rows] : rows);
       setCursor(result.nextCursor || null);
-      if (!next) setSelectedId((current) => rows.some((row) => row.id === current) ? current : "");
       setError("");
     } catch (failure) {
       if (mounted.current && sequence === requestId.current) setError(formatApiError(failure));
@@ -112,59 +70,141 @@ export function VaultManager() {
       if (mounted.current && sequence === requestId.current) setLoading(false);
     }
   }
-
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; requestId.current++; }; }, []);
   useEffect(() => {
-    mounted.current = true;
-    const onHidden = () => { if (document.visibilityState === "hidden") { conceal(); setReplacement(""); setCreateDraft((draft) => ({ ...draft, value: "" })); } };
-    document.addEventListener("visibilitychange", onHidden);
-    return () => { mounted.current = false; requestId.current++; reviewsRequestId.current++; document.removeEventListener("visibilitychange", onHidden); if (timer.current) clearTimeout(timer.current); };
-  }, []);
-  useEffect(() => {
-    const timeout = setTimeout(() => { conceal(); void load(null, search); }, 250);
+    const timeout = setTimeout(() => void load(null, search), search ? 250 : 0);
     return () => { clearTimeout(timeout); requestId.current++; };
   }, [search, statusFilter, kindFilter]);
+  const close = () => { setSelectedId(""); setCreateOpen(false); setExpanded(false); };
+  const counts = { active: records.filter((record) => secretState(record) === "Active").length, expired: records.filter((record) => secretState(record) === "Expired").length, revoked: records.filter((record) => secretState(record) === "Revoked").length };
+
+  const list = <>
+    <InvToolbar search={search} onSearch={setSearch} placeholder="Search secrets"
+      filter={<>
+        <InvFilter label="Show" value={statusFilter} onChange={setStatusFilter} options={[["active", "Active"], ["expired", "Expired"], ["revoked", "Revoked"], ["all", "All"]]} />
+        <InvFilter label="Type" value={kindFilter} onChange={setKindFilter} options={[["all", "All types"], ...KINDS.map(([id, label]) => [id, label] as [string, string])]} />
+      </>}>
+      <ClusterButton variant="primary" size="compact" onClick={() => { setSelectedId(""); setCreateOpen(true); }}><ClusterIcon name="plus" />New secret</ClusterButton>
+    </InvToolbar>
+    {records.length && statusFilter === "all" ? <ClusterVisualComposition label={cursor ? "Loaded credentials · more available" : "Credential states"} total={records.length} parts={[
+      { label: "Active", value: counts.active, tone: "good" }, { label: "Expired", value: counts.expired, tone: "warning" }, { label: "Revoked", value: counts.revoked, tone: "neutral" },
+    ]} /> : null}
+    {error ? <p className="inv-note inv-note--error" role="alert">{error}</p> : null}
+    <InvList label="Stored secret metadata" loading={loading}
+      empty={<InvEmpty icon="lock" title={search || statusFilter !== "active" || kindFilter !== "all" ? "No matching secrets" : "No secrets yet"}
+        action={search || statusFilter !== "active" || kindFilter !== "all" ? <ClusterButton size="compact" variant="quiet" onClick={() => { setSearch(""); setStatusFilter("active"); setKindFilter("all"); }}>Clear filters</ClusterButton> : <ClusterButton size="compact" variant="primary" onClick={() => setCreateOpen(true)}><ClusterIcon name="plus" />New secret</ClusterButton>} />}
+      more={cursor ? <ClusterButton size="compact" variant="quiet" disabled={loading} onClick={() => void load(cursor)}>Load more</ClusterButton> : null}>
+      {records.map((item) => <InvRow key={item.id} icon={kindIcon(item.kind)} title={item.name} subtitle={kindLabel(item.kind)} status={secretStatus(item)} selected={item.id === selectedId}
+        onClick={() => { setCreateOpen(false); setSelectedId((id) => id === item.id ? "" : item.id); }} />)}
+    </InvList>
+    <p className="inv-footnote"><ClusterIcon name="lock" />Admins only · every reveal is audited</p>
+  </>;
+
+  return <InvView open={Boolean(selected || createOpen)} expanded={expanded} list={list} panel={createOpen
+    ? <SecretCreator expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close} onCreated={async () => { setCreateOpen(false); await load(); }} />
+    : selected ? <SecretPanel key={selected.id} item={selected} expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close} onChanged={() => load(null, search)} /> : null} />;
+}
+
+function SecretCreator({ expanded, onExpand, onClose, onCreated }: { expanded: boolean; onExpand: () => void; onClose: () => void; onCreated: () => Promise<void> }) {
+  const [createDraft, setCreateDraft] = useState({ name: "", kind: "integration", value: "", expiresAt: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { refreshCounts } = useInventory();
+  // A half-typed secret never survives the tab being hidden.
   useEffect(() => {
-    conceal(); setReplacement("");
-    const item = records.find((record) => record.id === selectedId);
-    setMetadata(item ? { name: item.name, kind: item.kind, expiresAt: item.expiresAt ? item.expiresAt.slice(0, 16) : "" } : { name: "", kind: "integration", expiresAt: "" });
-  }, [selectedId, selected?.revision]);
+    const onHidden = () => { if (document.visibilityState === "hidden") setCreateDraft((draft) => ({ ...draft, value: "" })); };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => document.removeEventListener("visibilitychange", onHidden);
+  }, []);
+  async function create() {
+    if (!createDraft.name.trim() || !createDraft.value || busy) return;
+    setBusy(true); setError("");
+    try {
+      await api("/api/admin/vault/secrets", { method: "POST", body: JSON.stringify({ ...createDraft, name: createDraft.name.trim(), expiresAt: createDraft.expiresAt ? new Date(createDraft.expiresAt).toISOString() : null }) });
+      setCreateDraft({ name: "", kind: "integration", value: "", expiresAt: "" });
+      refreshCounts(); await onCreated();
+    } catch (failure) { setError(formatApiError(failure)); } finally { setBusy(false); }
+  }
+  return <InvPanel icon={kindIcon(createDraft.kind)} title="New secret" expanded={expanded} onExpand={onExpand} onClose={onClose} notice={{ error, clear: () => setError("") }}>
+    {createDraft.kind === "game_key" || createDraft.kind === "license_key" ? <p className="inv-note">Keys you hand out to people belong in a key pool under Keys. Store one here only if the studio itself uses it.</p> : null}
+    <InvForm title="Secret" submit="Store secret" busy={busy} disabled={!createDraft.name.trim() || !createDraft.value} onCancel={onClose} onSubmit={() => void create()}>
+      <InvField label="Name" wide><ClusterInput autoFocus maxLength={160} value={createDraft.name} onChange={(event) => setCreateDraft((draft) => ({ ...draft, name: event.target.value }))} /></InvField>
+      <InvField label="Type"><ClusterNativeSelect value={createDraft.kind} onChange={(event) => setCreateDraft((draft) => ({ ...draft, kind: event.target.value }))}>{KINDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</ClusterNativeSelect></InvField>
+      <InvField label="Expires (optional)"><ClusterInput type="datetime-local" value={createDraft.expiresAt} onChange={(event) => setCreateDraft((draft) => ({ ...draft, expiresAt: event.target.value }))} /></InvField>
+      <InvField label="Value" wide><ClusterInput {...SECRET_INPUT_PROPS} maxLength={16384} value={createDraft.value} onChange={(event) => setCreateDraft((draft) => ({ ...draft, value: event.target.value }))} /></InvField>
+    </InvForm>
+  </InvPanel>;
+}
+
+function SecretPanel({ item, expanded, onExpand, onClose, onChanged }: { item: VaultRecord; expanded: boolean; onExpand: () => void; onClose: () => void; onChanged: () => Promise<void> }) {
+  const [metadataOpen, setMetadataOpen] = useState(false);
+  const [rotationOpen, setRotationOpen] = useState(false);
+  const [metadata, setMetadata] = useState({ name: item.name, kind: item.kind, expiresAt: item.expiresAt ? item.expiresAt.slice(0, 16) : "" });
+  const [replacement, setReplacement] = useState("");
+  const [rotationReason, setRotationReason] = useState("");
+  const [externalStatus, setExternalStatus] = useState("pending_external_update");
+  const [externalNote, setExternalNote] = useState("");
+  const [rotationReviews, setRotationReviews] = useState<VaultRotationReview[]>([]);
+  const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const { refreshCounts } = useInventory();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revealRequestId = useRef(0);
+  const selectedSecretRef = useRef(item.id);
+  selectedSecretRef.current = item.id;
+  const mutationLock = useRef(false);
+  const mounted = useRef(true);
+  const active = secretState(item) === "Active";
+  const reviews = rotationReviews.filter((review) => review.secretId === item.id && ["pending", "approved"].includes(review.status));
+
+  function conceal() {
+    revealRequestId.current++; // Late reveal responses must never reopen a concealed credential.
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setRevealed(null);
+  }
+  async function loadReviews() {
+    try {
+      const result = await api<{ reviews: VaultRotationReview[] }>("/api/admin/vault/rotation-reviews");
+      if (mounted.current) setRotationReviews(result.reviews || []);
+    } catch (failure) { if (mounted.current) setError(formatApiError(failure)); }
+  }
+  useEffect(() => {
+    mounted.current = true;
+    void loadReviews();
+    const onHidden = () => { if (document.visibilityState === "hidden") { conceal(); setReplacement(""); } };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => { mounted.current = false; conceal(); document.removeEventListener("visibilitychange", onHidden); };
+  }, []);
+  useEffect(() => { conceal(); setMetadata({ name: item.name, kind: item.kind, expiresAt: item.expiresAt ? item.expiresAt.slice(0, 16) : "" }); }, [item.revision]);
 
   async function mutate(task: () => Promise<void>) {
     if (mutationLock.current) return;
     mutationLock.current = true;
     setBusy(true); setError(""); setNotice(""); conceal();
-    try { await task(); if (mounted.current) await Promise.all([load(null, search), loadReviews()]); }
-    catch (failure) { if (mounted.current) setError(`${formatApiError(failure)} Reload Vault metadata before retrying an uncertain write.`); }
+    try { await task(); if (mounted.current) await Promise.all([onChanged(), loadReviews()]); refreshCounts(); }
+    catch (failure) { if (mounted.current) setError(`${formatApiError(failure)} Reload before retrying.`); }
     finally { mutationLock.current = false; if (mounted.current) setBusy(false); }
   }
 
-  async function create() {
-    if (!createDraft.name.trim() || !createDraft.value || mutationLock.current) return;
-    const payload = { ...createDraft, name: createDraft.name.trim(), expiresAt: createDraft.expiresAt ? new Date(createDraft.expiresAt).toISOString() : null };
-    await mutate(async () => {
-      await api("/api/admin/vault/secrets", { method: "POST", body: JSON.stringify(payload) });
-      setCreateDraft({ name: "", kind: "integration", value: "", expiresAt: "" });
-      setCreateOpen(false);
-      setNotice("Secret encrypted and stored. Only metadata appears in this list.");
-    });
-  }
-
-  async function updateMetadata(item: VaultRecord) {
-    if (mutationLock.current || !metadata.name.trim() || secretState(item) !== "Active") return;
-    const confirmed = await confirmCluster({ title: "Update secret metadata", message: `Change the label, classification or expiration of ${item.name}? The encrypted value is not returned or modified.`, confirmLabel: "Save changes" });
+  async function updateMetadata() {
+    if (mutationLock.current || !metadata.name.trim() || !active) return;
+    const confirmed = await confirmCluster({ title: "Update secret details", message: `Change the name, type or expiry of ${item.name}? Its value is not read or changed.`, confirmLabel: "Save changes" });
     if (!confirmed) return;
     await mutate(async () => {
       await api(`/api/admin/vault/secrets/${encodeURIComponent(item.id)}`, {
         method: "PATCH", headers: { "X-Cluster-Confirmation": "UPDATE VAULT SECRET METADATA" },
         body: JSON.stringify({ name: metadata.name.trim(), kind: metadata.kind, expiresAt: metadata.expiresAt ? new Date(metadata.expiresAt).toISOString() : null, expectedRevision: item.revision }),
       });
-      setNotice("Vault record details updated without disclosing its value.");
+      setMetadataOpen(false); setNotice("Details saved.");
     });
   }
 
-  async function reveal(item: VaultRecord) {
-    if (mutationLock.current || secretState(item) !== "Active") return;
-    const confirmed = await confirmCluster({ title: "Reveal sensitive credential", message: `Reveal ${item.name}? This privileged operation is audited. The plaintext is displayed for at most 20 seconds.`, confirmLabel: "Reveal" });
+  async function reveal() {
+    if (mutationLock.current || !active) return;
+    const confirmed = await confirmCluster({ title: "Reveal secret", message: `Reveal ${item.name}? This is audited and shows for 20 seconds.`, confirmLabel: "Reveal" });
     if (!confirmed || mutationLock.current || selectedSecretRef.current !== item.id) return;
     mutationLock.current = true; setBusy(true); setError(""); conceal();
     const revealSequence = revealRequestId.current;
@@ -177,175 +217,128 @@ export function VaultManager() {
     finally { mutationLock.current = false; if (mounted.current) setBusy(false); }
   }
 
-  async function requestRotation(item: VaultRecord) {
-    if (mutationLock.current || secretState(item) !== "Active" || rotationReason.trim().length < 12) return;
-    const confirmed = await confirmCluster({ title: "Request independent Vault rotation review",
-      message: `Ask another administrator to approve replacement of ${item.name}? Do not enter replacement plaintext until the review is approved.`,
-      confirmLabel: "Request review" });
-    if (!confirmed || selectedId !== item.id) return;
+  async function requestRotation() {
+    if (mutationLock.current || !active || rotationReason.trim().length < 12) return;
+    const confirmed = await confirmCluster({ title: "Request rotation", message: `Ask another admin to approve replacing ${item.name}? Enter the new value only after approval.`, confirmLabel: "Request review" });
+    if (!confirmed) return;
     await mutate(async () => {
       await api(`/api/admin/vault/secrets/${encodeURIComponent(item.id)}/rotation-requests`, {
         method: "POST", headers: { "X-Cluster-Confirmation": "REQUEST VAULT ROTATION" },
         body: JSON.stringify({ expectedRevision: item.revision, reason: rotationReason.trim() }),
       });
       setRotationReason(""); setReplacement("");
-      setNotice("Rotation requested. A different administrator must review it within 24 hours.");
+      setNotice("Rotation requested. Another admin reviews it within 24 hours.");
     });
   }
 
-  async function decideRotation(review: VaultRotationReview, decision: "approve" | "reject") {
-    if (mutationLock.current) return;
-    const reason = await promptCluster({ title: `${decision === "approve" ? "Approve" : "Reject"} rotation request`,
-      label: "Review reason (minimum 8 characters)",
-      message: `Review the replacement of a standalone Vault credential? Your account must differ from the requester. No plaintext is disclosed.`,
-      confirmLabel: decision === "approve" ? "Approve request" : "Reject request" });
-    if (!reason || reason.trim().length < 8) return;
-    await mutate(async () => {
-      await api(`/api/admin/vault/rotation-reviews/${encodeURIComponent(review.id)}/decision`, {
-        method: "POST", headers: { "X-Cluster-Confirmation": "REVIEW VAULT ROTATION" },
-        body: JSON.stringify({ decision, reason: reason.trim() }),
-      });
-      setNotice("Independent review recorded. The requester must supply fresh replacement plaintext to complete an approval.");
-    });
-  }
-
-  async function commitRotation(item: VaultRecord, review: VaultRotationReview) {
-    if (mutationLock.current || !replacement || externalNote.trim().length < 12 || selectedId !== item.id) return;
-    const confirmed = await confirmCluster({ title: "Commit independently reviewed rotation",
-      message: `Replace ${item.name} using its approved review? This changes Cluster Vault only. External provider state remains unverified.`,
-      confirmLabel: "Replace encrypted credential", tone: "danger" });
+  async function commitRotation(review: VaultRotationReview) {
+    if (mutationLock.current || !replacement || externalNote.trim().length < 12) return;
+    const confirmed = await confirmCluster({ title: "Replace secret", message: `Replace ${item.name} with the new value? Update the provider yourself; Cluster only changes its own copy.`, confirmLabel: "Replace", tone: "danger" });
     if (!confirmed || mutationLock.current) return;
     const value = replacement;
     await mutate(async () => {
       await api(`/api/admin/vault/rotation-reviews/${encodeURIComponent(review.id)}/commit`, {
         method: "POST", headers: { "X-Cluster-Confirmation": "ROTATE VAULT SECRET" },
-        body: JSON.stringify({ value, expectedRevision: item.revision, externalStatus,
-          externalNote: externalNote.trim() }),
+        body: JSON.stringify({ value, expectedRevision: item.revision, externalStatus, externalNote: externalNote.trim() }),
       });
-      setReplacement(""); setExternalNote("");
-      setNotice("Reviewed Vault replacement committed. Independently verify dependent services and revoke the old provider credential.");
+      setReplacement(""); setExternalNote(""); setRotationOpen(false);
+      setNotice("Replaced. Check the services that use it, then revoke the old credential at the provider.");
     });
   }
 
-  async function revoke(item: VaultRecord) {
-    if (mutationLock.current || secretState(item) !== "Active") return;
-    const proof = await promptCluster({ title: "Revoke stored secret", message: `Revoking ${item.name} prevents any further reveal or rotation. This cannot be undone.`, label: "Type REVOKE", expectedValue: "REVOKE", confirmLabel: "Revoke permanently", tone: "danger" });
+  async function revoke() {
+    if (mutationLock.current || !active) return;
+    const proof = await promptCluster({ title: "Revoke secret", message: `Revoking ${item.name} stops any further reveal or rotation. This can't be undone.`, label: "Type REVOKE", expectedValue: "REVOKE", confirmLabel: "Revoke permanently", tone: "danger" });
     if (proof !== "REVOKE") return;
     await mutate(async () => {
       await api(`/api/admin/vault/secrets/${encodeURIComponent(item.id)}/revoke`, { method: "POST", headers: { "X-Cluster-Confirmation": "REVOKE VAULT SECRET" }, body: JSON.stringify({ expectedRevision: item.revision }) });
-      setNotice("Secret revoked. No plaintext value was returned.");
+      setNotice("Revoked.");
     });
   }
 
-  return <section className="cluster-resource-workspace__body" aria-label="Vault secret manager">
-    {records.length ? <div className="cluster-vault-summary" aria-label="Vault overview">
-      <div className="cluster-vault-visual-status">
-        <ClusterVisualComposition label={cursor ? "Loaded credentials · more available" : "Credential states"} total={records.length} parts={[
-          { label: "Active", value: records.filter((record) => secretState(record) === "Active").length, tone: "good" },
-          { label: "Expired", value: records.filter((record) => secretState(record) === "Expired").length, tone: "warning" },
-          { label: "Revoked", value: records.filter((record) => secretState(record) === "Revoked").length, tone: "neutral" },
-        ]} />
-      </div>
-    </div> : null}
-    {/* One toolbar: category, search, state and refresh; reviews and new secret on the right. */}
-    <div className="cluster-vault-toolbar">
-    <nav className="cluster-vault-categories" aria-label="Credential categories">{([
-      ["all", "All", "lock"], ["password", "Passwords", "lock"], ["integration", "Integrations", "link"], ["license_key", "Licenses", "game"], ["game_key", "Game keys", "game"], ["other", "Other", "file"]
-    ] as const).map(([id, label, icon]) => <ClusterButton key={id} size="compact" variant="quiet" selected={kindFilter === id} aria-pressed={kindFilter === id} onClick={() => { conceal(); setSelectedId(""); setKindFilter(id); }}><ClusterIcon name={icon} /> {label}</ClusterButton>)}</nav>
-      <ClusterSearchField aria-label="Search Vault metadata" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search labels or classifications…" />
-      <ClusterNativeSelect aria-label="Filter Vault status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-        <option value="all">All states</option><option value="active">Active</option><option value="expired">Expired</option><option value="revoked">Revoked</option>
-      </ClusterNativeSelect>
-      <ClusterButton size="compact" disabled={busy || loading} variant="quiet" aria-label="Refresh" title="Refresh" onClick={() => { conceal(); void load(); if (reviewsOpen || rotationOpen) void loadReviews(); }}><ClusterIcon name="refresh" /></ClusterButton>
-      <span className="cluster-vault-toolbar-spacer" />
-      {reviewsLoaded && rotationReviews.some((review) => review.status === "pending") && <span className="cluster-vault-review-indicator" role="status"><ClusterIcon name="bell" /> {rotationReviews.filter((review) => review.status === "pending").length} pending reviews</span>}
-      <ClusterButton size="compact" variant="secondary" onClick={() => { setReviewsOpen((open) => !open); setSelectedId(""); if (!reviewsOpen) void loadReviews(); }} aria-expanded={reviewsOpen}><ClusterIcon name="bell" /> Reviews</ClusterButton>
-      <ClusterButton variant="primary" size="compact" onClick={() => { setCreateOpen((open) => !open); setSelectedId(""); conceal(); }} aria-expanded={createOpen}><ClusterIcon name={createOpen ? "close" : "plus"} />{createOpen ? "Close" : "New secret"}</ClusterButton>
-    </div>
-    {error && <p role="alert" className="settings-card-v092">{error}</p>}
-    {notice && <p role="status" className="settings-card-v092">{notice}</p>}
-    <div className={`cluster-vault-grid vault-catalog-v29 ${detailsVisible ? "has-inspector" : ""}`}>
-      <div className="cluster-vault-records" aria-label="Stored secret metadata">
-        {visible.map((item) => <ClusterButton key={item.id} className="cluster-vault-record settings-card-v092" variant="quiet" aria-pressed={selectedId === item.id} onClick={() => { conceal(); setSelectedId((id) => id === item.id ? "" : item.id); setCreateOpen(false); setMetadataOpen(false); setRotationOpen(false); }}>
-          <span className="cluster-vault-record__glyph"><ClusterIcon name={item.kind === "password" ? "lock" : item.kind === "license_key" || item.kind === "game_key" ? "game" : "link"} treatment="duotone" /></span>
-          <span className="cluster-vault-record__text"><strong>{item.name}</strong><small>{item.kind.replaceAll("_", " ")}</small></span><span className={`cluster-vault-record__state state-${secretState(item).toLowerCase()}`}>{secretState(item)}</span>
-        </ClusterButton>)}
-        {loading && [1,2,3].map((row) => <div className="cluster-resource-skeleton-item" role="status" aria-label="Loading Vault records" key={row}><span/><div><strong/><small/></div></div>)}
-        {!loading && !visible.length && <div className="cluster-vault-empty"><ClusterIcon name="lock" treatment="duotone" /><strong>No records</strong><small>{search || statusFilter !== "all" || kindFilter !== "all" ? "No matching metadata." : "Create a record to get started."}</small>{(search || statusFilter !== "all" || kindFilter !== "all") && <ClusterButton size="compact" variant="quiet" onClick={() => { setSearch(""); setStatusFilter("all"); setKindFilter("all"); }}>Clear filters</ClusterButton>}</div>}
-        {cursor && <ClusterButton disabled={loading || busy} onClick={() => void load(cursor)}>Load more records</ClusterButton>}
-      </div>
-      {detailsVisible && <div className="cluster-vault-details" aria-label="Credential details">
-        <div className="settings-card-v092">
-          <div className="cluster-vault-inspector-heading"><h2>{selected?.name || (createOpen ? "New secret" : "Rotation reviews")}</h2><ClusterButton size="compact" variant="quiet" aria-label="Close credential details" onClick={() => { conceal(); setSelectedId(""); setCreateOpen(false); setReviewsOpen(false); setMetadataOpen(false); setRotationOpen(false); }}><ClusterIcon name="close" /></ClusterButton></div>
-          {!selected && !createOpen && !reviewsOpen && <div className="cluster-vault-detail-empty"><ClusterIcon name="lock" treatment="duotone" /><span>Select a credential to inspect its metadata and permissions.</span></div>}
-          {selected && <>
-            <p>{selected.kind.replaceAll("_", " ")} · {secretState(selected)} · Revision {selected.revision}</p>
-            <p className="muted tight">Fingerprint: <code>{selected.fingerprint.slice(0, 20)}…</code></p>
-            <p className="muted tight">Created: {new Date(selected.createdAt).toLocaleString()}{selected.expiresAt ? ` · Expires: ${new Date(selected.expiresAt).toLocaleString()}` : ""}</p>
-            {revealed?.id === selected.id && <div className="cluster-vault-secret" role="group" aria-label="Temporarily revealed secret">
-              <strong>Plaintext · clears after 20 seconds</strong><code>{revealed.value}</code>
-              <div className="cluster-vault-actions"><ClusterButton size="compact" onClick={() => void copyClusterText(revealed.value).then((ok) => { if (mounted.current) setNotice(ok ? "Copied. Your operating system may retain the clipboard value." : "Clipboard copy failed."); })}>Copy</ClusterButton><ClusterButton size="compact" onClick={conceal}>Hide now</ClusterButton></div>
-            </div>}
-            {secretState(selected) === "Active" && <>
-              <div className="cluster-vault-actions"><ClusterButton disabled={busy} variant="secondary" onClick={() => void reveal(selected)}>Reveal secret</ClusterButton><ClusterButton disabled={busy} variant="secondary" onClick={() => void revoke(selected)}>Revoke…</ClusterButton></div>
-              <ClusterButton variant="quiet" size="compact" onClick={() => setMetadataOpen((open) => !open)} aria-expanded={metadataOpen}><ClusterIcon name="settings" /> Details {metadataOpen ? "▴" : "▾"}</ClusterButton>
-              {metadataOpen && <div className="cluster-vault-metadata">
-                <label className="field"><span>Record label</span><ClusterInput maxLength={160} value={metadata.name} onChange={(event) => setMetadata((draft) => ({ ...draft, name: event.target.value }))} /></label>
-                <label className="field"><span>Classification</span><ClusterNativeSelect value={metadata.kind} onChange={(event) => setMetadata((draft) => ({ ...draft, kind: event.target.value }))}><option value="integration">Integration</option><option value="password">Password</option><option value="license_key">License key</option><option value="game_key">Game key</option><option value="other">Other</option></ClusterNativeSelect></label>
-                <label className="field"><span>Expires at (optional)</span><ClusterInput type="datetime-local" value={metadata.expiresAt} onChange={(event) => setMetadata((draft) => ({ ...draft, expiresAt: event.target.value }))} /></label>
-                <ClusterButton disabled={busy || !metadata.name.trim()} variant="secondary" onClick={() => void updateMetadata(selected)}>Save metadata</ClusterButton>
-              </div>}
-              <ClusterButton variant="quiet" size="compact" onClick={() => { setRotationOpen((open) => !open); if (!rotationOpen) void loadReviews(); }} aria-expanded={rotationOpen}><ClusterIcon name="sync" /> Rotate {rotationOpen ? "▴" : "▾"}</ClusterButton>
-              {rotationOpen && <div className="settings-card-v092">
-                <strong>Independent rotation review</strong>
-                <p className="muted tight">Request without a plaintext replacement. A separate administrator must approve. Approval expires after 24 hours or any credential revision change.</p>
-                <label className="field"><span>Business justification (12+ characters)</span><ClusterInput maxLength={1000} value={rotationReason} onChange={(event) => setRotationReason(event.target.value)} /></label>
-                <ClusterButton disabled={busy || rotationReason.trim().length < 12} variant="secondary" onClick={() => void requestRotation(selected)}>Request rotation approval</ClusterButton>
-                {rotationReviews.filter((review) => review.secretId === selected.id && ["pending", "approved"].includes(review.status)).map((review) =>
-                  <div key={review.id} className="settings-card-v092">
-                    <p><strong>{review.status === "approved" ? "Approved" : "Awaiting independent review"}</strong> · Expires {new Date(review.expiresAt).toLocaleString()}</p>
-                    <p className="muted tight">Reason: {review.reason}</p>
-                    {review.status === "pending" && <div className="cluster-vault-actions">
-                      <ClusterButton disabled={busy} variant="secondary" onClick={() => void decideRotation(review, "approve")}>Approve (independent admin)</ClusterButton>
-                      <ClusterButton disabled={busy} variant="secondary" onClick={() => void decideRotation(review, "reject")}>Reject</ClusterButton>
-                    </div>}
-                    {review.status === "approved" && <>
-                      <label className="field"><span>Replacement value (only now)</span><ClusterInput {...SECRET_INPUT_PROPS} maxLength={16384} value={replacement} onChange={(event) => setReplacement(event.target.value)} /></label>
-                      <label className="field"><span>External provider disposition, operator-declared</span><ClusterNativeSelect value={externalStatus} onChange={(event) => setExternalStatus(event.target.value)}><option value="pending_external_update">Still pending</option><option value="updated_by_operator">Operator reports updated</option><option value="not_applicable">Not applicable</option></ClusterNativeSelect></label>
-                      <label className="field"><span>Disposition note (no credentials)</span><ClusterInput maxLength={1000} value={externalNote} onChange={(event) => setExternalNote(event.target.value)} /></label>
-                      <ClusterButton disabled={busy || !replacement || externalNote.trim().length < 12} onClick={() => void commitRotation(selected, review)}>Commit reviewed replacement…</ClusterButton>
-                    </>}
-                  </div>)}
-              </div>}
-            </>}
-          </>}
-        </div>
-        <div className="settings-card-v092 cluster-vault-review-queue" aria-label="Vault rotation approval queue">
-          <ClusterButton size="compact" variant="quiet" onClick={() => { setReviewsOpen((open) => !open); if (!reviewsOpen) void loadReviews(); }} aria-expanded={reviewsOpen}><ClusterIcon name="bell" /> Rotation queue · {rotationReviews.filter((review) => review.status === "pending").length} {reviewsOpen ? "▴" : "▾"}</ClusterButton>
-          {reviewsOpen && <>
-          {reviewsLoading && <p role="status">Loading reviews…</p>}
-          {reviewsError && <p role="alert">{reviewsError} <ClusterButton size="compact" onClick={() => void loadReviews()}>Retry</ClusterButton></p>}
-          <h2>Rotation reviews</h2>
-          <p className="muted tight">A different administrator must approve each pending request. Replacement values are never part of this queue.</p>
-          {rotationReviews.filter((review) => review.status === "pending").map((review) => <div key={review.id} className="settings-card-v092">
-            <strong>Pending rotation</strong><p className="muted tight">Requested {new Date(review.requestedAt).toLocaleString()} · Expires {new Date(review.expiresAt).toLocaleString()}</p>
-            <p>{review.reason}</p>
-            <ClusterButton disabled={busy} variant="secondary" onClick={() => void decideRotation(review, "approve")}>Approve</ClusterButton>
-            <ClusterButton disabled={busy} variant="secondary" onClick={() => void decideRotation(review, "reject")}>Reject</ClusterButton>
-          </div>)}
-          {rotationReviewsTruncated && <p role="status">More than 100 reviews exist. This snapshot is incomplete; request queue pagination remains outstanding.</p>}
-          </>}
-        </div>
-        {createOpen && <div className="settings-card-v092 cluster-vault-new-secret">
-          <h2 className="sr-only">New secret</h2>
-          <label className="field"><span>Label</span><ClusterInput maxLength={160} value={createDraft.name} onChange={(event) => setCreateDraft((draft) => ({ ...draft, name: event.target.value }))} /></label>
-          <label className="field"><span>Kind</span><ClusterNativeSelect value={createDraft.kind} onChange={(event) => setCreateDraft((draft) => ({ ...draft, kind: event.target.value }))}><option value="integration">Integration</option><option value="password">Password</option><option value="license_key">License key</option><option value="game_key">Game key</option><option value="other">Other</option></ClusterNativeSelect></label>
-          <label className="field"><span>Secret value</span><ClusterInput {...SECRET_INPUT_PROPS} maxLength={16384} value={createDraft.value} onChange={(event) => setCreateDraft((draft) => ({ ...draft, value: event.target.value }))} /></label>
-          <label className="field"><span>Expires at (optional)</span><ClusterInput type="datetime-local" value={createDraft.expiresAt} onChange={(event) => setCreateDraft((draft) => ({ ...draft, expiresAt: event.target.value }))} /></label>
-          <ClusterButton variant="primary" disabled={busy || !createDraft.name.trim() || !createDraft.value} onClick={() => void create()}>Store secret</ClusterButton>
-        </div>}
-      </div>}
-    </div>
-    <p className="cluster-vault-security-note"><ClusterIcon name="lock" /> Admin-only · Reveals are audited · Clipboard contents may persist</p>
-  </section>;
+  const expiry = due(item.expiresAt, "Expires", "Expired", 7);
+  return <InvPanel icon={kindIcon(item.kind)} title={item.name} subtitle={kindLabel(item.kind)} status={secretStatus(item)} expanded={expanded} onExpand={onExpand} onClose={() => { conceal(); onClose(); }}
+    notice={{ error, message: notice, clear: () => { setError(""); setNotice(""); } }}
+    actions={active ? <>
+      <ClusterButton size="compact" variant="primary" disabled={busy} onClick={() => void reveal()}><ClusterIcon name="lock" />Reveal</ClusterButton>
+      <ClusterButton size="compact" variant="quiet" selected={rotationOpen} onClick={() => setRotationOpen((open) => !open)}><ClusterIcon name="sync" />Rotate{reviews.length ? ` · ${reviews.length}` : ""}</ClusterButton>
+      <ClusterButton size="compact" variant="quiet" selected={metadataOpen} onClick={() => setMetadataOpen((open) => !open)}><ClusterIcon name="pen" />Edit</ClusterButton>
+      <span className="inv-panel__spacer" />
+      <ClusterButton size="compact" variant="quiet" className="inv-danger" disabled={busy} onClick={() => void revoke()}>Revoke…</ClusterButton>
+    </> : null}>
+    {revealed?.id === item.id && <div className="inv-secret" role="group" aria-label="Revealed secret">
+      <code>{revealed.value}</code>
+      <ClusterButton size="compact" variant="quiet" onClick={() => void copyClusterText(revealed.value).then((ok) => { if (mounted.current) setNotice(ok ? "Copied. Your clipboard may keep it." : "Couldn't copy."); })}>Copy</ClusterButton>
+      <ClusterButton size="compact" variant="quiet" onClick={conceal}>Hide now</ClusterButton>
+      <i className="inv-secret__timer" aria-hidden="true" />
+    </div>}
+    {metadataOpen && <div className="inv-slot"><InvForm title="Edit details" submit="Save" busy={busy} disabled={!metadata.name.trim()} onCancel={() => setMetadataOpen(false)} onSubmit={() => void updateMetadata()}>
+      <InvField label="Name" wide><ClusterInput maxLength={160} value={metadata.name} onChange={(event) => setMetadata((draft) => ({ ...draft, name: event.target.value }))} /></InvField>
+      <InvField label="Type"><ClusterNativeSelect value={metadata.kind} onChange={(event) => setMetadata((draft) => ({ ...draft, kind: event.target.value }))}>{KINDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</ClusterNativeSelect></InvField>
+      <InvField label="Expires"><ClusterInput type="datetime-local" value={metadata.expiresAt} onChange={(event) => setMetadata((draft) => ({ ...draft, expiresAt: event.target.value }))} /></InvField>
+    </InvForm></div>}
+    {rotationOpen && <div className="inv-slot">
+      {!reviews.length ? <InvForm title="Request rotation" submit="Request approval" busy={busy} disabled={rotationReason.trim().length < 12} onCancel={() => setRotationOpen(false)} onSubmit={() => void requestRotation()}>
+        <InvField label="Why (12+ characters)" wide><ClusterInput maxLength={1000} value={rotationReason} onChange={(event) => setRotationReason(event.target.value)} /></InvField>
+      </InvForm> : null}
+      {reviews.map((review) => review.status === "approved" ? <InvForm key={review.id} title="Approved · enter the new value" submit="Replace secret" tone="danger" busy={busy} disabled={!replacement || externalNote.trim().length < 12} onCancel={() => setRotationOpen(false)} onSubmit={() => void commitRotation(review)}>
+        <InvField label="New value" wide><ClusterInput {...SECRET_INPUT_PROPS} maxLength={16384} value={replacement} onChange={(event) => setReplacement(event.target.value)} /></InvField>
+        <InvField label="Provider"><ClusterNativeSelect value={externalStatus} onChange={(event) => setExternalStatus(event.target.value)}><option value="pending_external_update">Not updated yet</option><option value="updated_by_operator">Updated</option><option value="not_applicable">Not applicable</option></ClusterNativeSelect></InvField>
+        <InvField label="Note (12+ characters, no secrets)"><ClusterInput maxLength={1000} value={externalNote} onChange={(event) => setExternalNote(event.target.value)} /></InvField>
+      </InvForm> : <p key={review.id} className="inv-note"><ClusterIcon name="clock" />Waiting for another admin · {review.reason}<span className="inv-note__aside">expires {shortDate(review.expiresAt)}</span></p>)}
+    </div>}
+    <InvBlock title="Details">
+      <InvFacts rows={[
+        ["Expires", item.expiresAt ? <span data-tone={expiry?.tone}>{shortDate(item.expiresAt)} · {expiry?.label}</span> : "Never"],
+        ["Created", shortDate(item.createdAt)],
+        ["Changed", shortDate(item.updatedAt)],
+        ["Revoked", item.revokedAt ? shortDate(item.revokedAt) : null],
+        ["Fingerprint", <code key="fp">{item.fingerprint.slice(0, 16)}</code>],
+        ["Revision", item.revision],
+      ]} />
+    </InvBlock>
+  </InvPanel>;
+}
+
+/** Pending rotation requests for Approvals. Replacement values are never part of this queue. */
+export function VaultRotationQueue({ onCount }: { onCount?: (count: number) => void }) {
+  const [rotationReviews, setRotationReviews] = useState<VaultRotationReview[] | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const { refreshCounts, open } = useInventory();
+  async function loadReviews() {
+    try {
+      const result = await api<{ reviews: VaultRotationReview[]; truncated: boolean }>("/api/admin/vault/rotation-reviews");
+      const pending = (result.reviews || []).filter((review) => review.status === "pending");
+      setRotationReviews(pending); onCount?.(pending.length);
+      const page = await api<VaultPage>("/api/admin/vault/secrets?status=active").catch(() => ({ secrets: [] as VaultRecord[] }));
+      setNames(Object.fromEntries((page.secrets || []).map((secret) => [secret.id, secret.name])));
+    } catch (failure) { setError(formatApiError(failure)); setRotationReviews([]); }
+  }
+  useEffect(() => { void loadReviews(); }, []);
+  async function decideRotation(review: VaultRotationReview, decision: "approve" | "reject") {
+    if (busy) return;
+    const reason = await promptCluster({ title: `${decision === "approve" ? "Approve" : "Reject"} rotation`, label: "Reason (8+ characters)",
+      message: "You must be a different admin from the one who asked. No secret is shown.", confirmLabel: decision === "approve" ? "Approve" : "Reject" });
+    if (!reason || reason.trim().length < 8) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/admin/vault/rotation-reviews/${encodeURIComponent(review.id)}/decision`, { method: "POST", headers: { "X-Cluster-Confirmation": "REVIEW VAULT ROTATION" }, body: JSON.stringify({ decision, reason: reason.trim() }) });
+      setNotice(decision === "approve" ? "Approved. The requester enters the new value." : "Rejected.");
+      await loadReviews(); refreshCounts();
+    } catch (failure) { setError(formatApiError(failure)); } finally { setBusy(false); }
+  }
+  if (!rotationReviews) return null;
+  return <InvBlock title="Secret rotations" aside={<small>{rotationReviews.length}</small>}>
+    {error ? <p className="inv-note inv-note--error" role="alert">{error}</p> : null}
+    {notice ? <p className="inv-note" role="status">{notice}</p> : null}
+    {rotationReviews.length ? <ul className="inv-approvals">{rotationReviews.map((review) => <li key={review.id}>
+      <span className="inv-row__icon"><ClusterIcon name="sync" /></span>
+      <span className="inv-row__copy"><button type="button" className="inv-link" onClick={() => open("secrets", review.secretId)}>{names[review.secretId] || "Secret"}</button><small>{review.reason} · expires {shortDate(review.expiresAt)}</small></span>
+      <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void decideRotation(review, "reject")}>Reject</ClusterButton>
+      <ClusterButton size="compact" variant="primary" disabled={busy} onClick={() => void decideRotation(review, "approve")}>Approve</ClusterButton>
+    </li>)}</ul> : <p className="inv-muted">No rotations waiting.</p>}
+  </InvBlock>;
 }

@@ -9,7 +9,7 @@ import { ClusterTextInput } from "../../components/ClusterTextInput";
 import "./domains-manager.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 
-type Domain = {
+export type Domain = {
   id: string; domain: string; note: string | null; revision: number;
   registrar: string | null; expiresOn: string | null;
   verificationState: string; verifiedAt: string | null;
@@ -33,6 +33,18 @@ export function renewalLabel(days: number | null) {
   return days > 60 ? `Renews in ${Math.round(days / 30)} mo` : `Renews in ${days}d`;
 }
 
+/** Every registered domain, following the cursor up to 500. */
+export async function loadAllDomains() {
+  const all: Domain[] = [];
+  let after = "";
+  do {
+    const page = await api<{ domains: Domain[]; nextCursor: string | null }>(`/api/admin/domains${after ? `?after=${encodeURIComponent(after)}` : ""}`);
+    all.push(...page.domains);
+    after = page.nextCursor || "";
+  } while (after && all.length < 500);
+  return all;
+}
+
 /** Studio domains in one place: renewal, DNS proof of ownership, and
  * pointing a hostname at this server. */
 export function DomainsManager() {
@@ -44,16 +56,8 @@ export function DomainsManager() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    try {
-      const all: Domain[] = [];
-      let after = "";
-      do {
-        const page = await api<{ domains: Domain[]; nextCursor: string | null }>(`/api/admin/domains${after ? `?after=${encodeURIComponent(after)}` : ""}`);
-        all.push(...page.domains);
-        after = page.nextCursor || "";
-      } while (after && all.length < 500);
-      setDomains(all); setError("");
-    } catch (reason) { setDomains([]); setError(formatApiError(reason)); }
+    try { setDomains(await loadAllDomains()); setError(""); }
+    catch (reason) { setDomains([]); setError(formatApiError(reason)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -100,7 +104,8 @@ export function DomainsManager() {
   </section>;
 }
 
-function DomainDetail({ domain, onClose, onChanged }: { domain: Domain; onClose: () => void; onChanged: () => Promise<void> }) {
+/** `bare` drops the header for hosts that draw their own (Inventory's item panel). */
+export function DomainDetail({ domain, onClose, onChanged, bare = false }: { domain: Domain; onClose: () => void; onChanged: () => Promise<void>; bare?: boolean }) {
   const [registrar, setRegistrar] = useState(domain.registrar || "");
   const [expiresOn, setExpiresOn] = useState(domain.expiresOn?.slice(0, 10) || "");
   const [note, setNote] = useState(domain.note || "");
@@ -121,12 +126,12 @@ function DomainDetail({ domain, onClose, onChanged }: { domain: Domain; onClose:
     try { await action(); await onChanged(); setStatus(label); } catch (reason) { setStatus(formatApiError(reason)); } finally { setBusy(false); }
   }
 
-  return <article className="dm__detail" aria-label={domain.domain}>
-    <header className="dm__detail-head">
+  return <article className={`dm__detail${bare ? " dm__detail--bare" : ""}`} aria-label={domain.domain}>
+    {bare ? null : <header className="dm__detail-head">
       <ClusterIconButton size="compact" className="dm__back" label="All domains" onClick={onClose}><ClusterIcon name="chevron-left" /></ClusterIconButton>
       <div><h3>{domain.domain}</h3><small data-tone={renewalTone(days)}>{renewalLabel(days)}</small></div>
       <a className="dm__visit" href={`https://${domain.domain}`} target="_blank" rel="noreferrer" aria-label={`Open ${domain.domain}`}><ClusterIcon name="globe" /></a>
-    </header>
+    </header>}
     {status ? <p className="dm__status" role="status">{status}</p> : null}
 
     <h4>Renewal</h4>

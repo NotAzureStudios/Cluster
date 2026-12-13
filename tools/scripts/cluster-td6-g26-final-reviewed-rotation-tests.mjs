@@ -155,6 +155,6 @@ await test('Prisma migration and UI require independent rotation',()=>{
  const sql=readFileSync('apps/server/prisma/migrations/20261103000000_td6_g26_reviewed_vault_rotation/migration.sql','utf8');
  const ui=readFileSync('packages/renderer/src/features/inventory/VaultManager.tsx','utf8');
  assert.match(schema,/model StudioVaultRotationReview/);assert.match(sql,/CREATE TABLE "StudioVaultRotationReview"/);
- for(const s of ['rotation-requests','rotation-reviews','Independent rotation review','Commit reviewed replacement'])assert.ok(ui.includes(s),s);
+ for(const s of ['rotation-requests','rotation-reviews','Request rotation','ROTATE VAULT SECRET','You must be a different admin'])assert.ok(ui.includes(s),s);
 });
 console.log(`G26 reviewed Vault rotation: ${checks}/${checks} passed`);

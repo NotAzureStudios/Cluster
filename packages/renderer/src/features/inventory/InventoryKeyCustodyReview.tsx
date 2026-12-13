@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
+import { ClusterIcon } from "../../components/ClusterIcon";
+import { InvBlock } from "./inventory-ui";
 
 type CustodyCase = { keyId: string; userId: string | null; revision: number;
   expiresAt: string | null; firstRevealedAt: string | null; reason: string; requiresReview: boolean };
 type CustodyReview = { asOf: string; poolTitle: string; cases: CustodyCase[];
   nextCursor: string | null; scope: string; hasGlobalCounts: false; revealsAuthorized: false; containsVaultSecrets: false };
 const explanation: Record<string, string> = {
-  no_known_custody_blocker: "No known custody blocker (PIN and fresh reveal authorization still required)",
-  pool_closed: "Key pool is closed",
-  key_expired: "Key assignment expired",
-  key_expires_soon: "Key assignment expires within seven days",
-  vault_revoked: "Linked Vault secret revoked",
-  vault_expired: "Linked Vault secret expired",
-  vault_expires_soon: "Linked Vault secret expires within seven days",
-  recipient_missing: "Recipient account not found",
-  recipient_inactive: "Recipient no longer has active access",
-  recipient_access_expires_soon: "Recipient access expires within seven days",
+  no_known_custody_blocker: "No known blocker",
+  pool_closed: "Pool is closed",
+  key_expired: "Assignment expired",
+  key_expires_soon: "Expires within 7 days",
+  vault_revoked: "Vault record revoked",
+  vault_expired: "Vault record expired",
+  vault_expires_soon: "Vault record expires within 7 days",
+  recipient_missing: "Holder not found",
+  recipient_inactive: "Holder no longer has access",
+  recipient_access_expires_soon: "Holder's access ends within 7 days",
 };
 
 /** On-demand, administrative, secret-free review of assigned key custody. */
@@ -48,20 +50,18 @@ export function InventoryKeyCustodyReview({ poolId }: { poolId: string }) {
       if (sequence.current === current) setLoading(false);
     }
   };
-  return <div className="settings-card-v092">
-    <strong>Assigned-key custody & Vault readiness</strong>
-    <p className="muted tight">Inspect linked Vault status, key leases and recipient lifecycle without exposing secret material. This is a point-in-time review, not disclosure approval.</p>
-    <ClusterButton type="button" disabled={loading} onClick={() => void load()}>{loading ? "Checking…" : "Inspect assigned keys"}</ClusterButton>
-    {error && <p role="alert">{error}</p>}
+  const flagged = rows.filter((item) => item.requiresReview);
+  return <InvBlock title="Custody check" aside={<ClusterButton size="compact" variant="quiet" disabled={loading} onClick={() => void load()}><ClusterIcon name="refresh" />{loading ? "Checking…" : review ? "Check again" : "Inspect assigned keys"}</ClusterButton>}>
+    {error && <p className="inv-note inv-note--error" role="alert">{error}</p>}
+    {!review && !error ? <p className="inv-muted">Checks each assigned key's lease, its Vault record and the holder's access. No key values are loaded.</p> : null}
     {review && <>
-      <p role="status" className="muted tight">Checked {new Date(review.asOf).toLocaleString()}. {rows.filter((item) => item.requiresReview).length} of {rows.length} loaded assignments need review. Counts cover loaded pages only.</p>
-      {rows.length === 0 && <p>No assigned keys in this pool on the loaded page.</p>}
-      {rows.map((item) => <div key={item.keyId} className="studio-explanation-v272">
-        <strong>Key {item.keyId.slice(0, 8)}… · {item.requiresReview ? "Attention" : "No known blocker"}</strong>
-        <p>{explanation[item.reason] || "Unknown state, review required"} · Recipient {item.userId || "missing"}{item.expiresAt ? ` · Lease ends ${new Date(item.expiresAt).toLocaleDateString()}` : ""}</p>
-      </div>)}
-      {review.nextCursor && <ClusterButton type="button" disabled={loading} onClick={() => void load(review.nextCursor || undefined)}>Load next 50 assigned keys</ClusterButton>}
-      <p className="muted tight">No keys, ciphertext, Vault identifiers, authorization grants or fingerprints are sent to this view. Refresh before taking a separate administrative action.</p>
+      <p role="status" className="inv-muted">{flagged.length ? `${flagged.length} of ${rows.length} need review` : rows.length ? `All ${rows.length} assigned keys look fine` : "No assigned keys"} · {new Date(review.asOf).toLocaleTimeString()}</p>
+      <ul className="inv-keys">{flagged.map((item) => <li key={item.keyId}><div className="inv-key">
+        <code>{item.keyId.slice(0, 8)}</code>
+        <span className="inv-key__holder">{explanation[item.reason] || "Unknown state, review required"}</span>
+        {item.expiresAt ? <span className="inv-pill" data-tone="warning">{new Date(item.expiresAt).toLocaleDateString()}</span> : null}
+      </div></li>)}</ul>
+      {review.nextCursor && <ClusterButton size="compact" variant="quiet" disabled={loading} onClick={() => void load(review.nextCursor || undefined)}>Check the next 50</ClusterButton>}
     </>}
-  </div>;
+  </InvBlock>;
 }

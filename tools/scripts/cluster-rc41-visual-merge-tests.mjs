@@ -11,7 +11,7 @@ equal(summarizeLoadedProjectHealth([{health:{tone:'good'},completeness:Number.Na
 equal(summarizeLoadedProjectHealth([{health:{tone:'good'},completeness:-15},{health:{tone:'good'},completeness:500}]).averageReadiness,50,'average clamps out-of-range readiness');
 const base=new URL('../../packages/renderer/src/',import.meta.url);
 const src=(path)=>readFileSync(new URL(path,base),'utf8');
-const inventory=src('features/settings/StudioInventoryVaultPanel.tsx');
+const inventory=src('features/inventory/AssetCatalog.tsx')+src('features/inventory/InventoryWorkspacePage.tsx');
 check(src('features/inventory/InventoryOverview.tsx').includes('"/api/admin/inventory/overview"'), 'inventory overview reads server-wide totals');
 check(!inventory.includes('Active shown'), 'duplicate inventory kpis removed');
 check(inventory.includes('"/api/admin/inventory/attention"'), 'existing audit action preserved');

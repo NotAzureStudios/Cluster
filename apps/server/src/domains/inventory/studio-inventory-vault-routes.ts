@@ -193,52 +193,21 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
 
   // Studio-level, on-demand governance overview. Counts are authoritative; there
   // is no periodic browser poll and no secret-bearing key or Vault projection.
-  app.get("/api/admin/inventory/attention", async (request: any, reply: any) => {
-    if (!(await admin(request, reply))) return;
-    reply.header("Cache-Control", "no-store");
-    const now = new Date();
-    const soon = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const digital = { status: "active", asset: { kind: { in: ["digital", "license"] } } };
-    const month = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const [renewalsDue, domainsExpiring] = await Promise.all([
-      prisma.studioInventoryAsset.count({ where: { status: "active", renewsOn: { lte: month } } }),
-      prisma.studioManagedDomain.count({ where: { expiresOn: { lte: month } } }),
-    ]);
-    const [digitalSeatsExpiring, digitalSeatsPastDue, physicalCustodyOpen, keysExpiring, keysPastDue, vaultExpiring, vaultPastDue] = await Promise.all([
-      prisma.studioInventoryAllocation.count({ where: { ...digital, expiresAt: { gt: now, lte: soon } } }),
-      prisma.studioInventoryAllocation.count({ where: { ...digital, expiresAt: { lte: now } } }),
-      prisma.studioInventoryAllocation.count({ where: { status: "active", asset: { kind: { in: ["physical", "equipment"] } } } }),
-      prisma.studioInventoryKey.count({ where: { status: "assigned", expiresAt: { gt: now, lte: soon } } }),
-      prisma.studioInventoryKey.count({ where: { status: "assigned", expiresAt: { lte: now } } }),
-      prisma.studioVaultSecret.count({ where: { revokedAt: null, expiresAt: { gt: now, lte: soon } } }),
-      prisma.studioVaultSecret.count({ where: { revokedAt: null, expiresAt: { lte: now } } }),
-    ]);
-    return { ok: true, asOf: now.toISOString(), windowDays: 7, renewalsDue, domainsExpiring, digitalSeatsExpiring, digitalSeatsPastDue, physicalCustodyOpen, keysExpiring, keysPastDue, vaultExpiring, vaultPastDue };
-  });
-
-  // One glance at the whole inventory: what's there, what's in use, what's due.
+  // What's there and what's in use; what's due comes from /attention.
   app.get("/api/admin/inventory/overview", async (request: any, reply: any) => {
     if (!(await admin(request, reply))) return;
     reply.header("Cache-Control", "no-store");
-    const now = new Date();
-    const horizon = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
-    const [byKind, retired, seatAssets, seatsUsed, equipmentOut, assets, domains, holders, keyPools] = await Promise.all([
+    const [byKind, retired, seatAssets, seatsUsed, equipmentOut, holders, keyPools] = await Promise.all([
       prisma.studioInventoryAsset.groupBy({ by: ["kind"], where: { status: "active" }, _count: { _all: true } }),
       prisma.studioInventoryAsset.count({ where: { status: "retired" } }),
       prisma.studioInventoryAsset.aggregate({ where: { status: "active", kind: { in: ["digital", "license"] } }, _sum: { capacity: true } }),
       prisma.studioInventoryAllocation.aggregate({ where: { status: "active", asset: { kind: { in: ["digital", "license"] } } }, _sum: { quantity: true } }),
       prisma.studioInventoryAllocation.count({ where: { status: "active", asset: { kind: { in: ["physical", "equipment"] } } } }),
-      prisma.studioInventoryAsset.findMany({ where: { status: "active", renewsOn: { not: null, lte: horizon } }, select: { id: true, title: true, kind: true, provider: true, renewsOn: true, cost: true }, orderBy: { renewsOn: "asc" }, take: 20 }),
-      prisma.studioManagedDomain.findMany({ where: { expiresOn: { not: null, lte: horizon } }, select: { id: true, domain: true, registrar: true, expiresOn: true }, orderBy: { expiresOn: "asc" }, take: 20 }),
       prisma.studioInventoryAllocation.groupBy({ by: ["userId"], where: { status: "active" }, _sum: { quantity: true }, orderBy: { _sum: { quantity: "desc" } }, take: 8 }),
       prisma.studioInventoryKey.groupBy({ by: ["status"], _count: { _all: true } }),
     ]);
     const people = holders.length ? await prisma.user.findMany({ where: { id: { in: holders.map((row: any) => row.userId) } }, select: { id: true, displayName: true, preferredName: true, username: true } }) : [];
     const name = new Map(people.map((user: any) => [user.id, user.preferredName || user.displayName || user.username]));
-    const upcoming = [
-      ...assets.map((row: any) => ({ kind: "asset", id: row.id, title: row.title, detail: [row.provider, row.cost].filter(Boolean).join(" · "), due: row.renewsOn })),
-      ...domains.map((row: any) => ({ kind: "domain", id: row.id, title: row.domain, detail: row.registrar || "", due: row.expiresOn })),
-    ].sort((a, b) => new Date(a.due).getTime() - new Date(b.due).getTime()).slice(0, 20);
     return {
       ok: true,
       assets: Object.fromEntries(byKind.map((row: any) => [row.kind, row._count._all])),
@@ -246,7 +215,6 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
       seats: { total: seatAssets._sum.capacity || 0, used: seatsUsed._sum.quantity || 0 },
       equipmentOut,
       keys: Object.fromEntries(keyPools.map((row: any) => [row.status, row._count._all])),
-      upcoming,
       holders: holders.map((row: any) => ({ userId: row.userId, name: name.get(row.userId) || "Former member", items: row._sum.quantity || 0 })),
     };
   });
@@ -270,13 +238,17 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
       cursor: z.string().trim().min(1).max(160).optional(),
       q: z.string().trim().max(160).optional(),
       kind: z.enum(["physical", "equipment", "digital", "license"]).optional(),
+      // The sidebar's two catalogs: gear people check out, and seats people are issued.
+      group: z.enum(["equipment", "licenses"]).optional(),
+      id: z.string().trim().min(1).max(160).optional(),
       status: z.enum(["active", "retired"]).optional(),
     }).parse(request.query || {});
     const q = query.q || "";
     // Apply filters before cursor pagination. Filtering only the loaded client page
     // hides valid assets on later pages and makes the catalog dishonest.
     const where = {
-      ...(query.kind ? { kind: query.kind } : {}),
+      ...(query.kind ? { kind: query.kind } : query.group ? { kind: { in: query.group === "licenses" ? ["license", "digital"] : ["physical", "equipment"] } } : {}),
+      ...(query.id ? { id: query.id } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { provider: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }, { location: { contains: q, mode: "insensitive" } }, { kind: { contains: q, mode: "insensitive" } }] } : {}),
     };

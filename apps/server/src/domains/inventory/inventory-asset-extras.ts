@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { ATTENTION_DAY_MS, attentionBySection, attentionItems, EXPIRY_WINDOW_DAYS, RENEWAL_WINDOW_DAYS } from "./inventory-attention.js";
 
 // Inventory asset extras: photos, spend by project and month, seats to
 // reclaim, and low stock. Admin-only except a holder viewing their item's photo.
@@ -133,25 +134,47 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
   app.get("/api/admin/inventory/reclaim", async (request: any, reply: any) => {
     if (!(await admin(request, reply))) return;
     reply.header("Cache-Control", "no-store");
+    return { ok: true, items: await reclaimRows(prisma) };
+  });
+
+  // What needs someone to act, and how much is in each section: one answer for
+  // the overview, the sidebar and every section.
+  app.get("/api/admin/inventory/attention", async (request: any, reply: any) => {
+    if (!(await admin(request, reply))) return;
+    reply.header("Cache-Control", "no-store");
     const now = new Date();
-    const rows = await prisma.studioInventoryAllocation.findMany({
-      where: { status: "active", OR: [
-        { userId: { in: (await prisma.user.findMany({ where: { OR: [{ archived: true }, { accountState: { in: inactiveStates } }, { accessExpiresAt: { lte: now } }] }, select: { id: true }, take: 2000 })).map((user: any) => user.id) } },
-        { dueAt: { lte: now }, asset: { kind: { in: ["physical", "equipment"] } } },
-        // Unused: the holder was asked and didn't confirm within the grace period.
-        { idleNoticeAt: { lte: new Date(now.getTime() - IDLE_SEAT_GRACE_DAYS * DAY_MS) }, asset: { kind: { in: SEAT_KINDS } } },
-      ] },
-      select: { id: true, assetId: true, userId: true, quantity: true, dueAt: true, assignedAt: true, lastUsedAt: true, idleNoticeAt: true, asset: { select: { title: true, kind: true } } },
-      orderBy: { assignedAt: "asc" }, take: 200,
-    });
-    const people = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((row: any) => row.userId))] } }, select: { id: true, displayName: true, preferredName: true, username: true, archived: true, accountState: true, accessExpiresAt: true } }) : [];
-    const byId = new Map(people.map((person: any) => [person.id, person]));
-    return { ok: true, items: rows.map((row: any) => {
-      const person: any = byId.get(row.userId);
-      const left = !person || person.archived || inactiveStates.includes(person.accountState) || (person.accessExpiresAt && new Date(person.accessExpiresAt) <= now);
-      const overdue = row.dueAt && new Date(row.dueAt) <= now;
-      return { allocationId: row.id, assetId: row.assetId, assetTitle: row.asset?.title || "Asset", kind: row.asset?.kind, quantity: row.quantity, userId: row.userId, userName: person ? person.preferredName || person.displayName || person.username : "Former member", reason: left ? "left" : overdue ? "overdue" : "unused", dueAt: row.dueAt, lastUsedAt: row.lastUsedAt };
-    }) };
+    const renewalHorizon = new Date(now.getTime() + RENEWAL_WINDOW_DAYS * ATTENTION_DAY_MS);
+    const expiryHorizon = new Date(now.getTime() + EXPIRY_WINDOW_DAYS * ATTENTION_DAY_MS);
+    const [renewals, domains, reclaim, seatRows, keyRows, secrets, lowStock, access, rotations, kinds, pools, secretCount, domainCount] = await Promise.all([
+      prisma.studioInventoryAsset.findMany({ where: { status: "active", renewsOn: { not: null, lte: renewalHorizon } }, select: { id: true, title: true, kind: true, renewsOn: true }, take: 200 }),
+      prisma.studioManagedDomain.findMany({ where: { expiresOn: { not: null, lte: renewalHorizon } }, select: { id: true, domain: true, expiresOn: true }, take: 200 }),
+      reclaimRows(prisma, now),
+      prisma.studioInventoryAllocation.findMany({ where: { status: "active", expiresAt: { not: null, lte: expiryHorizon }, asset: { kind: { in: ["digital", "license"] } } }, select: { assetId: true, userId: true, expiresAt: true, asset: { select: { title: true } } }, take: 200 }),
+      prisma.studioInventoryKey.findMany({ where: { status: "assigned", expiresAt: { not: null, lte: expiryHorizon } }, select: { poolId: true, expiresAt: true, pool: { select: { title: true } } }, take: 500 }),
+      prisma.studioVaultSecret.findMany({ where: { inventoryKey: { is: null }, revokedAt: null, expiresAt: { not: null, lte: expiryHorizon } }, select: { id: true, name: true, expiresAt: true }, take: 200 }),
+      prisma.$queryRaw`SELECT "id", "title", "stockOnHand" FROM "StudioInventoryAsset" WHERE "status" = 'active' AND "stockOnHand" IS NOT NULL AND "lowStockAt" IS NOT NULL AND "stockOnHand" <= "lowStockAt" LIMIT 100`,
+      prisma.studioInventoryAccessRequest.count({ where: { status: "pending" } }),
+      prisma.studioVaultRotationReview.count({ where: { status: "pending", expiresAt: { gt: now } } }),
+      prisma.studioInventoryAsset.groupBy({ by: ["kind"], where: { status: "active" }, _count: { _all: true } }),
+      prisma.studioInventoryKeyPool.count({ where: { status: "active" } }),
+      prisma.studioVaultSecret.count({ where: { inventoryKey: { is: null }, revokedAt: null } }),
+      prisma.studioManagedDomain.count(),
+    ]);
+    const names = new Map((seatRows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(seatRows.map((row: any) => row.userId))] as string[] } }, select: { id: true, displayName: true, preferredName: true, username: true } }) : [])
+      .map((user: any) => [user.id, user.preferredName || user.displayName || user.username]));
+    const items = attentionItems({
+      renewals, domains, reclaim,
+      seats: seatRows.filter((row: any) => !reclaim.some((entry: any) => entry.assetId === row.assetId && entry.userId === row.userId)).map((row: any) => ({ assetId: row.assetId, assetTitle: row.asset?.title || "License", userName: names.get(row.userId) || "Someone", expiresAt: row.expiresAt })),
+      keys: keyRows.map((row: any) => ({ poolId: row.poolId, poolTitle: row.pool?.title || "Key pool", expiresAt: row.expiresAt })),
+      secrets, lowStock: (lowStock as any[]).map((row) => ({ id: row.id, title: row.title, stockOnHand: Number(row.stockOnHand) })),
+      approvals: { access, rotations },
+    }, now);
+    const byKind = Object.fromEntries(kinds.map((row: any) => [row.kind, row._count._all]));
+    return {
+      ok: true, asOf: now.toISOString(), items,
+      attention: { ...attentionBySection(items), approvals: access + rotations },
+      totals: { equipment: (byKind.physical || 0) + (byKind.equipment || 0), licenses: (byKind.license || 0) + (byKind.digital || 0), keys: pools, secrets: secretCount, domains: domainCount, approvals: access + rotations },
+    };
   });
 
   app.get("/api/admin/inventory/settings", async (request: any, reply: any) => {
@@ -181,5 +204,27 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
     reply.header("Cache-Control", "no-store");
     const rows = await prisma.$queryRaw`SELECT "id", "title", "stockOnHand", "lowStockAt" FROM "StudioInventoryAsset" WHERE "status" = 'active' AND "stockOnHand" IS NOT NULL AND "lowStockAt" IS NOT NULL AND "stockOnHand" <= "lowStockAt" ORDER BY "stockOnHand" ASC LIMIT 100`;
     return { ok: true, items: rows };
+  });
+}
+
+/** Seats and gear to take back: the holder has left, a checkout is overdue, or a seat sits unused. */
+export async function reclaimRows(prisma: any, now = new Date()) {
+  const rows = await prisma.studioInventoryAllocation.findMany({
+    where: { status: "active", OR: [
+      { userId: { in: (await prisma.user.findMany({ where: { OR: [{ archived: true }, { accountState: { in: inactiveStates } }, { accessExpiresAt: { lte: now } }] }, select: { id: true }, take: 2000 })).map((user: any) => user.id) } },
+      { dueAt: { lte: now }, asset: { kind: { in: ["physical", "equipment"] } } },
+      // Unused: the holder was asked and didn't confirm within the grace period.
+      { idleNoticeAt: { lte: new Date(now.getTime() - IDLE_SEAT_GRACE_DAYS * DAY_MS) }, asset: { kind: { in: SEAT_KINDS } } },
+    ] },
+    select: { id: true, assetId: true, userId: true, quantity: true, dueAt: true, assignedAt: true, lastUsedAt: true, idleNoticeAt: true, asset: { select: { title: true, kind: true } } },
+    orderBy: { assignedAt: "asc" }, take: 200,
+  });
+  const people = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((row: any) => row.userId))] } }, select: { id: true, displayName: true, preferredName: true, username: true, archived: true, accountState: true, accessExpiresAt: true } }) : [];
+  const byId = new Map(people.map((person: any) => [person.id, person]));
+  return rows.map((row: any) => {
+    const person: any = byId.get(row.userId);
+    const left = !person || person.archived || inactiveStates.includes(person.accountState) || (person.accessExpiresAt && new Date(person.accessExpiresAt) <= now);
+    const overdue = row.dueAt && new Date(row.dueAt) <= now;
+    return { allocationId: row.id, assetId: row.assetId, assetTitle: row.asset?.title || "Asset", kind: row.asset?.kind, quantity: row.quantity, userId: row.userId, userName: person ? person.preferredName || person.displayName || person.username : "Former member", reason: (left ? "left" : overdue ? "overdue" : "unused") as "left" | "overdue" | "unused", dueAt: row.dueAt, lastUsedAt: row.lastUsedAt };
   });
 }

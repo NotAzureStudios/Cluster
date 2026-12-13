@@ -3,12 +3,10 @@ import { api, formatApiError } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import { requestSecurityPin, openPinSettings } from "../../core/security-pin";
 import { ClusterButton } from "../../components/ClusterButton";
-import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { API_URL } from "../../core/api";
+import { InvBlock, InvEmpty, InvFacts, InvList, InvPanel, InvRow, InvView, assetIcon, due, shortDate } from "../inventory/inventory-ui";
 
-const ASSET_ICON = (kind: string) => kind === "license" ? "lock" : kind === "digital" ? "code" : kind === "equipment" ? "tools" : "inventory";
-const day = (value?: string | null) => value ? new Date(value).toLocaleDateString() : null;
 
 // Values are intentionally absent from list payloads. A PIN-verified reveal is
 // isolated to this view, never put in account preferences, drafts or app caches.
@@ -28,7 +26,8 @@ type AssignedAsset = {
 };
 type AssetPage = { allocations: AssignedAsset[]; nextCursor: string | null };
 
-export function MyInventoryLicensesPanel({ pinConfigured }: { pinConfigured: boolean }) {
+/** `embedded` drops the settings card when shown inside Inventory. */
+export function MyInventoryLicensesPanel({ pinConfigured, embedded = false }: { pinConfigured: boolean; embedded?: boolean }) {
   const [keys, setKeys] = useState<AssignedKey[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [allocations, setAllocations] = useState<AssignedAsset[]>([]);
@@ -39,6 +38,7 @@ export function MyInventoryLicensesPanel({ pinConfigured }: { pinConfigured: boo
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [openAsset, setOpenAsset] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null);
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
@@ -139,77 +139,59 @@ export function MyInventoryLicensesPanel({ pinConfigured }: { pinConfigured: boo
     }
   }
 
-  return (
-    <section className="settings-section-v092 inventory-recipient-keys inventory-resources-v22" aria-label="My licenses">
-      <div className="settings-panel-head-v092">
-        <div>
-          <h2>My resources</h2>
-        </div>
-        <ClusterButton disabled={loading || assetsLoading || Boolean(busyId)} onClick={() => { void load(); void loadAssets(); }}>Refresh</ClusterButton>
-      </div>
-      {error && <div role="alert" className="settings-card-v092"><p>{error}</p><ClusterButton disabled={loading || Boolean(busyId)} onClick={() => void load()}>Retry</ClusterButton></div>}
-      {notice && <p role="status" className="muted">{notice}</p>}
-      {!loading && !assetsLoading && !keys.length && !allocations.length && !error && (
-        <ClusterEmptyState compact kind="empty" title="Nothing assigned to you" description="Keys, equipment and license seats an admin assigns you appear here." />
-      )}
-      {allocations.length > 0 && <h3>Equipment & licenses <span className="inventory-resource-count-v22">{allocations.length}</span></h3>}
-      {allocations.length > 0 && <div className="my-inventory-v23">
-        <div className="cluster-inventory-catalog catalog-grid" role="list" aria-label="Your equipment and licenses">
-          {allocations.map((item) => <ClusterButton key={item.id} type="button" className={`cluster-inventory-item ${openAsset === item.id ? "active" : ""}`} aria-pressed={openAsset === item.id} onClick={() => setOpenAsset(openAsset === item.id ? null : item.id)}>
-            <span className="cluster-inventory-item__icon">{item.asset.photoExt ? <img src={`${API_URL}/api/inventory/assets/${encodeURIComponent(item.asset.id)}/photo?v=${item.asset.revision || 0}`} alt="" /> : <ClusterIcon name={ASSET_ICON(item.asset.kind)} treatment="duotone" />}</span>
-            <span className="cluster-inventory-item__identity"><strong>{item.asset.title}</strong><small>{item.asset.provider || item.asset.kind.replaceAll("_", " ")}</small></span>
-            <span className={`cluster-inventory-item__status ${(item.effectiveStatus || item.status) !== "active" ? "is-retired" : ""}`}>{(item.effectiveStatus || item.status) === "active" ? "In use" : item.effectiveStatus || item.status}</span>
-          </ClusterButton>)}
-        </div>
-        {(() => {
-          const item = allocations.find((entry) => entry.id === openAsset);
-          if (!item) return null;
-          const rows: Array<[string, React.ReactNode]> = ([
-            ["Kind", item.asset.kind.replaceAll("_", " ")], ["Provider", item.asset.provider], ["Serial", item.asset.reference], ["Location", item.asset.location],
-            ["Quantity", item.quantity > 1 ? String(item.quantity) : null], ["Assigned", day(item.assignedAt)],
-            ["Lease ends", item.expiresAt ? new Date(item.expiresAt).toLocaleString() : null], ["Renews", day(item.asset.renewsOn)], ["Warranty", day(item.asset.warrantyUntil)],
-            ["Link", item.asset.url ? <a href={item.asset.url} target="_blank" rel="noreferrer">{item.asset.url.replace(/^https?:\/\//, "").slice(0, 48)}</a> : null],
-          ] as Array<[string, React.ReactNode]>).filter((row) => Boolean(row[1]));
-          return <section className="my-inventory-detail-v23" aria-label={`${item.asset.title} details`}>
-            <header><span className="cluster-inventory-item__icon">{item.asset.photoExt ? <img src={`${API_URL}/api/inventory/assets/${encodeURIComponent(item.asset.id)}/photo?v=${item.asset.revision || 0}`} alt="" /> : <ClusterIcon name={ASSET_ICON(item.asset.kind)} treatment="duotone" />}</span><div><h3>{item.asset.title}</h3><small>{item.asset.status === "active" ? "Active" : "Retired"}</small></div>
-              <ClusterButton size="compact" variant="quiet" aria-label="Close" onClick={() => setOpenAsset(null)}><ClusterIcon name="close" /></ClusterButton></header>
-            <dl className="inv-facts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}{item.asset.notes ? <div className="inv-facts__notes"><dt>Notes</dt><dd>{item.asset.notes}</dd></div> : null}</dl>
-            {item.idleNoticeAt && item.status === "active" ? <div className="row-actions"><span className="muted">Still using this?</span><ClusterButton size="compact" disabled={busyId === item.id} onClick={() => void confirmInUse(item.id)}>Keep it</ClusterButton></div> : null}
-          </section>;
-        })()}
-      </div>}
-      {assetCursor && <ClusterButton disabled={assetsLoading} onClick={() => void loadAssets(assetCursor)}>Load more assets</ClusterButton>}
-      {assetsLoading && <p className="muted" role="status">Loading assigned assets…</p>}
-      {keys.length > 0 && <h3>Keys <span className="inventory-resource-count-v22">{keys.length}</span></h3>}
-      <div className="settings-card-grid-v092">
-        {keys.map((key) => {
-          const expired = Boolean(key.expiresAt && new Date(key.expiresAt) <= new Date());
-          const available = key.status === "assigned" && key.pool.status === "active" && !expired;
-          return (
-            <article className="settings-card-v092" key={key.id}>
-              <div className="settings-card-head-v092"><h3>{key.pool.title}</h3><span>{expired && key.status === "assigned" ? "expired" : key.status}</span></div>
-              <p className="muted tight">{key.pool.provider || "Studio-issued"} · {key.pool.kind === "game_key" ? "Game key" : "Software license"}</p>
-              <p className="muted tight">{key.assignedAt ? `Assigned ${new Date(key.assignedAt).toLocaleDateString()}` : "Assigned"}{key.pool.status !== "active" ? " · Pool closed" : ""}{key.expiresAt ? ` · Access ends ${new Date(key.expiresAt).toLocaleString()}` : ""}</p>
-              {revealed?.id === key.id ? (
-                <div role="group" aria-label="Temporarily revealed key">
-                  <code style={{ overflowWrap: "anywhere", userSelect: "text" }}>{revealed.value}</code>
-                  <div className="row-actions">
-                    <ClusterButton size="compact" onClick={() => void copyClusterText(revealed.value).then((copied) => mounted.current && setNotice(copied ? "Copied. Your clipboard retains the key until replaced." : "Clipboard copy was blocked."))}>Copy key</ClusterButton>
-                    <ClusterButton size="compact" onClick={hide}>Hide now</ClusterButton>
-                  </div>
-                </div>
-              ) : (
-                <ClusterButton size="compact" disabled={!available || Boolean(busyId) || loading} busy={busyId === key.id} onClick={() => void reveal(key)}>
-                  {available ? "Reveal with PIN" : "Unavailable"}
-                </ClusterButton>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      {nextCursor && <ClusterButton disabled={loading || Boolean(busyId)} onClick={() => void load(nextCursor)}>Load more licenses</ClusterButton>}
-      {loading && <p className="muted" role="status">Loading assigned licenses…</p>}
-      {keys.length > 0 && <p className="muted tight">Revealed keys hide again after 20 seconds.</p>}
-    </section>
-  );
+  const selectedAsset = openAsset?.startsWith("a:") ? allocations.find((entry) => entry.id === openAsset.slice(2)) : undefined;
+  const selectedKey = openAsset?.startsWith("k:") ? keys.find((entry) => entry.id === openAsset.slice(2)) : undefined;
+  const photo = (item: AssignedAsset) => item.asset.photoExt ? `${API_URL}/api/inventory/assets/${encodeURIComponent(item.asset.id)}/photo?v=${item.asset.revision || 0}` : null;
+  const keyState = (key: AssignedKey) => {
+    const expired = Boolean(key.expiresAt && new Date(key.expiresAt) <= new Date());
+    return { expired, available: key.status === "assigned" && key.pool.status === "active" && !expired };
+  };
+  const close = () => { hide(); setOpenAsset(null); setExpanded(false); };
+  const list = <>
+    {error && <p role="alert" className="inv-note inv-note--error">{error}<button type="button" disabled={loading || Boolean(busyId)} onClick={() => { void load(); void loadAssets(); }}>Retry</button></p>}
+    {!loading && !assetsLoading && !keys.length && !allocations.length && !error && <InvEmpty icon="inventory" title="Nothing assigned to you" />}
+    {allocations.length > 0 && <h3 className="inv-group">Equipment & licenses <small>{allocations.length}</small></h3>}
+    {allocations.length > 0 && <InvList label="Your equipment and licenses">{allocations.map((item) => {
+      const lease = item.expiresAt ? due(item.expiresAt, "Ends", "Ended", 7) : null;
+      return <InvRow key={item.id} icon={assetIcon(item.asset.kind)} photo={photo(item)} title={item.asset.title} subtitle={[item.asset.provider, item.quantity > 1 ? `× ${item.quantity}` : ""].filter(Boolean).join(" · ")} selected={openAsset === `a:${item.id}`}
+        status={item.idleNoticeAt && item.status === "active" ? { label: "Still using?", tone: "warning" } : (item.effectiveStatus || item.status) !== "active" ? { label: item.effectiveStatus || item.status } : lease?.tone ? lease : { label: "In use", tone: "good" }}
+        onClick={() => setOpenAsset(openAsset === `a:${item.id}` ? null : `a:${item.id}`)} />;
+    })}</InvList>}
+    {assetCursor && <ClusterButton size="compact" variant="quiet" disabled={assetsLoading} onClick={() => void loadAssets(assetCursor)}>Load more assets</ClusterButton>}
+    {keys.length > 0 && <h3 className="inv-group">Keys <small>{keys.length}</small></h3>}
+    {keys.length > 0 && <InvList label="Your keys">{keys.map((key) => {
+      const { expired } = keyState(key);
+      return <InvRow key={key.id} icon="game" title={key.pool.title} subtitle={[key.pool.provider || "Studio-issued", key.pool.kind === "game_key" ? "Game key" : "Software license"].join(" · ")} selected={openAsset === `k:${key.id}`}
+        status={expired && key.status === "assigned" ? { label: "Expired", tone: "danger" } : key.status === "assigned" ? due(key.expiresAt, "Ends", "Ended", 7) || { label: "Assigned", tone: "good" } : { label: key.status }}
+        onClick={() => { hide(); setOpenAsset(openAsset === `k:${key.id}` ? null : `k:${key.id}`); }} />;
+    })}</InvList>}
+    {nextCursor && <ClusterButton size="compact" variant="quiet" disabled={loading || Boolean(busyId)} onClick={() => void load(nextCursor)}>Load more licenses</ClusterButton>}
+    {(loading || assetsLoading) && !keys.length && !allocations.length ? <InvList label="Loading" loading>{[]}</InvList> : null}
+  </>;
+  const panel = selectedAsset ? <InvPanel icon={assetIcon(selectedAsset.asset.kind)} photo={photo(selectedAsset)} title={selectedAsset.asset.title} subtitle={selectedAsset.asset.provider || undefined}
+      status={selectedAsset.asset.status === "active" ? null : { label: "Retired" }} expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close} notice={{ error, message: notice }}>
+      {selectedAsset.idleNoticeAt && selectedAsset.status === "active" ? <p className="inv-note"><ClusterIcon name="clock" />Still using this?<ClusterButton size="compact" variant="primary" disabled={busyId === selectedAsset.id} onClick={() => void confirmInUse(selectedAsset.id)}>Keep it</ClusterButton></p> : null}
+      <InvBlock title="Details"><InvFacts rows={[
+        ["Serial", selectedAsset.asset.reference], ["Location", selectedAsset.asset.location], ["Quantity", selectedAsset.quantity > 1 ? String(selectedAsset.quantity) : null],
+        ["Assigned", shortDate(selectedAsset.assignedAt)], ["Lease ends", selectedAsset.expiresAt ? new Date(selectedAsset.expiresAt).toLocaleString() : null],
+        ["Renews", shortDate(selectedAsset.asset.renewsOn)], ["Warranty", shortDate(selectedAsset.asset.warrantyUntil)],
+        ["Link", selectedAsset.asset.url ? <a href={selectedAsset.asset.url} target="_blank" rel="noreferrer">{selectedAsset.asset.url.replace(/^https?:\/\//, "").slice(0, 48)}</a> : null],
+      ]} />{selectedAsset.asset.notes ? <p className="inv-notes">{selectedAsset.asset.notes}</p> : null}</InvBlock>
+    </InvPanel>
+    : selectedKey ? <InvPanel icon="game" title={selectedKey.pool.title} subtitle={selectedKey.pool.provider || "Studio-issued"} expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close} notice={{ error, message: notice }}
+      actions={revealed?.id === selectedKey.id ? null : <ClusterButton size="compact" variant="primary" disabled={!keyState(selectedKey).available || Boolean(busyId) || loading} busy={busyId === selectedKey.id} onClick={() => void reveal(selectedKey)}><ClusterIcon name="lock" />{keyState(selectedKey).available ? "Reveal with PIN" : "Unavailable"}</ClusterButton>}>
+      {revealed?.id === selectedKey.id ? <div className="inv-secret" role="group" aria-label="Temporarily revealed key">
+        <code>{revealed.value}</code>
+        <ClusterButton size="compact" variant="quiet" onClick={() => void copyClusterText(revealed.value).then((copied) => mounted.current && setNotice(copied ? "Copied." : "Clipboard copy was blocked."))}>Copy key</ClusterButton>
+        <ClusterButton size="compact" variant="quiet" onClick={hide}>Hide now</ClusterButton>
+        <i className="inv-secret__timer" aria-hidden="true" />
+      </div> : null}
+      <InvBlock title="Details"><InvFacts rows={[
+        ["Type", selectedKey.pool.kind === "game_key" ? "Game key" : "Software license"], ["Assigned", shortDate(selectedKey.assignedAt)],
+        ["Access ends", selectedKey.expiresAt ? new Date(selectedKey.expiresAt).toLocaleString() : null], ["Pool", selectedKey.pool.status === "active" ? null : "Closed"],
+      ]} /></InvBlock>
+    </InvPanel> : null;
+  return <section className={embedded ? "inv-mine" : "settings-section-v092 inv-mine"} aria-label="My licenses">
+    <InvView open={Boolean(panel)} expanded={expanded} list={list} panel={panel} />
+  </section>;
 }

@@ -195,9 +195,6 @@ html,body,#root,.visual-overhaul-v139 { min-height: 100%; }
 .visual-overhaul-v139 :where(
   .studio-systems-list-v34f,
   .studio-systems-editor-v34f,
-  .inventory-resources-v22 .settings-card-grid-v092,
-  .inventory-review-workspace-v22,
-  .cluster-vault-grid > section,
   .notification-workspace-v251,
   .notification-queue-v251,
   .notification-detail-v251,
