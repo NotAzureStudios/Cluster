@@ -310,6 +310,48 @@ function comments() {
   });
 }
 
+// Other people's carets and selections. Positions are mapped through local
+// edits until their next presence update arrives.
+export type RemoteCursor = { id: string; name: string; color: string; from: number; to: number };
+export const remoteCursorKey = new PluginKey<DecorationSet>("note-remote-cursors");
+function remoteCursors() {
+  return new Plugin<DecorationSet>({
+    key: remoteCursorKey,
+    state: {
+      init: () => DecorationSet.empty,
+      apply(tr, set) {
+        const cursors = tr.getMeta(remoteCursorKey) as RemoteCursor[] | undefined;
+        if (!cursors) return set.map(tr.mapping, tr.doc);
+        const size = tr.doc.content.size;
+        const decorations: Decoration[] = [];
+        for (const cursor of cursors) {
+          const from = Math.max(0, Math.min(size, cursor.from)), to = Math.max(0, Math.min(size, cursor.to));
+          if (to > from) decorations.push(Decoration.inline(from, to, { class: "note-remote-selection", style: `background-color: color-mix(in srgb, ${cursor.color} 24%, transparent)` }));
+          const caret = document.createElement("span");
+          caret.className = "note-remote-caret";
+          caret.style.setProperty("--caret", cursor.color);
+          const label = document.createElement("span");
+          label.textContent = cursor.name;
+          caret.appendChild(label);
+          decorations.push(Decoration.widget(to, caret, { key: `caret-${cursor.id}`, side: 1, ignoreSelection: true }));
+        }
+        return DecorationSet.create(tr.doc, decorations);
+      },
+    },
+    props: { decorations: (state) => remoteCursorKey.getState(state) },
+  });
+}
+
+export function setRemoteCursors(view: EditorView, cursors: RemoteCursor[]) {
+  view.dispatch(view.state.tr.setMeta(remoteCursorKey, cursors).setMeta("addToHistory", false));
+}
+
+/** Replace the document as a local edit (undoable, sent to everyone), e.g. restoring a version. */
+export function replaceDocument(view: EditorView, markdown: string) {
+  const next = parseNote(markdown);
+  view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, next.content).scrollIntoView());
+}
+
 /** Where a passage is in the document, for jumping to a comment. */
 export function findText(doc: PMNode, needle: string): [number, number] | null {
   let found: [number, number] | null = null;
@@ -661,6 +703,7 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
       gapCursor(),
       placeholder(options.editable),
       comments(),
+      remoteCursors(),
       uploads(),
       tableEditing(),
     ],

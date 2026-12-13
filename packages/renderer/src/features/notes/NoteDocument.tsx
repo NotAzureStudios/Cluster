@@ -11,7 +11,10 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { collaborationColor, useToolCollaboration } from "../collaboration";
-import { addColumnAfter, addRowAfter, applyRemoteMarkdown, createNoteEditor, deleteColumn, deleteRow, deleteTable, findText, insertBlock, isInTable, markActive, mediaNode, newTable, noteSchema as S, setBlock, setCommentQuotes, setLink, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
+import { addColumnAfter, addRowAfter, applyRemoteMarkdown, createNoteEditor, deleteColumn, deleteRow, deleteTable, findText, insertBlock, isInTable, markActive, mediaNode, newTable, noteSchema as S, replaceDocument, setBlock, setCommentQuotes, setLink, setRemoteCursors, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
+import { renderMarkdown } from "../../core/markdown";
+import { documentCounts, documentOutline } from "./note-schema";
+import { redo, undo, redoDepth, undoDepth } from "prosemirror-history";
 import { LibraryIcon } from "../../components/LibraryIcon";
 import { toggleMark } from "prosemirror-commands";
 import { TextSelection } from "prosemirror-state";
@@ -47,6 +50,10 @@ const SLASH_ITEMS: SlashItem[] = [
   { id: "table", label: "Table", hint: "|", icon: "grid", keywords: "table grid rows columns" },
   { id: "divider", label: "Divider", hint: "---", icon: "minus", keywords: "divider rule line hr separator" },
 ];
+
+type NoteVersion = { id: string; versionNumber: number; title: string; body?: string | null; createdAt: string; actorName?: string | null };
+const ZOOMS = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
+const when = (value: string) => new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 type NoteEvent = { seq?: number; op?: TextOp | null; title?: string; style?: NoteStyle; clientId?: string; resync?: boolean };
 
@@ -86,7 +93,13 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("pointerdown", onDown, true); };
   }, [menu]);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [railOpen, setRailOpen] = useState(false);
+  // One side panel at a time: comments or version history.
+  const [side, setSide] = useState<"comments" | "history" | null>(null);
+  const railOpen = side === "comments";
+  const setRailOpen = (open: boolean) => setSide(open ? "comments" : null);
+  const [outline, setOutline] = useState(() => { try { return localStorage.getItem("cluster:note-outline") === "1"; } catch { return false; } });
+  const [zoom, setZoom] = useState(() => { try { return Math.min(2, Math.max(0.5, Number(localStorage.getItem("cluster:note-zoom")) || 1)); } catch { return 1; } });
+  const [preview, setPreview] = useState<NoteVersion | null>(null);
   const [fonts, setFonts] = useState<{ folderId: string | null; fonts: LibraryFont[] }>({ folderId: null, fonts: [] });
   const [fontBusy, setFontBusy] = useState("");
   const [customColor, setCustomColor] = useState("#57c1ff");
@@ -238,8 +251,17 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }
 
   // Callbacks the editor holds onto; they always reach the current render.
-  const handlers = useRef({ editBody, uploadMedia, setError });
-  handlers.current = { editBody, uploadMedia, setError };
+  // Where my caret is, for everyone else's view of the note.
+  const lastSelection = useRef("");
+  function reportSelection(editorView: EditorView) {
+    const { from, to } = editorView.state.selection;
+    const key = `${from}:${to}`;
+    if (key === lastSelection.current) return;
+    lastSelection.current = key;
+    collab.updatePresence({ selection: { entityType: "note-text", entityId: key } });
+  }
+  const handlers = useRef({ editBody, uploadMedia, setError, reportSelection });
+  handlers.current = { editBody, uploadMedia, setError, reportSelection };
 
   // The editor mounts once the note has loaded.
   const loaded = Boolean(doc);
@@ -251,7 +273,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       mediaUrl,
       upload: (file) => handlers.current.uploadMedia(file),
       onMarkdown: (markdown) => handlers.current.editBody(markdown),
-      onUpdate: () => setTick((tick) => tick + 1),
+      onUpdate: (editorView) => { setTick((tick) => tick + 1); handlers.current.reportSelection(editorView); },
       onSlash: (state) => { slash.current.state = state; slash.current.index = 0; setSlashState(state); setSlashIndex(0); },
       onError: (message) => handlers.current.setError(message),
       onFocus: (focused) => collab.updatePresence({ editing: focused ? { entityType: "note", entityId: id } : null }, focused),
@@ -440,6 +462,66 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }
 
   const others = collab.presence.filter((person) => person.clientId ? person.clientId !== collab.clientId : person.userId !== collab.me?.id);
+  const caretOf = (person: (typeof others)[number]) => {
+    const match = person.selection?.entityType === "note-text" ? /^(\d+):(\d+)$/.exec(person.selection.entityId) : null;
+    return match ? { from: Math.min(Number(match[1]), Number(match[2])), to: Math.max(Number(match[1]), Number(match[2])) } : null;
+  };
+  // Everyone else's caret and selection, drawn in the text.
+  const cursorKey = others.map((person) => `${person.clientId || person.userId}@${person.selection?.entityId || ""}`).join("|");
+  useEffect(() => {
+    if (!view.current) return;
+    setRemoteCursors(view.current, others.flatMap((person) => {
+      const caret = caretOf(person);
+      return caret ? [{ id: person.clientId || person.userId, name: person.userName, color: collaborationColor(person.userId), ...caret }] : [];
+    }));
+  }, [cursorKey, loaded]);
+
+  /** Go to where someone is working. */
+  function jumpTo(person: (typeof others)[number]) {
+    const editor = view.current, caret = caretOf(person);
+    if (!editor || !caret) return;
+    const size = editor.state.doc.content.size;
+    editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, Math.min(caret.to, size))).scrollIntoView());
+    editor.focus();
+  }
+
+  // ----- Versions -----
+  const [versions, setVersions] = useState<NoteVersion[] | null>(null);
+  useEffect(() => {
+    if (side !== "history") return;
+    let live = true;
+    setVersions(null);
+    api<{ versions: NoteVersion[] }>(`/api/library/${id}/versions?summary=1`).then((result) => { if (live) setVersions(result.versions); }).catch((reason) => { if (live) { setVersions([]); setError(reason instanceof Error ? reason.message : "History couldn't be loaded."); } });
+    return () => { live = false; };
+  }, [side, id]);
+  async function openVersion(version: NoteVersion) {
+    try {
+      const result = await api<{ version: NoteVersion }>(`/api/library/${id}/versions/${version.id}`);
+      setPreview({ ...result.version, actorName: version.actorName });
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "That version couldn't be opened."); }
+  }
+  /** Restoring is an ordinary edit: it reaches everyone live and can be undone. */
+  function restoreVersion() {
+    if (!preview || !view.current || !canEdit) return;
+    replaceDocument(view.current, preview.body || "");
+    if (preview.title && preview.title !== title.current) editTitle(preview.title);
+    setPreview(null);
+    view.current.focus();
+  }
+
+  function print() {
+    document.documentElement.classList.add("note-printing");
+    const done = () => { document.documentElement.classList.remove("note-printing"); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+  function changeZoom(next: number) {
+    setZoom(next);
+    try { localStorage.setItem("cluster:note-zoom", String(next)); } catch { /* private mode */ }
+  }
+  function toggleOutline() {
+    setOutline((current) => { try { localStorage.setItem("cluster:note-outline", current ? "0" : "1"); } catch { /* private mode */ } return !current; });
+  }
   const syncLabel = sync === "loading" ? "Opening…" : sync === "sending" ? "Saving…" : sync === "offline" ? "Reconnecting…" : sync === "error" ? "Not saved" : "Saved";
   const editorState = view.current?.state;
   const active = (type: keyof typeof S.marks) => Boolean(editorState && markActive(editorState, S.marks[type]));
@@ -453,16 +535,36 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   })();
   const tool = (label: string, title: string, run: () => void, pressed?: boolean) => <button type="button" title={title} aria-pressed={pressed} onMouseDown={(event) => event.preventDefault()} onClick={run}>{label}</button>;
 
-  return <article className={`pj-notes__doc ${className}`.trim()} data-note-id={id} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px` } as CSSProperties}>
+  const counts = editorState ? documentCounts(editorState.doc) : { words: 0, characters: 0 };
+  const headings = editorState && outline ? documentOutline(editorState.doc) : [];
+  const zoomIndex = ZOOMS.indexOf(zoom);
+  const sideButton = (key: "history", icon: string, label: string) => <button type="button" className="pj-notes__comments" title={label} aria-label={label} aria-pressed={side === key} onClick={() => setSide(side === key ? null : key)}><LibraryIcon set="tabler" name={icon} /></button>;
+
+  return <article className={`pj-notes__doc ${className}`.trim()} data-note-id={id} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px`, "--note-zoom": zoom } as CSSProperties}>
     <header className="pj-notes__bar">
       {onClose ? <ClusterIconButton size="compact" className={closeIcon === "close" ? undefined : "pj-notes__back"} label={closeLabel} onClick={onClose}><ClusterIcon name={closeIcon} /></ClusterIconButton> : null}
-      {canEdit ? <div className="pj-notes__tools" aria-label="Formatting">
+      <div className="pj-notes__title">{doc ? <ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); view.current?.focus(); } }} /> : null}</div>
+      <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
+      <span className="pj-notes__people">{others.slice(0, 6).map((person) => <button type="button" key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}${caretOf(person) ? " · go to" : ""}`} style={{ background: collaborationColor(person.userId) }} onClick={() => jumpTo(person)}>{person.userName.slice(0, 1).toUpperCase()}</button>)}</span>
+      <button type="button" className="pj-notes__comments" title="Outline" aria-label="Outline" aria-pressed={outline} onClick={toggleOutline}><LibraryIcon set="tabler" name="list-tree" /></button>
+      {sideButton("history", "history", "Version history")}
+      <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(view.current && !view.current.state.selection.empty) ? setRailOpen(false) : commentOnSelection()}>
+        <ClusterIcon name="comment" />{openThreads.length ? <b>{openThreads.length}</b> : null}
+      </button>
+      <button type="button" className="pj-notes__comments" title="Print or save as PDF" aria-label="Print" onClick={print}><LibraryIcon set="tabler" name="printer" /></button>
+      {canEdit && onDelete && doc ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
+    </header>
+      {canEdit && !preview ? <div className="pj-notes__ribbon"><div className="pj-notes__tools" aria-label="Formatting">
         <input ref={fontInput} type="file" hidden multiple accept=".ttf,.otf,.woff,.woff2" onChange={(event) => void uploadFonts(event.target.files)} />
         <input ref={mediaInput} type="file" hidden multiple accept="image/*,video/*" onChange={(event) => {
           const files = Array.from(event.target.files || []);
           if (files.length && view.current) uploadFiles(view.current, files, view.current.state.selection.from, { upload: uploadMedia, onError: setError });
           event.target.value = "";
         }} />
+        <button type="button" title="Undo (⌘Z)" aria-label="Undo" disabled={!editorState || !undoDepth(editorState)} onMouseDown={(event) => event.preventDefault()} onClick={() => command(undo)}><LibraryIcon set="tabler" name="arrow-back-up" /></button>
+        <button type="button" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!editorState || !redoDepth(editorState)} onMouseDown={(event) => event.preventDefault()} onClick={() => command(redo)}><LibraryIcon set="tabler" name="arrow-forward-up" /></button>
+        <i className="pj-notes__sep" aria-hidden="true" />
         <span className="pj-notes__menu-anchor">
           <button type="button" className="pj-notes__block" title="Text style" aria-expanded={menu === "block"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "block" ? null : "block")}>{block}<ClusterIcon name="chevron-down" /></button>
           {menu === "block" ? <div className="pj-notes__menu" role="menu">
@@ -507,9 +609,11 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             </div>
           </div> : null}
         </span>
+        <i className="pj-notes__sep" aria-hidden="true" />
         <button type="button" title="Bulleted list" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("bullet"))}><ClusterIcon name="list" /></button>
         <button type="button" title="Numbered list" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("ordered"))}>1.</button>
         <button type="button" title="Checklist" onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleList("task"))}><ClusterIcon name="check" /></button>
+        <i className="pj-notes__sep" aria-hidden="true" />
         <button type="button" title="Link" aria-pressed={active("link")} onMouseDown={(event) => event.preventDefault()} onClick={() => void addLink()}><ClusterIcon name="link" /></button>
         <button type="button" title="Code (⌘E)" aria-pressed={active("code")} onMouseDown={(event) => event.preventDefault()} onClick={() => command(toggleMark(S.marks.code))}><ClusterIcon name="code" /></button>
         {editorState && isInTable(editorState) ? <span className="pj-notes__table-tools" role="group" aria-label="Table">
@@ -532,29 +636,53 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             </div>
           </div> : null}
         </span>
-      </div> : null}
-      <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(view.current && !view.current.state.selection.empty) ? setRailOpen(false) : commentOnSelection()}>
-        <ClusterIcon name="comment" />{openThreads.length ? <b>{openThreads.length}</b> : null}
-      </button>
-      <span className="pj-notes__people">{others.slice(0, 5).map((person) => <i key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}`} style={{ background: collaborationColor(person.userId) }}>{person.userName.slice(0, 1).toUpperCase()}</i>)}</span>
-      <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
-      {canEdit && onDelete && doc ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
-    </header>
+      </div></div> : null}
     {error ? <p className="pj-work__error" role="alert" onClick={() => setError("")}>{error}</p> : null}
-    <div className="pj-notes__body" data-rail={railOpen ? "open" : undefined}>
-    <div className="pj-notes__main">
-    {!doc ? <p className="pv-empty">{sync === "error" ? "" : "Opening…"}</p> : <>
-      <div className="pj-notes__title"><ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
-        onKeyDown={(event) => { if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); view.current?.focus(); } }} /></div>
-      <div ref={host} className="pj-notes__editor-host" />
-    </>}
+    <div className="pj-notes__body" data-rail={side ? "open" : undefined}>
+      {outline ? <nav className="pj-notes__outline" aria-label="Outline">
+        {headings.length ? headings.map((heading) => <button key={heading.pos} type="button" data-level={heading.level} onClick={() => { const editor = view.current; if (!editor) return; editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, Math.min(heading.pos + 1, editor.state.doc.content.size))).scrollIntoView()); editor.focus(); }}>{heading.text}</button>)
+          : <p>Headings show here.</p>}
+      </nav> : null}
+      <div className="pj-notes__canvas">
+        {preview ? <div className="pj-notes__preview-bar" role="status">
+          <LibraryIcon set="tabler" name="history" />
+          <span>{when(preview.createdAt)}{preview.actorName ? ` · ${preview.actorName}` : ""}</span>
+          {canEdit ? <ClusterButton size="compact" variant="primary" onClick={restoreVersion}>Restore</ClusterButton> : null}
+          <ClusterButton size="compact" variant="quiet" onClick={() => setPreview(null)}>Back to current</ClusterButton>
+        </div> : null}
+        <div className="pj-notes__page">
+          {!doc ? <p className="pv-empty">{sync === "error" ? "" : "Opening…"}</p> : <>
+            {preview ? <div className="pj-notes__read pj-notes__version">{preview.title && preview.title !== doc.title ? <h1>{preview.title}</h1> : null}{renderMarkdown(preview.body || "", undefined, { mediaUrl })}</div> : null}
+            <div ref={host} className="pj-notes__editor-host" hidden={Boolean(preview)} />
+          </>}
+        </div>
+      </div>
+      <aside className="pj-notes__rail" hidden={!side} aria-label={side === "history" ? "Version history" : "Comments"}>
+        {side === "history" ? <div className="pj-notes__history">
+          <header><strong>Version history</strong></header>
+          <button type="button" aria-current={!preview} onClick={() => setPreview(null)}><span>Current</span><small>{syncLabel}</small></button>
+          {versions === null ? <p>Loading…</p> : !versions.length ? <p>Earlier versions appear here as the note is edited.</p>
+            : versions.map((version) => <button key={version.id} type="button" aria-current={preview?.id === version.id} onClick={() => void openVersion(version)}>
+              <span>{when(version.createdAt)}</span><small>{version.actorName || "Someone"}</small>
+            </button>)}
+        </div> : null}
+        {side === "comments" ? <>
+          {pendingAnchor ? <div className="pj-notes__quote"><span>{pendingAnchor.label}</span><button type="button" aria-label="Comment on the whole note instead" onClick={() => setPendingAnchor(null)}><ClusterIcon name="close" /></button></div> : null}
+          <CollaborationPanel entityType="library" entityId={id} title="Comments" compact users={people} currentUser={people.find((person) => person.id === collab.me?.id) || null}
+            anchor={pendingAnchor} onAnchorSelect={(anchor) => showQuote(anchor as QuoteAnchor)} onCommentsChange={commentsChanged} />
+        </> : null}
+      </aside>
     </div>
-    <aside className="pj-notes__rail" hidden={!railOpen} aria-label="Comments">
-      {pendingAnchor ? <div className="pj-notes__quote"><span>{pendingAnchor.label}</span><button type="button" aria-label="Comment on the whole note instead" onClick={() => setPendingAnchor(null)}><ClusterIcon name="close" /></button></div> : null}
-      <CollaborationPanel entityType="library" entityId={id} title="Comments" compact users={people} currentUser={people.find((person) => person.id === collab.me?.id) || null}
-        anchor={pendingAnchor} onAnchorSelect={(anchor) => showQuote(anchor as QuoteAnchor)} onCommentsChange={commentsChanged} />
-    </aside>
-    </div>
+    <footer className="pj-notes__status">
+      <span>{counts.words.toLocaleString()} word{counts.words === 1 ? "" : "s"}</span>
+      <span>{counts.characters.toLocaleString()} characters</span>
+      <span>{Math.max(1, Math.round(counts.words / 200))} min read</span>
+      <span className="pj-notes__zoom">
+        <button type="button" aria-label="Zoom out" disabled={zoomIndex <= 0} onClick={() => changeZoom(ZOOMS[Math.max(0, zoomIndex - 1)] ?? 1)}><LibraryIcon set="tabler" name="minus" /></button>
+        <button type="button" className="pj-notes__zoom-value" title="Reset zoom" onClick={() => changeZoom(1)}>{Math.round(zoom * 100)}%</button>
+        <button type="button" aria-label="Zoom in" disabled={zoomIndex >= ZOOMS.length - 1} onClick={() => changeZoom(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)] ?? 1)}><LibraryIcon set="tabler" name="plus" /></button>
+      </span>
+    </footer>
     {slashState && slashItems.length ? createPortal(<div className="pj-notes__slash" role="listbox" aria-label="Blocks" style={{ left: slashState.left, top: slashState.top + 6 }}>
       {slashItems.map((item, index) => <button key={item.id} type="button" role="option" aria-selected={index === slashIndex} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setSlashIndex(index)} onClick={() => runSlash(item)}>
         <ClusterIcon name={item.icon} /><span>{item.label}</span><small>{item.hint}</small>

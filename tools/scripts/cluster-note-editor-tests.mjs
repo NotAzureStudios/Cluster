@@ -56,3 +56,25 @@ assert.match(page, /if \(item\.type === "folder"\) \{ libraryDetailHistory\.clos
 assert.match(page, /function startMarquee/, "drag-to-select box in the Library");
 assert.match(page, /onPointerDown=\{startMarquee\}/);
 console.log("note editor tests passed");
+
+// Word-processor page: outline from headings, word counts, version history, live cursors.
+{
+  const { documentOutline, documentCounts } = await import("../../packages/renderer/src/features/notes/note-schema.ts");
+  const doc = parseNote("# Harbor\n\nThree **piers** fan out.\n\n## Layout\n\n- one two\n\n### \n\n### Open questions\n\n​");
+  assert.deepEqual(documentOutline(doc).map((heading) => [heading.level, heading.text]), [[1, "Harbor"], [2, "Layout"], [3, "Open questions"]], "empty headings stay out of the outline");
+  assert.equal(doc.nodeAt(documentOutline(doc)[1].pos).type.name, "heading", "outline positions point at the heading");
+  assert.deepEqual(documentCounts(doc), { words: 10, characters: 48 }, "blank-line markers aren't counted");
+  const live = readFileSync(new URL("../../apps/server/src/domains/library/note-live-routes.ts", import.meta.url), "utf8");
+  assert.match(live, /const VERSION_EVERY_MS = 10 \* 60_000;/);
+  assert.match(live, /await snapshotBeforeSave\(id, current, note\);\s*const metadata/, "the note as it stood is kept before the save");
+  assert.match(live, /createLibraryVersionSnapshot\(prisma, current, \{ actorId: current\.lastEditorId/);
+  const routes = readFileSync(new URL("../../apps/server/src/domains/library/library-routes.ts", import.meta.url), "utf8");
+  assert.match(routes, /summary \? \{ omit: \{ body: true, metadata: true \} \}/, "history lists leave each version's text out");
+  assert.match(routes, /app\.get\("\/api\/library\/:itemId\/versions\/:versionId", async[\s\S]{0,200}findAccessibleItem\(request, reply, params\.itemId, "view"\)/, "one version needs view access to the note");
+  const editor = readFileSync(new URL("../../packages/renderer/src/features/notes/note-editor.ts", import.meta.url), "utf8");
+  assert.match(editor, /export function replaceDocument[\s\S]{0,200}tr\.replaceWith\(0, view\.state\.doc\.content\.size/, "restoring is an ordinary, undoable edit");
+  assert.match(editor, /remoteCursors\(\),/, "other people's carets are drawn");
+  const page = readFileSync(new URL("../../packages/renderer/src/features/notes/NoteDocument.tsx", import.meta.url), "utf8");
+  assert.match(page, /collab\.updatePresence\(\{ selection: \{ entityType: "note-text", entityId: key \} \}\)/, "my caret is shared through presence");
+  console.log("PASS note page, outline, counts, history and cursors");
+}

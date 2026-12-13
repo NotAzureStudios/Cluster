@@ -2001,13 +2001,24 @@ export function registerLibraryRoutes({
     const params = z.object({ itemId: z.string() }).parse(request.params);
     const accessible = await findAccessibleItem(request, reply, params.itemId, "view");
     if (!accessible) return;
-    const versions = await prisma.libraryVersion.findMany({ where: { itemId: params.itemId }, orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }], take: 250 });
+    // summary=1 leaves out each version's text (a long note's history adds up).
+    const summary = z.object({ summary: z.coerce.boolean().optional() }).parse(request.query || {}).summary;
+    const versions = await prisma.libraryVersion.findMany({ where: { itemId: params.itemId }, orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }], take: 250, ...(summary ? { omit: { body: true, metadata: true } } : {}) });
+    const actors = new Map<string, string>((await prisma.user.findMany({ where: { id: { in: [...new Set(versions.map((version: any) => version.actorId).filter(Boolean))] as string[] } }, select: { id: true, displayName: true, username: true } })).map((user: any) => [user.id, user.displayName || user.username]));
     return {
       ok: true,
       itemId: params.itemId,
       current: serializeLibraryItem(accessible.item, true),
-      versions: versions.map((version: any) => ({ ...version, downloadUrl: version.fileName ? `/api/library/${params.itemId}/versions/${version.id}/file?download=1` : null })),
+      versions: versions.map((version: any) => ({ ...version, actorName: version.actorId ? actors.get(version.actorId) || null : null, downloadUrl: version.fileName ? `/api/library/${params.itemId}/versions/${version.id}/file?download=1` : null })),
     };
+  });
+
+  app.get("/api/library/:itemId/versions/:versionId", async (request, reply) => {
+    const params = z.object({ itemId: z.string(), versionId: z.string() }).parse(request.params);
+    if (!(await findAccessibleItem(request, reply, params.itemId, "view"))) return;
+    const version = await prisma.libraryVersion.findFirst({ where: { id: params.versionId, itemId: params.itemId } });
+    if (!version) return reply.code(404).send({ ok: false, code: "LIBRARY_VERSION_NOT_FOUND" });
+    return { ok: true, version };
   });
 
   app.get("/api/library/:itemId/versions/:versionId/file", async (request, reply) => {

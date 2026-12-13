@@ -428,3 +428,19 @@ export function noteText(doc: PMNode) {
 }
 
 export { Fragment };
+
+/** Headings in order, for the outline. */
+export function documentOutline(doc: PMNode) {
+  const headings: Array<{ level: number; text: string; pos: number }> = [];
+  doc.descendants((node, pos) => {
+    if (node.type === noteSchema.nodes.heading) { headings.push({ level: Number(node.attrs.level), text: node.textContent.trim(), pos }); return false; }
+    return node.isBlock;
+  });
+  return headings.filter((heading) => heading.text);
+}
+
+/** Words and characters as a word processor counts them. */
+export function documentCounts(doc: PMNode) {
+  const text = doc.textBetween(0, doc.content.size, " ", " ").replace(/\u200b/g, "");
+  return { words: (text.match(/\S+/g) || []).length, characters: text.replace(/\s/g, "").length };
+}

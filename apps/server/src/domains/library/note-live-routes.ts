@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { createLibraryVersionSnapshot } from "./library-governance.js";
 import { z } from "zod";
 import { applyTextOp, isTextOp, transformTextOps, type TextOp } from "@cluster/shared";
 
@@ -35,6 +36,7 @@ type LiveNote = {
 
 const HISTORY = 1000;
 const PERSIST_MS = 1500;
+const VERSION_EVERY_MS = 10 * 60_000;
 const IDLE_MS = 10 * 60 * 1000;
 const MAX_LENGTH = 2_000_000;
 
@@ -62,6 +64,17 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
     return loading.get(id)!;
   }
 
+  /**
+   * Version history for notes: when editing resumes more than ten minutes
+   * after the last snapshot, the note as it stood is kept as a version.
+   */
+  async function snapshotBeforeSave(id: string, current: any, note: LiveNote) {
+    if (!current || (current.body || "") === note.text || !(current.body || "").trim()) return;
+    const last = await prisma.libraryVersion.findFirst({ where: { itemId: id }, orderBy: { versionNumber: "desc" }, select: { createdAt: true, body: true, title: true } });
+    if (last && (Date.now() - new Date(last.createdAt).getTime() < VERSION_EVERY_MS || (last.body === current.body && last.title === current.title))) return;
+    await createLibraryVersionSnapshot(prisma, current, { actorId: current.lastEditorId || null, note: "Autosave" }).catch(() => null);
+  }
+
   function schedulePersist(id: string, note: LiveNote, userId: string) {
     if (note.persistTimer || note.persisting) { note.dirtyAgain = true; return; }
     note.persistTimer = setTimeout(async () => {
@@ -69,7 +82,8 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
       note.persisting = true;
       note.dirtyAgain = false;
       try {
-        const current = await prisma.libraryItem.findUnique({ where: { id }, select: { metadata: true } });
+        const current = await prisma.libraryItem.findUnique({ where: { id } });
+        await snapshotBeforeSave(id, current, note);
         const metadata = { ...parseMetadata(current?.metadata), noteStyle: note.style };
         const saved = await prisma.libraryItem.update({ where: { id }, data: { metadata: JSON.stringify(metadata), body: note.text, title: note.title.trim() || "Untitled", lastEditorId: userId, revision: { increment: 1 } }, select: { revision: true } });
         note.revision = saved.revision;

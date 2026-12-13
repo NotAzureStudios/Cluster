@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLinkedLibraryItem } from "../library/library-linked-items";
 import { FormItemModal } from "../forms/FormEditor";
-import { NoteDocument } from "../notes/NoteDocument";
+import { NoteWindow } from "../notes/NoteWindow";
 import { api, API_URL } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
-import { ClusterModal } from "../../components/ClusterModal";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { libraryFileUrl } from "../library/library-file-url";
@@ -125,10 +124,8 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
 
   return <>
     {formOpenId ? <FormItemModal formId={formOpenId} onClose={() => { setFormOpenId(null); void load(); }} /> : null}
-    {noteId ? <ClusterModal open onClose={() => { setNoteId(null); void load(); }} className="modal panel pj-media__note" ariaLabel="Note">
-      <NoteDocument key={noteId.id} id={noteId.id} canEdit={canContribute} autoFocusTitle={noteId.fresh}
-        onDelete={() => { setNoteId(null); void load(); }} onClose={() => { setNoteId(null); void load(); }} closeIcon="close" closeLabel="Close" />
-    </ClusterModal> : null}
+    {noteId ? <NoteWindow id={noteId.id} canEdit={canContribute} autoFocusTitle={noteId.fresh} closeLabel="Back to project"
+      onDelete={() => { setNoteId(null); void load(); }} onClose={() => { setNoteId(null); void load(); }} /> : null}
     <ProjectFileDropZone project={project} enabled={canContribute} label="Media" resolveFolder={ensureMedia} uploadRef={uploadRef} onUploaded={load}>
       <section className="pj-shelf pj-media">
         <header className="pj-shelf__head">

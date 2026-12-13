@@ -8,7 +8,7 @@ import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { createContext, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
-import { NoteDocument } from "../notes/NoteDocument";
+import { NoteWindow } from "../notes/NoteWindow";
 import { FormItemModal } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "./library-linked-items";
 import { downloadNative, exportClo, importClo } from "./library-clo-client";
@@ -2273,11 +2273,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     </ClusterModal>}
     {formOpenId ? <FormItemModal formId={formOpenId} targetSubmissionId={formSubmissionTarget} onClose={() => { setFormOpenId(null); setFormSubmissionTarget(null); void loadWorkspace(true, true); }} /> : null}
     {duplicatesOpen ? <LibraryDuplicatesDialog onClose={() => setDuplicatesOpen(false)} onOpen={(item) => { setDuplicatesOpen(false); void selectItem(item); }} onChanged={() => void loadWorkspace(true, true)} /> : null}
-    {noteOpenId ? <ClusterModal open onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} className="modal panel library-note-modal" ariaLabel="Note">
-      <NoteDocument key={noteOpenId} id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeIcon="close" closeLabel="Close note"
-        onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}
-        onDelete={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} />
-    </ClusterModal> : null}
+    {noteOpenId ? <NoteWindow id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
+      onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}
+      onDelete={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} /> : null}
     {createDraft && <ClusterModal open onClose={() => setCreateDraft(null)} className="modal panel library-create-v217 library-link-create-v229" ariaLabel={createDraft.kind === "folder" ? "Create Library folder" : "Add Library item"}>
       <div className="modal-header"><div><p className="eyebrow">{createDraft.kind === "folder" ? `Create in ${currentFolder?.title || "Library"}` : "Add to Library"}</p><h2>{createDraft.kind === "folder" ? "New folder" : createDraft.kind === "youtube-video" ? "YouTube video" : createDraft.kind === "youtube-playlist" ? "YouTube playlist" : "Add link"}</h2></div><ClusterIconButton label="Close create dialog" type="button" onClick={() => setCreateDraft(null)}><LibraryIcon name="close" size={20} /></ClusterIconButton></div>
       {createDraft.kind !== "folder" && <div className="library-link-kind-v229" role="tablist" aria-label="Link type">
