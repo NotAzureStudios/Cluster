@@ -1,8 +1,9 @@
 import { secureOutboundFetch } from "../../core/outbound-http.js";
+import { commentFlags } from "./youtube-rules.js";
 import { deliverAlerts, digestDue, isoWeek, milestoneAlert, topVideosLastWeek, videoAlerts, weeklyDigest, type ChannelAlert } from "./youtube-alerts.js";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
-  channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
+  channelComments, channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
   videoReachReport, videoRetention, report, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, type Fetcher, type ReportRow,
 } from "./youtube-api.js";
 
@@ -78,7 +79,8 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
     } });
     const ids = info.uploadsPlaylistId ? await uploadedVideoIds(fetcher, accessToken, info.uploadsPlaylistId) : [];
     for (const video of await videoDetails(fetcher, accessToken, ids)) {
-      const data = { channelId: channel.id, title: video.title, publishedAt: video.publishedAt, thumbnailUrl: video.thumbnailUrl, durationSeconds: video.durationSeconds, privacyStatus: video.privacyStatus, views: BigInt(video.views), likes: video.likes, comments: video.comments };
+      const data = { channelId: channel.id, title: video.title, publishedAt: video.publishedAt, thumbnailUrl: video.thumbnailUrl, durationSeconds: video.durationSeconds, privacyStatus: video.privacyStatus, views: BigInt(video.views), likes: video.likes, comments: video.comments,
+        description: video.description, tags: JSON.stringify(video.tags), publishAt: video.publishAt, madeForKids: video.madeForKids, hasCaptions: video.hasCaptions };
       await prisma.youTubeVideo.upsert({ where: { videoId: video.videoId }, create: { videoId: video.videoId, ...data }, update: data });
     }
     const today = isoDay(now);
@@ -105,6 +107,7 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       for (const row of reach) await prisma.youTubeVideo.updateMany({ where: { videoId: row.videoId, channelId: channel.id }, data: { impressions28d: row.impressions, ctr28d: row.ctr } });
     } catch (error) { if (error instanceof YouTubeReauthError) throw error; }
     await syncEarlyViews(prisma, channel.id, fetcher, accessToken, now);
+    await syncComments(prisma, { id: channel.id, channelId: channel.channelId }, fetcher, accessToken).catch((error) => { if (error instanceof YouTubeReauthError) throw error; });
     // Alerts are a bonus: a failure here never fails the sync.
     await sendChannelAlerts(prisma, { id: channel.id, title: info.title, connectedById: before?.connectedById || null }, {
       fetcher, token: accessToken, now, subscribersBefore: before?.lastSyncedAt ? before.subscriberCount : null, subscribersAfter: info.subscriberCount,
@@ -121,6 +124,16 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { status: "error", lastError } }).catch(() => undefined);
     }
     throw error;
+  }
+}
+
+/** The newest comments into the inbox. Triage state is Cluster's, so a re-sync never reopens one. */
+export async function syncComments(prisma: any, channel: { id: string; channelId: string }, fetcher: Fetcher, accessToken: string) {
+  for (const comment of await channelComments(fetcher, accessToken, channel.channelId)) {
+    if (comment.authorChannelId === channel.channelId) continue;
+    const data = { videoId: comment.videoId, authorName: comment.authorName, authorChannelId: comment.authorChannelId, authorAvatarUrl: comment.authorAvatarUrl,
+      text: comment.text, likeCount: comment.likeCount, replyCount: comment.replyCount, publishedAt: comment.publishedAt, flags: commentFlags(comment.text).join(",") };
+    await prisma.youTubeComment.upsert({ where: { id: comment.id }, create: { id: comment.id, channelId: channel.id, ...data }, update: data });
   }
 }
 

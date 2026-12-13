@@ -19,12 +19,15 @@ const check = (name, condition) => { assert.ok(condition, name); passed += 1; co
 const tools = (profiles, extra = {}) => ({ ffmpegPath: "ffmpeg", ffprobePath: "ffprobe", ffmpegVersion: "7", ffprobeVersion: "7", accelerationProfiles: ["software", ...profiles], capabilities: [], toolVersions: {}, ready: true, ...extra });
 const gpu = status.videoAccelerationStatus({ server: tools(["nvenc"], { thumbnailAcceleration: "cuda", gpuTonemap: true }), workers: [], gpuDevices: 1 });
 check("NVENC on the server reads as GPU", gpu.mode === "gpu" && gpu.encode === "NVENC" && gpu.gpuDecode && gpu.gpuTonemap && gpu.reason === null);
+check("tested NVENC counts even without GPU telemetry", status.videoAccelerationStatus({ server: tools(["nvenc"], { thumbnailAcceleration: "cuda" }), workers: [], gpuDevices: 0 }).gpuDecode);
+check("CUDA in FFmpeg alone isn't GPU decode", !status.videoAccelerationStatus({ server: tools([], { thumbnailAcceleration: "cuda" }), workers: [], gpuDevices: 0 }).gpuDecode);
 const noNvenc = status.videoAccelerationStatus({ server: tools([]), workers: [], gpuDevices: 1 });
 check("a GPU with a CPU-only FFmpeg says what to fix", noNvenc.mode === "cpu" && /no NVENC/.test(noNvenc.reason));
 check("no GPU at all says so", status.videoAccelerationStatus({ server: tools([]), workers: [], gpuDevices: 0 }).reason.startsWith("No GPU"));
 check("no FFmpeg is off", status.videoAccelerationStatus({ server: null, workers: [], gpuDevices: 0 }).mode === "none");
 check("a GPU media worker counts", status.videoAccelerationStatus({ server: tools([]), gpuDevices: 0, workers: [{ hostname: "render-1", selectedAcceleration: "nvenc", online: true }] }).mode === "gpu");
-check("an offline worker doesn't", status.videoAccelerationStatus({ server: tools([]), gpuDevices: 0, workers: [{ hostname: "render-1", selectedAcceleration: "nvenc", online: false }] }).mode === "cpu");
+const offline = status.videoAccelerationStatus({ server: tools([]), gpuDevices: 0, workers: [{ hostname: "render-1", selectedAcceleration: "nvenc", online: false }] });
+check("an offline worker doesn't count, or show", offline.mode === "cpu" && offline.workers.length === 0);
 
 // libplacebo
 check("a real Vulkan GPU is recognised", pipeline.vulkanDeviceIsGpu("Device 0 selected: NVIDIA GeForce RTX 3060 Ti (discrete) (0x2489)"));
@@ -66,6 +69,12 @@ check("no NVENC still tonemaps on the GPU", placebo.acceleration === "software" 
 // Real FFmpeg
 const ffmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 if (ffmpeg) {
+  const media = await tsImport("../../apps/server/src/core/media-processing.ts", import.meta.url);
+  const encoders = execFileSync("ffmpeg", ["-hide_banner", "-encoders"], { encoding: "utf8" });
+  const hasCard = spawnSync("nvidia-smi", ["-L"]).status === 0;
+  const inspected = await media.inspectMediaTools();
+  check("encoders FFmpeg merely includes are tested before they're listed", hasCard || (!/h264_nvenc/.test(encoders) && !/h264_qsv/.test(encoders)) || (!inspected.accelerationProfiles.includes("nvenc") && !inspected.accelerationProfiles.includes("qsv")));
+  check("a CPU-emulated Vulkan device isn't GPU tonemapping", hasCard || inspected.gpuTonemap === false);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cluster-gpu-video-"));
   const source = path.join(dir, "capture.mkv");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:d=3:r=30", "-f", "lavfi", "-i", "sine=d=3", "-vf", "format=yuv420p10le", "-c:v", "libx265", "-x265-params", "log-level=none:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc", "-c:a", "pcm_s16le", source]);

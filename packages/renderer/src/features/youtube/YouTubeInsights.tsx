@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AudiencePanels, Bars, duration, SOURCE, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
+import { PublishChecklist } from "./YouTubeWorkTabs";
 import { LibraryIcon } from "../../components/LibraryIcon";
 import { api, apiErrorPresentation } from "../../core/api";
 
@@ -95,8 +96,11 @@ export function VideoAnalytics({ video, typicalFirstWeek, onBack }: { video: Ins
       <Tile label="Subscribers" value={`${net >= 0 ? "+" : ""}${compact(net)}`} note="All time" />
       <Tile label="Avg view" value={duration(totals.averageViewDuration)} />
     </div> : null}
+    <div className="yt__grid">
+      {data ? <section className="yt__panel"><header><strong>Retention</strong></header><RetentionCurve points={data.retention} /></section> : null}
+      <PublishChecklist videoId={video.videoId} />
+    </div>
     {error ? <p className="muted">{error}</p> : !data ? <p className="muted">Loading…</p> : <>
-      <section className="yt__panel"><header><strong>Retention</strong></header><RetentionCurve points={data.retention} /></section>
       <div className="yt__grid">
         <section className="yt__panel"><header><strong>Traffic sources</strong></header><Bars rows={data.traffic.map((row) => ({ label: SOURCE(row.source), value: row.views }))} /></section>
         <section className="yt__panel"><header><strong>YouTube searches</strong><small>28 days</small></header><Searches rows={data.search} /></section>

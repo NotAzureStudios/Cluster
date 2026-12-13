@@ -3,6 +3,7 @@ import { z } from "zod";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import { authorizeUrl, exchangeCode, isoDay, median, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
 import { channelInsights, channelTokenPurpose, INSIGHT_RANGES, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, videoInsights, writeYouTubeConfig } from "./youtube-sync.js";
+import { prePublishChecklist, repeatedPhrases } from "./youtube-rules.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any; getCurrentUser: (request: any) => Promise<any>;
@@ -12,6 +13,9 @@ type Deps = {
 const STATE_PREFIX = "_internal.youtube.oauthState.";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
+const videoParam = z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/) });
+const commentQuery = z.object({ view: z.enum(["new", "questions", "requests", "done"]).default("new"), video: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/).optional() });
+const parseTags = (value: unknown): string[] => { try { const tags = JSON.parse(String(value || "[]")); return Array.isArray(tags) ? tags.map(String) : []; } catch { return []; } };
 const rangeQuery = z.object({ days: z.coerce.number().int().refine((value) => (INSIGHT_RANGES as readonly number[]).includes(value)).default(28) });
 
 type SeriesRow = { day: string; views: number; watchMinutes: number; subscribers: number };
@@ -45,7 +49,7 @@ function serializeVideo(video: any) {
     durationSeconds: video.durationSeconds, privacyStatus: video.privacyStatus, views: Number(video.views), likes: video.likes, comments: video.comments,
     views28d: video.views28d, watchMinutes28d: video.watchMinutes28d, avgViewSeconds28d: video.avgViewSeconds28d, avgViewPercent28d: video.avgViewPercent28d,
     subscribersGained28d: video.subscribersGained28d, impressions28d: video.impressions28d, ctr28d: video.ctr28d,
-    views2d: video.views2d, views7d: video.views7d, earlyFinal: video.earlyFinal, projectId: video.projectId,
+    views2d: video.views2d, views7d: video.views7d, earlyFinal: video.earlyFinal, publishAt: video.publishAt || null, projectId: video.projectId,
   };
 }
 
@@ -77,7 +81,8 @@ export function registerYouTubeRoutes(deps: Deps) {
     const manager = canManage(user);
     const config = await describeYouTubeConfig(prisma);
     const channels = await prisma.youTubeChannel.findMany({ orderBy: { createdAt: "asc" } });
-    return { ok: true, configured: config.configured, canManage: manager, setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri } : null, channels: channels.map(serializeChannel) };
+    const editor = manager || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "edit"));
+    return { ok: true, configured: config.configured, canManage: manager, canEdit: editor, setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri } : null, channels: channels.map(serializeChannel) };
   });
 
   app.put("/api/youtube/config", async (request: any, reply: any) => {
@@ -189,6 +194,47 @@ export function registerYouTubeRoutes(deps: Deps) {
   });
 
   // One video: its retention curve, traffic sources and search terms.
+  // Rules, not AI: what YouTube would cut off, ignore or reject before a video goes out.
+  app.get("/api/youtube/videos/:videoId/checklist", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "view"))) return;
+    const { videoId } = videoParam.parse(request.params);
+    const video = await prisma.youTubeVideo.findUnique({ where: { videoId } });
+    if (!video) return reply.code(404).send({ ok: false, code: "YOUTUBE_VIDEO_NOT_FOUND" });
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, publishAt: video.publishAt || null, checks: prePublishChecklist({ ...video, tags: parseTags(video.tags) }) };
+  });
+
+  // The comments inbox: newest first, flagged by rule, triaged in Cluster.
+  app.get("/api/youtube/channels/:id/comments", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "view"))) return;
+    const { id } = idParam.parse(request.params);
+    const { view, video } = commentQuery.parse(request.query || {});
+    const scope = { channelId: id, ...(video ? { videoId: video } : {}) };
+    const open = { ...scope, status: "new" };
+    const where = view === "done" ? { ...scope, status: "done" } : view === "questions" ? { ...open, flags: { contains: "question" } } : view === "requests" ? { ...open, flags: { contains: "request" } } : open;
+    const [comments, fresh, questions, requests, done, recent] = await Promise.all([
+      prisma.youTubeComment.findMany({ where, orderBy: { publishedAt: "desc" }, take: 100 }),
+      prisma.youTubeComment.count({ where: open }),
+      prisma.youTubeComment.count({ where: { ...open, flags: { contains: "question" } } }),
+      prisma.youTubeComment.count({ where: { ...open, flags: { contains: "request" } } }),
+      prisma.youTubeComment.count({ where: { ...scope, status: "done" } }),
+      prisma.youTubeComment.findMany({ where: { ...scope, publishedAt: { gte: new Date(Date.now() - 28 * 86_400_000) } }, select: { text: true, authorChannelId: true, authorName: true }, take: 1000 }),
+    ]);
+    const titles = new Map<string, string>((await prisma.youTubeVideo.findMany({ where: { videoId: { in: [...new Set(comments.map((comment: any) => comment.videoId))] } }, select: { videoId: true, title: true } })).map((row: any) => [row.videoId, row.title]));
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, counts: { new: fresh, questions, requests, done }, phrases: repeatedPhrases(recent),
+      comments: comments.map((comment: any) => ({ ...comment, flags: comment.flags ? comment.flags.split(",") : [], videoTitle: titles.get(comment.videoId) || null })) };
+  });
+
+  app.patch("/api/youtube/comments/:commentId", async (request: any, reply: any) => {
+    const user = await tool(request, reply, "edit"); if (!user) return;
+    const { commentId } = z.object({ commentId: z.string().regex(/^[A-Za-z0-9_.-]{6,128}$/) }).parse(request.params);
+    const { status } = z.object({ status: z.enum(["new", "done"]) }).strict().parse(request.body || {});
+    const updated = await prisma.youTubeComment.updateMany({ where: { id: commentId }, data: status === "done" ? { status, doneById: user.id, doneAt: new Date() } : { status, doneById: null, doneAt: null } });
+    if (!updated.count) return reply.code(404).send({ ok: false, code: "YOUTUBE_COMMENT_NOT_FOUND" });
+    return { ok: true, status };
+  });
+
   app.get("/api/youtube/videos/:videoId/insights", async (request: any, reply: any) => {
     if (!(await tool(request, reply, "view"))) return;
     const { videoId } = z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/) }).parse(request.params);
@@ -203,7 +249,9 @@ export function registerYouTubeRoutes(deps: Deps) {
   function insightsFailure(reply: any, error: unknown) {
     if (error instanceof YouTubeReauthError) return reply.code(409).send({ ok: false, code: "YOUTUBE_REAUTH_REQUIRED", error: error.message });
     if (error instanceof YouTubeApiError) return reply.code(502).send({ ok: false, code: "YOUTUBE_API_ERROR", error: error.message });
-    throw error;
+    // Errors with a status are Cluster's own (not set up, not found); anything else is the network.
+    if ((error as any)?.statusCode) throw error;
+    return reply.code(502).send({ ok: false, code: "YOUTUBE_UNREACHABLE", error: "Couldn't reach YouTube. Try again shortly." });
   }
 
   app.patch("/api/youtube/videos/:videoId", async (request: any, reply: any) => {

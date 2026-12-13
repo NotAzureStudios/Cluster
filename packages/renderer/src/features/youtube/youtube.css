@@ -119,3 +119,53 @@
 .yt__back:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
 .yt__back svg { width: 18px; height: 18px; }
 .yt__retention svg { height: 180px; }
+
+/* Comments inbox */
+.yt__inboxbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.yt__phrases { display: flex; flex-wrap: wrap; gap: 6px; }
+.yt__phrases button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: color-mix(in srgb, var(--text) 7%, transparent); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.yt__phrases button b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.yt__phrases button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.yt__comments { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.yt__comments li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--cluster-workbench-panel); }
+.yt__comments img, .yt__initial { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.yt__initial { display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-size: 13px; font-weight: 600; }
+.yt__comments header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.yt__comments header strong { font-size: 13px; }
+.yt__comments header span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.yt__comments header i { padding: 1px 7px; border-radius: 9px; font-size: 11px; font-style: normal; font-weight: 600; }
+.yt__comments i[data-flag="question"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.yt__comments i[data-flag="request"] { background: color-mix(in srgb, #a78bfa 22%, transparent); color: #c4b5fd; }
+.yt__comments p { display: -webkit-box; margin: 4px 0 6px; overflow: hidden; font-size: 13px; line-height: 1.45; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.yt__comments footer { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 12px; }
+.yt__comments footer span { display: inline-flex; align-items: center; gap: 4px; }
+.yt__comments footer svg { width: 14px; height: 14px; }
+.yt__comments footer a { color: inherit; text-decoration: none; }
+.yt__comments footer a:hover { color: var(--accent); }
+.yt__done { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); color: inherit; cursor: pointer; }
+.yt__done:hover { background: color-mix(in srgb, #34d399 22%, transparent); color: #34d399; }
+.yt__done svg { width: 16px; height: 16px; }
+
+/* Planner */
+.yt__pattern { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; height: 150px; }
+.yt__pattern > div { display: grid; grid-template-rows: auto 1fr auto auto; justify-items: center; gap: 4px; min-width: 0; }
+.yt__pattern b { font-size: 12px; font-variant-numeric: tabular-nums; }
+.yt__pattern span { display: flex; align-items: flex-end; width: 100%; max-width: 36px; height: 100%; }
+.yt__pattern i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.yt__pattern [data-best] i { background: var(--accent); }
+.yt__pattern small { color: var(--muted); font-size: 11px; }
+.yt__pattern em { color: var(--muted); font-size: 10px; font-style: normal; opacity: .7; }
+
+/* Checklist */
+.yt__checklist { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.yt__checklist li { display: grid; grid-template-columns: 18px 100px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 28px; font-size: 13px; }
+.yt__checklist svg { width: 16px; height: 16px; }
+.yt__checklist small { color: var(--muted); font-size: 12px; }
+.yt__checklist [data-state="pass"] svg { color: #34d399; }
+.yt__checklist [data-state="warn"] svg { color: #f59e0b; }
+.yt__checklist [data-state="fail"] svg { color: #f87171; }
+.yt__checklist [data-state="info"] svg { color: var(--muted); }
+.yt__terms li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yt__terms li > b { flex: none; }
+.yt__grid > * { min-width: 0; }
+.yt__terms { grid-template-columns: minmax(0, 1fr); }

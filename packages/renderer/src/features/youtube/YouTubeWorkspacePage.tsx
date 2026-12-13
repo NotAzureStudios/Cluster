@@ -8,19 +8,20 @@ import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { OutlierBadge, VideoAnalytics } from "./YouTubeInsights";
+import { CommentsInbox, UploadPlanner } from "./YouTubeWorkTabs";
 import { CHANNEL_VIDEO_OPEN_EVENT, takePendingChannelVideo } from "./youtube-navigation";
 import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import "./youtube.css";
 
 type Channel = { id: string; channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null };
-type Overview = { configured: boolean; canManage: boolean; setup: { clientId: string; redirectUri: string } | null; channels: Channel[] };
+type Overview = { configured: boolean; canManage: boolean; canEdit: boolean; setup: { clientId: string; redirectUri: string } | null; channels: Channel[] };
 type Totals = { views: number; watchHours: number; subscribers: number; avgViewSeconds: number; likes: number };
-type Video = { videoId: string; title: string; publishedAt: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number;
+type Video = { videoId: string; title: string; publishedAt: string | null; publishAt?: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number;
   impressions28d: number; ctr28d: number; views2d: number | null; views7d: number | null; earlyFinal: boolean; outlier: number | null; projectId: string | null };
 type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals | null }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number; unit: "day" | "week" | "month" }>; videos: Video[]; typicalFirstWeek: number | null };
 type Range = "7" | "28" | "90" | "365" | "0";
 type Metric = "views" | "watchMinutes" | "subscribers";
-type Tab = "overview" | "content" | "audience" | "revenue";
+type Tab = "overview" | "content" | "audience" | "comments" | "planner" | "revenue";
 const RANGES: Array<{ value: Range; label: string }> = [{ value: "7", label: "7D" }, { value: "28", label: "28D" }, { value: "90", label: "90D" }, { value: "365", label: "1Y" }, { value: "0", label: "All" }];
 
 const compact = (value: number) => Intl.NumberFormat(undefined, { notation: value >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
@@ -112,7 +113,7 @@ export function YouTubeWorkspacePage() {
         </div>
         : channel ? <>
           <ChannelHeader channel={channel} canManage={overview.canManage} onReconnect={() => void connect()} onDisconnect={() => void disconnect(channel)} />
-          {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} report={report?.key === `${channel.id}:${range}` ? report : null} projects={projects} onLinkProject={linkProject} /> : null}
+          {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} canEdit={overview.canEdit} report={report?.key === `${channel.id}:${range}` ? report : null} projects={projects} onLinkProject={linkProject} /> : null}
         </> : null}
     </section>
   </main>;
@@ -132,7 +133,7 @@ function ChannelHeader({ channel, canManage, onReconnect, onDisconnect }: { chan
   </div>;
 }
 
-function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { analytics: Analytics; report: { data: ChannelReport | null; error: string } | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void }) {
+function ChannelAnalytics({ analytics, canEdit, report, projects, onLinkProject }: { analytics: Analytics; canEdit: boolean; report: { data: ChannelReport | null; error: string } | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [metric, setMetric] = useState<Metric>("views");
   const [sort, setSort] = useState<"recent" | "top" | "outliers">("recent");
@@ -154,7 +155,7 @@ function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { anal
     : sort === "outliers" ? [...analytics.videos].filter((video) => video.outlier != null).sort((a, b) => (b.outlier || 0) - (a.outlier || 0))
     : analytics.videos, [analytics.videos, sort]);
   const projectOptions = useMemo(() => [{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))], [projects]);
-  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Content" }, { value: "audience", label: "Audience" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
+  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Content" }, { value: "audience", label: "Audience" }, { value: "comments", label: "Comments" }, { value: "planner", label: "Planner" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
   const shown = tab === "revenue" && !data?.revenue ? "overview" : tab;
   const unit = analytics.series[0]?.unit || "day";
   const waiting = !report ? <p className="muted">Loading…</p> : report.error ? <p className="muted">{report.error}</p> : null;
@@ -201,6 +202,8 @@ function ChannelAnalytics({ analytics, report, projects, onLinkProject }: { anal
       {data ? <DiscoveryPanels report={data} /> : waiting}
     </> : shown === "content" ? data ? <ContentPanels report={data}>{table}</ContentPanels> : <>{waiting}{table}</>
     : shown === "audience" ? data ? <AudiencePanels report={data} /> : waiting
+    : shown === "comments" ? <CommentsInbox channelId={analytics.channel.id} canEdit={canEdit} />
+    : shown === "planner" ? <UploadPlanner videos={analytics.videos} typicalFirstWeek={analytics.typicalFirstWeek} />
     : data?.revenue ? <RevenuePanels report={data} /> : null}
   </>;
 }

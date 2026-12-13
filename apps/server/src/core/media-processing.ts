@@ -106,6 +106,25 @@ function installedPackageVersion(packageName: string, probeSpecifier = packageNa
 }
 
 const MEDIA_TOOL_INSPECTION_TTL_MS = 60_000;
+/** Hardware doesn't come and go; re-test it every ten minutes, not every inspection. */
+const HARDWARE_TEST_TTL_MS = 10 * 60_000;
+const hardwareTests = new Map<string, { expiresAt: number; value: Promise<MediaAccelerationProfile[]> }>();
+
+/**
+ * Common FFmpeg builds include every hardware encoder whether or not the
+ * hardware exists. One tiny encode each tells which ones actually work here.
+ */
+async function workingEncoders(ffmpegPath: string, version: string, built: MediaAccelerationProfile[]) {
+  const key = `${ffmpegPath}\n${version}\n${built.join(",")}`;
+  const cached = hardwareTests.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const value = Promise.all(built.map(async (profile) => {
+    const ok = await captureCommand(ffmpegPath, ["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1", "-frames:v", "1", "-c:v", `h264_${profile}`, "-f", "null", "-"], 10_000).then(() => true, () => false);
+    return ok ? profile : null;
+  })).then((results) => results.filter((profile): profile is MediaAccelerationProfile => Boolean(profile)));
+  hardwareTests.set(key, { expiresAt: Date.now() + HARDWARE_TEST_TTL_MS, value });
+  return value;
+}
 const mediaToolInspectionCache = new Map<string, { expiresAt: number; value?: MediaToolStatus; inflight?: Promise<MediaToolStatus> }>();
 
 async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaToolStatus> {
@@ -116,10 +135,9 @@ async function inspectMediaToolsUncached(cwd = process.cwd()): Promise<MediaTool
   let gpuTonemap = false;
   if (ffmpeg.version) {
     const encoders = await captureCommand(ffmpeg.path, ["-hide_banner", "-encoders"], 15_000).catch(() => "");
-    if (/\bh264_nvenc\b/.test(encoders)) accelerationProfiles.push("nvenc");
-    if (/\bh264_amf\b/.test(encoders)) accelerationProfiles.push("amf");
-    if (/\bh264_qsv\b/.test(encoders)) accelerationProfiles.push("qsv");
-    if (/\bh264_videotoolbox\b/.test(encoders)) accelerationProfiles.push("videotoolbox");
+    const built = ([["nvenc", /\bh264_nvenc\b/], ["amf", /\bh264_amf\b/], ["qsv", /\bh264_qsv\b/], ["videotoolbox", /\bh264_videotoolbox\b/]] as const)
+      .filter(([, pattern]) => pattern.test(encoders)).map(([profile]) => profile as MediaAccelerationProfile);
+    accelerationProfiles.push(...await workingEncoders(ffmpeg.path, String(ffmpeg.version), built));
     const [hwaccels, filters] = await Promise.all([
       captureCommand(ffmpeg.path, ["-hide_banner", "-hwaccels"], 8_000).catch(() => ""),
       captureCommand(ffmpeg.path, ["-hide_banner", "-filters"], 8_000).catch(() => ""),

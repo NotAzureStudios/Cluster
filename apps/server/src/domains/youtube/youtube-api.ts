@@ -113,7 +113,11 @@ export function parseIsoDuration(value: string | null | undefined) {
   return days * 86400 + hours * 3600 + minutes * 60 + seconds;
 }
 
-export type VideoInfo = { videoId: string; title: string; publishedAt: Date | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number };
+export type VideoInfo = {
+  videoId: string; title: string; publishedAt: Date | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number;
+  description: string; tags: string[]; publishAt: Date | null; madeForKids: boolean | null; hasCaptions: boolean | null;
+};
+const date = (value: unknown) => { const parsed = value ? new Date(String(value)) : null; return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null; };
 
 export function parseVideo(item: any): VideoInfo {
   const thumbs = item?.snippet?.thumbnails || {};
@@ -125,7 +129,38 @@ export function parseVideo(item: any): VideoInfo {
     durationSeconds: parseIsoDuration(item?.contentDetails?.duration),
     privacyStatus: item?.status?.privacyStatus || null,
     views: count(item?.statistics?.viewCount), likes: count(item?.statistics?.likeCount), comments: count(item?.statistics?.commentCount),
+    description: String(item?.snippet?.description || "").slice(0, 5000),
+    tags: Array.isArray(item?.snippet?.tags) ? item.snippet.tags.map(String).slice(0, 500) : [],
+    publishAt: date(item?.status?.publishAt),
+    madeForKids: typeof item?.status?.madeForKids === "boolean" ? item.status.madeForKids : null,
+    hasCaptions: item?.contentDetails?.caption == null ? null : String(item.contentDetails.caption) === "true",
   };
+}
+
+export type CommentInfo = { id: string; videoId: string; authorName: string; authorChannelId: string | null; authorAvatarUrl: string | null; text: string; likeCount: number; replyCount: number; publishedAt: Date };
+
+/** The newest top-level comments across the channel's videos, newest first. */
+export async function channelComments(fetcher: Fetcher, accessToken: string, channelId: string, pages = 2): Promise<CommentInfo[]> {
+  const comments: CommentInfo[] = [];
+  let pageToken = "";
+  for (let page = 0; page < pages; page += 1) {
+    const params = new URLSearchParams({ part: "snippet", allThreadsRelatedToChannelId: channelId, maxResults: "100", order: "time", textFormat: "plainText", ...(pageToken ? { pageToken } : {}) });
+    const body = await googleJson(fetcher, `https://www.googleapis.com/youtube/v3/commentThreads?${params}`, bearer(accessToken));
+    for (const thread of body.items || []) {
+      const top = thread?.snippet?.topLevelComment;
+      const snippet = top?.snippet || {};
+      const published = date(snippet.publishedAt);
+      if (!top?.id || !published) continue;
+      comments.push({
+        id: String(top.id), videoId: String(thread.snippet?.videoId || snippet.videoId || ""), authorName: String(snippet.authorDisplayName || "Someone").slice(0, 200),
+        authorChannelId: snippet.authorChannelId?.value ? String(snippet.authorChannelId.value) : null, authorAvatarUrl: snippet.authorProfileImageUrl || null,
+        text: String(snippet.textOriginal || snippet.textDisplay || "").slice(0, 10_000), likeCount: count(snippet.likeCount), replyCount: count(thread.snippet?.totalReplyCount), publishedAt: published,
+      });
+    }
+    pageToken = String(body.nextPageToken || "");
+    if (!pageToken) break;
+  }
+  return comments;
 }
 
 export async function videoDetails(fetcher: Fetcher, accessToken: string, ids: string[]) {

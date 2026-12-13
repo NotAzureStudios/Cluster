@@ -20,18 +20,21 @@ const ENCODERS: Record<string, string> = { nvenc: "NVENC", amf: "AMD AMF", qsv: 
  */
 export function videoAccelerationStatus(input: { server: MediaToolStatus | null; workers: Worker[]; gpuDevices: number }): VideoAcceleration {
   const server = input.server;
-  const serverEncoder = server?.ffmpegVersion ? server.accelerationProfiles.find((profile) => profile !== "software") || "software" : null;
+  const nvidia = input.gpuDevices > 0;
+  // accelerationProfiles only lists encoders that passed a test encode on this machine.
+  const serverHardware = server?.ffmpegVersion ? server.accelerationProfiles.find((profile) => profile !== "software") || null : null;
   const online = input.workers.filter((worker) => worker.online);
-  const encoders = [serverEncoder, ...online.map((worker) => worker.selectedAcceleration)].filter(Boolean) as string[];
-  const hardware = encoders.find((encoder) => encoder !== "software") || null;
-  const mode = hardware ? "gpu" : encoders.length ? "cpu" : "none";
+  const workerHardware = online.map((worker) => worker.selectedAcceleration).find((encoder) => encoder && encoder !== "software") || null;
+  const hardware = serverHardware || workerHardware;
+  const anyFfmpeg = Boolean(server?.ffmpegVersion) || online.length > 0;
+  const mode = hardware ? "gpu" : anyFfmpeg ? "cpu" : "none";
   const reason = mode === "none" ? "FFmpeg isn't installed, so videos get no previews."
     : mode === "gpu" ? null
-    : input.gpuDevices ? "A GPU is installed, but this FFmpeg has no NVENC. Use an FFmpeg build with NVIDIA support."
+    : nvidia ? "A GPU is installed, but this FFmpeg has no NVENC. Use an FFmpeg build with NVIDIA support."
     : "No GPU found. Video work runs on the CPU.";
   return {
-    mode, encode: hardware ? ENCODERS[hardware] || hardware : encoders.length ? "CPU" : null,
-    gpuDecode: server?.thumbnailAcceleration === "cuda", gpuTonemap: Boolean(server?.gpuTonemap), reason,
-    workers: input.workers.map((worker) => ({ hostname: worker.hostname, encoder: worker.selectedAcceleration ? ENCODERS[worker.selectedAcceleration] || worker.selectedAcceleration : null, online: worker.online })),
+    mode, encode: hardware ? ENCODERS[hardware] || hardware : anyFfmpeg ? "CPU" : null,
+    gpuDecode: server?.thumbnailAcceleration === "cuda" && (nvidia || Boolean(server?.accelerationProfiles.includes("nvenc"))), gpuTonemap: Boolean(server?.gpuTonemap), reason,
+    workers: online.slice(0, 8).map((worker) => ({ hostname: worker.hostname, encoder: worker.selectedAcceleration ? ENCODERS[worker.selectedAcceleration] || worker.selectedAcceleration : null, online: true })),
   };
 }

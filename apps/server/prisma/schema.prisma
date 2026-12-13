@@ -5147,8 +5147,9 @@ model YouTubeChannel {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  videos YouTubeVideo[]
-  days   YouTubeChannelDay[]
+  videos   YouTubeVideo[]
+  comments YouTubeComment[]
+  days     YouTubeChannelDay[]
 }
 
 model YouTubeVideo {
@@ -5178,6 +5179,13 @@ model YouTubeVideo {
   /// Cached retention, traffic sources and search terms, as JSON.
   insightsJson         String?
   insightsAt           DateTime?
+  /// What the pre-publish checklist reads. Tags are a JSON array.
+  description          String?
+  tags                 String?
+  /// When a private video is scheduled to go public.
+  publishAt            DateTime?
+  madeForKids          Boolean?
+  hasCaptions          Boolean?
   projectId            String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
@@ -5186,6 +5194,34 @@ model YouTubeVideo {
 
   @@index([channelId, publishedAt])
   @@index([projectId])
+}
+
+// Top-level comments on a channel's videos, triaged in the Channels inbox.
+model YouTubeComment {
+  /// YouTube's comment ID.
+  id              String    @id
+  channelId       String
+  videoId         String
+  authorName      String
+  authorChannelId String?
+  authorAvatarUrl String?
+  text            String
+  likeCount       Int       @default(0)
+  replyCount      Int       @default(0)
+  publishedAt     DateTime
+  /// Comma-separated: question, request.
+  flags           String    @default("")
+  /// new or done.
+  status          String    @default("new")
+  doneById        String?
+  doneAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, status, publishedAt])
+  @@index([videoId])
 }
 
 // Daily channel totals from the YouTube Analytics API (YYYY-MM-DD).
