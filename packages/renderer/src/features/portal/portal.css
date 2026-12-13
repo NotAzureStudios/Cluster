@@ -188,7 +188,11 @@
 .pp__search button { display: grid; place-items: center; padding: 4px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .pp__search button svg { width: 14px; height: 14px; }
 .pp__open, .pp__apply { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--portal-accent) 14%, transparent); color: var(--text); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
-.pp__apply { background: var(--cluster-surface-1, var(--panel)); }
+.pp__apps { display: grid; gap: 6px; }
+.pp__apply { min-height: 48px; background: var(--cluster-surface-1, var(--panel)); }
+.pp__apply > span { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.pp__apply strong { font-weight: 600; }
+.pp__apply small { overflow: hidden; color: var(--muted); font-size: .74rem; white-space: nowrap; text-overflow: ellipsis; }
 .pp__open svg, .pp__apply svg { flex: none; width: 15px; height: 15px; color: var(--portal-accent); }
 .pp__open svg:last-child, .pp__apply svg:last-child { margin-left: auto; color: var(--muted); }
 .pp__notice { margin: 0; color: var(--warning, #f5a524); font-size: .8rem; }
@@ -238,3 +242,6 @@
 .pc__bar > :last-child { margin-left: auto; }
 .portal .pc__icon.pc__icon { min-width: 0; min-height: 0; }
 @media (max-width: 560px) { .portal .pc__chip, .portal .pc__chip--input { flex: 1 1 40%; max-width: none; } }
+.portal__panel fieldset.form-choice { margin: 8px 0 0; padding: 0; border: 0; }
+.portal__panel .pp__consent { margin: 10px 0 4px; }
+.portal__panel fieldset.form-choice legend { margin-bottom: 6px; padding: 0; }

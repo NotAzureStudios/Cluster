@@ -56,6 +56,7 @@ export function PortalSettingsPanel() {
           {CLUSTER_CONTRACTOR_PORTAL_FEATURES.map((feature) => <label key={feature}><input type="checkbox" checked={settings.contractor.features.includes(feature)} onChange={(event) => setSettings({ ...settings, contractor: { ...settings.contractor, features: event.target.checked ? CLUSTER_CONTRACTOR_PORTAL_FEATURES.filter((entry) => entry === feature || settings.contractor.features.includes(entry)) : settings.contractor.features.filter((entry) => entry !== feature) } })} />
             <span><strong>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].label}</strong><small>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].description}</small></span></label>)}
         </fieldset> : null}
+        {site.key === "player" ? <PortalApplicationsPicker /> : null}
       </div> : null}
     </section>)}
     {shared ? <p className="psp__muted">Portals sharing an address are told apart by who signs in: contractors and guests get the contractor portal, clients the client portal, and visitors who don't sign in the player portal.</p> : null}
@@ -66,4 +67,28 @@ export function PortalSettingsPanel() {
   </div>;
 }
 
-/** Which projects players can pick when they report a bug. None picked: every active project. */
+type ApplicationForm = { id: string; title: string; application: boolean; published: boolean; selected: boolean };
+
+/** Forms offered as applications on the player portal; each shows as its own
+ *  bar under the request box. Saved as soon as it's ticked. */
+function PortalApplicationsPicker() {
+  const [forms, setForms] = useState<ApplicationForm[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  useEffect(() => { void api<{ forms: ApplicationForm[] }>("/api/admin/portal/applications").then((result) => setForms(result.forms)).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Forms couldn't load.")); }, []);
+  async function toggle(form: ApplicationForm, on: boolean) {
+    if (!forms || busy) return;
+    setBusy(true); setStatus("");
+    const formIds = forms.filter((entry) => entry.id === form.id ? on : entry.selected).map((entry) => entry.id);
+    try { setForms((await api<{ forms: ApplicationForm[] }>("/api/admin/portal/applications", { method: "PUT", body: JSON.stringify({ formIds }) })).forms); }
+    catch (reason) { setStatus(reason instanceof Error ? reason.message : "Not saved."); }
+    finally { setBusy(false); }
+  }
+  return <fieldset className="psp__features psp__apps" disabled={busy}><legend>Applications</legend>
+    {forms === null ? <p className="psp__muted">{status || "Loading…"}</p> : !forms.length ? <p className="psp__muted">No forms yet. Make one in Studio settings › Forms &amp; policies.</p> : forms.map((form) => <label key={form.id} data-off={!form.published || undefined}>
+      <input type="checkbox" checked={form.selected} disabled={!form.published} onChange={(event) => void toggle(form, event.target.checked)} />
+      <span><strong>{form.title}</strong><small>{!form.published ? "Not published" : form.selected ? "Open on the portal" : form.application ? "Closed" : "Becomes an application form"}</small></span>
+    </label>)}
+    {forms && status ? <p className="psp__muted" role="alert">{status}</p> : null}
+  </fieldset>;
+}

@@ -4,6 +4,7 @@ import { expectedServerConfigFields } from "../../core/server-config-preconditio
 import { activeProjectMemberships } from "../projects/project-membership.js";
 import { audiencesForRequest, isExternalAccount, readPortalSettings } from "./portal-boundary.js";
 import { studioLogoUrl } from "../../core/studio-branding.js";
+import { parseStudioJson } from "../access/studio-audience.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any;
@@ -90,6 +91,53 @@ export function registerPortalRoutes(deps: Deps) {
     await saveSettings({}, { changedFields: changes, expectedSettings: expectedServerConfigFields(settingsForClient(settings), changes) });
     await logActivity({ userId: admin.id, type: "updated", entityType: "settings", entityId: "external-portal", title: "External portal settings updated" });
     return { ok: true, settings: next };
+  });
+
+  // Applications on the player portal. A form is offered there when its purpose
+  // is "application" and its published version is public and accepting; this
+  // is the one place to switch that, form by form.
+  async function applicationForms() {
+    const forms = await prisma.studioForm.findMany({
+      where: { status: "active" },
+      include: { versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1, select: { id: true, settingsJson: true } } },
+      orderBy: { title: "asc" }, take: 200,
+    });
+    return forms.map((form: any) => {
+      const version = form.versions?.[0];
+      const settings = version ? parseStudioJson(version.settingsJson, {}) : {};
+      return {
+        id: form.id, title: form.title, purpose: form.purpose, versionId: version?.id || null, settings,
+        selected: form.purpose === "application" && Boolean(version) && settings.publicApplication === true && settings.acceptingResponses !== false,
+      };
+    });
+  }
+  const applicationView = (rows: any[]) => rows.map(({ id, title, purpose, versionId, selected }) => ({ id, title, application: purpose === "application", published: Boolean(versionId), selected }));
+
+  app.get("/api/admin/portal/applications", async (request: any, reply: any) => {
+    if (!(await authorization.requireAdmin(request, reply))) return;
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, forms: applicationView(await applicationForms()) };
+  });
+
+  app.put("/api/admin/portal/applications", async (request: any, reply: any) => {
+    const admin = await authorization.requireAdmin(request, reply);
+    if (!admin) return;
+    const { formIds } = z.object({ formIds: z.array(z.string().min(1).max(160)).max(50) }).parse(request.body || {});
+    const wanted = new Set(formIds);
+    const forms = await applicationForms();
+    const missing = formIds.find((id) => !forms.some((form: any) => form.id === id && form.versionId));
+    if (missing) return reply.code(409).send({ ok: false, code: "FORM_NOT_PUBLISHED", error: "Publish the form before offering it as an application." });
+    const changed = forms.filter((form: any) => form.versionId && wanted.has(form.id) !== form.selected);
+    await prisma.$transaction(async (tx: any) => {
+      for (const form of changed) {
+        const on = wanted.has(form.id);
+        // Application forms leave internal assignment and reminders by design.
+        if (on && form.purpose !== "application") await tx.studioForm.update({ where: { id: form.id }, data: { purpose: "application" } });
+        await tx.studioFormVersion.update({ where: { id: form.versionId }, data: { settingsJson: JSON.stringify({ ...form.settings, publicApplication: on, ...(on ? { acceptingResponses: true } : {}) }) } });
+      }
+    });
+    if (changed.length) await logActivity({ userId: admin.id, type: "updated", entityType: "settings", entityId: "external-portal", title: `Portal applications updated (${wanted.size} open)` });
+    return { ok: true, forms: applicationView(await applicationForms()) };
   });
 
   // Contractor home: their projects, assigned work, and this week's time.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterInput, ClusterNativeSelect, ClusterTextarea } from "../../components/ClusterNativeControls";
 import { api, ApiError } from "../../core/api";
@@ -36,10 +36,12 @@ function present(value: unknown) {
   return value === true || typeof value === "number";
 }
 
-export function StudioFormRunner({ document, submit, submitLabel = "Submit", disabled = false, onSubmitted, showHeading = true, drafts = true }: {
+export function StudioFormRunner({ document, submit, submitLabel = "Submit", disabled = false, onSubmitted, showHeading = true, drafts = true, beforeSubmit }: {
   document: StudioFormDocument;
   submit: (payload: { formVersionId: string; answers: Record<string, unknown> }) => Promise<StudioFormSubmitResult>;
   submitLabel?: string;
+  /** Shown just above the submit button, e.g. a consent box. */
+  beforeSubmit?: ReactNode;
   disabled?: boolean;
   onSubmitted?: (result: StudioFormSubmitResult) => void;
   showHeading?: boolean;
@@ -186,6 +188,7 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
     </div>}
     {document.version.settings?.privacyNotice && <p className="muted tight">{document.version.settings.privacyNotice}</p>}
     {error && <div role="alert" className="studio-explanation-v272">{error}</div>}
+    {beforeSubmit}
     <div className="button-row"><ClusterButton type="submit" variant="primary" disabled={fieldsDisabled || draftPhase === "conflict" || !fields.length}>{pending ? "Submitting…" : submitLabel}</ClusterButton></div>
   </form>;
 }

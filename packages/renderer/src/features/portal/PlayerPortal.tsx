@@ -13,7 +13,7 @@ import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 type Saved = { code: string; key: string; title: string; kind: string };
 type Ticket = { code: string; kind: string; title: string; body: string; status: string; stage: string | null; createdAt: string; attachments: Array<{ id: string; name: string; type: string; url: string }>; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
 type Application = { id: string; key: string; title: string; description?: string | null; versions?: StudioFormDocument["version"][] };
-type Page = { name: "home" } | { name: "apply" } | { name: "ticket"; code: string; key: string };
+type Page = { name: "home" } | { name: "apply"; key?: string } | { name: "ticket"; code: string; key: string };
 type News = { id: string; title: string; body: string; publishedAt: string };
 type Project = PortalProject & { color?: string | null };
 
@@ -51,8 +51,8 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
       {context.user ? <span className="portal__muted">Signed in as {context.user.name}</span> : onSignIn ? <ClusterButton size="compact" variant="quiet" onClick={onSignIn}>Sign in</ClusterButton> : null}
     </header>
     <main className="portal__main portal__main--narrow">
-      {page.name === "home" ? <PlayerHome news={news} projects={projects} archive={archive} applicationsOpen={Boolean(applications?.length)} go={setPage} /> : null}
-      {page.name === "apply" ? <Apply applications={applications} onBack={() => setPage({ name: "home" })} onCreated={(saved) => { remember(saved); setPage({ name: "ticket", code: saved.code, key: saved.key }); }} /> : null}
+      {page.name === "home" ? <PlayerHome news={news} projects={projects} archive={archive} applications={applications || []} go={setPage} /> : null}
+      {page.name === "apply" ? <Apply applications={applications} initialKey={page.key} onBack={() => setPage({ name: "home" })} onCreated={(saved) => { remember(saved); setPage({ name: "ticket", code: saved.code, key: saved.key }); }} /> : null}
       {page.name === "ticket" ? <TicketView code={page.code} secret={page.key} onBack={() => setPage({ name: "home" })} /> : null}
     </main>
   </div>;
@@ -75,7 +75,7 @@ function linkedRequest(value: string) {
   } catch { return null; }
 }
 
-function PlayerHome({ news, projects, archive, applicationsOpen, go }: { news: News[]; projects: Project[]; archive: Array<Project & { archivedAt: string }>; applicationsOpen: boolean; go: (page: Page) => void }) {
+function PlayerHome({ news, projects, archive, applications, go }: { news: News[]; projects: Project[]; archive: Array<Project & { archivedAt: string }>; applications: Application[]; go: (page: Page) => void }) {
   const [saved, setSaved] = useState(readSaved);
   const [query, setQuery] = useState("");
   const [projectId, setProjectId] = useState<string | undefined>();
@@ -87,6 +87,7 @@ function PlayerHome({ news, projects, archive, applicationsOpen, go }: { news: N
   const shownNews = news.filter((item) => hit(`${item.title} ${item.body}`));
   const shownProjects = projects.filter((project) => hit(project.name));
   const shownArchive = archive.filter((project) => hit(project.name));
+  const shownApplications = applications.filter((item) => hit(`${item.title} ${item.description || ""}`));
   return <div className="pp">
     <label className="pp__search"><ClusterIcon name="search" /><input value={query} placeholder="Search, or paste a request link" aria-label="Search" onChange={(event) => setQuery(event.target.value)} />
       {query ? <button type="button" aria-label="Clear" onClick={() => setQuery("")}><ClusterIcon name="close" /></button> : null}</label>
@@ -102,6 +103,9 @@ function PlayerHome({ news, projects, archive, applicationsOpen, go }: { news: N
         if (failed) setNotice(`Sent as ${result.code}, but the files didn't upload.`);
         else go({ name: "ticket", code: result.code, key: result.key });
       }} /></div>
+    {shownApplications.length ? <nav className="pp__apps" aria-label="Applications">{shownApplications.map((item) => <button key={item.key} type="button" className="pp__apply" onClick={() => go({ name: "apply", key: item.key })}>
+      <ClusterIcon name="users" /><span><strong>{item.title}</strong>{item.description ? <small>{item.description}</small> : null}</span><ClusterIcon name="chevron-right" />
+    </button>)}</nav> : null}
     {shownProjects.length ? <section className="pp__section"><h2>Projects</h2>
       <div className="pp__tiles">{shownProjects.map((project) => <button key={project.id} type="button" aria-pressed={projectId === project.id} onClick={() => { setProjectId(project.id); document.getElementById("pp-composer")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>
         <i style={{ background: project.color || "var(--portal-accent)" }} /><span>{project.name}</span></button>)}</div>
@@ -115,30 +119,29 @@ function PlayerHome({ news, projects, archive, applicationsOpen, go }: { news: N
     {shownArchive.length ? <section className="pp__section"><h2>Archive</h2>
       <div className="pp__tiles pp__tiles--archive">{shownArchive.map((project) => <div key={project.id}><i style={{ background: project.color || "var(--portal-accent)" }} /><span>{project.name}</span><time>{new Date(project.archivedAt).getFullYear()}</time></div>)}</div>
     </section> : null}
-    {needle && !linked && !shownSaved.length && !shownNews.length && !shownProjects.length && !shownArchive.length ? <p className="portal__empty">No matches</p> : null}
-    {applicationsOpen ? <button type="button" className="pp__apply" onClick={() => go({ name: "apply" })}><ClusterIcon name="users" />Apply to join the team<ClusterIcon name="chevron-right" /></button> : null}
+    {needle && !linked && !shownSaved.length && !shownNews.length && !shownProjects.length && !shownArchive.length && !shownApplications.length ? <p className="portal__empty">No matches</p> : null}
   </div>;
 }
 
-function Apply({ applications, onBack, onCreated }: { applications: Application[] | null; onBack: () => void; onCreated: (saved: Saved) => void }) {
-  const [key, setKey] = useState("");
+function Apply({ applications, initialKey = "", onBack, onCreated }: { applications: Application[] | null; initialKey?: string; onBack: () => void; onCreated: (saved: Saved) => void }) {
+  const [key, setKey] = useState(initialKey);
   const [privacy, setPrivacy] = useState(false);
-  useEffect(() => { if (!key && applications?.[0]) setKey(applications[0].key); }, [applications]);
+  useEffect(() => { if (applications?.length && !applications.some((item) => item.key === key)) setKey(applications[0].key); }, [applications]);
   const selected = applications?.find((item) => item.key === key) || null;
   const version = selected?.versions?.[0] || null;
   const document: StudioFormDocument | null = selected && version ? { form: { id: selected.id, key: selected.key, title: selected.title, description: selected.description } as StudioFormDocument["form"], version } : null;
   return <section className="portal__page">
-    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onBack}><ClusterIcon name="chevron-left" /></button><h1>Apply</h1>
-      {applications && applications.length > 1 ? <div className="portal__seg">{applications.map((item) => <button key={item.key} type="button" aria-selected={item.key === key} onClick={() => setKey(item.key)}>{item.title}</button>)}</div> : null}
-    </header>
+    <header className="portal__page-head"><button type="button" className="pp__back" aria-label="Back" onClick={onBack}><ClusterIcon name="chevron-left" /></button><h1>{selected?.title || "Apply"}</h1></header>
+    {selected?.description ? <p className="portal__muted">{selected.description}</p> : null}
     {applications === null ? <p className="portal__empty">Loading…</p> : !document ? <p className="portal__empty">No open applications right now.</p> : <div className="portal__panel">
-      <StudioFormRunner drafts={false} document={document} submitLabel="Submit application" submit={async (payload) => {
+      <StudioFormRunner drafts={false} showHeading={false} document={document} submitLabel="Submit application"
+        beforeSubmit={<label className="pp__consent"><input type="checkbox" checked={privacy} onChange={(event) => setPrivacy(event.target.checked)} /> I consent to the studio using this information to review my application.</label>}
+        submit={async (payload) => {
         if (!privacy) throw new Error("Confirm the privacy notice before submitting your application.");
         const result = await api<{ code?: string; key?: string; confirmationMessage?: string }>(`/api/public/v1/applications/${document.form.key}/submissions`, { method: "POST", body: JSON.stringify({ ...payload, privacyAccepted: true, website: "" }) });
         if (result.code && result.key) onCreated({ code: result.code, key: result.key, title: document.form.title, kind: "application" });
         return result;
       }} />
-      <label className="pp__consent"><input type="checkbox" checked={privacy} onChange={(event) => setPrivacy(event.target.checked)} /> I consent to the studio using this information to review my application.</label>
     </div>}
   </section>;
 }
