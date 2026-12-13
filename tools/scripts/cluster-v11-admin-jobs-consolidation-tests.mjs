@@ -42,7 +42,7 @@ assert.match(queue, /startedAt: '"startedAt"', finishedAt: '"finishedAt"'/);
 assert.match(studio, /activeId=\{section\}/);
 assert.match(studio, /STUDIO_SETTINGS_GROUPS\.flatMap\(\(group\) => group\.sections/);
 assert.match(studio, /id: key, label: studioSettingsSectionLabel\(key\)/);
-assert.match(studioState, /anchor: "departments", sections: \["departments", "roles"\]/);
+assert.match(studioState, /anchor: "departments", sections: \["departments", "roles", "onboarding", "offboarding"\]/);
 assert.match(studioState, /key: "studioSystems" as StudioSettingsSection/);
 assert.match(studioState, /key: "projectTypes"/);
 assert.match(server, /activeId=\{section\}/);

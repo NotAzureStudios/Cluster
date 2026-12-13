@@ -96,7 +96,8 @@ check('Ambiguous offboarding mutation result reconciles instead of resubmitting'
   assert.match(offboarding,/retryActionRef\.current = readOnly/);
   assert.match(offboarding,/void retryCommittedRefresh\(\)/);
   assert.match(offboarding,/readOnly = false/);
-  assert.match(offboarding,/Impact preview refreshed from live authorities/);
+  // The impact preview is a read: it runs whenever the person or handoff changes.
+  assert.match(offboarding,/useEffect\(\(\) => \{ if \(creating && subjectUserId\) void previewImpact\(\); \}, \[creating, subjectUserId, handoffUserId\]\);/);
 });
 check('Offboarding revision CAS happens inside transaction before side effects', () => {
   assert.match(offboardingServer,/async function claimOffboardingRevision\(/);

@@ -118,7 +118,7 @@ await test('Offboarding ends digital access but retains physical custody and evi
  assert.match(src,/asset: \{ kind: \{ in: \["digital", "license"\] \} \}/);
  assert.match(src,/physicalCustodyOutstanding/);
  assert.ok(!src.includes('where: { userId: current.subjectUserId, status: "active" }, data: { status: "revoked"'));
- assert.match(read('packages/renderer/src/features/settings/StudioOffboardingPanel.tsx'),/physical allocations still awaiting custody disposition/);
+ assert.match(read('packages/renderer/src/features/settings/StudioOffboardingPanel.tsx'),/\["Equipment still out", result\.physicalCustodyOutstanding\]/);
 });
 await test('Inventory provides on-demand, secret-free deadline and custody summary',()=>{
  const route=read('apps/server/src/domains/inventory/inventory-asset-extras.ts');

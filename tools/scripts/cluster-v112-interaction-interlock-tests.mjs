@@ -96,7 +96,7 @@ check("Offboarding previews are tied to the exact person and handoff",
 check("No stale preview can enable case creation",
   offboarding.includes('if (!subjectUserId || !currentPreview') &&
   offboarding.includes('disabled={busy || !subjectUserId || !currentPreview') &&
-  offboarding.includes('{currentPreview && <div className="settings-card-v092">'));
+  offboarding.includes('{currentPreview ? <>'));
 check("Changing the selected person or handoff invalidates previous preview",
   offboarding.includes('useEffect(() => { setPreview(null); setPreviewSelection(null); }, [subjectUserId, handoffUserId]);'));
 

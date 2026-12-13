@@ -17,7 +17,7 @@ export type StudioSettingsGroupDefinition = {
 
 export const STUDIO_SETTINGS_GROUPS: readonly StudioSettingsGroupDefinition[] = [
   { id: "studio", label: "Studio", description: "Identity, privacy, kiosk behavior, forms, policies, and shared organization defaults.", anchor: "identity", sections: ["identity", "domains", "privacy", "kiosk", "studioSystems"] },
-  { id: "people", label: "People & Access", description: "Profile schema, departments, roles, permission inheritance, and onboarding defaults.", anchor: "departments", sections: ["departments", "roles"] },
+  { id: "people", label: "People & Access", description: "Departments, roles, permissions, and how people join and leave.", anchor: "departments", sections: ["departments", "roles", "onboarding", "offboarding"] },
   { id: "projects", label: "Projects", description: "Project defaults, reusable project types, creation fields, starter structure, and workspace behavior.", anchor: "defaults", sections: ["defaults", "projectTypes", "createFields", "customFields", "starters", "whiteboards"] },
   { id: "delivery", label: "Delivery", description: "Build, release, versioning, and QA policy shared across project types.", anchor: "builds", sections: ["builds", "versioning", "qa"] },
   { id: "automation", label: "Automation", description: "Studio automations and integration policy without turning Settings into a scavenger hunt.", anchor: "automations", sections: ["automations", "workflow"] },
@@ -62,6 +62,10 @@ export function buildStudioSettingsSections(input: {
     ] : []),
     { key: "departments", group: "People & Access", label: "Departments", meta: `${input.departmentCount} active` },
     { key: "roles", group: "People & Access", label: "Roles & permissions", meta: `${input.roleCount} roles` },
+    ...(input.isAdmin ? [
+      { key: "onboarding" as StudioSettingsSection, group: "People & Access" as const, label: "Onboarding", meta: "Plans for people joining" },
+      { key: "offboarding" as StudioSettingsSection, group: "People & Access" as const, label: "Offboarding", meta: "People leaving" },
+    ] : []),
     { key: "customFields", group: "Projects", label: "Profile & custom fields", meta: `${input.profileFieldCount} definitions` },
     { key: "defaults", group: "Projects", label: "Project defaults", meta: input.defaultPresetLabel || "Generic" },
     { key: "projectTypes", group: "Projects", label: "Project types", meta: `${input.projectTypePresetCount} configured` },
@@ -86,6 +90,8 @@ export function studioSettingsSectionLabel(section: StudioSettingsSection) {
     people: "People profiles",
     departments: "Departments",
     roles: "Roles & permissions",
+    onboarding: "Onboarding",
+    offboarding: "Offboarding",
     defaults: "Project defaults",
     projectTypes: "Project types",
     createFields: "Creation fields",

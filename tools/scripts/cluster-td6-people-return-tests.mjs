@@ -143,7 +143,7 @@ await check('profile editor and auth endpoints no longer bypass archived identit
 await check('return is wired through Forms-independent shared schema, reviewer UI and immutable offboarding case',()=>{
   const shared=read('packages/shared/src/studio-systems-contracts.ts');const panel=read('packages/renderer/src/features/settings/StudioOffboardingPanel.tsx');const prisma=read('apps/server/prisma/schema.prisma');
   assert.ok(shared.includes('studioOffboardingReturnSchema'));assert.ok(shared.includes('z.literal("RETURN")'));
-  assert.ok(panel.includes('/return-preview'));assert.ok(panel.includes('Confirm governed return'));
+  assert.ok(panel.includes('/return-preview'));assert.ok(panel.includes('confirmation: "RETURN"'));
   assert.ok(prisma.includes('returnedAt               DateTime?'));
 });
 console.log(`${passed}/${passed} TD6 F08 return-to-studio checks passed`);

@@ -160,7 +160,7 @@ await test('credential inspection is gated and only available after completed of
 });
 await test('UI advertises key and Package disposition and post-closure reconciliation',()=>{
  const s=read('packages/renderer/src/features/settings/StudioOffboardingPanel.tsx');
- for(const x of ['Commercial keys to revoke','Package entitlements to revoke','Previously revealed keys','Inspect credential closure','external provider'])assert.ok(s.includes(x),x);
+ for(const x of ['Keys to revoke','Package access','Revealed keys to rotate','Check credentials','rotating with their store'])assert.ok(s.includes(x),x);
 });
 await test('Prisma scope uses exact actual models and never selects encryptedValue for settlement',()=>{
  const schema=read('apps/server/prisma/schema.prisma');

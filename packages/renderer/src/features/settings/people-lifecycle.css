@@ -1,0 +1,17 @@
+/* Onboarding and offboarding: the Inventory list and panel, plus a few pieces of their own. */
+.onb-steps { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; counter-reset: onb; }
+.onb-steps > li { display: grid; grid-template-columns: 22px 16px minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 8px; min-height: 34px; padding: 2px 4px; border-radius: 8px; counter-increment: onb; }
+.onb-steps > li::before { content: counter(onb); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.onb-steps > li:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.onb-steps > li > svg { width: 15px; height: 15px; color: var(--muted); }
+.onb-steps > li > span:not(.inv-pill) { overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.onb-steps > li small { color: var(--muted); }
+.onb-steps--read > li { grid-template-columns: 22px 16px minmax(0, 1fr) auto; }
+.onb-progress { display: flex; gap: 3px; padding-left: 36px; }
+.onb-progress > i { flex: 1; max-width: 36px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.onb-progress > i[data-done] { background: var(--success, #3ecf8e); }
+.onb-progress > i[data-optional]:not([data-done]) { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.off-holds { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.off-holds > div { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.off-holds b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.off-holds span { color: var(--muted); font-size: 11.5px; }

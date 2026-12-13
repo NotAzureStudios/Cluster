@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, queryApi } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
+import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterInput, ClusterNativeSelect, ClusterTextarea } from "../../components/ClusterNativeControls";
 import { DangerConfirmDialog } from "../../components/DangerConfirmDialog";
 import { RequestErrorState } from "../../components/RequestState";
-import { ClusterOperationFeedback } from "../../components/ClusterOperationFeedback";
+import { InvBlock, InvEmpty, InvFacts, InvField, InvFilter, InvForm, InvList, InvPanel, InvRow, InvToolbar, InvView, shortDate, type Tone } from "../inventory/inventory-ui";
+import "./people-lifecycle.css";
 
 type PersonOption = { id: string; username: string; displayName: string; employeeNumber?: string | null };
 type OffboardingImpact = {
@@ -74,22 +76,22 @@ function countSummary(impact: OffboardingImpact | null) {
   return [
     ["Project memberships", impact.projectMemberships.length],
     ["Lead projects", impact.leadProjects.length],
-    ["Library custody", impact.ownedLibraryItemCount],
+    ["Library items owned", impact.ownedLibraryItemCount],
     ["Library reviews", impact.reviewLibraryItemCount],
-    ["Personnel-record custody", impact.custodialRecordCount],
+    ["Personnel records held", impact.custodialRecordCount],
     ["Team leadership", impact.teamLeaderships.length],
     ["Department leadership", impact.departmentLeaderships.length],
     ["Working copies", impact.sourceWorkingCopyCount],
     ["Folder permissions", impact.folderPermissionCount],
     ["Equipment reservations", impact.equipmentReservationCount],
-    ["Inventory allocations", impact.inventoryAllocationCount || 0],
-    ["Package device pins to revoke", impact.activePackagePinCount || 0],
-    ["Commercial keys to revoke", impact.assignedKeyCount || 0],
-    ["Previously revealed keys requiring provider review", impact.exposedAssignedKeyCount || 0],
-    ["Package entitlements to revoke", impact.activePackageGrantCount || 0],
-    ["Pending Inventory access requests to cancel", impact.pendingInventoryRequestCount || 0],
-    ["Pending Package access requests to cancel", impact.pendingPackageRequestCount || 0],
-    ["Physical assets to return", impact.inventoryPhysicalAllocationCount || 0],
+    ["Inventory items", impact.inventoryAllocationCount || 0],
+    ["Package device pins", impact.activePackagePinCount || 0],
+    ["Keys to revoke", impact.assignedKeyCount || 0],
+    ["Revealed keys to rotate", impact.exposedAssignedKeyCount || 0],
+    ["Package access", impact.activePackageGrantCount || 0],
+    ["Pending Inventory requests", impact.pendingInventoryRequestCount || 0],
+    ["Pending Package requests", impact.pendingPackageRequestCount || 0],
+    ["Equipment to return", impact.inventoryPhysicalAllocationCount || 0],
   ] as const;
 }
 
@@ -121,6 +123,11 @@ export function StudioOffboardingPanel() {
   const [returnReason, setReturnReason] = useState("");
   const [returnAccountType, setReturnAccountType] = useState("employee");
   const [returnExpires, setReturnExpires] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"open" | "closed" | "all">("open");
+  const [selectedId, setSelectedId] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   async function load(force = false) {
     setLoading(true); setLoadError(null);
@@ -131,7 +138,7 @@ export function StudioOffboardingPanel() {
       ]);
       setUsers(options.users || []);
       setCases(caseResponse.cases || []);
-      setSubjectUserId((current) => current || options.users?.[0]?.id || "");
+
     } catch (error) {
       setLoadError(error);
       throw error;
@@ -149,12 +156,12 @@ export function StudioOffboardingPanel() {
     actionInFlightRef.current = true;
     setBusy(true);
     setActionError(null);
-    setStatus("Refreshing offboarding state after the completed action…");
+    setStatus("Refreshing…");
     retryActionRef.current = () => { void retryCommittedRefresh(); };
     try {
       await load(true);
       retryActionRef.current = null;
-      setStatus("Offboarding state refreshed. The previous action was not repeated.");
+      setStatus("Refreshed. The last action wasn't repeated.");
     } catch (error) {
       setStatus("");
       setActionError(error);
@@ -204,22 +211,23 @@ export function StudioOffboardingPanel() {
     if (!subjectUserId) return;
     const requestedUserId = subjectUserId;
     const requestedHandoffId = handoffUserId || null;
-    await runAction("Inspecting live responsibilities…",
+    await runAction("Checking what they hold…",
       () => api<{ impact: OffboardingImpact }>("/api/studio-systems/offboarding/preview", { method: "POST", body: JSON.stringify({ userId: requestedUserId, handoffUserId: requestedHandoffId }) }),
       (response) => {
         setPreview(response.impact);
         setPreviewSelection({ userId: requestedUserId, handoffUserId: requestedHandoffId || "" });
-        setStatus("Impact preview refreshed from live authorities.");
+        setStatus("");
       }, true);
   }
 
   async function createCase() {
     if (!subjectUserId || !currentPreview || (currentPreview.handoffRequired && !handoffUserId)) return;
     const payload = { userId: subjectUserId, handoffUserId: handoffUserId || null, scheduledFor: scheduledFor ? new Date(`${scheduledFor}T12:00:00`).toISOString() : null, reason, notes };
-    await runAction("Creating governed offboarding case…",
+    await runAction("Starting offboarding…",
       () => api("/api/studio-systems/offboarding", { method: "POST", body: JSON.stringify(payload) }),
       async () => {
-        setStatus("Offboarding case created with a confidential Personnel Record.");
+        setStatus("Offboarding started. A confidential personnel record was created.");
+        setCreating(false);
         setPreview(null);
         setPreviewSelection(null);
         setReason("");
@@ -235,7 +243,7 @@ export function StudioOffboardingPanel() {
       () => api(`/api/studio-systems/offboarding/${encodeURIComponent(item.id)}/equipment`, { method: "PATCH", body: JSON.stringify({ status: equipmentStatus, note: evidenceNote, libraryItemIds: [], expectedRevision: item.revision }) }),
       async () => {
         setEquipmentNotes((current) => { const next = { ...current }; delete next[item.id]; return next; });
-        setStatus(equipmentStatus === "returned" ? "Offboarding evidence recorded. Resolve every physical Inventory allocation separately in Inventory before custody is closed." : "Offboarding requirement waived; physical Inventory allocations remain outstanding until return, transfer or write-off.");
+        setStatus(equipmentStatus === "returned" ? "Equipment marked returned. Close each item in Inventory too." : "Equipment waived. Items stay checked out in Inventory until returned or written off.");
         await load(true);
       });
   }
@@ -243,11 +251,11 @@ export function StudioOffboardingPanel() {
   async function executeCase() {
     const item = confirmCase;
     if (!item) return;
-    await runAction("Revoking access and transferring responsibilities…",
+    await runAction("Revoking access and handing off…",
       () => api(`/api/studio-systems/offboarding/${encodeURIComponent(item.id)}/execute`, { method: "POST", body: JSON.stringify({ handoffUserId: item.handoffUserId || null, confirmation: "OFFBOARD", expectedRevision: item.revision }) }),
       async () => {
         setConfirmCase(null);
-        setStatus("Offboarding completed. Access was revoked and governed evidence finalized.");
+        setStatus("Offboarding complete. They can no longer sign in.");
         await load(true);
       });
   }
@@ -269,12 +277,12 @@ export function StudioOffboardingPanel() {
     setReturnCase(item);
     setReturnReason("");
     setReturnExpires("");
-    await runAction("Inspecting the completed identity and access history…",
+    await runAction("Checking their history…",
       () => api<ReturnPreview>(`/api/studio-systems/offboarding/${encodeURIComponent(item.id)}/return-preview`),
       (result) => {
         setReturnPreview(result);
         setReturnAccountType((["employee", "contractor", "client", "guest"].includes(result.currentAccountType) ? result.currentAccountType : "employee"));
-        setStatus("Return eligibility checked. Access and historical entitlements will not be restored.");
+        setStatus("");
       }, true);
   }
 
@@ -283,7 +291,7 @@ export function StudioOffboardingPanel() {
     const preview = returnPreview;
     if (!item || !preview || preview.expectedRevision !== item.revision) return;
     const expiration = returnExpires ? new Date(`${returnExpires}T23:59:59`).toISOString() : null;
-    await runAction("Preserving identity and recording governed return…",
+    await runAction("Recording the return…",
       () => api(`/api/studio-systems/offboarding/${encodeURIComponent(item.id)}/return`, { method: "POST", body: JSON.stringify({
         expectedRevision: preview.expectedRevision, confirmation: "RETURN", reason: returnReason.trim(),
         accountType: returnAccountType, accessExpiresAt: expiration,
@@ -293,7 +301,7 @@ export function StudioOffboardingPanel() {
         setReturnPreview(null);
         setReturnReason("");
         setReturnExpires("");
-        setStatus("Return recorded. The same person identity is available, but disabled until fresh credentials, roles and employment are reviewed.");
+        setStatus("Return recorded. The account stays disabled until you give them new access.");
         await load(true);
       });
   }
@@ -302,56 +310,136 @@ export function StudioOffboardingPanel() {
     const item = cancelCase;
     const explanation = cancelReason.trim();
     if (!item || !explanation) return;
-    await runAction("Cancelling offboarding case…",
+    await runAction("Cancelling…",
       () => api(`/api/studio-systems/offboarding/${encodeURIComponent(item.id)}/cancel`, { method: "POST", body: JSON.stringify({ reason: explanation, expectedRevision: item.revision }) }),
       async () => {
         setCancelCase(null);
         setCancelReason("");
-        setStatus("Offboarding case cancelled. No access was revoked by this cancellation.");
+        setStatus("Cancelled. No access was revoked.");
         await load(true);
       });
   }
 
+  // The impact preview is a read: run it as soon as the person or handoff changes.
+  useEffect(() => { if (creating && subjectUserId) void previewImpact(); }, [creating, subjectUserId, handoffUserId]);
+  const selected = cases.find((item) => item.id === selectedId) || null;
+  const close = () => { setSelectedId(""); setCreating(false); setExpanded(false); setCancelCase(null); setReturnCase(null); setReturnPreview(null); };
+  const open = (item: OffboardingCase) => item.status === "planned" || item.status === "active";
+  const needle = search.trim().toLowerCase();
+  const shown = cases.filter((item) => (filter === "all" || (filter === "open") === open(item)) && (!needle || `${item.subject?.displayName || ""} ${item.subject?.username || ""} ${item.reason || ""}`.toLowerCase().includes(needle)));
+  const caseStatus = (item: OffboardingCase): { label: string; tone?: Tone } => item.returnedAt ? { label: "Returned", tone: "info" } : item.status === "completed" ? { label: "Completed", tone: "good" } : item.status === "cancelled" ? { label: "Cancelled" } : item.status === "active" ? { label: "In progress", tone: "warning" } : { label: "Planned", tone: "warning" };
+  const holds = (impact: Partial<OffboardingImpact> | null | undefined) => impact ? countSummary({ projectMemberships: [], leadProjects: [], teamLeaderships: [], departmentLeaderships: [], inventoryAllocations: [], equipmentReservations: [], ...impact } as OffboardingImpact).filter(([, count]) => count) : [];
+  const notice = { message: actionError ? "" : status, clear: () => setStatus("") };
+  const errorBox = actionError ? <RequestErrorState compact error={actionError} title="That didn't go through" onRetry={() => retryActionRef.current?.()} /> : null;
+  const holdGrid = (rows: ReturnType<typeof holds>) => rows.length ? <div className="off-holds">{rows.map(([label, count]) => <div key={label}><b>{count}</b><span>{label}</span></div>)}</div> : <p className="inv-muted">Nothing to hand off.</p>;
 
-  if (loading && !cases.length) return <div className="settings-card-v092"><span>Loading offboarding cases…</span></div>;
+  if (loading && !cases.length && !users.length) return <div className="inv-view"><InvList label="Loading offboarding" loading>{[]}</InvList></div>;
   if (loadError && !cases.length) return <RequestErrorState error={loadError} title="Offboarding could not be loaded" onRetry={() => void load(true).catch(() => undefined)} />;
 
-  return <div className="studio-systems-layout-v34f">
-    <aside className="studio-systems-list-v34f">
-      <div className="studio-create-strip-v272 studio-systems-create-v34f">
-        <div><strong>New offboarding case</strong><span>Review responsibilities, then transfer ownership.</span></div>
-        <label><span>Person</span><ClusterNativeSelect value={subjectUserId} disabled={busy} onChange={(event) => setSubjectUserId(event.target.value)}><option value="">Choose person…</option>{users.map((user) => <option key={user.id} value={user.id}>{user.displayName} · {user.username}</option>)}</ClusterNativeSelect></label>
-        <label><span>Responsibility handoff</span><ClusterNativeSelect value={handoffUserId} disabled={busy} onChange={(event) => setHandoffUserId(event.target.value)}><option value="">No handoff owner yet</option>{availableHandoffs.map((user) => <option key={user.id} value={user.id}>{user.displayName} · {user.username}</option>)}</ClusterNativeSelect></label>
-        <label><span>Last day</span><ClusterInput type="date" value={scheduledFor} disabled={busy} onChange={(event) => setScheduledFor(event.target.value)} /></label>
-        <ClusterTextarea aria-label="Offboarding reason or lifecycle context" value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} placeholder="Reason / lifecycle context" />
-        <ClusterTextarea aria-label="Offboarding internal notes" value={notes} disabled={busy} onChange={(event) => setNotes(event.target.value)} placeholder="Internal notes" />
-        <div className="studio-explanation-v272" role="status"><strong>{currentPreview ? "Impact preview ready" : "Preview required"}</strong><span>{currentPreview ? "The preview matches the selected person and handoff." : "Preview the selected person and handoff before creating a case."}</span></div><div className="button-row"><ClusterButton type="button" variant="secondary" busy={busy} disabled={busy || !subjectUserId} onClick={() => void previewImpact()}>Preview impact</ClusterButton><ClusterButton type="button" variant="primary" busy={busy} disabled={busy || !subjectUserId || !currentPreview || (currentPreview.handoffRequired === true && !handoffUserId)} onClick={() => void createCase()}>Create case</ClusterButton></div>
+  const list = <>
+    <InvToolbar search={search} onSearch={setSearch} placeholder="Search people" filter={<InvFilter label="Show" value={filter} onChange={setFilter} options={[["open", "Open"], ["closed", "Closed"], ["all", "All"]]} />}>
+      <ClusterButton size="compact" variant="primary" onClick={() => { setSelectedId(""); setCreating(true); }}><ClusterIcon name="plus" />Start offboarding</ClusterButton>
+    </InvToolbar>
+    <InvList label="Offboarding cases" empty={<InvEmpty icon="user" title={needle || filter !== "open" ? "No matching cases" : "Nobody is being offboarded"} action={needle || filter !== "open" ? <ClusterButton size="compact" variant="quiet" onClick={() => { setSearch(""); setFilter("all"); }}>Show all</ClusterButton> : null} />}>
+      {shown.map((item) => <InvRow key={item.id} icon="user" title={item.subject?.displayName || "Former member"} selected={item.id === selectedId}
+        subtitle={[item.scheduledFor ? `Last day ${shortDate(item.scheduledFor)}` : "", item.handoff ? `to ${item.handoff.displayName}` : ""].filter(Boolean).join(" · ") || `Started ${shortDate(item.createdAt)}`}
+        status={caseStatus(item)} onClick={() => { setCreating(false); setCancelCase(null); setReturnCase(null); setSelectedId((id) => id === item.id ? "" : item.id); }} />)}
+    </InvList>
+  </>;
+
+  const creator = <InvPanel icon="user" title="Start offboarding" subtitle={subject ? `@${subject.username}` : undefined} expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close} notice={notice}>
+    {errorBox}
+    <div className="inv-form">
+      <div className="inv-form__fields">
+        <InvField label="Person"><ClusterNativeSelect value={subjectUserId} disabled={busy} onChange={(event) => setSubjectUserId(event.target.value)}><option value="">Choose a person…</option>{users.map((user) => <option key={user.id} value={user.id}>{user.displayName} · {user.username}</option>)}</ClusterNativeSelect></InvField>
+        <InvField label="Hand off to"><ClusterNativeSelect value={handoffUserId} disabled={busy} onChange={(event) => setHandoffUserId(event.target.value)}><option value="">Nobody yet</option>{availableHandoffs.map((user) => <option key={user.id} value={user.id}>{user.displayName} · {user.username}</option>)}</ClusterNativeSelect></InvField>
+        <InvField label="Last day"><ClusterInput type="date" value={scheduledFor} disabled={busy} onChange={(event) => setScheduledFor(event.target.value)} /></InvField>
+        <InvField label="Reason" wide><ClusterTextarea rows={2} aria-label="Offboarding reason or lifecycle context" value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} /></InvField>
+        <InvField label="Internal notes" wide><ClusterTextarea rows={2} aria-label="Offboarding internal notes" value={notes} disabled={busy} onChange={(event) => setNotes(event.target.value)} /></InvField>
       </div>
-      <div className="studio-entity-list-v272">{cases.map((item) => <div className="settings-card-v092" key={item.id}><strong>{item.subject?.displayName || item.subjectUserId}</strong><span className="muted">{item.returnedAt ? "returned (account pending provisioning)" : item.status} · equipment {item.equipmentStatus}{item.handoff ? ` · handoff ${item.handoff.displayName}` : ""}</span></div>)}</div>
-    </aside>
-    <section className="studio-systems-editor-v34f">
-      <header className="studio-entity-editor-head-v272"><div><span className="eyebrow">People lifecycle</span><h3>Offboarding</h3><p>Access revocation, responsibility handoff, Project lead reassignment, Library custody, record custody, working-copy shutdown, and equipment-return evidence share one governed lifecycle.</p></div><ClusterButton type="button" variant="quiet" size="compact" disabled={busy || loading} onClick={() => void load(true).catch(() => undefined)}>Refresh</ClusterButton></header>
-      {actionError ? <RequestErrorState compact error={actionError} title="Offboarding action could not be completed" onRetry={() => retryActionRef.current?.()} /> : status ? <ClusterOperationFeedback state={busy ? "working" : "success"} message={status} /> : null}
-      {currentPreview && <div className="settings-card-v092"><strong>Live impact for {subject?.displayName || "selected person"}</strong><div className="studio-form-grid-v272">{countSummary(currentPreview).map(([label, count]) => <div className="hint-box slim" key={label}><strong>{count}</strong><span>{label}</span></div>)}</div>{currentPreview.handoffRequired && !handoffUserId && <div className="studio-explanation-v272"><strong>Handoff required</strong><span>This person owns or leads resources that must be transferred before access can be revoked.</span></div>}{(currentPreview.equipmentReservations.length > 0 || (currentPreview.inventoryPhysicalAllocationCount || 0) > 0) && <div className="studio-explanation-v272"><strong>Equipment evidence required</strong><span>{[...currentPreview.equipmentReservations.map((entry) => `${entry.resourceName} (${entry.blockTitle})`), ...(currentPreview.inventoryAllocations || []).filter((entry) => ["physical", "equipment"].includes(entry.kind)).map((entry) => `${entry.assetTitle} ×${entry.quantity}`)].join(", ")}</span></div>}</div>}
-      <div className="studio-form-field-list-v34f">{cases.map((item) => <article className="settings-card-v092" key={item.id}><div className="studio-entity-editor-head-v272"><div><span className="eyebrow">{item.status}</span><h3>{item.subject?.displayName || item.subjectUserId}</h3><p>{item.reason || "No reason recorded."}</p></div>{item.personnelRecordId && <span className="muted">Record {item.personnelRecordId.slice(0, 8)}</span>}</div><div className="button-row"><span className="muted">Equipment: {item.equipmentStatus}</span>{item.status !== "completed" && item.status !== "cancelled" && <><ClusterButton type="button" size="compact" variant="secondary" disabled={busy} onClick={() => void recordEquipment(item, "returned")}>Mark returned</ClusterButton><ClusterButton type="button" size="compact" variant="quiet" disabled={busy || !(equipmentNotes[item.id] || "").trim()} onClick={() => void recordEquipment(item, "waived")}>Waive</ClusterButton><ClusterButton type="button" size="compact" variant="danger" disabled={busy || (item.equipmentStatus === "pending" && Boolean(item.snapshot?.equipmentReservationCount || item.snapshot?.inventoryPhysicalAllocationCount))} onClick={() => setConfirmCase(item)}>Complete offboarding</ClusterButton><ClusterButton type="button" size="compact" variant="quiet" disabled={busy} onClick={() => { setCancelCase(item); setCancelReason(""); }}>Cancel case</ClusterButton></>}</div>{item.status !== "completed" && item.status !== "cancelled" && <ClusterTextarea aria-label={`Equipment evidence note for ${item.subject?.displayName || item.subjectUserId}`} value={equipmentNotes[item.id] || ""} disabled={busy} onChange={(event) => setEquipmentNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Equipment evidence / waiver note (required for waiver)" />}{item.status === "completed" && <ClusterButton type="button" size="compact" variant="secondary" disabled={busy || Boolean(reviewingCredentials)} onClick={() => void reviewCredentialClosure(item)}>{reviewingCredentials === item.id ? "Inspecting…" : "Inspect credential closure"}</ClusterButton>}{item.status === "completed" && !item.returnedAt && <ClusterButton type="button" size="compact" variant="secondary" disabled={busy} onClick={() => void inspectReturn(item)}>Return to studio…</ClusterButton>}{credentialReviews[item.id] && <div className="studio-explanation-v272" role="status"><strong>Credential closure review · {credentialReviews[item.id].operatorReviewRequired ? "Operator review required" : "No remaining Cluster grants detected"}</strong><span>{Object.entries(credentialReviews[item.id].remaining).map(([kind, value]) => `${kind}: ${value}`).join(" · ")}</span>{credentialReviews[item.id].legacySettlementEvidenceMissing && <span>Older case: no credential settlement evidence recorded.</span>}{credentialReviews[item.id].exposedPreviouslyRevealedKeys > 0 && <span>{credentialReviews[item.id].exposedPreviouslyRevealedKeys} previously revealed keys still require external provider review.</span>}<span>{credentialReviews[item.id].note}</span></div>}{item.returnedAt && <span className="muted">Returned: {new Date(item.returnedAt).toLocaleDateString()} · fresh access provisioning required</span>}{item.status === "completed" && item.result && <div className="studio-explanation-v272"><strong>Completed</strong><span>{String(item.result.projectMembershipsEnded || 0)} project memberships ended · {String(item.result.libraryItemsTransferred || 0)} Library items transferred · {String(item.result.sessionsRevoked || 0)} sessions revoked · {String(item.result.inventoryAllocationsRevoked || 0)} digital Inventory allocations revoked · {String(item.result.physicalCustodyOutstanding || 0)} physical allocations still awaiting custody disposition · {String(item.result.packagePinsRevoked || 0)} Package pins revoked · {String(item.result.assignedKeysRevoked || 0)} keys revoked · {String(item.result.packageEntitlementsRevoked || 0)} Package entitlements revoked · {String(item.result.pendingInventoryRequestsCancelled || 0) + Number(item.result.pendingPackageRequestsCancelled || 0)} pending access reviews cancelled.</span>{Number(item.result.exposedKeysRequireExternalReview || 0) > 0 && <span role="alert">{String(item.result.exposedKeysRequireExternalReview)} previously revealed commercial keys require external provider-side revocation or rotation review. Disabling their Vault access cannot retract already disclosed values.</span>}</div>}</article>)}</div>
-    </section>
-    {returnCase && <div className="settings-card-v092" role="group" aria-label="Return to studio review">
-      <strong>Return to studio: {returnCase.subject?.displayName || returnCase.subjectUserId}</strong>
-      <p>This preserves the original person and historical records, but never restores previous Projects, roles, inventory entitlements, Package pins, security credentials, or employment automatically.</p>
+    </div>
+    {subjectUserId ? <InvBlock title={`What ${subject?.displayName || "they"} hold${subject ? "s" : ""}`}>
+      {currentPreview ? <>
+        {holdGrid(holds(currentPreview))}
+        {currentPreview.handoffRequired && !handoffUserId ? <p className="inv-note inv-note--error"><ClusterIcon name="warning" />They own or lead things that need a new owner. Choose who to hand off to.</p> : null}
+        {(currentPreview.equipmentReservations.length > 0 || (currentPreview.inventoryPhysicalAllocationCount || 0) > 0) ? <p className="inv-note"><ClusterIcon name="tools" />Equipment to collect: {[...currentPreview.equipmentReservations.map((entry) => entry.resourceName), ...(currentPreview.inventoryAllocations || []).filter((entry) => ["physical", "equipment"].includes(entry.kind)).map((entry) => `${entry.assetTitle}${entry.quantity > 1 ? ` ×${entry.quantity}` : ""}`)].join(", ")}</p> : null}
+      </> : <InvList label="Checking" loading>{[]}</InvList>}
+    </InvBlock> : null}
+    <div className="inv-form__actions">
+      <ClusterButton type="button" size="compact" variant="quiet" onClick={close}>Cancel</ClusterButton>
+      <ClusterButton type="button" size="compact" variant="primary" busy={busy} disabled={busy || !subjectUserId || !currentPreview || (currentPreview.handoffRequired === true && !handoffUserId)} onClick={() => void createCase()}>Start offboarding</ClusterButton>
+    </div>
+  </InvPanel>;
+
+  const review = selected ? credentialReviews[selected.id] : null;
+  const result = selected?.result || null;
+  const resultRows: Array<[string, React.ReactNode]> = result ? ([
+    ["Projects left", result.projectMembershipsEnded], ["Library items handed off", result.libraryItemsTransferred], ["Sessions signed out", result.sessionsRevoked],
+    ["Seats revoked", result.inventoryAllocationsRevoked], ["Keys revoked", result.assignedKeysRevoked], ["Package access removed", result.packageEntitlementsRevoked],
+    ["Package pins revoked", result.packagePinsRevoked], ["Requests cancelled", Number(result.pendingInventoryRequestsCancelled || 0) + Number(result.pendingPackageRequestsCancelled || 0)],
+    ["Equipment still out", result.physicalCustodyOutstanding],
+  ] as Array<[string, unknown]>).filter(([, value]) => Number(value) > 0).map(([label, value]) => [label, String(value)]) : [];
+  const equipmentNeeded = Boolean(selected?.snapshot?.equipmentReservationCount || selected?.snapshot?.inventoryPhysicalAllocationCount);
+
+  const panel = selected ? <InvPanel key={selected.id} icon="user" title={selected.subject?.displayName || "Former member"} subtitle={selected.subject ? `@${selected.subject.username}` : undefined}
+    status={caseStatus(selected)} expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close} notice={notice}
+    actions={open(selected) ? <>
+      <ClusterButton size="compact" variant="danger" disabled={busy || (selected.equipmentStatus === "pending" && equipmentNeeded)} title={selected.equipmentStatus === "pending" && equipmentNeeded ? "Record the equipment first" : undefined} onClick={() => setConfirmCase(selected)}>Complete offboarding…</ClusterButton>
+      <span className="inv-panel__spacer" />
+      <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => { setCancelCase(selected); setCancelReason(""); }}>Cancel case…</ClusterButton>
+    </> : selected.status === "completed" ? <>
+      <ClusterButton size="compact" variant="quiet" busy={reviewingCredentials === selected.id} disabled={busy || Boolean(reviewingCredentials)} onClick={() => void reviewCredentialClosure(selected)}><ClusterIcon name="lock" />Check credentials</ClusterButton>
+      {!selected.returnedAt ? <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void inspectReturn(selected)}><ClusterIcon name="refresh" />Return to studio…</ClusterButton> : null}
+    </> : null}>
+    {errorBox}
+    {cancelCase?.id === selected.id ? <div className="inv-form" role="group" aria-label="Cancel offboarding case">
+      <h3>Cancel this offboarding?</h3>
+      <p className="inv-muted">The case is kept for the record. No access is revoked.</p>
+      <ClusterTextarea rows={2} aria-label="Offboarding cancellation reason" value={cancelReason} disabled={busy} placeholder="Reason" onChange={(event) => setCancelReason(event.target.value)} />
+      <div className="inv-form__actions"><ClusterButton type="button" size="compact" variant="quiet" disabled={busy} onClick={() => { setCancelCase(null); setCancelReason(""); }}>Keep case</ClusterButton><ClusterButton type="button" size="compact" variant="danger" busy={busy} disabled={busy || !cancelReason.trim()} onClick={() => void cancelPendingCase()}>Cancel case</ClusterButton></div>
+    </div> : null}
+    {returnCase?.id === selected.id ? <div className="inv-form" role="group" aria-label="Return to studio review">
+      <h3>Return to studio</h3>
+      <p className="inv-muted">Keeps who they are and their history. Old projects, roles, seats, keys, sign-ins and PIN are not restored; the account stays disabled until you set up new access.</p>
       {returnPreview ? <>
-        <div className="studio-explanation-v272"><strong>Identity retained, access reset</strong><span>Prior password, Discord link, security PIN and authenticators are invalidated. The account stays DISABLED until an authorized administrator provisions new credentials and permissions.</span></div>
-        <label><span>New account type</span><ClusterNativeSelect value={returnAccountType} disabled={busy} onChange={(event) => setReturnAccountType(event.target.value)}><option value="employee">Employee</option><option value="contractor">Contractor</option><option value="client">Client</option><option value="guest">Guest</option></ClusterNativeSelect></label>
-        <label><span>New access expiration{ returnAccountType !== "employee" ? " (required)" : " (optional)" }</span><ClusterInput type="date" value={returnExpires} disabled={busy} onChange={(event) => setReturnExpires(event.target.value)} /></label>
-        <ClusterTextarea aria-label="Reason for return to studio" value={returnReason} disabled={busy} onChange={(event) => setReturnReason(event.target.value)} placeholder="Required: approval and reason for returning (10+ characters)" />
-        <div className="button-row"><ClusterButton type="button" variant="quiet" disabled={busy} onClick={() => { setReturnCase(null); setReturnPreview(null); }}>Cancel return</ClusterButton><ClusterButton type="button" variant="primary" busy={busy} disabled={busy || returnReason.trim().length < 10 || (returnAccountType !== "employee" && !returnExpires) || (returnExpires ? new Date(`${returnExpires}T23:59:59`) <= new Date() : false)} onClick={() => void performReturn()}>Confirm governed return</ClusterButton></div>
-      </> : <div className="button-row"><ClusterButton type="button" variant="quiet" disabled={busy} onClick={() => setReturnCase(null)}>Dismiss</ClusterButton></div>}
-    </div>}
-    {cancelCase && <div className="settings-card-v092" role="group" aria-label="Cancel offboarding case">
-      <strong>Cancel planned offboarding for {cancelCase.subject?.displayName || cancelCase.subjectUserId}?</strong>
-      <p>Cancellation preserves the case and its evidence. It does not revoke access or roll back an already completed offboarding.</p>
-      <ClusterTextarea aria-label="Offboarding cancellation reason" value={cancelReason} disabled={busy} onChange={(event) => setCancelReason(event.target.value)} placeholder="Reason for cancellation (required)" />
-      <div className="button-row"><ClusterButton type="button" variant="secondary" disabled={busy} onClick={() => { setCancelCase(null); setCancelReason(""); }}>Keep case</ClusterButton><ClusterButton type="button" variant="danger" busy={busy} disabled={busy || !cancelReason.trim()} onClick={() => void cancelPendingCase()}>Confirm cancellation</ClusterButton></div>
-    </div>}
-    <DangerConfirmDialog open={Boolean(confirmCase)} title="Complete offboarding?" description="This disables the account, revokes sessions, commercial-key access, digital seats and Package entitlements, cancels pending access approvals, and transfers governed responsibilities. Already revealed keys require separate provider-side review." resource={confirmCase?.subject?.displayName || confirmCase?.subjectUserId || "Person"} consequence="The user will no longer be able to sign in. Historical records remain preserved." confirmLabel="Complete offboarding" busy={busy} onCancel={() => !busy && setConfirmCase(null)} onConfirm={() => void executeCase()} />
-  </div>;
+        <div className="inv-form__fields">
+          <InvField label="Account type"><ClusterNativeSelect value={returnAccountType} disabled={busy} onChange={(event) => setReturnAccountType(event.target.value)}><option value="employee">Employee</option><option value="contractor">Contractor</option><option value="client">Client</option><option value="guest">Guest</option></ClusterNativeSelect></InvField>
+          <InvField label={returnAccountType === "employee" ? "Access ends (optional)" : "Access ends"}><ClusterInput type="date" value={returnExpires} disabled={busy} onChange={(event) => setReturnExpires(event.target.value)} /></InvField>
+          <InvField label="Reason (10+ characters)" wide><ClusterTextarea rows={2} aria-label="Reason for return to studio" value={returnReason} disabled={busy} onChange={(event) => setReturnReason(event.target.value)} /></InvField>
+        </div>
+        <div className="inv-form__actions"><ClusterButton type="button" size="compact" variant="quiet" disabled={busy} onClick={() => { setReturnCase(null); setReturnPreview(null); }}>Cancel</ClusterButton>
+          <ClusterButton type="button" size="compact" variant="primary" busy={busy} disabled={busy || returnReason.trim().length < 10 || (returnAccountType !== "employee" && !returnExpires) || (returnExpires ? new Date(`${returnExpires}T23:59:59`) <= new Date() : false)} onClick={() => void performReturn()}>Record return</ClusterButton></div>
+      </> : <InvList label="Checking" loading>{[]}</InvList>}
+    </div> : null}
+    {review ? <p className={`inv-note${review.operatorReviewRequired ? " inv-note--error" : ""}`} role="status"><ClusterIcon name="lock" />
+      {review.operatorReviewRequired ? `Needs review: ${Object.entries(review.remaining).filter(([, value]) => value).map(([kind, value]) => `${value} ${kind.replace(/([A-Z])/g, " $1").toLowerCase()}`).join(", ") || review.note}` : "Nothing left: no Cluster access remains."}
+      {review.exposedPreviouslyRevealedKeys ? ` ${review.exposedPreviouslyRevealedKeys} revealed keys still need rotating with their store.` : ""}
+    </p> : null}
+    <div className="inv-panel__columns">
+      <div className="inv-panel__main">
+        <InvBlock title="Details"><InvFacts rows={[
+          ["Last day", shortDate(selected.scheduledFor)], ["Hand off to", selected.handoff?.displayName], ["Started", shortDate(selected.createdAt)],
+          ["Returned", selected.returnedAt ? shortDate(selected.returnedAt) : null], ["Record", selected.personnelRecordId ? <code key="r">{selected.personnelRecordId.slice(0, 8)}</code> : null],
+        ]} />{selected.reason ? <p className="inv-notes">{selected.reason}</p> : null}{selected.notes ? <p className="inv-muted">{selected.notes}</p> : null}</InvBlock>
+        {selected.status === "completed" ? <InvBlock title="Done">
+          {resultRows.length ? <InvFacts rows={resultRows} /> : <p className="inv-muted">Nothing needed handing off.</p>}
+          {Number(result?.exposedKeysRequireExternalReview || 0) > 0 ? <p className="inv-note inv-note--error" role="alert"><ClusterIcon name="warning" />{String(result?.exposedKeysRequireExternalReview)} keys they had seen must be revoked or rotated with the store. Removing access here can't un-reveal them.</p> : null}
+        </InvBlock> : <InvBlock title="What they hold">{holdGrid(holds(selected.snapshot))}</InvBlock>}
+      </div>
+      <div className="inv-panel__side">
+        <InvBlock title="Equipment" aside={<span className="inv-pill" data-tone={selected.equipmentStatus === "pending" ? equipmentNeeded ? "warning" : undefined : "good"}>{selected.equipmentStatus === "pending" ? equipmentNeeded ? "To collect" : "None out" : selected.equipmentStatus === "returned" ? "Returned" : "Waived"}</span>}>
+          {selected.equipmentEvidenceNote ? <p className="inv-notes">{selected.equipmentEvidenceNote}</p> : null}
+          {open(selected) && selected.equipmentStatus === "pending" ? <>
+            <ClusterTextarea rows={2} aria-label={`Equipment evidence note for ${selected.subject?.displayName || selected.subjectUserId}`} value={equipmentNotes[selected.id] || ""} disabled={busy} placeholder="Note (needed to waive)" onChange={(event) => setEquipmentNotes((current) => ({ ...current, [selected.id]: event.target.value }))} />
+            <div className="inv-inline"><ClusterButton size="compact" variant="secondary" disabled={busy} onClick={() => void recordEquipment(selected, "returned")}>Mark returned</ClusterButton><ClusterButton size="compact" variant="quiet" disabled={busy || !(equipmentNotes[selected.id] || "").trim()} onClick={() => void recordEquipment(selected, "waived")}>Waive</ClusterButton></div>
+          </> : null}
+        </InvBlock>
+      </div>
+    </div>
+  </InvPanel> : null;
+
+  return <>
+    <InvView open={Boolean(panel || creating)} expanded={expanded} list={list} panel={creating ? creator : panel} />
+    <DangerConfirmDialog open={Boolean(confirmCase)} title="Complete offboarding?" description="Disables the account, signs them out everywhere, revokes keys, seats and Package access, cancels pending requests, and hands their work to the new owner. Keys they already saw need rotating with the store." resource={confirmCase?.subject?.displayName || confirmCase?.subjectUserId || "Person"} consequence="They will no longer be able to sign in. Their history is kept." confirmLabel="Complete offboarding" busy={busy} onCancel={() => !busy && setConfirmCase(null)} onConfirm={() => void executeCase()} />
+  </>;
 }

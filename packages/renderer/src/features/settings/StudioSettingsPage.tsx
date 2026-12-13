@@ -58,11 +58,13 @@ import { VersioningAdminPage } from "../admin/ProductionIntegrationAdminPages";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 import { LegalPagesEditor } from "../legal/LegalPagesEditor";
+import { StudioOnboardingPanel } from "./StudioOnboardingPanel";
+import { StudioOffboardingPanel } from "./StudioOffboardingPanel";
 
 /** Navigation is the single section locator; avoid a second numbered progress rail. */
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
   identity: "user", domains: "link", privacy: "lock", kiosk: "fullscreen", studioSystems: "file",
-  people: "users", departments: "users", roles: "lock", defaults: "settings", projectTypes: "project",
+  people: "users", departments: "users", roles: "lock", onboarding: "check", offboarding: "arrow", defaults: "settings", projectTypes: "project",
   createFields: "plus", customFields: "list", starters: "folder", whiteboards: "palette",
   builds: "code", versioning: "timeline", qa: "check", automations: "sync", workflow: "link",
 };
@@ -1011,9 +1013,9 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
         <>
           {heldStudioDraft && <SettingsStateChip tone="warning" icon="note">Stored draft requires review</SettingsStateChip>}
           {dirty ? <SettingsStateChip tone="warning" icon="note">Unsaved studio changes</SettingsStateChip> : null}
-          <ClusterButton type="button" variant={dirty ? "primary" : "secondary"} onClick={() => void save()} disabled={!dirty || saving} busy={saving} busyLabel="Saving…">
+          {dirty || (section !== "onboarding" && section !== "offboarding") ? <ClusterButton type="button" variant={dirty ? "primary" : "secondary"} onClick={() => void save()} disabled={!dirty || saving} busy={saving} busyLabel="Saving…">
             <ClusterIcon name="check" aria-hidden="true" /> Save changes
-          </ClusterButton>
+          </ClusterButton> : null}
         </>
       }
       status={status}
@@ -1021,7 +1023,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
       activeId={section}
       onChange={(value) => setSection(value as StudioSettingsSection)}
       items={STUDIO_SETTINGS_GROUPS.flatMap((group) => group.sections
-        .filter((key) => currentUser.isAdmin || !["domains", "privacy", "kiosk", "studioSystems"].includes(key))
+        .filter((key) => currentUser.isAdmin || !["domains", "privacy", "kiosk", "studioSystems", "onboarding", "offboarding"].includes(key))
         .map((key) => ({ id: key, label: studioSettingsSectionLabel(key), icon: STUDIO_SETTINGS_NAV_ICONS[key], group: group.label })))}
       navTop={<ClusterSettingsSearch className="settings-compact-search-v12" label="Find studio settings" entries={buildStudioSettingsSearchEntries(studioSections)} onNavigate={(entry) => setSection(entry.section)} />}
     >
@@ -1117,6 +1119,8 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {section === "kiosk" && currentUser.isAdmin && <StudioKioskSettingsSection settings={settings} patch={patch} />}
 
+          {section === "onboarding" && currentUser.isAdmin && <StudioOnboardingPanel />}
+          {section === "offboarding" && currentUser.isAdmin && <StudioOffboardingPanel />}
           {section === "studioSystems" && currentUser.isAdmin && <StudioSystemsSettingsSection
             initialTab={initialSubsection} onTabChange={onSubsectionChange}
             targetFormId={studioResource?.scope === "studio-form" ? studioResource.id : null}
