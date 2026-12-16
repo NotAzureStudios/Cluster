@@ -69,6 +69,8 @@ import { syncLinkedLibraryItems } from "./library-linked-items.js";
 import { CLO_FORMAT, CLO_VERSION, createCloService } from "./library-clo.js";
 import {
   createLibraryVersionSnapshot,
+  libraryEditTouchesRetention,
+  libraryEditTouchesTrash,
   libraryRetentionDecision,
   normalizeLibraryClassification,
   normalizeLibraryLifecycleState
@@ -1672,6 +1674,7 @@ export function registerLibraryRoutes({
     const user = await getCurrentUser(request);
     if (!user) throw new Error("Login required.");
     const body = itemWriteSchema().parse(request.body);
+    if (body.status === "trashed" || body.lifecycleState === "trashed") return reply.code(400).send({ ok: false, code: "LIBRARY_TRASH_ACTION_REQUIRED", error: "New Library items cannot start in Trash." });
     const title = String(body.title || "").trim();
     if (!title) throw new Error("Library item title is required.");
     await assertValidParent(null, body.parentId);
@@ -2606,6 +2609,12 @@ export function registerLibraryRoutes({
       (body.type !== undefined && body.type !== "folder")))
       return reply.code(409).send({ ok: false, code: "LIBRARY_HIERARCHY_LIFECYCLE_REQUIRED",
         error: "Folder lifecycle changes require the durable hierarchy lifecycle operation." });
+    // Trash and retention each have one write path with its own safeguards
+    // (trash/restore actions, PUT /retention). A generic edit cannot reach them.
+    if (libraryEditTouchesTrash(existing, body)) return reply.code(409).send({ ok: false, code: "LIBRARY_TRASH_ACTION_REQUIRED",
+      error: "Use Move to Trash or Restore to change whether this item is in Trash." });
+    if (libraryEditTouchesRetention(existing, body)) return reply.code(409).send({ ok: false, code: "LIBRARY_RETENTION_ACTION_REQUIRED",
+      error: "Change retention and holds from the item's lifecycle settings." });
     if ((body.status !== undefined && body.status !== existing.status) ||
       (body.lifecycleState !== undefined && body.lifecycleState !== existing.lifecycleState) ||
       (body.parentId !== undefined && (body.parentId || null) !== (existing.parentId || null)) ||
@@ -2628,11 +2637,9 @@ export function registerLibraryRoutes({
       : previousChangelog;
     const data: any = { lastEditorId: user.id };
     for (const field of ["projectId", "ownerId", "reviewerId", "parentId", "generatedForUserId"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
-    for (const field of ["title", "body", "type", "status", "priority", "versionLabel", "visibility", "lifecycleNotes", "source", "retentionPolicyKey", "originKind", "originRef", "generatedByKind", "generatedById"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
+    for (const field of ["title", "body", "type", "status", "priority", "versionLabel", "visibility", "lifecycleNotes", "source", "originKind", "originRef", "generatedByKind", "generatedById"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
     if (body.classification !== undefined) data.classification = normalizeLibraryClassification(body.classification);
     if (body.lifecycleState !== undefined) data.lifecycleState = normalizeLibraryLifecycleState(body.lifecycleState);
-    if (body.retentionUntil !== undefined) data.retentionUntil = body.retentionUntil ? new Date(body.retentionUntil) : null;
-    if (body.legalHold !== undefined) data.legalHold = body.legalHold;
     if (body.tags !== undefined) data.tags = JSON.stringify(unique(body.tags));
     if (body.externalUrl !== undefined) data.externalUrl = body.externalUrl ? safeUrl(body.externalUrl, "External URL") : null;
     if (body.pinned !== undefined) data.pinned = body.pinned;
