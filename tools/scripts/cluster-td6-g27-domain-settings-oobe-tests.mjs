@@ -45,10 +45,15 @@ const server=source('packages/renderer/src/features/settings/ServerConfigPage.ts
 const vault=source('packages/renderer/src/features/inventory/InventoryWorkspacePage.tsx');
 const setup=source('packages/renderer/src/features/application/modules/ApplicationSetupWizard.tsx');
 const setupServer=source('apps/server/src/app/server-routes-setup.ts');
-ok(!studio.includes('<DomainsManager />') && server.includes('<DomainsManager />'),'one domain manager, in Server settings, for registry and gateway');
-ok(!vault.includes('<DomainInventoryPanel />') && !vault.includes('<VaultDomainsPanel />') && /\{ id: "domains", label: "Domains & portal"/.test(server), 'Domains is its own Server settings section, not a Vault panel');
+const inventoryDomains=source('packages/renderer/src/features/inventory/InventoryDomains.tsx');
+const serverAddress=source('packages/renderer/src/features/domains/ServerAddressPanel.tsx');
+ok(inventoryDomains.includes('<DomainDetail ') && inventoryDomains.includes('"/api/admin/domains", { method: "POST"'),'Inventory is where domains are added and edited');
+ok(!studio.includes('DomainsManager') && !server.includes('DomainsManager') && !server.includes('<DomainDetail'),'Studio and Server settings do not edit the domain list');
+ok(server.includes('<ServerAddressPanel />') && /\{ id: "domains", label: "Address & portal"/.test(server),'Server settings shows where the server answers, next to the portal');
+ok(serverAddress.includes('loadAllDomains') && !/method: "(POST|PATCH|DELETE)"/.test(serverAddress),'the server address view reads the same domain list and never writes it');
+ok(!vault.includes('<DomainInventoryPanel />') && !vault.includes('<VaultDomainsPanel />') && vault.includes('<InventoryDomains '),'Domains is its own Inventory area, not a Vault panel');
 ok(setup.includes('"Domain & Access"') && setup.includes('domainSetupIntent'),'OOBE owns initial domain intent');
-ok(source('packages/renderer/src/features/admin/AdminSetupChecklist.tsx').includes('<DomainSetupContinuation '),'authenticated OOBE completion is available');
+ok(source('packages/renderer/src/features/admin/AdminSetupChecklist.tsx').includes('"domains": () => openInventoryDomains()'),'authenticated OOBE completion opens Inventory domains');
 ok(setupServer.includes('domainSetupIntent: z.object') && setupServer.includes('Unsupported domain connection mode/provider'),'bootstrap validates input');
 const domainRegistry=source('apps/server/src/domains/domains/domain-management-routes.ts');
 const domainRoutes=source('apps/server/src/domains/domains/domain-connection-routes.ts');

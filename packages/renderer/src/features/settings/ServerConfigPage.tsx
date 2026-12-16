@@ -16,7 +16,7 @@ import type { SecurityDiagnostics, ServerBackupRecord, ServerBackupVerification,
 import "./settings-workspace.css";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
-import { DomainsManager } from "../domains/DomainsManager";
+import { ServerAddressPanel } from "../domains/ServerAddressPanel";
 import { ServerConnectionGuide } from "./ServerConnectionGuide";
 import { ServerUpdateControls } from "./ServerUpdateControls";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
@@ -1452,7 +1452,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     { id: "performance", label: "Performance", icon: "settings" },
     { id: "maintenance", label: "Updates", icon: "clock" },
     { id: "network", label: "Network", icon: "cloud" },
-    { id: "domains", label: "Domains & portal", icon: "link" },
+    { id: "domains", label: "Address & portal", icon: "link" },
     { id: "security", label: "Security & sessions", icon: "lock" },
     { id: "storage", label: "Storage", icon: "folder" },
     { id: "backups", label: "Backups", icon: "archive" },
@@ -1840,7 +1840,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
-      {section === "domains" && <><DomainsManager /><PortalSettingsPanel /></>}
+      {section === "domains" && <><ServerAddressPanel /><PortalSettingsPanel /></>}
       {section === "maintenance" && (
         <>
           <ServerUpdateControls owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />
