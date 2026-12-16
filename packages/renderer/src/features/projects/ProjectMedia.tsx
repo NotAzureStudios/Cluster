@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLinkedLibraryItem } from "../library/library-linked-items";
 import { FormItemModal } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
+import { PaletteWindow } from "../palettes/PaletteWindow";
+import { PaletteStrip } from "../palettes/PaletteStrip";
+import { invalidatePalettes, usePalettes } from "../palettes/palette-store";
 import { api, API_URL } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
@@ -61,6 +64,9 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
   const [error, setError] = useState("");
   const [noteId, setNoteId] = useState<{ id: string; fresh: boolean } | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
+  const [paletteId, setPaletteId] = useState<string | null>(null);
+  const allPalettes = usePalettes(true, project.id);
+  const palettes = useMemo(() => (allPalettes || []).filter((entry) => !entry.palette.studio && entry.palette.projectIds.includes(project.id)), [allPalettes, project.id]);
   const [link, setLink] = useState<{ url: string; title: string } | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const uploadRef = useRef<((files: File[]) => void) | null>(null);
@@ -74,7 +80,8 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
       const lists = await Promise.all(folders.map((folder) => folder ? listLibraryFolder(folder.id) : Promise.resolve([] as LibraryItem[])));
       if (scope.current !== projectId) return;
       setMediaFolderId(folders[0]?.id || null);
-      setItems(lists.flat().filter((item) => item.type !== "folder").sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))));
+      // Palettes show in their own strip above the grid.
+      setItems(lists.flat().filter((item) => item.type !== "folder" && item.type !== "palette").sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))));
       setError("");
     } catch (reason) {
       if (scope.current === projectId) { setItems([]); setError(reason instanceof Error ? reason.message : "Media could not be loaded."); }
@@ -101,6 +108,14 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
     try { const item = await create({ title: "Untitled form", type: "form" }, MEDIA); if (item.originRef) setFormOpenId(item.originRef); await load(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "The form was not created."); }
   }
+  async function newPalette() {
+    try {
+      const parentId = await ensureMedia();
+      const result = await api<{ palette: LibraryItem }>("/api/library/palettes", { method: "POST", body: JSON.stringify({ title: `${project.name} palette`.slice(0, 120), parentId, projectIds: [project.id] }) });
+      invalidatePalettes();
+      setPaletteId(result.palette.id);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "The palette was not created."); }
+  }
   async function addLink() {
     const url = link?.url.trim();
     if (!url) return;
@@ -112,6 +127,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
   }
 
   function open(item: LibraryItem) {
+    if (item.type === "palette") { setPaletteId(item.id); return; }
     if (item.type === "note") { setNoteId({ id: item.id, fresh: false }); return; }
     if (isLink(item) && item.externalUrl) { window.open(item.externalUrl, "_blank", "noopener"); return; }
     if (!openLinkedLibraryItem(item, setFormOpenId)) onOpenLibrary?.(item.id);
@@ -126,6 +142,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
     {formOpenId ? <FormItemModal formId={formOpenId} onClose={() => { setFormOpenId(null); void load(); }} /> : null}
     {noteId ? <NoteWindow id={noteId.id} canEdit={canContribute} autoFocusTitle={noteId.fresh} closeLabel="Back to project"
       onDelete={() => { setNoteId(null); void load(); }} onClose={() => { setNoteId(null); void load(); }} /> : null}
+    {paletteId ? <PaletteWindow id={paletteId} closeLabel="Back to project" onDelete={() => { setPaletteId(null); invalidatePalettes(); }} onClose={() => { setPaletteId(null); invalidatePalettes(); }} /> : null}
     <ProjectFileDropZone project={project} enabled={canContribute} label="Media" resolveFolder={ensureMedia} uploadRef={uploadRef} onUploaded={load}>
       <section className="pj-shelf pj-media">
         <header className="pj-shelf__head">
@@ -137,6 +154,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
               { id: "note", label: "Note", icon: "note", onSelect: () => void newNote() },
               ...(canCreateForms ? [{ id: "form", label: "Form", icon: "list" as const, onSelect: () => void newForm() }] : []),
               { id: "link", label: "Link", icon: "link", onSelect: () => setLink({ url: "", title: "" }) },
+              { id: "palette", label: "Color palette", icon: "palette", onSelect: () => void newPalette() },
             ]} />
             <ClusterButton size="compact" variant="primary" onClick={() => fileInput.current?.click()}><ClusterIcon name="upload" />Upload</ClusterButton>
             <input ref={fileInput} type="file" multiple hidden onChange={(event) => {
@@ -154,6 +172,13 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
           <ClusterButton type="button" size="compact" variant="quiet" onClick={() => setLink(null)}>Cancel</ClusterButton>
         </form> : null}
         {error ? <p className="pj-work__error" role="alert">{error}</p> : null}
+        {palettes.length ? <ul className="pj-media__palettes" aria-label="Color palettes">{palettes.map((entry) => <li key={entry.id}>
+          <button type="button" onClick={() => setPaletteId(entry.id)} title={`Open ${entry.title}`}>
+            <PaletteStrip colors={entry.palette.colors.map((color) => color.hex)} variant="row" />
+            <span>{entry.title || "Untitled palette"}</span>
+            <small>{entry.palette.colors.length} {entry.palette.colors.length === 1 ? "color" : "colors"}</small>
+          </button>
+        </li>)}</ul> : null}
         {items === null ? <p className="pv-empty">Loading…</p> : shown.length ? <ul className="pj-shelf__grid">{shown.map((item) => {
           const url = libraryFileUrl(item);
           const thumb = item.previewKind === "image" && url ? <img src={url} alt="" loading="lazy" decoding="async" />

@@ -86,6 +86,9 @@ import { Sidebar } from "./modules/ApplicationSidebar";
 
 import { ToolDisabledPage } from "./ToolDisabledPage";
 import { useResourceChangeInvalidation } from "./use-resource-change-invalidation";
+import { setPaletteProject } from "../palettes/palette-store";
+import { UploadSourceChooser } from "../../components/UploadSourceChooser";
+import { canUseTool } from "../../core/permissions";
 
 const WHITEBOARD_IMMEDIATE_SCREENS = new Set<AppScreen>(["projects", "project", "whiteboard", "admin", "people"]);
 function screenNeedsWhiteboards(screen: AppScreen) { return WHITEBOARD_IMMEDIATE_SCREENS.has(screen); }
@@ -191,6 +194,8 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(initialNavigation.state.context.projectId);
+  // Color pickers put the open project's palettes first.
+  useEffect(() => { setPaletteProject(projectId); }, [projectId]);
   const [openProjectTabIds, setOpenProjectTabIds] = useServerState<string[]>("user", "projects.open-tabs", [], { enabled: Boolean(user?.id), merge: (value) => Array.isArray(value) ? value.map(String).slice(-MAX_PROJECT_TABS) : [] });
   const [pinnedProjectTabIds, setPinnedProjectTabIds] = useServerState<string[]>("user", "projects.pinned-tabs", [], { enabled: Boolean(user?.id), merge: (value) => Array.isArray(value) ? value.map(String).slice(0, MAX_PROJECT_TABS) : [] });
   // The board workspace must return to its actual entry point (Projects browser,
@@ -1343,6 +1348,7 @@ export default function App() {
   return (
     <StudioPolicyGate onLogout={logout}><div className={`cl-shell ${resourceWindow ? "cluster-resource-window-v489" : ""}`.trim()}>
       {!resourceWindow && !signedOutKiosk ? <PasskeyOffer userId={(user as User).id} /> : null}
+      <UploadSourceChooser enabled={!signedOutKiosk && canUseTool(activeUser, "library", "view")} />
       {desktopHost && !resourceWindow && !signedOutKiosk ? <Suspense fallback={null}><LazyDesktopPresencePublisher enabled navigation={currentNavigation} projects={projects} /></Suspense> : null}
       {!resourceWindow && <Sidebar status={<ServerStatusPill model={operationalStatus} />} screen={screen} currentRoute={currentNavigationRoute} setScreen={setScreen} user={activeUser} settings={appSettings} projects={projects} currentProjectId={projectId} onOpenProject={openProject} onOpenChangelog={() => setScreen("changelog")} open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)} />}
       {!resourceWindow && <ClusterButton unstyled type="button" className="mobile-sidebar-trigger-v289" data-drawer-open={mobileSidebarOpen ? "true" : "false"} onClick={() => setMobileSidebarOpen(true)} aria-label="Open navigation" aria-controls="cl-sidebar" aria-expanded={mobileSidebarOpen}>

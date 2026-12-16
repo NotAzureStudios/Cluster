@@ -269,3 +269,8 @@ input.note-media__caption:placeholder-shown { opacity: 0; }
 .pj-notes__table-tools { display: inline-flex; gap: 2px; margin-inline: 6px; }
 .pj-notes__table-tools svg { width: 16px; height: 16px; }
 .library-note-window .pj-notes__back { display: inline-grid !important; }
+
+/* Color palettes in the text color menu */
+.pj-notes__palette { display: grid; gap: 4px; }
+.pj-notes__swatches--palette { display: flex; flex-wrap: wrap; gap: 4px; }
+.pj-notes__swatches--palette .pj-notes__recent { width: 20px; height: 20px; padding: 0; border: 1px solid rgb(0 0 0 / .15); border-radius: 6px; cursor: pointer; }

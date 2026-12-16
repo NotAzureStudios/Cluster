@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { PaletteStrip } from "../palettes/PaletteStrip";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import type { LibraryItem } from "./library-types";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
@@ -75,6 +76,7 @@ export function projectFolderIdentity(item: Pick<LibraryItem, "type" | "source" 
 /** The icon for a Library item: folders honor their chosen icon. */
 export function LibraryItemGlyph({ item, size = 20 }: { item: LibraryItem; size?: number }) {
   const project = projectFolderIdentity(item);
+  if (item.type === "palette") return <PaletteStrip colors={item.paletteColors} variant="glyph" style={{ width: size, height: size }} />;
   if (project) return <span className="lib-glyph lib-glyph--project" style={{ width: size, height: size }}><ResourceIdentityMark iconId={project.iconId} projectId={project.id} projectType={project.projectType || undefined} label={project.name} accentColor={project.color} /></span>;
   return item.type === "folder" ? <LibraryGlyph icon={item.folderIcon} size={size} label={item.title} /> : <LibraryIcon name={itemIconName(item)} size={size} />;
 }
