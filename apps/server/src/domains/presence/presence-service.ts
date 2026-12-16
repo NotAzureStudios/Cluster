@@ -1,6 +1,17 @@
+import { PRESENCE_HEARTBEAT_INTERVAL_MS, derivePersonPresence, type ClusterPresenceSnapshot } from "@cluster/shared";
 import { loadPresenceProfile } from "./presence-policy-service.js";
 
 const MAX_CONTEXT_LIFETIME_MS = 12 * 60 * 60 * 1000;
+
+function profileShowsStatus(preferences: unknown) {
+  if (!preferences) return true;
+  try {
+    const parsed = typeof preferences === "string" ? JSON.parse(preferences) : preferences;
+    return !(parsed && typeof parsed === "object" && (parsed as Record<string, unknown>).profileShowStatus === false);
+  } catch {
+    return true;
+  }
+}
 
 function contextExpiry(value: string | null | undefined) {
   if (!value) return new Date(Date.now() + 2 * 60 * 60 * 1000);
@@ -45,6 +56,40 @@ export function createPresenceService(deps: any) {
     async heartbeat(user: any) {
       await deps.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } });
       return { ok: true };
+    },
+    /**
+     * Presence for everyone in the viewer's workspace, decided here with the shared
+     * policy so every indicator in the app shows the same state. Visibility follows
+     * the people directory (People view access, same workspace): invisible people and hidden statuses read as offline
+     * unless the viewer may see private presence. A person always sees their own
+     * invisibility, so their indicator matches what others see.
+     */
+    async snapshot(viewer: any, input: { canSeePeople: boolean; canSeePrivate: boolean }): Promise<ClusterPresenceSnapshot> {
+      const now = Date.now();
+      // Without People access the viewer gets their own presence only, matching /api/users.
+      const workspaceId = input.canSeePeople ? await workspaceIdForUser(deps.prisma, viewer.id) : null;
+      const users = await deps.prisma.user.findMany({
+        where: workspaceId
+          ? { OR: [{ id: viewer.id }, { archived: false, memberships: { some: { workspaceId } } }] }
+          : { id: viewer.id },
+        select: { id: true, lastSeenAt: true, preferences: true, workforceStatus: { select: { availability: true, connectionVisibility: true } } },
+        orderBy: { id: "asc" },
+        take: 5000,
+      });
+      const people = users.map((person: any) => {
+        const self = String(person.id) === String(viewer.id);
+        const seeThrough = input.canSeePrivate && !self;
+        const statusVisible = self || seeThrough || profileShowsStatus(person.preferences);
+        const lastSeenAt = statusVisible && person.lastSeenAt ? new Date(person.lastSeenAt).toISOString() : null;
+        const presence = statusVisible ? derivePersonPresence({
+          status: person.workforceStatus?.availability || "available",
+          connectionVisibility: seeThrough ? "visible" : person.workforceStatus?.connectionVisibility || "visible",
+          lastSeenAt,
+        }, now) : "offline";
+        const masked = !seeThrough && !self && person.workforceStatus?.connectionVisibility === "invisible";
+        return { id: String(person.id), presence, lastSeenAt: masked ? null : lastSeenAt };
+      });
+      return { serverTime: new Date(now).toISOString(), heartbeatIntervalMs: PRESENCE_HEARTBEAT_INTERVAL_MS, people };
     },
     async update(user: any, input: { availability?: string; message?: string | null; declaredStatus?: string | null; presenceDisclosure?: string; connectionVisibility?: "visible" | "invisible" }) {
       const status = await deps.prisma.workforceStatus.upsert({

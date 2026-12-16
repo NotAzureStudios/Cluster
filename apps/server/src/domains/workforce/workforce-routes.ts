@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPresenceConnected } from "@cluster/shared";
 import { acquireTransactionAdvisoryLock } from "../../core/postgres-advisory-lock.js";
 import { isResourceIconId } from "../../core/resource-icon.js";
 
@@ -13,11 +14,8 @@ function parseJson(value: unknown, fallback: any) {
 
 function connectionState(user: any, status: any, canSeePrivate: boolean) {
   if (!canSeePrivate && status?.connectionVisibility === "invisible") return "offline";
-  const seen = user?.lastSeenAt ? new Date(user.lastSeenAt).getTime() : 0;
-  const age = Math.max(0, Date.now() - seen);
-  if (!seen || age > 5 * 60_000) return "offline";
-  if (age > 90_000) return "idle";
-  return "online";
+  // Same connection window as every activity indicator (shared presence policy).
+  return isPresenceConnected(user?.lastSeenAt) ? "online" : "offline";
 }
 
 function publicEmployment(row: any) {
