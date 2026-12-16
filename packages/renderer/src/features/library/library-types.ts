@@ -66,6 +66,9 @@ export type LibraryItem = {
   modelThumbnailUrl?: string | null;
   downloadUrl?: string | null;
   snippet?: string;
+  /** A palette item's first colors, for its swatch strip. */
+  paletteColors?: string[];
+  studioPalette?: boolean;
   childCount?: number;
   facts?: LibraryFacts | null;
   lock?: { ownerId: string; expiresAt?: string | null } | null;

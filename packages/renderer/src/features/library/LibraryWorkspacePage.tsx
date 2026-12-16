@@ -9,6 +9,9 @@ import { createContext, useCallback, useContext, useDeferredValue, useEffect, us
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteWindow } from "../notes/NoteWindow";
+import { PaletteWindow } from "../palettes/PaletteWindow";
+import { PaletteStrip } from "../palettes/PaletteStrip";
+import { invalidatePalettes } from "../palettes/palette-store";
 import { FormItemModal } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "./library-linked-items";
 import { downloadNative, exportClo, importClo } from "./library-clo-client";
@@ -297,6 +300,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
         : item.previewKind === "image" && item.fileUrl ? <LibraryAuthenticatedImage item={item} compact />
         : isFontFile(item) ? <LibraryFontSpecimen item={item} />
         : item.type === "note" ? <LibraryNoteExcerpt item={item} />
+        : item.type === "palette" ? <PaletteStrip colors={item.paletteColors} variant="card" />
         : isLibraryObject(item) ? <LibraryObjectPreview item={item} />
         : item.previewKind === "video" ? <LibraryVideoThumbnail item={item} />
           : item.previewKind === "model" ? <LibraryModelThumbnail item={item} />
@@ -307,8 +311,13 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
       <LibraryLockBadge item={item} />
       {(item.versionCount || 0) > 1 ? <span className="library-card-version" title={`${item.versionCount} versions`}>v{item.versionCount}</span> : null}
     </ClusterButton>
-    <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryTagDots tags={item.tags} /></strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
+    <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryTagDots tags={item.tags} /></strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : item.type === "palette" ? paletteSummary(item) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
   </article>;
+}
+
+function paletteSummary(item: LibraryItem) {
+  const count = item.paletteColors?.length || 0;
+  return `${item.studioPalette ? "Studio palette" : "Palette"} · ${count >= 12 ? "12+" : count} ${count === 1 ? "color" : "colors"}`;
 }
 
 function libraryGroupLabel(item: LibraryItem, mode: LibraryGroupMode) {
@@ -402,6 +411,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   activeIdRef.current = activeId;
   const [activeItem, setActiveItem] = useState<LibraryItem | null>(null);
   const [noteOpenId, setNoteOpenId] = useState<string | null>(null);
+  const [paletteOpenId, setPaletteOpenId] = useState<string | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [formSubmissionTarget, setFormSubmissionTarget] = useState<string | null>(null);
   const canEditLibrary = canUseTool(currentUser, "library", "edit");
@@ -780,6 +790,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     if (item.type === "folder") { libraryDetailHistory.closeDetail(); setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); setSelectedIds(new Set()); return; }
     if (isWebLink(item)) { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); return; }
     if (item.type === "note") { setNoteOpenId(item.id); return; }
+    if (item.type === "palette") { setPaletteOpenId(item.id); return; }
     if (openLinkedLibraryItem(item, setFormOpenId)) return;
     void openItemViewer(item);
   }
@@ -1690,6 +1701,15 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       void loadWorkspace(true, true);
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("The note was not created.")); }
   }
+  async function createPalette() {
+    try {
+      const parentId = librarySection === "folder" ? folderId : null;
+      const result = await api<{ palette: LibraryItem }>("/api/library/palettes", { method: "POST", body: JSON.stringify({ title: "Untitled palette", ...(parentId ? { parentId } : {}) }) });
+      invalidatePalettes();
+      setPaletteOpenId(result.palette.id);
+      void loadWorkspace(true, true);
+    } catch (reason) { setError(reason instanceof Error ? reason : new Error("The palette was not created.")); }
+  }
   // Word, Markdown and text files become an editable Note beside the original.
   async function convertItem(item: LibraryItem, path: string) {
     try {
@@ -1951,6 +1971,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // The one New menu: sidebar, empty-space menu and the folder menu all use it.
   const newItems: ClusterActionMenuItem[] = [
     { id: "new-note", label: "New note", icon: "note", onSelect: () => void createNote() },
+    ...(canEditLibrary ? [{ id: "new-palette", label: "New color palette", icon: "palette" as const, onSelect: () => void createPalette() }] : []),
     { id: "import-google-doc", label: "Import Google Doc…", icon: "globe", onSelect: () => void importGoogleDoc() },
     ...(currentUser.isAdmin ? [{ id: "new-form", label: "New form", icon: "list" as const, onSelect: () => void createForm() }] : []),
     { id: "upload", label: "Upload files", icon: "upload", onSelect: () => fileInput.current?.click() },
@@ -2276,6 +2297,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     {noteOpenId ? <NoteWindow id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
       onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}
       onDelete={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} /> : null}
+    {paletteOpenId ? <PaletteWindow id={paletteOpenId} closeLabel="Back to Library"
+      onClose={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }}
+      onDelete={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }} /> : null}
     {createDraft && <ClusterModal open onClose={() => setCreateDraft(null)} className="modal panel library-create-v217 library-link-create-v229" ariaLabel={createDraft.kind === "folder" ? "Create Library folder" : "Add Library item"}>
       <div className="modal-header"><div><p className="eyebrow">{createDraft.kind === "folder" ? `Create in ${currentFolder?.title || "Library"}` : "Add to Library"}</p><h2>{createDraft.kind === "folder" ? "New folder" : createDraft.kind === "youtube-video" ? "YouTube video" : createDraft.kind === "youtube-playlist" ? "YouTube playlist" : "Add link"}</h2></div><ClusterIconButton label="Close create dialog" type="button" onClick={() => setCreateDraft(null)}><LibraryIcon name="close" size={20} /></ClusterIconButton></div>
       {createDraft.kind !== "folder" && <div className="library-link-kind-v229" role="tablist" aria-label="Link type">

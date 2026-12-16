@@ -19,6 +19,7 @@ import { LibraryIcon } from "../../components/LibraryIcon";
 import { toggleMark } from "prosemirror-commands";
 import { TextSelection } from "prosemirror-state";
 import { promptCluster } from "../../components/cluster-dialog-service";
+import { usePalettes } from "../palettes/palette-store";
 
 import "./notes.css";
 
@@ -104,6 +105,8 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [fontBusy, setFontBusy] = useState("");
   const [customColor, setCustomColor] = useState("#57c1ff");
   const [customColors, setCustomColors] = useState<string[]>(readCustomColors);
+  const palettes = usePalettes(menu === "color");
+  const paletteRows = (palettes || []).filter((entry) => entry.palette.colors.length).slice(0, 6);
   const [sizeDraft, setSizeDraft] = useState("");
   // Font and size apply to the selection when there is one, else to the whole note.
   const [forSelection, setForSelection] = useState(false);
@@ -583,6 +586,11 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={color} data-color={color} className="md-color" onMouseDown={(event) => event.preventDefault()} onClick={() => applyColor(color)}>A</button>)}</div>
             <small>Highlight</small>
             <div className="pj-notes__swatches">{NOTE_COLORS.map((color) => <button key={color} type="button" title={`${color} highlight`} onMouseDown={(event) => event.preventDefault()} onClick={() => applyColor(`hl-${color}`)}><mark data-color={color}>A</mark></button>)}</div>
+            {paletteRows.map((entry) => <div key={entry.id} className="pj-notes__palette">
+              <small>{entry.title || "Palette"}</small>
+              <div className="pj-notes__swatches pj-notes__swatches--palette">{entry.palette.colors.map((color, index) => <button key={`${color.hex}-${index}`} type="button" className="pj-notes__recent" title={`${color.name ? `${color.name} · ` : ""}${color.hex.toUpperCase()} (Shift-click to highlight)`} aria-label={`Text in ${color.name || color.hex}`} style={{ background: color.hex }}
+                onMouseDown={(event) => event.preventDefault()} onClick={(event) => applyColor(event.shiftKey ? `hl-${color.hex}` : color.hex)} />)}</div>
+            </div>)}
             <small>Any color</small>
             <div className="pj-notes__custom">
               <input type="color" value={customColor} onChange={(event) => setCustomColor(event.target.value)} aria-label="Pick a color" />

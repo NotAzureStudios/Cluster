@@ -47,3 +47,10 @@
 .pj-media__excerpt { align-self: stretch; justify-self: stretch; padding: 14px 16px; overflow: hidden; color: var(--soft-text, var(--text)); font-size: var(--cluster-font-size-xs); line-height: 1.5; text-align: left; }
 .pj-media [data-type="note"] .pj-shelf__thumb { place-items: stretch; background: color-mix(in srgb, var(--cluster-workbench-panel) 86%, var(--accent) 4%); }
 .pj-shelf__empty.pj-shelf__empty.pj-shelf__empty { box-shadow: none; padding: 56px var(--space-4); }
+
+/* A project's color palettes, above its media grid */
+.pj-media__palettes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pj-media__palettes button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 0; border-radius: 10px; background: var(--cluster-workbench-panel); color: var(--text); font: inherit; font-size: var(--cluster-font-size-sm); cursor: pointer; box-shadow: var(--cluster-elevation-card); }
+.pj-media__palettes button:hover { background: var(--cluster-button-fill); }
+.pj-media__palettes .palette-strip--row { width: 72px; height: 22px; border-radius: 6px; }
+.pj-media__palettes small { color: var(--muted); font-size: var(--cluster-font-size-xs); }

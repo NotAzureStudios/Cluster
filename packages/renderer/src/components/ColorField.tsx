@@ -5,75 +5,12 @@ import { ClusterTextInput } from "./ClusterTextInput";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { ClusterSlider } from "./ClusterSlider";
+import { contrastRatio, hexToHsl, hslToHex, normalizeHex, parseColorsFromText, VALID_HEX, type HslColor } from "../core/color";
+import { usePalettes } from "../features/palettes/palette-store";
+import "../features/palettes/palettes.css";
 
 const DEFAULT_SWATCHES = ["#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0891b2", "#475569"];
-const VALID_HEX = /^#[0-9a-f]{6}$/i;
 const RECENT_KEY = "cluster.recent-colors";
-
-type HslColor = { h: number; s: number; l: number };
-
-function normalizeHex(value: string, fallback = "#2563eb") {
-  return VALID_HEX.test(value) ? value.toLowerCase() : fallback;
-}
-
-function hexToHsl(hex: string): HslColor {
-  const normalized = normalizeHex(hex).slice(1);
-  const r = parseInt(normalized.slice(0, 2), 16) / 255;
-  const g = parseInt(normalized.slice(2, 4), 16) / 255;
-  const b = parseInt(normalized.slice(4, 6), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const delta = max - min;
-  let h = 0;
-  if (delta) {
-    if (max === r) h = 60 * (((g - b) / delta) % 6);
-    else if (max === g) h = 60 * ((b - r) / delta + 2);
-    else h = 60 * ((r - g) / delta + 4);
-  }
-  if (h < 0) h += 360;
-  const l = (max + min) / 2;
-  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
-  return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
-}
-
-function hslToHex({ h, s, l }: HslColor) {
-  const hue = ((h % 360) + 360) % 360;
-  const saturation = Math.max(0, Math.min(100, s)) / 100;
-  const lightness = Math.max(0, Math.min(100, l)) / 100;
-  const c = (1 - Math.abs(2 * lightness - 1)) * saturation;
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-  const m = lightness - c / 2;
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  if (hue < 60) [r, g, b] = [c, x, 0];
-  else if (hue < 120) [r, g, b] = [x, c, 0];
-  else if (hue < 180) [r, g, b] = [0, c, x];
-  else if (hue < 240) [r, g, b] = [0, x, c];
-  else if (hue < 300) [r, g, b] = [x, 0, c];
-  else [r, g, b] = [c, 0, x];
-  const channel = (value: number) => Math.round((value + m) * 255).toString(16).padStart(2, "0");
-  return `#${channel(r)}${channel(g)}${channel(b)}`;
-}
-
-function hexRgb(hex: string) {
-  const normalized = normalizeHex(hex).slice(1);
-  return [0, 2, 4].map((offset) => parseInt(normalized.slice(offset, offset + 2), 16));
-}
-
-function relativeLuminance(hex: string) {
-  const channels = hexRgb(hex).map((value) => {
-    const channel = value / 255;
-    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function contrastRatio(a: string, b: string) {
-  const first = relativeLuminance(a);
-  const second = relativeLuminance(b);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
 
 function readRecentColors() {
   try {
@@ -108,6 +45,8 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
   const studio = studioColor();
   // Studio colour leads the palette; no separate row for it.
   const palette = useMemo(() => Array.from(new Set([studio, ...swatches.map((color) => normalizeHex(color))])), [swatches, studio]);
+  const palettes = usePalettes();
+  const paletteGroups = useMemo(() => (palettes || []).filter((entry) => entry.palette.colors.length).slice(0, 8), [palettes]);
   const whiteContrast = contrastRatio(safeValue, "#ffffff");
   const blackContrast = contrastRatio(safeValue, "#000000");
   const bestContrast = Math.max(whiteContrast, blackContrast);
@@ -137,7 +76,8 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
   }
 
   function commitDraft() {
-    if (VALID_HEX.test(draft)) apply(draft, true);
+    const [parsed] = parseColorsFromText(/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(draft) ? `#${draft}` : draft, 1);
+    if (parsed) apply(parsed, true);
     else setDraft(safeValue.toUpperCase());
   }
 
@@ -182,7 +122,12 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
     </div>
 
     {view === "palette" ? <div className="cluster-color-palette-view-v458">
+      {paletteGroups.length ? <div className="palette-picker">{paletteGroups.map((entry) => <section key={entry.id} className="palette-picker__group" aria-label={`${entry.title} palette`}>
+        <small>{entry.title || "Untitled palette"}{entry.palette.studio ? <em>Studio</em> : entry.assigned ? <em>This project</em> : null}</small>
+        <div className="palette-picker__swatches">{entry.palette.colors.map((color, index) => <button key={`${color.hex}-${index}`} type="button" style={{ background: color.hex }} title={`${color.name ? `${color.name} · ` : ""}${color.hex.toUpperCase()}`} aria-label={`Use ${color.name || color.hex} from ${entry.title}`} aria-pressed={safeValue === color.hex} onClick={() => apply(color.hex, true)} />)}</div>
+      </section>)}</div> : null}
       <section className="cluster-color-section-v455 cluster-color-section-v458" aria-label="Suggested colors">
+        {paletteGroups.length ? <span className="cluster-color-section-label-v455">Suggested</span> : null}
         <div className="cluster-color-grid-v455 cluster-color-grid-v458">{palette.map((color) => swatchButton(color))}</div>
       </section>
       {recent.length > 0 ? <section className="cluster-color-section-v455 cluster-color-section-v458" aria-label="Recent colors">
@@ -196,7 +141,7 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
         </div>
         <label className="cluster-color-slider-v455 hue cluster-color-hue-v457"><span>Hue</span><ClusterSlider min="0" max="359" value={hsl.h} onChange={(event) => applyHsl({ ...hsl, h: Number(event.target.value) })} aria-label="Hue" /><output>{hsl.h}°</output></label>
       </div>
-      <label className="cluster-color-hex-v455 cluster-color-hex-v458"><span>Hex</span><ClusterTextInput value={draft} onChange={(event) => /^#[0-9a-f]{0,6}$/i.test(event.target.value) && setDraft(event.target.value.toUpperCase())} onBlur={commitDraft} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitDraft(); } }} maxLength={7} spellCheck={false} aria-label="Color hex value" /></label>
+      <label className="cluster-color-hex-v455 cluster-color-hex-v458"><span>Hex</span><ClusterTextInput value={draft} onChange={(event) => setDraft(event.target.value.length > 24 ? event.target.value.slice(0, 24) : event.target.value)} onBlur={commitDraft} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitDraft(); } }} maxLength={24} spellCheck={false} aria-label="Color code (HEX, RGB or HSL)" /></label>
       <div className="cluster-color-custom-meta-v458">
         <span>H {hsl.h}°</span><span>S {hsl.s}%</span><span>L {hsl.l}%</span>
       </div>

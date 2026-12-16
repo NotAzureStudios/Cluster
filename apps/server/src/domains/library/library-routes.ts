@@ -64,6 +64,7 @@ import { inspectLibraryBulkGovernance, libraryBulkGovernanceSchema, commitLibrar
 import { inspectLibraryHierarchyGovernance, libraryHierarchyGovernanceSchema } from "./library-hierarchy-governance.js";
 import { createLibraryItemSerializer, parseJsonArray, parseModelBundle, parseYouTubeLink } from "./library-item-serialization.js";
 import { registerMountedLibraryRoutes } from "./mounted-library-routes.js";
+import { registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
 import { scheduleCommittedLibraryStorageRepair } from "./library-storage-scheduling.js";
 import { syncLinkedLibraryItems } from "./library-linked-items.js";
 import { CLO_FORMAT, CLO_VERSION, createCloService } from "./library-clo.js";
@@ -961,6 +962,11 @@ export function registerLibraryRoutes({
     app, prisma, requireLibraryTool, readSettings, accessContext, visibleFor, itemInclude, findAccessibleItem,
     rejectMountedWriteWhenLocked, assertValidParent, isManagedLibraryFolder, rejectManagedFolderChange, dataLayout,
     logActivity, clearLibraryContextCache, serializeLibraryItem, storageRuntime, sha256File, jobQueue,
+  });
+
+  registerLibraryPaletteRoutes({
+    app, prisma, accessContext, visibleFor, findAccessibleItem, assertValidParent, itemInclude, serializeLibraryItem,
+    clearLibraryContextCache: () => clearLibraryContextCache(), logActivity, hasToolPermission,
   });
 
   app.get("/api/library/summary", async (request, reply) => {
@@ -2588,6 +2594,12 @@ export function registerLibraryRoutes({
     if (!accessible) return;
     const body = itemWriteSchema(true).extend({ expectedRevision: z.number().int().positive().optional() }).parse(request.body);
     const existing = accessible.item;
+    // The studio palette can only be renamed here, and only by studio admins.
+    if (existing.source === STUDIO_PALETTE_SOURCE) {
+      const changed = Object.keys((request.body as Record<string, unknown>) || {}).filter((key) => !["title", "expectedRevision"].includes(key));
+      const canEditStudio = accessible.context.decorated?.isAdmin || hasToolPermission(user, accessible.context.decorated?.workspaceRole, "settings", "edit");
+      if (changed.length || !canEditStudio) return reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: canEditStudio ? "Edit the studio palette from its palette window." : "Only studio admins can change the studio palette." });
+    }
     // Renaming a board, whiteboard or form item renames the thing itself.
     const nextTitle = typeof body.title === "string" ? body.title.trim() : "";
     if (nextTitle && nextTitle !== existing.title && existing.originRef) {
@@ -2748,6 +2760,9 @@ export function registerLibraryRoutes({
     }
     if (["move", "archive", "trash"].includes(body.action) && items.some((item: any) => isManagedLibraryFolder(item))) {
       rejectManagedFolderChange(reply); return null;
+    }
+    if (["archive", "trash", "rename"].includes(body.action) && items.some((item: any) => item.type === "palette" && item.source === STUDIO_PALETTE_SOURCE)) {
+      reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: "The studio palette can't be archived, renamed in bulk or moved to Trash." }); return null;
     }
     if (body.action === "move") {
       if (body.parentId) {
@@ -3161,6 +3176,7 @@ export function registerLibraryRoutes({
     if (!accessible) return;
     if (await rejectMountedWriteWhenLocked(reply, accessible.item.id)) return;
     if (isManagedLibraryFolder(accessible.item)) return rejectManagedFolderChange(reply);
+    if (accessible.item.source === STUDIO_PALETTE_SOURCE) return reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: "The studio palette can't be moved to Trash." });
     if (body.expectedRevision !== undefined && body.expectedRevision !== accessible.item.revision) {
       return reply.code(409).send({ ok: false, code: "revision_conflict", error: "The Library item changed on the server.", current: serializeLibraryItem(accessible.item, true) });
     }

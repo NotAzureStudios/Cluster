@@ -87,6 +87,7 @@ import { Sidebar } from "./modules/ApplicationSidebar";
 
 import { ToolDisabledPage } from "./ToolDisabledPage";
 import { useResourceChangeInvalidation } from "./use-resource-change-invalidation";
+import { setPaletteProject } from "../palettes/palette-store";
 
 const WHITEBOARD_IMMEDIATE_SCREENS = new Set<AppScreen>(["projects", "project", "whiteboard", "admin", "people"]);
 function screenNeedsWhiteboards(screen: AppScreen) { return WHITEBOARD_IMMEDIATE_SCREENS.has(screen); }
@@ -192,6 +193,8 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(initialNavigation.state.context.projectId);
+  // Color pickers put the open project's palettes first.
+  useEffect(() => { setPaletteProject(projectId); }, [projectId]);
   const [openProjectTabIds, setOpenProjectTabIds] = useServerState<string[]>("user", "projects.open-tabs", [], { enabled: Boolean(user?.id), merge: (value) => Array.isArray(value) ? value.map(String).slice(-MAX_PROJECT_TABS) : [] });
   const [pinnedProjectTabIds, setPinnedProjectTabIds] = useServerState<string[]>("user", "projects.pinned-tabs", [], { enabled: Boolean(user?.id), merge: (value) => Array.isArray(value) ? value.map(String).slice(0, MAX_PROJECT_TABS) : [] });
   // The board workspace must return to its actual entry point (Projects browser,
