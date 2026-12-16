@@ -1016,6 +1016,7 @@ export function createRequestDomainServices(deps: Record<string, any>) {
       studioTeams: workforce.studioTeams,
       capacityHours: workforce.capacityHours,
       minimumHours: workforce.minimumHours,
+      startDate: workforce.startDate,
       archived: user.archived || false,
       lastSeenAt: profile.showStatus ? user.lastSeenAt : null,
       profileShowEmail: profile.showEmail,
