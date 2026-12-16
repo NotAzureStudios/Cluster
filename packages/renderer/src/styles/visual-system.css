@@ -16,7 +16,6 @@
 
   --cluster-visual-surface: var(--cluster-workbench-panel, #16181a);
   --cluster-visual-surface-raised: var(--cluster-workbench-panel-raised, #1e2023);
-  --cluster-visual-surface-muted: var(--cluster-workbench-panel-muted, #1a1c1e);
   --cluster-visual-control: var(--cluster-workbench-control, #1d1f21);
   --cluster-visual-border: var(--cluster-workbench-border, rgb(255 255 255 / 13%));
   --cluster-visual-border-strong: var(--cluster-workbench-border-strong, rgb(255 255 255 / 24%));
@@ -111,11 +110,6 @@
 }
 
 /* Feed the resolved visual authority into the current workbench contract. */
-:root {
-  --cluster-workbench-background: var(--cluster-visual-pattern-image), var(--cluster-visual-bg-base);
-  --cluster-workbench-background-size: var(--cluster-visual-pattern-size), cover;
-  --cluster-workbench-background-position: var(--cluster-visual-pattern-position), center top;
-}
 
 /* The single painter of the workbench surface.
    html carries the flat canvas colour so overscroll and the area behind a
@@ -211,30 +205,6 @@ body::after {
   --cluster-sidebar-surface: var(--cluster-shell-sidebar-surface);
   --cluster-taskbar-surface: var(--cluster-shell-taskbar-surface);
 }
-
-/* Taskbar labels are now resolved appearance, not a dead preference. */
-:root[data-taskbar-labels="icons"] .cluster-taskbar-action__label,
-:root[data-taskbar-labels="icons"] .cluster-taskbar-action__hotkey {
-  display: none !important;
-}
-
-@media (max-width: 1180px) {
-  :root[data-taskbar-labels="auto"] .cluster-taskbar-action__label,
-:root[data-taskbar-labels="auto"] .cluster-taskbar-action__hotkey {
-    display: none !important;
-  }
-}
-
-
-/* The four-element painter that used to live here is now the single
-   body::before layer above. */
-
-:is(:root, .appearance-shell-preview-v10)[data-sidebar-surface="glass"] #cluster-sidebar.cluster-sidebar {
-  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(1.04) !important;
-  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(1.04) !important;
-}
-
-/* Shell 2.0 first slice: compact navigation history and workspace recovery live in the taskbar. */
 
 /* TD3 semantic contracts: both renderer and native chrome derive from the same palette. */
 :root {

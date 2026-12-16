@@ -296,9 +296,6 @@
   .maintenance-actions button { justify-self:start; }
 }
 
-.notification-search-v251 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto !important; align-items: center; }
-.notification-search-v251 input { padding-inline: 0; }
-
 .user-management-head-v244 h2 { font-size: 1.05rem; }
 .user-management-console-v244 { border-radius: 11px; }
 
@@ -318,7 +315,7 @@
 .admin-avatar-editor-v251 > div:nth-child(2) span { color:var(--muted); font-size:11px; }
 @media  (max-width:720px) { .admin-avatar-editor-v251{grid-template-columns:auto minmax(0,1fr)} .admin-avatar-editor-v251>.button-row{grid-column:1/-1} }
 
-:root[data-theme="light"] { --info: var(--cluster-light-accent); --shadow: rgba(40, 54, 61, .18); }
+:root[data-theme="light"] { --info: var(--cluster-light-accent); }
 :root[data-theme="light"] body { background-attachment: fixed; }
 
 :root[data-theme="light"] :where(input, select, textarea) { border-color: rgba(66,66,66,.25) !important; background: #f8fbfc !important; }

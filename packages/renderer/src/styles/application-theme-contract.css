@@ -1,12 +1,9 @@
 :root {
   --cluster-theme-bg: #070b12;
   --cluster-theme-bg-soft: #0b1220;
-  --cluster-theme-grid: color-mix(in srgb, var(--cluster-slate-400) 5.5%, transparent);
-  --cluster-theme-panel: color-mix(in srgb, var(--cluster-slate-900) 86%, transparent);
   --cluster-theme-panel-solid: var(--cluster-gray-900);
   --cluster-theme-card: color-mix(in srgb, var(--cluster-gray-900) 78%, transparent);
   --cluster-theme-input: color-mix(in srgb, var(--cluster-slate-950) 64%, transparent);
-  --cluster-theme-taskbar: rgba(5, 10, 19, .92);
   --cluster-theme-shadow: color-mix(in srgb, var(--cluster-black) 28%, transparent);
   --cluster-app-surface: color-mix(in srgb, var(--cluster-slate-900) 82%, transparent);
   --cluster-app-surface-strong: rgba(20, 30, 48, .92);
@@ -17,24 +14,14 @@
   --cluster-bg: var(--ds-bg);
   --cluster-border: color-mix(in srgb, var(--cluster-slate-200) 11%, transparent);
   --cluster-border-strong: color-mix(in srgb, var(--cluster-blue-300) 26%, transparent);
-  --cluster-surface-workspace: var(--cluster-theme-bg);
-  --cluster-surface-panel: var(--cluster-app-surface);
-  --cluster-surface-panel-muted: var(--cluster-app-surface-muted);
-  --cluster-surface-panel-raised: var(--cluster-app-surface-strong);
-  --cluster-surface-field: var(--cluster-app-field);
-  --cluster-surface-floating: var(--cluster-surface-glass-strong);
-  --cluster-surface-floating-border: var(--cluster-app-border-strong);
 }
 :root[data-theme="light"] {
   --cluster-light-accent: var(--cluster-brand-blue);
   --cluster-theme-bg: #dde1e3;
   --cluster-theme-bg-soft: #eceeef;
-  --cluster-theme-grid: rgba(25, 29, 32, .055);
-  --cluster-theme-panel: rgba(247, 247, 248, .88);
   --cluster-theme-panel-solid: #f7f7f8;
   --cluster-theme-card: rgba(244, 245, 246, .86);
   --cluster-theme-input: rgba(250, 250, 250, .92);
-  --cluster-theme-taskbar: rgba(190, 194, 198, .96);
   --cluster-theme-shadow: rgba(24, 27, 30, .13);
   --cluster-app-surface: #f7f7f8;
   --cluster-app-surface-muted: #eceeef;
@@ -49,12 +36,9 @@
 :root[data-theme="dark"] {
   --cluster-theme-bg: #0b0c0d;
   --cluster-theme-bg-soft: #111315;
-  --cluster-theme-grid: color-mix(in srgb, var(--cluster-white) 3.5%, transparent);
-  --cluster-theme-panel: rgba(25, 27, 29, .90);
   --cluster-theme-panel-solid: #191b1d;
   --cluster-theme-card: rgba(29, 31, 34, .88);
   --cluster-theme-input: rgba(18, 20, 22, .92);
-  --cluster-theme-taskbar: rgba(48, 51, 54, .97);
   --cluster-theme-shadow: color-mix(in srgb, var(--cluster-black) 34%, transparent);
   --cluster-app-surface: #191b1d;
   --cluster-app-surface-muted: #222528;
@@ -65,30 +49,6 @@
   --cluster-bg: #0b0c0d;
   --cluster-border: color-mix(in srgb, var(--cluster-white) 13%, transparent);
   --cluster-border-strong: color-mix(in srgb, var(--cluster-white) 24%, transparent);
-}
-:root[data-theme="light"][data-background="aurora"] {
-  --cluster-background-image: radial-gradient(circle at 10% 0%, rgba(70, 76, 81, .09), transparent 32%), radial-gradient(circle at 92% 12%, rgba(132, 137, 142, .07), transparent 30%), linear-gradient(135deg, #f1f2f3, #e2e5e7 56%, #d8dcdf);
-}
-:root[data-theme="light"][data-background="midnight"] {
-  --cluster-background-image: radial-gradient(circle at 12% 0%, rgba(70, 76, 81, .07), transparent 28%), linear-gradient(135deg, #e4e7e9, #dfe2e4 54%, #d2d6d9);
-}
-:root[data-theme="light"][data-background="grid"] {
-  --cluster-background-image: linear-gradient(var(--cluster-theme-grid) 1px, transparent 1px), linear-gradient(90deg, var(--cluster-theme-grid) 1px, transparent 1px), linear-gradient(135deg, #eceeef, #e1e4e6 58%, #d7dbde);
-}
-:root[data-theme="light"][data-background="clean"] {
-  --cluster-background-image: linear-gradient(135deg, #eceeef, #e1e4e6 58%, #d9dcdf);
-}
-:root[data-theme="dark"][data-background="aurora"] {
-  --cluster-background-image: radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--cluster-white) 3.5%, transparent), transparent 32%), radial-gradient(circle at 92% 12%, color-mix(in srgb, var(--cluster-white) 2%, transparent), transparent 30%), linear-gradient(135deg, #090a0b, #111315 56%, #191b1d);
-}
-:root[data-theme="dark"][data-background="midnight"] {
-  --cluster-background-image: radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--cluster-white) 2.5%, transparent), transparent 28%), linear-gradient(135deg, #050607, #0b0c0d 54%, #141618);
-}
-:root[data-theme="dark"][data-background="grid"] {
-  --cluster-background-image: linear-gradient(var(--cluster-theme-grid) 1px, transparent 1px), linear-gradient(90deg, var(--cluster-theme-grid) 1px, transparent 1px), linear-gradient(135deg, #090a0b, #111315 58%, #191b1d);
-}
-:root[data-theme="dark"][data-background="clean"] {
-  --cluster-background-image: linear-gradient(135deg, #090a0b, #111315 58%, #191b1d);
 }
 :root[data-theme="dark"] select option,
 :root[data-theme="dark"] select optgroup {
@@ -119,7 +79,6 @@
 :root { --studio-primary: var(--cluster-brand-blue); }
 :root {
   --cluster-workbench-canvas: #dfe3e5;
-  --cluster-workbench-grid: rgb(28 33 37 / 6%);
   --cluster-workbench-panel: #f2f4f5;
   --cluster-workbench-panel-raised: #fafafa;
   --cluster-workbench-panel-muted: #e6e9eb;
@@ -161,7 +120,6 @@
    Keep the canvas in step with the pre-mount colour in apps/web/index.html. */
 :root[data-theme="dark"] {
   --cluster-workbench-canvas: #0c0e10;
-  --cluster-workbench-grid: color-mix(in srgb, var(--cluster-white) 4%, transparent);
   --cluster-workbench-panel: #15181b;
   --cluster-workbench-panel-raised: #1f2428;
   --cluster-workbench-panel-muted: #191d20;

@@ -56,7 +56,6 @@
   .yt__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .yt__row { grid-template-columns: minmax(0, 1fr) 70px 100px; }
   .yt__row > span:nth-child(4), .yt__row > span:nth-child(5), .yt__row > span:nth-child(6) { display: none; }
-  .yt__split { grid-template-columns: 1fr; }
 }
 
 /* First week against the usual: hot (2×+), up, flat, down. */
@@ -65,8 +64,6 @@
 .yt__outlier[data-tone="hot"] { background: color-mix(in srgb, #ff8a3d 22%, transparent); color: #ff9d5c; }
 .yt__outlier[data-tone="up"] { background: color-mix(in srgb, var(--success, #3ecf8e) 18%, transparent); color: var(--success, #3ecf8e); }
 .yt__outlier[data-tone="down"] { color: var(--danger, #ff6b6b); }
-
-.yt__split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .yt__panel h4 { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .yt__bars { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .yt__bars li { display: grid; grid-template-columns: 130px 1fr 38px; align-items: center; gap: 8px; font-size: 12px; }
@@ -80,7 +77,6 @@
 
 .yt__open { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; text-decoration: none; }
 .yt__open svg { width: 12px; height: 12px; }
-.yt__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .yt__stat { display: grid; gap: 1px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); }
 .yt__stat small, .yt__stat span { color: var(--muted); font-size: 11px; }
 .yt__stat b { font-size: 18px; font-variant-numeric: tabular-nums; }

@@ -14,7 +14,7 @@ const qml=read('apps/desktop-qt/qml/pages/AppSettingsWindow.qml');
 const profiles=read('apps/desktop-qt/qml/pages/ServerProfilesWindow.qml');
 const header=read('apps/desktop-qt/src/DesktopPreferences.h');
 const cpp=read('apps/desktop-qt/src/DesktopPreferences.cpp');
-const sidebar=read('packages/renderer/src/features/shell/sidebar.css');
+const sidebar=read('packages/renderer/src/features/shell/shell-frame.css');
 const shellCss=read('packages/renderer/src/features/shell/shell.css');
 test('System action errors propagate after user-facing status is updated',()=>{
   assert.match(shell, /setSystemStatusError\(true\);\s*setSystemStatus\(error instanceof Error[^;]+;\s*\/\/ The command surface[^\n]+\n\s*throw error;/);
@@ -63,10 +63,11 @@ test('Native server profile controls report action failure rather than swallowin
   assert.match(profiles,/root\.formError = clusterApp\.serverProfiles\.lastOperationError \|\|/);
 });
 test('Sidebar row height has one owner and retains mobile target',()=>{
-  assert.match(sidebar, /--cluster-sidebar-item-height: 38px/);
-  assert.match(sidebar, /#cluster-sidebar \.cluster-sidebar__link \{[\s\S]*?min-height: var\(--cluster-sidebar-item-height\)/);
-  assert.match(sidebar,/min-height: 44px/);
-  assert.doesNotMatch(sidebar,/#cluster-sidebar \.cluster-sidebar__link \{\s*min-height: 36px !important/);
+  // The sidebar is the cl-sb frame; shell-frame.css is its only stylesheet.
+  assert.match(sidebar, /--cl-row-h: 32px/);
+  assert.match(sidebar, /\.cl-sb-item \{[\s\S]*?height: var\(--cl-row-h\)/);
+  assert.match(sidebar, /@media \(pointer: coarse\) \{\s*:root \{ --cl-row-h: 44px;/);
+  assert.doesNotMatch(sidebar, /#cluster-sidebar/);
   assert.doesNotMatch(shellCss, /min-height:var\(--sidebar-row-height-v524\) !important/);
 });
 test('Registry reports actual thrown errors and releases lock for user retry',async()=>{

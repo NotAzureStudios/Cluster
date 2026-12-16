@@ -1,8 +1,5 @@
 /* Block 13: automation/studio permission presentation owned beside application-automation-settings. */
 .studio-permission-editor-v272 { display: grid; gap: 12px; }
-.studio-permission-group-head-v272 > div { display: grid; gap: 2px; }
-.studio-permission-group-head-v272 span { color: var(--muted); font-size: .68rem; }
-.studio-permission-copy-v272 small{ color: var(--muted); font-size: .66rem; line-height: 1.35; }
 
 /* Visual automation telemetry complements the editor; counts only represent
    currently fetched rules and bounded queue samples, never lifetime totals. */

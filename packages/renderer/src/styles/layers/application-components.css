@@ -28,10 +28,6 @@ background: color-mix(in srgb, var(--cluster-slate-950) 34%, transparent);
 border: 1px solid color-mix(in srgb, var(--cluster-slate-200) 12%, transparent);
 color: var(--text);
 }
-.card-title-row strong {
-font-size: 14px;
-line-height: 1.28;
-}
 .priority {
 background: color-mix(in srgb, var(--cluster-white) 4.5%, transparent);
 border-color: color-mix(in srgb, var(--cluster-slate-200) 13%, transparent);
@@ -121,10 +117,6 @@ color: var(--cluster-slate-900);
 .span-2 { grid-column: auto; }
 }
 .setup-shell{min-height:100vh;display:grid;place-items:center;padding:32px;background:radial-gradient(circle at 10% 10%,rgba(47,128,237,.2),transparent 32%),radial-gradient(circle at 90% 8%,color-mix(in srgb, var(--cluster-blue-400) 12%, transparent),transparent 28%),linear-gradient(135deg,#070b14,#0d1220 55%,var(--cluster-gray-900))}
-.setup-card{width:min(1120px,100%);border-radius:18px;padding:26px;overflow:hidden}
-.setup-progress button.active{background:linear-gradient(135deg,rgba(47,128,237,.34),color-mix(in srgb, var(--cluster-blue-400) 14%, transparent));color:var(--text);border-color:color-mix(in srgb, var(--cluster-blue-400) 50%, transparent)}
-.setup-progress button.done{color:var(--cluster-blue-100);border-color:rgba(47,128,237,.28)}
-@media (max-width: 860px){.setup-header .logo-mark{margin-top:12px}}
 /* Per-data-background body paints removed: the workbench surface is painted once, by body::before in styles/visual-system.css. These outranked it on specificity and covered the pattern layer. */
 :root {
 --glass-alpha: .72;
@@ -147,9 +139,6 @@ a,
 .text-button:hover,
 .control-result {
 color: var(--accent) !important;
-}
-.danger-micro {
---danger-local: var(--danger);
 }
 .tag-preset-picker button:first-child,
 .tag-preset-picker button:nth-child(2),
@@ -174,10 +163,6 @@ border: 1px solid color-mix(in srgb, var(--cluster-blue-300) 20%, transparent);
 background: linear-gradient(135deg, color-mix(in srgb, var(--cluster-blue-600) 10%, transparent), color-mix(in srgb, var(--cluster-white) 92%, transparent));
 border-color: color-mix(in srgb, var(--cluster-blue-600) 18%, transparent);
 }
-.presence-pill { min-width: 76px; text-align: center; border-radius: 999px; padding: .32rem .7rem; font-size: .72rem; font-weight: 800; border: 1px solid var(--border); background: var(--panel-soft); }
-.presence-pill.active { background: color-mix(in srgb, var(--cluster-green-500) 16%, transparent); color: var(--cluster-green-500); border-color: color-mix(in srgb, var(--cluster-green-500) 35%, transparent); }
-.presence-pill.recent { background: color-mix(in srgb, var(--cluster-blue-500) 16%, transparent); color: var(--accent); border-color: color-mix(in srgb, var(--cluster-blue-500) 35%, transparent); }
-.presence-pill.offline { color: var(--muted); }
 select[multiple] { min-height: 5rem; padding: .45rem; }
 .status-dot {
 width: 10px;
@@ -223,9 +208,6 @@ padding: 10px 12px;
 }
 .list-cards {
 gap: var(--space-3);
-}
-.card-main {
-padding: var(--space-4);
 }
 .modal-backdrop {
 padding: var(--space-7) var(--content-gutter);
@@ -292,9 +274,6 @@ gap: var(--space-2);
 :root {
 --radius-xl: 22px;
 --muted-text: var(--muted);
---panel-bg: var(--panel);
---secondary-accent: var(--accent-2);
---soft-shadow: 0 18px 44px color-mix(in srgb, var(--cluster-slate-950) 18%, transparent);
 }
 .section-heading {
 display: flex;
@@ -608,7 +587,6 @@ padding-block: 18px;
 .visual-overhaul-v139 .badge {
 border-radius: var(--cluster-content-radius-chip) ;
 }
-/* Block 23: shared segmented-control button base returned to the shared component owner. */
 /* Block 23: project status/source chips are shared across project index, detail, and application delivery. */
 .project-status-pill-v077 {
 display: inline-flex;

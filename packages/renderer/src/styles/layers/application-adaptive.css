@@ -5,7 +5,6 @@
 .eyebrow { color: var(--cluster-workspace-faint) !important; letter-spacing: .13em !important; font-size: 10px !important; }
 .muted,
 .field label,
-.control-field label,
 .tool-field label,
 .soft-pill,
 .label,
@@ -19,8 +18,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 
 
 .soft-pill.good,
-.status-pill.good,
-.presence-pill.available { color: var(--cluster-workspace-good) !important; border-color: color-mix(in srgb, var(--cluster-workspace-good) 40%, transparent) !important; background: color-mix(in srgb, var(--cluster-workspace-good) 8%, transparent) !important; }
+.status-pill.good { color: var(--cluster-workspace-good) !important; border-color: color-mix(in srgb, var(--cluster-workspace-good) 40%, transparent) !important; background: color-mix(in srgb, var(--cluster-workspace-good) 8%, transparent) !important; }
 .soft-pill.warning,
 .status-pill.warning,
 .priority.high,

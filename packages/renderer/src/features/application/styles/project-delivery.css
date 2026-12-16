@@ -395,9 +395,6 @@
   display: grid;
   gap: 18px;
 }
-.qa-folded-hero-v158 {
-  margin: 0;
-}
 .qa-project-launcher-v158 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

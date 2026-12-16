@@ -99,5 +99,4 @@ button.ps-chip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 @media (max-width: 640px) {
   .ps-head { flex-wrap: wrap; }
   .ps-head > .ps-actions { flex: 1 1 100%; justify-content: flex-start; flex-wrap: wrap; }
-  .ps-head > .ps-actions > .project-inline-create-v312 { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto; }
 }

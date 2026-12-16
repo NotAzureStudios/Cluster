@@ -54,10 +54,6 @@
 :root[data-theme="light"] .content-shell :where(.panel, .settings-card-v092, .project-card, .management-panel, .admin-resource-panel) {
   background: color-mix(in srgb, var(--cluster-white) 98%, var(--cluster-slate-50));
 }
-@media  (max-width: 1100px) {
-}
 @media  (max-width: 760px) {
   :where(.modal-backdrop, .workspace-detail-backdrop-v254) { padding: 6px; }
-  :where(.header-actions, .cluster-workspace-actions-v391, .cluster-context-actions-v391) { width: 100%; justify-content: flex-start; }
-  :where(.header-actions, .cluster-workspace-actions-v391, .cluster-context-actions-v391) > :where(button) { max-width: 100%; }
 }

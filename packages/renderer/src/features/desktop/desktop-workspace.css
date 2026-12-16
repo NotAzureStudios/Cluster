@@ -1,5 +1,5 @@
 .desktop-workspace-v481 { display: grid; gap: 14px; }
-.desktop-mount-card-v481,.desktop-clipboard-widget-v481 { border: 1px solid var(--cluster-border); border-radius: var(--cluster-radius-panel); background: var(--cluster-surface-1); }
+.desktop-mount-card-v481 { border: 1px solid var(--cluster-border); border-radius: var(--cluster-radius-panel); background: var(--cluster-surface-1); }
 .desktop-mount-card-v481 { padding: 14px; display: grid; gap: 14px; }
 .desktop-mount-card-v481 > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .desktop-mount-card-v481 h2,.desktop-mount-card-v481 p { margin: 0; }
@@ -17,15 +17,6 @@
 .desktop-mount-grid-v481 label:has(input[type="checkbox"]) { grid-template-columns: 1fr auto; align-items: center; padding: 10px 11px; border: 1px solid var(--cluster-border); border-radius: var(--cluster-radius-control); }
 .desktop-mount-footer-v481 { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .desktop-mount-footer-v481 > div { display: grid; gap: 2px; }
-.desktop-clipboard-widget-v481 { padding: 11px; display: grid; gap: 9px; }
-.desktop-clipboard-title-v481 { display: flex; align-items: center; gap: 6px; }
-.desktop-clipboard-title-v481 svg { width: 15px; height: 15px; }
-.desktop-clipboard-title-v481 h3 { margin: 0; }
-.desktop-clipboard-empty-v481 { margin: 0; font-size: .7rem; line-height: 1.45; }
-.desktop-clipboard-preview-v481 { max-height: 116px; overflow: auto; padding: 8px 9px; border: 1px solid var(--cluster-border); border-radius: var(--cluster-radius-control); background: var(--cluster-surface-2); }
-.desktop-clipboard-preview-v481 textarea { width: 100%; min-height: 72px; resize: vertical; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-size: .7rem; line-height: 1.45; }
-.desktop-clipboard-actions-v481 { display: flex; flex-wrap: wrap; gap: 6px; }
-.desktop-clipboard-message-v481 { color: var(--muted); font-size: .63rem; line-height: 1.4; }
 @media (max-width: 900px) { .desktop-mount-policy-v481 { grid-template-columns: repeat(2,minmax(0,1fr)); } .desktop-mount-grid-v481 { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .desktop-mount-card-v481 > header,.desktop-mount-footer-v481 { align-items: stretch; flex-direction: column; } .desktop-mount-policy-v481 { grid-template-columns: 1fr; } }
 .desktop-local-preview-v481 { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--cluster-border); border-radius: var(--cluster-radius-control); background: var(--cluster-surface-2); }
