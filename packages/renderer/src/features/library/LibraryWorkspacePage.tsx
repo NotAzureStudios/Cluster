@@ -2002,7 +2002,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     {fontsRoot || canEditLibrary ? sectionRow("fonts", librarySection === "folder" && inFontsTree, "type", "Fonts", fontsRoot?.childCount, () => void openFontsSection()) : null}
   </>;
   return <LibraryLockNames.Provider value={lockNames}><section className={`page cluster-library-workspace lib-page${embedded ? " lib-page--embedded" : ""}`}>
-    <ClusterInput ref={fileInput} type="file" multiple hidden onChange={uploadFiles} />
+    <ClusterInput ref={fileInput} type="file" multiple hidden data-upload-source="computer" onChange={uploadFiles} />
     <ClusterInput ref={modelBundleInput} type="file" multiple hidden onChange={uploadModelBundle} {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} />
     <ClusterResizableRail className={`lib-body${drawerSidebar ? " lib-body--drawer" : ""}`} label="Library sidebar" persistKey="library-folders" minWidth={184} defaultWidth={232} maxWidth={360} collapsed={explorerCollapsed} rail={<aside className="library-sidebar-v217 lib-side" aria-label="Library sidebar">
       <LibrarySpaceIndicator onOpen={() => setFolderManager({ folder: null, section: "overview" })} />

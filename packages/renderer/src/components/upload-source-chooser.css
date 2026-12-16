@@ -1,0 +1,31 @@
+/* Where an upload's files come from: this computer or the Library. */
+.upload-source-anchor { position: fixed; z-index: -1; pointer-events: none; }
+.upload-source-menu { display: grid; gap: 2px; min-width: 240px; padding: 4px; }
+.upload-source-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.upload-source-menu button:hover, .upload-source-menu button:focus-visible { background: var(--cluster-button-fill); outline: none; }
+.upload-source-menu button > span { display: grid; gap: 1px; }
+.upload-source-menu strong { font-size: var(--cluster-font-size-sm, 13px); font-weight: 600; }
+.upload-source-menu small { color: var(--muted); font-size: var(--cluster-font-size-xs, 12px); }
+
+.library-file-picker.library-file-picker { display: flex; flex-direction: column; gap: 10px; width: min(640px, calc(100vw - 32px)); max-height: min(720px, calc(100dvh - 48px)); padding: 18px; }
+.library-file-picker__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.library-file-picker__head h2 { margin: 2px 0 0; font-size: 18px; }
+.library-file-picker__path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: var(--cluster-font-size-sm, 13px); }
+.library-file-picker__path span { display: inline-flex; align-items: center; gap: 2px; }
+.library-file-picker__path svg { width: 12px; height: 12px; color: var(--muted); }
+.library-file-picker__path button { padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.library-file-picker__path button[aria-current] { color: var(--text); font-weight: 600; }
+.library-file-picker__path button:hover { background: var(--cluster-button-fill); }
+.library-file-picker__error { margin: 0; color: var(--danger); font-size: var(--cluster-font-size-sm, 13px); }
+.library-file-picker__list { flex: 1; min-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.library-file-picker__row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.library-file-picker__row:hover { background: var(--cluster-button-fill); }
+[aria-selected="true"] > .library-file-picker__row { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.library-file-picker__row > img, .library-file-picker__row > .lib-glyph, .library-file-picker__row > svg:first-child { flex: none; width: 34px; height: 34px; border-radius: 6px; object-fit: cover; }
+.library-file-picker__row > span { display: grid; flex: 1; min-width: 0; }
+.library-file-picker__row strong { overflow: hidden; font-size: var(--cluster-font-size-sm, 13px); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.library-file-picker__row small { color: var(--muted); font-size: var(--cluster-font-size-xs, 12px); }
+.library-file-picker__row > svg:last-child { flex: none; width: 16px; height: 16px; color: var(--accent); }
+.library-file-picker__empty { padding: 24px 8px; color: var(--muted); font-size: var(--cluster-font-size-sm, 13px); text-align: center; }
+.library-file-picker__foot { display: flex; align-items: center; gap: 8px; }
+.library-file-picker__foot > span { flex: 1; color: var(--muted); font-size: var(--cluster-font-size-sm, 13px); }

@@ -560,7 +560,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     </header>
       {canEdit && !preview ? <div className="pj-notes__ribbon"><div className="pj-notes__tools" aria-label="Formatting">
         <input ref={fontInput} type="file" hidden multiple accept=".ttf,.otf,.woff,.woff2" onChange={(event) => void uploadFonts(event.target.files)} />
-        <input ref={mediaInput} type="file" hidden multiple accept="image/*,video/*" onChange={(event) => {
+        <input ref={mediaInput} type="file" hidden multiple accept="image/*,video/*" data-upload-source="computer" onChange={(event) => {
           const files = Array.from(event.target.files || []);
           if (files.length && view.current) uploadFiles(view.current, files, view.current.state.selection.from, { upload: uploadMedia, onError: setError });
           event.target.value = "";

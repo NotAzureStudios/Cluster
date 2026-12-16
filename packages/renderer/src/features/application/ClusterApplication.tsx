@@ -88,6 +88,8 @@ import { Sidebar } from "./modules/ApplicationSidebar";
 import { ToolDisabledPage } from "./ToolDisabledPage";
 import { useResourceChangeInvalidation } from "./use-resource-change-invalidation";
 import { setPaletteProject } from "../palettes/palette-store";
+import { UploadSourceChooser } from "../../components/UploadSourceChooser";
+import { canUseTool } from "../../core/permissions";
 
 const WHITEBOARD_IMMEDIATE_SCREENS = new Set<AppScreen>(["projects", "project", "whiteboard", "admin", "people"]);
 function screenNeedsWhiteboards(screen: AppScreen) { return WHITEBOARD_IMMEDIATE_SCREENS.has(screen); }
@@ -1347,6 +1349,7 @@ export default function App() {
   return (
     <StudioPolicyGate onLogout={logout}><div className={`cl-shell ${resourceWindow ? "cluster-resource-window-v489" : ""}`.trim()}>
       {!resourceWindow && !signedOutKiosk ? <PasskeyOffer userId={(user as User).id} /> : null}
+      <UploadSourceChooser enabled={!signedOutKiosk && canUseTool(activeUser, "library", "view")} />
       {desktopHost && !resourceWindow && !signedOutKiosk ? <Suspense fallback={null}><LazyDesktopPresencePublisher enabled navigation={currentNavigation} projects={projects} /></Suspense> : null}
       {!resourceWindow && <Sidebar status={<ServerStatusPill model={operationalStatus} />} screen={screen} currentRoute={currentNavigationRoute} setScreen={setScreen} user={activeUser} settings={appSettings} projects={projects} currentProjectId={projectId} onOpenProject={openProject} onOpenChangelog={() => setScreen("changelog")} open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)} />}
       {!resourceWindow && <ClusterButton unstyled type="button" className="mobile-sidebar-trigger-v289" data-drawer-open={mobileSidebarOpen ? "true" : "false"} onClick={() => setMobileSidebarOpen(true)} aria-label="Open navigation" aria-controls="cl-sidebar" aria-expanded={mobileSidebarOpen}>
