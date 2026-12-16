@@ -10,7 +10,7 @@ import type { ServerConfigSection, Settings, SettingsSection, SetupStatus, User 
 import type { AuthConfig } from "../auth/AuthScreens";
 
 const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "accessibility", "notifications", "desktop", "forms", "licenses", "git"]);
-const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance", "integrations"]);
+const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance"]);
 
 export type NavigationRecoveryNotice = {
   title: string;

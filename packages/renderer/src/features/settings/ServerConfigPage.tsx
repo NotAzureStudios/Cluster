@@ -35,8 +35,6 @@ import { SECRET_INPUT_PROPS } from "../../components/secret-input";
 type AdminDeviceRecord = { id: string; deviceId: string; label: string; platform?: string | null; userAgent: string; lastSeenAt: string; activeSessionCount: number; current?: boolean; userId: string; proofStatus?: string; proofKeyFingerprint?: string | null; cryptographicallyBound?: boolean; user?: { id: string; username: string; displayName?: string | null } };
 type ServiceCredentialRecord = { id: string; name: string; credentialType: "api_token" | "webhook_signing" | "extension_token"; scopes: string[]; tokenPrefix?: string | null; secretFingerprint?: string | null; expiresAt?: string | null; lastUsedAt?: string | null; revokedAt?: string | null; createdAt: string; rotationDue?: boolean; scopePolicyCompliant?: boolean };
 type StudioSecurityPolicy = { mfaRequirement: "optional" | "admins" | "all"; mfaMinimumStrength: "mfa" | "phishing_resistant" | "hardware_backed"; adminMfaMinimumStrength: "mfa" | "phishing_resistant" | "hardware_backed"; highRiskVerificationMinimumStrength: "knowledge" | "mfa" | "phishing_resistant" | "hardware_backed"; highRiskRequireDeviceProof: boolean; sessionDays: number; sessionIdleHours: number; sessionMaxPerUser: number; credentialRequireExpiry: boolean; credentialMaxLifetimeDays: number; credentialRotationDays: number; credentialAllowedScopes: string[] };
-type WebhookEndpointRecord = { id: string; name: string; urlDisplay: string; eventTypes: string[]; projectId?: string | null; enabled: boolean; allowPrivateNetwork: boolean; allowHttpPrivateNetwork: boolean; timeoutMs: number; lastSuccessAt?: string | null; lastFailureAt?: string | null; consecutiveFailures: number; createdAt: string; updatedAt: string };
-type WebhookDeliveryRecord = { id: string; endpointId: string; eventId: string; eventType: string; payloadHash: string; status: string; attempts: number; lastStatusCode?: number | null; lastError?: string | null; latencyMs?: number | null; deliveredAt?: string | null; createdAt: string; updatedAt: string };
 type SecurityPostureFinding = { id: string; severity: "critical" | "warning" | "info"; title: string; detail: string; remediation: string };
 type SecurityPosture = { activeUsers: number; mfaEnabledUsers: number; mfaRequiredUsers: number; mfaEnrollmentGaps: number; mfaStrengthGaps: number; activeSessions: number; requiredSessionsWithoutMfa: number; registeredDevices: number; verifiedDevices: number; unverifiedDevices: number; activeCredentials: number; credentialRotationDue: number; credentialsWithoutExpiry: number; credentialScopePolicyViolations: number; credentialLifetimePolicyViolations: number; encryptionKeyConfigured: boolean; encryptionKeyId?: string | null; previousEncryptionKeyIds: string[]; findings: SecurityPostureFinding[]; healthy: boolean };
 type NetworkReview = {
@@ -78,12 +76,6 @@ type ServerGovernorRuntimeRead = {
       requestP95Ms: number;
     };
   };
-};
-
-type MailStatusRead = {
-  ok: true;
-  mail: { configured: boolean; reason?: string; host?: string; port?: number; secure?: boolean; username?: string; fromAddress?: string; fromName?: string };
-  guidance: string;
 };
 
 type RecoveryReadiness = { ok: boolean; state: "ready" | "warning" | "critical"; generatedAt: string; checks: { generationPresent: boolean; completeSchema: boolean; verificationPassed: boolean; restoreDrillPassed: boolean; backupFresh: boolean; drillFresh: boolean; secretKeyAvailable: boolean | null }; latest?: ServerBackupRecord & { schemaVersion?: number; recoveryReady?: boolean; evidence?: { verification?: { checkedAt: string; ok: boolean } | null; restoreDrill?: { checkedAt: string; ok: boolean; mismatchCount: number } | null } }; backupAgeMs?: number | null; restoreDrillAgeMs?: number | null; note?: string };
@@ -491,67 +483,6 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
     restart: true,
   },
   {
-    key: "mailEnabled",
-    label: "Send outbound email",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "boolean",
-  },
-  {
-    key: "mailHost",
-    label: "SMTP host",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "text",
-    placeholder: "smtp.gmail.com",
-  },
-  {
-    key: "mailPort",
-    label: "Port",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "number",
-    min: 1,
-    max: 65535,
-    step: 1,
-    placeholder: "587",
-  },
-  {
-    key: "mailUsername",
-    label: "Username (full mailbox address)",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "text",
-    placeholder: "no-reply@example.com",
-    wide: true,
-  },
-  {
-    key: "mailPassword",
-    label: "Password or app password",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "password",
-    placeholder: "Google requires an app password",
-    wide: true,
-  },
-  {
-    key: "mailFromAddress",
-    label: "Send as (defaults to the username)",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "text",
-    placeholder: "no-reply@example.com",
-    wide: true,
-  },
-  {
-    key: "mailFromName",
-    label: "Sender name",
-    section: "integrations",
-    group: "Email (SMTP)",
-    type: "text",
-    placeholder: "Cluster",
-  },
-  {
     key: "autoSeed",
     label: "Seed starter data on empty database",
     section: "storage",
@@ -764,19 +695,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const [credentialScopes, setCredentialScopes] = useState("projects.read");
   const [credentialExpiry, setCredentialExpiry] = useState("");
   const [credentialSecret, setCredentialSecret] = useState<{ name: string; value: string } | null>(null);
-  const [webhookEndpoints, setWebhookEndpoints] = useState<WebhookEndpointRecord[]>([]);
-  const [webhookDeliveries, setWebhookDeliveries] = useState<WebhookDeliveryRecord[]>([]);
-  const [webhookName, setWebhookName] = useState("");
-  const [webhookUrl, setWebhookUrl] = useState("");
-  const [webhookEventTypes, setWebhookEventTypes] = useState("activity.recorded");
-  const [webhookProjectId, setWebhookProjectId] = useState("");
-  const [webhookAllowPrivate, setWebhookAllowPrivate] = useState(false);
-  const [webhookAllowHttpPrivate, setWebhookAllowHttpPrivate] = useState(false);
-  const [webhookSecret, setWebhookSecret] = useState<{ name: string; value: string } | null>(null);
-  const [mailStatus, setMailStatus] = useState<MailStatusRead | null>(null);
-  const [mailTestTo, setMailTestTo] = useState("");
-  const [mailBusy, setMailBusy] = useState<"verify" | "test" | null>(null);
-  const [mailOutcome, setMailOutcome] = useState<{ ok: boolean; message: string; retryable?: boolean } | null>(null);
   const [operationsLoading, setOperationsLoading] = useState(false);
   const [governorRuntime, setGovernorRuntime] = useState<ServerGovernorRuntimeRead | null>(null);
   const [governorRuntimeLoading, setGovernorRuntimeLoading] = useState(false);
@@ -808,7 +726,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const [section, setSection] = useState<ServerConfigSection>(() => {
     const requested = initialSection || window.sessionStorage.getItem("cluster-server-config-section");
     window.sessionStorage.removeItem("cluster-server-config-section");
-    return (["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance", "integrations"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "overview";
+    return (["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "overview";
   });
   useEffect(() => {
     if (section === "performance") void refreshGovernorRuntime();
@@ -1158,16 +1076,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   async function fetchSecurityPosture(force = false) {
     return queryApi<{ ok: boolean; posture: SecurityPosture }>("/api/admin/security/posture", { force, staleMs: 8_000, maxAgeMs: 2 * 60_000, tags: ["security-posture", "security"] }).catch(() => ({ ok: false, posture: null as unknown as SecurityPosture }));
   }
-  async function fetchWebhooks(force = false) {
-    return queryApi<{ ok: boolean; endpoints: WebhookEndpointRecord[]; deliveries: WebhookDeliveryRecord[] }>("/api/admin/integrations/webhooks", { force, staleMs: 5_000, maxAgeMs: 2 * 60_000, tags: ["webhooks", "integrations"] }).catch(() => ({ ok: false, endpoints: [], deliveries: [] }));
-  }
-  async function fetchMailStatus(force = false) {
-    return queryApi<MailStatusRead>("/api/admin/mail/status", { force, staleMs: 5_000, maxAgeMs: 2 * 60_000, tags: ["mail", "integrations"] })
-      .catch(() => null);
-  }
-  async function refreshMailStatus(force = true) {
-    setMailStatus(await fetchMailStatus(force));
-  }
   async function refreshSessions(force = true) {
     const result = await fetchServerSessions(force); setServerSessions(result.sessions || []);
   }
@@ -1180,14 +1088,11 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   async function refreshSecurityPosture(force = true) {
     const result = await fetchSecurityPosture(force); if (result.ok && result.posture) setSecurityPosture(result.posture);
   }
-  async function refreshWebhooks(force = true) {
-    const result = await fetchWebhooks(force); setWebhookEndpoints(result.endpoints || []); setWebhookDeliveries(result.deliveries || []);
-  }
   async function loadOperationalData(force = false) {
     const sequence = ++operationsRequestSequence.current;
     setOperationsLoading(true);
     try {
-      const [diagnostics, sessionsResult, backupBundle, devicesResult, credentialsResult, policyResult, postureResult, webhooksResult, mailResult] = await Promise.all([
+      const [diagnostics, sessionsResult, backupBundle, devicesResult, credentialsResult, policyResult, postureResult] = await Promise.all([
         fetchSecurityDiagnostics(force),
         fetchServerSessions(force),
         fetchServerBackups(force),
@@ -1195,8 +1100,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
         fetchServiceCredentials(force),
         fetchSecurityPolicy(force),
         fetchSecurityPosture(force),
-        fetchWebhooks(force),
-        fetchMailStatus(force),
       ]);
       if (sequence !== operationsRequestSequence.current) return;
       const [backupsResult, readinessResult] = backupBundle;
@@ -1206,9 +1109,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       setRecoveryReadiness(readinessResult);
       setServerDevices(devicesResult.devices || []);
       setServiceCredentials(credentialsResult.credentials || []);
-      setWebhookEndpoints(webhooksResult.endpoints || []);
-      setWebhookDeliveries(webhooksResult.deliveries || []);
-      setMailStatus(mailResult);
       if (policyResult.ok && policyResult.policy) setSecurityPolicy(policyResult.policy);
       if (postureResult.ok && postureResult.posture) setSecurityPosture(postureResult.posture);
     } catch (error) {
@@ -1287,62 +1187,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     const result = await confirmedRequest<{ ok: boolean }>("REVOKE CREDENTIAL", `/api/admin/security/credentials/${encodeURIComponent(credential.id)}`, { method: "DELETE" });
     if (!result) return; setCredentialSecret(null); setServiceCredentials((current) => current.filter((item) => item.id !== credential.id)); setStatus("Credential revoked."); void refreshSecurityPosture();
   }
-  async function createWebhookEndpoint() {
-    if (!webhookName.trim() || !webhookUrl.trim()) { setStatus("Name the webhook and enter its destination URL."); return; }
-    const eventTypes = [...new Set(webhookEventTypes.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean))];
-    try {
-      const result = await api<{ ok: boolean; endpoint: WebhookEndpointRecord; signingSecret: string }>("/api/admin/integrations/webhooks", { method: "POST", body: JSON.stringify({ name: webhookName.trim(), url: webhookUrl.trim(), eventTypes, projectId: webhookProjectId.trim() || null, allowPrivateNetwork: webhookAllowPrivate, allowHttpPrivateNetwork: webhookAllowPrivate && webhookAllowHttpPrivate }) });
-      setWebhookSecret({ name: result.endpoint.name, value: result.signingSecret });
-      setWebhookEndpoints((current) => [result.endpoint, ...current.filter((item) => item.id !== result.endpoint.id)]);
-      setWebhookName(""); setWebhookUrl(""); setWebhookProjectId("");
-      setStatus("Webhook created. Copy its signing secret now; receivers use it to verify X-Cluster-Signature.");
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Webhook could not be created."); }
-  }
-  async function testWebhookEndpoint(endpoint: WebhookEndpointRecord) {
-    await api(`/api/admin/integrations/webhooks/${encodeURIComponent(endpoint.id)}/test`, { method: "POST" });
-    setStatus(`Queued a signed test delivery for ${endpoint.name}.`); await refreshWebhooks();
-  }
-  /**
-   * Mail failures are reported in the mail server's own words. An app password
-   * that does not work has to say so here, at setup time, rather than silently
-   * swallowing verification links later.
-   */
-  async function runMailAction(action: "verify" | "test") {
-    setMailBusy(action);
-    setMailOutcome(null);
-    try {
-      if (action === "verify") {
-        const result = await api<{ ok: true; host: string; port: number; secure: boolean; fromAddress: string }>("/api/admin/mail/verify", { method: "POST" });
-        setMailOutcome({ ok: true, message: `Authenticated with ${result.host}:${result.port} over ${result.secure ? "TLS" : "STARTTLS"}, sending as ${result.fromAddress}.` });
-      } else {
-        const to = mailTestTo.trim();
-        const result = await api<{ ok: true; to: string }>("/api/admin/mail/test", { method: "POST", body: JSON.stringify(to ? { to } : {}) });
-        setMailOutcome({ ok: true, message: `Test message accepted for ${result.to}. Check that it arrives — a mail server accepting a message is not the same as it being delivered.` });
-      }
-      await refreshMailStatus();
-    } catch (error) {
-      // The route answers 422 for a fault the administrator must fix and 502
-      // for an upstream blip, which is what ApiError.retryable reflects.
-      const detail = error instanceof ApiError
-        ? { message: error.userMessage || error.message, retryable: error.retryable }
-        : { message: error instanceof Error ? error.message : "Mail could not be sent.", retryable: undefined };
-      setMailOutcome({ ok: false, ...detail });
-    } finally {
-      setMailBusy(null);
-    }
-  }
-  async function rotateWebhookSecret(endpoint: WebhookEndpointRecord) {
-    const result = await confirmedRequest<{ ok: boolean; signingSecret: string }>("ROTATE WEBHOOK SECRET", `/api/admin/integrations/webhooks/${encodeURIComponent(endpoint.id)}/rotate-secret`, { method: "POST" });
-    if (!result) return; setWebhookSecret({ name: endpoint.name, value: result.signingSecret }); setStatus("Webhook signing secret rotated. Copy the replacement now.");
-  }
-  async function deleteWebhookEndpoint(endpoint: WebhookEndpointRecord) {
-    const result = await confirmedRequest<{ ok: boolean }>("DELETE WEBHOOK", `/api/admin/integrations/webhooks/${encodeURIComponent(endpoint.id)}`, { method: "DELETE" });
-    if (!result) return; setWebhookSecret(null); setWebhookEndpoints((current) => current.filter((item) => item.id !== endpoint.id)); setWebhookDeliveries((current) => current.filter((item) => item.endpointId !== endpoint.id)); setStatus("Webhook endpoint deleted and its signing credential revoked.");
-  }
-  async function retryWebhookDelivery(delivery: WebhookDeliveryRecord) {
-    await api(`/api/admin/integrations/webhooks/deliveries/${encodeURIComponent(delivery.id)}/retry`, { method: "POST" });
-    setStatus("Webhook delivery requeued."); await refreshWebhooks();
-  }
   async function verifyBackup(fileName: string) {
     const result = await api<ServerBackupVerification>(`/api/admin/backups/${encodeURIComponent(fileName)}/verify`, { method: "POST" });
     setStatus(result.ok ? "Backup verification passed." : "Backup verification found a problem.");
@@ -1381,7 +1225,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     await refreshBackups();
   }
   if (loading) return <SettingsLoadingState label="Loading server configuration" />;
-  const configuredExtensionCount = webhookEndpoints.filter((endpoint) => endpoint.enabled).length;
   const changedFields = SERVER_CONFIG_FIELDS.filter((field) => JSON.stringify(settings[field.key]) !== JSON.stringify(savedSettings[field.key]));
   const restartDirtyCount = changedFields.filter((field) => field.restart).length;
   const networkDeploymentPending = networkDeployment?.state === "staged" ||
@@ -1456,7 +1299,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     { id: "security", label: "Security & sessions", icon: "lock" },
     { id: "storage", label: "Storage", icon: "folder" },
     { id: "backups", label: "Backups", icon: "archive" },
-    { id: "integrations", label: "API & email", icon: "code" },
   ];
   return (
     <SettingsWorkspaceShell
@@ -1530,11 +1372,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               <div className="server-config-stat-head-v103"><ClusterIcon name="archive" aria-hidden="true" /><span>Backups</span></div>
               <strong>{serverBackups.length}</strong>
               <SettingsStateChip tone={securityDiagnostics?.latestBackup?.verification?.ok === true ? "success" : securityDiagnostics?.latestBackup ? "warning" : "neutral"}>{securityDiagnostics?.latestBackup?.verification?.ok === true ? "Latest verified" : securityDiagnostics?.latestBackup ? "Verification needed" : "No backup evidence"}</SettingsStateChip>
-            </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("integrations")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="code" aria-hidden="true" /><span>API &amp; webhooks</span></div>
-              <strong>{configuredExtensionCount}</strong>
-              <SettingsStateChip tone="neutral" icon="link">Enabled endpoints</SettingsStateChip>
             </ClusterButton>
             <ClusterButton unstyled type="button" onClick={() => selectSection("network")}>
               <div className="server-config-stat-head-v103"><ClusterIcon name="cloud" aria-hidden="true" /><span>Private API</span></div>
@@ -2007,54 +1844,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       )}
       {section === "backups" && <AdminConfigurationTransfer />}
       {section === "backups" && <ContextPacksPanel />}
-      {section === "integrations" && renderSectionFields("integrations")}
-      {section === "integrations" && (
-        <div className="server-config-groups-v238 server-config-integrations-v241">
-          <section className="panel server-config-operations-v238 integration-mail-v512">
-            <div className="server-config-group-head-v238">
-              <div><h2>Email delivery</h2><p className="muted tight">Sends verification links, password resets and digests. Save, then verify.</p></div>
-              <span>{mailStatus?.mail.configured ? "configured" : "not configured"}</span>
-            </div>
-            {mailStatus?.mail.configured
-              ? <div className="hint-box"><strong>{mailStatus.mail.host}:{mailStatus.mail.port} · {mailStatus.mail.secure ? "TLS" : "STARTTLS"}</strong><span>Sending as {mailStatus.mail.fromName} &lt;{mailStatus.mail.fromAddress}&gt;, authenticating as {mailStatus.mail.username}.</span></div>
-              : <ClusterEmptyState compact kind="first-use" title="Outbound mail is not configured" description={mailStatus?.mail.reason || "Fill in the Email (SMTP) fields above and save."} />}
-            <div className="hint-box"><strong>Google Workspace</strong><span>{mailStatus?.guidance || "Use smtp.gmail.com on port 587, the full mailbox address as the username, and an app password from an account with 2-step verification turned on. The account password will not authenticate."}</span></div>
-            <div className="server-config-form-grid-v238">
-              <label className="field span-2"><span>Send the test to (defaults to your own address)</span><ClusterInput type="email" autoComplete="off" value={mailTestTo} onChange={(event) => setMailTestTo(event.target.value.slice(0, 320))} placeholder="you@example.com" /></label>
-            </div>
-            <div className="button-row">
-              <ClusterButton type="button" variant="secondary" disabled={mailBusy !== null || !mailStatus?.mail.configured} busy={mailBusy === "verify"} busyLabel="Connecting" onClick={() => void runMailAction("verify")}>Verify credentials</ClusterButton>
-              <ClusterButton type="button" variant="primary" disabled={mailBusy !== null || !mailStatus?.mail.configured} busy={mailBusy === "test"} busyLabel="Sending" onClick={() => void runMailAction("test")}>Send test email</ClusterButton>
-              <span className="muted">Signs in without sending mail.</span>
-            </div>
-            {mailOutcome && (mailOutcome.ok
-              ? <div className="hint-box" role="status"><strong>Mail is working</strong><span>{mailOutcome.message}</span></div>
-              : <div className="error-box" role="alert">{mailOutcome.message}{mailOutcome.retryable === false ? " This will not succeed on a retry — correct the settings above." : ""}</div>)}
-          </section>
-          <section className="panel server-config-operations-v238 integration-webhooks-v495">
-            <div className="server-config-group-head-v238"><div><h2>Outbound webhooks</h2></div><span>{webhookEndpoints.filter((endpoint) => endpoint.enabled).length} active</span></div>
-            <div className="server-config-form-grid-v238">
-              <label className="field"><span>Name</span><ClusterInput value={webhookName} onChange={(event) => setWebhookName(event.target.value.slice(0, 120))} placeholder="Production automation" /></label>
-              <label className="field span-2"><span>Destination URL</span><ClusterInput value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://automation.example.com/cluster" /></label>
-              <label className="field span-2"><span>Events</span><ClusterInput value={webhookEventTypes} onChange={(event) => setWebhookEventTypes(event.target.value)} placeholder="activity.recorded, project.*" /></label>
-              <label className="field"><span>Project ID (optional)</span><ClusterInput value={webhookProjectId} onChange={(event) => setWebhookProjectId(event.target.value)} placeholder="All projects" /></label>
-              <label className="field"><span>Private network</span><ClusterInput type="checkbox" checked={webhookAllowPrivate} onChange={(event) => { setWebhookAllowPrivate(event.target.checked); if (!event.target.checked) setWebhookAllowHttpPrivate(false); }} /></label>
-              <label className="field"><span>Allow HTTP on private network</span><ClusterInput type="checkbox" checked={webhookAllowHttpPrivate} disabled={!webhookAllowPrivate} onChange={(event) => setWebhookAllowHttpPrivate(event.target.checked)} /></label>
-            </div>
-            <div className="button-row"><ClusterButton type="button" variant="primary" onClick={() => void createWebhookEndpoint()}>Create webhook</ClusterButton><span className="muted">Signature: HMAC-SHA256 over timestamp.event-id.raw-body</span></div>
-            {webhookSecret && <div className="hint-box security-copy-once-v495"><strong>Copy once · {webhookSecret.name}</strong><code>{webhookSecret.value}</code><span>Store this secret in the receiving service. Cluster will not reveal it again.</span><ClusterCopyButton text={webhookSecret.value} size="compact" copiedLabel="Signing secret copied">Copy</ClusterCopyButton></div>}
-            <div className="server-session-list-v238">{webhookEndpoints.length ? webhookEndpoints.map((endpoint) => <article key={endpoint.id}><div><strong>{endpoint.name}{endpoint.enabled ? "" : " · disabled"}</strong><span>{endpoint.urlDisplay}</span><em>{endpoint.eventTypes.join(", ")} · {endpoint.projectId ? `project ${endpoint.projectId}` : "all projects"} · {endpoint.lastSuccessAt ? `last success ${compactDateTime(endpoint.lastSuccessAt)}` : "no successful delivery yet"}{endpoint.consecutiveFailures ? ` · ${endpoint.consecutiveFailures} consecutive failure${endpoint.consecutiveFailures === 1 ? "" : "s"}` : ""}</em></div><div className="button-row compact"><ClusterButton type="button" size="compact" onClick={() => void testWebhookEndpoint(endpoint)}>Test</ClusterButton><ClusterButton type="button" size="compact" onClick={() => void rotateWebhookSecret(endpoint)}>Rotate secret</ClusterButton><ClusterButton type="button" variant="danger" size="compact" onClick={() => void deleteWebhookEndpoint(endpoint)}>Delete</ClusterButton></div></article>) : <ClusterEmptyState compact kind="first-use" title="No outbound webhooks" description="Add a webhook when an external service needs Cluster event delivery." />}</div>
-          </section>
-          <section className="panel server-config-operations-v238 webhook-deliveries-v495">
-            <div className="server-config-group-head-v238"><div><h2>Recent webhook deliveries</h2></div><span>{webhookDeliveries.length}</span></div>
-            <div className="server-session-list-v238">{webhookDeliveries.length ? webhookDeliveries.slice(0, 40).map((delivery) => <article key={delivery.id}><div><strong>{delivery.eventType} · {delivery.status.toLowerCase().replace(/_/g, " ")}</strong><span>Event {delivery.eventId} · attempt {delivery.attempts}{delivery.lastStatusCode ? ` · HTTP ${delivery.lastStatusCode}` : ""}{delivery.latencyMs !== null && delivery.latencyMs !== undefined ? ` · ${delivery.latencyMs} ms` : ""}</span><em>{delivery.lastError || (delivery.deliveredAt ? `Delivered ${compactDateTime(delivery.deliveredAt)}` : `Queued ${compactDateTime(delivery.createdAt)}`)}</em></div>{["RETRYING", "DEAD_LETTER", "CANCELLED"].includes(delivery.status) && <ClusterButton type="button" size="compact" onClick={() => void retryWebhookDelivery(delivery)}>Retry</ClusterButton>}</article>) : <ClusterEmptyState compact kind="empty" title="No webhook deliveries" description="Delivery attempts will appear after a configured webhook receives an event." />}</div>
-          </section>
-          <section className="panel server-config-operations-v238 public-api-v495">
-            <div className="server-config-group-head-v238"><div><h2>Public API</h2><p className="muted tight">Machine clients authenticate with copy-once <code>clu_…</code> bearer credentials. Scopes are enforced per endpoint; browser sessions are never synthesized for API tokens.</p></div><span>v1</span></div>
-            <div className="hint-box"><strong>Base path</strong><code>/api/public/v1</code><span>Current scopes include projects.read, files.read, builds.read/builds.write, qa.read, tickets.read, and calendar.read. Create and rotate API tokens in Security → Scoped credentials.</span></div>
-          </section>
-        </div>
-      )}
       {section === "security" && (
         <section className="panel server-config-sessions-v238">
           <div className="server-config-group-head-v238">

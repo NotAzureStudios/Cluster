@@ -270,7 +270,7 @@ export function createBuiltInIntegrationRegistry() {
         { id: "delivery.retry", label: "Retry failed deliveries", capability: "webhook.send", permission: "manage" },
       ],
       settingKeys: [], secretSettingKeys: [], outboundHosts: ["endpoint-specific"], projectScoped: true,
-      healthCheck: "configuration", permissionTool: "integrations", setupSurface: "server-config:webhooks",
+      healthCheck: "configuration", permissionTool: "integrations", setupSurface: "administration:webhooks",
       notes: "Generic signed delivery surface for CI, email relays, calendar bridges, storage automation, and other HTTP integrations.",
     })
     .register({
@@ -286,7 +286,7 @@ export function createBuiltInIntegrationRegistry() {
         { id: "api.write", label: "Write scoped resources", capability: "api.write", permission: "manage" },
       ],
       settingKeys: [], secretSettingKeys: [], outboundHosts: [], projectScoped: true,
-      healthCheck: "configuration", permissionTool: "integrations", setupSurface: "server-config:public-api",
+      healthCheck: "configuration", permissionTool: "integrations", setupSurface: "administration:webhooks",
       notes: "Machine identity uses Block M scoped credentials; API tokens never become browser sessions.",
     })
     .register({
@@ -302,7 +302,7 @@ export function createBuiltInIntegrationRegistry() {
       secretSettingKeys: ["mailPassword"],
       // Any SMTP host is allowed; the configured host is what is contacted.
       outboundHosts: [], projectScoped: false,
-      healthCheck: "live", permissionTool: "integrations", setupSurface: "server-config:email",
+      healthCheck: "live", permissionTool: "integrations", setupSurface: "administration:email",
       notes: "SMTP transport for verification, recovery and digest mail. Google Workspace requires an app password on an account with 2-step verification; the account password will not authenticate.",
     })
     .register({

@@ -17,7 +17,8 @@ function check(condition, label) { assert.ok(condition, label); passed += 1; }
 check(!page.includes("PipelineRail"), "no sequence/flow rail on Server Configuration");
 check(page.includes('activeId={section}') && page.includes('items={sectionLabels.map((item) => ({'), "one flat navigation selects the server settings section");
 check(!page.includes('section === "advanced"') && !page.includes('All settings'), "no All settings page duplicating the section editors");
-check(page.includes('{section === "integrations" && renderSectionFields("integrations")}'), "email settings render on their own page");
+const integrations = read("packages/renderer/src/features/admin/ProductionIntegrationAdminPages.tsx");
+check(!page.includes('section === "integrations"') && integrations.includes('integrationView === "email" ? <IntegrationEmailPanel'), "email settings render on their own page in Admin → Integrations");
 check(page.includes('onChange={(value) => selectSection(value as ServerConfigSection)}'), "the grouped navigation selects the concrete section");
 check(shell.includes("st-nav__group") && shell.includes("SettingsShellHostContext"), "grouped nav supported by the shared settings shell");
 check(page.includes('networkDeploymentPending') && page.includes('NETWORK_DEPLOYMENT_PENDING'), "409 staged rollout receives specific UI");

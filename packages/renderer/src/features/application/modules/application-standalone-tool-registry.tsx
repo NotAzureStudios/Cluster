@@ -8,6 +8,9 @@ import { LazyFeatureBoundary } from "../../../components/FeatureBoundary";
 export type StandaloneToolContext = Readonly<{
   isAdmin: boolean;
   pinConfigured: boolean;
+  /** The route's section (#route/<section>), for tools with their own pages. */
+  section?: string | null;
+  onSectionChange?: (section: string) => void;
 }>;
 export type StandaloneToolModule = Readonly<{
   preload: () => Promise<unknown>;
@@ -35,7 +38,7 @@ export const STANDALONE_TOOL_MODULES: Readonly<Record<ClusterStandaloneToolRoute
   },
   integrations: {
     preload: integrationsLoader,
-    render: () => <Integrations />,
+    render: ({ pinConfigured, section, onSectionChange }) => <Integrations initialSection={section} onSectionChange={onSectionChange} pinConfigured={pinConfigured} />,
   },
   channels: {
     preload: youtubeLoader,
