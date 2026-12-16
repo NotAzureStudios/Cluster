@@ -2,27 +2,32 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { SettingsShellHostContext, settingsSectionIcon, type SettingsPageNav } from "../../components/SettingsWorkspaceShell";
+import { PEOPLE_ADMIN_PAGES } from "../settings/studio-settings-state";
 import "./admin-frame.css";
 
 /* The Admin workspace. One place for everything an owner or admin runs:
    a single navigation down the left, grouped, with the open page's own
    sections nested under it. Studio and Server settings render inside it
    without their own navigation (SettingsWorkspaceShell publishes its
-   sections here instead). The sidebar shows one Admin entry. */
+   sections here instead). People is several pages under one entry: Users
+   and the departments, roles and onboarding pages beside it. The sidebar
+   shows one Admin entry. */
 
 export type AdminScreen = "admin" | "people" | "studioSettings" | "serverConfig" | "integrations" | "toolInfrastructure";
 export const ADMIN_FRAME_SCREENS: readonly string[] = ["admin", "studioSettings", "serverConfig", "integrations", "toolInfrastructure"];
 
-type Entry = { screen: AdminScreen; section?: string; label: string; icon: ClusterIconName; group: string };
+type Entry = { screen: AdminScreen; section?: string; label: string; icon: ClusterIconName; group: string; pages?: readonly { section: string; label: string }[] };
 const ENTRIES: Entry[] = [
   { screen: "admin", label: "Overview", icon: "operations", group: "" },
-  { screen: "people", section: "admin", label: "Users", icon: "users", group: "" },
+  { screen: "people", section: "admin", label: "People", icon: "users", group: "", pages: PEOPLE_ADMIN_PAGES },
   { screen: "studioSettings", label: "Studio", icon: "settings", group: "Settings" },
   { screen: "serverConfig", label: "Server", icon: "cloud", group: "Settings" },
   { screen: "integrations", label: "Integrations", icon: "link", group: "Tools" },
   { screen: "toolInfrastructure", section: "source-control", label: "Repositories", icon: "code", group: "Tools" },
   { screen: "toolInfrastructure", label: "Tool infrastructure", icon: "tools", group: "Tools" },
 ];
+
+const PEOPLE_PAGE_ICONS: Record<string, ClusterIconName> = { admin: "user", departments: "users", roles: "lock", lifecycle: "check" };
 
 export function AdminFrame({ screen, section, onNavigate, children }: {
   screen: string;
@@ -35,7 +40,8 @@ export function AdminFrame({ screen, section, onNavigate, children }: {
   // An entry without a section owns its screen's other sections, unless a
   // sibling entry claims that section (Repositories within Tool infrastructure).
   const claimed = (value?: string | null) => ENTRIES.some((entry) => entry.screen === screen && entry.section && entry.section === value);
-  const isActive = (entry: Entry) => entry.screen === screen && (entry.section ? entry.section === section || (entry.section === "admin" && section === "account") : !claimed(section));
+  const isActive = (entry: Entry) => entry.screen === screen && (entry.pages ? entry.pages.some((page) => page.section === section) || (entry.section === "admin" && section === "account")
+    : entry.section ? entry.section === section : !claimed(section));
   const groups = ENTRIES.reduce<Array<[string, Entry[]]>>((list, entry) => {
     const found = list.find(([name]) => name === entry.group);
     if (found) found[1].push(entry); else list.push([entry.group, [entry]]);
@@ -48,11 +54,17 @@ export function AdminFrame({ screen, section, onNavigate, children }: {
         {group ? <h2>{group}</h2> : null}
         {entries.map((entry) => {
           const active = isActive(entry);
-          const nested = active && pageNav && pageNav.items.length > 1 ? pageNav : null;
+          // An entry with pages of its own lists them, whichever page is open;
+          // a person opened from Users stays under Users.
+          const nested = active && entry.pages ? {
+            items: entry.pages.map((page) => ({ id: page.section, label: page.label, icon: PEOPLE_PAGE_ICONS[page.section] })),
+            activeId: section === "account" ? "admin" : section || "admin",
+            onChange: (id: string) => onNavigate(entry.screen, id),
+          } : active && pageNav && pageNav.items.length > 1 ? pageNav : null;
           return <div key={entry.label} className="adm-nav__entry" data-open={nested ? true : undefined}>
             <ClusterButton unstyled type="button" className={`adm-nav__item ${active ? "is-active" : ""}`.trim()} aria-current={active && !nested ? "page" : undefined} onClick={() => onNavigate(entry.screen, entry.section)}>
               <ClusterIcon name={entry.icon} /><span>{entry.label}</span>
-              {active && pageNav && pageNav.items.length > 1 ? <ClusterIcon name="chevron-down" className="adm-nav__chev" /> : null}
+              {nested ? <ClusterIcon name="chevron-down" className="adm-nav__chev" /> : null}
             </ClusterButton>
             {nested ? <SectionList nav={nested} /> : null}
           </div>;

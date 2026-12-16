@@ -922,6 +922,7 @@
 :root[data-density="dense"] .settings-workspace-v298{gap:8px}:root[data-density="dense"] .settings-card-v092{padding:10px}:root[data-density="comfortable"] .settings-card-v092{padding:16px}@media(max-width:720px){.settings-primary-layout-v469{grid-template-columns:minmax(0,1fr)}}
 
 .studio-systems-v34f,
+.people-lifecycle,
 .studio-systems-list-v34f,
 .studio-systems-editor-v34f,
 .studio-form-field-list-v34f{display:grid;gap:12px}.studio-systems-layout-v34f{display:grid;grid-template-columns:minmax(260px,.72fr) minmax(0,1.7fr);gap:16px}.studio-systems-create-v34f{grid-template-columns:1fr}@media(max-width:980px){.studio-systems-layout-v34f{grid-template-columns:1fr}}

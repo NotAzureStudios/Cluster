@@ -10,6 +10,7 @@ import {
   type ClusterAppSidebarSection,
 } from "@cluster/shared";
 import { canUseTool, type PermissionUser, type ToolPermissionKey } from "./permissions";
+import { legacyStudioPeopleTarget } from "../features/settings/studio-settings-state";
 
 export type AppRouteGroup = ClusterAppRouteGroup;
 export type AppSidebarSection = ClusterAppSidebarSection;
@@ -100,6 +101,13 @@ export function createNavigationState(
   route: AppScreen,
   input: Partial<AppNavigationContext> & { section?: string | null; subsection?: string | null } = {},
 ): AppNavigationState {
+  // Departments, roles, onboarding and offboarding moved from Studio settings
+  // to the People pages in Admin. Older links and saved history open there.
+  const moved = route === "studioSettings" ? legacyStudioPeopleTarget(input.section) : null;
+  if (moved) {
+    route = "people";
+    input = { ...input, section: moved.section, subsection: moved.subsection ?? input.subsection };
+  }
   return {
     route,
     section: safeNavigationSegment(input.section) || null,
