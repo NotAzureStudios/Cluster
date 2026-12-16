@@ -52,7 +52,6 @@ const ADMIN_USER_RENDER_BATCH = 160;
 type PasswordResetRequest = { id: string; status: "pending" | "fulfilled" | "dismissed"; createdAt: string; user: { id: string; username: string; displayName?: string | null; email?: string | null; phoneNumber?: string | null; avatarUrl?: string | null } };
 export type AdminPageDependencies = {
   PersistenceBridgePanel: React.ComponentType<any>;
-  AdminMaintenanceToolsPanel: React.ComponentType<any>;
   PermissionMatrixControls: React.ComponentType<any>;
   toDateInputValue: (value?: string | null) => string;
   USER_DEPARTMENT_PRESETS: string[];
@@ -71,10 +70,10 @@ export type AdminPageDependencies = {
   getProjectPermission: any;
   projectPermissionReason: any;
 };
-export type AdminPageProps = { projects: Project[]; whiteboards: WhiteboardSummary[]; currentUser: User; onReloadProjects: () => Promise<void>; onReloadWhiteboards: () => Promise<void>; previewUser: User | null; onStartPreview: (user: User) => void; onStopPreview: () => void; onOpenBoard: (boardId: string) => void; onOpenWhiteboard: (whiteboardId: string) => void; settings?: Settings; scope?: AdminPageScope; initialSection?: AdminSection; onOpenUserAdmin?: () => void; onOpenProjects?: () => void; onOpenProject?: (projectId: string) => void; onOpenToolInfrastructure?: () => void; onOpenServerConfig?: () => void; onOpenStudioSettings?: () => void; onOpenTickets?: () => void; onOpenQa?: () => void; onOpenTime?: () => void; };
+export type AdminPageProps = { projects: Project[]; whiteboards: WhiteboardSummary[]; currentUser: User; onReloadProjects: () => Promise<void>; onReloadWhiteboards: () => Promise<void>; previewUser: User | null; onStartPreview: (user: User) => void; onStopPreview: () => void; onOpenBoard: (boardId: string) => void; onOpenWhiteboard: (whiteboardId: string) => void; settings?: Settings; scope?: AdminPageScope; initialSection?: AdminSection; onOpenUserAdmin?: () => void; onOpenProjects?: () => void; onOpenProject?: (projectId: string) => void; onOpenToolInfrastructure?: () => void; onOpenServerConfig?: () => void; onOpenServerMaintenance?: () => void; onOpenStudioSettings?: () => void; onOpenTickets?: () => void; onOpenQa?: () => void; onOpenTime?: () => void; };
 
-export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects, onReloadWhiteboards, previewUser, onStartPreview, onStopPreview, onOpenBoard, onOpenWhiteboard, settings, scope = "operations", initialSection, onOpenUserAdmin, onOpenProjects, onOpenProject, onOpenToolInfrastructure, onOpenServerConfig, onOpenStudioSettings, onOpenTickets, onOpenQa, onOpenTime }: AdminPageProps) {
-  const { PersistenceBridgePanel, AdminMaintenanceToolsPanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason } = ADMIN_PAGE_DEPENDENCIES;
+export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects, onReloadWhiteboards, previewUser, onStartPreview, onStopPreview, onOpenBoard, onOpenWhiteboard, settings, scope = "operations", initialSection, onOpenUserAdmin, onOpenProjects, onOpenProject, onOpenToolInfrastructure, onOpenServerConfig, onOpenServerMaintenance, onOpenStudioSettings, onOpenTickets, onOpenQa, onOpenTime }: AdminPageProps) {
+  const { PersistenceBridgePanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason } = ADMIN_PAGE_DEPENDENCIES;
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [projectType, setProjectType] = useState<ProjectKind>(() => (settings?.defaultProjectTypeId || projectTypePresetsFromSettings(settings)[0]?.id || "general") as ProjectKind);
@@ -112,6 +111,12 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
   useEffect(() => {
     setAdminSection((current) => coerceAdminWorkspaceSection(scope, initialSection || current));
   }, [scope, initialSection]);
+  // Maintenance tools moved to Server settings > Updates & maintenance.
+  useEffect(() => {
+    if (adminSection !== "maintenance") return;
+    if (onOpenServerMaintenance) onOpenServerMaintenance();
+    else setAdminSection("systems");
+  }, [adminSection, onOpenServerMaintenance]);
   const [adminPendingApprovals, setAdminPendingApprovals] = useState(0);
   const [users, setUsers] = useState<UserActivitySummary[]>([]);
   const adminUsersStateRef = useRef<UserActivitySummary[]>([]);
@@ -1071,7 +1076,6 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
             {jobsEvidenceOpen ? <OperationsEvidencePanel /> : null}
           </section>
         </> : null}
-        {adminSection === "maintenance" ? <AdminMaintenanceToolsPanel projects={projects} users={users} onOpenOperationsCenter={() => setAdminSection("jobs")} /> : null}
         {adminSection === "persistence" ? <PersistenceBridgePanel /> : null}
         {adminSection === "diagnostics" ? <AdminDiagnosticsPanel /> : null}
       </div>}

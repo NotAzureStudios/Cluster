@@ -8,7 +8,7 @@ const ts=require('typescript');
 const root=path.resolve(import.meta.dirname,'../..');
 let count=0;const yes=(v,m)=>{assert.ok(v,m);count++};const eq=(a,b,m)=>{assert.deepEqual(a,b,m);count++};
 const source=fs.readFileSync(path.join(root,'apps/server/src/app/server-routes-health-operations.ts'),'utf8');
-const render=fs.readFileSync(path.join(root,'packages/renderer/src/features/operations/modules/operations-admin.tsx'),'utf8');
+const render=fs.readFileSync(path.join(root,'packages/renderer/src/features/settings/ServerMaintenanceTools.tsx'),'utf8');
 const runtime=fs.readFileSync(path.join(root,'apps/server/src/core/runtime-access-state.ts'),'utf8');
 const compiled=ts.transpileModule(runtime,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);

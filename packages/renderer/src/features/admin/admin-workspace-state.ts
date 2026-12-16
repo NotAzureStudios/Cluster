@@ -39,13 +39,12 @@ export const ADMIN_OPERATIONS_CONTEXT = {
   ],
 } as const;
 
-/** Health is one page: status, incidents, jobs, maintenance and data integrity
- * are its tabs rather than five separate destinations. */
+/** Health is one page: status, incidents, jobs, data integrity and diagnostics
+ * are its tabs. Maintenance tools live on Server settings > Updates & maintenance. */
 export const ADMIN_HEALTH_TABS = [
   { id: "systems", label: "Status" },
   { id: "incidents", label: "Incidents" },
   { id: "jobs", label: "Jobs" },
-  { id: "maintenance", label: "Maintenance" },
   { id: "persistence", label: "Data integrity" },
   { id: "diagnostics", label: "Diagnostics" },
 ] as const satisfies ReadonlyArray<{ id: AdminSection; label: string }>;
@@ -64,6 +63,8 @@ export function canonicalAdminOperationsSection(section: AdminSection): AdminSec
 
 export function coerceAdminWorkspaceSection(scope: AdminPageScope, requested?: AdminSection | null): AdminSection {
   if (scope === "users") return requested === "exports" ? "exports" : "users";
+  // Kept so an old Maintenance link can be sent on to Server settings.
+  if (requested === "maintenance") return "maintenance";
   if (requested === "security-center" || requested === "reports" || requested === "imports" || requested === "overview" || requested === "approvals") return requested;
   if (requested === "permissions") return "security-center";
   const health = requested ? adminHealthTab(requested) : null;

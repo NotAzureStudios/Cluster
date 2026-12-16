@@ -1621,12 +1621,13 @@ export default function App() {
             }}
             settings={appSettings}
             scope="operations"
-            initialSection={routeSection === "approvals" || routeSection === "incidents" ? routeSection : undefined}
+            initialSection={routeSection === "approvals" || routeSection === "incidents" || routeSection === "jobs" ? routeSection : undefined}
             onOpenUserAdmin={() => setScreen("people", { section: "admin" })}
             onOpenProjects={() => setScreen("projects")}
             onOpenProject={openProject}
             onOpenToolInfrastructure={() => setScreen("toolInfrastructure")}
             onOpenServerConfig={() => setScreen("serverConfig")}
+            onOpenServerMaintenance={() => setScreen("serverConfig", { section: "maintenance" })}
             onOpenStudioSettings={() => setScreen("studioSettings")}
             onOpenTickets={() => setScreen("tickets")}
             onOpenQa={() => setScreen("qa")}
@@ -1694,6 +1695,7 @@ export default function App() {
         {screen === "serverConfig" && user.isAdmin && adminFramed(
           <LazyServerConfigPage
             currentUser={user}
+            onOpenOperationsCenter={() => setScreen("admin", { section: "jobs" })}
             initialSection={serverConfigInitialSection}
             onSectionChange={(nextSection) => {
               if (nextSection === serverConfigInitialSection) return;
