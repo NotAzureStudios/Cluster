@@ -64,7 +64,7 @@ import { inspectLibraryBulkGovernance, libraryBulkGovernanceSchema, commitLibrar
 import { inspectLibraryHierarchyGovernance, libraryHierarchyGovernanceSchema } from "./library-hierarchy-governance.js";
 import { createLibraryItemSerializer, parseJsonArray, parseModelBundle, parseYouTubeLink } from "./library-item-serialization.js";
 import { registerMountedLibraryRoutes } from "./mounted-library-routes.js";
-import { registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
+import { PERSONAL_PALETTE_SOURCE, registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
 import { scheduleCommittedLibraryStorageRepair } from "./library-storage-scheduling.js";
 import { syncLinkedLibraryItems } from "./library-linked-items.js";
 import { CLO_FORMAT, CLO_VERSION, createCloService } from "./library-clo.js";
@@ -530,6 +530,8 @@ export function registerLibraryRoutes({
         if (anchor?.projectId) where.projectId = anchor.projectId;
       }
     }
+    // Someone else's personal palette never shows in a listing, even to admins.
+    where.AND = [...(where.AND || []), { OR: [{ source: { not: PERSONAL_PALETTE_SOURCE } }, { ownerId: context.user?.id || "__no_library_user__" }] }];
     applyMimeWhere(where, query.mimeGroup);
     if (query.q.trim()) {
       const search = query.q.trim();
@@ -2600,6 +2602,11 @@ export function registerLibraryRoutes({
       const canEditStudio = accessible.context.decorated?.isAdmin || hasToolPermission(user, accessible.context.decorated?.workspaceRole, "settings", "edit");
       if (changed.length || !canEditStudio) return reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: canEditStudio ? "Edit the studio palette from its palette window." : "Only studio admins can change the studio palette." });
     }
+    // A personal palette can only be renamed here; its colors live in its window.
+    if (existing.source === PERSONAL_PALETTE_SOURCE) {
+      const changed = Object.keys((request.body as Record<string, unknown>) || {}).filter((key) => !["title", "expectedRevision"].includes(key));
+      if (changed.length || existing.ownerId !== user.id) return reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Edit your palette from its palette window." });
+    }
     // Renaming a board, whiteboard or form item renames the thing itself.
     const nextTitle = typeof body.title === "string" ? body.title.trim() : "";
     if (nextTitle && nextTitle !== existing.title && existing.originRef) {
@@ -2763,6 +2770,9 @@ export function registerLibraryRoutes({
     }
     if (["archive", "trash", "rename"].includes(body.action) && items.some((item: any) => item.type === "palette" && item.source === STUDIO_PALETTE_SOURCE)) {
       reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: "The studio palette can't be archived, renamed in bulk or moved to Trash." }); return null;
+    }
+    if (["move", "archive", "trash"].includes(body.action) && items.some((item: any) => item.type === "palette" && item.source === PERSONAL_PALETTE_SOURCE)) {
+      reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Your personal palette stays at the top of your Library. It can't be moved, archived or moved to Trash." }); return null;
     }
     if (body.action === "move") {
       if (body.parentId) {
@@ -3177,6 +3187,7 @@ export function registerLibraryRoutes({
     if (await rejectMountedWriteWhenLocked(reply, accessible.item.id)) return;
     if (isManagedLibraryFolder(accessible.item)) return rejectManagedFolderChange(reply);
     if (accessible.item.source === STUDIO_PALETTE_SOURCE) return reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: "The studio palette can't be moved to Trash." });
+    if (accessible.item.source === PERSONAL_PALETTE_SOURCE) return reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Your personal palette can't be moved to Trash. Remove its colors instead." });
     if (body.expectedRevision !== undefined && body.expectedRevision !== accessible.item.revision) {
       return reply.code(409).send({ ok: false, code: "revision_conflict", error: "The Library item changed on the server.", current: serializeLibraryItem(accessible.item, true) });
     }

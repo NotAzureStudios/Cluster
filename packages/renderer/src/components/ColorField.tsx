@@ -6,7 +6,7 @@ import { ClusterButton } from "./ClusterButton";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { ClusterSlider } from "./ClusterSlider";
 import { contrastRatio, hexToHsl, hslToHex, normalizeHex, parseColorsFromText, VALID_HEX, type HslColor } from "../core/color";
-import { usePalettes } from "../features/palettes/palette-store";
+import { savePersonalColor, usePalettes } from "../features/palettes/palette-store";
 import "../features/palettes/palettes.css";
 
 const DEFAULT_SWATCHES = ["#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0891b2", "#475569"];
@@ -46,7 +46,8 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
   // Studio colour leads the palette; no separate row for it.
   const palette = useMemo(() => Array.from(new Set([studio, ...swatches.map((color) => normalizeHex(color))])), [swatches, studio]);
   const palettes = usePalettes();
-  const paletteGroups = useMemo(() => (palettes || []).filter((entry) => entry.palette.colors.length).slice(0, 8), [palettes]);
+  // Your own palette always shows, so there's somewhere to save a color.
+  const paletteGroups = useMemo(() => (palettes || []).filter((entry) => entry.palette.colors.length || entry.palette.personal).slice(0, 8), [palettes]);
   const whiteContrast = contrastRatio(safeValue, "#ffffff");
   const blackContrast = contrastRatio(safeValue, "#000000");
   const bestContrast = Math.max(whiteContrast, blackContrast);
@@ -123,8 +124,10 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
 
     {view === "palette" ? <div className="cluster-color-palette-view-v458">
       {paletteGroups.length ? <div className="palette-picker">{paletteGroups.map((entry) => <section key={entry.id} className="palette-picker__group" aria-label={`${entry.title} palette`}>
-        <small>{entry.title || "Untitled palette"}{entry.palette.studio ? <em>Studio</em> : entry.assigned ? <em>This project</em> : null}</small>
-        <div className="palette-picker__swatches">{entry.palette.colors.map((color, index) => <button key={`${color.hex}-${index}`} type="button" style={{ background: color.hex }} title={`${color.name ? `${color.name} · ` : ""}${color.hex.toUpperCase()}`} aria-label={`Use ${color.name || color.hex} from ${entry.title}`} aria-pressed={safeValue === color.hex} onClick={() => apply(color.hex, true)} />)}</div>
+        <small>{entry.title || "Untitled palette"}{entry.palette.studio ? <em>Studio</em> : entry.palette.personal ? <em>Yours</em> : entry.assigned ? <em>This project</em> : null}</small>
+        <div className="palette-picker__swatches">{entry.palette.colors.map((color, index) => <button key={`${color.hex}-${index}`} type="button" style={{ background: color.hex }} title={`${color.name ? `${color.name} · ` : ""}${color.hex.toUpperCase()}`} aria-label={`Use ${color.name || color.hex} from ${entry.title}`} aria-pressed={safeValue === color.hex} onClick={() => apply(color.hex, true)} />)}
+          {entry.palette.personal && entry.canEdit !== false ? <button type="button" className="palette-picker__save" title={`Save ${safeValue.toUpperCase()} to your palette`} aria-label={`Save ${safeValue.toUpperCase()} to your palette`} disabled={entry.palette.colors.some((color) => color.hex === safeValue)} onClick={() => void savePersonalColor(safeValue)}><ClusterIcon name="plus" /></button> : null}
+          {entry.palette.personal && !entry.palette.colors.length ? <span className="palette-picker__hint">Save colors you use often</span> : null}</div>
       </section>)}</div> : null}
       <section className="cluster-color-section-v455 cluster-color-section-v458" aria-label="Suggested colors">
         {paletteGroups.length ? <span className="cluster-color-section-label-v455">Suggested</span> : null}

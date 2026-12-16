@@ -1,5 +1,5 @@
 import { libraryMimeGroup, libraryPreviewKind, parseLibraryMetadata, libraryItemFacts } from "../../core/library.js";
-import { PALETTE_TYPE, STUDIO_PALETTE_SOURCE, paletteSwatches } from "./library-palettes.js";
+import { PALETTE_TYPE, PERSONAL_PALETTE_SOURCE, STUDIO_PALETTE_SOURCE, paletteSwatches } from "./library-palettes.js";
 import { libraryGovernanceView } from "./library-governance.js";
 import { libraryLockIsActive } from "./library-platform-9e2.js";
 
@@ -116,6 +116,7 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       snippet: item.type === PALETTE_TYPE ? "" : String(item.body || item.previewText || "").trim().slice(0, 280),
       paletteColors: item.type === PALETTE_TYPE ? paletteSwatches(item.body) : undefined,
       studioPalette: item.type === PALETTE_TYPE && item.source === STUDIO_PALETTE_SOURCE ? true : undefined,
+      personalPalette: item.type === PALETTE_TYPE && item.source === PERSONAL_PALETTE_SOURCE ? true : undefined,
       childCount: Number(item._count?.children || 0),
       versionCount: Number(item._count?.versions || 0),
       backlinkCount: Number(item._count?.backlinks || 0),

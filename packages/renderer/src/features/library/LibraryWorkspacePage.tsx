@@ -317,7 +317,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
 
 function paletteSummary(item: LibraryItem) {
   const count = item.paletteColors?.length || 0;
-  return `${item.studioPalette ? "Studio palette" : "Palette"} · ${count >= 12 ? "12+" : count} ${count === 1 ? "color" : "colors"}`;
+  return `${item.studioPalette ? "Studio palette" : item.personalPalette ? "Only you" : "Palette"} · ${count >= 12 ? "12+" : count} ${count === 1 ? "color" : "colors"}`;
 }
 
 function libraryGroupLabel(item: LibraryItem, mode: LibraryGroupMode) {

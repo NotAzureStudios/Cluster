@@ -79,3 +79,9 @@
 .palette-strip--glyph { flex: none; display: inline-grid; grid-template-columns: 1fr 1fr; border-radius: 22%; }
 .palette-strip--glyph > span:nth-child(n + 5) { display: none; }
 .palette-strip__empty { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted) 25%, transparent) 0 6px, transparent 6px 12px); }
+.palette-picker__swatches .palette-picker__save { display: inline-grid; place-items: center; border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); background: transparent; color: var(--muted); }
+.palette-picker__swatches .palette-picker__save:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.palette-picker__swatches .palette-picker__save:disabled { opacity: .4; cursor: default; }
+.palette-picker__save .cluster-icon, .palette-picker__save svg { width: 12px; height: 12px; }
+.palette-picker__hint { align-self: center; color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.palette-editor__save-mine { align-self: flex-start; }
