@@ -170,4 +170,4 @@ export type BuildPlatformProfile = {
   tips: string[];
 };
 
-export type SettingsSection = "profile" | "appearance" | "performance" | "navigation" | "privacy" | "pin" | "shortcuts" | "accessibility" | "notifications" | "desktop" | "licenses" | "forms" | "git";
+export type SettingsSection = "profile" | "appearance" | "navigation" | "privacy" | "accessibility" | "notifications" | "desktop" | "licenses" | "forms" | "git";

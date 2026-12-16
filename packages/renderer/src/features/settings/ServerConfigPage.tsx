@@ -27,12 +27,10 @@ import { ContextPacksPanel } from "../admin/ContextPacksPanel";
 import { RequestErrorState } from "../../components/RequestState";
 
 import type { ServerConfigPageProps } from "./settings-workspace-contracts";
-import { SERVER_CONFIG_DEPENDENCIES } from "./server-config-dependencies";
 import { SettingsLoadingState } from "../../components/LoadingState";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
-import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 type AdminDeviceRecord = { id: string; deviceId: string; label: string; platform?: string | null; userAgent: string; lastSeenAt: string; activeSessionCount: number; current?: boolean; userId: string; proofStatus?: string; proofKeyFingerprint?: string | null; cryptographicallyBound?: boolean; user?: { id: string; username: string; displayName?: string | null } };
 type ServiceCredentialRecord = { id: string; name: string; credentialType: "api_token" | "webhook_signing" | "extension_token"; scopes: string[]; tokenPrefix?: string | null; secretFingerprint?: string | null; expiresAt?: string | null; lastUsedAt?: string | null; revokedAt?: string | null; createdAt: string; rotationDue?: boolean; scopePolicyCompliant?: boolean };
@@ -463,7 +461,7 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "accelerationMode",
     label: "Acceleration backend",
-    section: "integrations",
+    section: "performance",
     group: "Server acceleration",
     type: "select",
     options: [
@@ -476,7 +474,7 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "redisUrlOverride",
     label: "Redis-compatible URL",
-    section: "integrations",
+    section: "performance",
     group: "Server acceleration",
     type: "password",
     placeholder: "redis://127.0.0.1:6379",
@@ -486,7 +484,7 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "redisKeyPrefix",
     label: "Acceleration key prefix",
-    section: "integrations",
+    section: "performance",
     group: "Server acceleration",
     type: "text",
     placeholder: "cluster",
@@ -704,7 +702,6 @@ const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
 
 };
 export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionChange, currentUser }: ServerConfigPageProps) {
-  const { SERVER_MANAGED_SETTING_KEYS } = SERVER_CONFIG_DEPENDENCIES;
   const [settings, setSettings] = useState<Settings>({});
   const [savedSettings, setSavedSettings] = useState<Settings>({});
   const loadedRawSettingsRef = useRef<Settings>({});
@@ -811,7 +808,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const [section, setSection] = useState<ServerConfigSection>(() => {
     const requested = initialSection || window.sessionStorage.getItem("cluster-server-config-section");
     window.sessionStorage.removeItem("cluster-server-config-section");
-    return (["overview", "performance", "network", "domains", "portal", "security", "storage", "backups", "maintenance", "integrations", "sessions", "advanced"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "overview";
+    return (["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance", "integrations"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "overview";
   });
   useEffect(() => {
     if (section === "performance") void refreshGovernorRuntime();
@@ -824,7 +821,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   useEffect(() => {
     if (initialSection && initialSection !== section) setSection(initialSection);
   }, [initialSection]);
-  const [configSearch, setConfigSearch] = useState("");
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
   useUnsavedChangesGuard({
     dirty,
@@ -1390,17 +1386,12 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const restartDirtyCount = changedFields.filter((field) => field.restart).length;
   const networkDeploymentPending = networkDeployment?.state === "staged" ||
     (saveError instanceof ApiError && saveError.status === 409 && (saveError.payload as any)?.code === "NETWORK_DEPLOYMENT_PENDING");
-  const integrationOwnedKeys = new Set(["discordWebhookUrl", "discordVoiceUrl", "discordMessagePrefix", "discordBotToken", "discordGuildId", "discordForumChannelId", "discordChatChannelId", "discordAdminRoleId"]);
-  const serverManagedKeys = (settings.serverManagedSettingKeys?.length ? settings.serverManagedSettingKeys : SERVER_MANAGED_SETTING_KEYS.map(String)).filter((key) => !integrationOwnedKeys.has(String(key)));
-  const missingMetadataKeys = serverManagedKeys.filter((key) => !SERVER_CONFIG_FIELDS.some((field) => field.key === key));
-  const normalizedSearch = configSearch.trim().toLowerCase();
-  const visibleAdvancedFields = SERVER_CONFIG_FIELDS.filter((field) => !normalizedSearch || `${field.label} ${SERVER_CONFIG_HELP[field.key] || ""} ${String(field.key)} ${field.group} ${field.section}`.toLowerCase().includes(normalizedSearch));
   function renderField(field: ServerConfigField) {
     const value = field.key === "serverResourceProfile" ? (settings.serverResourceProfile ?? "automatic") : settings[field.key];
     const changed = JSON.stringify(value) !== JSON.stringify(savedSettings[field.key]);
     const inputId = "server-config-field-" + String(field.key);
     const className = "server-config-field-v238 server-config-compact-field-v11" + (field.wide ? " span-2" : "") + (changed ? " is-dirty" : "");
-    const help = SERVER_CONFIG_HELP[field.key] || "Controls this server setting.";
+    const help = SERVER_CONFIG_HELP[field.key];
     const status = field.restart && changed ? <SettingsStateChip tone="warning" icon="refresh">Restart after save</SettingsStateChip>
       : field.restart ? <span className="st-restart" title="Takes effect after the server restarts" aria-label="Takes effect after the server restarts"><ClusterIcon name="refresh" aria-hidden="true" /></span>
       : changed ? <SettingsStateChip tone="warning" icon="note">Unsaved</SettingsStateChip> : null;
@@ -1408,7 +1399,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       <label htmlFor={inputId}><strong>{field.label}</strong></label>
       <span className="server-config-field-actions-v11">
         {status}
-        <ClusterSettingsHelp label={field.label}>{help}<code>Key: {String(field.key)}</code></ClusterSettingsHelp>
+        {help ? <ClusterSettingsHelp label={field.label}>{help}<code>Key: {String(field.key)}</code></ClusterSettingsHelp> : null}
       </span>
     </span>;
     if (field.type === "boolean") {
@@ -1456,40 +1447,22 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       </div>
     );
   }
-  const sectionLabels: Array<{
-    id: ServerConfigSection;
-    label: string;
-    group: "Runtime" | "Security & Access" | "Data & Recovery" | "Extensions";
-    count?: number;
-    icon: ClusterIconName;
-  }> = [
-    { id: "overview", label: "Overview", group: "Runtime", icon: "home" },
-    { id: "performance", label: "Performance & resources", group: "Runtime", icon: "settings", count: SERVER_CONFIG_FIELDS.filter((field) => field.section === "performance").length },
-    { id: "maintenance", label: "Updates", group: "Runtime", icon: "clock", count: SERVER_CONFIG_FIELDS.filter((field) => field.section === "maintenance").length },
-    { id: "network", label: "Network", group: "Runtime", icon: "cloud", count: SERVER_CONFIG_FIELDS.filter((field) => field.section === "network").length },
-    { id: "domains", label: "Domains & gateways", group: "Runtime", icon: "link" },
-    { id: "portal", label: "External portal", group: "Runtime", icon: "globe" },
-    { id: "advanced", label: "All settings", group: "Runtime", icon: "settings", count: serverManagedKeys.length },
-    { id: "security", label: "Security", group: "Security & Access", icon: "lock", count: SERVER_CONFIG_FIELDS.filter((field) => field.section === "security").length },
-    { id: "sessions", label: "Sessions", group: "Security & Access", icon: "users", count: serverSessions.length },
-    { id: "storage", label: "Storage", group: "Data & Recovery", icon: "folder", count: SERVER_CONFIG_FIELDS.filter((field) => field.section === "storage").length },
-    { id: "backups", label: "Backups", group: "Data & Recovery", icon: "archive", count: serverBackups.length },
-    { id: "integrations", label: "API & webhooks", group: "Extensions", icon: "code", count: configuredExtensionCount },
+  const sectionLabels: Array<{ id: ServerConfigSection; label: string; icon: ClusterIconName }> = [
+    { id: "overview", label: "Overview", icon: "home" },
+    { id: "performance", label: "Performance", icon: "settings" },
+    { id: "maintenance", label: "Updates", icon: "clock" },
+    { id: "network", label: "Network", icon: "cloud" },
+    { id: "domains", label: "Domains & portal", icon: "link" },
+    { id: "security", label: "Security & sessions", icon: "lock" },
+    { id: "storage", label: "Storage", icon: "folder" },
+    { id: "backups", label: "Backups", icon: "archive" },
+    { id: "integrations", label: "API & email", icon: "code" },
   ];
-  const serverConfigGroups = [
-    { id: "overview" as const, label: "Runtime" },
-    { id: "network" as const, label: "Network & domains" },
-    { id: "security" as const, label: "Security & Access" },
-    { id: "storage" as const, label: "Data & Recovery" },
-    { id: "integrations" as const, label: "Extensions" },
-  ];
-  const serverGroupForSection = (target: ServerConfigSection) => target === "network" || target === "domains" || target === "portal" ? "network" : target === "security" || target === "sessions" ? "security" : target === "storage" || target === "backups" ? "storage" : target === "integrations" ? "integrations" : "overview";
   return (
     <SettingsWorkspaceShell
       className="settings-workspace-v298 server-config-page-v094 server-config-console-v238"
       title="Server Configuration"
       icon="cloud"
-      description={section === "advanced" ? `${settings.settingsSource || "config file"} · ${settings.configPath || "cluster.config.json"}` : undefined}
       actions={
         <>
           {changedFields.length > 0 && <SettingsStateChip tone="warning" icon="note">{changedFields.length} unsaved{restartDirtyCount ? ` · ${restartDirtyCount} require restart` : ""}</SettingsStateChip>}
@@ -1508,11 +1481,11 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       navLabel="Server settings sections"
       activeId={section}
       onChange={(value) => selectSection(value as ServerConfigSection)}
-      items={serverConfigGroups.flatMap((group) => sectionLabels.filter((item) => serverGroupForSection(item.id) === group.id).map((item) => ({
-        id: item.id, label: item.label, icon: item.icon, group: group.label,
+      items={sectionLabels.map((item) => ({
+        id: item.id, label: item.label, icon: item.icon,
         detail: item.id === "network" && networkDeploymentPending ? "Restart pending" : undefined,
         detailTone: item.id === "network" && networkDeploymentPending ? "warning" as const : "neutral" as const,
-      })))}
+      }))}
     >
       {networkDeploymentPending && (
         <section className="panel server-config-rollout-guard-v103" aria-label="Network deployment awaiting managed restart" role="status">
@@ -1548,7 +1521,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               <strong>{securityDiagnostics ? securityDiagnostics.ok ? "Reported OK" : "Needs review" : "Not checked"}</strong>
               <SettingsStateChip tone={!securityDiagnostics ? "neutral" : securityDiagnostics.ok && !(securityDiagnostics.notes?.length) ? "success" : "warning"}>{!securityDiagnostics ? "No diagnostics yet" : `${securityDiagnostics.notes?.length || 0} diagnostic notes`}</SettingsStateChip>
             </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("sessions")}>
+            <ClusterButton unstyled type="button" onClick={() => selectSection("security")}>
               <div className="server-config-stat-head-v103"><ClusterIcon name="users" aria-hidden="true" /><span>Sessions</span></div>
               <strong>{serverSessions.length}</strong>
               <SettingsStateChip tone="neutral" icon="user">{securityDiagnostics?.activeSessions ?? serverSessions.length} reported active</SettingsStateChip>
@@ -1562,11 +1535,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               <div className="server-config-stat-head-v103"><ClusterIcon name="code" aria-hidden="true" /><span>API &amp; webhooks</span></div>
               <strong>{configuredExtensionCount}</strong>
               <SettingsStateChip tone="neutral" icon="link">Enabled endpoints</SettingsStateChip>
-            </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("advanced")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="settings" aria-hidden="true" /><span>Editable settings</span></div>
-              <strong>{serverManagedKeys.length}</strong>
-              <SettingsStateChip tone={changedFields.length ? "warning" : "neutral"} icon={changedFields.length ? "note" : "check"}>{changedFields.length ? `${changedFields.length} unsaved changes` : "No draft changes"}</SettingsStateChip>
             </ClusterButton>
             <ClusterButton unstyled type="button" onClick={() => selectSection("network")}>
               <div className="server-config-stat-head-v103"><ClusterIcon name="cloud" aria-hidden="true" /><span>Private API</span></div>
@@ -1745,7 +1713,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           <section className="panel server-config-group-v238" aria-label="Web and API port settings">
             <div className="server-config-group-head-v238">
               <div><h2><ClusterIcon name="cloud" aria-hidden="true" /> Ports &amp; listeners</h2>
-                <p className="muted tight">The web port serves the browser and proxies requests to the private API port. Both are configurable and require a managed restart to take effect.</p>
               </div>
               <SettingsStateChip tone="neutral" icon="lock">API stays private</SettingsStateChip>
             </div>
@@ -1770,7 +1737,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             <div className="server-config-group-head-v238">
               <div>
                 <h2><ClusterIcon name="check" aria-hidden="true" /> Check local ports</h2>
-                <p className="muted tight">Test whether the saved Web and API ports accept local TCP connections. No external URLs are requested and no firewall or service settings are changed.</p>
               </div>
               <ClusterButton type="button" variant="secondary" onClick={() => void checkLocalNetwork()} busy={localNetworkChecking} busyLabel="Checking…" disabled={localNetworkChecking || savingConfig}>Check listeners</ClusterButton>
             </div>
@@ -1804,7 +1770,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           }} />
           {renderSectionFields("network", ["webPort", "serverPort"])}
           <section className="panel server-config-operations-v238" aria-label="Network deployment status">
-            <div className="server-config-group-head-v238"><div><h2><ClusterIcon name="sync" aria-hidden="true" /> Managed network deployment</h2><p className="muted tight">After Save, a staged network change is checked on the next independent Windows startup. Only a matching, unmodified configuration can be rolled back automatically.</p></div><SettingsStateChip tone={networkDeployment?.state === "verified" ? "success" : networkDeployment?.state === "staged" ? "warning" : networkDeployment?.state === "rolled_back" ? "warning" : "neutral"} icon={networkDeployment?.state === "verified" ? "check" : "refresh"}>{networkDeployment?.state === "verified" ? "Local startup verified" : networkDeployment?.state === "staged" ? "Awaiting restart" : networkDeployment?.state === "rolled_back" ? "Rolled back" : "Not staged"}</SettingsStateChip></div>
+            <div className="server-config-group-head-v238"><div><h2><ClusterIcon name="sync" aria-hidden="true" /> Managed network deployment</h2></div><SettingsStateChip tone={networkDeployment?.state === "verified" ? "success" : networkDeployment?.state === "staged" ? "warning" : networkDeployment?.state === "rolled_back" ? "warning" : "neutral"} icon={networkDeployment?.state === "verified" ? "check" : "refresh"}>{networkDeployment?.state === "verified" ? "Local startup verified" : networkDeployment?.state === "staged" ? "Awaiting restart" : networkDeployment?.state === "rolled_back" ? "Rolled back" : "Not staged"}</SettingsStateChip></div>
             {networkDeploymentError ? <p className="muted">Cannot inspect the deployment record: {networkDeploymentError}</p> : null}
             {networkDeployment?.state === "staged" ? <p className="muted">Pending verification. {networkDeployment.advisory} Further protected Server Config saves are held until the rollout is settled.</p> : null}
             {networkDeployment?.state === "verified" ? <p className="muted">Native managed startup confirmed local application readiness. External DNS, TLS, Windows Firewall and client connectivity still require independent verification.</p> : null}
@@ -1816,7 +1782,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             <div className="server-config-group-head-v238">
               <div>
                 <h2>Networking &amp; Ports: exposure review</h2>
-                <p className="muted tight">Review staged listener ports, cookie security, proxy-header trust and public origins before saving. This check changes nothing and never opens Windows Firewall.</p>
               </div>
             </div>
             <div className="button-row">
@@ -1836,7 +1801,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
                 <p className="muted tight">{networkReview.result.note}</p>
               </div>
             )}
-            <p className="muted tight">PostgreSQL/Garnet, gateway certificates, firewall policy and owning process IDs are checked by their respective native or operations tools. A preview cannot certify them. Only the independent Windows Service can verify or automatically restore a staged rollout after its first failed start. This does not validate external gateway or TLS reachability.</p>
+            <p className="muted tight">A preview cannot certify the database, gateway certificates or firewall. Only the independent Windows Service can verify or automatically restore a staged rollout after its first failed start.</p>
           </section>
         </>
       )}
@@ -1849,12 +1814,10 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           {renderSectionFields("performance")}
           <section className="panel server-config-group-v238" aria-label="Resource governor safety policy">
             <div className="server-config-group-head-v238"><h2>Automatic overload protection</h2></div>
-            <p className="muted tight">The governor continuously evaluates CPU, event-loop delay, database pressure and request latency. Busy, saturated and critical states still reduce background admission regardless of profile. The background worker cap cannot increase the server's physical capacity.</p>
-            <p className="muted tight">Only saved configuration takes effect. Changing these controls does not start or cancel a job.</p>
           </section>
           <section className="panel server-config-group-v238" aria-label="Resource governor runtime diagnostics">
             <div className="server-config-group-head-v238">
-              <div><h2>Active resource governor</h2><p className="muted tight">A single explicit diagnostic read when this section opens, plus manual refresh. No new background polling.</p></div>
+              <div><h2>Active resource governor</h2></div>
               <ClusterButton type="button" variant="secondary" onClick={() => void refreshGovernorRuntime()} disabled={governorRuntimeLoading}>
                 {governorRuntimeLoading ? "Checking…" : "Refresh runtime"}
               </ClusterButton>
@@ -1877,15 +1840,14 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
-      {section === "domains" && <DomainsManager />}
-      {section === "portal" && <PortalSettingsPanel />}
+      {section === "domains" && <><DomainsManager /><PortalSettingsPanel /></>}
       {section === "maintenance" && (
         <>
           <ServerUpdateControls owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />
           <div className="hint-box"><strong>Automatic updates</strong><span>New releases download as soon as they're published and install during the maintenance window, or nightly at 3 AM studio time if no window is set.</span></div>
           {renderSectionFields("maintenance")}
           <section className="panel server-config-operations-v238" aria-label="Saved maintenance window preview">
-            <div className="server-config-group-head-v238"><div><h2>Planned service windows</h2><p className="muted tight">Upcoming windows in their timezone. Changes apply after Save.</p></div></div>
+            <div className="server-config-group-head-v238"><div><h2>Planned service windows</h2></div></div>
             <ClusterButton type="button" variant="secondary" busy={maintenanceWindowsLoading} busyLabel="Checking…" disabled={maintenanceWindowsLoading} onClick={() => void previewSavedMaintenanceWindows()}>Preview saved windows</ClusterButton>
             {maintenanceWindowsError && <p role="alert">{maintenanceWindowsError}</p>}
             {maintenanceWindows && <div aria-live="polite">
@@ -1896,7 +1858,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             </div>}
           </section>
           <section className="panel server-config-operations-v238" aria-label="Maintenance readiness preflight">
-            <div className="server-config-group-head-v238"><div><h2>Maintenance transition preflight</h2><p className="muted tight">Run a read-only check of database/storage readiness, active scheduled work, in-flight requests and durable jobs before planning service maintenance. This does not initiate a restart or mode change.</p></div></div>
+            <div className="server-config-group-head-v238"><div><h2>Maintenance transition preflight</h2><p className="muted tight">Read-only check. This does not initiate a restart or mode change.</p></div></div>
             <div className="button-row compact">
               <label className="field"><span>Proposed operation</span>
                 <ClusterNativeSelect value={maintenanceIntent} onChange={event => { setMaintenanceIntent(event.target.value as typeof maintenanceIntent); setMaintenancePreflight(null); }}>
@@ -1918,7 +1880,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               {maintenancePreflight.warnings.map(item => <p key={item.code} className="muted"><strong>{item.code}:</strong> {item.detail}</p>)}
               <p className="muted tight">{maintenancePreflight.note}</p>
             </div>}
-            <p className="muted tight">A clean preview is not permission to stop services. A future native Windows Service transition must still re-check under a drain lock, checkpoint background work, confirm backup/restore readiness and verify recovery.</p>
           </section>
         </>
       )}
@@ -1927,7 +1888,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           {renderSectionFields("security")}
           {securityPolicy && (
             <section className="panel server-config-operations-v238 studio-security-policy-v495">
-              <div className="server-config-group-head-v238"><div><h2>Studio security policy</h2><p className="muted tight">Enforced server-side for MFA, session lifetime, scoped credentials, and operator-managed secret rewrap.</p></div><span>{securityPosture?.healthy ? "Healthy" : "Needs attention"}</span></div>
+              <div className="server-config-group-head-v238"><div><h2>Studio security policy</h2></div><span>{securityPosture?.healthy ? "Healthy" : "Needs attention"}</span></div>
               <div className="server-config-form-grid-v238">
                 <label className="field"><span>MFA requirement</span><ClusterNativeSelect value={securityPolicy.mfaRequirement} onChange={(event) => setSecurityPolicy({ ...securityPolicy, mfaRequirement: event.target.value as StudioSecurityPolicy["mfaRequirement"] })}><option value="optional">Optional</option><option value="admins">Owners + admins</option><option value="all">Everyone</option></ClusterNativeSelect></label>
                 <label className="field"><span>Member MFA strength</span><ClusterNativeSelect value={securityPolicy.mfaMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, mfaMinimumStrength: event.target.value as StudioSecurityPolicy["mfaMinimumStrength"] })}><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
@@ -1951,7 +1912,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             <div className="server-config-group-head-v238"><div><h2>Owner security</h2><p className="muted tight">Owner accounts require a passkey or security key. Save the one-time recovery codes shown during authenticator enrollment. Physical-server recovery remains available to authorized host operators.</p></div></div>
           </section>}
           <section className="panel server-config-operations-v238 service-credentials-v495">
-            <div className="server-config-group-head-v238"><div><h2>Scoped credentials</h2><p className="muted tight">Create copy-once API, webhook-signing, or extension credentials. Stored bearer tokens are hashed; signing secrets use Cluster's encrypted storage key.</p></div><span>{serviceCredentials.filter((item) => !item.revokedAt).length} active</span></div>
+            <div className="server-config-group-head-v238"><div><h2>Scoped credentials</h2></div><span>{serviceCredentials.filter((item) => !item.revokedAt).length} active</span></div>
             <div className="server-config-form-grid-v238">
               <label className="field"><span>Name</span><ClusterInput value={credentialName} onChange={(event) => setCredentialName(event.target.value.slice(0, 120))} placeholder="Build automation" /></label>
               <label className="field"><span>Type</span><ClusterNativeSelect value={credentialType} onChange={(event) => setCredentialType(event.target.value as ServiceCredentialRecord["credentialType"])}><option value="api_token">API token</option><option value="webhook_signing">Webhook signing</option><option value="extension_token">Extension token</option></ClusterNativeSelect></label>
@@ -1963,7 +1924,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             <div className="server-session-list-v238">{serviceCredentials.length ? serviceCredentials.slice(0, 30).map((credential) => <article key={credential.id}><div><strong>{credential.name}{credential.revokedAt ? " · revoked" : ""}</strong><span>{credential.credentialType.replace(/_/g, " ")} · {credential.tokenPrefix || "write-only secret"}{credential.secretFingerprint ? ` · ${credential.secretFingerprint}` : ""}</span><em>{credential.scopes.join(", ") || "No scopes"} · last used {credential.lastUsedAt ? compactDateTime(credential.lastUsedAt) : "never"}{credential.expiresAt ? ` · expires ${compactDateTime(credential.expiresAt)}` : ""}{credential.rotationDue ? " · rotation due" : ""}{credential.scopePolicyCompliant === false ? " · blocked by scope policy" : ""}</em></div>{!credential.revokedAt && <div className="button-row compact"><ClusterButton type="button" size="compact" onClick={() => void rotateServiceCredential(credential)}>Rotate</ClusterButton><ClusterButton type="button" variant="danger" size="compact" onClick={() => void revokeServiceCredential(credential)}>Revoke</ClusterButton></div>}</article>) : <ClusterEmptyState compact kind="first-use" title="No scoped credentials" description="Create a scoped credential when an integration needs server access." />}</div>
           </section>
           <section className="panel server-config-operations-v238 admin-devices-v495">
-            <div className="server-config-group-head-v238"><div><h2>Device inventory</h2><p className="muted tight">Aggregated installation identities across active sessions. Device IDs assist revocation and audit; they are not MFA trust tokens.</p></div><span>{serverDevices.length}</span></div>
+            <div className="server-config-group-head-v238"><div><h2>Device inventory</h2></div><span>{serverDevices.length}</span></div>
             <div className="server-session-list-v238">{serverDevices.length ? serverDevices.slice(0, 40).map((device) => <article key={`${device.userId}:${device.deviceId}`}><div><strong>{device.user?.displayName || device.user?.username || device.userId} · {device.label}{device.current ? " · current" : ""}</strong><span>{device.userAgent}</span><em>{device.activeSessionCount} active · seen {compactDateTime(device.lastSeenAt)} · {device.platform || "unknown platform"} · {device.cryptographicallyBound ? `proof verified${device.proofKeyFingerprint ? ` · ${device.proofKeyFingerprint}` : ""}` : "installation ID only"}</em></div><ClusterButton type="button" variant="danger" size="compact" onClick={() => void revokeAdminDevice(device)}>Revoke device</ClusterButton></article>) : <ClusterEmptyState compact kind="empty" title="No registered devices" description="Registered installation devices will appear after users connect to this server." />}</div>
           </section>
           <section className="panel server-config-operations-v238">
@@ -2046,6 +2007,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       )}
       {section === "backups" && <AdminConfigurationTransfer />}
       {section === "backups" && <ContextPacksPanel />}
+      {section === "integrations" && renderSectionFields("integrations")}
       {section === "integrations" && (
         <div className="server-config-groups-v238 server-config-integrations-v241">
           <section className="panel server-config-operations-v238 integration-mail-v512">
@@ -2070,7 +2032,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               : <div className="error-box" role="alert">{mailOutcome.message}{mailOutcome.retryable === false ? " This will not succeed on a retry — correct the settings above." : ""}</div>)}
           </section>
           <section className="panel server-config-operations-v238 integration-webhooks-v495">
-            <div className="server-config-group-head-v238"><div><h2>Outbound webhooks</h2><p className="muted tight">Signed, durable deliveries use encrypted destinations and retry payloads. HTTPS is required unless private-network HTTP is explicitly enabled.</p></div><span>{webhookEndpoints.filter((endpoint) => endpoint.enabled).length} active</span></div>
+            <div className="server-config-group-head-v238"><div><h2>Outbound webhooks</h2></div><span>{webhookEndpoints.filter((endpoint) => endpoint.enabled).length} active</span></div>
             <div className="server-config-form-grid-v238">
               <label className="field"><span>Name</span><ClusterInput value={webhookName} onChange={(event) => setWebhookName(event.target.value.slice(0, 120))} placeholder="Production automation" /></label>
               <label className="field span-2"><span>Destination URL</span><ClusterInput value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://automation.example.com/cluster" /></label>
@@ -2084,7 +2046,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             <div className="server-session-list-v238">{webhookEndpoints.length ? webhookEndpoints.map((endpoint) => <article key={endpoint.id}><div><strong>{endpoint.name}{endpoint.enabled ? "" : " · disabled"}</strong><span>{endpoint.urlDisplay}</span><em>{endpoint.eventTypes.join(", ")} · {endpoint.projectId ? `project ${endpoint.projectId}` : "all projects"} · {endpoint.lastSuccessAt ? `last success ${compactDateTime(endpoint.lastSuccessAt)}` : "no successful delivery yet"}{endpoint.consecutiveFailures ? ` · ${endpoint.consecutiveFailures} consecutive failure${endpoint.consecutiveFailures === 1 ? "" : "s"}` : ""}</em></div><div className="button-row compact"><ClusterButton type="button" size="compact" onClick={() => void testWebhookEndpoint(endpoint)}>Test</ClusterButton><ClusterButton type="button" size="compact" onClick={() => void rotateWebhookSecret(endpoint)}>Rotate secret</ClusterButton><ClusterButton type="button" variant="danger" size="compact" onClick={() => void deleteWebhookEndpoint(endpoint)}>Delete</ClusterButton></div></article>) : <ClusterEmptyState compact kind="first-use" title="No outbound webhooks" description="Add a webhook when an external service needs Cluster event delivery." />}</div>
           </section>
           <section className="panel server-config-operations-v238 webhook-deliveries-v495">
-            <div className="server-config-group-head-v238"><div><h2>Recent webhook deliveries</h2><p className="muted tight">Retries use the durable background queue and a stable idempotency key per endpoint/event pair.</p></div><span>{webhookDeliveries.length}</span></div>
+            <div className="server-config-group-head-v238"><div><h2>Recent webhook deliveries</h2></div><span>{webhookDeliveries.length}</span></div>
             <div className="server-session-list-v238">{webhookDeliveries.length ? webhookDeliveries.slice(0, 40).map((delivery) => <article key={delivery.id}><div><strong>{delivery.eventType} · {delivery.status.toLowerCase().replace(/_/g, " ")}</strong><span>Event {delivery.eventId} · attempt {delivery.attempts}{delivery.lastStatusCode ? ` · HTTP ${delivery.lastStatusCode}` : ""}{delivery.latencyMs !== null && delivery.latencyMs !== undefined ? ` · ${delivery.latencyMs} ms` : ""}</span><em>{delivery.lastError || (delivery.deliveredAt ? `Delivered ${compactDateTime(delivery.deliveredAt)}` : `Queued ${compactDateTime(delivery.createdAt)}`)}</em></div>{["RETRYING", "DEAD_LETTER", "CANCELLED"].includes(delivery.status) && <ClusterButton type="button" size="compact" onClick={() => void retryWebhookDelivery(delivery)}>Retry</ClusterButton>}</article>) : <ClusterEmptyState compact kind="empty" title="No webhook deliveries" description="Delivery attempts will appear after a configured webhook receives an event." />}</div>
           </section>
           <section className="panel server-config-operations-v238 public-api-v495">
@@ -2093,7 +2055,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </div>
       )}
-      {section === "sessions" && (
+      {section === "security" && (
         <section className="panel server-config-sessions-v238">
           <div className="server-config-group-head-v238">
             <h2>Active sessions</h2>
@@ -2133,41 +2095,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             )}
           </div>
         </section>
-      )}
-      {section === "advanced" && (
-        <div className="server-config-advanced-v238">
-          <section className="panel server-config-index-v238">
-            <div className="server-config-index-head-v238">
-              <div>
-                <h2>Complete configuration index</h2>
-                <span>
-                  {visibleAdvancedFields.length} of {SERVER_CONFIG_FIELDS.length} editable settings
-                </span>
-              </div>
-              <ClusterSearchField value={configSearch} onChange={(event) => setConfigSearch(event.target.value)} placeholder="Search settings" />
-            </div>
-            <div className="server-config-index-grid-v238">{visibleAdvancedFields.map(renderField)}</div>
-            {missingMetadataKeys.length > 0 && (
-              <div className="server-config-missing-v238">
-                <strong>Server keys without an editor</strong>
-                {missingMetadataKeys.map((key) => (
-                  <code key={key}>{key}</code>
-                ))}
-              </div>
-            )}
-          </section>
-          <section className="panel server-config-runtime-v238">
-            <div className="server-config-group-head-v238">
-              <h2>Server-managed keys</h2>
-              <span>{serverManagedKeys.length}</span>
-            </div>
-            <div className="server-config-key-cloud-v238">
-              {serverManagedKeys.map((key) => (
-                <code key={key}>{key}</code>
-              ))}
-            </div>
-          </section>
-        </div>
       )}
     </SettingsWorkspaceShell>
   );

@@ -15,15 +15,16 @@ const studio = read("packages/renderer/src/features/settings/StudioSettingsPage.
 let passed = 0;
 function check(condition, label) { assert.ok(condition, label); passed += 1; }
 check(!page.includes("PipelineRail"), "no sequence/flow rail on Server Configuration");
-check(page.includes('activeId={section}') && page.includes('group: group.label'), "one grouped navigation selects the server settings section");
-check(page.includes('sectionLabels.filter((item) => serverGroupForSection(item.id) === group.id)'), "all concrete Server subsections remain reachable in the grouped navigation");
+check(page.includes('activeId={section}') && page.includes('items={sectionLabels.map((item) => ({'), "one flat navigation selects the server settings section");
+check(!page.includes('section === "advanced"') && !page.includes('All settings'), "no All settings page duplicating the section editors");
+check(page.includes('{section === "integrations" && renderSectionFields("integrations")}'), "email settings render on their own page");
 check(page.includes('onChange={(value) => selectSection(value as ServerConfigSection)}'), "the grouped navigation selects the concrete section");
 check(shell.includes("st-nav__group") && shell.includes("SettingsShellHostContext"), "grouped nav supported by the shared settings shell");
 check(page.includes('networkDeploymentPending') && page.includes('NETWORK_DEPLOYMENT_PENDING'), "409 staged rollout receives specific UI");
 check(page.includes("authorizePendingRestart") && page.includes('method: "POST"'), "restart is explicitly operator-authorized");
 check(page.includes("networkDeploymentPending || !changedFields.length"), "save is held while rollout is staged");
 check(native.includes("verifyNativeNetworkDeployment(c.options.root)"), "interactive supervisor settles staged network rollout on readiness");
-check(page.includes('icon: item.icon, group: group.label'), "Server Configuration sections reuse curated semantic icons");
+check(page.includes('id: item.id, label: item.label, icon: item.icon,'), "Server Configuration sections reuse curated semantic icons");
 check(page.includes('SettingsStateChip tone="warning"') && page.includes('Network restart pending'), "restart-required state uses visible text and warning tone");
 check(page.includes('Local startup verified'), "network verification is explicitly local rather than public/TLS proof");
 check(page.includes('server-config-stat-head-v103'), "overview metrics use icon-led cards");

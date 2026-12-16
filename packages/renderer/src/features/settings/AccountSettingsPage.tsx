@@ -1136,12 +1136,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const settingsSections = buildAccountSettingsSections({
     profile: profileForm.profilePreferredContact,
     privacy: presenceVisibility === "invisible" ? "offline" : presenceAvailability,
-    pin: currentUser.pinConfigured ? "configured" : "required",
     notifications: settings.userDigestCadence || `${settings.notificationLookaheadDays || 7} days`,
     appearance: settings.interfaceDensity || "compact",
-    performance: "device-local",
     navigation: settings.userStartScreen || "dashboard",
-    shortcuts: settings.userShortcutProfile || "default",
     accessibility: settings.userMotionPreference || "system",
     desktop: runtimeInfo.kind === "desktop" ? runtimeInfo.platform : "web preview",
     licenses: "assigned assets & keys",
@@ -1150,7 +1147,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   });
   const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
   const notificationToolModes = normalizedNotificationToolModes(settings);
-  const enabledNotificationCount = NOTIFICATION_CATEGORIES.filter((category) => notificationCategoryDelivery[category] !== "off").length;
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
   if (loading) return <SettingsLoadingState label="Loading account settings" />;
   if (loadError) return (
@@ -1163,12 +1159,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       className="settings-workspace-v298 settings-page-v092 account-settings-page-v267 account-settings-console-v271 settings-console-v269"
       title="Account"
       icon="user"
-      description={`Personal preferences, performance, privacy, notifications, accessibility, and navigation for @${currentUser.username}.`}
-      metrics={[
-        { label: "Notifications", value: `${enabledNotificationCount}/${NOTIFICATION_CATEGORIES.length}`, tone: enabledNotificationCount ? "good" : "warning" },
-        { label: "Runtime", value: runtimeInfo.kind === "desktop" ? runtimeInfo.platform : "Web" },
-      ]}
-      actions={section === "licenses" || section === "forms" || section === "git" || (section === "performance" && !dirty) ? null : section === "profile" ? (
+      actions={section === "licenses" || section === "forms" || section === "git" ? null : section === "profile" ? (
         <ClusterButton type="button" variant={profileDirty ? "primary" : "secondary"} onClick={() => void saveProfile()} disabled={profileSaving || !profileDirty}>
           {profileSaving ? "Saving…" : profileDirty ? "Save profile" : "Saved"}
         </ClusterButton>
@@ -1181,7 +1172,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       navLabel="Account settings sections"
       activeId={section}
       onChange={(nextSection) => { setSection(nextSection); onSectionChange?.(nextSection); }}
-      primaryIds={["profile", "privacy", "pin", "notifications", "appearance", "performance", "navigation"] as SettingsSection[]}
       items={settingsSections.map((item) => ({ id: item.key, label: item.label, detail: item.meta, group: item.domain }))}
       navTop={<ClusterSettingsSearch
         label="Find account settings"
@@ -1313,55 +1303,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>
           )}
 
-          {section === "pin" && (
-            <div className="settings-section-v092 security-pin-section-v267">
-              <div className="settings-panel-head-v092">
-                <div>
-                  <p className="eyebrow">Account security</p>
-                  <h2>Security PIN</h2>
-                  <p className="muted tight">Used for clock and break actions, applying protected settings, project archiving, and completion submission.</p>
-                </div>
-              </div>
-              <div className="pin-control-layout-v267">
-                <section className="settings-card-v092 pin-status-card-v267">
-                  <div className="pin-status-icon-v267" data-configured={currentUser.pinConfigured ? "true" : "false"}>••••</div>
-                  <div>
-                    <span className="eyebrow">Status</span>
-                    <h3>{currentUser.pinConfigured ? "PIN configured" : "PIN required"}</h3>
-
-                  </div>
-                  <ClusterButton variant="primary" type="button" onClick={() => void openSecurityPinPad()}>
-                    {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
-                  </ClusterButton>
-                </section>
-                <section className="settings-card-v092 pin-protection-card-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Protected actions</h3>
-                    <span>PIN pad</span>
-                  </div>
-                  <div className="pin-protection-list-v267">
-                    <span>Clock in and out</span>
-                    <span>Apply Studio Settings</span>
-                    <span>Apply Server Configuration</span>
-                    <span>Archive or restore projects</span>
-                    <span>Submit project completion</span>
-                  </div>
-                </section>
-                <section className="settings-card-v092 pin-security-note-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Security controls</h3>
-                    <span>Server enforced</span>
-                  </div>
-                  <p className="muted tight">PINs contain 4–8 digits, are hashed on the server, and lock temporarily after repeated failed attempts.</p>
-                  <ClusterButton variant="secondary" type="button" onClick={() => void openSecurityPinPad()}>
-                    Open PIN pad
-                  </ClusterButton>
-                </section>
-                <BiometricKeysCard />
-              </div>
-            </div>
-          )}
-
           {section === "appearance" && (() => {
             const cap = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
             const segmented = <K extends keyof Settings>(key: K, options: string[], fallback: string, label: string) => (
@@ -1434,12 +1375,11 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>;
           })()}
 
-          {section === "performance" && <DevicePerformanceSettingsSection />}
+          {section === "appearance" && <DevicePerformanceSettingsSection />}
 
           {section === "navigation" && (
             <div className="settings-section-v092 user-settings-navigation-v166">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">User</p>
                 <h2>Navigation</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -1518,9 +1458,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "notifications" && (
             <div className="settings-section-v092 notification-settings-v261">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Alerts</p>
                 <h2>Notifications</h2>
-                <p className="muted tight">Choose how each kind of update reaches you. Toasts are immediate inside Cluster, native push uses the operating system, Silent keeps an inbox record without interrupting you, and Off hides the category.</p>
                 <ClusterButton type="button"
                   variant="secondary"
                   onClick={async () => {
@@ -1664,7 +1602,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <div className="settings-card-v092 span-2 project-notification-settings-v261 notification-tool-settings-v495">
                   <div className="settings-card-head-v092"><h3>Tool notification levels</h3><span>{NOTIFICATION_TOOLS.filter((tool) => notificationToolModes[tool] !== "off").length}/{NOTIFICATION_TOOLS.length} active</span></div>
-                  <p className="muted tight">Tool rules sit between category delivery and project rules. Important keeps high and critical work; Off mutes the tool except direct mentions and system/security events.</p>
                   <div className="project-notification-list-v261">
                     {NOTIFICATION_TOOLS.map((tool) => {
                       const detail = NOTIFICATION_TOOL_DETAILS[tool];
@@ -1675,7 +1612,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <div className="settings-card-v092 span-2 project-notification-settings-v261">
                   <div className="settings-card-head-v092"><h3>Project notification levels</h3><span>{settingsProjects.length} projects</span></div>
-                  <p className="muted tight">Project rules are applied after the category delivery rule. Important keeps only direct mentions, failures, approvals, blockers, and urgent due work. Off mutes that project except direct mentions and system events.</p>
                   <div className="project-notification-list-v261">
                     {settingsProjects.length ? (settingsProjects.filter((project) => !project.archived).map((project) => {
                       const mode = settings.notificationProjectModes?.[project.id] || "all";
@@ -1688,9 +1624,56 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           )}
 
           {section === "privacy" && (
+            <div className="settings-section-v092 security-pin-section-v267">
+              <div className="settings-panel-head-v092">
+                <div>
+                  <h2>Security PIN</h2>
+                  <p className="muted tight">Used for clock and break actions, applying protected settings, project archiving, and completion submission.</p>
+                </div>
+              </div>
+              <div className="pin-control-layout-v267">
+                <section className="settings-card-v092 pin-status-card-v267">
+                  <div className="pin-status-icon-v267" data-configured={currentUser.pinConfigured ? "true" : "false"}>••••</div>
+                  <div>
+                    <span className="eyebrow">Status</span>
+                    <h3>{currentUser.pinConfigured ? "PIN configured" : "PIN required"}</h3>
+
+                  </div>
+                  <ClusterButton variant="primary" type="button" onClick={() => void openSecurityPinPad()}>
+                    {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
+                  </ClusterButton>
+                </section>
+                <section className="settings-card-v092 pin-protection-card-v267">
+                  <div className="settings-card-head-v092">
+                    <h3>Protected actions</h3>
+                    <span>PIN pad</span>
+                  </div>
+                  <div className="pin-protection-list-v267">
+                    <span>Clock in and out</span>
+                    <span>Apply Studio Settings</span>
+                    <span>Apply Server Configuration</span>
+                    <span>Archive or restore projects</span>
+                    <span>Submit project completion</span>
+                  </div>
+                </section>
+                <section className="settings-card-v092 pin-security-note-v267">
+                  <div className="settings-card-head-v092">
+                    <h3>Security controls</h3>
+                    <span>Server enforced</span>
+                  </div>
+                  <p className="muted tight">PINs contain 4–8 digits, are hashed on the server, and lock temporarily after repeated failed attempts.</p>
+                  <ClusterButton variant="secondary" type="button" onClick={() => void openSecurityPinPad()}>
+                    Open PIN pad
+                  </ClusterButton>
+                </section>
+                <BiometricKeysCard />
+              </div>
+            </div>
+          )}
+
+          {section === "privacy" && (
             <div className="settings-section-v092 user-settings-privacy-v166">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">User</p>
                 <h2>Privacy & data</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -1778,10 +1761,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>
           )}
 
-          {section === "shortcuts" && (
+          {section === "navigation" && (
             <div className="settings-section-v092 user-settings-shortcuts-v167">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">User</p>
                 <h2>Shortcuts & personal rails</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -1854,9 +1836,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "desktop" && (
             <div className="settings-section-v092 desktop-settings-v261">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Desktop application</p>
                 <h2>Desktop & device</h2>
-                <p className="muted tight">Manage the native app connection, startup behavior, tray behavior, notifications, and window controls for this device.</p>
               </div>
               <div className="desktop-runtime-card-v261">
                 <div>
@@ -1893,7 +1873,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <h3>Startup</h3>
                     <span>{settings.desktopLaunchAtStartup ? "Enabled" : "Manual"}</span>
                   </div>
-                  <p className="muted tight">Control when Cluster starts and whether it remains available after the main window is hidden.</p>
                   <div className="toggle-grid compact-toggle-grid-v092">
                     <label className="tool-check">
                       <ClusterInput type="checkbox" checked={settings.desktopLaunchAtStartup ?? false} onChange={(e) => patch("desktopLaunchAtStartup", e.target.checked)} /> Launch Cluster when the device starts
@@ -1908,7 +1887,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <h3>Window behavior</h3>
                     <span>{settings.desktopCloseBehavior || "ask"}</span>
                   </div>
-                  <p className="muted tight">Choose whether closing the main window hides Cluster, exits immediately, or asks each time.</p>
                   <div className="field">
                     <label>When the window closes</label>
                     <ClusterNativeSelect value={settings.desktopCloseBehavior || "ask"} onChange={(e) => patch("desktopCloseBehavior", e.target.value as Settings["desktopCloseBehavior"])}>
@@ -1925,7 +1903,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   <div className="settings-card-head-v092">
                     <div>
                       <h3>Offline sync & recovery</h3>
-                      <p className="muted tight">Review queued changes, failed uploads, and conflicts here instead of in the taskbar.</p>
                     </div>
                     <span>Device state</span>
                   </div>
@@ -1944,7 +1921,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <span data-ready={runtimeInfo.kind === "desktop"}>Isolated server profiles</span>
                     <span data-ready={runtimeInfo.connectionControl}>Server manager</span>
                   </div>
-                  <p className="muted tight">Desktop uses an allowlisted capability broker. Raw filesystem paths, credentials, process execution, and generic IPC are not exposed to the renderer.</p>
                 </div>
               </div>
             </div>

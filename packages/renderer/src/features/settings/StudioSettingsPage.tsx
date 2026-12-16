@@ -50,10 +50,9 @@ import { RequestErrorState } from "../../components/RequestState";
 import { StudioKioskSettingsSection } from "./StudioKioskSettingsSection";
 import { StudioSystemsSettingsSection } from "./StudioSystemsSettingsSection";
 import { DASHBOARD_WIDGETS, parseHomeWidgetKeyCsv } from "../home-widgets/home-widget-model";
-import { STUDIO_SETTINGS_GROUPS, buildStudioSettingsSections, studioSettingsGroupForSection, studioSettingsSectionLabel, STUDIO_ACTION_RULES } from "./studio-settings-state";
+import { studioSettingsSections, STUDIO_ACTION_RULES } from "./studio-settings-state";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { confirmCluster } from "../../components/cluster-dialog-service";
-import { DomainsManager } from "../domains/DomainsManager";
 import { VersioningAdminPage } from "../admin/ProductionIntegrationAdminPages";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
@@ -63,10 +62,10 @@ import { StudioOffboardingPanel } from "./StudioOffboardingPanel";
 
 /** Navigation is the single section locator; avoid a second numbered progress rail. */
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
-  identity: "user", domains: "link", privacy: "lock", kiosk: "fullscreen", studioSystems: "file",
-  people: "users", departments: "users", roles: "lock", onboarding: "check", offboarding: "arrow", defaults: "settings", projectTypes: "project",
-  createFields: "plus", customFields: "list", starters: "folder", whiteboards: "palette",
-  builds: "code", versioning: "timeline", qa: "check", automations: "sync", workflow: "link",
+  identity: "user", privacy: "lock", kiosk: "fullscreen", studioSystems: "file",
+  departments: "users", roles: "lock", onboarding: "check", offboarding: "arrow", defaults: "settings", projectTypes: "project",
+  customFields: "list", whiteboards: "palette",
+  builds: "code", versioning: "timeline", qa: "check", automations: "sync",
 };
 
 const ROLE_DIRECTORY_FILTER_OPTIONS: readonly { value: RoleDirectoryFilter; label: string; needsCounts?: boolean }[] = [
@@ -117,8 +116,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   const [saveError, setSaveError] = useState<unknown>(null);
   const [logoUploading, setLogoUploading] = useState(false);
   const validStudioSection = (value: unknown): StudioSettingsSection =>
-    value === "people" ? "customFields" : STUDIO_SETTINGS_GROUPS.some((group) => group.sections.includes(value as StudioSettingsSection))
-      ? value as StudioSettingsSection : "identity";
+    studioSettingsSections(true).some((entry) => entry.key === value) ? value as StudioSettingsSection : "identity";
   const [section, setSection] = useState<StudioSettingsSection>(() => validStudioSection(initialSection));
   useEffect(() => { const selected = validStudioSection(initialSection); setSection((current: StudioSettingsSection) => current === selected ? current : selected); }, [initialSection]);
   useEffect(() => { onSectionChange?.(section); }, [section]);
@@ -982,17 +980,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   useEffect(() => {
     if (studioDepartments.length && !studioDepartments.some((department) => department.id === selectedDepartmentId)) setSelectedDepartmentId(studioDepartments[0].id);
   }, [studioDepartments, selectedDepartmentId]);
-  const studioSections = buildStudioSettingsSections({
-    settings,
-    isAdmin: Boolean(currentUser.isAdmin),
-    profileFieldCount: profileFieldDefinitions.length,
-    departmentCount: enabledStudioDepartments.length,
-    roleCount: enabledStudioRoles.length,
-    defaultPresetLabel: defaultPreset?.label || "Generic",
-    projectTypePresetCount: projectTypePresets.length,
-    projectCreationFieldCount: (settings.studioCreateProjectFieldsCsv || DEFAULT_CREATE_PROJECT_FIELDS.join(", ")).split(",").filter(Boolean).length,
-    starterCount,
-  });
+  const studioSections = studioSettingsSections(Boolean(currentUser.isAdmin));
   const enabledSpecializedProductionProfiles = new Set(settings.studioEnabledProductionProfileIds || []);
   const enabledSpecializedProfileDefinitions = CLUSTER_PRODUCTION_PROFILE_DEFINITIONS.filter((profile) => profile.classification === "specialized" && enabledSpecializedProductionProfiles.has(profile.id));
   const enabledSpecializedBuildProfileKeys = new Set(enabledSpecializedProfileDefinitions.map((profile) => profile.buildProfileKey));
@@ -1022,9 +1010,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
       navLabel="Studio settings sections"
       activeId={section}
       onChange={(value) => setSection(value as StudioSettingsSection)}
-      items={STUDIO_SETTINGS_GROUPS.flatMap((group) => group.sections
-        .filter((key) => currentUser.isAdmin || !["domains", "privacy", "kiosk", "studioSystems", "onboarding", "offboarding"].includes(key))
-        .map((key) => ({ id: key, label: studioSettingsSectionLabel(key), icon: STUDIO_SETTINGS_NAV_ICONS[key], group: group.label })))}
+      items={studioSections.map((entry) => ({ id: entry.key, label: entry.label, icon: STUDIO_SETTINGS_NAV_ICONS[entry.key], group: entry.group }))}
       navTop={<ClusterSettingsSearch className="settings-compact-search-v12" label="Find studio settings" entries={buildStudioSettingsSearchEntries(studioSections)} onNavigate={(entry) => setSection(entry.section)} />}
     >
       {heldStudioDraft && <section className="settings-card-v092" role="alert" aria-label="Outdated Studio settings draft">
@@ -1042,11 +1028,9 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
       <div className="settings-primary-layout-v469 studio-settings-layout-v165">
         <div className="panel settings-content-v092 studio-settings-content-v165">
-          {section === "domains" && currentUser.isAdmin && <DomainsManager />}
           {section === "identity" && (
             <div className="settings-section-v092">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>Identity</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -1132,7 +1116,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             <div className="settings-section-v092 studio-settings-section-v272 studio-people-management-v11 studio-departments-management-v11">
               <div className="settings-panel-head-v092 studio-section-intro-v272">
                 <div>
-                  <p className="eyebrow">Organization</p>
                   <h2>Departments</h2>
                 </div>
                 <div className="studio-people-manager-head-actions-v11">
@@ -1472,9 +1455,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             <div className="settings-section-v092 studio-settings-section-v272">
               <div className="settings-panel-head-v092 studio-section-intro-v272">
                 <div>
-                  <p className="eyebrow">Projects</p>
                   <h2><ClusterIcon name="project" aria-hidden="true" /> Project defaults</h2>
-                  <p className="muted tight">Choose the defaults for new projects.</p>
                 </div>
                 <ClusterButton type="button" variant="secondary" onClick={() => setSection("projectTypes")}><ClusterIcon name="settings" aria-hidden="true" /> Manage project types</ClusterButton>
               </div>
@@ -1572,10 +1553,9 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             </div>
           )}
 
-          {section === "createFields" && (
+          {section === "defaults" && (
             <div className="settings-section-v092 studio-settings-create-fields-v167">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Create</p>
                 <h2>Field builder</h2>
                 <ClusterButton type="button" variant="secondary" onClick={() => setSection("projectTypes")}>
                   Edit per-type fields
@@ -1659,10 +1639,10 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {section === "customFields" && (
             <div className="settings-section-v092 studio-settings-section-v272 people-profile-fields-admin-v495">
-              <div className="settings-panel-head-v092 studio-section-intro-v272"><div><p className="eyebrow">People</p><h2>People profile fields</h2></div><ClusterButton type="button" variant="secondary" onClick={addPeopleProfileField} disabled={profileFieldDefinitions.length >= 30}>Add field</ClusterButton></div>
+              <div className="settings-panel-head-v092 studio-section-intro-v272"><div><h2>People profile fields</h2></div><ClusterButton type="button" variant="secondary" onClick={addPeopleProfileField} disabled={profileFieldDefinitions.length >= 30}>Add field</ClusterButton></div>
               <div className="people-profile-field-list-v495">
                 {profileFieldDefinitions.map((field) => <div className="settings-card-v092 people-profile-field-row-v495" key={field.id}><div className="field"><label>Label</label><ClusterInput value={field.label} onChange={(event) => updatePeopleProfileField(field.id, { label: event.target.value })} /></div><div className="field"><label>Key</label><ClusterInput value={field.id} onChange={(event) => updatePeopleProfileField(field.id, { id: studioSlug(event.target.value, field.id) })} /></div><div className="field"><label>Type</label><ClusterNativeSelect value={field.type} onChange={(event) => updatePeopleProfileField(field.id, { type: event.target.value as typeof field.type })}>{CLUSTER_PROFILE_FIELD_TYPES.map((type) => <option key={type} value={type}>{type === "multi_select" ? "Multi-select" : type === "url" ? "URL" : `${type.slice(0, 1).toUpperCase()}${type.slice(1)}`}</option>)}</ClusterNativeSelect></div><div className="field"><label>Visibility</label><ClusterNativeSelect value={field.visibility || "studio"} onChange={(event) => updatePeopleProfileField(field.id, { visibility: event.target.value as NonNullable<typeof field.visibility> })}>{CLUSTER_PROFILE_FIELD_VISIBILITIES.map((visibility) => <option key={visibility} value={visibility}>{visibility === "studio" ? "Studio" : visibility === "managers" ? "Managers" : "Private"}</option>)}</ClusterNativeSelect></div>{["select", "multi_select"].includes(field.type) && <div className="field span-2"><label>Options</label><ClusterInput value={(field.options || []).join(", ")} onChange={(event) => updatePeopleProfileField(field.id, { options: event.target.value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 40) })} placeholder="Option A, Option B" /></div>}<label className="studio-inline-check-v272"><ClusterInput type="checkbox" checked={Boolean(field.required)} onChange={(event) => updatePeopleProfileField(field.id, { required: event.target.checked })} /> Required</label><ClusterButton type="button" size="compact" onClick={() => removePeopleProfileField(field.id)}>Remove</ClusterButton></div>)}
-                {!profileFieldDefinitions.length && <div className="settings-card-v092"><strong>No Studio-specific profile fields</strong><p className="muted">Core identity, contact, expertise, working hours, capacity, teams, and project context remain available without custom fields.</p></div>}
+                {!profileFieldDefinitions.length && <div className="settings-card-v092"><strong>No Studio-specific profile fields</strong></div>}
               </div>
             </div>
           )}
@@ -1671,7 +1651,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           {section === "customFields" && (
             <div className="settings-section-v092 studio-custom-fields-v195">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>Custom fields</h2>
                 
               </div>
@@ -1682,7 +1661,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           {section === "automations" && (
             <div className="settings-section-v092 studio-automations-v195">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>Automation rules</h2>
               </div>
               <AutomationRulesPanel />
@@ -1691,10 +1669,9 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {section === "versioning" && <div className="settings-section-v092 studio-versioning-v535"><VersioningAdminPage embedded /></div>}
 
-          {section === "workflow" && (
+          {section === "automations" && (
             <div className="settings-section-v092 studio-settings-workflow-v166">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>Workflow policy</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -1788,7 +1765,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           {section === "builds" && (
             <div className="settings-section-v092 studio-settings-builds-v166">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>Builds & releases</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -1861,7 +1837,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                     <h3>Release discipline</h3>
                     <span>Keep project folders consistent and easy to identify</span>
                   </div>
-                  <p className="muted tight">These defaults give Builds a policy surface for platform-specific packaging, retention, and release labels while project type presets decide the platform details.</p>
                 </div>
                 <div className="settings-card-v092 span-2">
                   <div className="settings-card-head-v092">
@@ -1934,7 +1909,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           {section === "qa" && (
             <div className="settings-section-v092 studio-settings-qa-v166">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>QA gates</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -2060,10 +2034,9 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             </div>
           )}
 
-          {section === "starters" && (
+          {section === "defaults" && (
             <div className="settings-section-v092">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Starters</p>
                 <h2>Starter assets</h2>
               </div>
               <div className="settings-card-grid-v092">
@@ -2199,7 +2172,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           {section === "whiteboards" && (
             <div className="settings-section-v092">
               <div className="settings-panel-head-v092">
-                <p className="eyebrow">Studio</p>
                 <h2>Whiteboard defaults</h2>
               </div>
               <div className="settings-card-grid-v092">

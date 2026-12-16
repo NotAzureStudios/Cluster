@@ -2,18 +2,22 @@
 
 .server-config-console-v238{display:grid;}
 
-.server-config-overview-v238,
-.server-config-advanced-v238{display:grid;gap:12px}
+.server-config-overview-v238{display:grid;gap:12px}
 .server-config-metrics-v238{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .server-config-metrics-v238 button{display:grid;gap:4px;min-height:70px;padding:10px 11px;border:1px solid var(--cluster-border);border-radius:var(--cluster-radius-card);background:var(--cluster-surface-1);color:inherit;text-align:left;cursor:pointer;box-shadow:none}
 .server-config-metrics-v238 button:hover{border-color:var(--cluster-border-strong);background:var(--cluster-surface-2)}
 .server-config-metrics-v238 span,.server-config-metrics-v238 em{font-size:.7rem;color:var(--muted);font-style:normal}
 .server-config-metrics-v238 strong{font-size:1.15rem}
 .server-config-overview-grid-v238{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);align-items:start;}
-.server-config-runtime-v238,.server-config-health-v238,.server-config-notes-v238,.server-config-release-v238,.server-config-operations-v238,.server-config-sessions-v238,.server-config-index-v238{display:grid;gap:12px;min-width:0;}
+.server-config-runtime-v238,
+.server-config-health-v238,
+.server-config-notes-v238,
+.server-config-release-v238,
+.server-config-operations-v238,
+.server-config-sessions-v238{display:grid;gap:12px;min-width:0;}
 .server-config-group-head-v238{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.server-config-group-head-v238 h2,.server-config-index-head-v238 h2{margin:0;font-size:1rem}
-.server-config-group-head-v238>span,.server-config-index-head-v238 span{font-size:.7rem;color:var(--muted)}
+.server-config-group-head-v238 h2{margin:0;font-size:1rem}
+.server-config-group-head-v238>span{font-size:.7rem;color:var(--muted)}
 .server-config-runtime-v238 dl,.server-config-release-v238 dl{display:grid;gap:0;margin:0}
 .server-config-runtime-v238 dl>div,.server-config-release-v238 dl>div{display:grid;grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--border)}
 .server-config-runtime-v238 dl>div:last-child,.server-config-release-v238 dl>div:last-child{border-bottom:0}
@@ -27,7 +31,7 @@
 .server-config-notes-v238 li{font-size:.78rem}
 .server-config-groups-v238{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--space-3);align-items:start;}
 .server-config-group-v238{display:grid;gap:12px;min-width:0;}
-.server-config-fields-v238{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.server-config-index-grid-v238{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:9px}
+.server-config-fields-v238{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .server-config-field-v238{display:grid;gap:6px;min-width:0;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
 .server-config-field-v238.is-dirty{border-color:var(--warning)}
 .server-config-field-v238>span{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
@@ -40,21 +44,13 @@
 .server-config-toggle-v238{grid-template-columns:minmax(0,1fr) auto;align-items:center;cursor:pointer;}
 .server-config-toggle-v238>span{display:grid;justify-content:start;gap:4px}
 .server-config-toggle-v238 input{width:auto}
-.server-config-index-head-v238{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.server-config-index-head-v238>div{display:grid;gap:3px}
-.server-config-index-head-v238 input{width:min(440px,48vw)}
-.server-config-key-cloud-v238{display:flex;gap:6px;flex-wrap:wrap}
-.server-config-key-cloud-v238 code,.server-config-missing-v238 code{padding:5px 7px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:.64rem}
-.server-config-missing-v238{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px;border:1px solid var(--danger);border-radius:9px}
-.server-config-missing-v238 strong{width:100%;font-size:.75rem}
 .server-session-list-v238,.server-backup-list-v238{display:grid;gap:8px}
 .server-session-list-v238 article,.server-backup-list-v238 article{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
 .server-session-list-v238 article>div:first-child,.server-backup-list-v238 article>div:first-child{display:grid;gap:3px;min-width:0}
 .server-session-list-v238 span,.server-session-list-v238 em,.server-backup-list-v238 span,.server-backup-list-v238 em{font-size:.7rem;color:var(--muted);font-style:normal;overflow-wrap:anywhere}
 @media  (max-width:1000px) { .server-config-overview-grid-v238{grid-template-columns:1fr} }
 @media  (max-width:720px) {   .server-config-metrics-v238{grid-template-columns:repeat(2,minmax(0,1fr))} .server-config-fields-v238,
-.server-config-index-grid-v238,
-.server-config-health-grid-v238{grid-template-columns:1fr} .server-config-field-v238.span-2{grid-column:auto} .server-config-index-head-v238{align-items:stretch;flex-direction:column} .server-config-index-head-v238 input{width:100%} .server-session-list-v238 article,
+.server-config-health-grid-v238{grid-template-columns:1fr} .server-config-field-v238.span-2{grid-column:auto} .server-session-list-v238 article,
 .server-backup-list-v238 article{align-items:flex-start;flex-direction:column}  }
 
 .admin-page-v064{width:min(100%,1900px);max-width:1900px;margin-inline:auto;align-content:start}

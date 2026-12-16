@@ -64,7 +64,7 @@ export function openPinSettings() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
     new CustomEvent("cluster:open-account-settings", {
-      detail: { section: "pin" },
+      detail: { section: "privacy" },
     }),
   );
 }
