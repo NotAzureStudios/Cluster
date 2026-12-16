@@ -38,13 +38,13 @@ export async function resolveLibraryBulkCollectionSelection(input: {
     if (collection.projectId) clauses.push({ projectId: collection.projectId });
     if (compiled.query.folderScope) {
       const anchor = await tx.libraryItem.findUnique({ where: { id: compiled.query.folderScope.folderId }, include });
-      if (!anchor || anchor.type !== "folder" || anchor.lifecycleState === "destroyed" || ["archived", "trashed"].includes(anchor.status) || !canContribute(context, anchor)) {
+      if (!anchor || anchor.type !== "folder" || ["archived", "trashed"].includes(anchor.status) || !canContribute(context, anchor)) {
         throw new LibraryBulkCollectionError("LIBRARY_BULK_COLLECTION_FOLDER_DENIED", "The Smart Collection folder scope is not editable.", 403);
       }
       let folderIds: string[];
       try {
         folderIds = await librarySmartCollectionDescendantFolders(anchor.id, (parents, take) => tx.libraryItem.findMany({
-          where: { type: "folder", parentId: { in: parents }, status: { notIn: ["trashed", "archived"] }, lifecycleState: { not: "destroyed" } },
+          where: { type: "folder", parentId: { in: parents }, status: { notIn: ["trashed", "archived"] } },
           select: { id: true }, take,
         }));
       } catch { throw new LibraryBulkCollectionError("LIBRARY_BULK_COLLECTION_SCOPE_LIMIT", "The Smart Collection folder tree exceeds safe limits."); }

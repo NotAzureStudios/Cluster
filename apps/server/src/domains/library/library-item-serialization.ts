@@ -83,7 +83,6 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       approvedAt: item.approvedAt,
       visibility: item.visibility,
       classification: item.classification,
-      lifecycleState: item.lifecycleState,
       retentionPolicyKey: item.retentionPolicyKey || null,
       retentionUntil: item.retentionUntil || null,
       legalHold: Boolean(item.legalHold),

@@ -1,3 +1,4 @@
+import { isLibraryItemTrashed, LIBRARY_ITEM_STATUS_LABELS, normalizeLibraryItemStatus } from "@cluster/shared";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, queryApi } from "../../core/api";
@@ -142,7 +143,7 @@ export function LibraryGovernancePanel({ item, onSaved }: Props) {
   const [retentionUntil, setRetentionUntil] = useState(inputDate(item.retentionUntil));
   const [legalHold, setLegalHold] = useState(Boolean(item.legalHold));
 
-  const trashed = item.status === "trashed" || item.lifecycleState === "trashed";
+  const trashed = isLibraryItemTrashed(item);
   const dependencyCount = useMemo(() => (preview?.dependencies.children || 0) + (preview?.dependencies.backlinks || 0) + (preview?.dependencies.versions || 0), [preview]);
 
   async function loadEvidence(force = false) {
@@ -399,7 +400,7 @@ export function LibraryGovernancePanel({ item, onSaved }: Props) {
     <section className="library-governance-summary-v516">
       <div>
         <span>Lifecycle</span>
-        <strong>{readableKind(item.lifecycleState || item.status || "active")}</strong>
+        <strong>{LIBRARY_ITEM_STATUS_LABELS[normalizeLibraryItemStatus(item.status)]}</strong>
       </div>
       <div>
         <span>Retention</span>

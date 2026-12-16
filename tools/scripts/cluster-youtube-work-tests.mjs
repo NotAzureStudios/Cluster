@@ -77,6 +77,6 @@ check("new comments arrive flagged and new", rows.get("c3").flags === "" && rows
 const routes = fs.readFileSync(new URL("../../apps/server/src/domains/youtube/youtube-routes.ts", import.meta.url), "utf8");
 check("triage needs edit access", /app\.patch\("\/api\/youtube\/comments\/:commentId"[\s\S]*?tool\(request, reply, "edit"\)/.test(routes));
 const migration = fs.readFileSync(new URL("../../apps/server/src/core/storage-migrations.ts", import.meta.url), "utf8");
-check("the comments migration is required", migration.includes('"20261213000000_youtube_planner_comments"') && fs.existsSync(new URL("../../apps/server/prisma/migrations/20261213000000_youtube_planner_comments/migration.sql", import.meta.url)));
+check("the comments migration is required", (migration.match(/REQUIRED_LATEST_MIGRATION = "(\d{14})_/)?.[1] || "") >= "20261213000000" && fs.existsSync(new URL("../../apps/server/prisma/migrations/20261213000000_youtube_planner_comments/migration.sql", import.meta.url)));
 
 console.log(`\n${passed} Channels work-tool checks passed`);

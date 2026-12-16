@@ -46,7 +46,7 @@ const { registerLibrary9E2JobHandlers } = module.exports;
 let checks = 0;
 async function check(label, { stale = false, updateFailure = false } = {}) {
   let snapshots = 0, itemRevision = stale ? 6 : 5, committed = false;
-  const existing = { id: 'file-1', revision: 5, type: 'file', status: 'active', lifecycleState: 'active', originalName: 'asset.bin', metadata: '{}', ownerId: 'user-1' };
+  const existing = { id: 'file-1', revision: 5, type: 'file', status: 'active', originalName: 'asset.bin', metadata: '{}', ownerId: 'user-1' };
   const tx = () => {
     let pendingSnapshots = 0, pendingRevision = itemRevision;
     return {
