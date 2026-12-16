@@ -55,6 +55,7 @@
     "cluster:0536:source-review": "node tools/scripts/cluster-0536-source-review-workflow-tests.mjs",
     "cluster:0534:board-closeout": "node tools/scripts/cluster-0534-board-workflow-tests.mjs",
     "cluster:0533:library-closeout": "node tools/scripts/cluster-0533-library-closeout-tests.mjs",
+    "cluster:live:cleanup": "node tools/scripts/cluster-live-cleanup-tests.mjs",
     "cluster:0531:desktop-files": "node tools/scripts/cluster-0531-desktop-file-updater-assertions.mjs",
     "cluster:0530:work-library": "node tools/scripts/cluster-0530-work-library-assertions.mjs",
     "cluster:0528:work-library": "node tools/scripts/cluster-0528-work-library-assertions.mjs",
