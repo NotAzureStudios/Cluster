@@ -1,0 +1,40 @@
+name: Profile employee start date
+
+on:
+  pull_request:
+    branches: [development]
+    paths:
+      - 'packages/renderer/src/features/people/ProfileHero.tsx'
+      - 'packages/renderer/src/features/people/PeoplePages.tsx'
+      - 'packages/renderer/src/features/people/people-start-date.ts'
+      - 'apps/server/src/app/server-services-request-domain.ts'
+      - 'tools/scripts/cluster-profile-start-date-tests.mjs'
+      - '.github/workflows/profile-start-date.yml'
+  push:
+    branches: [fix/profile-employee-start-date]
+    paths:
+      - 'packages/renderer/src/features/people/ProfileHero.tsx'
+      - 'packages/renderer/src/features/people/PeoplePages.tsx'
+      - 'packages/renderer/src/features/people/people-start-date.ts'
+      - 'apps/server/src/app/server-services-request-domain.ts'
+      - 'tools/scripts/cluster-profile-start-date-tests.mjs'
+      - '.github/workflows/profile-start-date.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  profile-start-date-contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.20.0'
+      - run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-profile-start-date-tests.mjs

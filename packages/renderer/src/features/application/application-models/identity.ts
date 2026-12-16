@@ -1,9 +1,9 @@
 import type { ProjectPermissions, ToolPermissions } from "../../../core/permissions";
-import type { ClusterWorkSourceKind, SharedWorkReference } from "@cluster/shared";
+import type { ClusterLifecycleStatus, ClusterWorkSourceKind, SharedWorkReference } from "@cluster/shared";
 
 export type EntityKind = ClusterWorkSourceKind | "ticket" | "meeting" | "milestone" | "comment" | "notification" | "approval" | "time";
 
-export type EntityLifecycleStatus = "draft" | "active" | "in-review" | "approved" | "needs-update" | "deprecated" | "archived";
+export type EntityLifecycleStatus = ClusterLifecycleStatus;
 
 export type EntityVisibility = "internal" | "external" | "public" | "private";
 

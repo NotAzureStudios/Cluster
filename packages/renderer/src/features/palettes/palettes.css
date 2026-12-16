@@ -72,10 +72,15 @@
 .palette-picker { display: grid; gap: 8px; }
 .palette-picker__group { display: grid; gap: 4px; }
 .palette-picker__group > small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--cluster-font-size-xs); font-weight: 600; }
-.palette-picker__group > small em { color: var(--accent); font-style: normal; font-weight: 500; }
 .palette-picker__swatches { display: flex; flex-wrap: wrap; gap: 4px; }
 .palette-picker__swatches button { width: 22px; height: 22px; padding: 0; border: 1px solid rgb(0 0 0 / .12); border-radius: 6px; cursor: pointer; }
 .palette-picker__swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--cluster-workbench-panel, #fff), 0 0 0 4px var(--accent); }
 .palette-strip--glyph { flex: none; display: inline-grid; grid-template-columns: 1fr 1fr; border-radius: 22%; }
 .palette-strip--glyph > span:nth-child(n + 5) { display: none; }
 .palette-strip__empty { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted) 25%, transparent) 0 6px, transparent 6px 12px); }
+.palette-picker__swatches .palette-picker__save { display: inline-grid; place-items: center; border: 1.5px dashed color-mix(in srgb, var(--muted) 55%, transparent); background: transparent; color: var(--muted); }
+.palette-picker__swatches .palette-picker__save:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.palette-picker__swatches .palette-picker__save:disabled { opacity: .4; cursor: default; }
+.palette-picker__save .cluster-icon, .palette-picker__save svg { width: 12px; height: 12px; }
+.palette-picker__hint { align-self: center; color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.palette-editor__save-mine { align-self: flex-start; }

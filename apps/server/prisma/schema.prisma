@@ -2582,7 +2582,6 @@ model LibraryItem {
   type        String   @default("note")
   status      String   @default("active")
   reviewState String   @default("draft")
-  lifecycleState String @default("active")
   priority    String   @default("medium")
   tags        String   @default("[]")
   externalUrl String?
@@ -2648,7 +2647,6 @@ model LibraryItem {
   @@index([reviewerId])
   @@index([type])
   @@index([status])
-  @@index([lifecycleState, updatedAt])
   @@index([classification])
   @@index([retentionUntil])
   @@index([legalHold, retentionUntil])
@@ -2677,7 +2675,6 @@ model LibraryVersion {
   title          String
   body           String?
   status         String
-  lifecycleState String
   classification String
   visibility     String
   fileName       String?
@@ -4211,7 +4208,6 @@ model LibraryHierarchyLifecycleEntry {
   itemId            String
   action            String
   priorStatus       String
-  priorLifecycleState String
   priorDeletedAt    DateTime?
   priorDeletedById  String?
   appliedRevision   Int

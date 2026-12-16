@@ -29,7 +29,21 @@ export function registerPresenceRoutes(deps: any) {
   deps.app.post("/api/me/heartbeat", async (request: any, reply: any) => {
     const user = await deps.getCurrentUser(request);
     if (!user) return apiError(request, reply, 401, "AUTH_REQUIRED", "Login required.");
-    return service.heartbeat(user);
+    await service.heartbeat(user);
+    // The heartbeat answers with everyone's current presence, so a connected client
+    // refreshes every activity indicator with one request per heartbeat interval.
+    const peopleAccess = async (minimum: "view" | "manage") => {
+      try {
+        const decision = await deps.authorization.authorize(request, minimum, { kind: "tool", tool: "people" }, { minimum, surface: "api" });
+        return Boolean(decision?.allowed);
+      } catch {
+        return false;
+      }
+    };
+    const canSeePeople = await peopleAccess("view");
+    const canSeePrivate = canSeePeople && await peopleAccess("manage");
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, presence: await service.snapshot(user, { canSeePeople, canSeePrivate }) };
   });
 
   deps.app.patch("/api/me/presence", async (request: any, reply: any) => {

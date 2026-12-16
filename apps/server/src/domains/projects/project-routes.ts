@@ -236,7 +236,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
     ]);
     // Pinned files first, then the most recently changed, filtered by item access.
     const fileCandidates = hasTool("library") ? await prisma.libraryItem.findMany({
-      where: { projectId: project.id, type: { not: "folder" }, status: "active", lifecycleState: "active" },
+      where: { projectId: project.id, type: { not: "folder" }, status: "active" },
       orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
       take: 24,
       select: { id: true, title: true, type: true, pinned: true, updatedAt: true },

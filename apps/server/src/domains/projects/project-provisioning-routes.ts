@@ -38,7 +38,7 @@ export function registerProjectProvisioningRoutes(input: {
       },
     });
     if (!source) return null;
-    const folders = source.libraryFolderId ? await prisma.libraryItem.findMany({ where: { parentId: source.libraryFolderId, type: "folder", deletedAt: null, status: { notIn: ["archived", "trashed"] } }, orderBy: [{ manualOrder: "asc" }, { title: "asc" }], take: 60, select: { title: true } }) : [];
+    const folders = source.libraryFolderId ? await prisma.libraryItem.findMany({ where: { parentId: source.libraryFolderId, type: "folder", status: { notIn: ["archived", "trashed"] } }, orderBy: [{ manualOrder: "asc" }, { title: "asc" }], take: 60, select: { title: true } }) : [];
     let pinnedLinks: Array<{ label: string; url: string }> = [];
     try { const parsed = JSON.parse(source.pinnedLinks || "[]"); if (Array.isArray(parsed)) pinnedLinks = parsed.slice(0, 12); } catch { /* keep none */ }
     return {

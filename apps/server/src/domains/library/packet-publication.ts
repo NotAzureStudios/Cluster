@@ -59,7 +59,7 @@ export function buildPacketReleaseManifest(packet: any, definition: any, sourceI
     throw new Error("PACKET_PDF_WATERMARK_INVALID");
   const publicationWatermarkLabel = watermarkLabel.trim();
   const entries = sourceItems.map((item) => {
-    if (item.status === "archived" || item.status === "trashed" || item.deletedAt) throw new Error("PACKET_SOURCE_INACTIVE");
+    if (item.status === "archived" || item.status === "trashed") throw new Error("PACKET_SOURCE_INACTIVE");
     if (item.fileName && !/^[a-fA-F0-9]{64}$/.test(String(item.checksumSha256 || ""))) throw new Error("PACKET_SOURCE_UNVERIFIED");
     return {
       sourceId: String(item.id), parentId: String(item.parentId), revision: Number(item.revision),

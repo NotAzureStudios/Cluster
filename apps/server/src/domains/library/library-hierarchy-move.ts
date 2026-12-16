@@ -1,3 +1,4 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
 import { adoptLibraryProject } from "./library-effective-retention.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -45,7 +46,7 @@ export const libraryHierarchyItemInclude = {
 
 function digest(input: unknown) { return createHash("sha256").update(JSON.stringify(input)).digest("hex"); }
 function rowIdentity(item: any) {
-  return [item.id, item.parentId || null, item.projectId || null, item.revision, item.type, item.status, item.lifecycleState, item.deletedAt ? new Date(item.deletedAt).toISOString() : null,
+  return [item.id, item.parentId || null, item.projectId || null, item.revision, item.type, item.status, item.deletedAt ? new Date(item.deletedAt).toISOString() : null,
     !!item.legalHold, item.retentionUntil ? new Date(item.retentionUntil).toISOString() : null];
 }
 export function libraryHierarchyFingerprint(rows: readonly any[]): string {
@@ -110,7 +111,7 @@ export async function inspectLibraryHierarchyMove(input: {
     if (affected > LIBRARY_HIERARCHY_IMPACT_LIMIT) throw new LibraryBulkGuardError("LIBRARY_HIERARCHY_SCOPE_LIMIT", "The selected hierarchy contains more than 5,000 records. Split the operation.");
     if (tree.some(row => visited.has(row.id))) throw new LibraryBulkGuardError("LIBRARY_HIERARCHY_OVERLAP", "Selected roots overlap; select parent folders only.");
     for (const row of tree) visited.add(row.id);
-    if (tree.some(row => row.deletedAt || ["trashed", "destroyed"].includes(row.lifecycleState) || row.status === "trashed"))
+    if (tree.some(row => isLibraryItemTrashed(row)))
       throw new LibraryBulkGuardError("LIBRARY_HIERARCHY_TRASHED_CHILD", "Restore separately trashed descendants before relocating the hierarchy.");
     if (tree.some(row => (row.projectId || null) !== (current.projectId || null)) || (destination && (destination.projectId || null) !== (current.projectId || null)))
       throw new LibraryBulkGuardError("LIBRARY_HIERARCHY_PROJECT_BOUNDARY", "Hierarchy moves cannot silently cross Project ownership boundaries.", 403);
