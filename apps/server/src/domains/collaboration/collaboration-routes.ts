@@ -112,6 +112,10 @@ app.get("/api/collaboration/stream", async (request, reply) => {
   };
   request.raw.once("close", cleanup);
   request.raw.once("error", cleanup);
+  // A server-side end (tool disabled, access revoked) does not always close
+  // request.raw, so watch the response too.
+  reply.raw.once("close", cleanup);
+  reply.raw.once("finish", cleanup);
   collaborationRuntime.addStream(query.tool, query.resourceId, client);
   collaborationRuntime.sendEvent(client, "ready", {
     ok: true,
