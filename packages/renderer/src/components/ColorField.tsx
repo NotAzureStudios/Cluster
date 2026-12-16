@@ -124,7 +124,7 @@ function ColorPickerPanel({ value, onChange, swatches, label, onDone }: { value:
 
     {view === "palette" ? <div className="cluster-color-palette-view-v458">
       {paletteGroups.length ? <div className="palette-picker">{paletteGroups.map((entry) => <section key={entry.id} className="palette-picker__group" aria-label={`${entry.title} palette`}>
-        <small>{entry.title || "Untitled palette"}{entry.palette.studio ? <em>Studio</em> : entry.palette.personal ? <em>Yours</em> : entry.assigned ? <em>This project</em> : null}</small>
+        <small>{entry.title || "Untitled palette"}</small>
         <div className="palette-picker__swatches">{entry.palette.colors.map((color, index) => <button key={`${color.hex}-${index}`} type="button" style={{ background: color.hex }} title={`${color.name ? `${color.name} · ` : ""}${color.hex.toUpperCase()}`} aria-label={`Use ${color.name || color.hex} from ${entry.title}`} aria-pressed={safeValue === color.hex} onClick={() => apply(color.hex, true)} />)}
           {entry.palette.personal && entry.canEdit !== false ? <button type="button" className="palette-picker__save" title={`Save ${safeValue.toUpperCase()} to your palette`} aria-label={`Save ${safeValue.toUpperCase()} to your palette`} disabled={entry.palette.colors.some((color) => color.hex === safeValue)} onClick={() => void savePersonalColor(safeValue)}><ClusterIcon name="plus" /></button> : null}
           {entry.palette.personal && !entry.palette.colors.length ? <span className="palette-picker__hint">Save colors you use often</span> : null}</div>

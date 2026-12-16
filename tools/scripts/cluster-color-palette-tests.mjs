@@ -186,7 +186,7 @@ check('saving a color appends once, checks the revision and stops when full', ()
 check('color pickers show your palette with a save button', () => {
   assert.ok(colorField.includes('entry.palette.colors.length || entry.palette.personal'));
   assert.ok(colorField.includes('onClick={() => void savePersonalColor(safeValue)}'));
-  assert.ok(colorField.includes('<em>Yours</em>'));
+  assert.ok(!/<em>(Studio|Yours|This project)<\/em>/.test(colorField), 'picker rows show only the palette name');
   assert.ok(store.includes('"/api/library/palettes/mine/colors"'));
 });
 check('other palettes can save a color or shade to your palette', () => {
