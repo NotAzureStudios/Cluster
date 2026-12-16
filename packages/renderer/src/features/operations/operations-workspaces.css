@@ -19,25 +19,20 @@
 .work-link-list-v121, .meeting-list-v121, .audit-row-list-v121{ display: grid; gap: 10px; }
 
 .work-link-list-v121 article,
-.project-role-list-v121 article,
 .meeting-list-v121 article,
 .audit-row-list-v121 article { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); text-align: left; }
 
 .work-link-list-v121 article span,
-.project-role-list-v121 article span,
 .meeting-list-v121 article span,
 .audit-row-list-v121 article span { color: var(--muted); }
 .work-link-summary-v121{ display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
 
-.work-link-summary-v121 span,
-.project-role-summary-v121 span { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 999px; padding: 7px 10px; background: var(--surface); color: var(--muted); }
+.work-link-summary-v121 span { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 999px; padding: 7px 10px; background: var(--surface); color: var(--muted); }
 
-.project-role-list-v121 article,
 .meeting-list-v121 article { grid-template-columns: minmax(180px, 1fr) auto auto; align-items: center; }
 
 @media (max-width: 860px) {
 .work-link-list-v121 article,
-.project-role-list-v121 article,
 .meeting-list-v121 article { grid-template-columns: 1fr; }
 }
 
@@ -62,8 +57,7 @@
 .project-budget-list-v123 article span { display: block; color: var(--muted); font-size: .82rem; }
 .time-correction-form-v123{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
 
-.time-correction-form-v123 .full,
-.project-budget-form-v123 .full { grid-column: 1 / -1; }
+.time-correction-form-v123 .full { grid-column: 1 / -1; }
 
 .build-artifact-list-v123 article { grid-template-columns: minmax(0, 1fr) auto auto; }
 
@@ -201,14 +195,6 @@
 .work-link-summary-v125 { flex-wrap: wrap; gap: .5rem; }
 .work-link-list-v125 article { grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr) auto auto; align-items: center; }
 .work-link-list-v125 small { color: var(--muted); font-size: .78rem; }
-.data-model-fields-v125 { display: flex; flex-wrap: wrap; gap: .45rem; margin: .75rem 0 1rem; }
-.data-model-fields-v125 span { border: 1px solid var(--border); background: var(--surface-soft); border-radius: 999px; padding: .34rem .62rem; color: var(--text-muted); font-size: .78rem; }
-.data-model-grid-v125 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; }
-.data-model-grid-v125 article { border: 1px solid var(--border); background: var(--surface-soft); border-radius: var(--radius-md); padding: .85rem; display: grid; gap: .45rem; }
-.data-model-grid-v125 article div { display: flex; justify-content: space-between; gap: .75rem; align-items: start; }
-.data-model-grid-v125 article strong { color: var(--text); }
-.data-model-grid-v125 article span, .data-model-grid-v125 article p { color: var(--text-muted); font-size: .82rem; margin: 0; }
-.data-model-grid-v125 article b { font-size: 1.45rem; }
 @media  (max-width: 1100px) { .work-link-form-v125 { grid-template-columns: repeat(2, minmax(0, 1fr)); }  .work-link-list-v125 article { grid-template-columns: 1fr; align-items: start; } }
 .role-home-panel-v126 { border-style: solid; overflow: hidden; }
 .role-home-panel-v126.lead { box-shadow: none; }
@@ -281,18 +267,6 @@
 .attachments-hub-v135.compact .attachment-form-v135 { display: none; }
 @media  (max-width: 1100px) { .attachment-form-v135 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media  (max-width: 720px) { .attachment-list-v135 article { grid-template-columns: 1fr; } .attachment-meta-v135 { justify-items: start; } }
-.control-domain-card-v136 { padding: 14px; text-align: left; display: grid; gap: 6px; color: var(--text); cursor: pointer; }
-.control-domain-card-v136 span { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; }
-.control-domain-card-v136 em { color: var(--muted); font-style: normal; }
-.control-domain-card-v136 { min-height: 158px; align-content: start; position: relative; overflow: hidden; }
-.control-domain-card-v136::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--border-strong, var(--border)); }
-.control-domain-card-v136.pass::before { background: var(--success, #38a169); }
-.control-domain-card-v136.warn::before { background: var(--warning, #d69e2e); }
-.control-domain-card-v136.fail::before { background: var(--danger, #e53e3e); }
-.control-domain-card-v136 strong { font-size: 1rem; }
-.control-domain-card-v136 p { color: var(--muted); margin: 0; line-height: 1.35; }
-.control-domain-card-v136 div { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.control-domain-card-v136 b { font-size: 1.1rem; }
 .persistence-panel-v137 .section-heading { align-items: flex-start; }
 
 /* Block 13 registry decomposition: operations onboarding/drawer/empty-state ownership. */
@@ -312,7 +286,6 @@
 
 /* Block 15: Operations owns lifecycle/work-link presentation; removed from lazy Library CSS. */
 .work-link-manager-v125 .section-heading,
-.data-model-panel-v125 .section-heading,
 .library-lifecycle-panel-v125 .section-heading { align-items: flex-start; }
 .library-lifecycle-strip-v125 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .65rem; margin-bottom: .85rem; }
 .library-lifecycle-strip-v125 button { text-align: left; border: 1px solid var(--border); background: var(--surface-soft); border-radius: var(--radius-md); padding: .75rem; display: grid; gap: .25rem; cursor: default; color: var(--text); }
@@ -335,4 +308,4 @@
   .operations-visual-intelligence-v504 { overflow: hidden; }
   .operations-visual-intelligence-v504 .cluster-pipeline { overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-inline: contain; }
   .operations-visual-intelligence-v504 .cluster-pipeline > li { scroll-snap-align: start; }
-}.operations-overview-layout{grid-template-columns:minmax(0,1fr) minmax(260px,320px) !important;gap:10px !important}.operations-action-queue,.operations-system-health{box-shadow:none !important}@media(max-width:980px){.operations-overview-layout{grid-template-columns:1fr !important}}
+}.operations-action-queue{box-shadow:none !important}

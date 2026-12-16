@@ -7,7 +7,7 @@ const read=rel=>fs.readFileSync(path.join(root,rel),'utf8');
 let count=0;
 function check(label,fn){fn();count++;console.log('PASS',label)}
 const material=read('packages/renderer/src/styles/visual-system.css');
-const shell=read('packages/renderer/src/features/shell/shell-v2.css');
+const shell=read('packages/renderer/src/features/shell/shell-frame.css');
 const workspace=read('packages/renderer/src/styles/workspace-contract.css');
 const popup=read('packages/renderer/src/components/ClusterFloatingSurface.tsx');
 const focus=read('packages/renderer/src/core/dialog-focus.ts');
@@ -39,9 +39,10 @@ check('touch shell retains 44px pointer targets for navigation and pin actions',
  assert.match(shell,/min-height: 44px/);
  assert.match(shell,/min-width: 44px/);
 });
-check('sidebar, project meta, taskbar labels use readable minima',()=>{
- assert.match(shell,/font-size: max\(13px, \.8125rem\)/);
- assert.match(shell,/font-size: max\(12px, \.75rem\)/);
+check('window frame sizes text only from the design-system type scale',()=>{
+ const sizes=[...shell.matchAll(/font-size:\s*([^;}]+)/g)].map((m)=>m[1].replace(/\s*!important/,'').trim());
+ assert.ok(sizes.length>0);
+ for(const size of sizes) assert.ok(size==='0'||/^var\(--cluster-font-size-[a-z0-9]+\)$/.test(size),size);
 });
 check('modal gets stable generated ID, without overriding caller ID',()=>{
  assert.match(modal,/const generatedId = useId\(\)/);

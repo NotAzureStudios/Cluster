@@ -7,7 +7,6 @@
 .filter-menu-v0102[open] summary { margin-bottom: 10px !important; padding-bottom: 10px !important; border-bottom: 1px solid color-mix(in srgb, var(--border-soft) 88%, transparent) !important; }
 .filter-menu-v0102:not(.cluster-field-v425)[open] summary::after { transform: rotate(180deg); }
 .filter-menu-content-v0102 .field,
-.filter-menu-content-v0102 .control-field,
 .filter-menu-content-v0102 .toggle-line,
 .filter-menu-content-v0102 .tool-check{ min-width: 0 !important; margin: 0 !important; }
 :root[data-theme="light"] .filter-menu-v0102, :root[data-theme="light"] .filter-menu-v0102 summary em, :root[data-theme="light"] .filter-menu-v0102:not(.cluster-field-v425) summary::after { background: color-mix(in srgb, var(--cluster-white) 92%, transparent) !important; border-color: rgba(6, 6, 7, .085) !important; box-shadow: none !important; }

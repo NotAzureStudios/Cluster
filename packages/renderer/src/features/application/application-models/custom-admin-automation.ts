@@ -68,16 +68,16 @@ export type VersionSnapshotRecord = {
 
 export type CustomFieldValueRecord = ClusterCustomFieldValue & { updatedAt: string };
 
-export type StudioSettingsSection = "identity" | "domains" | "privacy" | "kiosk" | "studioSystems" | "people" | "roles" | "departments" | "onboarding" | "offboarding" | "defaults" | "createFields" | "customFields" | "automations" | "workflow" | "builds" | "versioning" | "qa" | "starters" | "projectTypes" | "whiteboards";
+export type StudioSettingsSection = "identity" | "privacy" | "kiosk" | "studioSystems" | "departments" | "roles" | "onboarding" | "offboarding" | "defaults" | "projectTypes" | "customFields" | "whiteboards" | "builds" | "versioning" | "qa" | "automations";
 
-export type ServerConfigSection = "overview" | "network" | "domains" | "portal" | "security" | "storage" | "backups" | "performance" | "maintenance" | "integrations" | "sessions" | "advanced";
+export type ServerConfigSection = "overview" | "network" | "domains" | "security" | "storage" | "backups" | "performance" | "maintenance" | "integrations";
 
 export type ServerConfigFieldType = "text" | "password" | "number" | "boolean" | "textarea" | "select" | "timezone" | "date" | "time";
 
 export type ServerConfigField = {
   key: keyof Settings;
   label: string;
-  section: Exclude<ServerConfigSection, "overview" | "sessions" | "advanced">;
+  section: Exclude<ServerConfigSection, "overview" | "domains">;
   group: string;
   type: ServerConfigFieldType;
   placeholder?: string;

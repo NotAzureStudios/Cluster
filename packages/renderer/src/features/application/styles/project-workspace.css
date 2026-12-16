@@ -1,21 +1,7 @@
 /* v0.489 Project subsystem Phase 1: shared Boards/Whiteboards workspace shell. */
-.project-workspace-shell-v489 {
-  min-width: 0;
-}
 
 .project-workspace-body-v489 {
   min-width: 0;
-}
-
-.project-workspace-status-v489 {
-  margin: 0 var(--space-4, 16px) var(--space-3, 12px);
-  padding: 8px 11px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  background: var(--surface-soft);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .project-resource-switcher-v489 {

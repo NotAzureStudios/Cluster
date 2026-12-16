@@ -4,10 +4,6 @@
 .managed-auth-form { display: grid; gap: 14px; }
 .managed-auth-form .field { display: grid; gap: 7px; }
 .managed-auth-form small { color: var(--muted-text, #8d96a7); line-height: 1.45; }
-.managed-auth-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border: 1px solid var(--border-color, color-mix(in srgb, var(--cluster-white) 12%, transparent)); border-radius: var(--radius, 12px); background: rgba(127,127,127,.08); }
-.managed-auth-mode-switch button { border: 0; border-radius: calc(var(--radius, 12px) - 4px); padding: 10px 12px; background: transparent; color: inherit; cursor: pointer; }
-.managed-auth-mode-switch button.active { background: var(--accent-color, var(--cluster-cyan-400)); color: white; }
-.managed-auth-code-input { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
 .managed-auth-submit { width: 100%; justify-content: center; }
 .managed-auth-development { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-color, color-mix(in srgb, var(--cluster-white) 12%, transparent)); }
 .managed-auth-development span { color: var(--muted-text, #8d96a7); font-size: .88rem; }
@@ -35,8 +31,6 @@
 .managed-auth-legal-v362 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 10px; row-gap: 6px; padding-top: 4px; font-size: .8rem; }
 .managed-auth-legal-v362 a { color: var(--muted-text, #8d96a7); text-decoration: none; white-space: nowrap; }
 .managed-auth-legal-v362 a:hover { color: var(--accent-color, var(--cluster-cyan-400)); text-decoration: underline; }
-
-.managed-auth-internal-v445{color:var(--muted-text);opacity:.78;white-space:nowrap}.managed-auth-internal-v445::after{content:"·";margin-left:10px;opacity:.65}
 
 /* v0.473 identity and recovery */
 .managed-auth-v473 .managed-auth-card{width:min(460px,calc(100vw - 28px));padding:22px}.managed-auth-v473 .managed-auth-card h1{font-size:1.5rem;margin-bottom:4px}.managed-auth-v473 .managed-auth-card>.muted{font-size:.8rem;line-height:1.45}.managed-auth-password-v473>div{display:grid;grid-template-columns:minmax(0,1fr) auto}.managed-auth-password-v473>div input{border-radius:8px 0 0 8px}.managed-auth-password-v473>div button{min-width:58px;border:1px solid var(--border);border-left:0;border-radius:0 8px 8px 0;background:var(--surface-soft);color:var(--soft-text);font:inherit;font-size:.72rem;font-weight:650;cursor:pointer}.managed-auth-password-v473>div button:hover{background:var(--surface-hover)}.managed-auth-help-v473{display:flex;align-items:center;justify-content:space-between;gap:10px}.managed-auth-help-v473 button{padding:0;border:0;background:transparent;color:var(--cluster-focus-color);font:inherit;font-size:.73rem;cursor:pointer}.managed-auth-recovery-form-v473>div:first-child{display:grid;gap:4px;padding-bottom:4px}.managed-auth-recovery-form-v473>div:first-child strong{font-size:.86rem}.managed-auth-recovery-form-v473>div:first-child p{margin:0;color:var(--muted);font-size:.75rem;line-height:1.45}.managed-auth-form .field small{font-size:.68rem;line-height:1.4;color:var(--muted)}

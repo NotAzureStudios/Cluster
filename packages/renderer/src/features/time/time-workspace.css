@@ -203,9 +203,6 @@
 .time-workspace-v212 { gap: 11px; }
 .time-week-label-v212 { min-width: 190px; padding: 5px 10px; }
 .time-week-label-v212 span { display: none; }
-
-/* Consolidated feature refinements. */
-/* Cluster v0.302: feature-owned legacy compatibility rules. */
 /* Extracted from legacy-foundation.css for feature ownership. */
 .time-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .time-form-grid .full { grid-column: 1 / -1; }
@@ -322,8 +319,6 @@
 
 @media (max-width: 760px) {  .section-heading,
 .page-header { display: grid !important; } .button-row { width: 100%; }  }
-
-/* Extracted from legacy-overrides.css for feature ownership. */
 
 /* Phase G Scheduler + Time operating polish. */
 .time-capacity-strip-v418 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 10px; }
@@ -466,8 +461,6 @@
 @media (max-width: 1199px) {
   .time-workspace-v212 > .cluster-tool-header-v228 { position: relative; top: auto; }
   .time-workspace-v212 .cluster-tool-heading-v228 { min-width: 0; }
-  .time-workspace-v212 .cluster-workspace-metrics-v391 { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none; }
-  .time-workspace-v212 .cluster-workspace-metrics-v391::-webkit-scrollbar { display: none; }
   .time-clock-dock-v212 { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.3fr); align-items: start; gap: 14px; padding: 14px; }
   .time-clock-actions-v212 { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
   .time-clock-composer-v212 { grid-template-columns: minmax(180px, 1.35fr) repeat(2, minmax(135px, .75fr)); }

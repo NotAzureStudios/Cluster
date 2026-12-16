@@ -74,25 +74,6 @@
 .project-control-selected-detail-v491>div{display:grid;gap:3px;}
 .project-control-selected-detail-v491 dt{color:var(--text-muted);font-size:0.78rem;}
 .project-control-selected-detail-v491 dd{margin:0;font-weight:600;}
-.project-delivery-lifecycle-v492{display:grid;gap:10px;padding:12px;border:1px solid var(--cluster-workspace-line);border-radius:14px;background:var(--cluster-workspace-surface-muted)}
-.project-delivery-lifecycle-v492.compact{padding:10px}
-.project-delivery-lifecycle-head-v492{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.project-delivery-lifecycle-head-v492>div{display:grid;gap:2px}
-.project-delivery-stage-track-v492{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
-.project-delivery-stage-v492{appearance:none;min-width:0;text-align:left;display:flex;gap:8px;align-items:flex-start;padding:9px;border:1px solid var(--cluster-workspace-line);border-radius:10px;background:var(--cluster-workspace-surface);color:inherit}
-.project-delivery-stage-v492>span{display:grid;place-items:center;min-width:20px;height:20px;border-radius:999px;background:var(--cluster-workspace-surface-muted);font-size:11px;font-weight:700}
-.project-delivery-stage-v492>div{min-width:0;display:grid;gap:2px}
-.project-delivery-stage-v492 strong{font-size:12px}
-.project-delivery-stage-v492 em{font-size:10px;font-style:normal;color:var(--cluster-workspace-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.project-delivery-stage-v492.state-complete{border-color:color-mix(in srgb,var(--success) 44%,var(--cluster-workspace-line));background:color-mix(in srgb,var(--success) 7%,var(--cluster-workspace-surface))}
-.project-delivery-stage-v492.state-active{border-color:color-mix(in srgb,var(--accent) 44%,var(--cluster-workspace-line));background:color-mix(in srgb,var(--accent) 7%,var(--cluster-workspace-surface))}
-.project-delivery-stage-v492.state-blocked{border-color:color-mix(in srgb,var(--danger) 52%,var(--cluster-workspace-line));background:color-mix(in srgb,var(--danger) 7%,var(--cluster-workspace-surface))}
-.project-delivery-stage-v492:disabled{cursor:default;opacity:.9}
-@media(max-width:980px){.project-delivery-stage-track-v492{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(max-width:620px){.project-delivery-stage-track-v492{grid-template-columns:1fr}
-.project-delivery-lifecycle-head-v492{align-items:flex-start;flex-direction:column}
-}
 .project-delivery-risk-v492{display:grid;gap:9px;padding:11px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
 .project-delivery-risk-v492.risk-critical,.project-delivery-risk-v492.risk-high{border-color:color-mix(in srgb,var(--danger) 42%,var(--border));background:color-mix(in srgb,var(--danger) 7%,var(--surface-2))}
 .project-delivery-risk-v492.risk-medium,.project-delivery-risk-v492.risk-low{border-color:color-mix(in srgb,var(--warning) 36%,var(--border))}
@@ -108,53 +89,6 @@
 }
 .project-delivery-ticket-followup-v492{display:grid;gap:10px;padding:12px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--surface-raised);}
 .project-delivery-ticket-followup-v492.risk-critical,.project-delivery-ticket-followup-v492.risk-high{border-color:var(--border-strong);}
-.project-delivery-command-v492{display:grid;gap:12px;padding:13px;border:1px solid var(--cluster-workspace-line);border-radius:14px;background:var(--cluster-workspace-surface)}
-.project-delivery-command-v492.tone-ready{border-color:color-mix(in srgb,var(--success) 42%,var(--cluster-workspace-line));background:color-mix(in srgb,var(--success) 5%,var(--cluster-workspace-surface))}
-.project-delivery-command-v492.tone-hold,.project-delivery-command-v492.tone-blocked{border-color:color-mix(in srgb,var(--danger) 44%,var(--cluster-workspace-line))}
-.project-delivery-command-head-v492{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
-.project-delivery-command-head-v492>div:first-child{display:grid;gap:3px}
-.project-delivery-command-head-v492 h3{margin:0}
-.project-delivery-command-head-v492 span{color:var(--text-muted);font-size:12px}
-.project-delivery-command-metrics-v492{display:grid;justify-items:end}
-.project-delivery-command-metrics-v492 strong{font-size:22px}
-.project-delivery-command-metrics-v492 em{font-size:11px;font-style:normal;color:var(--text-muted)}
-.project-delivery-gates-v492{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px}
-.delivery-gate-v492{display:grid;gap:3px;min-width:0;padding:9px;border:1px solid var(--cluster-workspace-line);border-radius:10px;background:var(--cluster-workspace-surface-muted);color:inherit;text-align:left}
-.delivery-gate-v492>span{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)}
-.delivery-gate-v492 strong{font-size:12px}
-.delivery-gate-v492 em{font-size:10px;font-style:normal;color:var(--text-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.delivery-gate-v492.state-passed{border-color:color-mix(in srgb,var(--success) 35%,var(--cluster-workspace-line))}
-.delivery-gate-v492.state-blocked{border-color:color-mix(in srgb,var(--danger) 45%,var(--cluster-workspace-line));background:color-mix(in srgb,var(--danger) 5%,var(--cluster-workspace-surface-muted))}
-.project-delivery-command-grid-v492{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.project-delivery-command-panel-v492{display:grid;align-content:start;gap:9px;padding:10px;border:1px solid var(--cluster-workspace-line);border-radius:11px;background:var(--cluster-workspace-surface-muted)}
-.project-delivery-command-panel-v492>header{display:grid;gap:2px}
-.project-delivery-command-panel-v492>header span{font-size:11px;color:var(--text-muted)}
-.project-delivery-actions-v492,.project-delivery-exception-v492{display:flex;flex-wrap:wrap;gap:7px}
-.project-delivery-exception-v492>.cluster-select-v227{min-width:180px;flex:1}
-.project-delivery-decision-history-v492,.project-delivery-cycle-list-v492{display:grid;gap:4px}
-.project-delivery-decision-history-v492 span,.project-delivery-cycle-list-v492 span{font-size:10px;color:var(--text-muted)}
-.project-delivery-milestones-v492{display:grid;gap:5px}
-.project-delivery-milestones-v492 button{display:grid;gap:2px;padding:7px;border:1px solid var(--cluster-workspace-line);border-radius:8px;background:var(--cluster-workspace-surface);color:inherit;text-align:left}
-.project-delivery-milestones-v492 span{font-size:10px;color:var(--text-muted)}
-.project-delivery-conflict-v492{margin:0;color:var(--danger);font-size:11px}
-.project-delivery-history-metrics-v492{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
-.project-delivery-history-metrics-v492>div{display:grid;padding:7px;border:1px solid var(--cluster-workspace-line);border-radius:8px}
-.project-delivery-history-metrics-v492 dt{font-size:9px;color:var(--text-muted)}
-.project-delivery-history-metrics-v492 dd{margin:0;font-weight:700}
-.project-delivery-command-foot-v492{display:flex;justify-content:space-between;gap:10px;font-size:10px;color:var(--text-muted)}
-@media(max-width:1050px){.project-delivery-command-grid-v492{grid-template-columns:1fr 1fr}
-.project-delivery-command-panel-v492:last-child{grid-column:1/-1}
-}
-@media(max-width:720px){.project-delivery-command-grid-v492{grid-template-columns:1fr}
-.project-delivery-command-panel-v492:last-child{grid-column:auto}
-.project-delivery-command-head-v492,.project-delivery-command-foot-v492{flex-direction:column}
-.project-delivery-command-metrics-v492{justify-items:start}
-.project-delivery-gates-v492{grid-template-columns:1fr}
-}
-.project-delivery-lifecycle-actions-v492{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 10px;}
-.project-delivery-lifecycle-actions-v492>span{color:var(--text-muted);font-size:12px;}
-.project-delivery-lifecycle-actions-v492>div{display:flex;gap:6px;flex-wrap:wrap;}
-.project-delivery-lifecycle-status-v492{margin:0 0 8px;color:var(--text-muted);font-size:12px;}
 .project-production-evidence-v495{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-1)}
 .project-production-evidence-v495>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .project-production-evidence-v495>header>div:first-child{display:grid;gap:2px}
@@ -219,8 +153,7 @@
 @media (max-width: 760px) {
   .qa-card-row-v085 { grid-template-columns: 1fr; }
   .qa-card-meta-v085 { text-align: left; }
-}
-.project-release-context-disclosure-v30d{border:1px solid var(--border);border-radius:12px;background:var(--surface-1);overflow:visible}.project-release-context-disclosure-v30d>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;cursor:pointer;list-style:none}.project-release-context-disclosure-v30d>summary::-webkit-details-marker{display:none}.project-release-context-disclosure-v30d>summary>span:first-child{display:grid;gap:2px}.project-release-context-disclosure-v30d>summary small{color:var(--text-muted);font-weight:500}.project-release-context-disclosure-v30d>summary>span:last-child{font-size:11px;font-weight:750}.project-release-context-disclosure-v30d>summary .warning{color:var(--warning)}.project-release-context-disclosure-v30d>summary .good{color:var(--success)}.project-release-context-disclosure-v30d[open]>summary{border-bottom:1px solid var(--border)}.project-release-context-disclosure-v30d .project-release-context-v159{border:0;border-radius:0}.qa-session-primary-actions-v30d{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.qa-session-primary-actions-v30d>.cluster-action-menu-v428{margin-left:auto}:root[data-density="dense"] .qa-runs-workspace-v309,:root[data-density="dense"] .build-artifact-workbench-v309{gap:9px}:root[data-density="dense"] .qa-session-card-v309{gap:8px;padding:9px}:root[data-density="dense"] .qa-result-grid-v309>div{padding:6px}:root[data-density="comfortable"] .qa-session-card-v309{padding:15px}@media(max-width:720px){.project-release-context-disclosure-v30d>summary{align-items:flex-start;flex-direction:column}.qa-session-primary-actions-v30d>.cluster-action-menu-v428{margin-left:0}}
+}.qa-session-primary-actions-v30d{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.qa-session-primary-actions-v30d>.cluster-action-menu-v428{margin-left:auto}:root[data-density="dense"] .qa-runs-workspace-v309,:root[data-density="dense"] .build-artifact-workbench-v309{gap:9px}:root[data-density="dense"] .qa-session-card-v309{gap:8px;padding:9px}:root[data-density="dense"] .qa-result-grid-v309>div{padding:6px}:root[data-density="comfortable"] .qa-session-card-v309{padding:15px}@media(max-width:720px){.qa-session-primary-actions-v30d>.cluster-action-menu-v428{margin-left:0}}
 /* RC16 dense delivery integrity */
 .qa-runs-workspace-v309,.build-artifact-workbench-v309{min-width:0;}
 .qa-runs-workspace-v309>* ,.build-artifact-workbench-v309>*{min-width:0;}
@@ -239,18 +172,3 @@
 .project-delivery-gates-blockers-current article strong { font-size:.76rem; }
 .project-delivery-gates-blockers-current article span { color:var(--muted); font-size:.68rem; line-height:1.35; }
 @media(max-width:620px){.project-delivery-gates-summary-current{grid-template-columns:1fr}.project-delivery-gates-blockers-current article{padding:9px}}
-/* TD6 G04: show actionable cross-tool release blockers without confusing them with soft artifact metadata. */
-.project-delivery-lifecycle-blockers-v492{display:grid;gap:6px;min-width:0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--danger) 32%,var(--cluster-workspace-line));border-radius:11px;background:color-mix(in srgb,var(--danger) 5%,var(--cluster-workspace-surface-muted))}
-.project-delivery-lifecycle-blockers-v492>strong{font-size:12px}
-.project-delivery-lifecycle-blockers-v492>button{max-width:100%;min-width:0;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere}
-.project-delivery-lifecycle-blockers-v492>button:disabled{opacity:.72}
-
-/* G25: release evidence stays scannable; each unresolved Ticket shows its real triage stage. */
-.project-delivery-open-fixes-g25 {display:grid;gap:6px;min-width:0}
-.project-delivery-open-fixes-g25>strong {font-size:12px}
-.project-delivery-open-fixes-g25>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:5px;min-width:0}
-.project-delivery-open-fixes-g25>div>button {min-width:0;justify-content:flex-start;overflow-wrap:anywhere;text-align:left;white-space:normal}
-.project-delivery-open-fixes-g25>small {color:var(--cluster-workspace-muted)}
-
-.cluster-qa-visual-summary-v39 { display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:10px 12px;border:1px solid var(--cluster-border,var(--border,#363c45));border-radius:10px; }
-.cluster-qa-visual-summary-v39 .cluster-visual-composition { flex:1 1 260px; }

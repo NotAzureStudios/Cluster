@@ -76,11 +76,6 @@
 .st-nav__top .cluster-settings-search-symbol-v11 { position: absolute; top: 50%; left: 9px; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
 .st-nav__top .cluster-settings-search-results-v11 { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: 320px; max-height: 360px; overflow-y: auto; padding: var(--space-1); border-radius: 10px; background: color-mix(in srgb, var(--cluster-workbench-panel) 94%, var(--text)); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
 
-/* ---------- section content (older markup, restyled here) ----------
-   Three levels only: the page (flat), cards (one surface each), rows inside
-   cards (label left, control right, hairline between). Anything that holds
-   other cards is a container and draws no chrome of its own. */
-
 /* Containers: flat. */
 .st-main :is(.settings-primary-layout-v469, .settings-content-v092, .settings-section-v092, .studio-settings-section-v272,
   .admin-consolidated-stack-v15, .admin-reports-stack-v470, .server-config-groups-v238),
@@ -222,8 +217,6 @@
 .st-main .pc-health[data-tone="warning"]::before { background: var(--warning); }
 .st-main .pc-health[data-tone="danger"]::before { background: var(--danger); }
 .st-main .project-form-grid-v312 { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
-.st-main .project-form-layout-v312 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--space-3); align-items: start; margin: 0; padding: 0; border: 0; min-width: 0; }
-.st-main .project-form-layout-v312 > .span-2 { grid-column: 1 / -1; }
 .st-main .project-connection-grid-v312 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--space-3); align-items: start; margin: 0; padding: 0; border: 0; min-width: 0; }
 
 /* The studio/account content wrapper is a container, never a card. */
@@ -242,6 +235,6 @@
 /* Phones: two-column forms collapse to one instead of a 380px minimum
    running off the screen. */
 @media (max-width: 640px) {
-  .st-main .project-form-layout-v312, .st-main .server-config-groups-v238 { grid-template-columns: minmax(0, 1fr); }
+  .st-main .server-config-groups-v238 { grid-template-columns: minmax(0, 1fr); }
 }
 .st-main .pc-health-why { margin: -4px 0 0; color: var(--muted); font-size: .72rem; line-height: 1.4; }

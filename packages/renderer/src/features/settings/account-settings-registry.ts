@@ -1,30 +1,19 @@
 import type { SettingsSection } from "../application/application-models";
 
-export type AccountSettingsDomain =
-  | "Identity"
-  | "Privacy & Security"
-  | "Notifications"
-  | "Appearance & Layout"
-  | "Performance"
-  | "Navigation"
-  | "Accessibility"
-  | "Device"
-  | "Studio Resources";
+export type AccountSettingsDomain = "Account" | "Preferences" | "My studio";
 
+/* The one list of Account settings pages: order, grouping and labels. */
 export const ACCOUNT_SETTINGS_SECTIONS = [
-  { key: "profile", label: "Profile", description: "Identity, contact details, bio, and what other people can see.", domain: "Identity", order: 10 },
-  { key: "privacy", label: "Privacy & data", description: "Personal data, privacy choices, connected identity, sessions, and presence.", domain: "Privacy & Security", order: 20 },
-  { key: "pin", label: "Security PIN", description: "Create or change the PIN used for protected actions.", domain: "Privacy & Security", order: 30 },
-  { key: "notifications", label: "Notifications", description: "Inbox delivery, reminders, quiet hours, and project controls.", domain: "Notifications", order: 40 },
-  { key: "appearance", label: "Appearance", description: "Theme, typography, surfaces, density, and personal color.", domain: "Appearance & Layout", order: 50 },
-  { key: "performance", label: "Performance", description: "Device rendering quality, hardware-aware effects, and diagnostics.", domain: "Performance", order: 55 },
-  { key: "navigation", label: "Navigation", description: "Landing screen, taskbar labels, search, and pinned tools.", domain: "Navigation", order: 60 },
-  { key: "shortcuts", label: "Shortcuts", description: "Keyboard profile, command palette shortcut, and filters.", domain: "Navigation", order: 80 },
-  { key: "accessibility", label: "Accessibility", description: "Motion, target size, focus behavior, and contrast options.", domain: "Accessibility", order: 90 },
-  { key: "desktop", label: "Desktop & device", description: "Desktop startup, tray, close, links, and notifications.", domain: "Device", order: 100 },
-  { key: "forms", label: "My forms", description: "Assigned forms, responses, and review outcomes.", domain: "Studio Resources", order: 105 },
-  { key: "git", label: "Git access", description: "Tokens for cloning and pushing studio repositories.", domain: "Studio Resources", order: 108 },
-  { key: "licenses", label: "My resources", description: "Your equipment, license seats, and PIN-protected game keys.", domain: "Studio Resources", order: 110 },
+  { key: "profile", label: "Profile", description: "Name, contact details and what others see.", domain: "Account", order: 10 },
+  { key: "privacy", label: "Privacy & security", description: "Presence, personal data, sign-in, sessions and Security PIN.", domain: "Account", order: 20 },
+  { key: "notifications", label: "Notifications", description: "Delivery, reminders, quiet hours and project controls.", domain: "Preferences", order: 40 },
+  { key: "appearance", label: "Appearance", description: "Theme, type, density, color and device performance.", domain: "Preferences", order: 50 },
+  { key: "navigation", label: "Navigation & shortcuts", description: "Start screen, search, pinned tools and keyboard shortcuts.", domain: "Preferences", order: 60 },
+  { key: "accessibility", label: "Accessibility", description: "Motion, target size, focus and contrast.", domain: "Preferences", order: 90 },
+  { key: "desktop", label: "Desktop", description: "Startup, tray, close, links and notifications.", domain: "Preferences", order: 100 },
+  { key: "forms", label: "My forms", description: "Assigned forms, responses and review outcomes.", domain: "My studio", order: 105 },
+  { key: "git", label: "Git access", description: "Tokens for cloning and pushing studio repositories.", domain: "My studio", order: 108 },
+  { key: "licenses", label: "My resources", description: "Equipment, license seats and game keys.", domain: "My studio", order: 110 },
 ] as const satisfies ReadonlyArray<{
   key: SettingsSection;
   label: string;

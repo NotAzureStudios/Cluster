@@ -123,8 +123,10 @@ select:focus-visible { border-color: color-mix(in srgb, var(--cluster-focus-colo
 select:disabled { cursor: not-allowed; }
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), textarea { min-height: var(--cluster-control-height); border-color: var(--cluster-border); background: var(--cluster-surface-2); }
 textarea { resize: vertical; }
-.field, .control-field { min-width: 0; }
-.field > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), .field > select, .field > textarea, .control-field > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), .control-field > select, .control-field > textarea { width: 100%; }
+.field { min-width: 0; }
+.field > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+.field > select,
+.field > textarea { width: 100%; }
 /* Shared, non-native color field. */
 .cluster-color-field-v227 { min-width: 0; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--cluster-border); border-radius: var(--cluster-radius-card); background: var(--cluster-surface-1); }
 .cluster-color-field-v227 legend { padding: 0 5px; color: var(--muted); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
@@ -181,7 +183,6 @@ select option:disabled {
   opacity: .72;
 }
 
-.control-field,
 .field,
 .tool-field {
   gap: 8px;
@@ -194,7 +195,6 @@ select {
 }
 
 .field label,
-.control-field label,
 .tool-field label {
   margin-bottom: 5px;
   font-size: .68rem;

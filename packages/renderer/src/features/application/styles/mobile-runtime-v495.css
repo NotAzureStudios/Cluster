@@ -97,11 +97,6 @@ font-weight: 800;
 line-height: 1;
 }
 html[data-cluster-kiosk-hide-navigation="true"] .mobile-primary-nav-v495 { display: none; }
-/* Search stays thumb-reachable; unread notification count rides on the permanent More action. Profile remains in the top context bar. */
-.notification-toast-v473,
-.notification-popover-v473 {
-bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px));
-}
 /* Mobile Safari must not zoom the viewport just because a production form uses compact typography. */
 .content-shell :where(input, textarea, select) { font-size: 16px; }
 .content-shell :where(input, textarea, select, .cluster-select-trigger-v227) { max-width: 100%; }
@@ -177,66 +172,23 @@ padding-top: 2px;
 .mobile-primary-nav-v495 > button { min-height: 43px; grid-template-rows: 1fr; }
 .mobile-primary-nav-v495 > button > span:last-child { display: none; }
 .mobile-primary-create-icon-v495 { width: 34px; height: 34px; margin-top: 0; }
-.notification-toast-v473,
-.notification-popover-v473 { bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px)); }
 }
-/* Dense production workspaces: phones review and act without pretending to be tiny desktops. */
-.board-card-touch-move-v495 { display: none; }
 @media (max-width: 767px) {
 /* Project detail keeps section navigation readable and the primary action area reachable. */
 .project-page-v312 {
 padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
 padding-bottom: max(88px, calc(env(safe-area-inset-bottom) + 76px));
 }
-.project-page-v312 .project-hero-v312 {
-position: relative;
-padding: 10px;
-}
-.project-section-shell-head-v312{
-grid-template-columns: minmax(0, 1fr);
-}
-.project-section-shell-actions-v312{
-justify-content: stretch;
-}
-.project-page-v312 .project-hero-actions-v310 > *,
-.project-section-shell-actions-v312 > * {
-flex: 1 1 132px;
-min-width: 0;
-}
-.project-workspace-nav-group-v312 > span { display: none; }
-.project-workspace-nav-group-v312 button { min-height: 44px; }
-.project-section-metrics-v312 {
-display: flex;
-overflow-x: auto;
-scroll-snap-type: x proximity;
-overscroll-behavior-inline: contain;
-scrollbar-width: none;
-}
-.project-section-metrics-v312::-webkit-scrollbar { display: none; }
-.project-section-metrics-v312 > div,
-.project-section-metrics-v312 > button {
-flex: 0 0 min(72vw, 230px);
-scroll-snap-align: start;
-}
-.project-form-layout-v312,
 .project-connection-grid-v312,
-.project-form-grid-v312,
-.project-issue-form-v312 {
+.project-form-grid-v312 {
 grid-template-columns: minmax(0, 1fr);
 }
-.project-form-layout-v312 .span-2,
-.project-form-grid-v312 .span-2,
-.project-issue-form-v312 .span-2 { grid-column: auto; }
-.project-inline-create-v312 { display: grid; grid-template-columns: minmax(0, 1fr); }
-.project-inline-create-v312 input { min-width: 0; width: 100%; }
+.project-form-grid-v312 .span-2 { grid-column: auto; }
 /* Video review favors the player and comments in portrait; dense comparison data stacks. */
 .project-page-v312 :where(.video-production-grid-v052, .video-production-ops-v495, .video-session-composer-v495) {
 grid-template-columns: minmax(0, 1fr);
 }
 .project-page-v312 .video-session-composer-v495 > .people-multi-picker { grid-column: auto; }
-.project-page-v312 :where(.video-review-cockpit-v495, .video-review-history-row-v495) {
-grid-template-columns: minmax(0, 1fr);
-}
 .project-page-v312 :where(.video-review-round-nav-v495, .video-session-actions-v495) {
 max-width: 100%;
 overflow-x: auto;
@@ -261,26 +213,6 @@ scroll-padding-inline: 0;
 touch-action: pan-x pan-y;
 }
 .board-workspace-v257 .board-list { scroll-snap-stop: always; }
-.board-card-touch-move-v495 {
-grid-column: 2;
-display: grid;
-grid-template-columns: repeat(2,minmax(0,1fr));
-gap: 6px;
-padding: 0 9px 9px;
-}
-.board-card-touch-move-v495 > button {
-min-height: 38px;
-padding: 5px 9px;
-border: 1px solid var(--border-subtle);
-border-radius: 9px;
-background: var(--surface-soft);
-color: var(--text);
-font: inherit;
-font-size: .72rem;
-touch-action: manipulation;
-}
-.board-card-touch-move-v495 > button:disabled { opacity: .4; }
-.board-card-touch-move-v495 > button span { font-weight: 700; }
 /* Whiteboard's fixed tool rail must live above Cluster's mobile navigation, not underneath it. */
 .whiteboard-page-v069 {
 padding-bottom: calc(146px + env(safe-area-inset-bottom));
@@ -308,8 +240,7 @@ scroll-snap-align: start;
 .library-viewer-v270 {
 padding-bottom: env(safe-area-inset-bottom);
 }
-.library-viewer-toolbar-v217,
-.library-viewer-status-v270 {
+.library-viewer-toolbar-v217 {
 padding-left: max(8px, env(safe-area-inset-left));
 padding-right: max(8px, env(safe-area-inset-right));
 }
@@ -317,17 +248,14 @@ padding-right: max(8px, env(safe-area-inset-right));
 @media (any-pointer: coarse) {
 .comment-actions-v227 { opacity: 1; }
 .whiteboard-page-v069 .whiteboard-canvas { touch-action: none; }
-.board-card-touch-move-v495 { display: grid; }
 .whiteboard-page-v069 :where(.whiteboard-toolbar.expanded, .whiteboard-commandbar-v299, .whiteboard-style-topbar-v069) button { min-height: 42px; }
 }
 @media (min-width: 768px) and (max-width: 1180px) and (any-pointer: coarse) {
 /* Tablets retain desktop density, but inspector/action surfaces get comfortable touch geometry. */
-.project-page-v312 .project-workspace-nav-group-v312 button,
 .board-workspace-v257 :where(.board-view-presets-v299, .board-layout-controls-v299) button,
 .whiteboard-page-v069 :where(.whiteboard-commandbar-v299, .whiteboard-style-topbar-v069) button {
 min-height: 42px;
 }
-.project-page-v312 .project-section-shell-actions-v312 { flex-wrap: wrap; }
 }
 
 /* The page veil's backdrop-filter made the scrolling content area the

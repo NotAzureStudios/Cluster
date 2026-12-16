@@ -165,8 +165,7 @@
 .ops-diagnostics-v135.compact .ops-diagnostic-grid-v135,
 .attachment-form-v135 { grid-template-columns: 1fr; } }
 .persistence-panel-v137{ display: grid; gap: 18px; }
-.ops-diagnostic-grid-v135 article,
-.control-domain-card-v136 { background: var(--cluster-workspace-surface-muted) !important; border: 1px solid var(--cluster-workspace-line) !important; border-radius: 13px !important; box-shadow: none !important; }
+.ops-diagnostic-grid-v135 article { background: var(--cluster-workspace-surface-muted) !important; border: 1px solid var(--cluster-workspace-line) !important; border-radius: 13px !important; box-shadow: none !important; }
 .closeout-portal-v134 .section-heading,
 .attachments-hub-v135 .section-heading,
 .ops-diagnostics-v135 .section-heading { display: flex; justify-content: space-between; align-items: flex-start; }
@@ -418,87 +417,6 @@
   min-width: 0;
 }
 
-.operations-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-.operations-summary-grid > button {
-  min-width: 0;
-  min-height: 70px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto 1fr;
-  gap: 4px 10px;
-  align-items: end;
-  padding: 10px 11px;
-  border: 1px solid var(--cluster-border);
-  border-radius: var(--cluster-radius-card);
-  background: var(--cluster-surface-1);
-  color: inherit;
-  text-align: left;
-  box-shadow: none;
-  transition: border-color .14s ease, background-color .14s ease;
-}
-
-.operations-summary-grid > button:hover {
-  border-color: var(--cluster-border-strong);
-  background: var(--cluster-surface-2);
-}
-
-.operations-summary-grid > button.attention {
-  border-color: color-mix(in srgb, var(--warning) 42%, var(--cluster-border));
-}
-
-.operations-summary-grid > button.good {
-  border-color: color-mix(in srgb, var(--success) 30%, var(--cluster-border));
-}
-
-.operations-summary-grid span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.2;
-}
-
-.operations-summary-grid strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 17px;
-  line-height: 1.05;
-}
-
-.operations-summary-grid b {
-  align-self: end;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.operations-overview-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(280px, .65fr);
-  gap: var(--space-3);
-  align-items: start;
-  min-width: 0;
-}
-
-.operations-overview-main,
-.operations-overview-side {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-}
-
 .operations-overview :where(.operations-action-queue, .operations-portfolio, .operations-system-health) {
   min-width: 0;
   margin: 0;
@@ -529,239 +447,9 @@
   padding: 0;
 }
 
-.operations-action-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 7px;
-  padding: 9px;
-}
-
-.operations-action-grid > button {
-  min-width: 0;
-  min-height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--cluster-border);
-  border-radius: var(--cluster-radius-control);
-  background: var(--cluster-surface-2);
-  color: inherit;
-  text-align: left;
-  box-shadow: none;
-}
-
-.operations-action-grid > button:hover {
-  border-color: var(--cluster-border-strong);
-}
-
-.operations-action-grid > button.attention {
-  border-color: color-mix(in srgb, var(--warning) 42%, var(--cluster-border));
-}
-
-.operations-action-grid span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-}
-
-.operations-action-grid strong {
-  flex: 0 0 auto;
-  font-size: 12px;
-}
-
-.operations-portfolio {
-  padding: 0;
-}
-
-.operations-portfolio-table {
-  max-height: min(48dvh, 520px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.operations-portfolio-head,
-.operations-portfolio-table article {
-  min-width: 720px;
-  display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) 88px 72px 56px minmax(130px, .8fr) auto;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--cluster-border);
-}
-
-.operations-portfolio-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--cluster-surface-2);
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.2;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
-.operations-portfolio-table article:last-child { border-bottom: 0; }
-.operations-portfolio-table article.attention { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--warning) 70%, transparent); }
-.operations-portfolio-table article.healthy { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--success) 55%, transparent); }
-
-.operations-portfolio-table article > span:first-child {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.operations-portfolio-table :where(article > span, article strong, article b) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  line-height: 1.25;
-}
-
-.operations-portfolio-table em {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 10px;
-  font-style: normal;
-}
-
-.operations-system-health {
-  padding: 0;
-}
-
-.operations-health-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  padding: 9px;
-}
-
-.operations-health-grid > span {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 7px;
-  align-items: baseline;
-  padding: 8px 9px;
-  border: 1px solid var(--cluster-border);
-  border-radius: var(--cluster-radius-control);
-  background: var(--cluster-surface-2);
-}
-
-.operations-health-grid > span.attention { border-color: color-mix(in srgb, var(--warning) 45%, var(--cluster-border)); }
-.operations-health-grid > span.good { border-color: color-mix(in srgb, var(--success) 30%, var(--cluster-border)); }
-.operations-health-grid b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 10px; }
-.operations-health-grid strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-
-.operations-health-issues {
-  display: grid;
-  gap: 6px;
-  max-height: 260px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  padding: 0 9px 9px;
-}
-
-.operations-health-issues > div:not(.empty-state) {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 9px;
-  border: 1px solid var(--cluster-border);
-  border-radius: var(--cluster-radius-control);
-  background: var(--cluster-surface-2);
-}
-
-.operations-health-issues > div > span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.operations-health-issues :where(strong, b) { font-size: 11px; }
-.operations-health-issues em {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 10px;
-  font-style: normal;
-  line-height: 1.25;
-}
-
-@media (max-width: 1199px) {
-  .operations-overview-layout { grid-template-columns: minmax(0, 1fr); }
-  .operations-overview-side { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 900px) {
-  .operations-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 560px) {
-  .operations-summary-grid { grid-template-columns: minmax(0, 1fr); }
-  .operations-action-grid { grid-template-columns: minmax(0, 1fr); }
-  .operations-health-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
 /* RC17 evidence pass: Operations uses the available desktop width and keeps important signals readable. */
 .operations-admin-page-v241 .cluster-sectioned-main { width: 100%; max-width: none; }
 .operations-admin-page-v241 .operations-overview { gap: 14px; }
-.operations-admin-page-v241 .operations-summary-grid { gap: 10px; }
-.operations-admin-page-v241 .operations-summary-grid > button {
-  min-height: 82px;
-  padding: 12px 13px;
-}
-.operations-admin-page-v241 .operations-summary-grid span { font-size: 12px; }
-.operations-admin-page-v241 .operations-summary-grid strong { font-size: clamp(20px, 1.45vw, 26px); }
-.operations-admin-page-v241 .operations-summary-grid b { font-size: 11px; }
-.operations-admin-page-v241 .operations-overview-layout {
-  grid-template-columns: minmax(0, 2fr) minmax(320px, .78fr);
-  gap: 14px;
-}
-.operations-admin-page-v241 .operations-overview-side {
-  position: sticky;
-  top: var(--space-3);
-}
-.operations-admin-page-v241 .operations-action-grid {
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 9px;
-  padding: 11px;
-}
-.operations-admin-page-v241 .operations-action-grid > button { min-height: 50px; padding: 10px 12px; }
-.operations-admin-page-v241 .operations-action-grid span { font-size: 12px; }
-.operations-admin-page-v241 .operations-action-grid strong { font-size: 14px; }
-.operations-admin-page-v241 .operations-portfolio-head,
-.operations-admin-page-v241 .operations-portfolio-table article {
-  min-width: 760px;
-  padding: 10px 12px;
-}
-.operations-admin-page-v241 .operations-portfolio-head { font-size: 11px; }
-.operations-admin-page-v241 .operations-portfolio-table :where(article > span, article strong, article b) { font-size: 12px; }
-.operations-admin-page-v241 .operations-portfolio-table em { font-size: 11px; }
-.operations-admin-page-v241 .operations-health-grid > span { min-height: 48px; padding: 10px; }
-.operations-admin-page-v241 .operations-health-grid b { font-size: 11px; }
-.operations-admin-page-v241 .operations-health-grid strong { font-size: 13px; }
-.operations-admin-page-v241 .operations-health-issues :where(strong, b) { font-size: 12px; }
-.operations-admin-page-v241 .operations-health-issues em { font-size: 11px; }
-@media (max-width: 1199px) {
-  .operations-admin-page-v241 .operations-overview-layout { grid-template-columns: minmax(0, 1fr); }
-  .operations-admin-page-v241 .operations-overview-side { position: static; }
-}
 
 /* WIP28 footage pass: Operations overview shows the decision layer first; deep diagnostics are on demand. */
 .operations-server-details-v528{border:1px solid var(--border);border-radius:10px;background:var(--panel);overflow:hidden}
@@ -771,11 +459,6 @@
 .operations-server-details-v528>summary small,.operations-server-details-v528>summary>span:last-child{color:var(--muted);font-size:.67rem}
 .operations-server-details-v528[open]>summary{border-bottom:1px solid var(--border);background:var(--surface-soft)}
 .operations-server-details-v528>.server-admin-experience-v420{margin:0;border:0 !important;border-radius:0 !important}
-.operations-admin-page-v241 .operations-summary-grid{gap:6px}
-.operations-admin-page-v241 .operations-summary-grid>button{min-height:54px;padding:8px 10px}
-.operations-admin-page-v241 .operations-summary-grid span{font-size:.66rem}
-.operations-admin-page-v241 .operations-summary-grid strong{font-size:1.1rem}
-.operations-admin-page-v241 .operations-summary-grid b{font-size:.62rem}
 
 /* WIP28 footage repair: the section rail must not float over the People Management header while scrolling. */
 .admin-workspace-v298 .cluster-sectioned-nav.compact-section-nav-v204 {
@@ -806,8 +489,6 @@
 .tool-infrastructure-time-admin-v15[open] > summary { border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
 .tool-infrastructure-time-admin-v15 .tool-infrastructure-hours { border: 0; box-shadow: none; margin: 0; }
 
-/* Cluster 0.512.2 subsequent overrides */
-
 /* WIP57 P16C — canonical admin audit activity exposure */
 .admin-audit-stream-v16c { display: grid; gap: 16px; }
 .admin-audit-stream-head-v16c { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -836,8 +517,6 @@
   .admin-audit-event-main-v16c time { white-space: normal; }
 }
 
-/* v0.506: server-derived setup readiness, not client-side checkbox truth. */
-
 /* v0.506: reviewed studio-default import. Avoid checkbox forests and cramped actions. */
 .admin-config-import-v506 { border-top: 1px solid var(--border-subtle, #484848); margin-top: 16px; padding-top: 16px; display: grid; gap: 10px; min-width: 0; }
 .admin-config-import-v506 .field { max-width: 100%; min-width: 0; }
@@ -849,8 +528,6 @@
 .admin-config-preview-v506 li span { font-weight: 600; }
 .admin-config-preview-v506 li small { color: var(--text-muted, #aaa); overflow-wrap: anywhere; }
 
-/* Pass 15-inspired consolidation: contextual choices stay in their authority domain. */
-
 /* G09: grouped first-run guidance and selective configuration review. */
 .admin-config-selection-v509 { border: 1px solid var(--border-subtle, rgba(128,128,128,.25)); border-radius: .8rem; padding: .75rem; display: grid; gap: .55rem; min-width: 0; }
 .admin-config-selection-v509 legend { font-weight: 650; font-size: .85rem; padding: 0 .35rem; }
@@ -860,11 +537,8 @@
 .admin-config-selection-v509 > small { line-height: 1.5; opacity: .8; }
 
 /* RC27: consistent neutral surfaces on Operations, including metrics and setup panels. */
-.operations-admin-page-v241 .operations-overview > .cluster-status-strip,
-.operations-admin-page-v241 .operations-summary-grid > button {
+.operations-admin-page-v241 .operations-overview > .cluster-status-strip {
   background: var(--cluster-surface-1, var(--surface));
   border: 1px solid var(--cluster-border, var(--border));
   border-radius: 10px;
 }
-
-/* Operational cross-links use concise visual navigation, not description cards. */

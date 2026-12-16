@@ -76,10 +76,12 @@ test("Opening focuses only once and closing returns to the tile or search", () =
   assert.match(page, /else searchRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
   assert.doesNotMatch(page, /document\.addEventListener\("keydown", .+inspector/);
 });
-test("Styles preserve overflow, short displays, mobile bottom sheet and focus indicator", () => {
-  const css = read("packages/renderer/src/features/projects/projects.css");
+test("Styles keep the docked inspector focus indicator and touch targets", () => {
+  const css = read("packages/renderer/src/features/projects/projects-list.css");
   assert.ok(postcss.parse(css).nodes.length);
-  for (const exp of [/:focus-visible/, /@media\(pointer:coarse\)/, /@media\(max-width:680px\)/, /@media\(max-height:520px\)/, /82dvh/, /safe-area-inset-bottom/, /min-height:44px/]) assert.match(css, exp);
+  assert.match(css, /\.projects-browser-inspector-shell-rc25:focus-visible \{ outline: 2px solid/);
+  assert.match(css, /@media \(pointer: coarse\) \{ \.projects-browser-inspector-toolbar-rc25 button \{ min-width: 44px; min-height: 44px; \} \}/);
+  assert.doesNotMatch(read("packages/renderer/src/features/projects/projects.css"), /projects-browser-inspector-shell-rc25\{position:fixed/);
 });
 test("Project portfolio remains permission-scoped and query behavior is unchanged", () => {
   const page = read("packages/renderer/src/features/projects/ProjectsPage.tsx");

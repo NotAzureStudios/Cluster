@@ -53,9 +53,9 @@ assert.equal(dispatches, 1);
 
 const read = (path) => readFileSync(new URL("../../" + path, import.meta.url), "utf8");
 assert.match(read("packages/renderer/src/core/render-capabilities.ts"), /resolveDeviceRendererQuality\(chooseQualityTier\(base\), base\)/);
-assert.match(read("packages/renderer/src/features/settings/account-settings-registry.ts"), /key: "performance"/);
-assert.match(read("packages/renderer/src/features/settings/AccountSettingsPage.tsx"), /<DevicePerformanceSettingsSection \/>/);
-assert.match(read("packages/renderer/src/features/settings/account-settings-search.ts"), /section: "performance"/);
+assert.match(read("packages/renderer/src/features/settings/account-settings-registry.ts"), /key: "appearance"/);
+assert.match(read("packages/renderer/src/features/settings/AccountSettingsPage.tsx"), /\{section === "appearance" && <DevicePerformanceSettingsSection \/>\}/);
+assert.match(read("packages/renderer/src/features/settings/account-settings-search.ts"), /section: "appearance", keywords: "automatic efficient/);
 const stylesheet = read("packages/renderer/src/styles.css");
 const performanceCss = read("packages/renderer/src/styles/renderer-performance.css");
 const renderer = read("packages/renderer/src/core/render-capabilities.ts");
@@ -80,7 +80,6 @@ assert.match(scroll, /setScrollTop\(latestScrollTop\.current\)/);
 assert.match(table, /const renderedColumns = useMemo\(/);
 assert.match(table, /selectable \? sortedRows\.map\(stableRowKey\) : \[\]/);
 assert.match(telemetry, /recentMetrics = metrics\.filter/);
-assert.match(settings, /section === "performance" && !dirty/);
 
 assert.match(telemetry, /startPerformanceFrameSampling\(durationMs = 5_000, onComplete/);
 assert.match(telemetry, /startupFrameHandle = window\.requestAnimationFrame/);

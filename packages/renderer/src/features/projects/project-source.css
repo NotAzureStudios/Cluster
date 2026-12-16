@@ -71,7 +71,7 @@
 
 /* Inline composers: commit, review, review decision. */
 .sx-compose { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-1-5); padding: 0 0 var(--space-2); }
-.sx-compose > input, .sx-compose > .cluster-text-input-v425 { flex: 2 1 260px; }
+.sx-compose > input { flex: 2 1 260px; }
 .sx-compose > select { flex: 1 1 200px; width: auto; }
 .sx-compose > :is(.people-multi-picker, .cluster-select-v227) { flex: 1 1 220px; }
 .sx-compose--review { padding-left: 15px; }
@@ -115,7 +115,7 @@
 .sx-set b { font-size: var(--cluster-font-size-sm); font-weight: 600; }
 .sx-set small { color: var(--muted); font-size: var(--cluster-font-size-xs); }
 .sx-set > :last-child { justify-self: end; }
-.sx-set > input, .sx-set > .cluster-text-input-v425 { justify-self: stretch; }
+.sx-set > input { justify-self: stretch; }
 .sx-val { color: var(--muted); font-size: var(--cluster-font-size-sm); }
 .sx-policy__save { display: flex; justify-content: flex-end; padding-top: var(--space-2); }
 .sx button.cluster-toggle-v533 { min-height: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }

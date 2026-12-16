@@ -64,9 +64,6 @@ font-size: 13px;
 .list-header h2 { margin: 0; letter-spacing: -0.01em; }
 .list-header span { color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; }
 .list-cards { display: grid; }
-.card-main { color: inherit; background: transparent; text-align: left; min-width: 0; }
-.card-title-row { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
-.card-main p { margin: 7px 0 8px; font-size: 13px; line-height: 1.35; }
 .priority { flex: none; text-transform: uppercase; border: 1px solid var(--line); color: var(--cluster-slate-300); }
 .priority.urgent { color: var(--cluster-red-200); border-color: color-mix(in srgb, var(--cluster-red-500) 45%, transparent); }
 .priority.high { color: var(--cluster-blue-200); border-color: rgba(47,128,237,.45); }
@@ -420,9 +417,6 @@ border-color: color-mix(in srgb, var(--cluster-slate-400) 16%, transparent);
 .logo-mark {
 box-shadow: 0 12px 32px color-mix(in srgb, var(--cluster-blue-600) 24%, transparent);
 }
-.card-main:hover strong {
-color: var(--cluster-blue-200);
-}
 .toggle-grid {
 display: grid;
 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -451,11 +445,6 @@ border-radius: 5px;
 }
 .management-header-row h2, .management-header-row h3 {
 letter-spacing: -.025em;
-}
-:root {
---glass-line: color-mix(in srgb, var(--cluster-white) 10.5%, transparent);
---ink-strong: var(--cluster-slate-50);
---ink-soft: var(--cluster-slate-300);
 }
 .page-header h1,
 .login-card h1 {
@@ -492,10 +481,6 @@ grid-template-columns: 1fr;
 }
 :root {
 --glass: color-mix(in srgb, var(--cluster-slate-900) 72%, transparent);
---glass-strong: color-mix(in srgb, var(--cluster-gray-900) 86%, transparent);
---blue-soft: color-mix(in srgb, var(--cluster-blue-600) 14%, transparent);
---blue-line: color-mix(in srgb, var(--cluster-blue-400) 30%, transparent);
---panel-radius: 14px;
 --control-radius: 10px;
 --ease: cubic-bezier(.2, .8, .2, 1);
 }
@@ -530,18 +515,11 @@ font-weight: 900;
 .list-title-editor span {
 border-color: color-mix(in srgb, var(--cluster-slate-200) 10%, transparent);
 }
-.card-title-row strong {
-letter-spacing: -.015em;
-}
 .priority {
 border-radius: 999px;
 padding: 2px 7px;
 font-size: 9px;
 letter-spacing: .1em;
-}
-.card-main p {
-color: var(--soft-text);
-opacity: .82;
 }
 .label {
 border-radius: 999px;
@@ -626,7 +604,6 @@ color: var(--cluster-blue-300);
 --cluster-base-card-background: linear-gradient(180deg, color-mix(in srgb, var(--cluster-white) 92%, transparent), color-mix(in srgb, var(--cluster-slate-50) 72%, transparent));
 }
 :root[data-theme="light"] .field label,
-:root[data-theme="light"] .control-field label,
 :root[data-theme="light"] .tool-field label {
 color: var(--cluster-slate-500);
 }
@@ -787,6 +764,5 @@ font-size: 0.82rem;
 padding: 18px;
 }
 :root {
---blue: var(--cluster-blue-500);
 --cluster-ease: cubic-bezier(.22, .9, .24, 1);
 }

@@ -125,10 +125,6 @@
 .compact-section-menu-v204 button:hover,
 .compact-section-menu-v204 button.active { background: var(--surface-muted, rgba(127,127,127,.10)); }
 .compact-section-menu-v204 button span { color: var(--muted, #6b7280); font-size: .76rem; }
-
-/* Stop legacy summary grids from taking over pages that have compact navigation. */
-
-.projects-page-v310 .projects-toolbar-v146 { margin-top: 4px; }
 /* More predictable empty, status, and destructive surfaces. */
 .accessibility-pass-v204 .empty-state,
 .accessibility-pass-v204 .compact-empty {
@@ -216,31 +212,6 @@
 @media  (forced-colors: active) {
   .cluster-accessibility-v370 :where(button, input, textarea, select, summary, [role="option"]) { forced-color-adjust: auto; }
   .cluster-accessibility-v370 :where(.active, [aria-selected="true"], [aria-current="page"]) { outline: 2px solid Highlight; }
-}
-
-.project-row-accessible-v370 { position: relative; }
-.project-row-accessible-v370 > .project-row-select-v370 {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: transparent;
-  cursor: pointer;
-}
-.project-row-accessible-v370 > :not(.project-row-select-v370) {
-  position: relative;
-  z-index: 2;
-  pointer-events: none;
-}
-.project-row-accessible-v370:has(.project-row-select-v370:focus-visible) {
-  outline: 1px solid color-mix(in srgb, var(--cluster-focus-color, var(--cluster-cyan-500)) 82%, var(--text));
-  outline-offset: 1px;
 }
 
 /* v0.371 user-controlled accessibility preferences */

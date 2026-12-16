@@ -52,7 +52,6 @@ import { DEFAULT_KIOSK_POLICY, kioskPolicyFromSettings, kioskSafeScreen, kioskSc
 import "../shell/shell.css";
 import "./styles/resource-window.css";
 import "./styles/mobile-runtime-v495.css";
-import "../shell/sidebar.css";
 import "../shell/shell-v2.css";
 import "../shell/shell-spatial-rc27.css";
 // Last on purpose: the frame (title bar, sidebar, page edges) is owned here.

@@ -382,25 +382,12 @@ button.cluster-metric-item-v427[data-cluster-state="selected"] { background: var
 .cluster-master-detail-v429.tickets-main-grid-v184,
 .cluster-master-detail-v429.people-layout-v244,
 .cluster-master-detail-v429.build-workbench-grid-v309 { gap: 0; }
-.notification-workspace-v251.notification-workspace-v429,
-.notification-workspace-v252.notification-workspace-v429 { grid-template-columns: 180px minmax(0, 1fr); }
 .notification-master-detail-v429 { height: 100%; border-width: 0; }
-.notification-master-detail-v429 .notification-queue-v251,
-.notification-master-detail-v429 .notification-queue-v252 { border-right: 0; }
 .project-qa-master-detail-v429 { margin-top: var(--space-2); }
 .qa-report-inspector-v429 { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-3); }
 .qa-report-inspector-v429 > p { margin: 0; }
-@media (max-width: 900px) {
-  .notification-workspace-v251.notification-workspace-v429,
-  .notification-workspace-v252.notification-workspace-v429 { grid-template-columns: 170px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .notification-workspace-v251.notification-workspace-v429,
-  .notification-workspace-v252.notification-workspace-v429 { grid-template-columns: 1fr; grid-template-rows: auto minmax(420px, 1fr); }
-}
-.library-browser-grid-v429 { grid-template-columns: var(--cluster-rail-width, 230px) 7px minmax(0, 1fr); }
 .library-master-detail-v429 { height: 100%; border-width: 0; }
-@media (max-width: 980px) { .library-browser-grid-v429 { grid-template-columns: 1fr; } .cluster-resizable-rail-handle-v497 { display: none; } }
+@media (max-width: 980px) { .cluster-resizable-rail-handle-v497 { display: none; } }
 
 /* v0.433 operational status contract */
 .cluster-operational-status-v433{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel-2)}
@@ -549,26 +536,6 @@ details.cluster-field-v425 > summary:focus-visible {
   border-radius: var(--cluster-radius-control, 9px);
 }
 details.cluster-field-v425 > summary[aria-disabled="true"] { cursor: not-allowed; }
-details.cluster-field-v425 > summary .cluster-disclosure-trailing-v546 {
-  margin-left: auto; min-width: 0; display: inline-flex; align-items: center;
-  font-size: .79rem; color: var(--muted); font-weight: 700;
-}
-details.cluster-field-v425 > summary .cluster-disclosure-trailing-v546 em { font-style: normal; }
-@media (max-width: 520px) {
-  details.cluster-field-v425 > summary .cluster-disclosure-trailing-v546 { font-size: .73rem; }
-}
-
-/* TD3 P18: one recognizable affordance for shared disclosure controls.
-   Domain styles retain their material, data hierarchy and padding ownership. */
-details.cluster-field-v425 > summary > .cluster-disclosure-chevron-v546 {
-  flex: 0 0 auto; width: 14px; height: 14px;
-  margin-inline-start: 7px; color: var(--muted); opacity: .78;
-  transform: rotate(0deg); transition: transform 150ms ease;
-}
-details.cluster-field-v425[open] > summary > .cluster-disclosure-chevron-v546 { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) {
-  details.cluster-field-v425 > summary > .cluster-disclosure-chevron-v546 { transition: none; }
-}
 
 /* RC16: application-wide three-pack optical alignment. No vendor-specific offsets. */
 svg.cluster-icon--unified {

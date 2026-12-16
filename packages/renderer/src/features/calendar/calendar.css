@@ -110,10 +110,6 @@
 }
 :root[data-density="dense"] .calendar-page-v190{gap:8px}:root[data-density="dense"] .calendar-toolbar-v190{gap:7px;padding:6px 8px}:root[data-density="dense"] .calendar-day-v189{min-height:92px}:root[data-density="comfortable"] .calendar-toolbar-v190{gap:14px;padding:11px 13px}@media(max-width:760px){.calendar-toolbar-v190{display:grid}.calendar-range-control-v189{overflow-x:auto;max-width:100%;scrollbar-width:none}.calendar-filter-row-v190{grid-template-columns:minmax(0,1fr)}}
 
-/* RC16 calendar integrity */
-.calendar-page :where(.calendar-toolbar,.calendar-controls,.calendar-header-actions){min-width:0;}
-@media(max-width:760px){.calendar-page :where(.calendar-toolbar,.calendar-controls,.calendar-header-actions){flex-wrap:wrap;max-width:100%;}.calendar-page :where(.calendar-month,.calendar-week){min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;}}
-
 /* v1.1: date-range navigation and keyboard-friendly native date jump. */
 .calendar-page-v190 .calendar-toolbar-v190{
   grid-template-columns:max-content minmax(0,1fr);align-items:center;
