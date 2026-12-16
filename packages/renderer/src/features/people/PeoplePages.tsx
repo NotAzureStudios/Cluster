@@ -28,6 +28,7 @@ import { ClusterMasterDetail, readClusterDetailSelection, useClusterDetailHistor
 import { InspectorLoadingState, LoadingState } from "../../components/LoadingState";
 import { PersonSummary } from "../../components/PersonSummary";
 import { ProfileHero } from "./ProfileHero";
+import { formatEmployeeStartDay } from "./people-start-date";
 import { DepartmentIdentityMark, type DepartmentIdentity } from "../../components/DepartmentIdentityMark";
 import { useProgressiveList } from "../../components/useProgressiveList";
 import { useClusterCursorData, type ClusterCursorPage } from "../../components/useClusterCursorData";
@@ -1053,7 +1054,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                   push("Username", `@${profile.username}`);
                   push("Access", profile.workspaceRole || (profile.isAdmin ? "admin" : null));
                   push("Employment", profile.employmentType);
-                  push("Started", profile.startDate ? new Date(profile.startDate).toLocaleDateString() : null);
+                  push("Start date", formatEmployeeStartDay(profile.startDate));
                   push("Last seen", profile.lastSeenAt ? formatRelativeTime(profile.lastSeenAt) : null);
                   for (const field of profile.profileFieldDefinitions || []) { const value = profile.customProfileFields?.[field.id]; push(field.label, Array.isArray(value) ? value.join(", ") : value == null ? null : String(value)); }
                   const expertise = profile.expertise?.length ? profile.expertise : (profile.skills || []).map((name) => ({ name, level: "", years: null as number | null }));
