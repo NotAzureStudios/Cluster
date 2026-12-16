@@ -44,15 +44,15 @@ for (const days of [1, 7, 30, 365]) {
     const t1 = new Date('2026-10-12T14:00:00.000Z');
     const a = platform.librarySmartCollectionWhere(query, t0);
     const b = platform.librarySmartCollectionWhere(query, t1);
-    assert.equal(a.where.AND[1].AND[0].updatedAt.gte.getTime(), t0.getTime() - days * 86_400_000);
-    assert.equal(b.where.AND[1].AND[0].updatedAt.gte.getTime(), t1.getTime() - days * 86_400_000);
+    assert.equal(a.where.AND[0].AND[0].updatedAt.gte.getTime(), t0.getTime() - days * 86_400_000);
+    assert.equal(b.where.AND[0].AND[0].updatedAt.gte.getTime(), t1.getTime() - days * 86_400_000);
     assert.equal(a.query.filters.conditions[0].value, `last-${days}-days`, 'relative rule stays stored, not converted to a fixed timestamp');
   });
 }
 test('static absolute-date filters retain their semantics', () => {
   const query = { filters: { logic: 'and', conditions: [{ fieldId: 'updatedAt', operator: 'greater_or_equal', value: '2025-01-01T00:00:00.000Z' }] } };
   const compiled = platform.librarySmartCollectionWhere(query);
-  assert.equal(compiled.where.AND[1].AND[0].updatedAt.gte.toISOString(), '2025-01-01T00:00:00.000Z');
+  assert.equal(compiled.where.AND[0].AND[0].updatedAt.gte.toISOString(), '2025-01-01T00:00:00.000Z');
 });
 test('relative date syntax only accepts canonical values', () => {
   for (const value of ['last-8-days','last-7d','last-0-days','last-999999-days',{days:7},'2030-01-01']) assert.equal(platform.librarySmartCollectionRelativeDays(value), null);
@@ -62,8 +62,8 @@ test('relative date operator cannot be repurposed for arbitrary comparisons', ()
 });
 test('smart query can combine rolling date with ordinary filters', () => {
   const compiled = platform.librarySmartCollectionWhere({filters:{logic:'and',conditions:[{fieldId:'updatedAt',operator:'greater_or_equal',value:'last-7-days'},{fieldId:'status',operator:'equals',value:'active'}]}});
-  assert.equal(compiled.where.AND[1].AND.length, 2);
-  assert.equal(compiled.where.AND[1].AND[1].status,'active');
+  assert.equal(compiled.where.AND[0].AND.length, 2);
+  assert.equal(compiled.where.AND[0].AND[1].status,'active');
 });
 
 test('saved media, visibility and pinned filters are compiled server-side', () => {
@@ -72,7 +72,7 @@ test('saved media, visibility and pinned filters are compiled server-side', () =
     {fieldId:'visibility',operator:'equals',value:'internal'},
     {fieldId:'pinned',operator:'equals',value:true},
   ] }};
-  const where = platform.librarySmartCollectionWhere(query).where.AND[1].AND;
+  const where = platform.librarySmartCollectionWhere(query).where.AND[0].AND;
   assert.deepEqual(where, [{mimeType:{startsWith:'image/'}},{visibility:'internal'},{pinned:true}]);
 });
 test('canonical media filters cover image, PDF, text, model and archive', () => {
@@ -89,7 +89,7 @@ test('UI saves media, visibility and pin filters rather than silently dropping t
 
 test('folder-scoped smart collections keep exact folder identity', () => {
   const query = { filters: {logic:'and', conditions:[{fieldId:'parentId',operator:'equals',value:'folder123'}]}};
-  assert.equal(platform.librarySmartCollectionWhere(query).where.AND[1].AND[0].parentId,'folder123');
+  assert.equal(platform.librarySmartCollectionWhere(query).where.AND[0].AND[0].parentId,'folder123');
   assert.ok(libraryUI.includes('fieldId: "parentId", operator: "equals", value: folderId'));
 });
 test('recursive descendant scopes are saved with an explicit canonical folder identity', () => {

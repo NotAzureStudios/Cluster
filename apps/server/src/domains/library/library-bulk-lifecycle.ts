@@ -1,3 +1,5 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
+
 /** Shared source-level eligibility for background Library lifecycle commands.
  * These commands change only a standalone item's archive status. They do not
  * traverse folders, modify blobs, restore Trash, or destroy retained content.
@@ -7,12 +9,10 @@ export type LibraryBackgroundAction = "tag" | "untag" | "pin" | "archive" | "una
 export type LibraryLifecycleCandidate = {
   type: string;
   status: string;
-  lifecycleState: string;
-  deletedAt?: Date | string | null;
 };
 
 export function libraryBackgroundLifecycleEligible(item: LibraryLifecycleCandidate, action: LibraryBackgroundAction): boolean {
-  if (item.deletedAt || item.status === "trashed" || ["trashed", "destroyed"].includes(item.lifecycleState)) return false;
+  if (isLibraryItemTrashed(item)) return false;
   if (action === "archive" || action === "unarchive") {
     if (item.type === "folder") return false;
     return action === "archive" ? item.status !== "archived" : item.status === "archived";

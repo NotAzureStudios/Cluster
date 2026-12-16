@@ -73,7 +73,7 @@ type PaletteRouteDependencies = {
 
 export function registerLibraryPaletteRoutes(deps: PaletteRouteDependencies) {
   const { app, prisma, accessContext, visibleFor, findAccessibleItem, assertValidParent, itemInclude, serializeLibraryItem, clearLibraryContextCache, logActivity, hasToolPermission } = deps;
-  const activeWhere = { type: PALETTE_TYPE, deletedAt: null, status: { notIn: ["archived", "trashed"] }, lifecycleState: { not: "trashed" } };
+  const activeWhere = { type: PALETTE_TYPE, status: { notIn: ["archived", "trashed"] } };
 
   function withPalette(item: any) {
     const palette = parsePaletteBody(item.body);
@@ -96,7 +96,7 @@ export function registerLibraryPaletteRoutes(deps: PaletteRouteDependencies) {
         const item = await prisma.libraryItem.create({
           data: {
             title: "Studio palette", type: PALETTE_TYPE, status: "active", priority: "medium", tags: "[]", visibility: "internal",
-            classification: "internal", lifecycleState: "active", metadata: "{}", source: STUDIO_PALETTE_SOURCE, originKind: "manual", changelog: "[]",
+            classification: "internal", metadata: "{}", source: STUDIO_PALETTE_SOURCE, originKind: "manual", changelog: "[]",
             body: serializePaletteBody({ colors: DEFAULT_STUDIO_COLORS.map((hex) => ({ hex, name: "" })), projectIds: [] }),
           },
           include: itemInclude,
@@ -161,7 +161,7 @@ export function registerLibraryPaletteRoutes(deps: PaletteRouteDependencies) {
       data: {
         parentId: body.parentId || null, projectId, ownerId: context.user.id, creatorId: context.user.id, lastEditorId: context.user.id,
         title: body.title || "Untitled palette", type: PALETTE_TYPE, status: "active", priority: "medium", tags: "[]", visibility: "internal",
-        classification: "internal", lifecycleState: "active", metadata: "{}", source: "manual", originKind: "manual", changelog: "[]",
+        classification: "internal", metadata: "{}", source: "manual", originKind: "manual", changelog: "[]",
         body: serializePaletteBody({ colors: (body.colors || []).map((color) => ({ hex: color.hex, name: color.name || "" })), projectIds }),
       },
       include: itemInclude,

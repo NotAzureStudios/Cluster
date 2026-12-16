@@ -33,7 +33,6 @@ export type LibraryItem = {
   approvedAt?: string | null;
   visibility?: string | null;
   classification?: "public" | "internal" | "confidential" | "restricted" | string | null;
-  lifecycleState?: "active" | "in-review" | "approved" | "deprecated" | "trashed" | string | null;
   reviewState?: "draft" | "in-review" | "approved" | "changes-requested" | "archived" | string | null;
   retentionPolicyKey?: string | null;
   retentionUntil?: string | null;
@@ -80,7 +79,7 @@ export type LibraryItem = {
   governance?: {
     identity: { resourceKind: "library"; resourceId: string };
     creatorId?: string | null; uploaderId?: string | null; lastEditorId?: string | null; generatedForUserId?: string | null;
-    classification?: string; lifecycleState?: string; retentionPolicyKey?: string | null; retentionUntil?: string | null; legalHold?: boolean;
+    classification?: string; retentionPolicyKey?: string | null; retentionUntil?: string | null; legalHold?: boolean;
     deletedAt?: string | null; deletedById?: string | null; integrityState?: string; integrityCheckedAt?: string | null;
     origin?: { kind?: string | null; ref?: string | null; generatedByKind?: string | null; generatedById?: string | null };
   };

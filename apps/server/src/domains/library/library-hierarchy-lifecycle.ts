@@ -1,3 +1,4 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
 import { createHash } from "node:crypto";
 import { resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
 import { z } from "zod";
@@ -31,7 +32,7 @@ const payloadSchema = z.object({
 });
 function sha(value: unknown) { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 function managed(item: any) { return item.type === "folder" && ["packets-root", "fonts-root", "project-folder"].includes(String(item.source || "")); }
-function isTrashed(row: any) { return row.status === "trashed" || row.lifecycleState === "trashed" || !!row.deletedAt; }
+function isTrashed(row: any) { return isLibraryItemTrashed(row); }
 function isProtectedFromTrash(row: any, now: Date) {
   return Boolean(row.legalHold || (row.retentionUntil && new Date(row.retentionUntil) > now));
 }
@@ -86,7 +87,7 @@ export async function inspectLibraryHierarchyLifecycle(input: {
       if (marks.length === 0 || marks.some((mark: any) => {
         const current = rowById.get(mark.itemId);
         return !current || (mark.action === "trash"
-          ? (current.status !== "trashed" || current.lifecycleState !== "trashed" ||
+          ? (current.status !== "trashed" ||
             !current.deletedAt || new Date(current.deletedAt).getTime() !== new Date(mark.appliedDeletedAt).getTime() ||
             current.deletedById !== mark.appliedDeletedById)
           : current.status !== "archived");
@@ -168,7 +169,7 @@ export function registerLibraryHierarchyLifecycleJob(input: {
         if (command.action !== "restore" && modifications.length) {
           await tx.libraryHierarchyLifecycleEntry.createMany({ data: modifications.map(({ row }) => ({
             jobId: job.id, rootId: target.id, itemId: row.id, action: command.action,
-            priorStatus: row.status, priorLifecycleState: row.lifecycleState,
+            priorStatus: row.status,
             priorDeletedAt: row.deletedAt || null, priorDeletedById: row.deletedById || null,
             appliedRevision: row.revision + 1,
             appliedDeletedAt: command.action === "trash" ? now : null,
@@ -186,16 +187,15 @@ export function registerLibraryHierarchyLifecycleJob(input: {
             const stateGroups = new Map<string, any[]>();
             for (const item of modifications.filter((m: any) => m.row.revision === revision)) {
               const key = command.action === "restore" ? JSON.stringify([
-                item.mark.priorStatus, item.mark.priorLifecycleState, item.mark.priorDeletedAt, item.mark.priorDeletedById,
+                item.mark.priorStatus, item.mark.priorDeletedAt, item.mark.priorDeletedById,
               ]) : "apply";
               stateGroups.set(key, [...(stateGroups.get(key) || []), item]);
             }
             for (const group of stateGroups.values()) {
               const data = command.action === "trash" ? {
-                status: "trashed", lifecycleState: "trashed", deletedAt: now, deletedById: command.actorId,
+                status: "trashed", deletedAt: now, deletedById: command.actorId,
               } : command.action === "archive" ? { status: "archived" } : {
                 status: group[0].mark.priorStatus,
-                lifecycleState: group[0].mark.priorLifecycleState,
                 deletedAt: group[0].mark.priorDeletedAt,
                 deletedById: group[0].mark.priorDeletedById,
               };

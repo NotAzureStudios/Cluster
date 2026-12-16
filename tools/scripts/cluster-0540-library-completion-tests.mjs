@@ -43,7 +43,7 @@ await test('rejects malformed, overlong and rootless scope', () => {
 await test('regular collection query and exact folder filter are preserved', () => {
  const query=platform.librarySmartCollectionWhere({filters:{logic:'and',conditions:[{fieldId:'parentId',operator:'equals',value:'folder-A'}]}});
  assert.equal(query.query.folderScope,undefined);
- assert.equal(query.where.AND[1].AND[0].parentId,'folder-A');
+ assert.equal(query.where.AND[0].AND[0].parentId,'folder-A');
 });
 await test('live traversal includes newly moved subfolders and tolerates cycles', async()=>{
  const hierarchy=new Map([['A',['B','C']],['B',['D']],['C',[]],['D',[]]]);
@@ -137,7 +137,7 @@ const db={
  user:{findUnique:async({where})=>({id:where.id,archived:false,accountState:where.id==='inactive'?'DISABLED':'ACTIVE',accessExpiresAt:null})},
  $transaction:async(run,opts)=>{lastSelectionIsolation=opts?.isolationLevel ?? null;return run(db);},
  libraryItem:{
-  findUnique:async ({where})=>where.id==='root'?{id:'root',type:'folder',status:'active',lifecycleState:'active'}:null,
+  findUnique:async ({where})=>where.id==='root'?{id:'root',type:'folder',status:'active'}:null,
   findMany:async ({where,select,take,skip=0})=> {
    const parentIn=select?where.parentId.in:where.AND?.find(q=>q.parentId?.in)?.parentId.in;
    const eligible=(select?folders:files).filter(item=>parentIn.includes(item.parentId));
@@ -300,7 +300,7 @@ console.log(`PASS ${total}/${total} Library completion checks including R33 sele
 
 await test('R33: collections above the 200-item limit fail atomically',async()=>{
  collectionKind='manual';
- const additions=Array.from({length:201},(_,index)=>({id:`bulk-${index}`,parentId:'any',type:'file',title:'Bulk record',status:'active',lifecycleState:'active',revision:1,metadata:'{}'}));
+ const additions=Array.from({length:201},(_,index)=>({id:`bulk-${index}`,parentId:'any',type:'file',title:'Bulk record',status:'active',revision:1,metadata:'{}'}));
  files.push(...additions);
  const res=reply();const result=await selectCollection({params:{collectionId:'col'},body:{expectedCollectionRevision:scopeRevision}},res);
  assert.equal(res.status,409);assert.equal(result.code,'LIBRARY_MATCHING_TOO_LARGE');

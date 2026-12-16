@@ -137,7 +137,7 @@ export function registerMountedLibraryRoutes(deps: { app: FastifyInstance; [key:
     await assertValidParent(null, body.parentId || null);
     const item = await prisma.libraryItem.create({
       data: {
-        parentId: body.parentId || null, ownerId: user.id, title: body.title, type: "folder", status: "active", lifecycleState: "active", priority: "medium",
+        parentId: body.parentId || null, ownerId: user.id, title: body.title, type: "folder", status: "active", priority: "medium",
         tags: "[]", visibility: "internal", classification: "internal", source: "desktop-mount", originKind: "desktop-mount", metadata: "{}",
         changelog: JSON.stringify([{ at: new Date().toISOString(), by: user.id, from: null, to: "active", note: "Folder created through mounted Library." }]),
       },
@@ -258,7 +258,7 @@ export function registerMountedLibraryRoutes(deps: { app: FastifyInstance; [key:
         item = result.updated;
       } else {
         item = await prisma.libraryItem.create({
-          data: { parentId, ownerId: user.id, title: libraryDisplayTitle(body.originalName), type: "file", status: "active", lifecycleState: "active", priority: "medium", tags: "[]", visibility: "internal", classification: "internal", fileName: relativeFileName, originalName: body.originalName, mimeType: body.mimeType, sizeBytes: upload.metadata.totalBytes, checksumSha256, extension, source: "desktop-mount", originKind: "desktop-mount", originRef: body.uploadId, fileModifiedAt: now, metadata: "{}", changelog: JSON.stringify([{ at: now.toISOString(), by: user.id, from: null, to: "active", note: "File created through mounted Library." }]) },
+          data: { parentId, ownerId: user.id, title: libraryDisplayTitle(body.originalName), type: "file", status: "active", priority: "medium", tags: "[]", visibility: "internal", classification: "internal", fileName: relativeFileName, originalName: body.originalName, mimeType: body.mimeType, sizeBytes: upload.metadata.totalBytes, checksumSha256, extension, source: "desktop-mount", originKind: "desktop-mount", originRef: body.uploadId, fileModifiedAt: now, metadata: "{}", changelog: JSON.stringify([{ at: now.toISOString(), by: user.id, from: null, to: "active", note: "File created through mounted Library." }]) },
           include: itemInclude,
         });
         storageCommitted = true;
