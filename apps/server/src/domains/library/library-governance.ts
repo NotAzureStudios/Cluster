@@ -15,26 +15,6 @@ export function normalizeLibraryLifecycleState(value: unknown): LibraryLifecycle
     : "active";
 }
 
-type LibraryLifecycleFields = { status?: unknown; lifecycleState?: unknown };
-type LibraryRetentionFields = { retentionPolicyKey?: unknown; retentionUntil?: unknown; legalHold?: unknown };
-
-/** True when an edit would move an item into or out of Trash on either field.
- * Trash has its own actions, which also set deletedAt and run the safeguards. */
-export function libraryEditTouchesTrash(existing: LibraryLifecycleFields, edit: LibraryLifecycleFields) {
-  const touches = (field: keyof LibraryLifecycleFields) => edit[field] !== undefined && edit[field] !== existing[field]
-    && (edit[field] === "trashed" || existing[field] === "trashed");
-  return touches("status") || touches("lifecycleState");
-}
-
-/** True when an edit would change retention or a hold. PUT /retention is the
- * one write path for these, with its admin and audit-reason checks. */
-export function libraryEditTouchesRetention(existing: LibraryRetentionFields, edit: LibraryRetentionFields) {
-  const instant = (value: unknown) => value ? new Date(value as string | Date).getTime() : null;
-  return (edit.legalHold !== undefined && Boolean(edit.legalHold) !== Boolean(existing.legalHold))
-    || (edit.retentionPolicyKey !== undefined && (edit.retentionPolicyKey || null) !== (existing.retentionPolicyKey || null))
-    || (edit.retentionUntil !== undefined && instant(edit.retentionUntil) !== instant(existing.retentionUntil));
-}
-
 export function libraryObjectIdentity(item: { id: string }) {
   return { resourceKind: "library", resourceId: String(item.id) } as const;
 }
