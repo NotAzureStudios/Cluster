@@ -100,6 +100,9 @@ export function createNavigationState(
   route: AppScreen,
   input: Partial<AppNavigationContext> & { section?: string | null; subsection?: string | null } = {},
 ): AppNavigationState {
+  // Server settings no longer has its own Overview; the Admin overview is the
+  // one overview. Old links, history entries and saved sessions land there.
+  if (route === "serverConfig" && safeNavigationSegment(input.section) === "overview") return createNavigationState("admin");
   return {
     route,
     section: safeNavigationSegment(input.section) || null,

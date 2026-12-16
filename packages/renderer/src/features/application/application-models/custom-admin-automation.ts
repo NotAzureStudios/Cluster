@@ -70,7 +70,7 @@ export type CustomFieldValueRecord = ClusterCustomFieldValue & { updatedAt: stri
 
 export type StudioSettingsSection = "identity" | "privacy" | "kiosk" | "studioSystems" | "departments" | "roles" | "onboarding" | "offboarding" | "defaults" | "projectTypes" | "customFields" | "whiteboards" | "builds" | "versioning" | "qa" | "automations";
 
-export type ServerConfigSection = "overview" | "network" | "domains" | "security" | "storage" | "backups" | "performance" | "maintenance" | "integrations";
+export type ServerConfigSection = "network" | "domains" | "security" | "storage" | "backups" | "performance" | "maintenance" | "integrations";
 
 export type ServerConfigFieldType = "text" | "password" | "number" | "boolean" | "textarea" | "select" | "timezone" | "date" | "time";
 
