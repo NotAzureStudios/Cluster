@@ -186,6 +186,7 @@
     "techdebt:td3:pass25:scan": "node tools/scripts/cluster-td3-pass25-source-scan.mjs",
     "techdebt:td3:pass26": "node tools/scripts/cluster-td3-pass26-copy-reliability-tests.mjs",
     "techdebt:td3:pass26:scan": "node tools/scripts/cluster-td3-pass26-source-scan.mjs",
+    "presence:accuracy": "node tools/scripts/cluster-presence-accuracy-tests.mjs",
     "techdebt:td3:native-ui": "python tools/scripts/cluster-td3-native-ui-deep-audit.py",
     "techdebt:td3:deep-actions": "node tools/scripts/cluster-td3-deep-shared-action-closeout-tests.mjs",
     "techdebt:td3:cascade": "python tools/scripts/cluster-td3-appearance-cascade-smoke.py",
