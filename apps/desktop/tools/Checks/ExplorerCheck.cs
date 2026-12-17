@@ -25,7 +25,6 @@ static class ExplorerCheck
         var drive = new CloudLibrary(new LibraryApi(client), root, state, "Alex");
         var before = check;
         drive.Status += status => Console.WriteLine($"  status: {status}");
-        drive.Trace += trace => Console.WriteLine($"  trace: {trace}");
         var failed = 0;
         void Check(string name, bool ok) { before(name, ok); if (!ok) failed++; }
         try
@@ -53,7 +52,8 @@ static class ExplorerCheck
             File.Move(Path.Combine(root, "New.txt"), Path.Combine(root, "Fresh.txt"));
             await drive.SyncAsync();
             Check("a rename made while Cluster was closed reaches the Library", server.Saw("PATCH /api/desktop-libraries/new1/rename"));
-            Console.WriteLine("  server saw:\n    " + string.Join("\n    ", server.Seen));
+            Check("renamed files aren't uploaded again", server.Seen.Count(r => r == "POST /api/uploads") == 1 && !server.Saw("GET /files/readme"));
+            if (failed > 0) Console.WriteLine("  server saw:\n    " + string.Join("\n    ", server.Seen));
         }
         catch (Exception e)
         {

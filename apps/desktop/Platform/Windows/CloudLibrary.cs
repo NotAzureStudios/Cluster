@@ -53,7 +53,6 @@ public sealed class CloudLibrary : ILibraryDrive
 
     public string Root => _root;
     public event Action<string>? Status;
-    internal event Action<string>? Trace;
 
     public static bool Supported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) && StorageProviderSyncRootManager.IsSupported();
 
@@ -121,7 +120,7 @@ public sealed class CloudLibrary : ILibraryDrive
             _state.Save(_statePath);
             Status?.Invoke("Up to date");
         }
-        catch (ApiException e) { Status?.Invoke(e.Message); }
+        catch (Exception e) when (e is ApiException or IOException or UnauthorizedAccessException) { Status?.Invoke(e.Message); }
         finally { _sync.Release(); }
     }
 
@@ -155,7 +154,8 @@ public sealed class CloudLibrary : ILibraryDrive
             case MoveLocal move:
                 var from = Full(move.From);
                 if (File.Exists(from) || Directory.Exists(from)) Own(from, () => Move(from, Full(move.Entry.RelativePath)));
-                Remember(move.Entry);
+                // Keep the last-in-sync time: a local edit made before the move still uploads.
+                _state.Items[move.Entry.Id] = _state.Items[move.Entry.Id] with { Path = move.Entry.RelativePath, Revision = move.Entry.Revision };
                 break;
             case RefreshLocal refresh:
                 RefreshFile(refresh.Entry);
@@ -171,7 +171,9 @@ public sealed class CloudLibrary : ILibraryDrive
         }
     }
 
-    void Remember(LibraryEntry entry) => _state.Items[entry.Id] = new MirrorItem(entry.Id, entry.RelativePath, entry.Revision, entry.IsFolder);
+    void Remember(LibraryEntry entry) => _state.Items[entry.Id] = new MirrorItem(entry.Id, entry.RelativePath, entry.Revision, entry.IsFolder, WrittenAt(Full(entry.RelativePath)));
+
+    static long WrittenAt(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
 
     void CreatePlaceholder(LibraryEntry entry)
     {
@@ -260,6 +262,11 @@ public sealed class CloudLibrary : ILibraryDrive
             {
                 if (known is not null && _state.Items.TryGetValue(known, out var seen) && !string.Equals(seen.Path, relative, StringComparison.Ordinal))
                     await CatchUpMoveAsync(path, relative, seen);
+                if (known is not null && !InSync(path) && Unchanged(path, _state.Items.GetValueOrDefault(known)))
+                {
+                    MarkInSync(path);
+                    continue;
+                }
                 if (Directory.Exists(path))
                 {
                     if (known is not null) continue;
@@ -272,14 +279,18 @@ public sealed class CloudLibrary : ILibraryDrive
                     if (!Settled(path)) continue;
                     var saved = await _api.SaveFileAsync(path, null, parentId, null);
                     Convert(path, saved.Id);
-                    _state.Items[saved.Id] = new MirrorItem(saved.Id, relative, saved.Revision, false);
+                    _state.Items[saved.Id] = new MirrorItem(saved.Id, relative, saved.Revision, false, WrittenAt(path));
                 }
                 else if (!InSync(path) && _state.Items.TryGetValue(known, out var item) && Settled(path))
                 {
                     var saved = await _api.SaveFileAsync(path, known, null, item.Revision);
                     MarkInSync(path);
-                    _state.Items[known] = item with { Revision = saved.Revision };
+                    _state.Items[known] = item with { Revision = saved.Revision, Written = WrittenAt(path) };
                 }
+            }
+            catch (IOException e)
+            {
+                Status?.Invoke($"{name}: {e.Message}");
             }
             catch (ApiException e) when (e.Status == 409 && known is not null && _remote.TryGetValue(known, out var current))
             {
@@ -287,7 +298,7 @@ public sealed class CloudLibrary : ILibraryDrive
                 var copy = Full(LibraryMirror.ConflictName(relative, _who));
                 File.Copy(path, copy, overwrite: false);
                 RefreshFile(current);
-                _state.Items[known] = new MirrorItem(known, relative, current.Revision, false);
+                _state.Items[known] = new MirrorItem(known, relative, current.Revision, false, WrittenAt(path));
             }
         }
     }
@@ -307,9 +318,14 @@ public sealed class CloudLibrary : ILibraryDrive
         if (seen.IsFolder)
             foreach (var child in _state.Items.Values.Where(i => i.Path.StartsWith(seen.Path + "/", StringComparison.Ordinal)).ToList())
                 _state.Items[child.Id] = child with { Path = relative + child.Path[seen.Path.Length..] };
-        // A file that was never downloaded can't have new contents: the move was the only change.
-        if (seen.IsFolder || Dehydrated(path)) MarkInSync(path);
     }
+
+    /// <summary>
+    /// Windows flags a renamed or moved file as changed. Its contents only changed if it was
+    /// downloaded and written to since it was last in sync.
+    /// </summary>
+    static bool Unchanged(string path, MirrorItem? item) =>
+        Directory.Exists(path) || Dehydrated(path) || (item is { Written: > 0 } && WrittenAt(path) == item.Written);
 
     static string Parent(string relative) => relative.LastIndexOf('/') is var slash and >= 0 ? relative[..slash] : "";
 
@@ -452,7 +468,6 @@ public sealed class CloudLibrary : ILibraryDrive
         var path = FromVolumePath(info.NormalizedPath);
         var isFolder = parameters.Delete.Flags.HasFlag(CF_CALLBACK_DELETE_FLAGS.CF_CALLBACK_DELETE_FLAG_IS_DIRECTORY);
         var id = Identity(info);
-        Trace?.Invoke($"delete notice {path} id={id} folder={isFolder}");
         _ = Task.Run(async () =>
         {
             var status = NTStatus.STATUS_SUCCESS;
@@ -489,7 +504,6 @@ public sealed class CloudLibrary : ILibraryDrive
         var to = FromVolumePath(rename.TargetPath);
         var inside = rename.Flags.HasFlag(CF_CALLBACK_RENAME_FLAGS.CF_CALLBACK_RENAME_FLAG_TARGET_IN_SCOPE);
         var id = Identity(info);
-        Trace?.Invoke($"rename notice {from} -> {to} id={id} inside={inside}");
         _ = Task.Run(async () =>
         {
             var status = NTStatus.STATUS_SUCCESS;

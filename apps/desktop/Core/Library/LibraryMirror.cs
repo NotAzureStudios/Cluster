@@ -2,8 +2,8 @@ using System.Text.Json;
 
 namespace Cluster.Desktop.Core.Library;
 
-/// <summary>What this computer last saw of one Library item.</summary>
-public sealed record MirrorItem(string Id, string Path, int Revision, bool IsFolder);
+/// <summary>What this computer last saw of one Library item; Written is the file's last-write time (ticks) when it was last in sync.</summary>
+public sealed record MirrorItem(string Id, string Path, int Revision, bool IsFolder, long Written = 0);
 
 /// <summary>The Library as last mirrored, saved between runs.</summary>
 public sealed class MirrorState
