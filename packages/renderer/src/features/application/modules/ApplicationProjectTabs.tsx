@@ -18,7 +18,7 @@ import { compactDateTime } from "../../../core/date-time";
 import { formatRelativeTime, levelLabel } from "../../../core/format";
 import { ClusterIcon, type ClusterIconName } from "../../../components/ClusterIcon";
 import { collectBoardCards, projectMemberIds, projectStatusLabel } from "../../projects/projects-utils";
-import { displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
+import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
 import { PresenceAvatar } from "../../../components/PresenceAvatar";
 import { useDesktopNotificationSync } from "../../notifications/desktop-notification-sync";
 import { isMandatorySecurityNotification } from "../../notifications/notification-mandatory-security";
@@ -600,6 +600,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       return groups;
     }, {}));
   const notificationBadgeLabel = `${notificationCount} unread ${notificationSeverity} notification${notificationCount === 1 ? "" : "s"}`;
+  const appearingOffline = appearsOffline(user);
   const taskbarUserMenu = (
     <div className="cl-tb-menu">
       <ClusterButton ref={userMenuTriggerRef} unstyled type="button" className={`cl-tb-profile ${screen === "people" ? "active" : ""}`} onClick={() => { if (presenceRequestGateRef.current.isMutating() || accountUtilityInvocationRef.current.isExecuting()) return; setAccountUtilityError(""); setUserMenuOpen((open) => !open); setNotificationMenuOpen(false); setTicketMenuOpen(false); }} title="Open account menu" aria-haspopup="dialog" aria-expanded={userMenuOpen}>
@@ -636,7 +637,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
           <div className="taskbar-account-facts-v546" aria-label="Account summary">
             <span><strong>{assignedProjectCount}</strong> project{assignedProjectCount === 1 ? "" : "s"}</span>
             {primaryStudioTeam?.name && <span>{primaryStudioTeam.name}</span>}
-            <span>{user.connectionVisibility === "invisible" ? "Invisible" : presenceLabel(user)}</span>
+            <span>{appearingOffline ? "Appearing offline" : presenceLabel(user)}</span>
           </div>
         </header>
 
@@ -669,16 +670,16 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
           <ClusterButton
             unstyled
             type="button"
-            className={`taskbar-presence-visibility-v546 ${user.connectionVisibility === "invisible" ? "active" : ""}`}
-            aria-pressed={user.connectionVisibility === "invisible"}
+            className={`taskbar-presence-visibility-v546 ${appearingOffline ? "active" : ""}`}
+            aria-pressed={appearingOffline}
             disabled={presenceBusy}
-            onClick={() => void updateOwnPresence(user.status || "available", presenceMessage.trim() || null, user.connectionVisibility === "invisible" ? "visible" : "invisible")}
+            onClick={() => void updateOwnPresence(user.status || "available", presenceMessage.trim() || null, appearingOffline ? "visible" : "invisible")}
           >
-            <span className="taskbar-account-action-icon-v546"><ClusterIcon name={user.connectionVisibility === "invisible" ? "cloud-off" : "cloud"} /></span>
-            <span><strong>{user.connectionVisibility === "invisible" ? "Become visible" : "Appear offline"}</strong></span>
+            <span className="taskbar-account-action-icon-v546"><ClusterIcon name={appearingOffline ? "cloud-off" : "cloud"} /></span>
+            <span><strong>{appearingOffline ? "Become visible" : "Appear offline"}</strong></span>
           </ClusterButton>
           <div className="taskbar-presence-message-v228 taskbar-presence-message-v546">
-            <ClusterTextInput value={presenceMessage} onChange={(event) => setPresenceMessage(event.target.value)} placeholder="Add a status message" maxLength={120} aria-label="Status message" />
+            <ClusterTextInput value={presenceMessage} onChange={(event) => setPresenceMessage(event.target.value)} placeholder="Add a status message" maxLength={160} aria-label="Status message" />
             {presenceMessage && (
               <ClusterButton unstyled type="button" className="taskbar-status-clear-v546" onClick={() => { setPresenceMessage(""); void updateOwnPresence(user.status || "available", null); }} disabled={presenceBusy}>
                 Clear

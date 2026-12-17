@@ -43,7 +43,7 @@ import { MyFormsPanel } from "./MyFormsPanel";
 import { MyInventoryLicensesPanel } from "./MyInventoryLicensesPanel";
 import { RequestErrorState } from "../../components/RequestState";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
-import { displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
+import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
 import { requestSecurityPinChange, requestSecurityPinSetup } from "../../core/security-pin";
 import type { AppTheme, Project, ServerSessionRecord, Settings, SettingsSection, User } from "../application/application-models";
 import { projectMemberIds } from "../projects/projects-utils";
@@ -100,8 +100,6 @@ type MfaStatusRecord = {
 };
 
 
-type PresenceAvailability = "available" | "busy" | "focus" | "do_not_disturb" | "away";
-type ConnectionVisibility = "visible" | "invisible";
 
 function readProfileImageAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -132,7 +130,6 @@ type ProfileForm = {
   profileShowPhone: boolean;
   profileShowDiscord: boolean;
   profileShowTimezone: boolean;
-  profileShowStatus: boolean;
 };
 
 // Expertise is the one list on the profile. Skills is the same data without a
@@ -173,7 +170,6 @@ function profileFormFromUser(user: User): ProfileForm {
     profileShowPhone: Boolean(user.profileShowPhone),
     profileShowDiscord: Boolean(user.profileShowDiscord),
     profileShowTimezone: user.profileShowTimezone !== false,
-    profileShowStatus: user.profileShowStatus !== false,
   };
 }
 
@@ -194,10 +190,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const sessionActionGateRef = useRef<AccountRequestTicket | null>(null);
   const deviceActionGateRef = useRef<AccountRequestTicket | null>(null);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(currentUser.avatarUrl || null);
-  const [presenceAvailability, setPresenceAvailability] = useState<PresenceAvailability>(() => (["available", "busy", "focus", "do_not_disturb", "away"].includes(String(currentUser.status)) ? currentUser.status as PresenceAvailability : "available"));
-  const [presenceStatusMessage, setPresenceStatusMessage] = useState(currentUser.statusMessage || "");
-  const [presenceVisibility, setPresenceVisibility] = useState<ConnectionVisibility>(currentUser.connectionVisibility === "invisible" ? "invisible" : "visible");
-  const [presenceBusy, setPresenceBusy] = useState(false);
   const [expertiseDraft, setExpertiseDraft] = useState("");
   const [expertiseLevel, setExpertiseLevel] = useState<"learning" | "working" | "advanced" | "expert">("working");
   const [personalAccentColor, setPersonalAccentColor] = useState(currentUser.personalAccentColor || "#57c1ff");
@@ -467,9 +459,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     });
   }, [runtimeInfo.kind]);
   useEffect(() => { setProfileAvatarUrl(currentUser.avatarUrl || null); }, [currentUser.avatarUrl]);
-  useEffect(() => { setPresenceAvailability((["available", "busy", "focus", "do_not_disturb", "away"].includes(String(currentUser.status)) ? currentUser.status : "available") as PresenceAvailability); }, [currentUser.status]);
-  useEffect(() => { setPresenceStatusMessage(currentUser.statusMessage || ""); }, [currentUser.statusMessage]);
-  useEffect(() => { setPresenceVisibility(currentUser.connectionVisibility === "invisible" ? "invisible" : "visible"); }, [currentUser.connectionVisibility]);
 
   async function uploadProfileAvatar(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -505,23 +494,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
         if (securityRequestsRef.current.isCurrent(ticket)) setAvatarUploading(false);
       }
     }
-  }
-
-  async function updateAccountPresence(patch: { availability?: PresenceAvailability; message?: string | null; connectionVisibility?: ConnectionVisibility }) {
-    if (presenceBusy) return;
-    const nextAvailability = patch.availability ?? presenceAvailability;
-    const nextMessage = patch.message === undefined ? currentUser.statusMessage || null : patch.message;
-    const nextVisibility = patch.connectionVisibility ?? presenceVisibility;
-    setPresenceBusy(true);
-    try {
-      const result = await api<{ ok: boolean; user: User }>("/api/me/presence", { method: "PATCH", body: JSON.stringify({ availability: nextAvailability, message: nextMessage, connectionVisibility: nextVisibility }) });
-      setPresenceAvailability(nextAvailability);
-      if (patch.message !== undefined) setPresenceStatusMessage(nextMessage || "");
-      setPresenceVisibility(nextVisibility);
-      onUserUpdated(result.user);
-      setStatus("Presence updated.");
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Presence could not be updated."); }
-    finally { setPresenceBusy(false); }
   }
 
   function patchProfile<K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) {
@@ -1200,7 +1172,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <div className="profile-account-hero-copy-v547">
                   <h3>{profileForm.preferredName || profileForm.displayName || currentUser.username}</h3>
                   <p>@{currentUser.username}{currentUser.title ? ` · ${currentUser.title}` : ""}{currentUser.department ? ` · ${currentUser.department}` : ""}</p>
-                  <div className="profile-account-hero-meta-v547"><span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceLabel({ ...currentUser, status: presenceAvailability })}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileForm.expertise.length} expertise areas</span></div>
+                  <div className="profile-account-hero-meta-v547"><span>{appearsOffline(currentUser) ? "Appearing offline" : presenceLabel(currentUser)}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileForm.expertise.length} expertise areas</span></div>
                 </div>
                 <div className="profile-account-color-v547"><span>User color</span><ColorField label="User color" value={personalAccentColor} onChange={(next) => { setPersonalAccentColor(next); setProfileDirty(true); persistAccountDraft(settings, next, theme); applyCustomization(settings, next); }} /></div>
               </section>
@@ -1263,7 +1235,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   <div className="settings-card-head-v092"><h3>Profile visibility</h3><span>Studio profile</span></div>
                   <div className="profile-visibility-grid-v473">
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowTimezone} onCheckedChange={(checked) => patchProfile("profileShowTimezone", checked)} label="Show timezone" description="Helps teammates understand your local time." />
-                    <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowStatus} onCheckedChange={(checked) => patchProfile("profileShowStatus", checked)} label="Show presence" description="Expose availability and custom status." />
                   </div>
                   <div className="profile-preview-v473">
                     <div><span className="eyebrow">Preview</span><strong>{profileForm.preferredName || profileForm.displayName || currentUser.username}</strong><small>@{currentUser.username}{currentUser.title ? ` · ${currentUser.title}` : ""}</small></div>
@@ -1606,23 +1577,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <h2>Privacy & data</h2>
               </div>
               <div className="settings-card-grid-v092">
-                <div className="settings-card-v092 span-2 account-presence-card-v547">
-                  <div className="settings-card-head-v092">
-                    <div><h3 title="Applies immediately">Presence</h3></div>
-                    <span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceAvailability}</span>
-                  </div>
-                  <div className="account-presence-grid-v547">
-                    <div className="field">
-                      <label>Availability</label>
-                      <ClusterSelect value={presenceAvailability} disabled={presenceBusy} onChange={(value) => void updateAccountPresence({ availability: value as PresenceAvailability })} ariaLabel="Availability" options={[{ value: "available", label: "Available" }, { value: "busy", label: "Busy" }, { value: "focus", label: "Focus" }, { value: "do_not_disturb", label: "Do not disturb" }, { value: "away", label: "Away" }]} />
-                    </div>
-                    <ClusterToggle checked={presenceVisibility === "invisible"} disabled={presenceBusy} onCheckedChange={(checked) => void updateAccountPresence({ connectionVisibility: checked ? "invisible" : "visible" })} label="Appear offline" description="Hide your live presence without changing availability or time records." />
-                    <div className="field account-presence-message-v547">
-                      <label>Status message</label>
-                      <div><ClusterInput value={presenceStatusMessage} maxLength={160} disabled={presenceBusy} onChange={(event) => setPresenceStatusMessage(event.target.value)} placeholder="What should teammates know?" /><ClusterButton type="button" variant="secondary" size="compact" disabled={presenceBusy || (presenceStatusMessage.trim() || "") === (currentUser.statusMessage || "")} onClick={() => void updateAccountPresence({ message: presenceStatusMessage.trim() || null })}>Save status</ClusterButton></div>
-                    </div>
-                  </div>
-                </div>
                 {securityViewOwner === currentUser.id ? <>
                 <div className="settings-card-v092 span-2 account-mfa-v495">
                   <div className="settings-card-head-v092"><h3 title="Passkeys, security keys or an authenticator app">Two-factor</h3><span>{!mfaStatusLoaded ? "Unavailable" : mfaStatus.enabled ? "Enabled" : "Optional"}</span></div>
