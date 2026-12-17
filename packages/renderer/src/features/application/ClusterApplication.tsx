@@ -8,6 +8,7 @@ import { writePreferenceStorage } from "../../core/preference-storage";
 import { configureClusterSounds, installClusterUiSoundInteractions } from "../../core/cluster-sounds";
 import { setToastPosition } from "../../core/toasts";
 import { AdminFrame, ADMIN_FRAME_SCREENS } from "../admin/AdminFrame";
+import { isPeopleSettingsSection } from "../settings/studio-settings-state";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useWindowEvent } from "../../core/window-events";
 import "./styles/application-shell.css";
@@ -166,7 +167,10 @@ export default function App() {
     if (next === "serverConfig") setServerConfigInitialSection(normalizeServerConfigSection(requestedSection));
     setMobileSidebarOpen(false);
     if (next !== screen) clearIncompatibleRouteContext(next);
-    if (next !== screen && hasUnsavedChanges()) {
+    // Departments, roles and onboarding share one Studio settings draft; going
+    // from them to Users or a person closes it, like leaving the screen.
+    const leavesPeopleSettings = next === "people" && screen === "people" && isPeopleSettingsSection(routeSection) && !isPeopleSettingsSection(options.section);
+    if ((next !== screen || leavesPeopleSettings) && hasUnsavedChanges()) {
       const discard = await confirmCluster({ title: "Discard unsaved changes?", message: "You have unsaved work on this screen. Leave it and discard those changes?", confirmLabel: "Discard changes", tone: "danger" });
       if (!discard) return;
     }
@@ -175,7 +179,8 @@ export default function App() {
     setScreenState((current) => {
       // Admin deep links may change sections without changing the parent route.
       // Keep URL/history in sync with the section picker rather than leaving stale hashes.
-      if (!historyRestoreRef.current && (current !== next || (next === "studioSettings" && (routeSection !== (options.section || null) || routeSubsection !== (options.subsection || null))))) {
+      const peoplePageChange = next === "people" && (isPeopleSettingsSection(routeSection) || isPeopleSettingsSection(options.section));
+      if (!historyRestoreRef.current && (current !== next || ((next === "studioSettings" || peoplePageChange) && (routeSection !== (options.section || null) || routeSubsection !== (options.subsection || null))))) {
         const nextNavigation = createNavigationState(next, {
           projectId: next === "project" || next === "board" || next === "whiteboard" ? projectId : null,
           boardId: next === "board" ? boardId : null,
@@ -871,7 +876,7 @@ export default function App() {
     }
     clearResumeWorkspace();
   }
-  function openServerConfiguration(section: ServerConfigSection = "overview") {
+  function openServerConfiguration(section: ServerConfigSection = "performance") {
     window.sessionStorage.setItem("cluster-server-config-section", section);
     setScreen("serverConfig");
   }
@@ -1378,7 +1383,7 @@ export default function App() {
             if (!await copyClusterText(window.location.href)) throw new Error("Clipboard access was denied.");
           }} workingLabel="Copying…" successLabel="Copied" errorLabel="Copy failed">Copy link</ClusterActionButton>
         </nav>}
-        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || (screen === "people" && (routeSection === "admin" || routeSection === "account")))) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
+        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || (screen === "people" && (routeSection === "admin" || routeSection === "account" || isPeopleSettingsSection(routeSection))))) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
           <ClusterButton type="button" className="" onClick={openContextualParent} variant="quiet" size="compact">
             <ClusterIcon name="chevron-left" />
             <span>{contextualParentLabel}</span>
@@ -1407,7 +1412,34 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={<ScreenLoadingState screen={screen} />}>
-        {screen === "people" && routeSection === "admin" && activeUser.isAdmin ? adminFramed(<LazyFeatureBoundary label="Users"><LazyAdminUsersPage currentUser={activeUser} startCreating={routeSubsection === "create"} onOpenPerson={(id) => {
+        {screen === "people" && isPeopleSettingsSection(routeSection) && activeUser.isAdmin ? adminFramed(
+          <LazyStudioSettingsPage
+            scope="people"
+            currentUser={user}
+            initialSection={routeSection}
+            initialSubsection={routeSubsection}
+            onSubsectionChange={(nextTab) => {
+              if (routeSubsection === nextTab) return;
+              setRouteSubsection(nextTab);
+              if (!historyRestoreRef.current) {
+                const navigation = createNavigationState("people", { section: routeSection, subsection: nextTab });
+                window.history.pushState(navigation, "", `${window.location.pathname}${window.location.search}${navigationHash(navigation)}`);
+              }
+            }}
+            onSectionChange={(nextSection) => {
+              if (nextSection === routeSection) return;
+              setRouteSection(nextSection);
+              if (!historyRestoreRef.current) {
+                const navigation = createNavigationState("people", { section: nextSection });
+                window.history.pushState(navigation, "", `${window.location.pathname}${window.location.search}${navigationHash(navigation)}`);
+              }
+            }}
+            onSettingsSaved={(settings) => {
+              setAppSettings(settings);
+              applyCustomization(settings, user.personalAccentColor);
+            }}
+          />
+        ) : screen === "people" && routeSection === "admin" && activeUser.isAdmin ? adminFramed(<LazyFeatureBoundary label="Users"><LazyAdminUsersPage currentUser={activeUser} startCreating={routeSubsection === "create"} onOpenPerson={(id) => {
           const url = new URL(window.location.href);
           url.searchParams.set("inspect", `person:${id}`);
           window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
@@ -1515,6 +1547,7 @@ export default function App() {
             onOpenTime={(id) => openClusterWorkNavigation({ screen: "scheduler", projectId: id })}
             onReloadProjects={loadProjects}
             onReloadWhiteboards={loadWhiteboards}
+            onUserUpdated={previewUser ? undefined : setUser}
             onOpenBoard={(id) => {
               setBoardId(id);
               setScreen("board");
@@ -1634,6 +1667,7 @@ export default function App() {
             onOpenProject={openProject}
             onOpenToolInfrastructure={() => setScreen("toolInfrastructure")}
             onOpenServerConfig={() => setScreen("serverConfig")}
+            onOpenServerSecurity={() => setScreen("serverConfig", { section: "security" })}
             onOpenStudioSettings={() => setScreen("studioSettings")}
             onOpenTickets={() => setScreen("tickets")}
             onOpenQa={() => setScreen("qa")}

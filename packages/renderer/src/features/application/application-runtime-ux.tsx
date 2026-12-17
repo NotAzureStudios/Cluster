@@ -10,7 +10,7 @@ import type { ServerConfigSection, Settings, SettingsSection, SetupStatus, User 
 import type { AuthConfig } from "../auth/AuthScreens";
 
 const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "notifications", "desktop", "forms", "licenses", "git"]);
-const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance"]);
+const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["performance", "network", "domains", "security", "storage", "backups", "maintenance"]);
 
 export type NavigationRecoveryNotice = {
   title: string;
@@ -28,7 +28,7 @@ export function normalizeAccountSettingsSection(value?: string | null): Settings
 }
 
 export function normalizeServerConfigSection(value?: string | null): ServerConfigSection {
-  return SERVER_CONFIG_SECTIONS.has(value as ServerConfigSection) ? value as ServerConfigSection : "overview";
+  return SERVER_CONFIG_SECTIONS.has(value as ServerConfigSection) ? value as ServerConfigSection : "performance";
 }
 
 export function usePersistentNavigationSidebarClose(setMobileSidebarOpen: Dispatch<SetStateAction<boolean>>) {
@@ -53,7 +53,7 @@ export function ClusterBootError({ error, onRetry }: { error: unknown; onRetry: 
 
 export function useSettingsSectionNavigation(initialRoute: string, initialSection?: string | null) {
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection>(() => initialRoute === "settings" ? normalizeAccountSettingsSection(initialSection) : "privacy");
-  const [serverConfigInitialSection, setServerConfigInitialSection] = useState<ServerConfigSection>(() => initialRoute === "serverConfig" ? normalizeServerConfigSection(initialSection) : "overview");
+  const [serverConfigInitialSection, setServerConfigInitialSection] = useState<ServerConfigSection>(() => initialRoute === "serverConfig" ? normalizeServerConfigSection(initialSection) : "performance");
   return { settingsInitialSection, setSettingsInitialSection, serverConfigInitialSection, setServerConfigInitialSection };
 }
 

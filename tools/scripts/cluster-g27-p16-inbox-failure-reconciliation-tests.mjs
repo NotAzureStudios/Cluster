@@ -15,7 +15,7 @@ for(const name of ['dismiss','snooze','acknowledge']){
  });
 }
 test('Restore reconciles after release and schedules failure recovery',()=>{
- const begin=file.indexOf('async function restoreDismissed('),end=file.indexOf('  async function setProjectMode(',begin);
+ const begin=file.indexOf('async function restoreDismissed('),end=file.indexOf('  function open(item: InboxItem)',begin);
  const body=file.slice(begin,end);
  assert.match(body,/if \(succeeded\) void load\(true, null, true\);/);
  assert.match(body,/catch \(error\) \{[\s\S]*?mutationFailed\(error, \"Restore\"\)/);

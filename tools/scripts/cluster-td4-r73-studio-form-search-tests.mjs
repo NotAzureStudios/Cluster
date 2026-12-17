@@ -80,5 +80,5 @@ await check('Review panel loads exact deep-linked response independently from pa
  assert.match(s,/detailRequestId\.current/);
  assert.match(s,/setSelectedDetail\(submission\)/);
 });
-await check('Studio Settings restores all valid sections, not just versioning',()=>{const s=src('packages/renderer/src/features/settings/StudioSettingsPage.tsx');assert.match(s,/studioSettingsSections\(true\)\.some/);assert.match(s,/!initialSection && trustedDraft\?\.section/);assert.match(s,/decideDraftRecovery\(Boolean\(recoveredDraft\)/)});
+await check('Studio Settings restores all valid sections, not just versioning',()=>{const s=src('packages/renderer/src/features/settings/StudioSettingsPage.tsx');assert.match(s,/studioSettingsSections\(true, scope\)\.some/);assert.match(s,/!initialSection && trustedDraft\?\.section/);assert.match(s,/decideDraftRecovery\(Boolean\(recoveredDraft\)/)});
 console.log(`TD4 R73 Studio Forms & submissions: ${checks}/${checks} passed`);

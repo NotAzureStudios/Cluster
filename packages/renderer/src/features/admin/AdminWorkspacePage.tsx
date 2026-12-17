@@ -28,6 +28,7 @@ import { AdminApprovalCenter } from "./AdminApprovalCenter";
 import { AdminAuditStreamPanel } from "./AdminAuditStreamPanel";
 import { AdminSetupChecklist } from "./AdminSetupChecklist";
 import { ServerAdminExperiencePanel } from "./ServerAdminExperiencePanel";
+import { ServerRuntimeSummary } from "./ServerRuntimeSummary";
 import { StudioKnowledgeOperationsPanel } from "../operations/StudioKnowledgeOperationsPanel";
 import { AdminUtilitySections } from "./AdminUtilitySections";
 import { OperationsCenterPanel } from "./BackgroundJobsPanel";
@@ -70,9 +71,9 @@ export type AdminPageDependencies = {
   getProjectPermission: any;
   projectPermissionReason: any;
 };
-export type AdminPageProps = { projects: Project[]; whiteboards: WhiteboardSummary[]; currentUser: User; onReloadProjects: () => Promise<void>; onReloadWhiteboards: () => Promise<void>; previewUser: User | null; onStartPreview: (user: User) => void; onStopPreview: () => void; onOpenBoard: (boardId: string) => void; onOpenWhiteboard: (whiteboardId: string) => void; settings?: Settings; scope?: AdminPageScope; initialSection?: AdminSection; onOpenUserAdmin?: () => void; onOpenProjects?: () => void; onOpenProject?: (projectId: string) => void; onOpenToolInfrastructure?: () => void; onOpenServerConfig?: () => void; onOpenStudioSettings?: () => void; onOpenTickets?: () => void; onOpenQa?: () => void; onOpenTime?: () => void; };
+export type AdminPageProps = { projects: Project[]; whiteboards: WhiteboardSummary[]; currentUser: User; onReloadProjects: () => Promise<void>; onReloadWhiteboards: () => Promise<void>; previewUser: User | null; onStartPreview: (user: User) => void; onStopPreview: () => void; onOpenBoard: (boardId: string) => void; onOpenWhiteboard: (whiteboardId: string) => void; settings?: Settings; scope?: AdminPageScope; initialSection?: AdminSection; onOpenUserAdmin?: () => void; onOpenProjects?: () => void; onOpenProject?: (projectId: string) => void; onOpenToolInfrastructure?: () => void; onOpenServerConfig?: () => void; onOpenServerSecurity?: () => void; onOpenStudioSettings?: () => void; onOpenTickets?: () => void; onOpenQa?: () => void; onOpenTime?: () => void; };
 
-export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects, onReloadWhiteboards, previewUser, onStartPreview, onStopPreview, onOpenBoard, onOpenWhiteboard, settings, scope = "operations", initialSection, onOpenUserAdmin, onOpenProjects, onOpenProject, onOpenToolInfrastructure, onOpenServerConfig, onOpenStudioSettings, onOpenTickets, onOpenQa, onOpenTime }: AdminPageProps) {
+export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects, onReloadWhiteboards, previewUser, onStartPreview, onStopPreview, onOpenBoard, onOpenWhiteboard, settings, scope = "operations", initialSection, onOpenUserAdmin, onOpenProjects, onOpenProject, onOpenToolInfrastructure, onOpenServerConfig, onOpenServerSecurity, onOpenStudioSettings, onOpenTickets, onOpenQa, onOpenTime }: AdminPageProps) {
   const { PersistenceBridgePanel, AdminMaintenanceToolsPanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason } = ADMIN_PAGE_DEPENDENCIES;
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -103,6 +104,8 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
   const [whiteboardEdits, setWhiteboardEdits] = useState<Record<string, { name: string; description: string; projectId: string }>>({});
   const [status, setStatus] = useState("");
   const [jobsEvidenceOpen, setJobsEvidenceOpen] = useState(false);
+  // Server details load only when opened, so the overview stays quick.
+  const [serverDetailsOpen, setServerDetailsOpen] = useState(false);
   const [adminSection, setAdminSection] = useState<AdminSection>(() => {
     const stored = scope === "users" ? (window.sessionStorage.getItem("cluster-user-admin-section") as AdminSection | null) : null;
     if (scope === "users") window.sessionStorage.removeItem("cluster-user-admin-section");
@@ -1152,8 +1155,9 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
               </ul>
             </section> : null}
           </div>
-          <details className="operations-server-details-v528">
-            <summary><span><strong>Server details</strong><small>Runtime, queues, workers, storage</small></span><span>Open</span></summary>
+          <details className="operations-server-details-v528" onToggle={(event) => setServerDetailsOpen(event.currentTarget.open)}>
+            <summary><span><strong>Server details</strong><small>Runtime, security, queues, workers, storage</small></span><span>Open</span></summary>
+            {serverDetailsOpen ? <ServerRuntimeSummary onOpenSecurity={onOpenServerSecurity ?? onOpenServerConfig} /> : null}
             <ServerAdminExperiencePanel onOpenServerConfig={onOpenServerConfig} onOpenMaintenance={() => setAdminSection("systems")} onOpenReports={() => setAdminSection("reports")} />
           </details>
         </div>

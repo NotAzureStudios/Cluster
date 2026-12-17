@@ -28,7 +28,7 @@ check(native.includes("verifyNativeNetworkDeployment(c.options.root)"), "interac
 check(page.includes('id: item.id, label: item.label, icon: item.icon,'), "Server Configuration sections reuse curated semantic icons");
 check(page.includes('SettingsStateChip tone="warning"') && page.includes('Network restart pending'), "restart-required state uses visible text and warning tone");
 check(page.includes('Local startup verified'), "network verification is explicitly local rather than public/TLS proof");
-check(page.includes('server-config-stat-head-v103'), "overview metrics use icon-led cards");
+check(!page.includes('section === "overview"') && !page.includes('{ id: "overview", label: "Overview"'), "Server settings has no Overview page; the Admin overview is the one overview");
 check(studio.includes("SettingsStateChip") && studio.includes("Unsaved studio changes"), "shared state chips work outside server configuration");
 check(stateChip.includes('SettingsStateTone') && stateChip.includes('children: ReactNode'), "shared chip has typed tone and text");
 check(stateChipStyle.includes('color-mix') && stateChipStyle.includes('.tone-warning') && stateChipStyle.includes('.tone-danger'), "chips use restrained semantic colors");

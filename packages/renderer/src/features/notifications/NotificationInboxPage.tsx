@@ -1,4 +1,4 @@
-import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
+import { ClusterInput } from "../../components/ClusterNativeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { formatRelativeTime, levelLabel } from "../../core/format";
@@ -11,8 +11,8 @@ import { LoadingState } from "../../components/LoadingState";
 import { RequestEmptyState, RequestErrorState } from "../../components/RequestState";
 import { ClusterStatus } from "../../components/ClusterStatus";
 import { usePersistedScrollPosition } from "../../core/perceived-performance";
-import type { Settings, User } from "../application/application-models";
-import { notificationCategoryEnabled, notificationPriorityAllowed, notificationToolAllowed, notificationProjectAllowed } from "./notification-preferences";
+import type { User } from "../application/application-models";
+import { notificationCategoryEnabled, notificationProjectAllowed } from "./notification-preferences";
 import { isMandatorySecurityNotification } from "./notification-mandatory-security";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import type { NotificationItem } from "@cluster/shared";
@@ -32,9 +32,7 @@ type InboxPage = { items: InboxItem[]; nextCursor?: string | null; hasMore?: boo
 
 type InboxLane = "all" | "unread" | "action" | "critical" | "high" | "mentions" | "approvals" | "delivery" | "qa" | "schedule" | "work" | "system" | "snoozed";
 type InboxGroupMode = "date" | "thread" | "project" | "category" | "tool";
-type ProjectNotificationMode = "all" | "important" | "off";
 
-function userPreferences(user: User): Partial<Settings> { return user.preferences && typeof user.preferences === "object" ? user.preferences as Partial<Settings> : {}; }
 function projectAllowed(item: InboxItem, user: User) {
   return notificationProjectAllowed(user, item.projectId, item.category, item.priority);
 }
@@ -86,7 +84,6 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
   const [filter, setFilter] = useState<InboxLane>("all");
   const [groupMode, setGroupMode] = useState<InboxGroupMode>("date");
   const [query, setQuery] = useState("");
-  const [projectModes, setProjectModes] = useState<Record<string, ProjectNotificationMode>>(() => ({ ...(userPreferences(currentUser).notificationProjectModes || {}) }));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const restoreNotificationDetail = useCallback((id: string | null) => setSelectedId(id || ""), []);
@@ -170,14 +167,8 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
   const now = Date.now();
   const visible = useMemo(() => items.filter((item) => {
     if (!isMandatorySecurityNotification(item) && !notificationCategoryEnabled(currentUser, item.category)) return false;
-    if (!notificationPriorityAllowed(currentUser, item.priority, item.category)) return false;
-    if (!notificationToolAllowed(currentUser, item.tool, item.priority, item.category)) return false;
-    if (!item.projectId || item.category === "mentions" || item.category === "system") return true;
-    const mode = projectModes[item.projectId] || "all";
-    if (mode === "off") return false;
-    if (mode === "important") return item.priority === "critical" || item.priority === "high";
-    return true;
-  }), [items, projectModes, currentUser]);
+    return projectAllowed(item, currentUser);
+  }), [items, currentUser]);
   const active = visible.filter((item) => !item.snoozedUntil || new Date(item.snoozedUntil).getTime() <= now);
   const snoozed = visible.filter((item) => item.snoozedUntil && new Date(item.snoozedUntil).getTime() > now);
   const unread = active.filter((item) => !item.read);
@@ -334,23 +325,6 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
       else scheduleInboxRevalidation();
     }
   }
-  async function setProjectMode(projectId: string, mode: ProjectNotificationMode) {
-    const ticket = beginInboxMutation();
-    if (ticket === null) return;
-    const previous = projectModes;
-    const next = { ...previous, [projectId]: mode };
-    setProjectModes(next);
-    try {
-      await api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ preferences: { notificationProjectModes: next } }) });
-      setStatus(`Project notification level updated · ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
-    } catch (error) {
-      setProjectModes(previous);
-      mutationFailed(error, "Project notification preferences");
-    } finally {
-      finishInboxMutation(ticket);
-    }
-  }
-
   function open(item: InboxItem) {
     if (item.entityType === "password_reset_request") { onOpenUserAdmin(); return; }
     if (item.entityType === "announcement" || item.resource?.kind === "announcement") return; // Already showing its recipient-specific Inbox content.
@@ -407,7 +381,7 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
               </>}
               onOpen={() => { notificationDetailHistory.openDetail(item.id); if (!item.read) void setRead([item.id], true); }} />)}</section>) : <RequestEmptyState title={query || filter !== "all" ? "Nothing matches" : "All clear"} description={query || filter !== "all" ? "Try another lane or clear the search." : "New notifications land here."} kind={query || filter !== "all" ? "filtered" : "empty"} compact />}{Boolean(loadError) && items.length > 0 && <RequestErrorState error={loadError} title="Inbox refresh failed" onRetry={() => void load(true, null, true)} compact />}{nextCursor ? <ClusterButton className="notification-load-more-v387" onClick={() => void load(false, nextCursor)}>Load older</ClusterButton> : null}</div>
         </main>}
-        detail={<aside className="notification-detail-v251 notification-detail-v252">{selected ? <><header><span className="notification-kind-pill-v252" data-kind={selected.category} data-severity={selected.priority}>{priorityLabel(selected.priority)} · {levelLabel(selected.category)}{selected.requiresAction ? selected.acknowledgedAt ? " · Acknowledged" : " · Action required" : ""}</span><small>{formatRelativeTime(selected.createdAt)}</small></header><div><div className="notification-detail-title-v252"><h2>{selected.title}</h2>{!selected.read && <span>Unread</span>}</div>{selected.message ? <p>{selected.message}</p> : null}<dl>{selected.projectName ? <div><dt>Project</dt><dd>{selected.projectName}</dd></div> : null}{selected.actor ? <div><dt>From</dt><dd>{selected.actor}</dd></div> : null}{selected.escalationLevel ? <div><dt>Escalation</dt><dd>Level {selected.escalationLevel}{selected.lastEscalatedAt ? ` · ${formatRelativeTime(selected.lastEscalatedAt)}` : ""}</dd></div> : null}{selected.acknowledgedAt ? <div><dt>Acknowledged</dt><dd>{new Date(selected.acknowledgedAt).toLocaleString()}</dd></div> : null}{selected.projectId && <div className="notification-project-policy-v416"><dt>Project alerts</dt><dd><ClusterNativeSelect aria-label={`${selected.projectName || "Project"} notification level`} value={projectModes[selected.projectId] || "all"} disabled={mutationBusy} onChange={(event) => void setProjectMode(selected.projectId!, event.target.value as ProjectNotificationMode)}><option value="all">All high-signal</option><option value="important">Important only</option><option value="off">Off</option></ClusterNativeSelect></dd></div>}<div><dt>Received</dt><dd>{new Date(selected.createdAt).toLocaleString()}</dd></div></dl></div><footer>{(selected.entityType === "announcement" || selected.resource?.kind === "announcement") ? null : <ClusterButton variant="primary" onClick={() => open(selected)}>Open source</ClusterButton>}{selected.requiresAction ? <ClusterButton size="compact" onClick={() => void acknowledge([selected.id], !selected.acknowledgedAt)}>{selected.acknowledgedAt ? "Unacknowledge" : "Acknowledge"}</ClusterButton> : <ClusterButton size="compact" onClick={() => void setRead([selected.id], !selected.read)}>{selected.read ? "Mark unread" : "Mark read"}</ClusterButton>}{notificationWorkContext(selected) ? <WorkActionMenu context={notificationWorkContext(selected)!} label="Notification work actions" triggerLabel="Work actions" exclude={["open"]} allowMention={notificationWorkContext(selected)!.source.kind === "user"} /> : null}<ClusterActionMenu label="More notification actions" items={[{ id: "snooze-1", label: "Snooze 1 hour", onSelect: () => snooze([selected.id], 1) }, { id: "snooze-4", label: "Snooze 4 hours", onSelect: () => snooze([selected.id], 4) }, { id: "snooze-24", label: "Snooze until tomorrow", onSelect: () => snooze([selected.id], 24) }, ...(selected.snoozedUntil ? [{ id: "unsnooze", label: "Unsnooze", onSelect: () => snooze([selected.id], null) }] : []), { id: "dismiss", label: "Dismiss notification", danger: true, separatorBefore: true, onSelect: () => dismiss([selected.id]) }]} /></footer></> : <RequestEmptyState title="Select a notification" description="Its source, project and actions show here." compact />}</aside>}
+        detail={<aside className="notification-detail-v251 notification-detail-v252">{selected ? <><header><span className="notification-kind-pill-v252" data-kind={selected.category} data-severity={selected.priority}>{priorityLabel(selected.priority)} · {levelLabel(selected.category)}{selected.requiresAction ? selected.acknowledgedAt ? " · Acknowledged" : " · Action required" : ""}</span><small>{formatRelativeTime(selected.createdAt)}</small></header><div><div className="notification-detail-title-v252"><h2>{selected.title}</h2>{!selected.read && <span>Unread</span>}</div>{selected.message ? <p>{selected.message}</p> : null}<dl>{selected.projectName ? <div><dt>Project</dt><dd>{selected.projectName}</dd></div> : null}{selected.actor ? <div><dt>From</dt><dd>{selected.actor}</dd></div> : null}{selected.escalationLevel ? <div><dt>Escalation</dt><dd>Level {selected.escalationLevel}{selected.lastEscalatedAt ? ` · ${formatRelativeTime(selected.lastEscalatedAt)}` : ""}</dd></div> : null}{selected.acknowledgedAt ? <div><dt>Acknowledged</dt><dd>{new Date(selected.acknowledgedAt).toLocaleString()}</dd></div> : null}<div><dt>Received</dt><dd>{new Date(selected.createdAt).toLocaleString()}</dd></div></dl></div><footer>{(selected.entityType === "announcement" || selected.resource?.kind === "announcement") ? null : <ClusterButton variant="primary" onClick={() => open(selected)}>Open source</ClusterButton>}{selected.requiresAction ? <ClusterButton size="compact" onClick={() => void acknowledge([selected.id], !selected.acknowledgedAt)}>{selected.acknowledgedAt ? "Unacknowledge" : "Acknowledge"}</ClusterButton> : <ClusterButton size="compact" onClick={() => void setRead([selected.id], !selected.read)}>{selected.read ? "Mark unread" : "Mark read"}</ClusterButton>}{notificationWorkContext(selected) ? <WorkActionMenu context={notificationWorkContext(selected)!} label="Notification work actions" triggerLabel="Work actions" exclude={["open"]} allowMention={notificationWorkContext(selected)!.source.kind === "user"} /> : null}<ClusterActionMenu label="More notification actions" items={[{ id: "snooze-1", label: "Snooze 1 hour", onSelect: () => snooze([selected.id], 1) }, { id: "snooze-4", label: "Snooze 4 hours", onSelect: () => snooze([selected.id], 4) }, { id: "snooze-24", label: "Snooze until tomorrow", onSelect: () => snooze([selected.id], 24) }, ...(selected.snoozedUntil ? [{ id: "unsnooze", label: "Unsnooze", onSelect: () => snooze([selected.id], null) }] : []), { id: "dismiss", label: "Dismiss notification", danger: true, separatorBefore: true, onSelect: () => dismiss([selected.id]) }]} /></footer></> : <RequestEmptyState title="Select a notification" description="Its source, project and actions show here." compact />}</aside>}
         />
       </div>
     </section>
