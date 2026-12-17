@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, formatApiError } from "../../core/api";
+import { createNavigationState, navigationHash } from "../../core/navigation";
 import { copyClusterText } from "../../core/clipboard";
 import { DomainConnect } from "./DomainConnect";
 import { confirmCluster } from "../../components/cluster-dialog-service";
@@ -7,7 +8,6 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import "./domains-manager.css";
-import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 export type Domain = {
   id: string; domain: string; note: string | null; revision: number;
@@ -17,21 +17,6 @@ export type Domain = {
   bindingDnsType: "A" | "AAAA" | "CNAME" | null; bindingDnsTarget: string | null;
 };
 type Challenge = { host: string; type: "TXT"; value: string };
-
-const DAY = 86_400_000;
-export function daysUntil(date?: string | null) {
-  if (!date) return null;
-  return Math.round((new Date(date).getTime() - Date.now()) / DAY);
-}
-export function renewalTone(days: number | null) {
-  return days === null ? undefined : days < 0 ? "danger" : days <= 30 ? "warning" : undefined;
-}
-export function renewalLabel(days: number | null) {
-  if (days === null) return "No renewal date";
-  if (days < 0) return `Expired ${-days}d ago`;
-  if (days === 0) return "Renews today";
-  return days > 60 ? `Renews in ${Math.round(days / 30)} mo` : `Renews in ${days}d`;
-}
 
 /** Every registered domain, following the cursor up to 500. */
 export async function loadAllDomains() {
@@ -45,67 +30,14 @@ export async function loadAllDomains() {
   return all;
 }
 
-/** Studio domains in one place: renewal, DNS proof of ownership, and
- * pointing a hostname at this server. */
-export function DomainsManager() {
-  const [domains, setDomains] = useState<Domain[] | null>(null);
-  const [selectedId, setSelectedId] = useState("");
-  const [adding, setAdding] = useState("");
-  const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    try { setDomains(await loadAllDomains()); setError(""); }
-    catch (reason) { setDomains([]); setError(formatApiError(reason)); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  async function add() {
-    const domain = adding.trim();
-    if (!domain) return;
-    setBusy(true);
-    try {
-      const result = await api<{ domain: Domain }>("/api/admin/domains", { method: "POST", body: JSON.stringify({ domain }) });
-      setAdding(""); await load(); setSelectedId(result.domain.id);
-    } catch (reason) { setError(formatApiError(reason)); } finally { setBusy(false); }
-  }
-
-  const shown = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return (domains || []).filter((domain) => !needle || domain.domain.includes(needle) || (domain.registrar || "").toLowerCase().includes(needle))
-      .sort((a, b) => (daysUntil(a.expiresOn) ?? 1e9) - (daysUntil(b.expiresOn) ?? 1e9) || a.domain.localeCompare(b.domain));
-  }, [domains, query]);
-  const selected = (domains || []).find((domain) => domain.id === selectedId) || null;
-
-  return <section className="dm" data-open={selected ? "true" : undefined}>
-    <div className="dm__list">
-      <header className="dm__head">
-        <ClusterSearchField value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search domains" aria-label="Search domains" />
-        <form className="dm__add" onSubmit={(event) => { event.preventDefault(); void add(); }}>
-          <ClusterTextInput value={adding} disabled={busy} onChange={(event) => setAdding(event.target.value)} placeholder="example.com" aria-label="Add a domain" />
-          <ClusterButton type="submit" size="compact" variant="primary" disabled={busy || !adding.trim()}>Add</ClusterButton>
-        </form>
-      </header>
-      {error ? <p className="dm__error" role="alert">{error}</p> : null}
-      {domains === null ? <p className="pv-empty">Loading…</p> : shown.length ? <ul className="dm__rows">{shown.map((domain) => {
-        const days = daysUntil(domain.expiresOn);
-        const verified = domain.verificationState === "verified";
-        return <li key={domain.id}>
-          <button type="button" aria-current={domain.id === selectedId || undefined} onClick={() => setSelectedId(domain.id)}>
-            <span className="dm__mark" data-verified={verified || undefined}><ClusterIcon name={verified ? "check" : "globe"} /></span>
-            <span className="dm__copy"><strong>{domain.domain}</strong><small>{[domain.registrar, domain.bindingHostname ? `→ ${domain.bindingHostname}` : ""].filter(Boolean).join(" · ") || (verified ? "Verified" : "Not verified")}</small></span>
-            <span className="dm__renew" data-tone={renewalTone(days)}>{renewalLabel(days)}</span>
-          </button>
-        </li>;
-      })}</ul> : <div className="dm__empty"><ClusterIcon name="globe" /><p>{query ? "No matches." : "Add the domains your studio owns to track renewals and prove ownership."}</p></div>}
-    </div>
-    {selected ? <DomainDetail key={selected.id} domain={selected} onClose={() => setSelectedId("")} onChanged={load} /> : null}
-  </section>;
+/** Inventory › Domains is the one place domains are added and edited.
+ * Everything else links there, to the list or to one domain. */
+export function openInventoryDomains(id?: string) {
+  window.location.hash = navigationHash(createNavigationState("inventory", { section: "domains", subsection: id || null }));
 }
 
-/** `bare` drops the header for hosts that draw their own (Inventory's item panel). */
-export function DomainDetail({ domain, onClose, onChanged, bare = false }: { domain: Domain; onClose: () => void; onChanged: () => Promise<void>; bare?: boolean }) {
+/** One domain's renewal, ownership proof and server address. Inventory's item panel draws the header. */
+export function DomainDetail({ domain, onClose, onChanged }: { domain: Domain; onClose: () => void; onChanged: () => Promise<void> }) {
   const [registrar, setRegistrar] = useState(domain.registrar || "");
   const [expiresOn, setExpiresOn] = useState(domain.expiresOn?.slice(0, 10) || "");
   const [note, setNote] = useState(domain.note || "");
@@ -114,7 +46,6 @@ export function DomainDetail({ domain, onClose, onChanged, bare = false }: { dom
   const [busy, setBusy] = useState(false);
   const dirty = registrar !== (domain.registrar || "") || expiresOn !== (domain.expiresOn?.slice(0, 10) || "") || note !== (domain.note || "");
   const verified = domain.verificationState === "verified";
-  const days = daysUntil(domain.expiresOn);
 
   useEffect(() => {
     if (verified) return;
@@ -126,12 +57,7 @@ export function DomainDetail({ domain, onClose, onChanged, bare = false }: { dom
     try { await action(); await onChanged(); setStatus(label); } catch (reason) { setStatus(formatApiError(reason)); } finally { setBusy(false); }
   }
 
-  return <article className={`dm__detail${bare ? " dm__detail--bare" : ""}`} aria-label={domain.domain}>
-    {bare ? null : <header className="dm__detail-head">
-      <ClusterIconButton size="compact" className="dm__back" label="All domains" onClick={onClose}><ClusterIcon name="chevron-left" /></ClusterIconButton>
-      <div><h3>{domain.domain}</h3><small data-tone={renewalTone(days)}>{renewalLabel(days)}</small></div>
-      <a className="dm__visit" href={`https://${domain.domain}`} target="_blank" rel="noreferrer" aria-label={`Open ${domain.domain}`}><ClusterIcon name="globe" /></a>
-    </header>}
+  return <article className="dm__detail" aria-label={domain.domain}>
     {status ? <p className="dm__status" role="status">{status}</p> : null}
 
     <h4>Renewal</h4>
