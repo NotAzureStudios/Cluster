@@ -408,6 +408,9 @@ export function registerResourceChangeRoutes(deps: { app: any; prisma: any; auth
         if (buffered) await processBatch(buffered);
       }
       bridging = false;
+      // The client may have left while the bridge read was in flight; cleanup
+      // already ran then, so starting the heartbeat now would leak it.
+      if (closed) return;
       heartbeat = setInterval(() => {
         reconcileToolAvailability();
         send("ping", { serverTime: Date.now(), cursor: lastSent.toString(), cursorIdentity: lastSentIdentity });

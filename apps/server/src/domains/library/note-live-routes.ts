@@ -30,7 +30,10 @@ type LiveNote = {
   history: Array<{ seq: number; op: TextOp; clientId: string }>;
   persistTimer: NodeJS.Timeout | null;
   persisting: boolean;
+  saving: Promise<void> | null;
   dirtyAgain: boolean;
+  failedSaves: number;
+  lastEditorId: string | null;
   lastTouched: number;
 };
 
@@ -39,6 +42,9 @@ const PERSIST_MS = 1500;
 const VERSION_EVERY_MS = 10 * 60_000;
 const IDLE_MS = 10 * 60 * 1000;
 const MAX_LENGTH = 2_000_000;
+// After this many failed saves in a row the note is dropped from memory;
+// clients get a resync and reload what the database holds.
+const MAX_FAILED_SAVES = 20;
 
 /**
  * Live co-editing for Notes. The server holds each open note's text and a
@@ -57,7 +63,7 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
     if (!loading.has(id)) loading.set(id, (async () => {
       const item = await prisma.libraryItem.findUnique({ where: { id }, select: { type: true, title: true, body: true, revision: true, metadata: true } });
       if (!item || item.type !== "note") return null;
-      const note: LiveNote = { style: readStyle(parseMetadata(item.metadata)), text: item.body || "", title: item.title || "Untitled", seq: 0, revision: item.revision, history: [], persistTimer: null, persisting: false, dirtyAgain: false, lastTouched: Date.now() };
+      const note: LiveNote = { style: readStyle(parseMetadata(item.metadata)), text: item.body || "", title: item.title || "Untitled", seq: 0, revision: item.revision, history: [], persistTimer: null, persisting: false, saving: null, dirtyAgain: false, failedSaves: 0, lastEditorId: null, lastTouched: Date.now() };
       notes.set(id, note);
       return note;
     })().finally(() => loading.delete(id)));
@@ -75,33 +81,68 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
     await createLibraryVersionSnapshot(prisma, current, { actorId: current.lastEditorId || null, note: "Autosave" }).catch(() => null);
   }
 
-  function schedulePersist(id: string, note: LiveNote, userId: string) {
-    if (note.persistTimer || note.persisting) { note.dirtyAgain = true; return; }
+  // A note deleted or failing to save is dropped, and editors are told to reload.
+  function abandon(id: string, note: LiveNote) {
+    if (note.persistTimer) clearTimeout(note.persistTimer);
+    note.persistTimer = null;
+    note.dirtyAgain = false;
+    if (notes.get(id) === note) notes.delete(id);
+    collaborationRuntime.sendToRoom("library", id, "note", { resync: true });
+  }
+
+  function persist(id: string, note: LiveNote) {
+    note.saving = save(id, note).finally(() => { note.saving = null; });
+    return note.saving;
+  }
+
+  async function save(id: string, note: LiveNote) {
+    note.persisting = true;
+    note.dirtyAgain = false;
+    try {
+      const current = await prisma.libraryItem.findUnique({ where: { id } });
+      if (!current || current.type !== "note") { abandon(id, note); return; }
+      await snapshotBeforeSave(id, current, note);
+      const metadata = { ...parseMetadata(current.metadata), noteStyle: note.style };
+      const saved = await prisma.libraryItem.update({ where: { id }, data: { metadata: JSON.stringify(metadata), body: note.text, title: note.title.trim() || "Untitled", lastEditorId: note.lastEditorId, revision: { increment: 1 } }, select: { revision: true } });
+      note.revision = saved.revision;
+      note.failedSaves = 0;
+    } catch {
+      note.failedSaves += 1;
+      if (note.failedSaves >= MAX_FAILED_SAVES) { abandon(id, note); return; }
+      note.dirtyAgain = true;
+    } finally {
+      note.persisting = false;
+    }
+  }
+
+  let closing = false;
+  function schedulePersist(id: string, note: LiveNote) {
+    if (closing || note.persistTimer || note.persisting) { note.dirtyAgain = true; return; }
     note.persistTimer = setTimeout(async () => {
       note.persistTimer = null;
-      note.persisting = true;
-      note.dirtyAgain = false;
-      try {
-        const current = await prisma.libraryItem.findUnique({ where: { id } });
-        await snapshotBeforeSave(id, current, note);
-        const metadata = { ...parseMetadata(current?.metadata), noteStyle: note.style };
-        const saved = await prisma.libraryItem.update({ where: { id }, data: { metadata: JSON.stringify(metadata), body: note.text, title: note.title.trim() || "Untitled", lastEditorId: userId, revision: { increment: 1 } }, select: { revision: true } });
-        note.revision = saved.revision;
-      } catch {
-        note.dirtyAgain = true;
-      } finally {
-        note.persisting = false;
-        // Edits that arrived during the save get their own save.
-        if (note.dirtyAgain) schedulePersist(id, note, userId);
-      }
+      await persist(id, note);
+      // Edits that arrived during the save get their own save.
+      if (note.dirtyAgain && notes.get(id) === note) schedulePersist(id, note);
     }, PERSIST_MS);
   }
 
   // Forget notes nobody has touched in a while (after their last save).
-  setInterval(() => {
+  const idleSweep = setInterval(() => {
     const cutoff = Date.now() - IDLE_MS;
     for (const [id, note] of notes) if (note.lastTouched < cutoff && !note.persistTimer && !note.persisting) notes.delete(id);
-  }, 60_000).unref();
+  }, 60_000);
+  idleSweep.unref();
+
+  // Save edits still waiting on their timer before the server stops. preClose
+  // runs after routes stop taking requests and before onClose disconnects Prisma.
+  app.addHook("preClose", async () => {
+    closing = true;
+    clearInterval(idleSweep);
+    const open = [...notes.entries()];
+    for (const [, note] of open) if (note.persistTimer) { clearTimeout(note.persistTimer); note.persistTimer = null; note.dirtyAgain = true; }
+    await Promise.allSettled(open.map(([, note]) => note.saving));
+    await Promise.allSettled(open.filter(([, note]) => note.dirtyAgain).map(([id, note]) => persist(id, note)));
+  });
 
   app.get("/api/library/:id/live", async (request, reply) => {
     const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
@@ -151,10 +192,11 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
     if (body.style) note.style = body.style;
     note.seq += 1;
     note.lastTouched = Date.now();
+    note.lastEditorId = user.id;
     note.history.push({ seq: note.seq, op: op || [note.text.length].filter(Boolean) as TextOp, clientId: body.clientId });
     if (note.history.length > HISTORY) note.history.splice(0, note.history.length - HISTORY);
     collaborationRuntime.sendToRoom("library", id, "note", { seq: note.seq, op, title: body.title, style: body.style, clientId: body.clientId, userId: user.id });
-    schedulePersist(id, note, user.id);
+    schedulePersist(id, note);
     return { ok: true, seq: note.seq };
   });
 }

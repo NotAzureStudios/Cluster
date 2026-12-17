@@ -1,3 +1,4 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
 import { inspectLibraryBulkScope, LibraryBulkScopeLimitError } from "./library-bulk-scope.js";
 import { libraryLockIsActive } from "./library-platform-9e2.js";
 import { resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
@@ -46,7 +47,7 @@ export async function assertLibraryMoveDestination(input: {
     if (selected.has(cursor)) throw new LibraryBulkGuardError("LIBRARY_BULK_CYCLE", "A Library folder cannot be moved into itself or its descendants.");
     visited.add(cursor);
     const folder = await input.fetch(cursor);
-    if (!folder || folder.type !== "folder" || folder.deletedAt || ["trashed", "destroyed"].includes(folder.lifecycleState) || ["trashed", "archived"].includes(folder.status) || !input.canContribute(folder)) {
+    if (!folder || folder.type !== "folder" || ["trashed", "archived"].includes(folder.status) || !input.canContribute(folder)) {
       throw new LibraryBulkGuardError("LIBRARY_BULK_DESTINATION_DENIED", "The destination folder or one of its parents is unavailable or not editable.", 403);
     }
     cursor = folder.parentId || null;
@@ -74,11 +75,11 @@ export async function revalidateLibraryBulkTreeWrite(input: GuardInput): Promise
       destinationId: input.parentId, selectedIds: ids,
       fetch: (id) => tx.libraryItem.findUnique({ where: { id }, include: itemInclude }), canContribute,
     });
-    if (selected.some((item: any) => item.deletedAt || item.lifecycleState === "destroyed" || item.status === "trashed")) {
-      throw new LibraryBulkGuardError("LIBRARY_BULK_LIFECYCLE_CONFLICT", "Trashed or destroyed Library items cannot be moved.");
+    if (selected.some((item: any) => isLibraryItemTrashed(item))) {
+      throw new LibraryBulkGuardError("LIBRARY_BULK_LIFECYCLE_CONFLICT", "Library items in Trash cannot be moved.");
     }
   }
-  if (action === "archive" && selected.some((item: any) => item.deletedAt || ["trashed", "destroyed"].includes(item.lifecycleState) || item.status === "trashed")) {
+  if (action === "archive" && selected.some((item: any) => isLibraryItemTrashed(item))) {
     throw new LibraryBulkGuardError("LIBRARY_BULK_LIFECYCLE_CONFLICT", "Restore trashed items before archiving them.");
   }
   let descendants: any[] = [];

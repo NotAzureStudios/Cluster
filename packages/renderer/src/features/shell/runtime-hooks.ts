@@ -1,17 +1,70 @@
 import { useEffect, useMemo, type RefObject } from "react";
+import { CLUSTER_PERSON_CHANGED_EVENT, PRESENCE_HEARTBEAT_INTERVAL_MS, type ClusterPresenceSnapshot } from "@cluster/shared";
 import { api } from "../../core/api";
+import { subscribeClusterCohesionEvent } from "../../core/cohesion-events";
+import { applyPresenceSnapshot, clearPresenceSnapshot } from "../../core/presence-store";
 import { recordPerformanceMetric } from "../../core/performance";
-import { useVisibleRefresh } from "../../core/visible-refresh";
 import { useClusterShortcuts, type ClusterShortcutDefinition } from "../../components/cluster-shortcuts";
 
 const SCROLL_STORAGE_PREFIX = "cluster-route-scroll:";
 
+/** Minimum gap between heartbeats sent early because the window regained focus or the network returned. */
+const HEARTBEAT_RECOVERY_GAP_MS = 5_000;
+
+/**
+ * Keeps the signed-in person connected and every activity indicator current.
+ * The heartbeat runs on the shared presence interval while the app is open,
+ * including in the background, because an open app is a live connection.
+ * Each heartbeat answers with the server's presence for the workspace.
+ */
 export function useUserHeartbeat(userId?: string | null) {
-  const sendHeartbeat = () => userId
-    ? api("/api/me/heartbeat", { method: "POST" }).catch(() => undefined)
-    : undefined;
-  useEffect(() => { if (userId) void sendHeartbeat(); }, [userId]);
-  useVisibleRefresh(sendHeartbeat, { enabled: Boolean(userId), intervalMs: 5 * 60 * 1000, requireOnline: true });
+  useEffect(() => {
+    clearPresenceSnapshot();
+    if (!userId || typeof window === "undefined") return;
+    let cancelled = false;
+    let inFlight = false;
+    let lastSentAt = 0;
+    let followUpTimer = 0;
+    const beat = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      inFlight = true;
+      lastSentAt = Date.now();
+      try {
+        // Heartbeats change nothing the client caches, so they must not invalidate /api/me reads.
+        const result = await api<{ ok?: boolean; presence?: ClusterPresenceSnapshot }>("/api/me/heartbeat", { method: "POST", skipCacheInvalidation: true });
+        if (!cancelled) applyPresenceSnapshot(result?.presence);
+      } catch {
+        // A missed heartbeat is covered by the connection window; the next interval retries.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const recover = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastSentAt >= HEARTBEAT_RECOVERY_GAP_MS) void beat();
+    };
+    const refreshSoon = () => {
+      // Someone's declared status changed; show it without waiting a full interval.
+      if (followUpTimer) window.clearTimeout(followUpTimer);
+      followUpTimer = window.setTimeout(() => { followUpTimer = 0; void beat(); }, 250);
+    };
+    void beat();
+    const interval = window.setInterval(() => void beat(), PRESENCE_HEARTBEAT_INTERVAL_MS);
+    document.addEventListener("visibilitychange", recover);
+    window.addEventListener("focus", recover);
+    window.addEventListener("online", recover);
+    const unsubscribePersonChanges = subscribeClusterCohesionEvent(CLUSTER_PERSON_CHANGED_EVENT, refreshSoon);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      if (followUpTimer) window.clearTimeout(followUpTimer);
+      document.removeEventListener("visibilitychange", recover);
+      window.removeEventListener("focus", recover);
+      window.removeEventListener("online", recover);
+      unsubscribePersonChanges();
+      clearPresenceSnapshot();
+    };
+  }, [userId]);
 }
 
 export function useRouteScrollRestoration(

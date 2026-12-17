@@ -102,10 +102,10 @@ function db(item,opts={}) {
   return {activityEvent:{async create(){return {id:"evidence"};}},get deleted(){return deleted},get current(){return current},libraryItem:{
     async findUnique(){return deleted?null:{...current}},
     async count({where}){return where.parentId?opts.children||0:refs[where.fileName]||0},
-    async deleteMany({where}){if(deleted||current.revision!==where.revision||current.legalHold||current.lifecycleState!=='trashed'||(current.retentionUntil&&new Date(current.retentionUntil)>new Date()))return {count:0};deleted=true;return {count:1}}
+    async deleteMany({where}){if(deleted||current.revision!==where.revision||current.legalHold||current.status!=='trashed'||(current.retentionUntil&&new Date(current.retentionUntil)>new Date()))return {count:0};deleted=true;return {count:1}}
   },libraryBacklink:{async count({where}={}){return where?.sourceResourceKind === 'packet_release' ? 0 : opts.backlinks||0}},libraryVersion:{async findMany(){return (opts.versions||[]).map(fileName=>({fileName}))},async count({where}){return refs[where.fileName]||0}}};
 }
-const trash={id:'f',title:'Alpha',revision:2,lifecycleState:'trashed',legalHold:false,fileName:'alpha.bin',retentionUntil:null};
+const trash={id:'f',title:'Alpha',revision:2,status:'trashed',legalHold:false,fileName:'alpha.bin',retentionUntil:null};
 await check('Immediate Library destruction primitive stays removed',()=>{
  assert.doesNotMatch(source('apps/server/src/domains/library/library-routes.ts'),/prepareLibraryDestruction|library-destruction/);
 });

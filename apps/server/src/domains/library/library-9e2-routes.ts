@@ -57,7 +57,7 @@ function serializeCollectionLibraryItem(item: any) {
     id: item.id, projectId: item.projectId, ownerId: item.ownerId, reviewerId: item.reviewerId, parentId: item.parentId,
     title: item.title, body: item.body, type: item.type, status: item.status, priority: item.priority, tags: parseStringArray(item.tags),
     externalUrl: item.externalUrl, pinned: Boolean(item.pinned), reviewState: item.reviewState || "draft", reviewDueAt: item.reviewDueAt, approvedAt: item.approvedAt,
-    visibility: item.visibility, classification: item.classification, lifecycleState: item.lifecycleState,
+    visibility: item.visibility, classification: item.classification,
     legalHold: Boolean(item.legalHold), retentionUntil: item.retentionUntil || null, integrityState: item.integrityState || (item.checksumSha256 ? "verified" : "unverified"),
     fileName: item.fileName, originalName: item.originalName, mimeType: item.mimeType, mimeGroup: libraryMimeGroup(item.mimeType, item.extension),
     sizeBytes: item.sizeBytes, checksumSha256: item.checksumSha256, extension: item.extension, source: item.source, revision: item.revision, fileModifiedAt: item.fileModifiedAt, manualOrder: item.manualOrder,
@@ -170,7 +170,7 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
     const user = await requireUser(request, reply);
     if (!user) return null;
     const item = await prisma.libraryItem.findUnique({ where: { id: itemId }, include: { project: { include: { memberships: { where: { status: "active" } } } }, assetLock: true } });
-    if (!item || item.lifecycleState === "destroyed") { reply.code(404).send({ ok: false, code: "LIBRARY_ITEM_NOT_FOUND", error: "Library item not found." }); return null; }
+    if (!item) { reply.code(404).send({ ok: false, code: "LIBRARY_ITEM_NOT_FOUND", error: "Library item not found." }); return null; }
     const recordsAttachment = await prisma.personnelRecordAttachment?.findFirst?.({ where: { libraryItemId: itemId }, select: { id: true } }).catch(() => null);
     if (recordsAttachment) {
       reply.code(403).send({ ok: false, code: "PERSONNEL_RECORD_POLICY_REQUIRED", error: "Official Personnel Record attachments must be opened from Personnel Records." });
@@ -418,7 +418,7 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
     const scope = compiled.query.folderScope;
     if (!scope) return null;
     const anchor = await db.libraryItem.findUnique({ where: { id: scope.folderId }, include: { project: { include: { memberships: { where: { status: "active" } } } } } });
-    if (!anchor || anchor.type !== "folder" || anchor.lifecycleState === "destroyed" || ["trashed", "archived"].includes(anchor.status)) {
+    if (!anchor || anchor.type !== "folder" || ["trashed", "archived"].includes(anchor.status)) {
       reply.code(404).send({ ok: false, code: "LIBRARY_COLLECTION_FOLDER_NOT_FOUND", error: "Smart Collection folder is unavailable." });
       return false;
     }
@@ -428,7 +428,7 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
     }
     try {
       const ids = await librarySmartCollectionDescendantFolders(anchor.id, (parents, take) => db.libraryItem.findMany({
-        where: { type: "folder", parentId: { in: parents }, status: { notIn: ["trashed", "archived"] }, lifecycleState: { not: "destroyed" } },
+        where: { type: "folder", parentId: { in: parents }, status: { notIn: ["trashed", "archived"] } },
         select: { id: true }, take,
       }));
       return { parentId: { in: ids } };
@@ -659,7 +659,7 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
             });
             const protectedIds = new Set(records.map((entry: any) => entry.libraryItemId));
             return rows.filter((item: any) => !protectedIds.has(item.id) &&
-              item.lifecycleState !== "destroyed" && libraryAccess.visibleFor(context, item, "view"));
+              libraryAccess.visibleFor(context, item, "view"));
           },
         });
         return { selected, revision: collection.revision };
@@ -695,13 +695,13 @@ export function registerLibrary9E2Routes(deps: Library9E2RouteDependencies) {
       expectedCollectionRevision: z.number().int().positive(),
     }).parse(request.body || {});
     if (access.collection.revision !== body.expectedCollectionRevision) return reply.code(409).send({ ok: false, code: "LIBRARY_COLLECTION_REVISION_CONFLICT", error: "Collection changed on another client. Refresh and retry." });
-    const rows = await prisma.libraryItem.findMany({ where: { id: { in: body.itemIds }, lifecycleState: { not: "destroyed" } }, include: { project: { include: { memberships: { where: { status: "active" } } } } } });
+    const rows = await prisma.libraryItem.findMany({ where: { id: { in: body.itemIds } }, include: { project: { include: { memberships: { where: { status: "active" } } } } } });
     const visible = await filterCollectionItems(request, rows);
     if (visible.length !== body.itemIds.length) return reply.code(403).send({ ok: false, code: "LIBRARY_COLLECTION_ITEM_DENIED", error: "One or more selected items cannot be added to this collection." });
     if (visible.some((item: any) => body.expectedRevisions[item.id] !== item.revision)) return reply.code(409).send({ ok: false, code: "LIBRARY_COLLECTION_ITEM_CONFLICT", error: "A selected Library item changed. Refresh and retry." });
     try {
       const result = await prisma.$transaction(async (tx: any) => {
-        const current = await tx.libraryItem.findMany({ where: { id: { in: body.itemIds }, lifecycleState: { not: "destroyed" } }, select: { id: true, revision: true } });
+        const current = await tx.libraryItem.findMany({ where: { id: { in: body.itemIds } }, select: { id: true, revision: true } });
         if (current.length !== body.itemIds.length || current.some((item: any) => body.expectedRevisions[item.id] !== item.revision)) throw new Error("LIBRARY_COLLECTION_ITEM_CONFLICT");
         const changed = await tx.libraryCollection.updateMany({ where: { id: collectionId, ownerId: access.collection.ownerId, archived: false, revision: body.expectedCollectionRevision }, data: { revision: { increment: 1 } } });
         if (changed.count !== 1) throw new Error("LIBRARY_COLLECTION_REVISION_CONFLICT");

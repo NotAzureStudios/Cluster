@@ -21,9 +21,7 @@ export type LibraryModelCompanionRecord = {
   checksumSha256?: string | null;
   updatedAt?: Date | string | null;
   type?: string;
-  deletedAt?: Date | string | null;
   status?: string;
-  lifecycleState?: string;
 };
 
 export function resolveAuthorizedModelCompanions<T extends LibraryModelCompanionRecord>(
@@ -37,9 +35,8 @@ export function resolveAuthorizedModelCompanions<T extends LibraryModelCompanion
   const result: Array<{ reference: LibraryModelCompanionReference; record: T }> = [];
   for (const reference of references) {
     const record = byId.get(reference.id);
-    if (!record || !record.fileName || record.type === "folder" || Boolean(record.deletedAt) ||
-        ["trashed", "archived", "destroyed"].includes(record.status || "") ||
-        ["trashed", "destroyed"].includes(record.lifecycleState || "") ||
+    if (!record || !record.fileName || record.type === "folder" ||
+        ["trashed", "archived"].includes(record.status || "") ||
         isRecordsGoverned(reference.id) || !canRead(record)) {
       // Do not disclose which referenced item exists or why it cannot be read.
       throw new LibraryModelPreviewError("MODEL_PREVIEW_DEPENDENCY_DENIED", "A model dependency is not available for preview.");
@@ -82,7 +79,6 @@ export function modelPreviewAuthorizationSnapshot(
 ): string {
   const policy = (record: Record<string, any>) => ({
     id: record.id, revision: record.revision, updatedAt: record.updatedAt,
-    deletedAt: record.deletedAt, lifecycleState: record.lifecycleState,
     status: record.status, classification: record.classification,
     visibility: record.visibility, projectId: record.projectId, parentId: record.parentId,
     ownerId: record.ownerId, fileName: record.fileName,

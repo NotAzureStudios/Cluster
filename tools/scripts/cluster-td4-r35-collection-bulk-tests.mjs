@@ -14,8 +14,9 @@ const routes = fs.readFileSync(path.join(root,'apps/server/src/domains/library/l
 const worker = fs.readFileSync(path.join(root,'apps/server/src/domains/library/library-bulk-jobs.ts'),'utf8');
 const ui = fs.readFileSync(path.join(root,'packages/renderer/src/features/library/LibraryWorkspacePage.tsx'),'utf8');
 const contract = fs.readFileSync(path.join(root,'apps/server/src/domains/library/library-bulk-job-contract.ts'),'utf8');
+const shared = await import('../../packages/shared/src/library-item-status.ts');
 const lifecycle={};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'apps/server/src/domains/library/library-bulk-lifecycle.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:lifecycle});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'apps/server/src/domains/library/library-bulk-lifecycle.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:lifecycle,require(spec){if(spec==='@cluster/shared')return shared;throw Error('Unexpected import '+spec);}});
 const exports = {};
 vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{
   exports, require(spec){
@@ -24,7 +25,7 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
     if(spec==='./library-bulk-job-contract.js')return {libraryBulkSelectionDigest};
     if(spec==='./library-bulk-lifecycle.js')return lifecycle;
     if(spec==='./library-platform-9e2.js')return {
-      librarySmartCollectionWhere:()=>({query:{folderScope:null},where:{lifecycleState:{not:'destroyed'}}}),
+      librarySmartCollectionWhere:()=>({query:{folderScope:null},where:{AND:[]}}),
       librarySmartCollectionDescendantFolders:async id=>[id],
     };
     throw Error('Unexpected import '+spec);
@@ -32,7 +33,7 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
 });
 let checks=0;
 async function check(name,fn){await fn();checks++;console.log('PASS',name);}
-const sample = (n)=>Array.from({length:n},(_,i)=>({id:`item-${i}`,type:'file',revision:1,status:'active',lifecycleState:'active',deletedAt:null,project:null}));
+const sample = (n)=>Array.from({length:n},(_,i)=>({id:`item-${i}`,type:'file',revision:1,status:'active',deletedAt:null,project:null}));
 function fixture({count=12,kind='manual',role='owner',revision=2,protectedIds=[],deniedIds=[],archived=false,ownerId='alice',projectId=null,folderScope=false}={}){
   const items=sample(count);const denied=new Set(deniedIds);const protectedSet=new Set(protectedIds);
   const collection={id:'col-1',revision,archived,ownerId,kind,projectId,queryJson:'{}',grants:role==='owner'?[]:[{userId:'alice',role}]};
@@ -40,7 +41,7 @@ function fixture({count=12,kind='manual',role='owner',revision=2,protectedIds=[]
   const tx={
     libraryCollection:{findUnique:async()=>collection},
     libraryCollectionMembership:{findMany:async({skip,take})=>items.slice(skip,skip+take).map(item=>({item}))},
-    libraryItem:{findMany:async({where,skip=0,take=100})=>where?.parentId ? [...new Set(items.filter(item=>where.parentId.in.includes(item.parentId)).map(item=>item.parentId))].map(parentId=>({parentId})) : items.slice(skip,skip+take),findUnique:async()=>folderScope?{id:'folder',type:'folder',status:'active',lifecycleState:'active'}:null},
+    libraryItem:{findMany:async({where,skip=0,take=100})=>where?.parentId ? [...new Set(items.filter(item=>where.parentId.in.includes(item.parentId)).map(item=>item.parentId))].map(parentId=>({parentId})) : items.slice(skip,skip+take),findUnique:async()=>folderScope?{id:'folder',type:'folder',status:'active'}:null},
     personnelRecordAttachment:{findMany:async({where})=>where.libraryItemId.in.filter(id=>protectedSet.has(id)).map(libraryItemId=>({libraryItemId}))},
   };
   const context={decorated:{isAdmin:false}};
@@ -100,8 +101,8 @@ await check('archive and unarchive select only lifecycle-eligible Collection mem
  const f=fixture({count:7});
  f.items[0].type='folder'; f.items[1].status='archived';
  f.items[6].parentId='item-5';
- f.items[2].status='trashed'; f.items[3].deletedAt=new Date();
- f.items[4].lifecycleState='destroyed';
+ f.items[2].status='trashed'; f.items[3].status='trashed';
+ f.items[4].status='trashed';
  const archive=await f.run('archive');
  assert.deepEqual(Array.from(archive.targets,t=>t.id),['item-6']);
  const unarchive=await f.run('unarchive');

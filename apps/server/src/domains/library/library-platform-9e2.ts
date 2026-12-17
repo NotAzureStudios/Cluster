@@ -149,13 +149,13 @@ export function librarySmartCollectionWhere(value: unknown, now = new Date()) {
         { mimeType: { contains: query.search, mode: "insensitive" } },
       ] }
     : null;
-  const terms = [{ lifecycleState: { not: "destroyed" } }, ...(filters ? [filters] : []), ...(search ? [search] : [])];
-  return { query, where: terms.length === 1 ? terms[0] : { AND: terms } };
+  const terms = [...(filters ? [filters] : []), ...(search ? [search] : [])];
+  return { query, where: { AND: terms } };
 }
 
 export function librarySmartCollectionOrderBy(value: unknown) {
   const query = librarySmartCollectionQuery(value);
-  const sortable = new Set(["id", "title", "type", "projectId", "ownerId", "creatorId", "mimeType", "extension", "status", "reviewState", "lifecycleState", "classification", "integrityState", "source", "sizeBytes", "createdAt", "updatedAt", "manualOrder"]);
+  const sortable = new Set(["id", "title", "type", "projectId", "ownerId", "creatorId", "mimeType", "extension", "status", "reviewState", "classification", "integrityState", "source", "sizeBytes", "createdAt", "updatedAt", "manualOrder"]);
   const orderBy = (query.sorts || []).flatMap((sort) => sortable.has(sort.fieldId) ? [{ [sort.fieldId]: sort.direction }] : []);
   return orderBy.length ? orderBy : [{ updatedAt: "desc" as const }, { id: "desc" as const }];
 }
