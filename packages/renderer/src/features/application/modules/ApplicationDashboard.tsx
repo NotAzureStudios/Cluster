@@ -7,7 +7,8 @@ import { useProjectDeliveryList } from "../../../core/project-delivery-storage";
 import { pruneSignalPreferences, signalIsVisible, type SmartSignalPreferences, type SmartWorkspaceContext } from "../../../core/smart-interface";
 import { canUseTool } from "../../../core/permissions";
 import { useServerState } from "../../../core/server-state";
-import { addDays, compactDateTime, minutesToHuman, weekStart } from "../../../core/date-time";
+import { addDays, compactDateTime, minutesToHuman } from "../../../core/date-time";
+import { startOfWeek } from "../../../core/date-time-preferences";
 import { formatDueDate, formatRelativeTime, levelLabel } from "../../../core/format";
 import { importantBuildEntries, isExternalProject, projectAssignedIds, projectBoardCount, projectCompleteness, projectGitCount, projectHealth, projectLatestTimestamp, projectSetupGaps, projectStatusLabel } from "../../projects/projects-utils";
 import { activeLabel } from "../../people/people-utils";
@@ -266,7 +267,7 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
   }
   function loadHomeTime(quiet = false, force = false) {
     return loadHomeSource("time", async () => {
-      const start = weekStart();
+      const start = startOfWeek();
       const end = addDays(start, 7);
       return Promise.all([
         queryApi<TimeSummary>(`/api/time/summary?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&userId=${encodeURIComponent(currentUser.id)}`, { staleMs: 30_000, maxAgeMs: 2 * 60_000, force, tags: ["time", "home"] }),

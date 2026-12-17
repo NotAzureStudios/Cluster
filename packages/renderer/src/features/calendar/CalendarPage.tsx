@@ -39,6 +39,7 @@ import { DEFAULT_CALENDAR_LAYER_VISIBILITY, filterCalendarDisplayItems, type Cal
 import { StatusNote } from "../../components/StatusNote";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { dayOfWeekPosition, startOfWeek, useDateTimePreferences, weekdayLabels } from "../../core/date-time-preferences";
 
 function openSharedCalendarCreate(date = new Date()) {
   openSharedCreate("calendar", { date: calendarDateInputValue(date) });
@@ -128,7 +129,6 @@ function displayUserName(user?: User | null) { return user?.preferredName || use
 function levelLabel(value: string) { return value.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
 function monthStart(value: Date) { return new Date(value.getFullYear(), value.getMonth(), 1); }
 function addDays(value: Date, amount: number) { const next = new Date(value); next.setDate(next.getDate() + amount); return next; }
-function weekStart(value = new Date()) { const next = new Date(value); next.setHours(0, 0, 0, 0); next.setDate(next.getDate() - next.getDay()); return next; }
 function sameDate(a: Date, b: Date) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
 function compactDateTime(value?: string | null) { return value ? new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Unscheduled"; }
 function toDateInputValue(value?: string | null) { if (!value) return ""; const date = new Date(value); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`; }
@@ -300,10 +300,12 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
   useEffect(() => () => { detailRequestSequence.current += 1; }, []);
   const calendarDetailHistory = useClusterDetailHistory("calendar-event", editing?.id || null, restoreCalendarDetail);
 
+  const dateTimePreferences = useDateTimePreferences();
   const month = monthStart(anchorDate);
-  const monthGridStart = new Date(month.getFullYear(), month.getMonth(), 1 - month.getDay());
+  const monthGridStart = new Date(month.getFullYear(), month.getMonth(), 1 - dayOfWeekPosition(month));
   const monthDays = Array.from({ length: 42 }, (_, index) => addDays(monthGridStart, index));
-  const activeWeekStart = weekStart(anchorDate);
+  const activeWeekStart = startOfWeek(anchorDate);
+  const monthWeekdayLabels = useMemo(() => weekdayLabels("short"), [dateTimePreferences]);
   const weekDays = Array.from({ length: 7 }, (_, index) => addDays(activeWeekStart, index));
 
   const range = useMemo(() => {
@@ -311,7 +313,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
     if (view === "week") return { start: activeWeekStart, end: addDays(activeWeekStart, 7) };
     if (view === "day") return { start: new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate()), end: addDays(new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate()), 1) };
     return { start: new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 1, 1), end: new Date(anchorDate.getFullYear(), anchorDate.getMonth() + 3, 1) };
-  }, [view, anchorDate]);
+  }, [view, anchorDate, dateTimePreferences]);
   const eventsPath = useMemo(() => `/api/calendar/events?start=${encodeURIComponent(range.start.toISOString())}&end=${encodeURIComponent(range.end.toISOString())}`, [range.start.getTime(), range.end.getTime()]);
   const timelinePath = useMemo(() => `/api/timeline?start=${encodeURIComponent(range.start.toISOString())}&end=${encodeURIComponent(range.end.toISOString())}`, [range.start.getTime(), range.end.getTime()]);
 
@@ -628,7 +630,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
             onOpenMonth={openYearMonth}
             onOpenDay={openYearDay}
           />}
-          {view === "month" && <div className="calendar-month-scroll-v495"><div className="calendar-weekdays calendar-weekdays-v189">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day}>{day}</span>)}</div><div className="calendar-grid calendar-grid-v189">{monthDays.map((day) => { const key = calendarDateInputValue(day); const dayEvents = eventsByDay.get(key) || []; const dayLabel = day.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }); return <section className={`calendar-day calendar-day-v189 ${day.getMonth() !== month.getMonth() ? "muted-day" : ""} ${sameDate(day, new Date()) ? "today" : ""} ${sameDate(day, selectedDate) ? "selected" : ""}`} key={key}><div className="calendar-day-head-v189"><ClusterButton unstyled type="button" className="calendar-day-select-v393" onClick={() => selectCalendarDate(day)} aria-label={`Select ${dayLabel}`}><strong>{day.getDate()}</strong></ClusterButton>{dayEvents.length > 0 && <span>{dayEvents.length}</span>}<ClusterButton unstyled type="button" className="calendar-day-add-v393" onClick={() => openSharedCalendarCreate(day)} aria-label={`Add event on ${dayLabel}`}>+</ClusterButton></div><div className="calendar-event-stack">{dayEvents.slice(0, 3).map((event) => <ClusterButton unstyled type="button" className={`calendar-chip ${event.overlay ? "calendar-overlay-readonly-v505" : ""} ${conflictIds.has(event.occurrenceKey || event.id) ? "conflict" : ""}`} key={event.occurrenceKey || event.id} onClick={() => openDisplayItem(event)} style={runtimeStyle({ borderColor: event.color || undefined })}><i style={runtimeStyle({ background: event.color || undefined })} /><span>{event.title}</span></ClusterButton>)}{dayEvents.length > 3 ? <ClusterButton type="button" variant="quiet" size="compact" className="calendar-more calendar-more-action-v11"
+          {view === "month" && <div className="calendar-month-scroll-v495"><div className="calendar-weekdays calendar-weekdays-v189">{monthWeekdayLabels.map((day) => <span key={day}>{day}</span>)}</div><div className="calendar-grid calendar-grid-v189">{monthDays.map((day) => { const key = calendarDateInputValue(day); const dayEvents = eventsByDay.get(key) || []; const dayLabel = day.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }); return <section className={`calendar-day calendar-day-v189 ${day.getMonth() !== month.getMonth() ? "muted-day" : ""} ${sameDate(day, new Date()) ? "today" : ""} ${sameDate(day, selectedDate) ? "selected" : ""}`} key={key}><div className="calendar-day-head-v189"><ClusterButton unstyled type="button" className="calendar-day-select-v393" onClick={() => selectCalendarDate(day)} aria-label={`Select ${dayLabel}`}><strong>{day.getDate()}</strong></ClusterButton>{dayEvents.length > 0 && <span>{dayEvents.length}</span>}<ClusterButton unstyled type="button" className="calendar-day-add-v393" onClick={() => openSharedCalendarCreate(day)} aria-label={`Add event on ${dayLabel}`}>+</ClusterButton></div><div className="calendar-event-stack">{dayEvents.slice(0, 3).map((event) => <ClusterButton unstyled type="button" className={`calendar-chip ${event.overlay ? "calendar-overlay-readonly-v505" : ""} ${conflictIds.has(event.occurrenceKey || event.id) ? "conflict" : ""}`} key={event.occurrenceKey || event.id} onClick={() => openDisplayItem(event)} style={runtimeStyle({ borderColor: event.color || undefined })}><i style={runtimeStyle({ background: event.color || undefined })} /><span>{event.title}</span></ClusterButton>)}{dayEvents.length > 3 ? <ClusterButton type="button" variant="quiet" size="compact" className="calendar-more calendar-more-action-v11"
   onClick={(event) => openCalendarDayOverflow(day, event.currentTarget)}
   aria-label={`Show all ${dayEvents.length} events on ${dayLabel}`} aria-controls="calendar-selected-day-inspector-v11">
   +{dayEvents.length - 3} more

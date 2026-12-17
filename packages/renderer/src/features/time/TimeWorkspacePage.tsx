@@ -37,7 +37,7 @@ import {
   localDateKey,
   makeProductionWindowDraft,
   makeScheduleEditor,
-  mondayStart,
+  timeWeekStart,
   toLocalInput,
   type ScheduleBlock,
   type ScheduleEditor,
@@ -57,7 +57,7 @@ export default function TimeWorkspacePage({
   currentUser: TimeUser;
 }) {
   const [view, setView] = useState<ViewMode>("week");
-  const [week, setWeek] = useState(() => mondayStart(new Date()));
+  const [week, setWeek] = useState(() => timeWeekStart(new Date()));
   const [projectId, setProjectId] = useState(() => readClusterWorkProjectContext() || "");
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -174,7 +174,7 @@ export default function TimeWorkspacePage({
       .then((block) => {
         setSelectedScheduleBlock(block);
         setView("schedule");
-        setWeek(mondayStart(new Date(block.startsAt)));
+        setWeek(timeWeekStart(new Date(block.startsAt)));
         setProjectId(block.projectId || "");
       })
       .catch(() => {
@@ -621,7 +621,7 @@ export default function TimeWorkspacePage({
             <ClusterIconButton label="Previous week" size="compact" onClick={() => setWeek(addDays(week, -7))}><ClusterIcon name="chevron-left" /></ClusterIconButton>
           <ClusterButton unstyled type="button"
               className="time-week-label-v212"
-              onClick={() => setWeek(mondayStart(new Date()))}
+              onClick={() => setWeek(timeWeekStart(new Date()))}
             >
               <strong>
                 {week.toLocaleDateString([], { month: "short", day: "numeric" })}{" "}

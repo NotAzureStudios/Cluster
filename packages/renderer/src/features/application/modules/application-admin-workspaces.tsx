@@ -14,7 +14,8 @@ import { api } from "../../../core/api";
 import { type SmartWorkspaceContext } from "../../../core/smart-interface";
 import { csvToTags, downloadJsonFile, localId, parseCsvObjects, unique } from "../../../core/storage";
 import { useServerState } from "../../../core/server-state";
-import { addDays, compactDateTime, minutesToHuman, toDateTimeLocalInput, weekStart } from "../../../core/date-time";
+import { addDays, compactDateTime, minutesToHuman, toDateTimeLocalInput } from "../../../core/date-time";
+import { startOfWeek } from "../../../core/date-time-preferences";
 import { formatDueDate, formatRelativeTime, levelLabel } from "../../../core/format";
 import { NumberStepper } from "../../../components/NumberStepper";
 import { ClusterIcon } from "../../../components/ClusterIcon";
@@ -703,7 +704,7 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
   const [snapshots, setSnapshots] = useState<ToolInfrastructureSnapshot[]>([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
-  const [hoursWeek, setHoursWeek] = useState(() => weekStart(new Date()));
+  const [hoursWeek, setHoursWeek] = useState(() => startOfWeek(new Date()));
   const [hoursUserId, setHoursUserId] = useState("");
   const [hoursProjectId, setHoursProjectId] = useState("");
   const [hoursEntries, setHoursEntries] = useState<TimeEntry[]>([]);
@@ -953,7 +954,7 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
                     Previous
                   </ClusterButton>
                   <strong>{hoursWeekLabel}</strong>
-                  <ClusterButton type="button" className="" onClick={() => setHoursWeek(weekStart(new Date()))} variant="quiet" size="compact">
+                  <ClusterButton type="button" className="" onClick={() => setHoursWeek(startOfWeek(new Date()))} variant="quiet" size="compact">
                     This week
                   </ClusterButton>
                   <ClusterButton type="button" className="" onClick={() => setHoursWeek(addDays(hoursWeek, 7))} variant="quiet" size="compact">

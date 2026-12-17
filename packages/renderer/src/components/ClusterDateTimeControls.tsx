@@ -3,6 +3,7 @@ import { ClusterField } from "./ClusterField";
 import { ClusterInput } from "./ClusterNativeControls";
 import { ClusterMultiSelect } from "./ClusterMultiSelect";
 import { ClusterSegmentedControl } from "./ClusterSegmentedControl";
+import { weekdayLabels, weekdayOrder } from "../core/date-time-preferences";
 
 export function ClusterDateTimeField({
   label,
@@ -66,9 +67,11 @@ export function ClusterDateRangeField({
   </fieldset>;
 }
 
-const WEEKDAYS = [
-  { value: "1", label: "Mon" }, { value: "2", label: "Tue" }, { value: "3", label: "Wed" }, { value: "4", label: "Thu" }, { value: "5", label: "Fri" }, { value: "6", label: "Sat" }, { value: "0", label: "Sun" },
-];
+/** Weekday options in the person's week order; values stay Date#getDay() indexes. */
+function weekdayOptions() {
+  const labels = weekdayLabels("short");
+  return weekdayOrder().map((day, index) => ({ value: String(day), label: labels[index] }));
+}
 
 export type ClusterRecurrenceValue = { frequency: "none" | "daily" | "weekly" | "monthly"; interval: number; weekdays: string[] };
 
@@ -79,6 +82,6 @@ export function ClusterRecurrenceBuilder({ value, onChange, label = "Recurrence"
     <span className="cluster-field-label-v425"><span>{label}</span></span>
     <ClusterSegmentedControl value={frequency} disabled={disabled} label={`${label} frequency`} onChange={(next) => onChange({ ...value, frequency: next })} options={[{ value: "none", label: "Never" }, { value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }]} />
     {frequency !== "none" ? <ClusterField label="Repeat every"><ClusterInput type="number" inputMode="numeric" min={1} max={99} value={interval} disabled={disabled} onChange={(event) => onChange({ ...value, interval: Math.max(1, Math.min(99, Number(event.target.value) || 1)) })} aria-label="Recurrence interval" /></ClusterField> : null}
-    {frequency === "weekly" ? <ClusterMultiSelect values={value.weekdays} onChange={(weekdays) => onChange({ ...value, weekdays })} options={WEEKDAYS} ariaLabel="Repeat on weekdays" placeholder="Choose weekdays" searchPlaceholder="Search weekdays" disabled={disabled} /> : null}
+    {frequency === "weekly" ? <ClusterMultiSelect values={value.weekdays} onChange={(weekdays) => onChange({ ...value, weekdays })} options={weekdayOptions()} ariaLabel="Repeat on weekdays" placeholder="Choose weekdays" searchPlaceholder="Search weekdays" disabled={disabled} /> : null}
   </div>;
 }

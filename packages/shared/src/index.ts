@@ -20,6 +20,7 @@ export * from "./decision-contracts.js";
 export * from "./assignment-contracts.js";
 export * from "./notification-contracts.js";
 export * from "./notification-quiet-hours.js";
+export * from "./date-time-preferences.js";
 export * from "./delivery-contracts.js";
 export * from "./external-portal-contracts.js";
 export const CLUSTER_SHARED_VERSION = "2.4.0";

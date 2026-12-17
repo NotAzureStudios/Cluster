@@ -13,6 +13,10 @@ import { clearOfflineDraft, readOfflineDraft, saveOfflineDraft } from "../../cor
 import { accessibilityPreferenceDefaults } from "../../core/accessibility-preferences";
 import { applyDesktopPreferences, connectDesktopServer, getClusterRuntimeInfo, getDesktopServerUrl, requestDesktopNotificationPermission, testDesktopServerConnection } from "../../core/desktop";
 import { compactDateTime } from "../../core/date-time";
+import { weekdayOrder } from "../../core/date-time-preferences";
+import { CLOCK_FORMAT_LABELS, CLOCK_FORMATS, WEEK_START_LABELS, WEEK_START_PREFERENCES } from "@cluster/shared";
+import { AccountPasswordCard } from "./AccountPasswordCard";
+import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { NumberStepper } from "../../components/NumberStepper";
 import { ClusterSlider } from "../../components/ClusterSlider";
 import { ColorField } from "../../components/ColorField";
@@ -539,6 +543,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   }
   function removeExpertise(name: string) { patchProfile("expertise", profileForm.expertise.filter((item) => item.name !== name)); }
   const workingDayKeys = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+  // Same order as the person's week; getDay() 0 is Sunday, the last key here.
+  const orderedWorkingDayKeys = weekdayOrder().map((day) => workingDayKeys[(day + 6) % 7]);
   function patchWorkingDay(day: typeof workingDayKeys[number], enabled: boolean, start?: string, end?: string) {
     const current = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : [];
     const first = current[0] || { start: "09:00", end: "17:00" };
@@ -1264,7 +1270,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <div className="people-expertise-tags-v495">{profileForm.expertise.map((item) => <ClusterButton type="button" key={item.name} className="tag-chip" onClick={() => removeExpertise(item.name)} title={`Remove ${item.name}`}><strong>{item.name}</strong><span>{item.level}</span><b aria-hidden="true"><ClusterIcon name="close" /></b></ClusterButton>)}</div>
                   </div>
                   <div className="people-working-hours-v495">
-                    {workingDayKeys.map((day) => { const intervals = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : []; const first = intervals[0] || { start: "09:00", end: "17:00" }; const enabled = intervals.length > 0; return <div key={day}><label><ClusterInput type="checkbox" checked={enabled} onChange={(event) => patchWorkingDay(day, event.target.checked)} /><span>{day.slice(0,3).toUpperCase()}</span></label><ClusterInput type="time" value={first.start} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, event.target.value, first.end)} /><span>to</span><ClusterInput type="time" value={first.end} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, first.start, event.target.value)} /></div>; })}
+                    {orderedWorkingDayKeys.map((day) => { const intervals = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : []; const first = intervals[0] || { start: "09:00", end: "17:00" }; const enabled = intervals.length > 0; return <div key={day}><label><ClusterInput type="checkbox" checked={enabled} onChange={(event) => patchWorkingDay(day, event.target.checked)} /><span>{day.slice(0,3).toUpperCase()}</span></label><ClusterInput type="time" value={first.start} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, event.target.value, first.end)} /><span>to</span><ClusterInput type="time" value={first.end} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, first.start, event.target.value)} /></div>; })}
                   </div>
                 </section>
                 {(settings.studioPeopleProfileFields || []).length > 0 && <section className="settings-card-v092 profile-editor-card-v473 span-2 people-custom-fields-v495">
@@ -1434,6 +1440,15 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                         <option value="whiteboard">Whiteboard</option>
                       </ClusterNativeSelect>
                     </div>
+                  </div>
+                </div>
+                <div className="settings-card-v092 span-2" id="account-date-time-v11">
+                  <div className="settings-card-head-v092"><h3>Date and time</h3></div>
+                  <div className="account-date-time-v11">
+                    <span>Clock</span>
+                    <ClusterSegmentedControl label="Clock" value={settings.userClockFormat || "auto"} onChange={(value) => patch("userClockFormat", value)} options={CLOCK_FORMATS.map((value) => ({ value, label: CLOCK_FORMAT_LABELS[value] }))} />
+                    <span>Week starts on</span>
+                    <ClusterSegmentedControl label="Week starts on" value={settings.userWeekStart || "auto"} onChange={(value) => patch("userWeekStart", value)} options={WEEK_START_PREFERENCES.map((value) => ({ value, label: WEEK_START_LABELS[value] }))} />
                   </div>
                 </div>
                 <div className="settings-card-v092 span-2">
@@ -1695,6 +1710,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   </div>
                 </div>
                 {securityViewOwner === currentUser.id ? <>
+                <AccountPasswordCard user={currentUser} onUserUpdated={onUserUpdated} />
                 <div className="settings-card-v092 span-2 account-mfa-v495">
                   <div className="settings-card-head-v092"><h3 title="Passkeys, security keys or an authenticator app">Two-factor</h3><span>{!mfaStatusLoaded ? "Unavailable" : mfaStatus.enabled ? "Enabled" : "Optional"}</span></div>
                   <div className="button-row compact"><ClusterButton type="button" variant="secondary" onClick={() => void enrollPasskey()} disabled={!mfaStatusLoaded || mfaBusy || !webAuthnAvailable()}>Add passkey</ClusterButton>{mfaStatusLoaded && !mfaStatus.enabled && !mfaEnrollment && <ClusterButton type="button" variant="secondary" onClick={beginMfaEnrollment} disabled={mfaBusy}>Set up authenticator</ClusterButton>}</div>
