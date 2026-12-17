@@ -63,8 +63,10 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'Cluster'
           dotnet publish apps/desktop/Cluster.Desktop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Push-Location apps/workstation-go
           go build -ldflags "-H=windowsgui" -o (Join-Path $out 'cluster-workstation-service.exe') .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

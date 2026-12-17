@@ -67,7 +67,7 @@ public sealed class ServerClient : IDisposable
     public async Task<User?> CurrentUserAsync(CancellationToken ct = default)
     {
         var me = await SendAsync(HttpMethod.Get, "/api/me", null, ct);
-        return me?["user"] is JsonObject user ? user.Deserialize(Json.Options.GetTypeInfo<User>()) : null;
+        return me?["user"] is JsonObject user ? user.Deserialize(Json.Shared.GetTypeInfo<User>()) : null;
     }
 
     public async Task<SignInResult> SignInAsync(string identifier, string password, CancellationToken ct = default)
@@ -87,7 +87,7 @@ public sealed class ServerClient : IDisposable
     static SignInResult Accept(JsonNode? reply)
     {
         if (reply?["mfaRequired"]?.GetValue<bool>() == true) return new SignInResult(null, reply["challenge"]?.GetValue<string>());
-        var user = reply?["user"]?.Deserialize(Json.Options.GetTypeInfo<User>());
+        var user = reply?["user"]?.Deserialize(Json.Shared.GetTypeInfo<User>());
         return user is null ? throw new ApiException(0, "SIGN_IN_INCOMPLETE", "Sign-in didn't finish. Try again.") : new SignInResult(user, null);
     }
 
@@ -105,7 +105,7 @@ public sealed class ServerClient : IDisposable
         request.Headers.Add("X-Client-Request-Id", Guid.NewGuid().ToString("D"));
         if (method != HttpMethod.Get)
         {
-            request.Content = JsonContent.Create(body ?? new JsonObject(), Json.Options.GetTypeInfo<JsonNode>());
+            request.Content = JsonContent.Create(body ?? new JsonObject(), Json.Shared.GetTypeInfo<JsonNode>());
             if (route.StartsWith("/api/", StringComparison.Ordinal) && !SignInRoutes.Contains(route))
                 request.Headers.Add("X-Cluster-CSRF", await CsrfAsync(ct));
             if (!route.StartsWith("/api/auth/", StringComparison.Ordinal))

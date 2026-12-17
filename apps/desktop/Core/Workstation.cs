@@ -83,7 +83,7 @@ public sealed class WorkstationHost
     async Task<WorkstationClient?> TryExistingAsync(CancellationToken ct)
     {
         WorkstationDiscovery? found;
-        try { found = JsonSerializer.Deserialize(await File.ReadAllTextAsync(_discoveryFile, ct), Json.Options.GetTypeInfo<WorkstationDiscovery>()); }
+        try { found = JsonSerializer.Deserialize(await File.ReadAllTextAsync(_discoveryFile, ct), Json.Shared.GetTypeInfo<WorkstationDiscovery>()); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
         if (found is null || found.Protocol != WorkstationClient.Protocol || !Uri.TryCreate(found.Endpoint, UriKind.Absolute, out var endpoint) || !endpoint.IsLoopback) return null;
         var client = new WorkstationClient(endpoint, found.Token);
@@ -222,7 +222,7 @@ public sealed class WorkstationClient : IDisposable
     {
         try
         {
-            using var response = await _http.PostAsJsonAsync(path, (JsonNode)body, Json.Options.GetTypeInfo<JsonNode>(), ct);
+            using var response = await _http.PostAsJsonAsync(path, (JsonNode)body, Json.Shared.GetTypeInfo<JsonNode>(), ct);
             return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
         }
         catch (Exception e) when (e is HttpRequestException or JsonException)
@@ -247,7 +247,7 @@ public sealed class WorkstationClient : IDisposable
         return line.Replace("fatal: ", "").Replace("error: ", "");
     }
 
-    static T? Read<T>(JsonNode? node) => node is null ? default : node.Deserialize(Json.Options.GetTypeInfo<T>());
+    static T? Read<T>(JsonNode? node) => node is null ? default : node.Deserialize(Json.Shared.GetTypeInfo<T>());
 
     public void Dispose() => _http.Dispose();
 }
