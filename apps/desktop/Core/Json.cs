@@ -21,7 +21,7 @@ namespace Cluster.Desktop.Core;
 [JsonSerializable(typeof(List<GitOperation>))]
 public sealed partial class Json : JsonSerializerContext
 {
-    public static JsonSerializerOptions Options => Default.Options;
+    public static JsonSerializerOptions Shared => Default.Options;
 }
 
 static class JsonOptionsExtensions
