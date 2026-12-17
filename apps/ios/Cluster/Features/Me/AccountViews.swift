@@ -214,7 +214,6 @@ struct NotificationSettingsView: View {
     @State private var error: String?
     @State private var systemAllowed: Bool?
 
-    static let floors = [("all", "Everything"), ("medium", "Medium and up"), ("high", "High and up"), ("critical", "Critical only")]
     static let digests = [("off", "Off"), ("daily", "Daily"), ("weekly", "Weekly")]
     static let quietBehaviours = [("silent", "Silence everything"), ("critical-only", "Critical only"), ("normal", "Deliver normally")]
     static let phone = [("all", "Everything that alerts you"), ("important", "Important only"), ("off", "Off")]
@@ -235,11 +234,6 @@ struct NotificationSettingsView: View {
                     }
                     Toggle("Meeting countdowns", isOn: flag("liveActivityMeetings", snapshot))
                 } footer: { Text("Important only keeps high-priority work, requests and mentions. Meeting countdowns appear on the lock screen 15 minutes before your events.") }
-                Section {
-                    Picker("Show", selection: binding("notificationPriorityFloor", default: "all", snapshot)) {
-                        ForEach(Self.floors, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                } footer: { Text("Lower priorities still collect in Notifications.") }
                 Section("Tell me about") {
                     ForEach(Self.topics, id: \.0) { topic in Toggle(topic.1, isOn: flag(topic.0, snapshot)) }
                 }

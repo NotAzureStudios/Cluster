@@ -12,6 +12,7 @@ import { useProjectFocus } from "./project-focus";
 import { ProjectMedia } from "./ProjectMedia";
 import { LazyLibraryWorkspacePage } from "../application/application-entrypoints";
 import { api } from "../../core/api";
+import { ProjectNotificationMenu } from "./ProjectNotificationMenu";
 import { canUseTool } from "../../core/permissions";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
 import {
@@ -112,11 +113,13 @@ export interface ProjectDetailPageProps {
   onOpenTime: (projectId: string) => void;
   onReloadProjects: () => Promise<void>;
   onReloadWhiteboards: () => Promise<void>;
+  /** The project's bell saves the user's level for it and returns the updated user. */
+  onUserUpdated?: (user: User) => void;
   helpers: ProjectDetailHelpers;
   components: ProjectDetailComponents;
 }
 
-export function ProjectDetailPage({ project, projects, whiteboards, currentUser, onBack, onOpenBoard, onOpenWhiteboard, onOpenLibrary, onOpenTimeline, onOpenTickets, onOpenTime, onReloadProjects, onReloadWhiteboards, helpers, components }: ProjectDetailPageProps) {
+export function ProjectDetailPage({ project, projects, whiteboards, currentUser, onBack, onOpenBoard, onOpenWhiteboard, onOpenLibrary, onOpenTimeline, onOpenTickets, onOpenTime, onReloadProjects, onReloadWhiteboards, onUserUpdated, helpers, components }: ProjectDetailPageProps) {
   const { parseTimecode, secondsToTimecode, projectTypeMeta, canUseEntityAccess, canUseLibraryItem, projectHasBuildSignals, normalizeLinkRecord, isBlockingRelationship, isPast, bytesToSize, videoAssetUrl } = helpers;
   const { ProjectHealthStripAdapter, RelatedRecordsPanel, CustomFieldValuesPanel, VersionHistoryPanel, ProjectBuildsPanel, ProjectQAPanel, ProjectAccessPanel, CloseoutPortalPanel } = components;
   const {
@@ -464,6 +467,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
         onOpenTickets={() => onOpenTickets(project.id)}
         onLifecycle={capabilities.canManage ? (action) => void runProjectLifecycleAction(action, "") : undefined}
         links={<ProjectPinnedLinks project={project} canEdit={capabilities.canEditProject} onSaved={onReloadProjects} />}
+        notifications={onUserUpdated ? <ProjectNotificationMenu projectId={project.id} currentUser={currentUser} onUserUpdated={onUserUpdated} /> : null}
       />
       {activeTab !== "source" ? <ProjectCollaborationStrip tool="project" projectId={project.id} activity={`Project · ${tabs.find((item: ProjectDetailTab) => item.id === activeTab)?.label || activeTab}`} /> : null}
 

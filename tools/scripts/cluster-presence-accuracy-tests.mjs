@@ -90,6 +90,31 @@ await check("the heartbeat answers with presence decided by the shared rule and 
   assert.deepEqual(queries.at(-1), { id: "me" });
 });
 
+await check("appear offline is the one switch and keeps the old profile switch in step", async () => {
+  const { createPresenceService } = await load("apps/server/src/domains/presence/presence-service.ts");
+  let stored = JSON.stringify({ profileShowStatus: false, theme: "dark" });
+  const writes = [];
+  const prisma = {
+    workforceStatus: { async upsert(args) { return { availability: "available", connectionVisibility: args.update.connectionVisibility || "visible" }; } },
+    user: {
+      async findUnique() { return { preferences: stored }; },
+      async updateMany(args) { if (args.where.preferences !== stored) return { count: 0 }; stored = args.data.preferences; writes.push(JSON.parse(stored)); return { count: 1 }; },
+      async update() { return { id: "me" }; },
+    },
+  };
+  const service = createPresenceService({ prisma, async logActivity() {} });
+  await service.update({ id: "me" }, { connectionVisibility: "visible" });
+  assert.deepEqual(JSON.parse(stored), { profileShowStatus: true, theme: "dark" }, "becoming visible clears the old hidden-profile switch and keeps other preferences");
+  await service.update({ id: "me" }, { connectionVisibility: "invisible" });
+  assert.equal(JSON.parse(stored).profileShowStatus, false, "appearing offline also hides status on profiles");
+  await service.update({ id: "me" }, { availability: "focus" });
+  assert.equal(writes.length, 2, "changing availability alone leaves visibility alone");
+  const settings = read("packages/renderer/src/features/settings/AccountSettingsPage.tsx");
+  assert.doesNotMatch(settings, /\/api\/me\/presence|profileShowStatus/, "settings no longer has its own presence controls");
+  const menu = read("packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx");
+  assert.match(menu, /appearsOffline\(user\)/);
+});
+
 await check("no screen keeps its own presence thresholds", () => {
   const summary = read("packages/renderer/src/features/people/person-summary.ts");
   assert.match(summary, /derivePersonPresence/);

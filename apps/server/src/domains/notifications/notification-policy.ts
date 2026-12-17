@@ -1,11 +1,8 @@
 import {
-  CLUSTER_NOTIFICATION_PRIORITIES,
   notificationQuietHoursForZone,
   type NotificationCategory,
   type NotificationDeliveryMode,
-  type NotificationEscalationMode,
   type NotificationPriority,
-  type NotificationPriorityFloor,
   type NotificationProjectMode,
   type NotificationSignal,
   type NotificationTool,
@@ -46,19 +43,6 @@ export function notificationDeliveryMode(user: any, category: NotificationCatego
   return "toast";
 }
 
-export function elevateNotificationPriority(input: {
-  priority: NotificationPriority;
-  signal: NotificationSignal;
-  requiresAction: boolean;
-  preferences: Record<string, any>;
-}) {
-  const mode = enumValue(["standard", "action-required", "aggressive"] as const, input.preferences.notificationEscalationMode, "standard") as NotificationEscalationMode;
-  let rank = priorityRank[input.priority];
-  if ((mode === "action-required" || mode === "aggressive") && input.requiresAction) rank = Math.max(rank, 2);
-  if (mode === "aggressive" && ["failure", "blocked", "security"].includes(input.signal)) rank = 3;
-  return (CLUSTER_NOTIFICATION_PRIORITIES[Math.min(3, Math.max(0, rank))] || input.priority) as NotificationPriority;
-}
-
 export function evaluateNotificationPolicy(user: any, input: {
   category: NotificationCategory;
   priority: NotificationPriority;
@@ -67,8 +51,11 @@ export function evaluateNotificationPolicy(user: any, input: {
   signal: NotificationSignal;
   requiresAction: boolean;
 }, now = new Date()) {
+  // Each choice has one setting: the category grid decides delivery, and the
+  // project's own bell decides that project's level. Retired controls
+  // (minimum priority, tool levels, escalation mode) are no longer read.
   const preferences = parseObject(user?.preferences);
-  const priority = elevateNotificationPriority({ priority: input.priority, signal: input.signal, requiresAction: input.requiresAction, preferences });
+  const priority = input.priority;
   // Studio security incidents are mandatory inbox evidence, even when the
   // recipient has muted routine System notifications or is in quiet hours.
   // Only genuinely critical security signals get this override.
@@ -80,10 +67,6 @@ export function evaluateNotificationPolicy(user: any, input: {
 
   const projectModes = preferenceRecord(preferences, "notificationProjectModes");
   const projectMode = input.projectId ? enumValue(["all", "important", "off"] as const, projectModes[input.projectId], "all") : "all";
-  const toolModes = preferenceRecord(preferences, "notificationToolModes");
-  const toolMode = enumValue(["all", "important", "off"] as const, toolModes[input.tool], "all");
-  const floor = enumValue(["all", "medium", "high", "critical"] as const, preferences.notificationPriorityFloor, "all");
-  const minimumRank = floor === "all" ? 0 : priorityRank[floor];
   const importantEnough = priorityRank[priority] >= 2;
 
   let store = deliveryMode !== "off";
@@ -91,9 +74,6 @@ export function evaluateNotificationPolicy(user: any, input: {
   if (!store) reasons.push("category-off");
   if (!bypassScopeMute && projectMode === "off") { store = false; reasons.push("project-off"); }
   if (!bypassScopeMute && projectMode === "important" && !importantEnough) { store = false; reasons.push("project-important-only"); }
-  if (!bypassScopeMute && toolMode === "off") { store = false; reasons.push("tool-off"); }
-  if (!bypassScopeMute && toolMode === "important" && !importantEnough) { store = false; reasons.push("tool-important-only"); }
-  if (!bypassScopeMute && priorityRank[priority] < minimumRank) { store = false; reasons.push("priority-floor"); }
 
   const quietHours = notificationQuietHoursActive(user, now);
   const quietBehavior = enumValue(["silent", "critical-only", "normal"] as const, preferences.notificationQuietHoursBehavior, "critical-only");
@@ -108,8 +88,6 @@ export function evaluateNotificationPolicy(user: any, input: {
     priority,
     deliveryMode,
     projectMode: projectMode as NotificationProjectMode,
-    toolMode,
-    priorityFloor: floor as NotificationPriorityFloor,
     quietHours,
     quietBehavior,
     reasons,

@@ -2,7 +2,6 @@ import type { NotificationPriority } from "@cluster/shared";
 import { notificationQuietHoursActive } from "./notification-policy.js";
 
 export type NotificationDigestCadence = "off" | "daily" | "weekly";
-export type NotificationEscalationMode = "standard" | "action-required" | "aggressive";
 
 function parseObject(value: unknown): Record<string, any> {
   if (!value) return {};
@@ -91,21 +90,14 @@ export function notificationDigestSlot(user: any, now = new Date()) {
   };
 }
 
-const escalationThresholdMinutes: Record<NotificationEscalationMode, [number, number, number]> = {
-  standard: [24 * 60, 72 * 60, 7 * 24 * 60],
-  "action-required": [4 * 60, 24 * 60, 72 * 60],
-  aggressive: [60, 4 * 60, 24 * 60],
-};
+/** Unanswered requests step up after a day, three days and a week. */
+const ESCALATION_THRESHOLD_MINUTES: [number, number, number] = [24 * 60, 72 * 60, 7 * 24 * 60];
 
-export function notificationEscalationLevel(item: any, user: any, now = new Date()) {
+export function notificationEscalationLevel(item: any, now = new Date()) {
   if (!item?.requiresAction || item?.acknowledgedAt || item?.dismissedAt) return Number(item?.escalationLevel || 0);
   if (item?.snoozedUntil && new Date(item.snoozedUntil).getTime() > now.getTime()) return Number(item?.escalationLevel || 0);
-  const preferences = parseObject(user?.preferences);
-  const mode = (["standard", "action-required", "aggressive"].includes(String(preferences.notificationEscalationMode))
-    ? preferences.notificationEscalationMode
-    : "standard") as NotificationEscalationMode;
   const ageMinutes = Math.max(0, (now.getTime() - new Date(item.createdAt).getTime()) / 60_000);
-  const thresholds = escalationThresholdMinutes[mode];
+  const thresholds = ESCALATION_THRESHOLD_MINUTES;
   if (ageMinutes >= thresholds[2]) return 3;
   if (ageMinutes >= thresholds[1]) return 2;
   if (ageMinutes >= thresholds[0]) return 1;

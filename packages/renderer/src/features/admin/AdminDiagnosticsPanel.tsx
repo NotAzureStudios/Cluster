@@ -5,9 +5,10 @@ import { ClusterSegmentedControl } from "../../components/ClusterSegmentedContro
 import { api, apiErrorPresentation } from "../../core/api";
 import "./admin-diagnostics.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { ErrorCodeReference } from "./ErrorCodeReference";
 
-type View = "database" | "storage" | "recovery" | "services" | "api";
-const SOURCES: Record<Exclude<View, "api">, { path: string; pick: (value: any) => unknown }> = {
+type View = "database" | "storage" | "recovery" | "services" | "api" | "errors";
+const SOURCES: Record<Exclude<View, "api" | "errors">, { path: string; pick: (value: any) => unknown }> = {
   database: { path: "/api/admin/database/diagnostics", pick: (value) => ({ database: value.database, queries: value.queries }) },
   storage: { path: "/api/admin/storage/status", pick: (value) => value.storage },
   recovery: { path: "/api/admin/recovery/status", pick: (value) => ({ needsReview: value.requiresOperatorReview, lastRecovery: value.recoveryApply }) },
@@ -81,7 +82,7 @@ export function AdminDiagnosticsPanel() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   async function load(target: View) {
-    if (target === "api") return;
+    if (target === "api" || target === "errors") return;
     setLoading(true); setError("");
     try { const source = SOURCES[target]; setData(source.pick(await api<any>(source.path))); }
     catch (cause) { setError(apiErrorPresentation(cause).message); setData(null); }
@@ -92,11 +93,11 @@ export function AdminDiagnosticsPanel() {
     <div className="adx__head">
       <ClusterSegmentedControl value={view} onChange={(value) => setView(value as View)} label="Diagnostics" size="compact" options={[
         { value: "database", label: "Database" }, { value: "storage", label: "Storage" }, { value: "recovery", label: "Recovery" },
-        { value: "services", label: "Services" }, { value: "api", label: "API" },
+        { value: "services", label: "Services" }, { value: "api", label: "API" }, { value: "errors", label: "Error codes" },
       ]} />
-      {view !== "api" ? <ClusterButton type="button" size="compact" variant="quiet" disabled={loading} onClick={() => void load(view)}>Refresh</ClusterButton> : null}
+      {view !== "api" && view !== "errors" ? <ClusterButton type="button" size="compact" variant="quiet" disabled={loading} onClick={() => void load(view)}>Refresh</ClusterButton> : null}
     </div>
     {error ? <p role="alert" className="muted">{error}</p> : null}
-    {view === "api" ? <ApiReference /> : data ? <Tree value={data} /> : null}
+    {view === "api" ? <ApiReference /> : view === "errors" ? <ErrorCodeReference /> : data ? <Tree value={data} /> : null}
   </section>;
 }

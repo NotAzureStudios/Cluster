@@ -18,12 +18,12 @@ import { compactDateTime } from "../../../core/date-time";
 import { formatRelativeTime, levelLabel } from "../../../core/format";
 import { ClusterIcon, type ClusterIconName } from "../../../components/ClusterIcon";
 import { collectBoardCards, projectMemberIds, projectStatusLabel } from "../../projects/projects-utils";
-import { displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
+import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
 import { PresenceAvatar } from "../../../components/PresenceAvatar";
 import { useDesktopNotificationSync } from "../../notifications/desktop-notification-sync";
 import { isMandatorySecurityNotification } from "../../notifications/notification-mandatory-security";
 import { notificationLiveChannels } from "../../notifications/notification-live-channels";
-import { NOTIFICATION_CATEGORY_DETAILS, hasNativeNotificationDelivery, notificationCategoryEnabled, notificationPriorityAllowed, notificationToolAllowed, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
+import { NOTIFICATION_CATEGORY_DETAILS, hasNativeNotificationDelivery, notificationCategoryEnabled, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
 import { playClusterNotificationSound } from "../../../core/cluster-sounds";
 import { notificationWorkNavigation } from "../../notifications/notification-navigation";
 import { CLUSTER_LIVE_NOTIFICATION_EVENT, CLUSTER_NOTIFICATION_READ_STATE_EVENT } from "../../notifications/notification-events";
@@ -305,8 +305,6 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
   useVisibleRefresh(() => loadPersonalTickets(), { enabled: canSeeTickets, intervalMs: 60_000 });
   function notificationAllowed(item: NotificationPreview) {
     if (!isMandatorySecurityNotification(item) && !notificationCategoryEnabled(settings, item.category)) return false;
-    if (!notificationPriorityAllowed(settings, item.priority, item.category)) return false;
-    if (!notificationToolAllowed(settings, item.tool, item.priority, item.category)) return false;
     return notificationProjectAllowed(settings, item.projectId, item.category, item.priority);
   }
   function notificationShouldToast(item: NotificationPreview) {
@@ -555,7 +553,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(CLUSTER_NOTIFICATION_READ_STATE_EVENT, refreshNotificationBadge);
     };
-  }, [canSeeNotifications, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.notificationToolModes, settings.notificationPriorityFloor, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior]);
+  }, [canSeeNotifications, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior]);
   const desktopActiveProject = activeProjectId ? projects.find((project) => project.id === activeProjectId) : undefined;
   useEffect(() => {
     if (!desktopShell) return;
@@ -602,6 +600,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       return groups;
     }, {}));
   const notificationBadgeLabel = `${notificationCount} unread ${notificationSeverity} notification${notificationCount === 1 ? "" : "s"}`;
+  const appearingOffline = appearsOffline(user);
   const taskbarUserMenu = (
     <div className="cl-tb-menu">
       <ClusterButton ref={userMenuTriggerRef} unstyled type="button" className={`cl-tb-profile ${screen === "people" ? "active" : ""}`} onClick={() => { if (presenceRequestGateRef.current.isMutating() || accountUtilityInvocationRef.current.isExecuting()) return; setAccountUtilityError(""); setUserMenuOpen((open) => !open); setNotificationMenuOpen(false); setTicketMenuOpen(false); }} title="Open account menu" aria-haspopup="dialog" aria-expanded={userMenuOpen}>
@@ -638,7 +637,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
           <div className="taskbar-account-facts-v546" aria-label="Account summary">
             <span><strong>{assignedProjectCount}</strong> project{assignedProjectCount === 1 ? "" : "s"}</span>
             {primaryStudioTeam?.name && <span>{primaryStudioTeam.name}</span>}
-            <span>{user.connectionVisibility === "invisible" ? "Invisible" : presenceLabel(user)}</span>
+            <span>{appearingOffline ? "Appearing offline" : presenceLabel(user)}</span>
           </div>
         </header>
 
@@ -671,16 +670,16 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
           <ClusterButton
             unstyled
             type="button"
-            className={`taskbar-presence-visibility-v546 ${user.connectionVisibility === "invisible" ? "active" : ""}`}
-            aria-pressed={user.connectionVisibility === "invisible"}
+            className={`taskbar-presence-visibility-v546 ${appearingOffline ? "active" : ""}`}
+            aria-pressed={appearingOffline}
             disabled={presenceBusy}
-            onClick={() => void updateOwnPresence(user.status || "available", presenceMessage.trim() || null, user.connectionVisibility === "invisible" ? "visible" : "invisible")}
+            onClick={() => void updateOwnPresence(user.status || "available", presenceMessage.trim() || null, appearingOffline ? "visible" : "invisible")}
           >
-            <span className="taskbar-account-action-icon-v546"><ClusterIcon name={user.connectionVisibility === "invisible" ? "cloud-off" : "cloud"} /></span>
-            <span><strong>{user.connectionVisibility === "invisible" ? "Become visible" : "Appear offline"}</strong></span>
+            <span className="taskbar-account-action-icon-v546"><ClusterIcon name={appearingOffline ? "cloud-off" : "cloud"} /></span>
+            <span><strong>{appearingOffline ? "Become visible" : "Appear offline"}</strong></span>
           </ClusterButton>
           <div className="taskbar-presence-message-v228 taskbar-presence-message-v546">
-            <ClusterTextInput value={presenceMessage} onChange={(event) => setPresenceMessage(event.target.value)} placeholder="Add a status message" maxLength={120} aria-label="Status message" />
+            <ClusterTextInput value={presenceMessage} onChange={(event) => setPresenceMessage(event.target.value)} placeholder="Add a status message" maxLength={160} aria-label="Status message" />
             {presenceMessage && (
               <ClusterButton unstyled type="button" className="taskbar-status-clear-v546" onClick={() => { setPresenceMessage(""); void updateOwnPresence(user.status || "available", null); }} disabled={presenceBusy}>
                 Clear
