@@ -24,6 +24,7 @@ static class ExplorerCheck
         using var client = new ServerClient(new Uri($"http://127.0.0.1:{port}/"), "check-device");
         var drive = new CloudLibrary(new LibraryApi(client), root, state, "Alex");
         var before = check;
+        drive.Status += status => Console.WriteLine($"  status: {status}");
         var failed = 0;
         void Check(string name, bool ok) { before(name, ok); if (!ok) failed++; }
         try
@@ -40,11 +41,12 @@ static class ExplorerCheck
 
             File.Move(Path.Combine(root, "Readme.md"), Path.Combine(root, "Notes.md"));
             await Until(() => server.Saw("PATCH /api/desktop-libraries/readme/rename"));
-            Check("renaming renames it in the Library", server.Bodies.Any(b => b.Contains("Notes.md")));
+            Check("renaming renames it in the Library", server.Saw("PATCH /api/desktop-libraries/readme/rename") && server.Bodies.Any(b => b.Contains("Notes.md")));
 
             File.Delete(hero);
             await Until(() => server.Saw("DELETE /api/library/hero"));
             Check("deleting a file moves it to the Library's Trash", server.Saw("DELETE /api/library/hero"));
+            if (failed > 0) Console.WriteLine("  server saw:\n    " + string.Join("\n    ", server.Seen));
         }
         catch (Exception e)
         {
@@ -79,6 +81,7 @@ static class ExplorerCheck
         }
 
         public bool Saw(string request) { lock (_seen) return _seen.Contains(request); }
+        public IReadOnlyList<string> Seen { get { lock (_seen) return _seen.ToList(); } }
 
         async Task LoopAsync()
         {

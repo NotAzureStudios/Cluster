@@ -435,13 +435,18 @@ public sealed class CloudLibrary : ILibraryDrive
                         await _api.TrashAsync(id, _state.Items.TryGetValue(id, out var item) ? item.Revision : 0);
                         _state.Items.Remove(id);
                     }
-                    catch (ApiException e) { status = NTStatus.STATUS_ACCESS_DENIED; Status?.Invoke(e.Message); }
+                    catch (Exception e) { status = NTStatus.STATUS_ACCESS_DENIED; Status?.Invoke(e.Message); }
                 }
             }
             var operation = Operation(request, CF_OPERATION_TYPE.CF_OPERATION_TYPE_ACK_DELETE);
             var ack = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.ACKDELETE { CompletionStatus = status });
-            CfExecute(operation, ref ack);
+            Acknowledge(CfExecute(operation, ref ack), "delete");
         });
+    }
+
+    void Acknowledge(HRESULT result, string what)
+    {
+        if (result.Failed) Status?.Invoke($"Windows refused the {what} reply ({result})");
     }
 
     /// <summary>Renaming or moving in Explorer renames or moves it in the Library. Moving it out of the Library isn't allowed.</summary>
@@ -471,12 +476,12 @@ public sealed class CloudLibrary : ILibraryDrive
                             revision = (await _api.RenameAsync(id, Path.GetFileName(to), revision)).Revision;
                         if (item is not null) _state.Items[id] = item with { Path = relative, Revision = revision };
                     }
-                    catch (ApiException e) { status = NTStatus.STATUS_ACCESS_DENIED; Status?.Invoke(e.Message); }
+                    catch (Exception e) { status = NTStatus.STATUS_ACCESS_DENIED; Status?.Invoke(e.Message); }
                 }
             }
             var operation = Operation(request, CF_OPERATION_TYPE.CF_OPERATION_TYPE_ACK_RENAME);
             var ack = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.ACKRENAME { CompletionStatus = status });
-            CfExecute(operation, ref ack);
+            Acknowledge(CfExecute(operation, ref ack), "rename");
         });
     }
 
