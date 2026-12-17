@@ -87,6 +87,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] IReadOnlyList<string> _letterChoices = [NoLetter];
     ILibraryDrive? _drive;
     char? _mappedLetter;
+    bool _loadingLibrary;
     const string NoLetter = "None";
 
     public bool SignedIn => Ready;
@@ -141,12 +142,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         if (Server is null || !LibraryDrive.Supported) return;
         var (on, letter) = _store.LibraryDrive(Server.BaseUrl.ToString());
-        LetterChoices = [NoLetter, .. LibraryDrive.FreeLetters().Concat(letter is { } l ? [l] : []).Distinct().Order().Select(c => $"{c}:")];
-        _libraryLetter = letter is { } current ? $"{current}:" : NoLetter;
-        OnPropertyChanged(nameof(LibraryLetter));
-        _libraryOn = on;
-        OnPropertyChanged(nameof(LibraryOn));
-        OnPropertyChanged(nameof(LibraryIcon));
+        LetterChoices = [NoLetter, .. LibraryDrive.FreeLetters().Concat(letter is { } saved ? [saved] : []).Distinct().Order().Select(c => $"{c}:")];
+        _loadingLibrary = true;
+        LibraryLetter = letter is { } current ? $"{current}:" : NoLetter;
+        LibraryOn = on;
+        _loadingLibrary = false;
         if (!on) { LibraryStatus = "Off"; return; }
         _drive = LibraryDrive.Create(Server, User?.Name ?? "this PC");
         if (_drive is null) return;
@@ -175,14 +175,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     partial void OnLibraryOnChanged(bool value)
     {
-        if (Server is null) return;
+        if (Server is null || _loadingLibrary) return;
         _store.SetLibraryDrive(Server.BaseUrl.ToString(), value, LetterOf(LibraryLetter));
         _ = value ? StartLibraryAsync() : StopLibraryAsync(remove: true);
     }
 
     partial void OnLibraryLetterChanged(string value)
     {
-        if (Server is null) return;
+        if (Server is null || _loadingLibrary) return;
         _store.SetLibraryDrive(Server.BaseUrl.ToString(), LibraryOn, LetterOf(value));
         if (_drive is null) return;
         if (_mappedLetter is { } old) LibraryDrive.UnmapLetter(old, _drive.Root);

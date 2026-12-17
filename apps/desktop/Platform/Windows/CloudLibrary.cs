@@ -248,7 +248,7 @@ public sealed class CloudLibrary : ILibraryDrive
 
     async Task SendLocalChangesAsync()
     {
-        foreach (var path in Directory.EnumerateFileSystemEntries(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System }).OrderBy(p => p.Length))
+        foreach (var path in Directory.EnumerateFileSystemEntries(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = System.IO.FileAttributes.Hidden | System.IO.FileAttributes.System }).OrderBy(p => p.Length))
         {
             var name = Path.GetFileName(path);
             if (LibraryMirror.IsScratch(name)) continue;
