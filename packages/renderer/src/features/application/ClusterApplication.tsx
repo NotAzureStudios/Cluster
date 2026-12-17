@@ -867,7 +867,7 @@ export default function App() {
     }
     clearResumeWorkspace();
   }
-  function openServerConfiguration(section: ServerConfigSection = "overview") {
+  function openServerConfiguration(section: ServerConfigSection = "performance") {
     window.sessionStorage.setItem("cluster-server-config-section", section);
     setScreen("serverConfig");
   }
@@ -1528,6 +1528,7 @@ export default function App() {
             onOpenTime={(id) => openClusterWorkNavigation({ screen: "scheduler", projectId: id })}
             onReloadProjects={loadProjects}
             onReloadWhiteboards={loadWhiteboards}
+            onUserUpdated={previewUser ? undefined : setUser}
             onOpenBoard={(id) => {
               setBoardId(id);
               setScreen("board");
@@ -1645,6 +1646,7 @@ export default function App() {
             onOpenProject={openProject}
             onOpenToolInfrastructure={() => setScreen("toolInfrastructure")}
             onOpenServerConfig={() => setScreen("serverConfig")}
+            onOpenServerSecurity={() => setScreen("serverConfig", { section: "security" })}
             onOpenStudioSettings={() => setScreen("studioSettings")}
             onOpenTickets={() => setScreen("tickets")}
             onOpenQa={() => setScreen("qa")}

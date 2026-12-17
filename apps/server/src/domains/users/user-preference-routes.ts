@@ -123,6 +123,7 @@ const userPreferenceSchema = z
     notificationProjectModes: z
       .record(z.string(), z.enum(["all", "important", "off"]))
       .optional(),
+    // Retired; accepted from older apps, then dropped on save.
     notificationToolModes: z
       .record(z.enum(["project", "boards", "whiteboards", "review", "builds", "qa", "tickets", "scheduler", "calendar", "timeline", "library", "people", "automation", "system"]), z.enum(["all", "important", "off"]))
       .optional(),
@@ -171,6 +172,8 @@ const userPreferenceSchema = z
 
 /** Saved by older Settings pages; nothing reads them. Removed from stored preferences on the next save. */
 const RETIRED_PREFERENCE_KEYS = ["userShortcutProfile", "userDefaultFilterScope"] as const;
+/** Notification controls replaced by the category grid and each project's bell. */
+const RETIRED_NOTIFICATION_PREFERENCE_KEYS = ["notificationToolModes", "notificationPriorityFloor", "notificationEscalationMode"] as const;
 
 type RouteDependencies = {
   app: FastifyInstance;
@@ -246,14 +249,28 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
     if (body.expectedFingerprint !== undefined && body.expectedFingerprint !== preferencesFingerprint(fresh)) {
       return reply.code(409).send({ ok: false, code: "USER_PREFERENCES_CONFLICT", error: "Your preferences changed since this Settings page was opened. Refresh before saving; your draft is preserved." });
     }
-    const preferences = {
-      ...parseJsonRecord(fresh.preferences),
+    const current = parseJsonRecord(fresh.preferences);
+    const preferences: Record<string, unknown> = {
+      ...current,
       ...(body.preferences || {}),
       userAutoSaveDrafts: true,
     };
     for (const key of RETIRED_PREFERENCE_KEYS) delete (preferences as Record<string, unknown>)[key];
     // Null means reset, not an explicit stored value which shadows parent defaults.
     if (body.preferences?.userCalendarDefaultView === null) delete preferences.userCalendarDefaultView;
+    // Each project's level is set from that project, one at a time, so merge
+    // instead of replacing the whole map. "all" is the default and isn't kept.
+    if (body.preferences?.notificationProjectModes) {
+      const existing = current.notificationProjectModes && typeof current.notificationProjectModes === "object" && !Array.isArray(current.notificationProjectModes)
+        ? current.notificationProjectModes as Record<string, string>
+        : {};
+      const merged: Record<string, string> = { ...existing, ...body.preferences.notificationProjectModes };
+      for (const [projectId, mode] of Object.entries(merged)) if (mode === "all") delete merged[projectId];
+      preferences.notificationProjectModes = merged;
+    }
+    // Retired controls: older apps may still send them, but nothing reads them
+    // and they are not kept. The category grid is the one delivery setting.
+    for (const key of RETIRED_NOTIFICATION_PREFERENCE_KEYS) delete preferences[key];
     // Compare against DB truth: concurrent Account Settings saves must not
     // silently overwrite another session's newer preferences. No new authority.
     const updated = await prisma.$transaction(async (tx: any) => {

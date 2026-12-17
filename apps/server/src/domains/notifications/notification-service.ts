@@ -388,8 +388,6 @@ export function createNotificationService(deps: {
           interruptive: decision.interruptive,
           quietHours: decision.quietHours,
           projectMode: decision.projectMode,
-          toolMode: decision.toolMode,
-          priorityFloor: decision.priorityFloor,
         },
       };
       const escalationLevel = classification.escalationLevel;
@@ -602,7 +600,7 @@ export function createNotificationService(deps: {
         scanned += candidates.length;
         for (const item of candidates) {
           if (!(await filterVisible(item.userId, [item])).length) continue;
-          const level = notificationEscalationLevel(item, item.user, now);
+          const level = notificationEscalationLevel(item, now);
           if (level <= Number(item.escalationLevel || 0)) continue;
           const metadata = parseObject(item.metadata);
           const escalatedPriority = notificationEscalationPriority(level, item.priority);
@@ -620,8 +618,6 @@ export function createNotificationService(deps: {
             interruptive: policy.interruptive,
             quietHours: policy.quietHours,
             projectMode: policy.projectMode,
-            toolMode: policy.toolMode,
-            priorityFloor: policy.priorityFloor,
           };
           const record = await repository.updateEscalation(item.userId, item.id, {
             level,
