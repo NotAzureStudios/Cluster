@@ -121,10 +121,9 @@ static class ExplorerCheck
                 ("POST", "/api/uploads") => new JsonObject { ["uploadId"] = "up1", ["transferMode"] = "chunked", ["chunkSize"] = 262144 },
                 ("PUT", "/api/uploads/up1/chunks") => new JsonObject { ["receivedBytes"] = _received += Encoding.UTF8.GetByteCount(body) },
                 ("POST", "/api/uploads/up1/complete") => new JsonObject { ["ok"] = true },
-                ("POST", "/api/desktop-libraries/from-upload") => Item("new1", 1),
-                ("PATCH", "/api/desktop-libraries/readme/rename") => Item("readme", 2),
-                ("PATCH", "/api/desktop-libraries/new1/rename") => Item("new1", 2),
-                ("DELETE", "/api/library/hero") => new JsonObject { ["ok"] = true },
+                ("POST", "/api/desktop-libraries/from-upload") => Added("new1", body),
+                ("PATCH", _) when path.EndsWith("/rename") => Renamed(path.Split('/')[3], body),
+                ("DELETE", "/api/library/hero") => Removed("hero"),
                 _ => new JsonObject { ["ok"] = false, ["error"] = $"Not in the stub: {request.HttpMethod} {path}" },
             };
             if (path == "/files/hero")
@@ -142,20 +141,52 @@ static class ExplorerCheck
 
         static JsonObject Item(string id, int revision) => new() { ["item"] = new JsonObject { ["id"] = id, ["revision"] = revision } };
 
+        // The stand-in Library changes the way the real one does, so later syncs see the result.
+        readonly List<JsonObject> _entries =
+        [
+            Entry("art", null, "folder", "Art", 0, null),
+            Entry("hero", "art", "file", "Art/Hero.txt", Hero.Length, "/files/hero"),
+            Entry("readme", null, "file", "Readme.md", 5, "/files/readme"),
+        ];
+
+        JsonObject Find(string id) => _entries.First(e => e["id"]!.GetValue<string>() == id);
+
+        JsonObject Added(string id, string body)
+        {
+            var name = JsonNode.Parse(body)!["originalName"]!.GetValue<string>();
+            lock (_entries) _entries.Add(Entry(id, null, "file", name, 15, $"/files/{id}"));
+            return Item(id, 1);
+        }
+
+        JsonObject Renamed(string id, string body)
+        {
+            var name = JsonNode.Parse(body)!["name"]!.GetValue<string>();
+            lock (_entries)
+            {
+                var entry = Find(id);
+                var path = entry["relativePath"]!.GetValue<string>();
+                entry["relativePath"] = path.Contains('/') ? path[..(path.LastIndexOf('/') + 1)] + name : name;
+                entry["revision"] = entry["revision"]!.GetValue<int>() + 1;
+                return Item(id, entry["revision"]!.GetValue<int>());
+            }
+        }
+
+        JsonObject Removed(string id)
+        {
+            lock (_entries) _entries.Remove(Find(id));
+            return new JsonObject { ["ok"] = true };
+        }
+
         static JsonObject Entry(string id, string? parent, string kind, string path, long size, string? file) => new()
         {
             ["id"] = id, ["parentId"] = parent, ["kind"] = kind, ["relativePath"] = path, ["sizeBytes"] = size,
             ["revision"] = 1, ["updatedAt"] = "2026-12-01T10:00:00Z", ["writable"] = true, ["fileUrl"] = file,
         };
 
-        static JsonObject Manifest() => new()
+        JsonObject Manifest()
         {
-            ["readOnly"] = false,
-            ["entries"] = new JsonArray(
-                Entry("art", null, "folder", "Art", 0, null),
-                Entry("hero", "art", "file", "Art/Hero.txt", Hero.Length, "/files/hero"),
-                Entry("readme", null, "file", "Readme.md", 5, "/files/readme")),
-        };
+            lock (_entries) return new JsonObject { ["readOnly"] = false, ["entries"] = new JsonArray(_entries.Select(e => e.DeepClone()).ToArray()) };
+        }
 
         public void Dispose() { _listener.Stop(); _listener.Close(); }
     }
