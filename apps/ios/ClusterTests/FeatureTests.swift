@@ -104,6 +104,17 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(request?.allowCredentials?.first?.id, "AQID")
     }
 
+    func testSignInRoutesSkipCSRF() {
+        // Before sign-in there is no session, so asking for a CSRF token fails
+        // with "Login required." Every sign-in step must go without one.
+        for route in ["/api/auth/login", "/api/auth/mfa/challenge", "/api/auth/passkeys/login/start",
+                      "/api/auth/passkeys/login/verify", "/api/auth/mfa/passkeys/challenge"] {
+            XCTAssertTrue(ClusterAPI.csrfExempt.contains(route), "\(route) runs before there is a session")
+            XCTAssertTrue(ClusterAPI.sessionChanging.contains(route), "\(route) can start a session")
+        }
+        XCTAssertFalse(ClusterAPI.csrfExempt.contains("/api/auth/logout"), "signing out needs the session's token")
+    }
+
     func testMessageDetectors() {
         let text = MessageDetectors.text("Review Friday at 3pm, mail alex@studio.dev or 555-123-4567")
         let links = text.runs.compactMap { $0.link }

@@ -281,7 +281,7 @@ export function registerStudioOffboardingRoutes(deps: any) {
     requireReviewedOffboardingRevision(current, body.expectedRevision);
     if (["completed", "cancelled"].includes(current.status)) return reply.code(409).send({ ok: false, code: "OFFBOARDING_CASE_CLOSED", error: "Closed offboarding cases cannot be changed." });
     const uniqueIds = [...new Set(body.libraryItemIds)];
-    const validItems = uniqueIds.length ? await prisma.libraryItem.findMany({ where: { id: { in: uniqueIds }, deletedAt: null }, select: { id: true } }) : [];
+    const validItems = uniqueIds.length ? await prisma.libraryItem.findMany({ where: { id: { in: uniqueIds }, status: { not: "trashed" } }, select: { id: true } }) : [];
     if (validItems.length !== uniqueIds.length) return reply.code(400).send({ ok: false, code: "OFFBOARDING_EVIDENCE_INVALID", error: "One or more evidence Library items could not be found." });
     const saved = await prisma.$transaction(async (tx: any) => {
       await claimOffboardingRevision(tx, current);

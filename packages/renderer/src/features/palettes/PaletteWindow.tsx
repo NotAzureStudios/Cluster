@@ -7,7 +7,7 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterMultiSelect } from "../../components/ClusterMultiSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
-import { copyColor, invalidatePalettes, readCopyFormat, saveCopyFormat, type ColorPalette, type PaletteColor } from "./palette-store";
+import { copyColor, invalidatePalettes, readCopyFormat, savePersonalColor, saveCopyFormat, type ColorPalette, type PaletteColor } from "./palette-store";
 
 import "../notes/notes.css";
 import "./palettes.css";
@@ -53,6 +53,9 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
 
   const canEdit = Boolean(palette?.canEdit);
   const studio = Boolean(palette?.palette.studio);
+  const personal = Boolean(palette?.palette.personal);
+  // Studio and personal palettes aren't assigned to projects.
+  const unassigned = studio || personal;
   const current = colors[Math.min(selected, colors.length - 1)] || null;
 
   function adopt(next: ColorPalette) {
@@ -74,11 +77,11 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
   }, [id]);
 
   useEffect(() => {
-    if (!palette || studio) return;
+    if (!palette || unassigned) return;
     let live = true;
     api<Array<{ id: string; name: string }>>("/api/projects").then((list) => { if (live) setProjects(list.map(({ id: projectId, name }) => ({ id: projectId, name }))); }).catch(() => undefined);
     return () => { live = false; };
-  }, [palette?.id, studio]);
+  }, [palette?.id, unassigned]);
 
   useEffect(() => { if (current) setHexDraft(current.hex); }, [current?.hex, selected]);
 
@@ -92,7 +95,7 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
     try {
       const result = await api<{ palette: ColorPalette }>(`/api/library/palettes/${encodeURIComponent(palette.id)}`, {
         method: "PATCH",
-        body: JSON.stringify({ title: nextTitle.trim() || "Untitled palette", colors: nextColors, ...(studio ? {} : { projectIds: nextProjects }), expectedRevision: revision.current }),
+        body: JSON.stringify({ title: nextTitle.trim() || "Untitled palette", colors: nextColors, ...(unassigned ? {} : { projectIds: nextProjects }), expectedRevision: revision.current }),
       });
       revision.current = Number(result.palette.revision || 0);
       setPalette((existing) => existing ? { ...existing, ...result.palette } : result.palette);
@@ -214,12 +217,12 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
     <header className="pj-notes__bar">
       <ClusterIconButton size="compact" className="pj-notes__back" label={closeLabel} onClick={close}><ClusterIcon name="chevron-left" /></ClusterIconButton>
       <div className="pj-notes__title">{palette ? <ClusterTextInput value={title} readOnly={!canEdit} onChange={(event) => { setTitle(event.target.value); schedule(); }} placeholder="Untitled palette" aria-label="Palette name" /> : null}</div>
-      {studio ? <span className="palette-editor__badge">Studio palette</span> : null}
+      {studio ? <span className="palette-editor__badge">Studio palette</span> : personal ? <span className="palette-editor__badge">Only you</span> : null}
       <span className="pj-notes__state" data-state={sync === "saved" ? "live" : sync === "saving" ? "sending" : sync}>{syncLabel}</span>
       <div className="palette-editor__formats" role="radiogroup" aria-label="Copy color codes as">
         {FORMATS.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={format === value} onClick={() => chooseFormat(value)}>{label}</button>)}
       </div>
-      {canEdit && onDelete && palette && !studio ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move palette to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
+      {canEdit && onDelete && palette && !unassigned ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move palette to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
     </header>
     {error ? <p className="palette-editor__error" role="alert">{error}</p> : null}
     {palette ? <div className="palette-editor__body">
@@ -253,7 +256,7 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
           <ClusterButton size="compact" variant="secondary" disabled={!pasteDraft.trim()} onClick={() => pasteText(pasteDraft)}>Add codes</ClusterButton>
           {eyeDropper() ? <ClusterButton size="compact" variant="quiet" onClick={() => void pick()} aria-label="Pick a color from the screen"><ClusterIcon name="eyedropper" />Pick from screen</ClusterButton> : null}
         </div> : null}
-        {!studio ? <div className="palette-editor__projects">
+        {personal ? <p className="palette-editor__note">Only you can see this palette. Save colors to it from any color picker, or from the shades of another palette.</p> : !studio ? <div className="palette-editor__projects">
           <small>Projects</small>
           {canEdit ? <ClusterMultiSelect values={projectIds} options={projectOptions} ariaLabel="Projects this palette is assigned to" placeholder="Not assigned to a project" searchPlaceholder="Search projects"
             onChange={(next) => { setProjectIds(next); schedule(); }} />
@@ -281,13 +284,14 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
           </li>)}
         </ul>
         <div className="palette-editor__shades">
-          <small>Shades <span>Click to copy{canEdit ? ", or add one to the palette" : ""}</span></small>
+          <small>Shades <span>Click to copy{canEdit ? ", or add one to the palette" : personal ? "" : ", or save one to your palette"}</span></small>
           <ol>
             {shades.map((shade) => <li key={shade.step} data-base={shade.base || undefined}>
               <button type="button" style={{ background: shade.hex, color: readableTextColor(shade.hex) }} title={`${shade.step} · ${formatColor(shade.hex, format)}`} aria-label={`Copy shade ${shade.step}, ${formatColor(shade.hex, format)}`} onClick={() => void copyColor(shade.hex, format)}>
                 <span>{shade.step}</span>
               </button>
-              {canEdit && !shade.base ? <button type="button" className="palette-editor__shade-add" aria-label={`Add shade ${shade.step} to the palette`} title="Add to palette" onClick={() => addColors([shade.hex])}><ClusterIcon name="plus" /></button> : null}
+              {canEdit && !shade.base ? <button type="button" className="palette-editor__shade-add" aria-label={`Add shade ${shade.step} to the palette`} title="Add to palette" onClick={() => addColors([shade.hex])}><ClusterIcon name="plus" /></button>
+                : !canEdit && !personal ? <button type="button" className="palette-editor__shade-add" aria-label={`Save shade ${shade.step} to my palette`} title="Save to my palette" onClick={() => void savePersonalColor(shade.hex)}><ClusterIcon name="plus" /></button> : null}
             </li>)}
           </ol>
         </div>
@@ -305,6 +309,7 @@ export function PaletteEditor({ id, closeLabel, onClose, onDelete }: { id: strin
           <ClusterIconButton size="compact" label="Move right" disabled={selected >= colors.length - 1} onClick={() => move(selected, selected + 1)}><ClusterIcon name="chevron-right" /></ClusterIconButton>
           <ClusterButton size="compact" variant="quiet" onClick={removeCurrent}><ClusterIcon name="trash" />Remove color</ClusterButton>
         </div> : null}
+        {!personal ? <ClusterButton size="compact" variant="quiet" className="palette-editor__save-mine" onClick={() => void savePersonalColor(current.hex, current.name)}><ClusterIcon name="plus" />Save to my palette</ClusterButton> : null}
       </aside> : null}
     </div> : sync === "loading" ? <p className="palette-editor__empty">Loading palette…</p> : null}
   </article>;

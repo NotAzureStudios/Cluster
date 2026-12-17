@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
+const shared=await import('../../packages/shared/src/library-item-status.ts');
 const require=createRequire(import.meta.url);
 const ts=(()=>{try{return require('typescript')}catch{return require(`${execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim()}/typescript/lib/typescript.js`)}})();
 const dummy=new Proxy({}, { get(_t,key){if(key==='then')return undefined;return ()=>dummy;} });
@@ -12,10 +13,10 @@ const z=new Proxy({}, { get(){return ()=>dummy;} });
 const src='apps/server/src/domains/library/library-bulk-governance.ts';
 const transpiled=ts.transpileModule(readFileSync(src,'utf8'), {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
 const mod={exports:{}};
-vm.runInNewContext(transpiled,{module:mod,exports:mod.exports,Date,Math,JSON,Number,String,Boolean,Map,Set,Object,Error,Promise,process,Buffer,require(id){if(id==='zod')return {z};if(id==='./library-platform-9e2.js')return {libraryLockIsActive:lock=>lock.state==='active'};if(id.startsWith('node:'))return require(id);throw new Error(id)}},{filename:src});
+vm.runInNewContext(transpiled,{module:mod,exports:mod.exports,Date,Math,JSON,Number,String,Boolean,Map,Set,Object,Error,Promise,process,Buffer,require(id){if(id==='zod')return {z};if(id==='@cluster/shared')return shared;if(id==='./library-platform-9e2.js')return {libraryLockIsActive:lock=>lock.state==='active'};if(id.startsWith('node:'))return require(id);throw new Error(id)}},{filename:src});
 const inspect=mod.exports.inspectLibraryBulkGovernance;
 const ids=['a','b'];
-function row(id,props={}) {return {id,title:`File ${id}`,revision:3,type:'file',status:'active',lifecycleState:'active',legalHold:false,retentionUntil:null,...props};}
+function row(id,props={}) {return {id,title:`File ${id}`,revision:3,type:'file',status:'active',legalHold:false,retentionUntil:null,...props};}
 function fixture(overrides={}) {
  let records=[row('a'),row('b')], reads=0, writes=0;
  const relations={backlinks:[{itemId:'a',_count:{_all:2}}],versions:[{itemId:'b',_count:{_all:3}}],derivatives:[],personnel:[],children:[],packetDefs:[],locks:[],hierarchy:[],dispositions:[],...overrides};
@@ -41,7 +42,7 @@ await test('Personnel attachment blocks aggregate changes',async()=>{const f=fix
 await test('active locks block and expired locks do not',async()=>{const f=fixture({locks:[{itemId:'a',state:'active'},{itemId:'b',state:'expired'}]});const p=await f.run();assert.equal(p.blockedCount,1);assert.equal(p.items[1].outcome,'change')});
 await test('unresolved disposition blocks strengthening until review',async()=>{const f=fixture({dispositions:[{itemId:'b'}]});assert.equal((await f.run()).blockedCount,1)});
 await test('in-progress hierarchy operations block independent edits',async()=>{const f=fixture({hierarchy:[{itemId:'a'}]});assert.equal((await f.run()).blockedCount,1)});
-await test('trashed or destroyed records do not enter additive workflow',async()=>{const f=fixture();f.setRows([row('a',{status:'trashed'}),row('b',{lifecycleState:'destroyed'})]);assert.equal((await f.run()).blockedCount,2)});
+await test('items in Trash do not enter additive workflow',async()=>{const f=fixture();f.setRows([row('a',{status:'trashed'}),row('b',{status:'trashed',deletedAt:new Date()})]);assert.equal((await f.run()).blockedCount,2)});
 await test('missing identity denies whole preview rather than leaking partial names',async()=>{const f=fixture();f.setRows([row('a')]);await assert.rejects(f.run(),/unavailable or not authorized/)});
 await test('loss of per-item manage authorization denies whole preview',async()=>{const f=fixture();await assert.rejects(inspect({tx:f.tx,command:{ids,expectedRevisions:{},action:'place-hold'},canManage:x=>x.id==='a',itemInclude:{}}),/not authorized/)});
 await test('preview digest changes on row revision and existing retention',async()=>{const f=fixture();const one=(await f.run()).digest;f.setRows([row('a',{revision:4}),row('b')]);const two=(await f.run()).digest;assert.notEqual(one,two);f.setRows([row('a',{revision:4,legalHold:true}),row('b')]);assert.notEqual(two,(await f.run()).digest)});

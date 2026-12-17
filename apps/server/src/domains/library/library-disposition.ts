@@ -51,7 +51,7 @@ export async function inspectLibraryDisposition(tx: any, itemId: string, now = n
   // The older routes allowed 'acknowledge backlinks'; governance never
   // interprets acknowledgment as permission to corrupt referential integrity.
   const evidence = {
-    itemId, revision: item.revision, status: item.status, lifecycleState: item.lifecycleState,
+    itemId, revision: item.revision, status: item.status,
     retentionPolicyKey: item.retentionPolicyKey || null, retentionUntil: item.retentionUntil || null,
     legalHold: Boolean(item.legalHold), effectiveLegalHold: effectiveRetention.legalHold,
     effectiveRetentionUntil: effectiveRetention.retentionUntil,

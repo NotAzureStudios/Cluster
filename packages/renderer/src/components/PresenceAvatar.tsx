@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { personPresenceStateLabel, type ClusterPersonPresenceState } from "@cluster/shared";
 import { API_URL, queryApi } from "../core/api";
+import { livePresence, usePresenceUpdates } from "../core/presence-store";
 import { runtimeStyle } from "../core/runtime-style";
 import { personStatusSummary } from "../features/people/person-summary";
 import { openClusterWorkNavigation } from "../features/workflow/work-navigation";
@@ -37,6 +39,14 @@ function resolveAvatarUrl(value?: string | null) {
   if (/^(?:https?:|data:|blob:)/i.test(input)) return input;
   if (input.startsWith("/")) return `${API_URL.replace(/\/$/, "")}${input}`;
   return `${API_URL.replace(/\/$/, "")}/${input.replace(/^\/+/, "")}`;
+}
+
+const PRESENCE_ALIASES: Record<string, ClusterPersonPresenceState> = { active: "available", online: "available", idle: "away", busy: "focus" };
+const PRESENCE_LABELS = new Set(["Available now", "Recently active", "Focus mode", "Busy", "Do not disturb", "Away", "Offline"]);
+
+function normalizedPresence(value: string | null | undefined): string {
+  const state = String(value || "offline").toLowerCase();
+  return PRESENCE_ALIASES[state] || state;
 }
 
 function profilePeekName(profile: ProfilePeek) {
@@ -182,7 +192,13 @@ export function PresenceAvatar({ userId, imageUrl, label, fallback, state = "off
     }
   }
 
-  const presence = String(state || "offline").toLowerCase();
+  // The server's live answer wins over the state the caller computed from its own,
+  // possibly older, copy of the person, so every indicator for one person agrees.
+  usePresenceUpdates();
+  const callerPresence = normalizedPresence(state);
+  const live = livePresence(userId);
+  const presence = live || callerPresence;
+  if (live && live !== callerPresence && title && PRESENCE_LABELS.has(title)) title = personPresenceStateLabel(live);
   const avatarContents = <>
     {resolvedUrl && !failed
       ? <img src={resolvedUrl} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />

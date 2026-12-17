@@ -20,7 +20,7 @@ function load(filename, mocks={}) {
 const helper = load('apps/server/src/domains/library/library-derivative-version.ts');
 const pathSafety = load('apps/server/src/domains/library/library-derivative-file-safety.ts');
 const shaA = 'a'.repeat(64), shaB = 'b'.repeat(64);
-const item = {id:'lib1',type:'file',fileName:'main.png',checksumSha256:shaA,lifecycleState:'active',title:'Preview'};
+const item = {id:'lib1',type:'file',fileName:'main.png',checksumSha256:shaA,title:'Preview'};
 const ready = {id:'d1',itemId:'lib1',sourceChecksumSha256:shaA,status:'ready',storagePath:'valid',invalidatedAt:null,kind:'thumbnail'};
 await test('current ready derivative is eligible',()=>{
  assert.equal(helper.libraryDerivativeIsDeliverable(item,ready),true);
@@ -39,8 +39,7 @@ await test('checksum equivalence is case-insensitive but rejects malformed or ab
 await test('metadata, missing storage, disabled and invalidated previews are not deliverable',()=>{
  for(const value of [{...ready,storagePath:null},{...ready,status:'deferred'},{...ready,invalidatedAt:new Date()}, {...ready,status:'failed'}]) assert.equal(helper.libraryDerivativeIsDeliverable(item,value),false);
 });
-await test('destroyed sources and folder sources never authorize previews',()=>{
- assert.equal(helper.libraryDerivativeMatchesSource({...item,lifecycleState:'destroyed'},ready),false);
+await test('folder sources never authorize previews',()=>{
  assert.equal(helper.libraryDerivativeMatchesSource({...item,type:'folder'},ready),false);
 });
 const viewer=load('apps/server/src/domains/media/viewable-resource.ts',{

@@ -58,7 +58,7 @@ export function createEntityCommentAccess(deps: EntityCommentAccessDependencies)
 
     if (entityType === "library") {
       const item = await prisma.libraryItem.findUnique({ where: { id: entityId }, include: { project: { include: { memberships: { where: { status: "active" } } } } } });
-      if (!item || item.lifecycleState === "destroyed") { reply.code(404).send({ ok: false, code: "RESOURCE_NOT_FOUND", error: "Library item not found." }); return false; }
+      if (!item) { reply.code(404).send({ ok: false, code: "RESOURCE_NOT_FOUND", error: "Library item not found." }); return false; }
       return enforceTargetAccess(request, reply, "library", item.id, item.project, permissionMinimum(minimum));
     }
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { usePresenceUpdates } from "../../../core/presence-store";
 import { emitLive } from "../../../core/live-events";
 import { nativeShell, switchServer } from "../../mobile/native-shell";
 import { isClosedTicketStage } from "@cluster/shared";
@@ -63,6 +64,8 @@ const TASKBAR_PRESENCE_OPTIONS = [
 ] as const;
 
 export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void }) {
+  // The account chip shows the signed-in person's own presence; follow the live answer.
+  usePresenceUpdates();
   const assignedProjectCount = projects.filter((project) => projectMemberIds(project).includes(user.id)).length;
   const canSeeProjects = canUseTool(user, "projects");
   const canSeeMyWork = canUseTool(user, "mywork");

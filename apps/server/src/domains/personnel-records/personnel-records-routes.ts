@@ -246,7 +246,7 @@ export function registerPersonnelRecordsRoutes(deps: any) {
     const access = await recordAccess(request, reply, recordId, "edit"); if (!access || !access.canAdmin) return;
     const body = z.object({ libraryItemId: idSchema, role: z.string().trim().min(1).max(100).default("evidence") }).parse(request.body || {});
     const item = await prisma.libraryItem.findUnique({ where: { id: body.libraryItemId } });
-    if (!item || item.lifecycleState === "destroyed" || item.status === "trashed") return reply.code(404).send({ ok: false, code: "LIBRARY_ITEM_NOT_FOUND", error: "Library attachment not found." });
+    if (!item || item.status === "trashed") return reply.code(404).send({ ok: false, code: "LIBRARY_ITEM_NOT_FOUND", error: "Library attachment not found." });
     await protectAttachment(item, access.record.classification);
     const attachment = await prisma.personnelRecordAttachment.upsert({ where: { recordId_libraryItemId: { recordId, libraryItemId: item.id } }, update: { role: body.role }, create: { recordId, libraryItemId: item.id, role: body.role, addedById: access.user.id }, include: { libraryItem: true, addedBy: true } });
     return { ok: true, attachment: { id: attachment.id, role: attachment.role, libraryItemId: attachment.libraryItemId, item: attachment.libraryItem, fileUrl: `/api/personnel-records/${recordId}/attachments/${attachment.id}/file` } };
