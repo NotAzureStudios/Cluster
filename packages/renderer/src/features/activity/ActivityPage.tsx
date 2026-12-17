@@ -1,7 +1,8 @@
 import { ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { queryApi } from "../../core/api";
-import { addDays, weekStart, localizeTimestamps } from "../../core/date-time";
+import { addDays, localizeTimestamps } from "../../core/date-time";
+import { startOfWeek } from "../../core/date-time-preferences";
 import { formatRelativeTime } from "../../core/format";
 import { CompactSectionNav, type CompactSectionNavItem } from "../../components/CompactSectionNav";
 import { PresenceAvatar } from "../../components/PresenceAvatar";
@@ -54,7 +55,7 @@ export function ActivityPage({ projects, onOpenProject, onOpenTickets, onOpenQa,
       const params = new URLSearchParams({ limit: "200" });
       if (entityFilter !== "all") params.set("entityType", entityFilter);
       if (typeFilter !== "all") params.set("type", typeFilter);
-      const week = weekStart(new Date());
+      const week = startOfWeek(new Date());
       const activeParams = new URLSearchParams({
         start: week.toISOString(),
         end: addDays(week, 7).toISOString(),

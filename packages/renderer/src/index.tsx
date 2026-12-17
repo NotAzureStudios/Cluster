@@ -6,6 +6,7 @@ import App from "./App";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { installGlobalClientIncidentHandlers } from "./core/client-incidents";
 import { installStaleChunkRecovery } from "./core/stale-chunk-recovery";
+import { installClockPreference } from "./core/date-time-preferences";
 import "./styles.css";
 
 export type ClusterRendererHost = "web" | "desktop";
@@ -23,6 +24,7 @@ function initializeRendererRuntime(host: ClusterRendererHost) {
   initializePerformanceMonitoring();
   installGlobalClientIncidentHandlers();
   installStaleChunkRecovery();
+  installClockPreference();
   if (host === "desktop") {
     void import("./core/desktop").then((desktop) => {
       desktop.installNativeCapabilityTransport();

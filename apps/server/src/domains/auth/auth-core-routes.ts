@@ -590,6 +590,73 @@ app.post("/api/auth/session-password", async (request, reply) => {
   };
 });
 
+/** Change your own password. Same rules (validateNewPassword) and hashing
+ * (hashPassword) as the admin path, plus the current password. Other sessions
+ * are signed out; this device gets a fresh session. */
+app.post("/api/auth/password", async (request, reply) => {
+  const session = await getCurrentSession(request);
+  if (!session) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
+  const body = z.object({
+    currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    newPassword: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  }).parse(request.body || {});
+  const sessionUser = session.user as any;
+  const rateKey = `password-change:${sessionUser.id}:${hashToken(String(request.ip || "local")).slice(0, 20)}`;
+  if (await rateLimitKey(reply, rateKey, Math.max(3, Math.min(6, AUTH_RATE_LIMIT_MAX)), API_RATE_LIMIT_WINDOW_MS)) return;
+  const user = await (prisma as any).user.findUnique({ where: { id: sessionUser.id } });
+  if (!user || ["SUSPENDED", "DISABLED", "LOCKED", "PRIVACY_ERASED"].includes(String(user.accountState || ""))) {
+    await logSecurityEvent({ event: "account.password_change_failed", actorUserId: sessionUser.id, targetUserId: sessionUser.id, result: "FAILURE", reasonCode: "ACCOUNT_UNAVAILABLE", request });
+    return reply.code(401).send({ ok: false, code: "PASSWORD_CHANGE_FAILED", error: GENERIC_AUTH_ERROR });
+  }
+  if (["PASSWORD_CHANGE_REQUIRED", "PASSWORD_RESET_REQUIRED"].includes(String(user.accountState || ""))) {
+    return reply.code(409).send({ ok: false, code: "PASSWORD_SETUP_REQUIRED", error: "Finish setting your account password first." });
+  }
+  if (!user.passwordHash) {
+    return reply.code(409).send({ ok: false, code: "PASSWORD_NOT_SET", error: "This account has no password. Ask an administrator to set one." });
+  }
+  if (!(await verifyPassword(user.passwordHash, body.currentPassword))) {
+    await logSecurityEvent({ event: "account.password_change_failed", actorUserId: user.id, targetUserId: user.id, result: "FAILURE", reasonCode: "INVALID_CREDENTIALS", request });
+    return reply.code(401).send({ ok: false, code: "CURRENT_PASSWORD_INVALID", error: "Your current password is incorrect." });
+  }
+  let password = "";
+  try {
+    password = validateNewPassword(body.newPassword, user);
+  } catch (error) {
+    return reply.code(400).send({ ok: false, code: "PASSWORD_POLICY_REJECTED", error: error instanceof Error ? error.message : "Password does not meet account policy." });
+  }
+  if (await verifyPassword(user.passwordHash, password)) {
+    return reply.code(400).send({ ok: false, code: "PASSWORD_UNCHANGED", error: "Choose a password you are not using now." });
+  }
+  const changedAt = new Date();
+  await (prisma as any).$transaction([
+    (prisma as any).user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await hashPassword(password),
+        passwordChangedAt: changedAt,
+        authenticationGeneration: nextAuthenticationGeneration(user),
+        verificationGeneration: nextVerificationGeneration(user),
+        failedLoginCount: 0,
+        lastFailedLoginAt: null,
+        lockedUntil: null,
+      },
+    }),
+    (prisma as any).session.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: changedAt, revocationReason: "password_changed" },
+    }),
+  ]);
+  onUserSessionsRevoked(user.id, "password_changed");
+  clearCurrentSessionCache(request);
+  clearRateLimitKey(rateKey);
+  // Keep the current session's factor strength: the person proved those factors
+  // at sign-in and has just proved the password again.
+  await createSession(user.id, reply, request, { authMethod: String((session as any).authMethod || "password") });
+  await logSecurityEvent({ event: "account.password_changed", actorUserId: user.id, targetUserId: user.id, result: "SUCCESS", reasonCode: "SELF_SERVICE", request });
+  const refreshed = await (prisma as any).user.findUnique({ where: { id: user.id } });
+  return { ok: true, user: await decorateUserForClient(refreshed), passwordChangedAt: changedAt.toISOString() };
+});
+
 app.post("/api/auth/dev-login", async (request, reply) => {
   if (!DEV_LOGIN_ENABLED)
     return reply.code(404).send({

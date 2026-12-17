@@ -1,3 +1,4 @@
+import { startOfWeek } from "../../core/date-time-preferences";
 import type { PlanningCalendarEvent, PlanningResource, ProductionWindowDraft } from "./SchedulePlanningDialog";
 
 export type TimeUser = {
@@ -152,13 +153,9 @@ export const EMPTY_SUMMARY: TimeSummary = {
   byDay: [],
 };
 
-export function mondayStart(value: Date) {
-  const date = new Date(value);
-  const day = date.getDay();
-  const offset = (day + 6) % 7;
-  date.setDate(date.getDate() - offset);
-  date.setHours(0, 0, 0, 0);
-  return date;
+/** First day of the week holding `value`, per the person's week-start choice. */
+export function timeWeekStart(value: Date) {
+  return startOfWeek(value);
 }
 
 export function addDays(value: Date, days: number) {

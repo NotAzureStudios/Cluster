@@ -2,7 +2,8 @@ import { MyFormsPanel } from "../settings/MyFormsPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CLUSTER_WORK_ASSIGNMENT_CHANGED_EVENT, type ClusterAssignmentChange } from "@cluster/shared";
 import { api, queryApi } from "../../core/api";
-import { addDays, minutesToHuman, weekStart, localizeTimestamps } from "../../core/date-time";
+import { addDays, minutesToHuman, localizeTimestamps } from "../../core/date-time";
+import { startOfWeek } from "../../core/date-time-preferences";
 import { formatDueDate, formatRelativeTime, levelLabel } from "../../core/format";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -120,7 +121,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
     else setRefreshing(true);
     setLoadError(null);
     try {
-      const start = weekStart();
+      const start = startOfWeek();
       const end = addDays(start, 7);
       const [assignmentResult, timeResult, activeResult, upcomingResult, activityResult, onboardingResult, sourceReviewResult, recordResult, knowledgeResult] = await Promise.all([
         queryApi<TeamAssignment[]>("/api/team/assignments?scope=mine", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work"] }),

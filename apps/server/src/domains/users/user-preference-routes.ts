@@ -2,7 +2,7 @@ import { normalizeLoginEmail, normalizePhoneLookup } from "@cluster/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { CLUSTER_CREATE_MODE_IDS, type ClusterCreateMode } from "@cluster/shared";
+import { CLOCK_FORMATS, CLUSTER_CREATE_MODE_IDS, WEEK_START_PREFERENCES, type ClusterCreateMode } from "@cluster/shared";
 import { expertiseSchema, normalizeExpertise, parseJsonRecord as parsePeopleJsonRecord, profileFieldDefinitionsSchema, validateCustomProfileFields, workingHoursSchema } from "./people-profile-contract.js";
 import { PeopleGovernanceError, lockPeopleProfile } from "./people-governance.js";
 import { nextVerificationGeneration, revokeUserSecurityVerifications } from "../../core/security-verification.js";
@@ -79,6 +79,8 @@ const userPreferenceSchema = z
       .nullable()
       .optional(),
     userTimeTrackingDefault: z.enum(["timer", "manual", "schedule"]).optional(),
+    userClockFormat: z.enum(CLOCK_FORMATS).optional(),
+    userWeekStart: z.enum(WEEK_START_PREFERENCES).optional(),
     userQuietHoursEnabled: z.boolean().optional(),
     userQuietHoursStart: z
       .string()
