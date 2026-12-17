@@ -1,0 +1,73 @@
+name: Desktop app (C#)
+
+on:
+  push:
+    branches: [development, desktop/native-app]
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/workstation-go/**'
+      - '.github/workflows/desktop-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    name: Build and render screens
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v6.0.0
+        with:
+          go-version: '1.27.1'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the Git engine
+        working-directory: apps/workstation-go
+        run: go build -o "$RUNNER_TEMP/cluster-workstation-service" .
+      - name: Build the app
+        run: dotnet build apps/desktop/Cluster.Desktop.csproj -c Release
+      - name: Render screens
+        run: dotnet run --project apps/desktop/tools/Screens -c Release -- "$RUNNER_TEMP/screens" "$RUNNER_TEMP/cluster-workstation-service"
+      - name: Publish screens to the ci/desktop-screens branch
+        working-directory: ${{ runner.temp }}/screens
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q -b ci/desktop-screens
+          git add .
+          git -c user.name="Cluster CI" -c user.email="ci@cluster.invalid" commit -q -m "Desktop screens for ${GITHUB_SHA}"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/desktop-screens
+
+  windows:
+    name: Build the Windows app
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v6.0.0
+        with:
+          go-version: '1.27.1'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'Cluster'
+          dotnet publish apps/desktop/Cluster.Desktop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
+          Push-Location apps/workstation-go
+          go build -ldflags "-H=windowsgui" -o (Join-Path $out 'cluster-workstation-service.exe') .
+          Pop-Location
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cluster-desktop-preview-${{ github.sha }}
+          path: ${{ runner.temp }}/Cluster
+          retention-days: 14

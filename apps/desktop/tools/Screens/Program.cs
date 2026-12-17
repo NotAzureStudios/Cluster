@@ -1,0 +1,170 @@
+// Renders the app's screens to PNG with a real Git engine and a sample Unreal-style
+// repository. Usage: Screens <output folder> <path to cluster-workstation-service>
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Cluster.Desktop;
+using Cluster.Desktop.Core;
+using Cluster.Desktop.Features.Shell;
+
+namespace Screens;
+
+public static class Program
+{
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+
+    public static int Main(string[] args)
+    {
+        var output = Path.GetFullPath(args[0]);
+        var engineExe = Path.GetFullPath(args[1]);
+        Directory.CreateDirectory(output);
+        var root = Directory.CreateTempSubdirectory("cluster-screens").FullName;
+        var engine = StartEngine(engineExe, root);
+        try
+        {
+            var repo = Fixture.Create(Path.Combine(root, "Projects"));
+            using var session = HeadlessUnitTestSession.StartNew(typeof(Program));
+            return session.Dispatch(() => Capture(output, root, engineExe, repo), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            engine.Kill();
+        }
+    }
+
+    static Process StartEngine(string exe, string root)
+    {
+        var state = Path.Combine(root, "engine");
+        var process = Process.Start(new ProcessStartInfo(exe, ["--state-dir", state, "--discovery-file", Path.Combine(state, "endpoint.json")]) { UseShellExecute = false })!;
+        return process;
+    }
+
+    static async Task<int> Capture(string output, string root, string engineExe, string repoFolder)
+    {
+        var host = new WorkstationHost(engineExe, Path.Combine(root, "engine", "endpoint.json"));
+        var store = AppStore.Open(Path.Combine(root, "app"));
+        var alex = new User("u1", "alex", "Alex", null, null, true);
+
+        // Signed out.
+        var signedOut = new ShellViewModel(store, host) { NeedsSignIn = true };
+        signedOut.SignIn.Address = "cluster.example.dev";
+        await Shoot(output, "01-sign-in", signedOut);
+
+        // A repository with work in progress.
+        var engine = await host.ConnectAsync();
+        await engine.AttachFoundRepositoriesAsync(await engine.AddWorkspaceAsync(repoFolder));
+        var shell = new ShellViewModel(store, host);
+        await shell.EnterAsync(alex, "cluster.example.dev");
+        await shell.Repo!.RefreshAsync();
+        shell.Repo.Message = "Raft physics and hero LODs";
+        shell.Repo.Selected = shell.Repo.Files.First(f => f.Change.Path.EndsWith(".cpp", StringComparison.Ordinal));
+        await Shoot(output, "02-changes-code", shell);
+
+        shell.Repo.Selected = shell.Repo.Files.First(f => f.Change.Binary);
+        await Shoot(output, "03-changes-asset", shell);
+
+        shell.Page = Page.History;
+        await Shoot(output, "04-history", shell);
+
+        shell.Page = Page.Locks;
+        await Shoot(output, "05-locks", shell);
+
+        shell.Page = Page.Changes;
+        shell.Adding = true;
+        await Shoot(output, "06-add-repository", shell);
+
+        Console.WriteLine($"Saved screens to {output}");
+        return 0;
+    }
+
+    static async Task Shoot(string output, string name, ShellViewModel shell)
+    {
+        var window = new MainWindow { DataContext = shell, Width = 1280, Height = 800 };
+        window.Show();
+        for (var i = 0; i < 20; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(50);
+        }
+        window.CaptureRenderedFrame()?.Save(Path.Combine(output, name + ".png"));
+        window.Close();
+    }
+}
+
+/// <summary>A small Unreal-style project with history and changes in progress.</summary>
+static class Fixture
+{
+    public static string Create(string parent)
+    {
+        var remote = Path.Combine(parent, ".remote", "AzureArchipelago.git");
+        var repo = Path.Combine(parent, "AzureArchipelago");
+        Directory.CreateDirectory(remote);
+        Git(remote, "init", "--bare", "-b", "main");
+        Git(parent, "clone", remote, repo);
+
+        Write(repo, ".gitattributes", "*.uasset binary\n*.umap binary\n");
+        Write(repo, "AzureArchipelago.uproject", "{ \"FileVersion\": 3, \"EngineAssociation\": \"5.6\" }\n");
+        Write(repo, "Config/DefaultGame.ini", "[/Script/EngineSettings.GeneralProjectSettings]\nProjectName=Azure Archipelago\n");
+        Write(repo, "Config/DefaultInput.ini", "[/Script/Engine.InputSettings]\n");
+        Write(repo, "Source/Archipelago/RaftComponent.cpp", string.Join('\n',
+            "#include \"RaftComponent.h\"", "", "void URaftComponent::TickComponent(float DeltaTime)", "{",
+            "    const float Buoyancy = 980.f;", "    ApplyForce(FVector::UpVector * Buoyancy);", "}", ""));
+        Binary(repo, "Content/Characters/Hero.uasset", 1);
+        Binary(repo, "Content/Maps/Island.umap", 2);
+        Commit(repo, "Alex", "Project setup", 6);
+
+        Write(repo, "Source/Archipelago/RaftComponent.cpp", string.Join('\n',
+            "#include \"RaftComponent.h\"", "", "void URaftComponent::TickComponent(float DeltaTime)", "{",
+            "    const float Buoyancy = 980.f;", "    ApplyForce(FVector::UpVector * Buoyancy * DeltaTime);", "}", ""));
+        Commit(repo, "Mara Quill", "Scale raft buoyancy by frame time", 3);
+        Binary(repo, "Content/Maps/Island.umap", 3);
+        Commit(repo, "Alex", "Dock lighting pass", 1);
+        Git(repo, "push", "origin", "main");
+
+        // Work in progress.
+        Write(repo, "Source/Archipelago/RaftComponent.cpp", string.Join('\n',
+            "#include \"RaftComponent.h\"", "#include \"WaterBody.h\"", "", "void URaftComponent::TickComponent(float DeltaTime)", "{",
+            "    const float Depth = Water->DepthAt(GetComponentLocation());", "    const float Buoyancy = 980.f * FMath::Clamp(Depth / 50.f, 0.f, 1.f);",
+            "    ApplyForce(FVector::UpVector * Buoyancy * DeltaTime);", "    ApplyDrag(0.35f);", "}", ""));
+        Write(repo, "Source/Archipelago/FishingSpot.h", "#pragma once\n\nclass AFishingSpot;\n");
+        Binary(repo, "Content/Characters/Hero.uasset", 4);
+        File.Delete(Path.Combine(repo, "Config/DefaultInput.ini"));
+        return repo;
+    }
+
+    static void Write(string repo, string path, string text)
+    {
+        var full = Path.Combine(repo, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text);
+    }
+
+    static void Binary(string repo, string path, int seed)
+    {
+        var bytes = new byte[2048];
+        new Random(seed).NextBytes(bytes);
+        var full = Path.Combine(repo, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, bytes);
+    }
+
+    static void Commit(string repo, string author, string message, int hoursAgo)
+    {
+        Git(repo, "add", "-A");
+        var when = DateTimeOffset.Now.AddHours(-hoursAgo).ToString("yyyy-MM-ddTHH:mm:sszzz");
+        Git(repo, ["-c", $"user.name={author}", "-c", "user.email=team@example.dev", "commit", "-m", message, "--date", when], new() { ["GIT_COMMITTER_DATE"] = when });
+    }
+
+    static void Git(string cwd, params string[] args) => Git(cwd, args, new());
+
+    static void Git(string cwd, string[] args, Dictionary<string, string> env)
+    {
+        var start = new ProcessStartInfo("git", args) { WorkingDirectory = cwd, UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
+        foreach (var (key, value) in env) start.Environment[key] = value;
+        using var git = Process.Start(start)!;
+        git.WaitForExit();
+        if (git.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {git.StandardError.ReadToEnd()}");
+    }
+}

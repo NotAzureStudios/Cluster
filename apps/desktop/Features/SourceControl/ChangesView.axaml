@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Cluster.Desktop.Controls"
+             xmlns:sc="using:Cluster.Desktop.Features.SourceControl"
+             x:Class="Cluster.Desktop.Features.SourceControl.ChangesView"
+             x:DataType="sc:SourceControlViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.line">
+      <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+      <Setter Property="FontSize" Value="{StaticResource Size.sm}" />
+    </Style>
+    <Style Selector="Border.line.added"><Setter Property="Background" Value="#1A34D399" /></Style>
+    <Style Selector="Border.line.removed"><Setter Property="Background" Value="#1AEF4444" /></Style>
+    <Style Selector="Border.line.hunk > TextBlock"><Setter Property="Foreground" Value="{StaticResource Brush.Muted}" /></Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="360,12,*">
+
+    <!-- Changed files and the commit -->
+    <Border Classes="card" Padding="8">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto" Margin="6,2,2,6">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Classes="heading" Text="Changes" />
+            <Border Classes="chip"><TextBlock Text="{Binding ChangeCount}" /></Border>
+          </StackPanel>
+          <Button Grid.Column="1" Classes="quiet" Content="All / none" FontSize="12" MinHeight="26" Padding="8,0"
+                  Command="{Binding IncludeAllCommand}" IsVisible="{Binding HasChanges}" />
+        </Grid>
+
+        <ListBox Grid.Row="1" Classes="rows" ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="sc:FileItem">
+              <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Height="30">
+                <CheckBox IsChecked="{Binding Included}" VerticalAlignment="Center" MinWidth="0" Padding="0" Margin="0,0,6,0" />
+                <Border Grid.Column="1" Classes="badge" Classes.added="{Binding IsAdded}" Classes.deleted="{Binding IsDeleted}"
+                        Classes.conflicted="{Binding IsConflicted}" Margin="0,0,8,0">
+                  <TextBlock Text="{Binding StateLetter}" />
+                </Border>
+                <ui:Icon Grid.Column="2" Kind="{Binding GroupIcon}" Width="14" Height="14" Foreground="{StaticResource Brush.Muted}" Margin="0,0,7,0" />
+                <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Change.Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="muted" FontSize="10" Text="{Binding Change.Folder}" TextTrimming="CharacterEllipsis"
+                             IsVisible="{Binding Change.Folder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+                <ui:Icon Grid.Column="4" Kind="lock" Width="14" Height="14" Foreground="{StaticResource Brush.Warning}" Margin="6,0,0,0"
+                         IsVisible="{Binding LockText, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding LockText}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" IsVisible="{Binding NoChanges}">
+          <ui:Icon Kind="circle-check" Width="28" Height="28" Foreground="{StaticResource Brush.Success}" HorizontalAlignment="Center" />
+          <TextBlock Classes="muted" Text="No changes" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Spacing="8" Margin="2,8,2,2">
+          <TextBlock Classes="danger small" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Classes="muted small" Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBox Classes="multiline" Text="{Binding Message}" Watermark="What changed?" Height="70" />
+          <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="{Binding CommitLabel}" Command="{Binding CommitChangesCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- The selected file -->
+    <Border Grid.Column="2" Classes="card" Padding="0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="14,10,10,8" IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="heading" Text="{Binding Selected.Change.Name}" />
+            <TextBlock Classes="muted small" Text="{Binding Selected.Change.Path}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Command="{Binding LockCommand}" CommandParameter="{Binding Selected}" IsVisible="{Binding Selected.Change.Lockable}">
+              <StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon Kind="lock" /><TextBlock Text="Lock" /></StackPanel>
+            </Button>
+            <Button Classes="quiet" Command="{Binding DiscardCommand}" CommandParameter="{Binding Selected}" ToolTip.Tip="Throw away your changes to this file">
+              <StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon Kind="x" /><TextBlock Text="Discard" /></StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <ListBox Grid.Row="1" Classes="diff" ItemsSource="{Binding Diff}" Background="Transparent" IsVisible="{Binding SelectedHasDiff}" Margin="0,0,0,8">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="sc:DiffLine">
+              <Border Classes="line" Classes.added="{Binding Kind, Converter={x:Static sc:DiffKind.Added}}"
+                      Classes.removed="{Binding Kind, Converter={x:Static sc:DiffKind.Removed}}"
+                      Classes.hunk="{Binding Kind, Converter={x:Static sc:DiffKind.Hunk}}" Margin="-10,0" Padding="10,1">
+                <TextBlock Classes="line" Text="{Binding Text}" />
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="1" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding SelectedIsAsset}">
+          <ui:Icon Kind="cube" Width="40" Height="40" Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
+          <TextBlock Classes="title" Text="Unreal asset" HorizontalAlignment="Center" />
+          <TextBlock Classes="muted" Text="{Binding Selected.LockText}" HorizontalAlignment="Center"
+                     IsVisible="{Binding Selected.LockText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Classes="muted" Text="Open it in Unreal to see the difference." HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="1" Classes="muted" Text="Select a file" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

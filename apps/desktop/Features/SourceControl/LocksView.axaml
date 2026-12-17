@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Cluster.Desktop.Controls"
+             xmlns:sc="using:Cluster.Desktop.Features.SourceControl"
+             xmlns:core="using:Cluster.Desktop.Core"
+             x:Class="Cluster.Desktop.Features.SourceControl.LocksView"
+             x:DataType="sc:SourceControlViewModel">
+  <Border Classes="card" Padding="8">
+    <Panel>
+      <ListBox Classes="rows" ItemsSource="{Binding Locks}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="core:FileLock">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Height="40">
+              <ui:Icon Kind="lock" Foreground="{StaticResource Brush.Warning}" Margin="2,0,12,0" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted" FontSize="11" Text="{Binding Owner}" />
+              </StackPanel>
+              <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding LockedAt, Converter={x:Static sc:When.Ago}}" VerticalAlignment="Center" Margin="12,0" />
+              <Button Grid.Column="3" Content="Release" MinHeight="26" Padding="10,0" IsVisible="{Binding Mine}"
+                      Command="{Binding $parent[UserControl].((sc:SourceControlViewModel)DataContext).ReleaseCommand}" CommandParameter="{Binding}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoLocks}">
+        <ui:Icon Kind="lock-open" Width="28" Height="28" Foreground="{StaticResource Brush.Muted}" HorizontalAlignment="Center" />
+        <TextBlock Classes="muted" Text="Nothing is locked" HorizontalAlignment="Center" />
+      </StackPanel>
+    </Panel>
+  </Border>
+</UserControl>

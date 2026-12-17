@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Cluster.Desktop.Controls"
+             xmlns:sc="using:Cluster.Desktop.Features.SourceControl"
+             xmlns:core="using:Cluster.Desktop.Core"
+             x:Class="Cluster.Desktop.Features.SourceControl.HistoryView"
+             x:DataType="sc:SourceControlViewModel">
+  <Border Classes="card" Padding="8">
+    <ListBox Classes="rows" ItemsSource="{Binding Commits}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="core:Commit">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" Height="40">
+            <ui:Icon Kind="git-commit" Foreground="{StaticResource Brush.Muted}" Margin="2,0,12,0" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="muted" FontSize="11" Text="{Binding Author}" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding AuthoredAt, Converter={x:Static sc:When.Ago}}" VerticalAlignment="Center" Margin="12,0" />
+            <TextBlock Grid.Column="3" Classes="mono muted" Text="{Binding ShortRevision}" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Border>
+</UserControl>

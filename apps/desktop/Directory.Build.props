@@ -1,0 +1,7 @@
+<Project>
+  <!-- One place for third-party versions shared by the app and its screenshot tool. -->
+  <PropertyGroup>
+    <AvaloniaVersion>11.3.0</AvaloniaVersion>
+    <MvvmVersion>8.4.0</MvvmVersion>
+  </PropertyGroup>
+</Project>

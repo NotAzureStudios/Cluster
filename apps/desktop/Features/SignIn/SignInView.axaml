@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Cluster.Desktop.Features.SignIn"
+             x:Class="Cluster.Desktop.Features.SignIn.SignInView"
+             x:DataType="vm:SignInViewModel">
+  <Grid>
+    <Border Classes="card" Width="360" Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="14">
+        <Image Source="avares://Cluster/Assets/cluster.png" Width="44" Height="44" HorizontalAlignment="Left" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="display" Text="Sign in" />
+          <TextBlock Classes="muted" Text="{Binding Address}" IsVisible="{Binding AskingForCode}" />
+        </StackPanel>
+
+        <StackPanel Spacing="10" IsVisible="{Binding AskingForPassword}">
+          <TextBox Text="{Binding Address}" Watermark="Server address" />
+          <TextBox Text="{Binding Username}" Watermark="Username or email" />
+          <TextBox Text="{Binding Password}" Watermark="Password" PasswordChar="•" />
+        </StackPanel>
+
+        <StackPanel Spacing="10" IsVisible="{Binding AskingForCode}">
+          <TextBlock Classes="muted" Text="Enter the code from your authenticator app, or a recovery code." TextWrapping="Wrap" />
+          <TextBox Text="{Binding Code}" Watermark="Code" />
+        </StackPanel>
+
+        <TextBlock Classes="danger small" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+
+        <Grid ColumnDefinitions="Auto,*">
+          <Button Classes="quiet" Content="Back" Command="{Binding BackCommand}" IsVisible="{Binding AskingForCode}" />
+          <Button Grid.Column="1" Classes="primary" HorizontalAlignment="Right" MinWidth="96" HorizontalContentAlignment="Center"
+                  Content="Sign in" Command="{Binding SignInCommand}" IsDefault="True" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

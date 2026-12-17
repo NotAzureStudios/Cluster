@@ -1,0 +1,135 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Cluster.Desktop.Core;
+
+/// <summary>Saved servers, this install's device ID and each server's session.</summary>
+public sealed partial class AppStore
+{
+    public sealed record Server(string Url, string Name);
+
+    internal sealed class State
+    {
+        public string DeviceId { get; set; } = Guid.NewGuid().ToString("D");
+        public List<Server> Servers { get; set; } = [];
+        public string? LastServer { get; set; }
+        /// <summary>Session cookies by server URL, protected for this Windows user.</summary>
+        public Dictionary<string, string> Sessions { get; set; } = [];
+    }
+
+    readonly string _path;
+    readonly State _state;
+
+    AppStore(string path, State state) { _path = path; _state = state; }
+
+    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cluster");
+
+    public static AppStore Open(string? folder = null)
+    {
+        var path = Path.Combine(folder ?? Folder, "desktop.json");
+        State? state = null;
+        try { if (File.Exists(path)) state = JsonSerializer.Deserialize(File.ReadAllText(path), StoreJson.Default.State); }
+        catch (JsonException) { }
+        var store = new AppStore(path, state ?? new State());
+        if (state is null) store.Save();
+        return store;
+    }
+
+    public string DeviceId => _state.DeviceId;
+    public IReadOnlyList<Server> Servers => _state.Servers;
+    public Server? LastServer => _state.Servers.FirstOrDefault(s => s.Url == _state.LastServer) ?? _state.Servers.FirstOrDefault();
+
+    public void Remember(Server server)
+    {
+        _state.Servers.RemoveAll(s => s.Url == server.Url);
+        _state.Servers.Insert(0, server);
+        _state.LastServer = server.Url;
+        Save();
+    }
+
+    public string? Session(string serverUrl) =>
+        _state.Sessions.TryGetValue(serverUrl, out var sealedValue) ? Secret.Unprotect(sealedValue) : null;
+
+    public void SetSession(string serverUrl, string? cookies)
+    {
+        if (string.IsNullOrEmpty(cookies)) _state.Sessions.Remove(serverUrl);
+        else _state.Sessions[serverUrl] = Secret.Protect(cookies);
+        Save();
+    }
+
+    void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        var temp = _path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(_state, StoreJson.Default.State));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.Move(temp, _path, overwrite: true);
+    }
+
+    [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+    [JsonSerializable(typeof(State))]
+    sealed partial class StoreJson : JsonSerializerContext;
+}
+
+/// <summary>
+/// Seals session cookies with Windows DPAPI for the current user. Elsewhere (development
+/// builds) the store file is readable by its owner only.
+/// </summary>
+static class Secret
+{
+    public static string Protect(string value)
+    {
+        if (!OperatingSystem.IsWindows()) return "plain:" + value;
+        return "dpapi:" + Convert.ToBase64String(Dpapi.Run(System.Text.Encoding.UTF8.GetBytes(value), protect: true));
+    }
+
+    public static string? Unprotect(string value)
+    {
+        try
+        {
+            if (value.StartsWith("plain:", StringComparison.Ordinal)) return OperatingSystem.IsWindows() ? null : value[6..];
+            if (value.StartsWith("dpapi:", StringComparison.Ordinal) && OperatingSystem.IsWindows())
+                return System.Text.Encoding.UTF8.GetString(Dpapi.Run(Convert.FromBase64String(value[6..]), protect: false));
+        }
+        catch (Exception e) when (e is FormatException or ExternalException) { }
+        return null;
+    }
+
+    static class Dpapi
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Blob { public int Size; public IntPtr Data; }
+
+        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool CryptProtectData(ref Blob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
+
+        [DllImport("crypt32.dll", SetLastError = true)]
+        static extern bool CryptUnprotectData(ref Blob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
+
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr memory);
+
+        public static byte[] Run(byte[] data, bool protect)
+        {
+            var input = new Blob { Size = data.Length, Data = Marshal.AllocHGlobal(data.Length) };
+            try
+            {
+                Marshal.Copy(data, 0, input.Data, data.Length);
+                const int uiForbidden = 0x1;
+                var ok = protect
+                    ? CryptProtectData(ref input, "Cluster", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, uiForbidden, out var output)
+                    : CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, uiForbidden, out output);
+                if (!ok) throw new ExternalException("DPAPI failed", Marshal.GetLastWin32Error());
+                try
+                {
+                    var result = new byte[output.Size];
+                    Marshal.Copy(output.Data, result, 0, output.Size);
+                    return result;
+                }
+                finally { LocalFree(output.Data); }
+            }
+            finally { Marshal.FreeHGlobal(input.Data); }
+        }
+    }
+}

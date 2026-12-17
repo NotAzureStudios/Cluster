@@ -1,0 +1,206 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:Cluster.Desktop.Controls"
+        xmlns:shell="using:Cluster.Desktop.Features.Shell"
+        xmlns:sc="using:Cluster.Desktop.Features.SourceControl"
+        xmlns:signin="using:Cluster.Desktop.Features.SignIn"
+        xmlns:core="using:Cluster.Desktop.Core"
+        x:Class="Cluster.Desktop.Features.Shell.MainWindow"
+        x:DataType="shell:ShellViewModel"
+        Title="Cluster" Icon="avares://Cluster/Assets/cluster.ico"
+        Width="1280" Height="800" MinWidth="960" MinHeight="600"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44"
+        Background="{StaticResource Brush.Bg}" Foreground="{StaticResource Brush.Text}"
+        FontFamily="{StaticResource Font.Sans}" FontSize="{StaticResource Size.md}">
+
+  <Window.Styles>
+    <Style Selector="ListBox.tabs">
+      <Setter Property="Background" Value="{StaticResource Brush.Panel}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem">
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Brush.Panel2}" />
+      <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="#2457C1FF" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource Size.2xs}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge.added"><Setter Property="Background" Value="#2434D399" /></Style>
+    <Style Selector="Border.badge.added > TextBlock"><Setter Property="Foreground" Value="{StaticResource Brush.Success}" /></Style>
+    <Style Selector="Border.badge.deleted"><Setter Property="Background" Value="#24EF4444" /></Style>
+    <Style Selector="Border.badge.deleted > TextBlock"><Setter Property="Foreground" Value="{StaticResource Brush.Danger}" /></Style>
+    <Style Selector="Border.badge.conflicted"><Setter Property="Background" Value="#24FBBF24" /></Style>
+    <Style Selector="Border.badge.conflicted > TextBlock"><Setter Property="Foreground" Value="{StaticResource Brush.Warning}" /></Style>
+    <Style Selector="ListBox.diff ListBoxItem">
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="MinHeight" Value="18" />
+    </Style>
+    <Style Selector="ListBox.diff ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </Window.Styles>
+
+  <Grid>
+    <!-- Starting up -->
+    <Image Source="avares://Cluster/Assets/cluster.png" Width="56" Height="56" IsVisible="{Binding Loading}" />
+
+    <!-- Signed out -->
+    <signin:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding $parent[Window].((shell:ShellViewModel)DataContext).NeedsSignIn}" />
+
+    <!-- Signed in -->
+    <Grid ColumnDefinitions="232,*" IsVisible="{Binding SignedIn}">
+
+      <!-- Sidebar -->
+      <Border Background="{StaticResource Brush.Panel}">
+        <DockPanel Margin="10,14,10,10">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="6,2,0,18" IsHitTestVisible="False">
+            <Image Source="avares://Cluster/Assets/cluster.png" Width="22" Height="22" />
+            <StackPanel>
+              <TextBlock Classes="heading" Text="Cluster" />
+              <TextBlock Classes="muted small" Text="{Binding ServerName}" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- You -->
+          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="4,8,0,0">
+            <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Brush.Accent}">
+              <TextBlock Text="{Binding User.Initial}" Foreground="{StaticResource Brush.OnAccent}" FontWeight="Bold" FontSize="12"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Grid.Column="1" Text="{Binding User.Name}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="2" Classes="icon" Command="{Binding SignOutCommand}" ToolTip.Tip="Sign out">
+              <ui:Icon Kind="logout" Foreground="{StaticResource Brush.Muted}" />
+            </Button>
+          </Grid>
+
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" Margin="8,0,0,0">
+              <TextBlock Classes="group" Text="REPOSITORIES" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="icon" Command="{Binding ShowAddCommand}" ToolTip.Tip="Add a repository">
+                <ui:Icon Kind="plus" Foreground="{StaticResource Brush.Muted}" />
+              </Button>
+            </Grid>
+            <ListBox Classes="nav" ItemsSource="{Binding Repos}" SelectedItem="{Binding SelectedRepo}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="shell:RepoItem">
+                  <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ui:Icon Kind="git-branch" Foreground="{StaticResource Brush.Muted}" />
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Content -->
+      <Grid Grid.Column="1" RowDefinitions="44,Auto,*">
+
+        <!-- Title bar area: the repository you're in and what to do with it -->
+        <Grid ColumnDefinitions="*,Auto" Margin="18,0,150,0" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsHitTestVisible="False">
+            <TextBlock Classes="title" Text="{Binding Repo.Repo.Name}" VerticalAlignment="Center" />
+            <Border Classes="chip">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ui:Icon Kind="git-branch" Width="12" Height="12" Foreground="{StaticResource Brush.Muted}" />
+                <TextBlock Text="{Binding Repo.BranchText}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Page switch and repository actions -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="18,6,18,12" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding Page}" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="16,0" VerticalAlignment="Center" IsVisible="{Binding JobRunning}">
+            <ProgressBar Width="140" Value="{Binding Job.Percent}" Maximum="100" VerticalAlignment="Center" />
+            <TextBlock Classes="muted small" Text="{Binding JobText}" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button Classes="icon" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh">
+              <ui:Icon Kind="refresh" Foreground="{StaticResource Brush.Muted}" />
+            </Button>
+            <Button Command="{Binding Repo.SyncCommand}" ToolTip.Tip="Get the latest from everyone">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <ui:Icon Kind="cloud-download" />
+                <TextBlock Text="Get latest" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding Repo.PushCommand}" ToolTip.Tip="Send your commits">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <ui:Icon Kind="cloud-upload" />
+                <TextBlock Text="Push" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <!-- Messages -->
+        <StackPanel Grid.Row="2" Margin="18,0" VerticalAlignment="Top" ZIndex="1" Spacing="6">
+          <TextBlock Classes="danger small" Text="{Binding EngineError}" TextWrapping="Wrap"
+                     IsVisible="{Binding EngineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+
+        <!-- Adding a repository -->
+        <Border Grid.Row="1" Grid.RowSpan="2" Classes="card" Width="440" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding Adding}" ZIndex="2" BoxShadow="0 20 60 0 #66000000">
+          <StackPanel Spacing="14">
+            <TextBlock Classes="title" Text="Add a repository" />
+            <Button Command="{Binding AddFolderCommand}" HorizontalAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ui:Icon Kind="folder-open" />
+                <TextBlock Text="Choose a folder on this computer" />
+              </StackPanel>
+            </Button>
+            <Border Classes="divider" />
+            <TextBox Text="{Binding CloneUrl}" Watermark="https://cluster.example/git/project.git" />
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <Button Grid.Column="1" Classes="quiet" Content="Cancel" Command="{Binding ShowAddCommand}" Margin="0,0,6,0" />
+              <Button Grid.Column="2" Classes="primary" Content="Clone" Command="{Binding CloneCommand}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- No repositories yet -->
+        <StackPanel Grid.RowSpan="3" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding !HasRepos}">
+          <ui:Icon Kind="git-branch" Width="36" Height="36" Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
+          <TextBlock Classes="title" Text="No repositories yet" HorizontalAlignment="Center" />
+          <Button Classes="primary" Content="Add a repository" Command="{Binding ShowAddCommand}" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- The repository -->
+        <Panel Grid.Row="2" Margin="18,0,18,18" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <sc:ChangesView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowChanges}" />
+          <sc:HistoryView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowHistory}" />
+          <sc:LocksView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowLocks}" />
+        </Panel>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>
