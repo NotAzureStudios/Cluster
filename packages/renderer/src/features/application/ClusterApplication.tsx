@@ -7,6 +7,7 @@ import { clusterAccountPortal } from "@cluster/shared";
 import { writePreferenceStorage } from "../../core/preference-storage";
 import { configureClusterSounds, installClusterUiSoundInteractions } from "../../core/cluster-sounds";
 import { setToastPosition } from "../../core/toasts";
+import { configureDateTimePreferences } from "../../core/date-time-preferences";
 import { AdminFrame, ADMIN_FRAME_SCREENS } from "../admin/AdminFrame";
 import { isPeopleSettingsSection } from "../settings/studio-settings-state";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -246,6 +247,14 @@ export default function App() {
     appDisplayName: "Cluster",
     studioName: "",
     organizationLogoUrl: "",
+  });
+  // Clock and week start are read from one place (core/date-time-preferences).
+  // Set them before children render so the first paint already uses them.
+  const signedInPreferences = userPreferencesFromUser(user);
+  configureDateTimePreferences({
+    userClockFormat: appSettings.userClockFormat ?? signedInPreferences.userClockFormat,
+    userWeekStart: appSettings.userWeekStart ?? signedInPreferences.userWeekStart,
+    calendarWeekStartsMonday: appSettings.calendarWeekStartsMonday,
   });
   // The boot payload carries these for a signed-out visitor, so the sign-in
   // screen does not fetch its own configuration on a second round trip.

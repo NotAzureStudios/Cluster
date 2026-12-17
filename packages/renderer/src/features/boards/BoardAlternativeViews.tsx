@@ -10,6 +10,7 @@ import { runtimeStyle } from "../../core/runtime-style";
 import type { BoardList, Card, Priority, UserActivitySummary } from "../application/application-models";
 import { displayUserName } from "../people/people-utils";
 import { projectBoardTimelineRows, timelineWeekStart } from "./board-timeline-projection";
+import { dayOfWeekPosition, useDateTimePreferences, weekdayLabels } from "../../core/date-time-preferences";
 
 export type BoardViewMode = "kanban" | "list" | "table" | "timeline" | "calendar";
 
@@ -202,8 +203,7 @@ function monthStart(date: Date) {
 
 function calendarStart(date: Date) {
   const start = monthStart(date);
-  const day = start.getDay();
-  return new Date(start.getFullYear(), start.getMonth(), start.getDate() - day);
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() - dayOfWeekPosition(start));
 }
 
 
@@ -214,10 +214,12 @@ export function BoardCalendarView({ rows, selectedIds, onToggleSelected, onOpen 
   onOpen: (card: Card) => void;
 }) {
   const [month, setMonth] = useState(() => monthStart(new Date()));
+  const dateTimePreferences = useDateTimePreferences();
+  const weekdays = useMemo(() => weekdayLabels("short"), [dateTimePreferences]);
   const days = useMemo(() => {
     const start = calendarStart(month);
     return Array.from({ length: 42 }, (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + index));
-  }, [month]);
+  }, [month, dateTimePreferences]);
   const { dueByDay, undated, invalidDueCount } = useMemo(() => projectBoardCalendarRows(rows), [rows]);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [selectedDayLimit, setSelectedDayLimit] = useState(25);
@@ -260,7 +262,7 @@ export function BoardCalendarView({ rows, selectedIds, onToggleSelected, onOpen 
           </div>
           <ClusterButton size="compact" variant="quiet" onClick={() => { setMonth(monthStart(new Date())); setSelectedDay(null); returnFocusRef.current = null; }}>Today</ClusterButton>
         </header>
-        <div className="board-calendar-weekdays-v489" aria-hidden="true">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day}>{day}</span>)}</div>
+        <div className="board-calendar-weekdays-v489" aria-hidden="true">{weekdays.map((day) => <span key={day}>{day}</span>)}</div>
         <div className="board-calendar-grid-v489">
           {days.map((day) => {
             const key = boardCivilDateKey(day);

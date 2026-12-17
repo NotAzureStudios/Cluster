@@ -61,6 +61,7 @@ export function createClusterOpenApiSpec(clusterVersion: string) {
       "/api/auth/passkeys/login/verify": { post: operation("Complete discoverable passkey sign-in", { secured: false, tags: ["Authentication", "Security"] }) },
       "/api/auth/csrf": { get: operation("Issue the current session CSRF token", { tags: ["Authentication"] }) },
       "/api/auth/reauth": { post: operation("Confirm the current password and rotate the session", { tags: ["Authentication"] }) },
+      "/api/auth/password": { post: operation("Change your own password with the current password", { tags: ["Authentication", "Security"] }) },
       "/api/auth/logout": { post: operation("Revoke the current session", { tags: ["Authentication"] }) },
       "/api/auth/mfa/status": { get: operation("Read the current user's MFA state", { tags: ["Authentication", "Security"] }) },
       "/api/auth/mfa/enroll/start": { post: operation("Begin TOTP MFA enrollment", { tags: ["Authentication", "Security"] }) },

@@ -2,7 +2,7 @@ import type { ToolPermissions } from "../../../core/permissions";
 import type { User } from "./identity";
 import type { AppTheme, ProjectStatus } from "./project-settings";
 import type { Priority } from "./projects";
-import type { ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition } from "@cluster/shared";
+import type { ClockFormat, ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition, WeekStartPreference } from "@cluster/shared";
 
 export type SetupStatus = {
   ok: boolean;
@@ -117,6 +117,8 @@ export type Settings = {
   userAutoSaveDrafts?: boolean;
   userCalendarDefaultView?: "day" | "week" | "month" | "agenda" | null;
   userTimeTrackingDefault?: "timer" | "manual" | "schedule";
+  userClockFormat?: ClockFormat;
+  userWeekStart?: WeekStartPreference;
   userQuietHoursEnabled?: boolean;
   userQuietHoursStart?: string;
   userQuietHoursEnd?: string;

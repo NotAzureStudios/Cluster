@@ -123,6 +123,7 @@ const SESSION_CHANGING_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/mfa/challenge",
   "/api/auth/session-password",
+  "/api/auth/password",
   "/api/auth/reauth",
   "/api/auth/dev-login",
   "/api/auth/logout",
