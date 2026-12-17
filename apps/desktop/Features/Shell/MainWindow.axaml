@@ -27,6 +27,7 @@
       <Setter Property="MinHeight" Value="26" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Foreground" Value="{StaticResource Brush.Muted}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Brush.Panel2}" />
@@ -122,15 +123,42 @@
 
         <!-- Title bar area: the repository you're in and what to do with it -->
         <Grid ColumnDefinitions="*,Auto" Margin="18,0,150,0" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsHitTestVisible="False">
-            <TextBlock Classes="title" Text="{Binding Repo.Repo.Name}" VerticalAlignment="Center" />
-            <Border Classes="chip">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Classes="title" Text="{Binding Repo.Repo.Name}" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <!-- Branch: switch, or start a new one -->
+            <Button Classes="quiet" MinHeight="24" Height="24" Padding="8,0" CornerRadius="12" Background="{StaticResource Brush.Panel2}" ToolTip.Tip="Branches">
               <StackPanel Orientation="Horizontal" Spacing="5">
-                <ui:Icon Kind="git-branch" Width="12" Height="12" Foreground="{StaticResource Brush.Muted}" />
-                <TextBlock Text="{Binding Repo.BranchText}" />
+                <ui:Icon Kind="git-branch" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}" />
+                <TextBlock Text="{Binding Repo.BranchText}" FontSize="12" />
+                <ui:Icon Kind="chevron-down" Width="11" Height="11" Foreground="{StaticResource Brush.Muted}" />
               </StackPanel>
-            </Border>
-            <TextBlock Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" />
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <StackPanel Width="260" Spacing="8" x:DataType="shell:ShellViewModel">
+                    <ListBox Classes="rows" ItemsSource="{Binding Repo.Branches}" MaxHeight="260">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="core:Branch">
+                          <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="4,0"
+                                  Command="{Binding $parent[ListBox].((shell:ShellViewModel)DataContext).Repo.SwitchBranchCommand}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <ui:Icon Kind="check" Width="14" Height="14" Foreground="{StaticResource Brush.Accent}" IsVisible="{Binding Current}" />
+                              <Border Width="14" IsVisible="{Binding !Current}" />
+                              <TextBlock Text="{Binding Name}" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border Classes="divider" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox Text="{Binding Repo.NewBranch}" Watermark="New branch" Margin="0,0,6,0" />
+                      <Button Grid.Column="1" Classes="primary" Content="Create" Command="{Binding Repo.CreateBranchCommand}" />
+                    </Grid>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <TextBlock Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" IsHitTestVisible="False" />
           </StackPanel>
         </Grid>
 
@@ -167,8 +195,9 @@
         </StackPanel>
 
         <!-- Adding a repository -->
+        <Border Grid.RowSpan="3" Background="#99000000" IsVisible="{Binding Adding}" ZIndex="2" />
         <Border Grid.Row="1" Grid.RowSpan="2" Classes="card" Width="440" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center"
-                IsVisible="{Binding Adding}" ZIndex="2" BoxShadow="0 20 60 0 #66000000">
+                Background="{StaticResource Brush.Panel2}" IsVisible="{Binding Adding}" ZIndex="3" BoxShadow="0 20 60 0 #80000000">
           <StackPanel Spacing="14">
             <TextBlock Classes="title" Text="Add a repository" />
             <Button Command="{Binding AddFolderCommand}" HorizontalAlignment="Stretch">
@@ -178,7 +207,7 @@
               </StackPanel>
             </Button>
             <Border Classes="divider" />
-            <TextBox Text="{Binding CloneUrl}" Watermark="https://cluster.example/git/project.git" />
+            <TextBox Text="{Binding CloneUrl}" Watermark="{Binding CloneHint}" />
             <Grid ColumnDefinitions="*,Auto,Auto">
               <Button Grid.Column="1" Classes="quiet" Content="Cancel" Command="{Binding ShowAddCommand}" Margin="0,0,6,0" />
               <Button Grid.Column="2" Classes="primary" Content="Clone" Command="{Binding CloneCommand}" />

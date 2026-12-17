@@ -37,6 +37,7 @@ public sealed partial class SourceControlViewModel : ObservableObject
     public ObservableCollection<DiffLine> Diff { get; } = [];
     public ObservableCollection<Commit> Commits { get; } = [];
     public ObservableCollection<FileLock> Locks { get; } = [];
+    public ObservableCollection<Branch> Branches { get; } = [];
 
     [ObservableProperty] RepoStatus? _status;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedIsAsset), nameof(SelectedHasDiff))] FileItem? _selected;
@@ -44,6 +45,9 @@ public sealed partial class SourceControlViewModel : ObservableObject
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CommitChangesCommand), nameof(SyncCommand), nameof(PushCommand))] bool _busy;
     [ObservableProperty] string? _error;
     [ObservableProperty] string? _notice;
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CreateBranchCommand))] string _newBranch = "";
+    /// <summary>Set when the server refused a push to a protected branch.</summary>
+    [ObservableProperty] bool _needsBranch;
 
     public bool SelectedIsAsset => Selected?.Change.Binary == true;
     public bool SelectedHasDiff => Selected is not null && !SelectedIsAsset;
@@ -73,12 +77,12 @@ public sealed partial class SourceControlViewModel : ObservableObject
             var status = await _engine.StatusAsync(Repo.Id);
             var changes = await _engine.ChangesAsync(Repo.Id);
             var commits = await _engine.HistoryAsync(Repo.Id);
+            var branches = await _engine.BranchesAsync(Repo.Id);
             List<FileLock> locks;
             // A repository without an LFS lock server still works; it just has no locks.
             try { locks = await _engine.LocksAsync(Repo.Id); } catch (WorkstationException) { locks = []; }
             if (mine != _refreshes) return;
 
-            Error = null;
             Status = status;
             OnPropertyChanged(nameof(BranchText));
             OnPropertyChanged(nameof(AheadBehind));
@@ -98,6 +102,8 @@ public sealed partial class SourceControlViewModel : ObservableObject
             OnPropertyChanged(nameof(NoLocks));
             Commits.Clear();
             foreach (var commit in commits) Commits.Add(commit);
+            Branches.Clear();
+            foreach (var branch in branches.OrderByDescending(b => b.Current).ThenBy(b => b.Name)) Branches.Add(branch);
         }
         catch (WorkstationException e) { if (mine == _refreshes) Error = e.Message; }
     }
@@ -155,6 +161,29 @@ public sealed partial class SourceControlViewModel : ObservableObject
     Task Push() => RunJob(() => _engine.SyncAsync(Repo.Id, "push"), _ => Notice = "Pushed.");
 
     [RelayCommand]
+    async Task SwitchBranch(Branch? branch)
+    {
+        if (branch is null || branch.Current) return;
+        await Guard(() => _engine.SwitchBranchAsync(Repo.Id, branch.Name, create: false));
+    }
+
+    bool CanCreateBranch() => System.Text.RegularExpressions.Regex.IsMatch(NewBranch.Trim(), @"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$") && !NewBranch.Contains("..", StringComparison.Ordinal);
+
+    /// <summary>Starts a branch from where you are and switches to it; your changes come along.</summary>
+    [RelayCommand(CanExecute = nameof(CanCreateBranch))]
+    async Task CreateBranch()
+    {
+        var name = NewBranch.Trim();
+        await Guard(() => _engine.SwitchBranchAsync(Repo.Id, name, create: true));
+        if (Error is null)
+        {
+            NewBranch = "";
+            NeedsBranch = false;
+            Notice = $"On {name}. Push it, then merge it through a review in Cluster.";
+        }
+    }
+
+    [RelayCommand]
     async Task Discard(FileItem? item)
     {
         if (item is null) return;
@@ -200,7 +229,11 @@ public sealed partial class SourceControlViewModel : ObservableObject
             var finished = await _engine.WaitAsync(Repo.Id, await start(), _job);
             done(finished);
         }
-        catch (WorkstationException e) { Error = e.Message; }
+        catch (WorkstationException e)
+        {
+            Error = e.Message;
+            NeedsBranch = e.Message.Contains("protected branch", StringComparison.OrdinalIgnoreCase);
+        }
         finally
         {
             _job(null);

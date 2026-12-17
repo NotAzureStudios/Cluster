@@ -43,6 +43,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(JobRunning))] GitOperation? _job;
     [ObservableProperty] string _cloneUrl = "";
     [ObservableProperty] bool _adding;
+    [ObservableProperty] string _cloneHint = "https://cluster.example/git/project.git";
 
     public bool SignedIn => Ready;
     public bool Loading => !Ready && !NeedsSignIn;
@@ -82,6 +83,30 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _server = client;
         client.SignedOut += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { Ready = false; NeedsSignIn = true; });
         await EnterAsync(user, client.BaseUrl.Host);
+        await SignInGitAsync(client);
+    }
+
+    /// <summary>
+    /// Gives the Git engine this computer's token for the server, creating one the first
+    /// time, so clone, push and locks on Cluster-hosted repositories just work.
+    /// </summary>
+    async Task SignInGitAsync(ServerClient client)
+    {
+        if (_engine is null) return;
+        var url = client.BaseUrl.ToString();
+        try
+        {
+            var access = await client.GitAccessAsync();
+            if (access.BaseUrl.Length > 0) CloneHint = access.BaseUrl.TrimEnd('/') + "/project.git";
+            var token = _store.GitToken(url);
+            if (token is null || !access.TokenIds.Contains(token.Value.Id))
+            {
+                token = await client.CreateGitTokenAsync($"Cluster desktop on {Environment.MachineName}");
+                _store.SetGitToken(url, token);
+            }
+            await _engine.SetCredentialsAsync(client.BaseUrl, access.Username, token.Value.Token);
+        }
+        catch (Exception e) when (e is ApiException or WorkstationException) { EngineError = $"Git isn't signed in to this server: {e.Message}"; }
     }
 
     internal async Task EnterAsync(User user, string serverName)
@@ -126,7 +151,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [RelayCommand] void Go(Page page) => Page = page;
 
-    [RelayCommand] async Task Refresh() { if (Repo is not null) await Repo.RefreshAsync(); }
+    [RelayCommand]
+    async Task Refresh()
+    {
+        if (Repo is null) return;
+        Repo.Error = null;
+        Repo.Notice = null;
+        await Repo.RefreshAsync();
+    }
 
     [RelayCommand] void ShowAdd() => Adding = !Adding;
 
@@ -164,8 +196,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         if (_server is not null)
         {
+            var url = _server.BaseUrl.ToString();
+            if (_store.GitToken(url) is { } token) await _server.RevokeGitTokenAsync(token.Id);
+            _store.SetGitToken(url, null);
+            if (_engine is not null)
+            {
+                try { await _engine.SetCredentialsAsync(_server.BaseUrl, "", null); } catch (WorkstationException) { }
+            }
             await _server.SignOutAsync();
-            _store.SetSession(_server.BaseUrl.ToString(), null);
+            _store.SetSession(url, null);
         }
         Ready = false;
         NeedsSignIn = true;

@@ -16,7 +16,7 @@ const ICONS = [
 
 const pathData = (body) => {
   const parts = [];
-  for (const [, d] of body.matchAll(/<path[^>]*\sd="([^"]+)"/g)) parts.push(d);
+  for (const [, d] of body.matchAll(/<path[^>]*\sd="([^"]+)"/g)) parts.push(d.replace(/^m/, "M"));
   for (const [, cx, cy, r] of body.matchAll(/<circle[^>]*cx="([\d.]+)"[^>]*cy="([\d.]+)"[^>]*r="([\d.]+)"/g)) {
     parts.push(`M${+cx - +r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`);
   }

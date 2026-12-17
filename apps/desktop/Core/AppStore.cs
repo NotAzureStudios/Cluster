@@ -16,6 +16,8 @@ public sealed partial class AppStore
         public string? LastServer { get; set; }
         /// <summary>Session cookies by server URL, protected for this Windows user.</summary>
         public Dictionary<string, string> Sessions { get; set; } = [];
+        /// <summary>This computer's Git token for each server ("id token"), protected the same way.</summary>
+        public Dictionary<string, string> GitTokens { get; set; } = [];
     }
 
     readonly string _path;
@@ -55,6 +57,20 @@ public sealed partial class AppStore
     {
         if (string.IsNullOrEmpty(cookies)) _state.Sessions.Remove(serverUrl);
         else _state.Sessions[serverUrl] = Secret.Protect(cookies);
+        Save();
+    }
+
+    public (string Id, string Token)? GitToken(string serverUrl)
+    {
+        if (!_state.GitTokens.TryGetValue(serverUrl, out var sealedValue) || Secret.Unprotect(sealedValue) is not { } value) return null;
+        var parts = value.Split(' ', 2);
+        return parts.Length == 2 ? (parts[0], parts[1]) : null;
+    }
+
+    public void SetGitToken(string serverUrl, (string Id, string Token)? token)
+    {
+        if (token is null) _state.GitTokens.Remove(serverUrl);
+        else _state.GitTokens[serverUrl] = Secret.Protect($"{token.Value.Id} {token.Value.Token}");
         Save();
     }
 

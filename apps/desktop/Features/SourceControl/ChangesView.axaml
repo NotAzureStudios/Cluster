@@ -31,7 +31,7 @@
         <ListBox Grid.Row="1" Classes="rows" ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="sc:FileItem">
-              <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Height="30">
+              <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Height="38">
                 <CheckBox IsChecked="{Binding Included}" VerticalAlignment="Center" MinWidth="0" Padding="0" Margin="0,0,6,0" />
                 <Border Grid.Column="1" Classes="badge" Classes.added="{Binding IsAdded}" Classes.deleted="{Binding IsDeleted}"
                         Classes.conflicted="{Binding IsConflicted}" Margin="0,0,8,0">
@@ -58,6 +58,10 @@
         <StackPanel Grid.Row="2" Spacing="8" Margin="2,8,2,2">
           <TextBlock Classes="danger small" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
           <TextBlock Classes="muted small" Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding NeedsBranch}">
+            <TextBox Text="{Binding NewBranch}" Watermark="Branch name, e.g. raft-physics" Margin="0,0,6,0" />
+            <Button Grid.Column="1" Content="Create branch" Command="{Binding CreateBranchCommand}" />
+          </Grid>
           <TextBox Classes="multiline" Text="{Binding Message}" Watermark="What changed?" Height="70" />
           <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   Content="{Binding CommitLabel}" Command="{Binding CommitChangesCommand}" />

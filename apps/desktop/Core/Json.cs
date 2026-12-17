@@ -16,6 +16,7 @@ namespace Cluster.Desktop.Core;
 [JsonSerializable(typeof(List<FileChange>))]
 [JsonSerializable(typeof(List<FileLock>))]
 [JsonSerializable(typeof(List<Commit>))]
+[JsonSerializable(typeof(List<Branch>))]
 [JsonSerializable(typeof(GitOperation))]
 [JsonSerializable(typeof(WorkstationDiscovery))]
 [JsonSerializable(typeof(List<GitOperation>))]

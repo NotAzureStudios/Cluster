@@ -74,6 +74,13 @@ public static class Program
         shell.Page = Page.Changes;
         shell.Adding = true;
         await Shoot(output, "06-add-repository", shell);
+        shell.Adding = false;
+
+        // A push the server refused because main only changes through review.
+        shell.Repo.Error = "Protected branch; merge it through a review in Cluster.";
+        shell.Repo.NeedsBranch = true;
+        shell.Repo.NewBranch = "raft-physics";
+        await Shoot(output, "07-protected-branch", shell);
 
         Console.WriteLine($"Saved screens to {output}");
         return 0;

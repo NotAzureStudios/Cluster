@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -142,6 +144,11 @@ type service struct {
 	// keeps the last LFS lock list per repository (see cachedLFSLocks).
 	repoLocks sync.Map
 	lockCache sync.Map
+	// remoteAuth holds an Authorization header per Cluster server origin, in
+	// memory only. The desktop app sends it after sign-in; Git and Git LFS get
+	// it as config scoped to that origin, so no other remote ever sees it.
+	authMu     sync.RWMutex
+	remoteAuth map[string]string
 }
 
 func main() {
@@ -291,7 +298,48 @@ func (s *service) gitCommandEnv() []string {
 	}
 	env = setEnvironmentValue(env, "GIT_TERMINAL_PROMPT", "0")
 	env = setEnvironmentValue(env, "GIT_OPTIONAL_LOCKS", "0")
+	s.authMu.RLock()
+	origins := make([]string, 0, len(s.remoteAuth))
+	for origin := range s.remoteAuth {
+		origins = append(origins, origin)
+	}
+	sort.Strings(origins)
+	// Added after any GIT_CONFIG_* entries the environment already carries.
+	base, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
+	for i, origin := range origins {
+		env = setEnvironmentValue(env, fmt.Sprintf("GIT_CONFIG_KEY_%d", base+i), "http."+origin+"/.extraHeader")
+		env = setEnvironmentValue(env, fmt.Sprintf("GIT_CONFIG_VALUE_%d", base+i), s.remoteAuth[origin])
+	}
+	s.authMu.RUnlock()
+	if len(origins) > 0 {
+		env = setEnvironmentValue(env, "GIT_CONFIG_COUNT", strconv.Itoa(base+len(origins)))
+	}
 	return env
+}
+
+// setRemoteCredentials signs Git in to one server: {origin, username, token}.
+// An empty token signs it out.
+func (s *service) setRemoteCredentials(p map[string]any) (any, string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(stringFromInput(p, "origin")))
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" || (parsed.Path != "" && parsed.Path != "/") || parsed.User != nil {
+		return nil, "CREDENTIAL_ORIGIN_INVALID", errors.New("A server origin such as https://cluster.example is required.")
+	}
+	origin := parsed.Scheme + "://" + parsed.Host
+	username, token := stringFromInput(p, "username"), stringFromInput(p, "token")
+	if strings.ContainsAny(username+token, "\r\n:") && token != "" {
+		return nil, "CREDENTIAL_INVALID", errors.New("Username and token can't contain colons or line breaks.")
+	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	if s.remoteAuth == nil {
+		s.remoteAuth = map[string]string{}
+	}
+	if token == "" {
+		delete(s.remoteAuth, origin)
+		return map[string]any{"origin": origin, "signedIn": false}, "", nil
+	}
+	s.remoteAuth[origin] = "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+token))
+	return map[string]any{"origin": origin, "signedIn": true}, "", nil
 }
 
 func (s *service) runGitCommand(ctx context.Context, dir string, args ...string) (string, error) {
@@ -415,7 +463,7 @@ func runtimeCapabilities() []string {
 func nativeCapabilities() []string {
 	return []string{
 		"workstation.status", "workspace.local.list", "workspace.local.create", "workspace.local.remove", "workspace.local.discoverRepositories", "workspace.local.attachRepository", "workspace.local.setRepositoryTrust",
-		"git.local.status", "git.local.details", "git.local.init", "git.local.lfsHealth", "git.local.lfsPolicy", "git.local.diff", "git.local.mutate", "git.local.secretScan", "git.local.clone", "git.local.operation.start", "git.local.operation.list", "git.local.operation.cancel",
+		"git.local.credentials.set", "git.local.status", "git.local.details", "git.local.init", "git.local.lfsHealth", "git.local.lfsPolicy", "git.local.diff", "git.local.mutate", "git.local.secretScan", "git.local.clone", "git.local.operation.start", "git.local.operation.list", "git.local.operation.cancel",
 		"task.local.definitions", "task.local.run", "task.local.list", "task.local.cancel", "hardware.local.capabilities",
 	}
 }
@@ -581,6 +629,8 @@ func (s *service) dispatchNative(capability string, p map[string]any) (any, stri
 		return s.attachRepository(p)
 	case "workspace.local.setRepositoryTrust":
 		return s.setRepositoryTrust(p)
+	case "git.local.credentials.set":
+		return s.setRemoteCredentials(p)
 	case "git.local.init":
 		return s.gitInit(p)
 	case "git.local.status":

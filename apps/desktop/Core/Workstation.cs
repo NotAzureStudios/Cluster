@@ -33,6 +33,8 @@ public sealed record FileLock(string Id, string Path, string? Owner, string? Loc
     public bool Mine => Ownership == "ours";
 }
 
+public sealed record Branch(string Name, bool Current, string? Upstream);
+
 public sealed record Commit(string Revision, string ShortRevision, string Author, string AuthoredAt, string Summary);
 
 public sealed record GitOperation(string Id, string Kind, string State, string? Stage, string? Message, int Percent, string? ProgressMessage, string? LastError, JsonNode? Result)
@@ -144,6 +146,10 @@ public sealed class WorkstationClient : IDisposable
     public async Task<GitOperation> CloneAsync(Workspace workspace, string remote, string folderName, CancellationToken ct = default)
         => Read<GitOperation>((await NativeAsync("git.local.clone", new JsonObject { ["workspaceId"] = workspace.Id, ["remote"] = remote, ["destinationName"] = folderName }, ct))?["operation"])!;
 
+    /// <summary>Signs Git in to one Cluster server; an empty token signs it out.</summary>
+    public Task SetCredentialsAsync(Uri server, string username, string? token, CancellationToken ct = default)
+        => NativeAsync("git.local.credentials.set", new JsonObject { ["origin"] = server.GetLeftPart(UriPartial.Authority), ["username"] = username, ["token"] = token ?? "" }, ct);
+
     public async Task<List<GitOperation>> OperationsAsync(CancellationToken ct = default)
         => Read<List<GitOperation>>((await NativeAsync("git.local.operation.list", new JsonObject(), ct))?["operations"]) ?? [];
 
@@ -163,6 +169,15 @@ public sealed class WorkstationClient : IDisposable
 
     public async Task<List<Commit>> HistoryAsync(string repo, int limit = 50, CancellationToken ct = default)
         => Read<List<Commit>>(await SourceAsync("repository.history", repo, null, new JsonObject { ["limit"] = limit }, ct)) ?? [];
+
+    public async Task<List<Branch>> BranchesAsync(string repo, CancellationToken ct = default)
+        => Read<List<Branch>>((await NativeAsync("git.local.details", new JsonObject { ["repositoryId"] = repo }, ct))?["branches"]) ?? [];
+
+    public async Task SwitchBranchAsync(string repo, string name, bool create, CancellationToken ct = default)
+    {
+        if (create) await NativeAsync("git.local.mutate", new JsonObject { ["repositoryId"] = repo, ["action"] = "branch.create", ["name"] = name }, ct);
+        await NativeAsync("git.local.mutate", new JsonObject { ["repositoryId"] = repo, ["action"] = "branch.checkout", ["name"] = name }, ct);
+    }
 
     public async Task<List<FileLock>> LocksAsync(string repo, CancellationToken ct = default)
         => Read<List<FileLock>>(await SourceAsync("locks.list", repo, null, null, ct)) ?? [];
@@ -241,6 +256,9 @@ public sealed class WorkstationClient : IDisposable
     /// <summary>Git's errors carry the whole command line; people need the last useful line.</summary>
     public static string Plain(string message)
     {
+        // A server refusing a push says why in brackets: "! [remote rejected] main -> main (protected branch; …)".
+        var rejected = System.Text.RegularExpressions.Regex.Match(message, @"\[remote rejected\][^(\n]*\(([^)\n]+)\)");
+        if (rejected.Success) return char.ToUpperInvariant(rejected.Groups[1].Value[0]) + rejected.Groups[1].Value[1..] + ".";
         var lines = message.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(l => !l.StartsWith("hint:", StringComparison.Ordinal)).ToArray();
         var line = lines.LastOrDefault(l => l.StartsWith("error:", StringComparison.Ordinal) || l.StartsWith("fatal:", StringComparison.Ordinal)) ?? lines.LastOrDefault() ?? message;

@@ -547,3 +547,29 @@ func TestGitCommandEnvReplacesPathAndGitFlags(t *testing.T) {
 		t.Fatalf("unexpected GIT_OPTIONAL_LOCKS: count=%d value=%q", counts["GIT_OPTIONAL_LOCKS"], values["GIT_OPTIONAL_LOCKS"])
 	}
 }
+
+func TestRemoteCredentialsAreScopedToTheirOrigin(t *testing.T) {
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "http.proxy")
+	t.Setenv("GIT_CONFIG_VALUE_0", "http://127.0.0.1:9")
+	svc := &service{}
+	if _, code, err := svc.setRemoteCredentials(map[string]any{"origin": "https://cluster.example/", "username": "alex", "token": "clu_secret"}); err != nil {
+		t.Fatalf("%s: %v", code, err)
+	}
+	env := strings.Join(svc.gitCommandEnv(), "\n")
+	for _, want := range []string{"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=http.proxy", "GIT_CONFIG_KEY_1=http.https://cluster.example/.extraHeader", "GIT_CONFIG_VALUE_1=Authorization: Basic YWxleDpjbHVfc2VjcmV0"} {
+		if !strings.Contains(env, want) {
+			t.Fatalf("missing %q in git environment", want)
+		}
+	}
+	if _, code, _ := svc.setRemoteCredentials(map[string]any{"origin": "https://cluster.example/git/repo.git", "username": "alex", "token": "clu_secret"}); code != "CREDENTIAL_ORIGIN_INVALID" {
+		t.Fatalf("a path must be refused, got %q", code)
+	}
+	if _, _, err := svc.setRemoteCredentials(map[string]any{"origin": "https://cluster.example", "token": ""}); err != nil {
+		t.Fatal(err)
+	}
+	env = strings.Join(svc.gitCommandEnv(), "\n")
+	if strings.Contains(env, "extraHeader") || !strings.Contains(env, "GIT_CONFIG_COUNT=1") {
+		t.Fatal("signing out must remove only the credential")
+	}
+}

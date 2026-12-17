@@ -19,6 +19,8 @@ public sealed record User(string Id, string Username, string? DisplayName, strin
 
 public sealed record SignInResult(User? User, string? MfaChallenge);
 
+public sealed record GitAccess(string BaseUrl, string Username, IReadOnlyList<string> TokenIds);
+
 /// <summary>
 /// Talks to one Cluster server the way the iOS app does: a session cookie, a CSRF
 /// token for changes, and the native-client headers the server checks.
@@ -89,6 +91,26 @@ public sealed class ServerClient : IDisposable
         if (reply?["mfaRequired"]?.GetValue<bool>() == true) return new SignInResult(null, reply["challenge"]?.GetValue<string>());
         var user = reply?["user"]?.Deserialize(Json.Shared.GetTypeInfo<User>());
         return user is null ? throw new ApiException(0, "SIGN_IN_INCOMPLETE", "Sign-in didn't finish. Try again.") : new SignInResult(user, null);
+    }
+
+    public async Task<GitAccess> GitAccessAsync(CancellationToken ct = default)
+    {
+        var reply = await SendAsync(HttpMethod.Get, "/api/source-control/git-access", null, ct);
+        var ids = reply?["tokens"]?.AsArray().Select(t => t?["id"]?.GetValue<string>()).OfType<string>().ToList() ?? [];
+        return new GitAccess(reply?["baseUrl"]?.GetValue<string>() ?? "", reply?["username"]?.GetValue<string>() ?? "", ids);
+    }
+
+    /// <summary>A personal Git token for this computer, so Git can clone and push here.</summary>
+    public async Task<(string Id, string Token)> CreateGitTokenAsync(string name, CancellationToken ct = default)
+    {
+        var reply = await SendAsync(HttpMethod.Post, "/api/source-control/git-access/tokens", new JsonObject { ["name"] = name, ["expiresInDays"] = 365 }, ct);
+        return (reply?["credential"]?["id"]?.GetValue<string>() ?? "", reply?["token"]?.GetValue<string>() ?? throw new ApiException(0, "GIT_TOKEN", "The server didn't issue a Git token."));
+    }
+
+    public async Task RevokeGitTokenAsync(string id, CancellationToken ct = default)
+    {
+        try { await SendAsync(HttpMethod.Delete, $"/api/source-control/git-access/tokens/{Uri.EscapeDataString(id)}", new JsonObject(), ct); }
+        catch (ApiException) { }
     }
 
     public Task<JsonNode?> GetAsync(string path, CancellationToken ct = default) => SendAsync(HttpMethod.Get, path, null, ct);
