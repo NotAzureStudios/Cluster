@@ -68,7 +68,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SignedIn), nameof(Loading))] bool _ready;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Loading))] bool _needsSignIn;
     [ObservableProperty] User? _user;
-    [ObservableProperty] string? ServerName;
+    [ObservableProperty] string? _serverName;
     [ObservableProperty] RepoItem? _selectedRepo;
     [ObservableProperty] SourceControlViewModel? _repo;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChanges), nameof(ShowHistory), nameof(ShowLocks))] Page _page = Page.Changes;
