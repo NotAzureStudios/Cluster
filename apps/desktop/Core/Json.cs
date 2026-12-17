@@ -18,6 +18,8 @@ namespace Cluster.Desktop.Core;
 [JsonSerializable(typeof(List<FileLock>))]
 [JsonSerializable(typeof(List<Commit>))]
 [JsonSerializable(typeof(List<Branch>))]
+[JsonSerializable(typeof(List<Cluster.Desktop.Core.Library.LibraryEntry>))]
+[JsonSerializable(typeof(Cluster.Desktop.Core.Library.MirrorState))]
 [JsonSerializable(typeof(GitOperation))]
 [JsonSerializable(typeof(WorkstationDiscovery))]
 [JsonSerializable(typeof(List<GitOperation>))]

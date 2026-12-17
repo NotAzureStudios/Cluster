@@ -33,8 +33,10 @@ jobs:
       - name: Build the Git engine
         working-directory: apps/workstation-go
         run: go build -o "$RUNNER_TEMP/cluster-workstation-service" .
-      - name: Build the app
+      - name: Build the app (both the cross-platform and Windows builds)
         run: dotnet build apps/desktop/Cluster.Desktop.csproj -c Release
+      - name: Check the Library logic
+        run: dotnet run --project apps/desktop/tools/Checks -c Release -f net10.0
       - name: Render screens
         run: dotnet run --project apps/desktop/tools/Screens -c Release -- "$RUNNER_TEMP/screens" "$RUNNER_TEMP/cluster-workstation-service"
       - name: Publish screens to the ci/desktop-screens branch
@@ -58,11 +60,16 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.x'
+      - name: Check the Library in File Explorer
+        shell: pwsh
+        run: |
+          dotnet run --project apps/desktop/tools/Checks -c Release -f net10.0-windows10.0.19041.0 -- --explorer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'Cluster'
-          dotnet publish apps/desktop/Cluster.Desktop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
+          dotnet publish apps/desktop/Cluster.Desktop.csproj -c Release -f net10.0-windows10.0.19041.0 -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Push-Location apps/workstation-go
           go build -ldflags "-H=windowsgui" -o (Join-Path $out 'cluster-workstation-service.exe') .

@@ -18,6 +18,8 @@ public sealed partial class AppStore
         public Dictionary<string, string> Sessions { get; set; } = [];
         /// <summary>This computer's Git token for each server ("id token"), protected the same way.</summary>
         public Dictionary<string, string> GitTokens { get; set; } = [];
+        /// <summary>Per server: whether the Library is on this PC, and its drive letter ("" for none).</summary>
+        public Dictionary<string, string> LibraryDrives { get; set; } = [];
     }
 
     readonly string _path;
@@ -71,6 +73,18 @@ public sealed partial class AppStore
     {
         if (token is null) _state.GitTokens.Remove(serverUrl);
         else _state.GitTokens[serverUrl] = Secret.Protect($"{token.Value.Id} {token.Value.Token}");
+        Save();
+    }
+
+    /// <summary>The Library is on this PC unless you turned it off; Letter is null for no drive letter.</summary>
+    public (bool On, char? Letter) LibraryDrive(string serverUrl) =>
+        _state.LibraryDrives.TryGetValue(serverUrl, out var value)
+            ? (value != "off", value.Length == 1 ? value[0] : null)
+            : (true, null);
+
+    public void SetLibraryDrive(string serverUrl, bool on, char? letter)
+    {
+        _state.LibraryDrives[serverUrl] = !on ? "off" : letter is { } l ? l.ToString() : "";
         Save();
     }
 

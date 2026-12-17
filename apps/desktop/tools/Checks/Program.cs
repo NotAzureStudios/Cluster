@@ -1,0 +1,50 @@
+using Cluster.Desktop.Core.Library;
+
+var failures = 0;
+void Check(string name, bool ok) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {name}"); if (!ok) failures++; }
+LibraryEntry Entry(string id, string path, int revision = 1, bool folder = false, string? parent = null)
+    => new(id, parent, folder ? "folder" : "file", path, 10, revision, null, null, true, $"/api/library/{id}/file", null);
+Dictionary<string, MirrorItem> Seen(params MirrorItem[] items) => items.ToDictionary(i => i.Id);
+
+// First sync: everything is new, folders before the files inside them.
+var first = LibraryMirror.Plan(Seen(), [Entry("f2", "Art/Hero.png", parent: "d1"), Entry("d1", "Art", folder: true), Entry("f1", "Readme.md")]);
+Check("first sync adds every item", first.Count == 3 && first.All(c => c is AddLocal));
+Check("folders come before their files", first.OfType<AddLocal>().Select(a => a.Entry.Id).ToList().IndexOf("d1") < first.OfType<AddLocal>().Select(a => a.Entry.Id).ToList().IndexOf("f2"));
+
+// Nothing changed: nothing to do.
+var same = Seen(new("d1", "Art", 1, true), new("f2", "Art/Hero.png", 1, false));
+Check("an unchanged Library plans nothing", LibraryMirror.Plan(same, [Entry("d1", "Art", folder: true), Entry("f2", "Art/Hero.png", parent: "d1")]).Count == 0);
+
+// New contents on the server.
+var refreshed = LibraryMirror.Plan(same, [Entry("d1", "Art", folder: true), Entry("f2", "Art/Hero.png", revision: 2, parent: "d1")]);
+Check("a new revision refreshes the file", refreshed.Count == 1 && refreshed[0] is RefreshLocal r && r.Entry.Id == "f2");
+
+// A folder renamed on the server moves once; its files ride along.
+var renamed = LibraryMirror.Plan(same, [Entry("d1", "Characters", folder: true), Entry("f2", "Characters/Hero.png", parent: "d1")]);
+Check("a renamed folder is one move", renamed.Count == 1 && renamed[0] is MoveLocal m && m.Entry.Id == "d1" && m.From == "Art");
+
+// A file moved out of its folder while the folder was renamed.
+var both = LibraryMirror.Plan(same, [Entry("d1", "Characters", folder: true), Entry("f2", "Hero.png")]);
+Check("a file moved out of a renamed folder moves from its new place", both.OfType<MoveLocal>().Any(x => x.Entry.Id == "f2" && x.From == "Characters/Hero.png"));
+
+// Removed on the server: children before their folder.
+var removed = LibraryMirror.Plan(same, []);
+Check("removals go deepest first", removed.Count == 2 && removed[0] is RemoveLocal { Item.Id: "f2" } && removed[1] is RemoveLocal { Item.Id: "d1" });
+
+Check("Office lock files stay local", LibraryMirror.IsScratch("~$Budget.xlsx") && !LibraryMirror.IsScratch("Budget.xlsx"));
+Check("conflict copies keep the extension", LibraryMirror.ConflictName("Hero.png", "Alex") == "Hero (conflicted copy from Alex).png");
+
+// State survives a restart.
+var file = Path.Combine(Path.GetTempPath(), $"mirror-{Guid.NewGuid():N}.json");
+var state = new MirrorState { Items = same };
+state.Save(file);
+var loaded = MirrorState.Load(file);
+Check("mirror state round-trips", loaded.Items.Count == 2 && loaded.At("art/hero.png")?.Id == "f2");
+File.Delete(file);
+
+#if WINDOWS
+if (args.Contains("--explorer")) failures += await ExplorerCheck.RunAsync(Check);
+#endif
+
+Console.WriteLine(failures == 0 ? "All library checks passed" : $"{failures} library checks failed");
+return failures == 0 ? 0 : 1;

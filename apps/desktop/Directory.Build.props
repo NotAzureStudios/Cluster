@@ -4,5 +4,6 @@
     <AvaloniaVersion>12.2.2</AvaloniaVersion>
     <WebViewVersion>12.1.2</WebViewVersion>
     <MvvmVersion>8.4.2</MvvmVersion>
+    <VanaraVersion>4.2.1</VanaraVersion>
   </PropertyGroup>
 </Project>

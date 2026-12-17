@@ -1,0 +1,146 @@
+#if WINDOWS
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Cluster.Desktop.Core;
+using Cluster.Desktop.Core.Library;
+using Cluster.Desktop.Platform.Windows;
+
+/// <summary>
+/// The Library in File Explorer against a stand-in server: files appear, open (download),
+/// and adding, renaming and deleting reach the server.
+/// </summary>
+static class ExplorerCheck
+{
+    const string Hero = "hello from Cluster";
+
+    public static async Task<int> RunAsync(Action<string, bool> check)
+    {
+        if (!CloudLibrary.Supported) { Console.WriteLine("SKIP Explorer check: this Windows has no cloud files support"); return 0; }
+        var port = Random.Shared.Next(20000, 40000);
+        var server = new StubServer($"http://127.0.0.1:{port}/");
+        var root = Path.Combine(Path.GetTempPath(), $"ClusterLibrary-{Guid.NewGuid():N}");
+        var state = Path.Combine(Path.GetTempPath(), $"cluster-mirror-{Guid.NewGuid():N}.json");
+        using var client = new ServerClient(new Uri($"http://127.0.0.1:{port}/"), "check-device");
+        var drive = new CloudLibrary(new LibraryApi(client), root, state, "Alex");
+        var before = check;
+        var failed = 0;
+        void Check(string name, bool ok) { before(name, ok); if (!ok) failed++; }
+        try
+        {
+            await drive.StartAsync();
+            var hero = Path.Combine(root, "Art", "Hero.txt");
+            Check("Explorer shows the server's folders and files", Directory.Exists(Path.Combine(root, "Art")) && File.Exists(hero) && File.Exists(Path.Combine(root, "Readme.md")));
+            Check("a file shows its full size before it downloads", new FileInfo(hero).Length == Hero.Length);
+            Check("opening a file downloads it", await File.ReadAllTextAsync(hero) == Hero);
+
+            await File.WriteAllTextAsync(Path.Combine(root, "New.txt"), "made on this PC");
+            await drive.SyncAsync();
+            Check("a new file uploads", server.Saw("POST /api/desktop-libraries/from-upload"));
+
+            File.Move(Path.Combine(root, "Readme.md"), Path.Combine(root, "Notes.md"));
+            await Until(() => server.Saw("PATCH /api/desktop-libraries/readme/rename"));
+            Check("renaming renames it in the Library", server.Bodies.Any(b => b.Contains("Notes.md")));
+
+            File.Delete(hero);
+            await Until(() => server.Saw("DELETE /api/library/hero"));
+            Check("deleting a file moves it to the Library's Trash", server.Saw("DELETE /api/library/hero"));
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e);
+            Check("the Explorer check ran", false);
+        }
+        finally
+        {
+            try { await drive.RemoveAsync(); } catch (Exception e) { Console.WriteLine($"cleanup: {e.Message}"); }
+            server.Dispose();
+        }
+        return failed;
+    }
+
+    static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 50 && !done(); i++) await Task.Delay(100);
+    }
+
+    sealed class StubServer : IDisposable
+    {
+        readonly HttpListener _listener = new();
+        readonly List<string> _seen = [];
+        public List<string> Bodies { get; } = [];
+        long _received;
+
+        public StubServer(string prefix)
+        {
+            _listener.Prefixes.Add(prefix);
+            _listener.Start();
+            _ = Task.Run(LoopAsync);
+        }
+
+        public bool Saw(string request) { lock (_seen) return _seen.Contains(request); }
+
+        async Task LoopAsync()
+        {
+            while (_listener.IsListening)
+            {
+                HttpListenerContext context;
+                try { context = await _listener.GetContextAsync(); } catch (HttpListenerException) { return; } catch (ObjectDisposedException) { return; }
+                try { await HandleAsync(context); } catch (Exception e) { Console.WriteLine($"stub: {e.Message}"); context.Response.StatusCode = 500; }
+                context.Response.Close();
+            }
+        }
+
+        async Task HandleAsync(HttpListenerContext context)
+        {
+            var request = context.Request;
+            var path = request.Url!.AbsolutePath;
+            var body = await new StreamReader(request.InputStream).ReadToEndAsync();
+            lock (_seen) { _seen.Add($"{request.HttpMethod} {path}"); Bodies.Add(body); }
+            JsonNode reply = (request.HttpMethod, path) switch
+            {
+                ("GET", "/api/auth/csrf") => new JsonObject { ["token"] = "check" },
+                ("GET", "/api/desktop-libraries/mount-manifest") => Manifest(),
+                ("GET", "/files/hero") => null!,
+                ("POST", "/api/uploads") => new JsonObject { ["uploadId"] = "up1", ["transferMode"] = "chunked", ["chunkSize"] = 262144 },
+                ("PUT", "/api/uploads/up1/chunks") => new JsonObject { ["receivedBytes"] = _received += Encoding.UTF8.GetByteCount(body) },
+                ("POST", "/api/uploads/up1/complete") => new JsonObject { ["ok"] = true },
+                ("POST", "/api/desktop-libraries/from-upload") => Item("new1", 1),
+                ("PATCH", "/api/desktop-libraries/readme/rename") => Item("readme", 2),
+                ("DELETE", "/api/library/hero") => new JsonObject { ["ok"] = true },
+                _ => new JsonObject { ["ok"] = false, ["error"] = $"Not in the stub: {request.HttpMethod} {path}" },
+            };
+            if (path == "/files/hero")
+            {
+                var bytes = Encoding.UTF8.GetBytes(Hero);
+                var from = request.Headers["Range"] is { } range ? long.Parse(range["bytes=".Length..].TrimEnd('-')) : 0;
+                context.Response.StatusCode = from > 0 ? 206 : 200;
+                await context.Response.OutputStream.WriteAsync(bytes.AsMemory((int)from));
+                return;
+            }
+            if (reply is JsonObject o && o["ok"]?.GetValue<bool>() == false) context.Response.StatusCode = 404;
+            context.Response.ContentType = "application/json";
+            await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(reply.ToJsonString()));
+        }
+
+        static JsonObject Item(string id, int revision) => new() { ["item"] = new JsonObject { ["id"] = id, ["revision"] = revision } };
+
+        static JsonObject Entry(string id, string? parent, string kind, string path, long size, string? file) => new()
+        {
+            ["id"] = id, ["parentId"] = parent, ["kind"] = kind, ["relativePath"] = path, ["sizeBytes"] = size,
+            ["revision"] = 1, ["updatedAt"] = "2026-12-01T10:00:00Z", ["writable"] = true, ["fileUrl"] = file,
+        };
+
+        static JsonObject Manifest() => new()
+        {
+            ["readOnly"] = false,
+            ["entries"] = new JsonArray(
+                Entry("art", null, "folder", "Art", 0, null),
+                Entry("hero", "art", "file", "Art/Hero.txt", Hero.Length, "/files/hero"),
+                Entry("readme", null, "file", "Readme.md", 5, "/files/readme")),
+        };
+
+        public void Dispose() { _listener.Stop(); _listener.Close(); }
+    }
+}
+#endif

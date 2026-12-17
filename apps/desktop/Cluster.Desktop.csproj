@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- The Windows build adds the Library in File Explorer (cloud files API). -->
+    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Cluster</AssemblyName>
@@ -19,6 +21,7 @@
     <AvaloniaXaml Remove="tools/**" />
     <None Remove="tools/**" />
     <InternalsVisibleTo Include="Screens" />
+    <InternalsVisibleTo Include="Checks" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,5 +30,9 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Controls.WebView" Version="$(WebViewVersion)" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="$(MvvmVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'windows'">
+    <PackageReference Include="Vanara.PInvoke.CldApi" Version="$(VanaraVersion)" />
   </ItemGroup>
 </Project>

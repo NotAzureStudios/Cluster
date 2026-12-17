@@ -105,6 +105,36 @@
             </StackPanel>
           </StackPanel>
 
+          <!-- The Library in File Explorer -->
+          <Button DockPanel.Dock="Bottom" Classes="nav" IsVisible="{Binding LibrarySupported}" ToolTip.Tip="Library in File Explorer">
+            <Grid ColumnDefinitions="Auto,*">
+              <ui:Icon Kind="{Binding LibraryIcon}" Foreground="{StaticResource Brush.Muted}" />
+              <StackPanel Grid.Column="1" Margin="9,0,0,0">
+                <TextBlock Text="Library on this PC" />
+                <TextBlock Classes="muted small" Text="{Binding LibraryStatus}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Grid>
+            <Button.Flyout>
+              <Flyout Placement="RightEdgeAlignedBottom">
+                <StackPanel Width="240" Spacing="10" Margin="4">
+                  <ToggleSwitch IsChecked="{Binding LibraryOn}" OnContent="In File Explorer" OffContent="Off" />
+                  <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding LibraryOn}">
+                    <TextBlock Text="Drive letter" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" MinWidth="90" ItemsSource="{Binding LetterChoices}" SelectedItem="{Binding LibraryLetter}" />
+                  </Grid>
+                  <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding LibraryOn}">
+                    <Button Command="{Binding OpenLibraryCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><ui:Icon Kind="folder-open" /><TextBlock Text="Open" /></StackPanel>
+                    </Button>
+                    <Button Command="{Binding SyncLibraryCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><ui:Icon Kind="refresh" /><TextBlock Text="Sync now" /></StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+
           <!-- You -->
           <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="4,8,0,0">
             <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Brush.Accent}">

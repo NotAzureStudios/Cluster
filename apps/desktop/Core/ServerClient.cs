@@ -39,7 +39,7 @@ public sealed class ServerClient : IDisposable
     {
         BaseUrl = baseUrl;
         _deviceId = deviceId;
-        _http = new HttpClient(handler ?? new HttpClientHandler { CookieContainer = _cookies, UseCookies = true }) { BaseAddress = baseUrl, Timeout = TimeSpan.FromSeconds(30) };
+        _http = new HttpClient(handler ?? new HttpClientHandler { CookieContainer = _cookies, UseCookies = true }) { BaseAddress = baseUrl, Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public Uri BaseUrl { get; }
@@ -119,10 +119,26 @@ public sealed class ServerClient : IDisposable
     public Task<JsonNode?> GetAsync(string path, CancellationToken ct = default) => SendAsync(HttpMethod.Get, path, null, ct);
     public Task<JsonNode?> PostAsync(string path, JsonNode? body, CancellationToken ct = default) => SendAsync(HttpMethod.Post, path, body ?? new JsonObject(), ct);
 
-    async Task<JsonNode?> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct, bool retried = false)
+    public Task<JsonNode?> SendJsonAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct = default) => SendAsync(method, path, body, ct);
+
+    /// <summary>
+    /// A request whose body or reply isn't JSON (file bytes). The caller owns the reply;
+    /// errors are raised the same way as for JSON calls.
+    /// </summary>
+    public async Task<HttpResponseMessage> SendRawAsync(HttpMethod method, string path, HttpContent? content, IReadOnlyDictionary<string, string>? headers = null, CancellationToken ct = default)
+    {
+        var request = await BuildAsync(method, path, content, ct);
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            if (!request.Headers.TryAddWithoutValidation(name, value)) request.Content?.Headers.TryAddWithoutValidation(name, value);
+        var response = await TransmitAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.IsSuccessStatusCode) return response;
+        using (response) throw await ErrorAsync(response, path.Split('?', 2)[0], ct);
+    }
+
+    async Task<HttpRequestMessage> BuildAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         var route = path.Split('?', 2)[0];
-        using var request = new HttpRequestMessage(method, path.TrimStart('/'));
+        var request = new HttpRequestMessage(method, path.TrimStart('/'));
         request.Headers.Add("Accept", "application/json");
         request.Headers.Add("X-Cluster-Client-Host", "desktop");
         request.Headers.Add("X-Cluster-Client-Protocol", ClientProtocol);
@@ -130,17 +146,41 @@ public sealed class ServerClient : IDisposable
         request.Headers.Add("X-Client-Request-Id", Guid.NewGuid().ToString("D"));
         if (method != HttpMethod.Get)
         {
-            request.Content = JsonContent.Create(body ?? new JsonObject(), Json.Shared.GetTypeInfo<JsonNode>());
+            request.Content = content;
             if (route.StartsWith("/api/", StringComparison.Ordinal) && !SignInRoutes.Contains(route))
                 request.Headers.Add("X-Cluster-CSRF", await CsrfAsync(ct));
             if (!route.StartsWith("/api/auth/", StringComparison.Ordinal))
                 request.Headers.Add("X-Cluster-Idempotency-Key", Guid.NewGuid().ToString("D"));
         }
+        return request;
+    }
 
-        HttpResponseMessage response;
-        try { response = await _http.SendAsync(request, ct); }
+    /// <summary>JSON calls get 30 seconds; file transfers get 5 minutes to send their body and start answering.</summary>
+    async Task<HttpResponseMessage> TransmitAsync(HttpRequestMessage request, HttpCompletionOption completion, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(completion == HttpCompletionOption.ResponseContentRead ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(5));
+        try { return await _http.SendAsync(request, completion, limit.Token); }
         catch (HttpRequestException) { throw new ApiException(0, "OFFLINE", "Couldn't reach this Cluster server."); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new ApiException(0, "TIMEOUT", "The server took too long to answer."); }
+        finally { request.Dispose(); }
+    }
+
+    async Task<ApiException> ErrorAsync(HttpResponseMessage response, string route, CancellationToken ct)
+    {
+        var status = (int)response.StatusCode;
+        JsonNode? json = null;
+        try { var text = await response.Content.ReadAsStringAsync(ct); json = text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { }
+        if (status == 401 && !route.StartsWith("/api/auth/", StringComparison.Ordinal)) { _csrf = null; SignedOut?.Invoke(); }
+        return new ApiException(status, json?["code"]?.GetValue<string>() ?? $"HTTP_{status}",
+            json?["error"]?.GetValue<string>() ?? json?["message"]?.GetValue<string>() ?? $"The server answered {status}.");
+    }
+
+    async Task<JsonNode?> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct, bool retried = false)
+    {
+        var route = path.Split('?', 2)[0];
+        var content = method == HttpMethod.Get ? null : JsonContent.Create(body ?? new JsonObject(), Json.Shared.GetTypeInfo<JsonNode>());
+        var response = await TransmitAsync(await BuildAsync(method, path, content, ct), HttpCompletionOption.ResponseContentRead, ct);
 
         using (response)
         {
@@ -151,13 +191,9 @@ public sealed class ServerClient : IDisposable
                 return await SendAsync(method, path, body, ct, retried: true);
             }
             if (SignInRoutes.Contains(route) || route == "/api/auth/logout") _csrf = null;
+            if (!response.IsSuccessStatusCode) throw await ErrorAsync(response, route, ct);
             var text = await response.Content.ReadAsStringAsync(ct);
-            JsonNode? json = null;
-            try { json = text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { }
-            if (response.IsSuccessStatusCode) return json;
-            if (status == 401 && !route.StartsWith("/api/auth/", StringComparison.Ordinal)) { _csrf = null; SignedOut?.Invoke(); }
-            throw new ApiException(status, json?["code"]?.GetValue<string>() ?? $"HTTP_{status}",
-                json?["error"]?.GetValue<string>() ?? json?["message"]?.GetValue<string>() ?? $"The server answered {status}.");
+            try { return text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { return null; }
         }
     }
 

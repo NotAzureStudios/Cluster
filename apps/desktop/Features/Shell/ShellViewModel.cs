@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Cluster.Desktop.Core;
+using Cluster.Desktop.Core.Library;
 using Cluster.Desktop.Features.SignIn;
 using Cluster.Desktop.Features.SourceControl;
 
@@ -80,6 +81,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] string _cloneUrl = "";
     [ObservableProperty] bool _adding;
     [ObservableProperty] string _cloneHint = "https://cluster.example/git/project.git";
+    [ObservableProperty] string _libraryStatus = "Off";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(LibraryIcon))] bool _libraryOn;
+    [ObservableProperty] string _libraryLetter = NoLetter;
+    [ObservableProperty] IReadOnlyList<string> _letterChoices = [NoLetter];
+    ILibraryDrive? _drive;
+    char? _mappedLetter;
+    const string NoLetter = "None";
 
     public bool SignedIn => Ready;
     public bool ShowWeb => Current?.Route is not null;
@@ -92,6 +100,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public bool ShowLocks => Page == Page.Locks;
     public bool JobRunning => Job is not null;
     public bool HasRepos => Repos.Count > 0;
+    public bool LibrarySupported => LibraryDrive.Supported;
+    public string LibraryIcon => LibraryOn ? "cloud-check" : "cloud-off";
     public string JobText => Job?.ProgressMessage ?? Job?.Message ?? Job?.Stage ?? "Working";
 
     /// <summary>Folder picker, supplied by the window.</summary>
@@ -123,7 +133,73 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         await EnterAsync(user, client.BaseUrl.Host);
         await ApplyStudioToolsAsync(client);
         await SignInGitAsync(client);
+        await StartLibraryAsync();
     }
+
+    /// <summary>Puts the Library in Explorer, with the drive letter you picked.</summary>
+    async Task StartLibraryAsync()
+    {
+        if (Server is null || !LibraryDrive.Supported) return;
+        var (on, letter) = _store.LibraryDrive(Server.BaseUrl.ToString());
+        LetterChoices = [NoLetter, .. LibraryDrive.FreeLetters().Concat(letter is { } l ? [l] : []).Distinct().Order().Select(c => $"{c}:")];
+        _libraryLetter = letter is { } current ? $"{current}:" : NoLetter;
+        OnPropertyChanged(nameof(LibraryLetter));
+        _libraryOn = on;
+        OnPropertyChanged(nameof(LibraryOn));
+        OnPropertyChanged(nameof(LibraryIcon));
+        if (!on) { LibraryStatus = "Off"; return; }
+        _drive = LibraryDrive.Create(Server, User?.Name ?? "this PC");
+        if (_drive is null) return;
+        _drive.Status += status => Avalonia.Threading.Dispatcher.UIThread.Post(() => LibraryStatus = status);
+        try
+        {
+            await _drive.StartAsync();
+            if (letter is { } l && LibraryDrive.MapLetter(l, _drive.Root)) _mappedLetter = l;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            LibraryStatus = "Couldn't add the Library to File Explorer";
+            await StopLibraryAsync();
+        }
+    }
+
+    async Task StopLibraryAsync(bool remove = false)
+    {
+        if (_drive is null) return;
+        if (_mappedLetter is { } letter) LibraryDrive.UnmapLetter(letter, _drive.Root);
+        _mappedLetter = null;
+        if (remove) await _drive.RemoveAsync(); else await _drive.DisposeAsync();
+        _drive = null;
+        LibraryStatus = "Off";
+    }
+
+    partial void OnLibraryOnChanged(bool value)
+    {
+        if (Server is null) return;
+        _store.SetLibraryDrive(Server.BaseUrl.ToString(), value, LetterOf(LibraryLetter));
+        _ = value ? StartLibraryAsync() : StopLibraryAsync(remove: true);
+    }
+
+    partial void OnLibraryLetterChanged(string value)
+    {
+        if (Server is null) return;
+        _store.SetLibraryDrive(Server.BaseUrl.ToString(), LibraryOn, LetterOf(value));
+        if (_drive is null) return;
+        if (_mappedLetter is { } old) LibraryDrive.UnmapLetter(old, _drive.Root);
+        _mappedLetter = LetterOf(value) is { } letter && LibraryDrive.MapLetter(letter, _drive.Root) ? letter : null;
+    }
+
+    static char? LetterOf(string choice) => choice.Length == 2 && choice[1] == ':' ? choice[0] : null;
+
+    [RelayCommand]
+    void OpenLibrary()
+    {
+        if (_drive is null) return;
+        var target = _mappedLetter is { } letter ? $"{letter}:\\" : $"\"{_drive.Root}\"";
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", target) { UseShellExecute = true });
+    }
+
+    [RelayCommand] Task SyncLibrary() => _drive?.SyncAsync() ?? Task.CompletedTask;
 
     /// <summary>Hides tools the studio turned off, and Admin for non-admins.</summary>
     async Task ApplyStudioToolsAsync(ServerClient client)
@@ -264,6 +340,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             {
                 try { await _engine.SetCredentialsAsync(Server.BaseUrl, "", null); } catch (WorkstationException) { }
             }
+            await StopLibraryAsync();
             await Server.SignOutAsync();
             _store.SetSession(url, null);
         }
