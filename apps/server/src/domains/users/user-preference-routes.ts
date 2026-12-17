@@ -97,9 +97,9 @@ const userPreferenceSchema = z
     userNotificationSoundVolume: z.number().min(0).max(100).optional(),
     userToastPosition: z.enum(["top-right", "top-left", "bottom-right", "bottom-left"]).optional(),
     browserNotifications: z.boolean().optional(),
-    userShortcutProfile: z
-      .enum(["default", "editor", "producer", "qa", "custom"])
-      .optional(),
+    // Retired settings that nothing read. Still accepted so older clients can
+    // save, then dropped before the preferences are stored.
+    userShortcutProfile: z.unknown().optional(),
     userCommandPaletteHotkey: z.string().max(80).optional(),
     userPinnedToolsCsv: z.string().max(2000).optional(),
     userReducedContrast: z.boolean().optional(),
@@ -111,9 +111,7 @@ const userPreferenceSchema = z
     userLargeClickTargets: z.boolean().optional(),
     userStatusPalette: z.enum(["default", "color-vision-safe", "monochrome"]).optional(),
     userFocusModeDefault: z.boolean().optional(),
-    userDefaultFilterScope: z
-      .enum(["mine", "team", "project", "all"])
-      .optional(),
+    userDefaultFilterScope: z.unknown().optional(),
     notifyCardCreated: z.boolean().optional(),
     notifyCardMoved: z.boolean().optional(),
     notifyCardCompleted: z.boolean().optional(),
@@ -172,6 +170,8 @@ const userPreferenceSchema = z
   })
   .strict();
 
+/** Saved by older Settings pages; nothing reads them. Removed from stored preferences on the next save. */
+const RETIRED_PREFERENCE_KEYS = ["userShortcutProfile", "userDefaultFilterScope"] as const;
 /** Notification controls replaced by the category grid and each project's bell. */
 const RETIRED_NOTIFICATION_PREFERENCE_KEYS = ["notificationToolModes", "notificationPriorityFloor", "notificationEscalationMode"] as const;
 
@@ -255,6 +255,7 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
       ...(body.preferences || {}),
       userAutoSaveDrafts: true,
     };
+    for (const key of RETIRED_PREFERENCE_KEYS) delete (preferences as Record<string, unknown>)[key];
     // Null means reset, not an explicit stored value which shadows parent defaults.
     if (body.preferences?.userCalendarDefaultView === null) delete preferences.userCalendarDefaultView;
     // Each project's level is set from that project, one at a time, so merge
