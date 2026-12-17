@@ -16,7 +16,6 @@ const CONTROLS: readonly ClusterSettingsSearchEntry<SettingsSection>[] = [
   { id: "quiet-hours", label: "Quiet hours and digest", section: "notifications", keywords: "mute timezone schedule time weekly daily", targetId: "account-quiet-hours-v11" },
   { id: "notification-tools", label: "Tool notification levels", section: "notifications", keywords: "project mutes important events" },
   { id: "profile", label: "Display name and personal profile", section: "profile", keywords: "avatar bio pronouns email phone contact preferred name skills" },
-  { id: "privacy", label: "Presence and visibility", section: "privacy", keywords: "invisible available busy focus away" },
   { id: "security-pin", label: "Security PIN", section: "privacy", keywords: "keypad protected operations" },
   { id: "sessions", label: "Sessions and devices", section: "privacy", keywords: "revoke signed in security privacy" },
   { id: "start-screen", label: "Default landing screen", section: "navigation", keywords: "start screen launch taskbar" },

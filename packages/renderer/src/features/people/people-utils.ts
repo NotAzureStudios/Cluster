@@ -27,6 +27,11 @@ export function presenceLabel(user?: Pick<UserActivitySummary, "status" | "lastS
   return personPresenceLabel(user || null);
 }
 
+/** Appear offline is the one switch for hiding your presence; the older profile switch counts too. */
+export function appearsOffline(user?: Pick<User, "connectionVisibility" | "profileShowStatus"> | null) {
+  return user?.connectionVisibility === "invisible" || user?.profileShowStatus === false;
+}
+
 export function canViewSensitiveProfile(viewer: User, profile?: Pick<UserActivitySummary, "id" | "privateProfile"> | null) {
   if (!profile) return false;
   if (viewer.isAdmin || viewer.id === profile.id) return true;
