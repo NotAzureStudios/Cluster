@@ -31,9 +31,11 @@ export function InventoryWorkspacePage({ isAdmin, pinConfigured, initialSection 
   // A label's QR code opens #inventory/assets/<id>.
   const routed = typeof window !== "undefined" ? parseNavigationRoute(window.location.hash) : null;
   const qrAsset = isAdmin && routed?.route === "inventory" && routed.section === "assets" && routed.subsection ? String(routed.subsection) : "";
-  const wanted = areaOf(initialSection);
+  // Links like #inventory/domains/<id> open that area with the item selected.
+  const linked = !initialSection && routed?.route === "inventory" && AREAS.some((entry) => entry.id === areaOf(routed.section as InventorySection)) ? routed : null;
+  const wanted = areaOf(initialSection || (linked?.section as InventorySection | undefined));
   const [area, setArea] = useState<InventoryArea>(wanted && (isAdmin || wanted === "mine") ? wanted : isAdmin ? "overview" : "mine");
-  const [focus, setFocus] = useState({ id: "", nonce: 0 });
+  const [focus, setFocus] = useState({ id: linked && !qrAsset ? String(linked.subsection || "") : "", nonce: 0 });
   const [attention, setAttention] = useState<Attention | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
