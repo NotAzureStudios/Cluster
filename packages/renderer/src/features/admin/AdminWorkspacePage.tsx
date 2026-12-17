@@ -34,7 +34,6 @@ import { OperationsCenterPanel } from "./BackgroundJobsPanel";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { OperationsEvidencePanel } from "./OperationsEvidencePanel";
 import { OperationsIncidentsPanel } from "./OperationsIncidentsPanel";
-import { SecurityCenterPanel } from "./SecurityCenterPanel";
 import { OperationsSystemsPanel } from "./OperationsSystemsPanel";
 import { adminUserNeedsAccessReview, adminUserNeedsOnboarding, buildAdminWorkspaceNav, coerceAdminWorkspaceSection, canonicalAdminOperationsSection, ADMIN_OPERATIONS_CONTEXT, ADMIN_HEALTH_TABS, adminHealthTab, deriveAdminOperationsState, filterAdminUsers, type AdminUserListMode } from "./admin-workspace-state";
 import { displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
@@ -1045,9 +1044,8 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
       items={buildAdminWorkspaceNav(scope, { userCount: users.length, pendingApprovals: adminPendingApprovals }).flatMap((item): CompactSectionNavItem<AdminSection>[] => {
         const context = scope === "operations" ? ADMIN_OPERATIONS_CONTEXT[item.id as keyof typeof ADMIN_OPERATIONS_CONTEXT] : undefined;
         const label = item.label;
-        if (!context) return [{ id: item.id, label, detail: item.detail }];
-        return context.map((destination) => ({ id: destination.id as AdminSection, label: destination.label, group: item.label,
-          detail: destination.id === "approvals" ? item.detail : undefined, detailTone: destination.id === "approvals" && adminPendingApprovals ? "warning" as const : undefined }));
+        if (!context) return [{ id: item.id, label, detail: item.detail, detailTone: item.id === "approvals" && adminPendingApprovals ? "warning" as const : undefined }];
+        return context.map((destination) => ({ id: destination.id as AdminSection, label: destination.label, group: item.label }));
       })}
     >
 
@@ -1075,12 +1073,6 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
         {adminSection === "persistence" ? <PersistenceBridgePanel /> : null}
         {adminSection === "diagnostics" ? <AdminDiagnosticsPanel /> : null}
       </div>}
-
-      {adminSection === "security-center" && (
-        <div className="admin-consolidated-stack-v15">
-          <SecurityCenterPanel onOpenServerConfig={onOpenServerConfig} />
-        </div>
-      )}
 
       {(adminSection === "reports" || canonicalAdminOperationsSection(adminSection) === "reports") && (
         <div className="admin-reports-stack-v470">

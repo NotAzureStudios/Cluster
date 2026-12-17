@@ -13,7 +13,7 @@ type SecurityFinding = {
   remediation: string;
 };
 
-type SecurityPosture = {
+export type SecurityPosture = {
   healthy: boolean;
   activeUsers: number;
   mfaEnabledUsers: number;
@@ -65,30 +65,38 @@ function findingTone(severity: SecurityFinding["severity"]) {
   return severity === "critical" ? "danger" : severity === "warning" ? "warning" : "";
 }
 
-export function SecurityCenterPanel({ onOpenServerConfig }: { onOpenServerConfig?: () => void }) {
-  const [posture, setPosture] = useState<SecurityPosture | null>(null);
+/** Findings, recent security events and the audit chain. It is the top of
+ * the one Security page in Server settings, above the policy that page sets.
+ * When the page already holds the posture it passes it in, so the chips and
+ * findings change as soon as a new policy is applied, with no second read. */
+export function SecurityCenterPanel({ posture: suppliedPosture }: { posture?: SecurityPosture | null } = {}) {
+  const external = suppliedPosture !== undefined;
+  const [ownPosture, setOwnPosture] = useState<SecurityPosture | null>(null);
+  const posture = external ? suppliedPosture : ownPosture;
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [integrity, setIntegrity] = useState<IntegrityResult | null>(null);
-  const [status, setStatus] = useState("Loading Security Center...");
+  const [status, setStatus] = useState("Loading security evidence...");
+  const [eventsLoaded, setEventsLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const loadingRef = useRef(false);
 
   async function load(silent = false) {
     if (loadingRef.current) return;
     loadingRef.current = true;
-    if (!silent) setStatus("Loading Security Center...");
+    if (!silent) setStatus("Loading security evidence...");
     try {
       const [postureResult, eventResult, integrityResult] = await Promise.all([
-        api<{ ok: true; posture: SecurityPosture }>("/api/admin/security/posture"),
+        external ? Promise.resolve(null) : api<{ ok: true; posture: SecurityPosture }>("/api/admin/security/posture"),
         api<SecurityEvent[]>("/api/security/events?limit=40"),
         api<IntegrityResult>("/api/security/events/integrity"),
       ]);
-      setPosture(postureResult.posture);
+      if (postureResult) setOwnPosture(postureResult.posture);
       setEvents(Array.isArray(eventResult) ? eventResult : []);
       setIntegrity(integrityResult);
+      setEventsLoaded(true);
       setStatus(`Security evidence refreshed ${new Date().toLocaleTimeString()}.`);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Security Center could not be loaded.");
+      setStatus(error instanceof Error ? error.message : "Security evidence could not be loaded.");
     } finally {
       loadingRef.current = false;
     }
@@ -111,11 +119,6 @@ export function SecurityCenterPanel({ onOpenServerConfig }: { onOpenServerConfig
     }
   }
 
-  function openSecurityConfig() {
-    window.sessionStorage.setItem("cluster-server-config-section", "security");
-    onOpenServerConfig?.();
-  }
-
   const critical = posture?.findings.filter((finding) => finding.severity === "critical").length || 0;
   const warnings = posture?.findings.filter((finding) => finding.severity === "warning").length || 0;
   const failures = events.filter((event) => String(event.result).toUpperCase() === "FAILURE").length;
@@ -130,12 +133,11 @@ export function SecurityCenterPanel({ onOpenServerConfig }: { onOpenServerConfig
   ];
 
   return (
-    <section className="ao security-center-v510" aria-label="Security Center">
+    <section className="ao security-center-v510" aria-label="Security findings and events">
       <div className="ao-bar">
         <div className="ao-chips">{chips.map((chip) => <span key={chip.label} className="ao-chip" data-tone={chip.tone || undefined} title={chip.title}><span>{chip.label}</span><b>{chip.value}</b></span>)}</div>
         <span className="ao-bar__end">
           <ClusterButton type="button" size="compact" variant="quiet" onClick={() => void exportAuditEvidence()} disabled={exporting}>{exporting ? "Exporting…" : "Export evidence"}</ClusterButton>
-          {onOpenServerConfig ? <ClusterButton type="button" size="compact" variant="secondary" onClick={openSecurityConfig}>Security policy</ClusterButton> : null}
         </span>
       </div>
 
@@ -148,7 +150,7 @@ export function SecurityCenterPanel({ onOpenServerConfig }: { onOpenServerConfig
               <span className="ao-row__main"><b title={finding.title}>{finding.title}</b><small className="ao-wrap">{finding.remediation || finding.detail}</small></span>
               <span className="ao-pill" title={finding.detail}>{finding.severity}</span>
             </li>)}
-          </ul> : <p className="ao-empty">{posture ? "No findings." : status}</p>}
+          </ul> : <p className="ao-empty">{posture ? "No findings." : external ? "Security posture has not loaded yet." : status}</p>}
         </section>
 
         <section className="ao-card" aria-label="Security events">
@@ -162,7 +164,7 @@ export function SecurityCenterPanel({ onOpenServerConfig }: { onOpenServerConfig
                 <span className="ao-row__end"><small>{timeLabel(event.occurredAt)}</small></span>
               </li>;
             })}
-          </ul> : <p className="ao-empty">No events yet.</p>}
+          </ul> : <p className="ao-empty">{eventsLoaded ? "No events yet." : status}</p>}
         </section>
       </div>
     </section>
