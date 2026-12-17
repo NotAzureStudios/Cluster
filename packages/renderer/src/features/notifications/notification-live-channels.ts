@@ -3,9 +3,7 @@ import { isMandatorySecurityNotification } from "./notification-mandatory-securi
 import {
   notificationCategoryEnabled,
   notificationEffectiveDelivery,
-  notificationPriorityAllowed,
   notificationProjectAllowed,
-  notificationToolAllowed,
 } from "./notification-preferences";
 
 type LiveCandidate = {
@@ -36,8 +34,6 @@ export function notificationLiveChannels(
   const priority = String(item.priority || "normal");
   const mandatory = isMandatorySecurityNotification(item);
   if (!mandatory && (!notificationCategoryEnabled(source, category)
-    || !notificationPriorityAllowed(source, priority, category)
-    || !notificationToolAllowed(source, item.tool, priority, category)
     || !notificationProjectAllowed(source, item.projectId, category, priority))) return NONE;
 
   const stored = item.metadata?.notificationPolicy;

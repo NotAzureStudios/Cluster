@@ -808,7 +808,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const [section, setSection] = useState<ServerConfigSection>(() => {
     const requested = initialSection || window.sessionStorage.getItem("cluster-server-config-section");
     window.sessionStorage.removeItem("cluster-server-config-section");
-    return (["overview", "performance", "network", "domains", "security", "storage", "backups", "maintenance", "integrations"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "overview";
+    return (["performance", "network", "domains", "security", "storage", "backups", "maintenance", "integrations"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "performance";
   });
   useEffect(() => {
     if (section === "performance") void refreshGovernorRuntime();
@@ -1381,7 +1381,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     await refreshBackups();
   }
   if (loading) return <SettingsLoadingState label="Loading server configuration" />;
-  const configuredExtensionCount = webhookEndpoints.filter((endpoint) => endpoint.enabled).length;
   const changedFields = SERVER_CONFIG_FIELDS.filter((field) => JSON.stringify(settings[field.key]) !== JSON.stringify(savedSettings[field.key]));
   const restartDirtyCount = changedFields.filter((field) => field.restart).length;
   const networkDeploymentPending = networkDeployment?.state === "staged" ||
@@ -1448,7 +1447,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     );
   }
   const sectionLabels: Array<{ id: ServerConfigSection; label: string; icon: ClusterIconName }> = [
-    { id: "overview", label: "Overview", icon: "home" },
     { id: "performance", label: "Performance", icon: "settings" },
     { id: "maintenance", label: "Updates & maintenance", icon: "tools" },
     { id: "network", label: "Network", icon: "cloud" },
@@ -1511,202 +1509,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             : field.restart ? "restart" : "protected",
         }))}
       />}
-
-      {section === "overview" && (
-        <div className="server-config-overview-v238">
-          <ServerUpdateControls owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />
-          <div className="server-config-metrics-v238">
-            <ClusterButton unstyled type="button" onClick={() => selectSection("security")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="lock" aria-hidden="true" /><span>Security</span></div>
-              <strong>{securityDiagnostics ? securityDiagnostics.ok ? "Reported OK" : "Needs review" : "Not checked"}</strong>
-              <SettingsStateChip tone={!securityDiagnostics ? "neutral" : securityDiagnostics.ok && !(securityDiagnostics.notes?.length) ? "success" : "warning"}>{!securityDiagnostics ? "No diagnostics yet" : `${securityDiagnostics.notes?.length || 0} diagnostic notes`}</SettingsStateChip>
-            </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("security")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="users" aria-hidden="true" /><span>Sessions</span></div>
-              <strong>{serverSessions.length}</strong>
-              <SettingsStateChip tone="neutral" icon="user">{securityDiagnostics?.activeSessions ?? serverSessions.length} reported active</SettingsStateChip>
-            </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("backups")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="archive" aria-hidden="true" /><span>Backups</span></div>
-              <strong>{serverBackups.length}</strong>
-              <SettingsStateChip tone={securityDiagnostics?.latestBackup?.verification?.ok === true ? "success" : securityDiagnostics?.latestBackup ? "warning" : "neutral"}>{securityDiagnostics?.latestBackup?.verification?.ok === true ? "Latest verified" : securityDiagnostics?.latestBackup ? "Verification needed" : "No backup evidence"}</SettingsStateChip>
-            </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("integrations")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="code" aria-hidden="true" /><span>API &amp; webhooks</span></div>
-              <strong>{configuredExtensionCount}</strong>
-              <SettingsStateChip tone="neutral" icon="link">Enabled endpoints</SettingsStateChip>
-            </ClusterButton>
-            <ClusterButton unstyled type="button" onClick={() => selectSection("network")}>
-              <div className="server-config-stat-head-v103"><ClusterIcon name="cloud" aria-hidden="true" /><span>Private API</span></div>
-              <strong>{settings.serverPort || 4000}</strong>
-              <SettingsStateChip tone={settings.serverHost && !["127.0.0.1", "localhost", "::1"].includes(settings.serverHost) ? "warning" : "neutral"} icon="lock">Configured host: {settings.serverHost || "127.0.0.1"}</SettingsStateChip>
-            </ClusterButton>
-          </div>
-
-          <div className="server-config-overview-grid-v238">
-            <section className="panel server-config-runtime-v238">
-              <div className="server-config-group-head-v238">
-                <h2>Effective runtime</h2>
-                <span>Read only</span>
-              </div>
-              <dl>
-                <div>
-                  <dt>Data root</dt>
-                  <dd>
-                    <code>{settings.dataRoot || "—"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Upload root</dt>
-                  <dd>
-                    <code>{settings.uploadRoot || "—"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Database URL</dt>
-                  <dd>
-                    <code>{settings.databaseUrl || "—"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Config file</dt>
-                  <dd>
-                    <code>{settings.configPath || "—"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Public API</dt>
-                  <dd>
-                    <code>{settings.publicApiUrl || "—"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Public web</dt>
-                  <dd>
-                    <code>{settings.publicWebUrl || "—"}</code>
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className="panel server-config-health-v238">
-              <div className="server-config-group-head-v238">
-                <h2>Security state</h2>
-                <span>{securityDiagnostics?.ok ? "Pass" : "Review"}</span>
-              </div>
-              <div className="server-config-health-grid-v238">
-                <div>
-                  <span>Authentication</span>
-                  <strong>{securityDiagnostics?.authRequired ? "Required" : "Open"}</strong>
-                </div>
-                <div>
-                  <span>Discord gate</span>
-                  <strong>{securityDiagnostics?.discordLinkRequired ? "Required" : "Optional"}</strong>
-                </div>
-                <div>
-                  <span>Secure cookies</span>
-                  <strong>{securityDiagnostics?.secureCookies ? "On" : "Off"}</strong>
-                </div>
-                <div>
-                  <span>Rate limit</span>
-                  <strong>{securityDiagnostics?.rateLimitEnabled ? "On" : "Off"}</strong>
-                </div>
-                <div>
-                  <span>Origin checks</span>
-                  <strong>{securityDiagnostics?.mutationOriginRequired ? "On" : "Off"}</strong>
-                </div>
-                <div>
-                  <span>Security headers</span>
-                  <strong>{securityDiagnostics?.securityHeadersEnabled ? "On" : "Off"}</strong>
-                </div>
-                <div>
-                  <span>Encrypted secrets</span>
-                  <strong>{securityDiagnostics?.secretsEncryptedAtRest ? "On" : "Off"}</strong>
-                </div>
-                <div>
-                  <span>Audit rows</span>
-                  <strong>{securityDiagnostics?.auditRows ?? "—"}</strong>
-                </div>
-                <div>
-                  <span>Live clients</span>
-                  <strong>{securityDiagnostics?.collaboration?.streamConnections ?? "—"}</strong>
-                </div>
-              </div>
-            </section>
-
-            <section className="panel server-config-notes-v238">
-              <div className="server-config-group-head-v238">
-                <h2>Action queue</h2>
-                <span>{securityDiagnostics?.notes?.length || 0}</span>
-              </div>
-              {securityDiagnostics?.notes?.length ? (
-                <ul>
-                  {securityDiagnostics.notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              ) : (
-                <ClusterEmptyState compact kind="empty" title="No diagnostic warnings" description="Current server diagnostics are within expected operating limits." />
-              )}
-              <div className="button-row compact">
-                <ClusterButton type="button" variant="secondary" onClick={() => selectSection("security")}>
-                  Review security
-                </ClusterButton>
-                <ClusterButton type="button" variant="quiet" onClick={() => setStatus("Retention is managed in Studio Settings → Privacy & data.")}>
-                  Retention policy location
-                </ClusterButton>
-              </div>
-            </section>
-
-            <section className="panel server-config-release-v238">
-              <div className="server-config-group-head-v238">
-                <h2>Release and collaboration</h2>
-                <span>{securityDiagnostics?.qualityGate?.workflowConfigured ? "Configured" : "Check"}</span>
-              </div>
-              <dl>
-                <div>
-                  <dt>Verification</dt>
-                  <dd>
-                    <code>{securityDiagnostics?.qualityGate?.verificationCommand || "npm run verify"}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Routes audited</dt>
-                  <dd>{securityDiagnostics?.qualityGate?.routeAudit?.routeCount ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Audit findings</dt>
-                  <dd>{securityDiagnostics?.qualityGate?.routeAudit?.findings ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Active rooms</dt>
-                  <dd>{securityDiagnostics?.collaboration?.activeRooms ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Presence sessions</dt>
-                  <dd>{securityDiagnostics?.collaboration?.presenceSessions ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Pending broadcasts</dt>
-                  <dd>{securityDiagnostics?.collaboration?.pendingBroadcasts ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Failed stream writes</dt>
-                  <dd>{securityDiagnostics?.collaboration?.failedWriteCount ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Retained actions</dt>
-                  <dd>{securityDiagnostics?.collaboration?.retainedActions ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Transport</dt>
-                  <dd>{securityDiagnostics?.collaboration?.transport || "—"}</dd>
-                </div>
-              </dl>
-            </section>
-          </div>
-        </div>
-      )}
 
       {section === "network" && (
         <>

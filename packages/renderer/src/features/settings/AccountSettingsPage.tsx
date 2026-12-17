@@ -30,12 +30,11 @@ import { setToastPosition, showToast } from "../../core/toasts";
 import { DesignSystemPreview } from "../../components/DesignSystemPreview";
 import { AppearanceShellPreview } from "./AppearanceShellPreview";
 import { SyncSettingsPanel } from "../../components/SyncStatusIndicator";
-import { ErrorCodeReferencePanel } from "./ErrorCodeReferencePanel";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
 
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
-import { NOTIFICATION_CATEGORIES, NOTIFICATION_TOOLS, NOTIFICATION_TOOL_DETAILS, normalizedNotificationCategoryDelivery, normalizedNotificationToolModes, type NotificationToolMode } from "../notifications/notification-preferences";
+import { normalizedNotificationCategoryDelivery } from "../notifications/notification-preferences";
 import { SettingsLoadingState } from "../../components/LoadingState";
 import { AccountAccessibilitySettingsSection } from "./AccountAccessibilitySettingsSection";
 import { DevicePerformanceSettingsSection } from "./DevicePerformanceSettingsSection";
@@ -122,7 +121,6 @@ type ProfileForm = {
   timezone: string;
   workLocation: string;
   profileBio: string;
-  skillsCsv: string;
   expertise: NonNullable<User["expertise"]>;
   workingHours: NonNullable<User["workingHours"]>;
   customProfileFields: Record<string, unknown>;
@@ -137,6 +135,21 @@ type ProfileForm = {
   profileShowStatus: boolean;
 };
 
+// Expertise is the one list on the profile. Skills is the same data without a
+// level, so any skill that is not already an expertise entry is carried over as
+// "working" rather than dropped.
+function expertiseWithLegacySkills(user: User): NonNullable<User["expertise"]> {
+  const expertise = [...(user.expertise || [])];
+  const known = new Set(expertise.map((item) => item.name.trim().toLowerCase()));
+  for (const raw of user.skills || []) {
+    const name = String(raw || "").trim();
+    if (!name || known.has(name.toLowerCase())) continue;
+    known.add(name.toLowerCase());
+    expertise.push({ name, level: "working", years: null });
+  }
+  return expertise.slice(0, 40);
+}
+
 function profileFormFromUser(user: User): ProfileForm {
   return {
     displayName: user.displayName || "",
@@ -147,12 +160,13 @@ function profileFormFromUser(user: User): ProfileForm {
     timezone: user.timezone || "",
     workLocation: user.workLocation || "",
     profileBio: user.profileBio || "",
-    skillsCsv: (user.skills || []).join(", "),
-    expertise: (user.expertise || []).slice(0, 40),
+    expertise: expertiseWithLegacySkills(user),
     workingHours: { ...(user.workingHours || {}), timezone: user.timezone || String(user.workingHours?.timezone || "") || null },
     customProfileFields: { ...(user.customProfileFields || {}) },
     profileWebsite: user.profileWebsite || "",
-    profileDiscordUsername: user.profileDiscordUsername || user.discordUsername || "",
+    // A linked Discord account is the single source for the Discord name, so the
+    // typed copy is cleared and the server falls back to the linked identity.
+    profileDiscordUsername: user.discordUserId ? "" : user.profileDiscordUsername || user.discordUsername || "",
     profilePreferredContact: (["cluster", "discord", "email", "phone"].includes(String(user.profilePreferredContact)) ? user.profilePreferredContact : "cluster") as ProfileForm["profilePreferredContact"],
     profilePinnedProjectIds: (user.profilePinnedProjectIds || []).slice(0, 4),
     profileShowEmail: Boolean(user.profileShowEmail),
@@ -164,7 +178,7 @@ function profileFormFromUser(user: User): ProfileForm {
 }
 
 export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, currentUser, onUserUpdated, initialSection = "privacy", onSectionChange }: AccountSettingsPageProps) {
-  const { userPreferenceSettingsPayload, projectTypeBadge, applyCustomization, appearanceKeys } = ACCOUNT_SETTINGS_DEPENDENCIES;
+  const { userPreferenceSettingsPayload, applyCustomization, appearanceKeys } = ACCOUNT_SETTINGS_DEPENDENCIES;
   const [settings, setSettings] = useState<Settings>({});
   const [heldAccountDraft, setHeldAccountDraft] = useState<{ settings?: Settings; personalAccentColor?: string; theme?: AppTheme } | null>(null);
   // Read-version of the original Account Settings snapshot, not a freshly fetched
@@ -184,7 +198,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const [presenceStatusMessage, setPresenceStatusMessage] = useState(currentUser.statusMessage || "");
   const [presenceVisibility, setPresenceVisibility] = useState<ConnectionVisibility>(currentUser.connectionVisibility === "invisible" ? "invisible" : "visible");
   const [presenceBusy, setPresenceBusy] = useState(false);
-  const [skillDraft, setSkillDraft] = useState("");
   const [expertiseDraft, setExpertiseDraft] = useState("");
   const [expertiseLevel, setExpertiseLevel] = useState<"learning" | "working" | "advanced" | "expert">("working");
   const [personalAccentColor, setPersonalAccentColor] = useState(currentUser.personalAccentColor || "#57c1ff");
@@ -204,6 +217,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const [dirty, setDirty] = useState(false);
   const [settingsProjects, setSettingsProjects] = useState<Project[]>([]);
   const runtimeInfo = useMemo(() => getClusterRuntimeInfo(), []);
+  /* Every Desktop control needs the native shell, so the page only exists in the desktop app. */
+  const isDesktopApp = runtimeInfo.kind === "desktop";
   const [desktopServerUrl, setDesktopServerUrl] = useState(runtimeInfo.serverUrl || "");
   const [desktopConnectionStatus, setDesktopConnectionStatus] = useState("");
   const [desktopConnectionBusy, setDesktopConnectionBusy] = useState(false);
@@ -378,10 +393,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           notifyUpcomingEvents: true,
           notifyDueDates: true,
           notificationLookaheadDays: 7,
-          notificationProjectModes: {},
-          notificationToolModes: {},
-          notificationPriorityFloor: "all",
-          notificationEscalationMode: "standard",
           notificationCategoryDelivery: { activity: "toast", mentions: "toast", approvals: "toast", delivery: "toast", qa: "toast", schedule: "toast", work: "toast", system: "toast" },
           notificationQuietHoursBehavior: "critical-only",
           notificationDiscordDelivery: "action-required",
@@ -517,24 +528,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     setProfileDirty(true);
     setProfileForm((current) => ({ ...current, [key]: value }));
   }
-  const profileSkills = useMemo(() => [...new Set(profileForm.skillsCsv.split(",").map((skill) => skill.trim()).filter(Boolean))].slice(0, 40), [profileForm.skillsCsv]);
-  function addProfileSkill(value = skillDraft) {
-    const next = String(value || "").trim().replace(/,+$/g, "");
-    if (!next || profileSkills.some((skill) => skill.toLowerCase() === next.toLowerCase()) || profileSkills.length >= 40) {
-      setSkillDraft("");
-      return;
-    }
-    patchProfile("skillsCsv", [...profileSkills, next].join(", "));
-    setSkillDraft("");
-  }
-  function removeProfileSkill(skill: string) {
-    patchProfile("skillsCsv", profileSkills.filter((item) => item !== skill).join(", "));
-  }
   function addExpertise() {
     const name = expertiseDraft.trim();
     if (!name || profileForm.expertise.some((item) => item.name.toLowerCase() === name.toLowerCase()) || profileForm.expertise.length >= 40) return;
     patchProfile("expertise", [...profileForm.expertise, { name, level: expertiseLevel }]);
-    if (!profileSkills.some((skill) => skill.toLowerCase() === name.toLowerCase())) patchProfile("skillsCsv", [...profileSkills, name].join(", "));
     setExpertiseDraft("");
   }
   function removeExpertise(name: string) { patchProfile("expertise", profileForm.expertise.filter((item) => item.name !== name)); }
@@ -584,9 +581,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     setProfileSaveError(null);
     setStatus("Saving profile…");
     try {
-      const { skillsCsv, ...profilePayload } = profileForm;
-      const skills = [...new Set(skillsCsv.split(",").map((skill) => skill.trim()).filter(Boolean))].slice(0, 40);
-      const result = await api<{ ok: boolean; user: User }>("/api/me/profile", { method: "PATCH", body: JSON.stringify({ ...profilePayload, skills, personalAccentColor, expectedProfileRevision: currentUser.profileRevision || undefined }) });
+      // Skills mirrors Expertise names for servers that only read the older field.
+      const skills = profileForm.expertise.map((item) => item.name);
+      const result = await api<{ ok: boolean; user: User }>("/api/me/profile", { method: "PATCH", body: JSON.stringify({ ...profileForm, skills, personalAccentColor, expectedProfileRevision: currentUser.profileRevision || undefined }) });
       if (!securityRequestsRef.current.isCurrent(ticket)) return;
       // After successful commit, local UI callback errors are not a failed save.
       setProfileForm(profileFormFromUser(result.user));
@@ -1133,20 +1130,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (isCurrentMfaOwner(owner)) setStatus(error instanceof Error ? error.message : "MFA could not be disabled.");
     } finally { finishMfaAction(owner); }
   }
-  const settingsSections = buildAccountSettingsSections({
-    profile: profileForm.profilePreferredContact,
-    privacy: presenceVisibility === "invisible" ? "offline" : presenceAvailability,
-    notifications: settings.userDigestCadence || `${settings.notificationLookaheadDays || 7} days`,
-    appearance: settings.interfaceDensity || "compact",
-    navigation: settings.userStartScreen || "dashboard",
-    accessibility: settings.userMotionPreference || "system",
-    desktop: runtimeInfo.kind === "desktop" ? runtimeInfo.platform : "web preview",
-    licenses: "assigned assets & keys",
-    forms: "available forms",
-    git: "clone tokens",
-  });
+  const settingsSections = buildAccountSettingsSections();
+  const visibleSettingsSections = isDesktopApp ? settingsSections : settingsSections.filter((item) => item.key !== "desktop");
+  const searchEntries = isDesktopApp ? ACCOUNT_SETTINGS_SEARCH_ENTRIES : ACCOUNT_SETTINGS_SEARCH_ENTRIES.filter((entry) => entry.section !== "desktop");
   const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
-  const notificationToolModes = normalizedNotificationToolModes(settings);
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
   if (loading) return <SettingsLoadingState label="Loading account settings" />;
   if (loadError) return (
@@ -1159,7 +1146,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       className="settings-workspace-v298 settings-page-v092 account-settings-page-v267 account-settings-console-v271 settings-console-v269"
       title="Account"
       icon="user"
-      actions={section === "licenses" || section === "forms" || section === "git" ? null : section === "profile" ? (
+      actions={section === "licenses" || section === "forms" || section === "git" || (section === "desktop" && !isDesktopApp) ? null : section === "profile" ? (
         <ClusterButton type="button" variant={profileDirty ? "primary" : "secondary"} onClick={() => void saveProfile()} disabled={profileSaving || !profileDirty}>
           {profileSaving ? "Saving…" : profileDirty ? "Save profile" : "Saved"}
         </ClusterButton>
@@ -1172,10 +1159,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       navLabel="Account settings sections"
       activeId={section}
       onChange={(nextSection) => { setSection(nextSection); onSectionChange?.(nextSection); }}
-      items={settingsSections.map((item) => ({ id: item.key, label: item.label, detail: item.meta, group: item.domain }))}
+      items={visibleSettingsSections.map((item) => ({ id: item.key, label: item.label, group: item.domain }))}
       navTop={<ClusterSettingsSearch
         label="Find account settings"
-        entries={ACCOUNT_SETTINGS_SEARCH_ENTRIES}
+        entries={searchEntries}
         onNavigate={(entry) => {
           setSection(entry.section);
           onSectionChange?.(entry.section);
@@ -1213,7 +1200,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <div className="profile-account-hero-copy-v547">
                   <h3>{profileForm.preferredName || profileForm.displayName || currentUser.username}</h3>
                   <p>@{currentUser.username}{currentUser.title ? ` · ${currentUser.title}` : ""}{currentUser.department ? ` · ${currentUser.department}` : ""}</p>
-                  <div className="profile-account-hero-meta-v547"><span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceLabel({ ...currentUser, status: presenceAvailability })}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileSkills.length} skills</span></div>
+                  <div className="profile-account-hero-meta-v547"><span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceLabel({ ...currentUser, status: presenceAvailability })}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileForm.expertise.length} expertise areas</span></div>
                 </div>
                 <div className="profile-account-color-v547"><span>User color</span><ColorField label="User color" value={personalAccentColor} onChange={(next) => { setPersonalAccentColor(next); setProfileDirty(true); persistAccountDraft(settings, next, theme); applyCustomization(settings, next); }} /></div>
               </section>
@@ -1241,7 +1228,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <label className="field"><span>Location</span><ClusterInput value={profileForm.workLocation} onChange={(event) => patchProfile("workLocation", event.target.value)} placeholder="Studio, city, remote..." /></label>
                     <label className="field"><span>Timezone</span><ClusterTimezoneSelect value={profileForm.timezone} onChange={(value) => patchProfile("timezone", value)} /></label>
                     <label className="field span-2"><span>Bio</span><ClusterTextarea rows={4} maxLength={600} value={profileForm.profileBio} onChange={(event) => patchProfile("profileBio", event.target.value)} placeholder="A short introduction, specialties, or what you work on." /></label>
-                    <div className="field span-2 profile-skill-editor-v473"><span>Skills</span><div className="profile-skill-input-v473"><ClusterInput value={skillDraft} onChange={(event) => setSkillDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addProfileSkill(); } }} placeholder="Add a skill" /><ClusterButton type="button" variant="secondary" onClick={() => addProfileSkill()} disabled={!skillDraft.trim() || profileSkills.length >= 40}>Add</ClusterButton></div><div className="profile-skill-tags-v473">{profileSkills.map((skill) => <ClusterButton type="button" key={skill} className="tag-chip profile-skill-tag-v473" onClick={() => removeProfileSkill(skill)} title={`Remove ${skill}`}>{skill}<span aria-hidden="true"><ClusterIcon name="close" /></span></ClusterButton>)}</div></div>
                   </div>
                 </section>
                 <section className="settings-card-v092 profile-editor-card-v473">
@@ -1251,7 +1237,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowEmail} disabled={!profileForm.email} onCheckedChange={(checked) => patchProfile("profileShowEmail", checked)} label="Public" aria-label="Show email on profile" />
                     <label className="field"><span>Phone</span><ClusterInput inputMode="tel" value={profileForm.phoneNumber} onChange={(event) => patchProfile("phoneNumber", event.target.value)} placeholder="Optional" /></label>
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowPhone} disabled={!profileForm.phoneNumber} onCheckedChange={(checked) => patchProfile("profileShowPhone", checked)} label="Public" aria-label="Show phone on profile" />
-                    <label className="field"><span>Discord username</span><ClusterInput value={profileForm.profileDiscordUsername} onChange={(event) => patchProfile("profileDiscordUsername", event.target.value)} placeholder="username" /></label>
+                    {currentUser.discordUserId
+                      ? <label className="field"><span>Discord</span><ClusterInput value={currentUser.discordUsername ? `@${currentUser.discordUsername}` : "Linked"} readOnly disabled /></label>
+                      : <label className="field"><span>Discord username</span><ClusterInput value={profileForm.profileDiscordUsername} onChange={(event) => patchProfile("profileDiscordUsername", event.target.value)} placeholder="username" /></label>}
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowDiscord} disabled={!profileForm.profileDiscordUsername && !currentUser.discordUsername} onCheckedChange={(checked) => patchProfile("profileShowDiscord", checked)} label="Public" aria-label="Show Discord on profile" />
                     <label className="field span-2"><span>Website / portfolio</span><ClusterInput type="url" value={profileForm.profileWebsite} onChange={(event) => patchProfile("profileWebsite", event.target.value)} placeholder="https://..." /></label>
                     <label className="field span-2"><span>Preferred contact</span><ClusterNativeSelect value={profileForm.profilePreferredContact} onChange={(event) => patchProfile("profilePreferredContact", event.target.value as ProfileForm["profilePreferredContact"])}><option value="cluster">Cluster</option><option value="discord" disabled={!profileForm.profileDiscordUsername && !currentUser.discordUsername}>Discord</option><option value="email" disabled={!profileForm.email}>Email</option><option value="phone" disabled={!profileForm.phoneNumber}>Phone</option></ClusterNativeSelect></label>
@@ -1369,6 +1357,15 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <aside className="ap-preview"><AppearanceShellPreview settings={settings} theme={theme} /></aside>
               </div>
+              <AccountAccessibilitySettingsSection
+                settings={settings}
+                patch={patch}
+                onReset={() => {
+                  const defaults = accessibilityPreferenceDefaults();
+                  setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
+                  setDirty(true);
+                }}
+              />
               <ClusterDisclosureGroup className="settings-component-gallery-v11" title="Design system gallery" summary="Examples of Cluster controls">
                 <DesignSystemPreview />
               </ClusterDisclosureGroup>
@@ -1515,31 +1512,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                       </section>
                     </div>
                     <div className="field">
-                      <label>Minimum priority</label>
-                      <ClusterNativeSelect value={settings.notificationPriorityFloor || "all"} onChange={(e) => patch("notificationPriorityFloor", e.target.value as Settings["notificationPriorityFloor"])}>
-                        <option value="all">All signal</option>
-                        <option value="medium">Normal and above</option>
-                        <option value="high">Important and critical only</option>
-                        <option value="critical">Critical only</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>iPhone</label>
-                      <ClusterNativeSelect value={settings.notificationMobilePush || "all"} onChange={(e) => patch("notificationMobilePush", e.target.value as Settings["notificationMobilePush"])}>
-                        <option value="all">Push everything that would alert you</option>
-                        <option value="important">Important, mentions and requests only</option>
-                        <option value="off">Don't push</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Escalation</label>
-                      <ClusterNativeSelect value={settings.notificationEscalationMode || "standard"} onChange={(e) => patch("notificationEscalationMode", e.target.value as Settings["notificationEscalationMode"])}>
-                        <option value="standard">Standard priority</option>
-                        <option value="action-required">Raise action-required work</option>
-                        <option value="aggressive">Escalate blockers and failures</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
                       <label>Discord delivery</label>
                       <ClusterNativeSelect value={settings.notificationDiscordDelivery || "action-required"} onChange={(e) => patch("notificationDiscordDelivery", e.target.value as Settings["notificationDiscordDelivery"])}>
                         <option value="off">Off</option>
@@ -1599,25 +1571,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                       }
                     }}
                   />
-                </div>
-                <div className="settings-card-v092 span-2 project-notification-settings-v261 notification-tool-settings-v495">
-                  <div className="settings-card-head-v092"><h3>Tool notification levels</h3><span>{NOTIFICATION_TOOLS.filter((tool) => notificationToolModes[tool] !== "off").length}/{NOTIFICATION_TOOLS.length} active</span></div>
-                  <div className="project-notification-list-v261">
-                    {NOTIFICATION_TOOLS.map((tool) => {
-                      const detail = NOTIFICATION_TOOL_DETAILS[tool];
-                      const mode = notificationToolModes[tool];
-                      return <div key={tool} className="project-notification-row-v261"><div><strong>{detail.label}</strong><span>{detail.description}</span></div><ClusterSelect value={mode} options={[{ value: "all", label: "All" }, { value: "important", label: "Important" }, { value: "off", label: "Off" }]} onChange={(value) => patch("notificationToolModes", { ...(settings.notificationToolModes || {}), [tool]: value as NotificationToolMode })} ariaLabel={`${detail.label} notification level`} /></div>;
-                    })}
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2 project-notification-settings-v261">
-                  <div className="settings-card-head-v092"><h3>Project notification levels</h3><span>{settingsProjects.length} projects</span></div>
-                  <div className="project-notification-list-v261">
-                    {settingsProjects.length ? (settingsProjects.filter((project) => !project.archived).map((project) => {
-                      const mode = settings.notificationProjectModes?.[project.id] || "all";
-                      return <div key={project.id} className="project-notification-row-v261"><div><strong>{project.name}</strong><span>{projectTypeBadge(project)} · {project.status || "active"}</span></div><ClusterSelect value={mode} options={[{ value: "all", label: "All" }, { value: "important", label: "Important" }, { value: "off", label: "Off" }]} onChange={(value) => patch("notificationProjectModes", { ...(settings.notificationProjectModes || {}), [project.id]: value as "all" | "important" | "off" })} ariaLabel={`${project.name} notification level`} /></div>;
-                    })) : <p className="muted tight">No projects are available yet.</p>}
-                  </div>
+                  <p className="muted tight">To quiet one project, use the bell on that project.</p>
                 </div>
               </div>
             </div>
@@ -1626,45 +1580,20 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "privacy" && (
             <div className="settings-section-v092 security-pin-section-v267">
               <div className="settings-panel-head-v092">
-                <div>
-                  <h2>Security PIN</h2>
-                  <p className="muted tight">Used for clock and break actions, applying protected settings, project archiving, and completion submission.</p>
-                </div>
+                <h2>Security PIN</h2>
               </div>
               <div className="pin-control-layout-v267">
-                <section className="settings-card-v092 pin-status-card-v267">
-                  <div className="pin-status-icon-v267" data-configured={currentUser.pinConfigured ? "true" : "false"}>••••</div>
-                  <div>
-                    <span className="eyebrow">Status</span>
-                    <h3>{currentUser.pinConfigured ? "PIN configured" : "PIN required"}</h3>
-
-                  </div>
-                  <ClusterButton variant="primary" type="button" onClick={() => void openSecurityPinPad()}>
-                    {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
-                  </ClusterButton>
-                </section>
-                <section className="settings-card-v092 pin-protection-card-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Protected actions</h3>
-                    <span>PIN pad</span>
-                  </div>
-                  <div className="pin-protection-list-v267">
-                    <span>Clock in and out</span>
-                    <span>Apply Studio Settings</span>
-                    <span>Apply Server Configuration</span>
-                    <span>Archive or restore projects</span>
-                    <span>Submit project completion</span>
-                  </div>
-                </section>
-                <section className="settings-card-v092 pin-security-note-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Security controls</h3>
-                    <span>Server enforced</span>
-                  </div>
-                  <p className="muted tight">PINs contain 4–8 digits, are hashed on the server, and lock temporarily after repeated failed attempts.</p>
-                  <ClusterButton variant="secondary" type="button" onClick={() => void openSecurityPinPad()}>
-                    Open PIN pad
-                  </ClusterButton>
+                <section className="settings-card-v092">
+                  <ClusterSettingsRow
+                    label="PIN"
+                    status={currentUser.pinConfigured ? "On" : "Not set"}
+                    description="Clock in and out, apply studio or server settings, archive projects and submit completions."
+                    help="4–8 digits. Hashed on the server and locked for a while after repeated wrong tries."
+                  >
+                    <ClusterButton variant={currentUser.pinConfigured ? "secondary" : "primary"} type="button" onClick={() => void openSecurityPinPad()}>
+                      {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
+                    </ClusterButton>
+                  </ClusterSettingsRow>
                 </section>
                 <BiometricKeysCard />
               </div>
@@ -1817,41 +1746,42 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>
           )}
 
-          {section === "accessibility" && (
-            <AccountAccessibilitySettingsSection
-              settings={settings}
-              patch={patch}
-              onReset={() => {
-                const defaults = accessibilityPreferenceDefaults();
-                setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
-                setDirty(true);
-              }}
-            />
-          )}
 
           {section === "forms" && <MyFormsPanel key={currentUser.id} />}
           {section === "git" && <GitAccessPanel key={currentUser.id} />}
           {section === "licenses" && <MyInventoryLicensesPanel key={currentUser.id} pinConfigured={Boolean(currentUser.pinConfigured)} />}
 
-          {section === "desktop" && (
+          {section === "desktop" && !isDesktopApp && (
+            /* Web only reaches this from the sync Review button: show just the sync queue. */
             <div className="settings-section-v092 desktop-settings-v261">
               <div className="settings-panel-head-v092">
-                <h2>Desktop & device</h2>
+                <h2>Offline sync</h2>
+              </div>
+              <div className="settings-card-v092 span-2 sync-settings-card-v311">
+                <SyncSettingsPanel />
+              </div>
+            </div>
+          )}
+
+          {section === "desktop" && isDesktopApp && (
+            <div className="settings-section-v092 desktop-settings-v261">
+              <div className="settings-panel-head-v092">
+                <h2>Desktop</h2>
               </div>
               <div className="desktop-runtime-card-v261">
                 <div>
-                  <strong>{runtimeInfo.kind === "desktop" ? `Cluster Desktop · ${runtimeInfo.platform}` : "Web browser"}</strong>
-                  <span>{runtimeInfo.kind === "desktop" ? `Native shell connected${runtimeInfo.appVersion ? ` · ${runtimeInfo.appVersion}` : ""}` : "Install and open Cluster Desktop to use device controls."}</span>
+                  <strong>{`Cluster Desktop · ${runtimeInfo.platform}`}</strong>
+                  <span>{runtimeInfo.appVersion ? `Version ${runtimeInfo.appVersion}` : "Native shell"}</span>
                 </div>
-                <b data-ready={runtimeInfo.kind === "desktop" ? "true" : "false"}>{runtimeInfo.kind === "desktop" ? "Connected" : "Web"}</b>
+                <b data-ready="true">Connected</b>
               </div>
               <div className="settings-card-grid-v092">
                 <div className="settings-card-v092 span-2 desktop-server-card-v264">
                   <div className="settings-card-head-v092">
                     <h3>Cluster server</h3>
-                    <span>{runtimeInfo.kind === "desktop" ? "Device setting" : "Desktop only"}</span>
+                    <span>This device</span>
                   </div>
-                  <p className="muted tight">The desktop app can connect to a Cluster Host on this computer, a trusted studio network, or an HTTPS endpoint. Use the Host web address, not the private API port. This address is stored only on this device.</p>
+                  <p className="muted tight">Use the Host web address, not the private API port.</p>
                   <div className="desktop-server-controls-v264">
                     <div className="field">
                       <label>Server URL</label>
@@ -1860,11 +1790,11 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                         value={desktopServerUrl}
                         onChange={(event) => setDesktopServerUrl(event.target.value)}
                         placeholder="http://192.168.1.50:3000"
-                        disabled={runtimeInfo.kind !== "desktop" || desktopConnectionBusy}
+                        disabled={desktopConnectionBusy}
                       />
                     </div>
-                    <ClusterButton variant="secondary" type="button" disabled={runtimeInfo.kind !== "desktop" || desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(false)}>Test</ClusterButton>
-                    <ClusterButton variant="primary" type="button" disabled={runtimeInfo.kind !== "desktop" || desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(true)}>Connect</ClusterButton>
+                    <ClusterButton variant="secondary" type="button" disabled={desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(false)}>Test</ClusterButton>
+                    <ClusterButton variant="primary" type="button" disabled={desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(true)}>Connect</ClusterButton>
                   </div>
                   {desktopConnectionStatus && <p className="desktop-connection-status-v264" role="status">{desktopConnectionStatus}</p>}
                 </div>
@@ -1908,20 +1838,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   </div>
                   <SyncSettingsPanel />
                 </div>
-                <DesktopDevicePackagesPanel available={runtimeInfo.kind === "desktop"} runtimePlatform={String(runtimeInfo.platform || "windows")} />
-                <ErrorCodeReferencePanel />
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Native capabilities</h3>
-                    <span>{runtimeInfo.kind === "desktop" ? "Available" : "Requires desktop app"}</span>
-                  </div>
-                  <div className="desktop-capability-grid-v261">
-                    <span data-ready={runtimeInfo.nativeNotifications}>Native notifications</span>
-                    <span data-ready={runtimeInfo.kind === "desktop"}>Native file pickers</span>
-                    <span data-ready={runtimeInfo.kind === "desktop"}>Isolated server profiles</span>
-                    <span data-ready={runtimeInfo.connectionControl}>Server manager</span>
-                  </div>
-                </div>
+                <DesktopDevicePackagesPanel available runtimePlatform={String(runtimeInfo.platform || "windows")} />
               </div>
             </div>
           )}

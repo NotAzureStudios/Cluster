@@ -31,4 +31,4 @@
 .notification-kind-pill-v252[data-severity="important"] { color: #d89200; border-color: color-mix(in srgb, var(--cluster-amber-400) 60%, var(--cluster-border)); }
 .notification-kind-pill-v252[data-severity="critical"] { color: var(--cluster-red-500); border-color: color-mix(in srgb, var(--cluster-red-500) 55%, var(--cluster-border)); }
 .notification-detail-v252 > .empty-state { min-height: 100% !important; border: 0 !important; background: transparent !important; place-items: center !important; text-align: center !important; }
-.notification-project-policy-v416 select{width:100%;min-height:30px}:root[data-density="dense"] .notification-detail-v252{padding:7px}
+:root[data-density="dense"] .notification-detail-v252{padding:7px}

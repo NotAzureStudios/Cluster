@@ -14,7 +14,7 @@ function load(rel,mocks={}){
  return module.exports;
 }
 const shared=load('packages/shared/src/notification-quiet-hours.ts');
-const consts={...shared,CLUSTER_NOTIFICATION_CATEGORIES:['activity','mentions','approvals','delivery','qa','schedule','work','system'],CLUSTER_NOTIFICATION_TOOLS:['project','builds','system'],CLUSTER_NOTIFICATION_TOOL_DETAILS:{},PRODUCT_TERMS:{qa:'QA'}};
+const consts={...shared,CLUSTER_NOTIFICATION_CATEGORIES:['activity','mentions','approvals','delivery','qa','schedule','work','system'],CLUSTER_NOTIFICATION_TOOLS:['project','builds','system'],PRODUCT_TERMS:{qa:'QA'}};
 const prefs=load('packages/renderer/src/features/notifications/notification-preferences.ts',{'@cluster/shared':consts});
 const mandatory=load('packages/renderer/src/features/notifications/notification-mandatory-security.ts');
 const channels=load('packages/renderer/src/features/notifications/notification-live-channels.ts',{'./notification-preferences':prefs,'./notification-mandatory-security':mandatory});
@@ -34,11 +34,10 @@ check('both native and toast obey project mutes',()=>{
  for(const mode of ['off','important'])assert.equal(result(decide({notificationProjectModes:{p1:mode}},item())),result({toast:false,native:false}));
  assert.equal(result(decide({notificationProjectModes:{p1:'important'}},item({priority:'high'}))),result({toast:true,native:true}));
 });
-check('per-tool mute and priority floor suppress routine, not mandatory security',()=>{
- assert.equal(decide({notificationToolModes:{project:'off'}},item()).toast,false);
- assert.equal(decide({notificationPriorityFloor:'high'},item()).native,false);
+check('retired tool levels and priority floor no longer mute anything; mandatory security still overrides',()=>{
+ assert.equal(result(decide({notificationToolModes:{project:'off'},notificationPriorityFloor:'critical'},item())),result({toast:true,native:true}));
  const critical=item({category:'system',priority:'critical',signal:'security',metadata:{notificationPolicy:{interruptive:false,deliveryMode:'off'}}});
- assert.equal(result(decide({notificationCategoryDelivery:{system:'off'},notificationToolModes:{project:'off'},notificationPriorityFloor:'critical'},critical)),result({toast:true,native:false}));
+ assert.equal(result(decide({notificationCategoryDelivery:{system:'off'}},critical)),result({toast:true,native:false}));
 });
 check('current quiet hours suppress routine interruption even if old snapshot was interruptive',()=>{
  const i=item({metadata:{notificationPolicy:{interruptive:true,deliveryMode:'both'}}});
