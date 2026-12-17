@@ -9,7 +9,7 @@ import { ADAPTIVE_MEDIA } from "../../core/adaptive-layout";
 import type { ServerConfigSection, Settings, SettingsSection, SetupStatus, User } from "./application-models";
 import type { AuthConfig } from "../auth/AuthScreens";
 
-const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "accessibility", "notifications", "desktop", "forms", "licenses", "git"]);
+const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "notifications", "desktop", "forms", "licenses", "git"]);
 const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["performance", "network", "domains", "security", "storage", "backups", "maintenance", "integrations"]);
 
 export type NavigationRecoveryNotice = {
@@ -18,7 +18,12 @@ export type NavigationRecoveryNotice = {
   tone?: "info" | "warning" | "success";
 };
 
+/* Pages that were merged into another page keep working as links. */
+const MERGED_ACCOUNT_SETTINGS_SECTIONS: Readonly<Record<string, SettingsSection>> = { accessibility: "appearance" };
+
 export function normalizeAccountSettingsSection(value?: string | null): SettingsSection {
+  const merged = value ? MERGED_ACCOUNT_SETTINGS_SECTIONS[value] : undefined;
+  if (merged) return merged;
   return ACCOUNT_SETTINGS_SECTIONS.has(value as SettingsSection) ? value as SettingsSection : "privacy";
 }
 
