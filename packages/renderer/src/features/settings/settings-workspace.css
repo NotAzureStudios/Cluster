@@ -549,7 +549,11 @@
 }
 .settings-page-v092 .settings-panel-head-v092 h2,
 .studio-settings-page-v165.settings-page-v092 .settings-panel-head-v092 h2 {
-  font-size: 1.25rem !important;
+  font-size: var(--cluster-font-size-xs, 11px) !important;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .settings-page-v092 .settings-card-grid-v092,
 .studio-settings-page-v165.settings-page-v092 .settings-card-grid-v092 {
@@ -1350,7 +1354,7 @@
 .profile-editor-v473 .people-expertise-add-v495 { display:grid; grid-template-columns:minmax(0,1fr) minmax(120px,.3fr) auto; gap:7px; }
 .profile-editor-v473 .people-expertise-editor-v495, .profile-editor-v473 .people-working-hours-v495 { display:grid; gap:7px; }
 .profile-editor-v473 .people-working-hours-v495 > div { display:grid; grid-template-columns:72px 130px 20px 130px; justify-content:start; gap:7px; align-items:center; }
-.profile-editor-v473 .people-working-hours-v495 label { display:flex; align-items:center; gap:7px; }
+.profile-editor-v473 .people-working-hours-v495 label { display:flex; align-items:center; gap:7px; font-size:var(--cluster-font-size-md, 13px); }
 .profile-editor-v473 .people-working-hours-v495 > div > span { font-size:.6rem; color:var(--muted); text-align:center; }
 .profile-editor-v473 .people-expertise-tags-v495 { display:flex; flex-wrap:wrap; gap:6px; }
 
@@ -1528,6 +1532,4 @@
 .account-password-form-v11{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--cluster-space-2,8px) var(--cluster-space-3,12px);align-items:start;}
 .account-password-form-v11 .field{margin:0;}
 .account-password-form-v11 > .error-box,.account-password-form-v11 > .button-row{grid-column:1/-1;}
-.account-date-time-v11{display:grid;grid-template-columns:auto 1fr;gap:var(--cluster-space-2,8px) var(--cluster-space-3,12px);align-items:center;}
-.account-date-time-v11 > span{color:var(--text-muted,inherit);}
 @media (max-width:720px){.account-password-form-v11{grid-template-columns:1fr;}}

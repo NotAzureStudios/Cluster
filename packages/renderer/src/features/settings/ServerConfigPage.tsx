@@ -1494,7 +1494,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           <div className="hint-box"><strong>Automatic updates</strong><span>New releases download as soon as they're published and install during the maintenance window, or nightly at 3 AM studio time if no window is set.</span></div>
           {renderSectionFields("maintenance")}
           <section className="panel server-config-operations-v238" aria-label="Saved maintenance window preview">
-            <div className="server-config-group-head-v238"><div><h2>Planned service windows</h2></div></div>
+            <div className="server-config-group-head-v238"><div><h2>Upcoming windows</h2></div></div>
             <ClusterButton type="button" variant="secondary" busy={maintenanceWindowsLoading} busyLabel="Checking…" disabled={maintenanceWindowsLoading} onClick={() => void previewSavedMaintenanceWindows()}>Preview saved windows</ClusterButton>
             {maintenanceWindowsError && <p role="alert">{maintenanceWindowsError}</p>}
             {maintenanceWindows && <div aria-live="polite">

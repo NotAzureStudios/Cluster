@@ -1387,7 +1387,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <div className="people-expertise-tags-v495">{profileForm.expertise.map((item) => <ClusterButton type="button" key={item.name} className="tag-chip" onClick={() => removeExpertise(item.name)} title={`Remove ${item.name}`}><strong>{item.name}</strong><span>{item.level}</span><b aria-hidden="true"><ClusterIcon name="close" /></b></ClusterButton>)}</div>
                   </div>
                   <div className="people-working-hours-v495">
-                    {orderedWorkingDayKeys.map((day) => { const intervals = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : []; const first = intervals[0] || { start: "09:00", end: "17:00" }; const enabled = intervals.length > 0; return <div key={day}><label><ClusterInput type="checkbox" checked={enabled} onChange={(event) => patchWorkingDay(day, event.target.checked)} /><span>{day.slice(0,3).toUpperCase()}</span></label><ClusterInput type="time" value={first.start} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, event.target.value, first.end)} /><span>to</span><ClusterInput type="time" value={first.end} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, first.start, event.target.value)} /></div>; })}
+                    {orderedWorkingDayKeys.map((day) => { const intervals = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : []; const first = intervals[0] || { start: "09:00", end: "17:00" }; const enabled = intervals.length > 0; return <div key={day}><label><ClusterInput type="checkbox" checked={enabled} onChange={(event) => patchWorkingDay(day, event.target.checked)} /><span>{day.charAt(0).toUpperCase() + day.slice(1, 3)}</span></label><ClusterInput type="time" value={first.start} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, event.target.value, first.end)} /><span>to</span><ClusterInput type="time" value={first.end} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, first.start, event.target.value)} /></div>; })}
                   </div>
                 </section>
                 {(settings.studioPeopleProfileFields || []).length > 0 && <section className="settings-card-v092 profile-editor-card-v473 span-2 people-custom-fields-v495">
@@ -1569,12 +1569,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <div className="settings-card-v092 span-2" id="account-date-time-v11">
                   <div className="settings-card-head-v092"><h3>Date and time</h3></div>
-                  <div className="account-date-time-v11">
-                    <span>Clock</span>
-                    <ClusterSegmentedControl label="Clock" value={settings.userClockFormat || "auto"} onChange={(value) => patch("userClockFormat", value)} options={CLOCK_FORMATS.map((value) => ({ value, label: CLOCK_FORMAT_LABELS[value] }))} />
-                    <span>Week starts on</span>
-                    <ClusterSegmentedControl label="Week starts on" value={settings.userWeekStart || "auto"} onChange={(value) => patch("userWeekStart", value)} options={WEEK_START_PREFERENCES.map((value) => ({ value, label: WEEK_START_LABELS[value] }))} />
-                  </div>
+                  <ClusterSettingsRow label="Clock"><ClusterSegmentedControl label="Clock" value={settings.userClockFormat || "auto"} onChange={(value) => patch("userClockFormat", value)} options={CLOCK_FORMATS.map((value) => ({ value, label: CLOCK_FORMAT_LABELS[value] }))} /></ClusterSettingsRow>
+                  <ClusterSettingsRow label="Week starts on"><ClusterSegmentedControl label="Week starts on" value={settings.userWeekStart || "auto"} onChange={(value) => patch("userWeekStart", value)} options={WEEK_START_PREFERENCES.map((value) => ({ value, label: WEEK_START_LABELS[value] }))} /></ClusterSettingsRow>
                 </div>
                 <div className="settings-card-v092 span-2">
                   <div className="settings-card-head-v092">

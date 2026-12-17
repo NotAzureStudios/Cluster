@@ -1,6 +1,6 @@
 .server-update { display: grid; gap: 12px; }
 .server-update__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.server-update__head h2 { margin: 0; }
+.server-update__head h2 { margin: 0; font-size: var(--cluster-font-size-md, 13px); font-weight: 600; }
 .server-update__progress { display: grid; gap: 6px; }
 .server-update__progress p { margin: 0; }
 .server-update__bar { height: 6px; overflow: hidden; border-radius: 999px; background: var(--cluster-surface-2); }

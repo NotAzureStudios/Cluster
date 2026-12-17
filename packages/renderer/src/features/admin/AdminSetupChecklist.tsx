@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import "./admin-dashboard.css";
+import "./admin-config-transfer.css";
 import { api, apiErrorPresentation } from "../../core/api";
 import { useClusterActionFlight } from "../../components/useClusterActionFlight";
 import { createClusterLatestResponse } from "../../components/cluster-action-flight";

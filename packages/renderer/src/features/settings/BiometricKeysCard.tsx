@@ -20,15 +20,14 @@ export function BiometricKeysCard() {
     catch (cause) { setError(formatApiError(cause)); }
   }
 
+  if (!keys?.length && !error) return null;
   const date = (value: string) => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   return <section className="settings-card-v092 pin-security-note-v267">
     <div className="settings-card-head-v092"><h3>Face ID</h3><span>iPhone</span></div>
-    {!keys?.length
-      ? <p className="muted tight">Turn on Face ID in the Cluster iOS app (Me) to use it instead of your PIN for clocking in and out, licence keys and closing projects. Server and studio settings always ask for the PIN.</p>
-      : <ul className="pin-protection-list-v267">{keys.map((key) => <li key={key.id}>
+    {keys?.length ? <ul className="pin-protection-list-v267">{keys.map((key) => <li key={key.id}>
         <span>{key.name} · {key.lastUsedAt ? `used ${date(key.lastUsedAt)}` : `added ${date(key.createdAt)}`}</span>
         <ClusterButton size="compact" variant="quiet" type="button" onClick={() => void remove(key.id)}>Turn off</ClusterButton>
-      </li>)}</ul>}
+      </li>)}</ul> : null}
     {error ? <p className="muted tight" role="alert">{error}</p> : null}
   </section>;
 }
