@@ -14,6 +14,7 @@ export * from "./change-set-contracts.js";
 export * from "./effective-state-contracts.js";
 export * from "./explainability-contracts.js";
 export * from "./lifecycle-contracts.js";
+export * from "./library-item-status.js";
 export * from "./domain-event-registry.js";
 export * from "./decision-contracts.js";
 export * from "./assignment-contracts.js";
@@ -24,14 +25,6 @@ export * from "./external-portal-contracts.js";
 export const CLUSTER_SHARED_VERSION = "2.4.0";
 
 export type ClusterEntityKind = ClusterResourceKind | "milestone" | "comment" | "notification" | "approval" | "time";
-export type ClusterLifecycleStatus =
-  | "draft"
-  | "active"
-  | "in-review"
-  | "approved"
-  | "needs-update"
-  | "deprecated"
-  | "archived";
 export type ClusterVisibility = "internal" | "external" | "public" | "private";
 export const CLUSTER_ACCESS_TARGET_KINDS = ["project", "library", "file", "board", "whiteboard", "review_asset"] as const;
 export type ClusterAccessTargetKind = (typeof CLUSTER_ACCESS_TARGET_KINDS)[number];
@@ -189,6 +182,7 @@ export * from "./error-codes.js";
 export * from "./workflow-contracts.js";
 
 export * from "./people-contracts.js";
+export * from "./presence-policy.js";
 export * from "./login-identity.js";
 
 export * from "./kiosk-contracts.js";

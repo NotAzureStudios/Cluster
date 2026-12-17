@@ -40,7 +40,7 @@ export function createCollaborationAccessBoundary(deps: CollaborationAccessDepen
       targetKind = "whiteboard";
     } else if (tool === "library") {
       const item = await prisma.libraryItem.findUnique({ where: { id: resourceId }, include: { project: { include: { memberships: { where: { status: "active" } } } } } });
-      if (!item || item.lifecycleState === "destroyed" || item.project?.archived) return null;
+      if (!item || item.project?.archived) return null;
       project = item.project || null;
       targetKind = "library";
       targetId = item.id;

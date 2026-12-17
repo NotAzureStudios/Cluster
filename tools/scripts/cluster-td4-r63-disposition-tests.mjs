@@ -24,7 +24,7 @@ function load(file){
 const {inspectLibraryDisposition,libraryDispositionReviewAfter,requestLibraryDisposition,cancelLibraryDisposition,reviewLibraryDisposition}=load('apps/server/src/domains/library/library-disposition.ts');
 const NOW=new Date('2026-10-15T19:00:00Z');
 function fixture(extra={}){
- const state={item:{id:'item',revision:8,title:'Asset A',projectId:'p',status:'trashed',lifecycleState:'trashed',retentionPolicyKey:'standard',retentionUntil:null,legalHold:false,fileName:'a.bin',...extra},requests:[],events:[],activity:[],children:0,backlinks:0,versions:2,derivatives:1,hierarchy:0,locks:null,protectedRecords:0,releases:0};
+ const state={item:{id:'item',revision:8,title:'Asset A',projectId:'p',status:'trashed',retentionPolicyKey:'standard',retentionUntil:null,legalHold:false,fileName:'a.bin',...extra},requests:[],events:[],activity:[],children:0,backlinks:0,versions:2,derivatives:1,hierarchy:0,locks:null,protectedRecords:0,releases:0};
  const tx={
   libraryItem:{findUnique:async()=>state.item,count:async()=>state.children},
   libraryBacklink:{count:async()=>state.backlinks}, libraryVersion:{count:async()=>state.versions}, libraryDerivative:{count:async()=>state.derivatives},

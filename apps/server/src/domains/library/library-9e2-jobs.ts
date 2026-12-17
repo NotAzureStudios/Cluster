@@ -43,15 +43,15 @@ async function ensureFolderTree(prisma: any, input: { parentId?: string | null; 
   let parentId = input.parentId || null;
   for (const name of input.directories.slice(0, 64)) {
     const title = name.slice(0, 240);
-    let folder = await prisma.libraryItem.findFirst({ where: { parentId, projectId: input.projectId || null, type: "folder", title, lifecycleState: { not: "destroyed" }, status: { not: "trashed" } }, select: { id: true } });
-    if (!folder) folder = await prisma.libraryItem.create({ data: { parentId, projectId: input.projectId || null, ownerId: input.actorId, creatorId: input.actorId, lastEditorId: input.actorId, title, type: "folder", status: "active", lifecycleState: "active", classification: "internal", visibility: "internal", source: "folder-upload", originKind: "folder-upload", metadata: "{}", changelog: JSON.stringify([{ at: new Date().toISOString(), by: input.actorId, from: null, to: "active", note: "Created by folder-tree upload." }]) }, select: { id: true } });
+    let folder = await prisma.libraryItem.findFirst({ where: { parentId, projectId: input.projectId || null, type: "folder", title, status: { not: "trashed" } }, select: { id: true } });
+    if (!folder) folder = await prisma.libraryItem.create({ data: { parentId, projectId: input.projectId || null, ownerId: input.actorId, creatorId: input.actorId, lastEditorId: input.actorId, title, type: "folder", status: "active", classification: "internal", visibility: "internal", source: "folder-upload", originKind: "folder-upload", metadata: "{}", changelog: JSON.stringify([{ at: new Date().toISOString(), by: input.actorId, from: null, to: "active", note: "Created by folder-tree upload." }]) }, select: { id: true } });
     parentId = folder.id;
   }
   return parentId;
 }
 async function uniqueName(prisma: any, parentId: string | null, projectId: string | null, requested: string) {
   const extension = path.extname(requested); const stem = requested.slice(0, requested.length - extension.length) || requested;
-  for (let index = 1; index <= 9999; index += 1) { const candidate = index === 1 ? requested : `${stem} (${index})${extension}`; const exists = await prisma.libraryItem.findFirst({ where: { parentId, projectId, originalName: { equals: candidate, mode: "insensitive" }, lifecycleState: { not: "destroyed" }, status: { not: "trashed" } }, select: { id: true } }); if (!exists) return candidate; }
+  for (let index = 1; index <= 9999; index += 1) { const candidate = index === 1 ? requested : `${stem} (${index})${extension}`; const exists = await prisma.libraryItem.findFirst({ where: { parentId, projectId, originalName: { equals: candidate, mode: "insensitive" }, status: { not: "trashed" } }, select: { id: true } }); if (!exists) return candidate; }
   throw Object.assign(new Error("Unable to allocate a unique Library file name."), { code: "LIBRARY_NAME_EXHAUSTED" });
 }
 async function runProcess(command: string, args: string[], signal: AbortSignal, timeoutMs = 10 * 60_000) {
@@ -82,8 +82,8 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     const checksum = String(upload.checksumSha256).toLowerCase(); if (parsed.expectedChecksumSha256 && checksum !== parsed.expectedChecksumSha256.toLowerCase()) throw Object.assign(new Error("Completed transfer checksum does not match the Library finalize request."), { code: "LIBRARY_TRANSFER_CHECKSUM_MISMATCH" });
     const relative = sanitizeLibraryRelativePath(parsed.relativePath || parsed.originalName); let requestedFileName = safeFileName(relative.fileName || parsed.originalName); const parentId = await ensureFolderTree(input.prisma, { parentId: parsed.parentId, projectId: parsed.projectId, actorId: parsed.actorId, directories: relative.directories });
     await throwIfToolUnavailable(); await updateProgress(18, "Resolving duplicate and version policy");
-    let existing = await input.prisma.libraryItem.findFirst({ where: { parentId, projectId: parsed.projectId || null, originalName: { equals: requestedFileName, mode: "insensitive" }, lifecycleState: { not: "destroyed" }, status: { not: "trashed" } } });
-    if (parsed.conflictPolicy === "reuse-identical") { const identical = existing?.checksumSha256 === checksum ? existing : await input.prisma.libraryItem.findFirst({ where: { parentId, projectId: parsed.projectId || null, checksumSha256: checksum, lifecycleState: { not: "destroyed" }, status: { not: "trashed" } } }); if (identical) { await input.consumeUploadSession(parsed.uploadId).catch(() => undefined); await updateProgress(100, "Identical Library content already exists"); return { receipt: { transferCompleted: true, postProcessing: "unchanged", reusedExisting: true, itemId: identical.id, checksumSha256: checksum, conflictPolicy: parsed.conflictPolicy } }; } }
+    let existing = await input.prisma.libraryItem.findFirst({ where: { parentId, projectId: parsed.projectId || null, originalName: { equals: requestedFileName, mode: "insensitive" }, status: { not: "trashed" } } });
+    if (parsed.conflictPolicy === "reuse-identical") { const identical = existing?.checksumSha256 === checksum ? existing : await input.prisma.libraryItem.findFirst({ where: { parentId, projectId: parsed.projectId || null, checksumSha256: checksum, status: { not: "trashed" } } }); if (identical) { await input.consumeUploadSession(parsed.uploadId).catch(() => undefined); await updateProgress(100, "Identical Library content already exists"); return { receipt: { transferCompleted: true, postProcessing: "unchanged", reusedExisting: true, itemId: identical.id, checksumSha256: checksum, conflictPolicy: parsed.conflictPolicy } }; } }
     if (existing && parsed.conflictPolicy === "reject") throw Object.assign(new Error("A Library item with this name already exists in the destination folder."), { code: "LIBRARY_TRANSFER_CONFLICT" });
     if (existing && parsed.conflictPolicy === "rename") { requestedFileName = await uniqueName(input.prisma, parentId, parsed.projectId || null, requestedFileName); existing = null; }
     if (existing && parsed.conflictPolicy === "version" && existing.type !== "file") throw Object.assign(new Error("Only Library files can accept replacement versions."), { code: "LIBRARY_TRANSFER_VERSION_TARGET_INVALID" });
@@ -102,7 +102,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
       // transfer using an out-of-date conflict resolution decision.
       item = await input.prisma.$transaction(async (tx: any) => {
         const current = await tx.libraryItem.findUnique({ where: { id: existing.id } });
-        if (!current || current.type !== "file" || current.status === "trashed" || current.lifecycleState === "destroyed" || current.revision !== existing.revision) {
+        if (!current || current.type !== "file" || current.status === "trashed" || current.revision !== existing.revision) {
           throw Object.assign(new Error("Library version changed before transfer publication."), { code: "LIBRARY_TRANSFER_VERSION_CONFLICT" });
         }
         const metadata = { ...parseObject(current.metadata), transfer: { uploadId: parsed.uploadId, jobId: job.id, verifiedChecksumSha256: checksum } };
@@ -112,7 +112,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
         return tx.libraryItem.findUniqueOrThrow({ where: { id: current.id } });
       }, { isolationLevel: "Serializable" });
     } else {
-      item = await input.prisma.libraryItem.create({ data: { projectId: parsed.projectId || null, ownerId: parsed.ownerId || parsed.actorId, parentId, creatorId: parsed.actorId, uploaderId: parsed.actorId, lastEditorId: parsed.actorId, title: libraryDisplayTitle(requestedFileName), type: "file", status: "active", reviewState: "draft", lifecycleState: "active", priority: "medium", tags, visibility: parsed.classification === "public" ? "internal" : "internal", classification: parsed.classification, fileName, originalName: requestedFileName, mimeType: stored.detectedMime || parsed.mimeType, sizeBytes: stored.actualSize, checksumSha256: checksum, extension, integrityState: "verified", integrityCheckedAt: now, source: "upload", originKind: "transfer", originRef: parsed.uploadId, fileModifiedAt: now, metadata: JSON.stringify({ transfer: { uploadId: parsed.uploadId, jobId: job.id, verifiedChecksumSha256: checksum } }), changelog: JSON.stringify([{ at: now.toISOString(), by: parsed.actorId, from: null, to: "active", note: "Created from resumable Library transfer." }]) } });
+      item = await input.prisma.libraryItem.create({ data: { projectId: parsed.projectId || null, ownerId: parsed.ownerId || parsed.actorId, parentId, creatorId: parsed.actorId, uploaderId: parsed.actorId, lastEditorId: parsed.actorId, title: libraryDisplayTitle(requestedFileName), type: "file", status: "active", reviewState: "draft", priority: "medium", tags, visibility: parsed.classification === "public" ? "internal" : "internal", classification: parsed.classification, fileName, originalName: requestedFileName, mimeType: stored.detectedMime || parsed.mimeType, sizeBytes: stored.actualSize, checksumSha256: checksum, extension, integrityState: "verified", integrityCheckedAt: now, source: "upload", originKind: "transfer", originRef: parsed.uploadId, fileModifiedAt: now, metadata: JSON.stringify({ transfer: { uploadId: parsed.uploadId, jobId: job.id, verifiedChecksumSha256: checksum } }), changelog: JSON.stringify([{ at: now.toISOString(), by: parsed.actorId, from: null, to: "active", note: "Created from resumable Library transfer." }]) } });
     }
     await input.consumeUploadSession(parsed.uploadId).catch(() => undefined); await throwIfCancelled(); await updateProgress(82, "Queueing Library post-processing");
     const derivativeJob = await enqueue({ type: "library.derivative.build", queue: "library-derivative", workspaceId: parsed.workspaceId || null, payload: { itemId: item.id, actorId: parsed.actorId, sourceChecksumSha256: checksum }, priority: 10, costUnits: 3, maxAttempts: 4, dedupeKey: `library-derivatives:${item.id}:${checksum}`, createdById: parsed.actorId, authorization: { actorUserId: parsed.actorId, action: "view", resource: { kind: "target", targetKind: "library", targetId: item.id, projectId: item.projectId || null }, minimum: "view", tool: "library" } });
@@ -188,8 +188,8 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
       // The derivative may be rebuilt idempotently after re-enable; stop before
       // publishing this result if a different server has disabled Library.
       await throwIfToolUnavailable();
-      const currentSource = await input.prisma.libraryItem.findUnique({ where: { id: item.id }, select: { checksumSha256: true, revision: true, lifecycleState: true } });
-      if (!currentSource || currentSource.revision !== item.revision || currentSource.lifecycleState === "destroyed" ||
+      const currentSource = await input.prisma.libraryItem.findUnique({ where: { id: item.id }, select: { checksumSha256: true, revision: true } });
+      if (!currentSource || currentSource.revision !== item.revision ||
           String(currentSource.checksumSha256 || "").toLowerCase() !== parsed.sourceChecksumSha256.toLowerCase()) {
         return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, completedBeforeSourceChange: results };
       }

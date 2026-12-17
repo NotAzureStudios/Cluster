@@ -24,8 +24,17 @@ final class ClusterAPI: @unchecked Sendable {
     private let lock = NSLock()
     private var csrfToken: String?
 
-    private static let csrfExempt: Set<String> = ["/api/auth/login", "/api/auth/mfa/challenge"]
-    private static let sessionChanging: Set<String> = ["/api/auth/login", "/api/auth/mfa/challenge", "/api/auth/logout"]
+    /// Sign-in steps run before there is a session, so they can't fetch a CSRF
+    /// token (/api/auth/csrf answers 401 "Login required."). The server skips
+    /// its CSRF check for exactly these routes (CSRF_EXEMPT_PATHS).
+    static let signInRoutes: Set<String> = [
+        "/api/auth/login", "/api/auth/mfa/challenge",
+        "/api/auth/passkeys/login/start", "/api/auth/passkeys/login/verify",
+        "/api/auth/mfa/passkeys/challenge",
+    ]
+    static let csrfExempt: Set<String> = signInRoutes
+    /// Routes that start or end a session, so the cached CSRF token is dropped.
+    static let sessionChanging: Set<String> = signInRoutes.union(["/api/auth/logout"])
 
     static let deviceID: String = {
         let key = "cluster.deviceId"

@@ -1,18 +1,12 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
+
 export type LibraryClassification = "public" | "internal" | "confidential" | "restricted";
-export type LibraryLifecycleState = "active" | "in-review" | "approved" | "deprecated" | "trashed" | "destroyed";
 
 export function normalizeLibraryClassification(value: unknown): LibraryClassification {
   const normalized = String(value || "internal").trim().toLowerCase();
   return (["public", "internal", "confidential", "restricted"] as const).includes(normalized as LibraryClassification)
     ? normalized as LibraryClassification
     : "internal";
-}
-
-export function normalizeLibraryLifecycleState(value: unknown): LibraryLifecycleState {
-  const normalized = String(value || "active").trim().toLowerCase();
-  return (["active", "in-review", "approved", "deprecated", "trashed", "destroyed"] as const).includes(normalized as LibraryLifecycleState)
-    ? normalized as LibraryLifecycleState
-    : "active";
 }
 
 export function libraryObjectIdentity(item: { id: string }) {
@@ -25,7 +19,7 @@ export function libraryRetentionDecision(item: any, now = new Date()) {
   if (retentionUntil && retentionUntil.getTime() > now.getTime()) {
     return { eligible: false, code: "RETENTION_ACTIVE", reason: `Retention prevents destruction until ${retentionUntil.toISOString()}.` } as const;
   }
-  if (String(item?.lifecycleState || "") !== "trashed") {
+  if (!isLibraryItemTrashed(item)) {
     return { eligible: false, code: "NOT_TRASHED", reason: "Move this Library object to Trash before permanent destruction." } as const;
   }
   return { eligible: true, code: "ELIGIBLE", reason: "Retention and hold policy allow permanent destruction." } as const;
@@ -43,7 +37,6 @@ export async function createLibraryVersionSnapshot(prisma: any, item: any, input
       title: item.title,
       body: item.body || null,
       status: item.status,
-      lifecycleState: normalizeLibraryLifecycleState(item.lifecycleState),
       classification: normalizeLibraryClassification(item.classification),
       visibility: item.visibility,
       fileName: item.fileName || null,
@@ -97,7 +90,6 @@ export function libraryGovernanceView(item: any) {
     lastEditorId: item.lastEditorId || null,
     generatedForUserId: item.generatedForUserId || null,
     classification: normalizeLibraryClassification(item.classification),
-    lifecycleState: normalizeLibraryLifecycleState(item.lifecycleState),
     retentionPolicyKey: item.retentionPolicyKey || null,
     retentionUntil: item.retentionUntil || null,
     legalHold: Boolean(item.legalHold),

@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
+const shared=await import('../../packages/shared/src/library-item-status.ts');
 const require=createRequire(import.meta.url);
 const ts=(()=>{try{return require('typescript')}catch{return require(path.join(execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim(),'typescript/lib/typescript.js'))}})();
 const cache=new Map();
@@ -19,6 +20,7 @@ function load(file){
  const mod={exports:{}};
  const localRequire=id=>{
   if(id==='zod')return{z};
+  if(id==='@cluster/shared')return shared;
   if(id==='./library-platform-9e2.js')return{libraryLockIsActive:lock=>Boolean(lock?.active)};
   if(id.startsWith('node:'))return require(id);
   if(id.startsWith('./'))return load(path.posix.normalize(path.posix.join(path.posix.dirname(file),id.replace(/\.js$/,'.ts'))));
@@ -32,11 +34,11 @@ const clone=x=>structuredClone(x);
 function fixture(){
  const state={
   items:new Map([
-   ['a',{id:'a',parentId:null,projectId:'p',type:'folder',revision:1,status:'active',lifecycleState:'active'}],
-   ['a1',{id:'a1',parentId:'a',projectId:'p',type:'note',revision:1,status:'active',lifecycleState:'active'}],
-   ['a2',{id:'a2',parentId:'a',projectId:'p',type:'note',revision:1,status:'trashed',lifecycleState:'trashed',deletedAt:new Date('2026-08-01'),deletedById:'u'}],
-   ['b',{id:'b',parentId:null,projectId:'p',type:'folder',revision:1,status:'active',lifecycleState:'active'}],
-   ['b1',{id:'b1',parentId:'b',projectId:'p',type:'note',revision:1,status:'active',lifecycleState:'active'}],
+   ['a',{id:'a',parentId:null,projectId:'p',type:'folder',revision:1,status:'active'}],
+   ['a1',{id:'a1',parentId:'a',projectId:'p',type:'note',revision:1,status:'active'}],
+   ['a2',{id:'a2',parentId:'a',projectId:'p',type:'note',revision:1,status:'trashed',deletedAt:new Date('2026-08-01'),deletedById:'u'}],
+   ['b',{id:'b',parentId:null,projectId:'p',type:'folder',revision:1,status:'active'}],
+   ['b1',{id:'b1',parentId:'b',projectId:'p',type:'note',revision:1,status:'active'}],
   ]),entries:[],checkpoints:new Map(),activity:[],actor:{id:'u',archived:false,accountState:'ACTIVE'},denied:new Set(),locks:new Set(),protected:new Set(),failEvidence:false,
  };
  const f={state};

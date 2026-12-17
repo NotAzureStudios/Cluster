@@ -3,7 +3,7 @@ import { documentToNote, googleDocId, NOTE_IMPORT_EXTENSIONS } from "./document-
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
 import { buildLinkPreview, linkPreviewDirectory, type LinkPreview } from "./library-link-preview.js";
-import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType, patchOf } from "@cluster/shared";
+import { CLUSTER_ACCOUNT_TYPE_INFO, LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUSES, clusterAccountType, isLibraryItemTrashed, patchOf } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
 import { adoptLibraryProject, resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
@@ -64,22 +64,20 @@ import { inspectLibraryBulkGovernance, libraryBulkGovernanceSchema, commitLibrar
 import { inspectLibraryHierarchyGovernance, libraryHierarchyGovernanceSchema } from "./library-hierarchy-governance.js";
 import { createLibraryItemSerializer, parseJsonArray, parseModelBundle, parseYouTubeLink } from "./library-item-serialization.js";
 import { registerMountedLibraryRoutes } from "./mounted-library-routes.js";
-import { registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
+import { PERSONAL_PALETTE_SOURCE, registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
 import { scheduleCommittedLibraryStorageRepair } from "./library-storage-scheduling.js";
 import { syncLinkedLibraryItems } from "./library-linked-items.js";
 import { CLO_FORMAT, CLO_VERSION, createCloService } from "./library-clo.js";
 import {
   createLibraryVersionSnapshot,
   libraryRetentionDecision,
-  normalizeLibraryClassification,
-  normalizeLibraryLifecycleState
+  normalizeLibraryClassification
 } from "./library-governance.js";
 
 const metadataValueSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
 const metadataSchema = z.record(z.string(), metadataValueSchema).optional().default({});
-const lifecycleStatusSchema = z.enum(["draft", "active", "in-review", "approved", "needs-update", "deprecated", "archived", "trashed"]);
+const lifecycleStatusSchema = z.enum(LIBRARY_ITEM_STATUSES);
 const libraryClassificationSchema = z.enum(["public", "internal", "confidential", "restricted"]);
-const libraryLifecycleSchema = z.enum(["active", "in-review", "approved", "deprecated", "trashed"]);
 const libraryCreateTypeSchema = z.enum(["folder", "note", "link", "youtube-video", "youtube-playlist", "form"]);
 
 function pathInsideRoot(root: string, candidate: string) {
@@ -204,7 +202,7 @@ export function registerLibraryRoutes({
   const libraryContextSelect = {
     id: true, projectId: true, ownerId: true, reviewerId: true, parentId: true, creatorId: true, uploaderId: true, lastEditorId: true, generatedForUserId: true,
     title: true, type: true, status: true, priority: true, tags: true, externalUrl: true, pinned: true, versionLabel: true, reviewDueAt: true, approvedAt: true,
-    visibility: true, classification: true, lifecycleState: true, retentionPolicyKey: true, retentionUntil: true, legalHold: true, deletedAt: true, deletedById: true,
+    visibility: true, classification: true, retentionPolicyKey: true, retentionUntil: true, legalHold: true, deletedAt: true, deletedById: true,
     integrityState: true, integrityCheckedAt: true, originKind: true, originRef: true, generatedByKind: true, generatedById: true, lifecycleNotes: true,
     fileName: true, originalName: true, mimeType: true, sizeBytes: true, checksumSha256: true, extension: true, previewText: true, metadata: true, source: true,
     fileModifiedAt: true, manualOrder: true, createdAt: true, updatedAt: true, revision: true,
@@ -220,7 +218,7 @@ export function registerLibraryRoutes({
     return {
       id: item.id, projectId: item.projectId || null, parentId: item.parentId || null, ownerId: item.ownerId || null,
       title: item.title, type: item.type, status: item.status, priority: item.priority, tags: [], externalUrl: item.externalUrl || null, pinned: Boolean(item.pinned),
-      visibility: item.visibility, classification: item.classification, lifecycleState: item.lifecycleState,
+      visibility: item.visibility, classification: item.classification,
       fileName: item.fileName || null, originalName: item.originalName || null, mimeType: item.mimeType || null, mimeGroup: libraryMimeGroup(item.mimeType, item.extension), sizeBytes: item.sizeBytes || 0,
       extension: item.extension || null, source: item.source || null, revision: item.revision || 0, manualOrder: item.manualOrder ?? null, previewKind: libraryPreviewKind(item), hasFile: Boolean(item.fileName),
       fileUrl: item.fileName ? `/api/library/${item.id}/file` : null, snippet: String(item.previewText || "").trim().slice(0, 280),
@@ -530,6 +528,8 @@ export function registerLibraryRoutes({
         if (anchor?.projectId) where.projectId = anchor.projectId;
       }
     }
+    // Someone else's personal palette never shows in a listing, even to admins.
+    where.AND = [...(where.AND || []), { OR: [{ source: { not: PERSONAL_PALETTE_SOURCE } }, { ownerId: context.user?.id || "__no_library_user__" }] }];
     applyMimeWhere(where, query.mimeGroup);
     if (query.q.trim()) {
       const search = query.q.trim();
@@ -1032,7 +1032,7 @@ export function registerLibraryRoutes({
       prisma.libraryItem.findMany({ where: { status: { notIn: ["archived", "trashed"] } }, include: itemInclude, orderBy: { updatedAt: "desc" }, take: 80 }),
       prisma.libraryFavorite.findMany({ where: { userId: context.user.id }, include: { item: { include: itemInclude } }, orderBy: { createdAt: "desc" }, take: 100 }),
       prisma.libraryItem.findMany({ where: { status: { notIn: ["archived", "trashed"] }, OR: [{ generatedByKind: { not: null } }, { source: { in: ["data-export", "data-import", "analytics", "qa-report", "build-report", "generated"] } }] }, include: itemInclude, orderBy: { updatedAt: "desc" }, take: 80 }),
-      prisma.libraryItem.findMany({ where: { OR: [{ status: "trashed" }, { lifecycleState: "trashed" }] }, include: itemInclude, orderBy: { deletedAt: "desc" }, take: 100 }),
+      prisma.libraryItem.findMany({ where: { status: "trashed" }, include: itemInclude, orderBy: { deletedAt: "desc" }, take: 100 }),
       prisma.libraryItem.findMany({ where: { creatorId: context.user.id, status: { notIn: ["archived", "trashed"] } }, include: itemInclude, orderBy: { createdAt: "desc" }, take: 80 }),
       prisma.libraryItem.findMany({ where: { ownerId: { not: context.user.id }, status: { notIn: ["archived", "trashed"] } }, include: itemInclude, orderBy: { updatedAt: "desc" }, take: 120 }),
       prisma.libraryItem.findMany({ where: { type: "folder", source: "project-folder", status: { notIn: ["archived", "trashed"] } }, include: itemInclude, orderBy: { title: "asc" }, take: 500 }),
@@ -1063,7 +1063,7 @@ export function registerLibraryRoutes({
   });
 
   // Fonts for notes: font files in the Fonts section's root folder.
-  const fontsRootWhere = { type: "folder", source: "fonts-root", deletedAt: null, status: { notIn: ["archived", "trashed"] } };
+  const fontsRootWhere = { type: "folder", source: "fonts-root", status: { notIn: ["archived", "trashed"] } };
   app.post("/api/library/fonts/folder", async (request, reply) => {
     const user = await getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
@@ -1081,7 +1081,7 @@ export function registerLibraryRoutes({
     if (!folder) return { folderId: null, fonts: [] };
     if (!(await findAccessibleItem(request, reply, folder.id))) return;
     const rows = await prisma.libraryItem.findMany({
-      where: { parentId: folder.id, deletedAt: null, status: { not: "trashed" }, fileName: { not: null }, OR: [".ttf", ".otf", ".woff", ".woff2"].map((ext) => ({ originalName: { endsWith: ext, mode: "insensitive" as const } })) },
+      where: { parentId: folder.id, status: { not: "trashed" }, fileName: { not: null }, OR: [".ttf", ".otf", ".woff", ".woff2"].map((ext) => ({ originalName: { endsWith: ext, mode: "insensitive" as const } })) },
       orderBy: { title: "asc" }, take: 200, select: { id: true, title: true, originalName: true },
     });
     return { folderId: folder.id, fonts: rows.map((row: any) => ({ id: row.id, name: String(row.title || row.originalName).replace(/\.(ttf|otf|woff2?)$/i, "") })) };
@@ -1115,7 +1115,7 @@ export function registerLibraryRoutes({
     const { portalFileId } = z.object({ portalFileId: z.string().min(1) }).parse(request.params);
     const query = z.object({ download: z.coerce.boolean().optional().default(false) }).parse(request.query || {});
     const item = await prisma.libraryItem.findUnique({ where: { id: portalFileId } });
-    if (!item || !item.fileName || item.deletedAt || ["trashed", "archived"].includes(String(item.status))) return reply.code(404).send({ ok: false, error: "File not found." });
+    if (!item || !item.fileName || ["trashed", "archived"].includes(String(item.status))) return reply.code(404).send({ ok: false, error: "File not found." });
     const memberships = await prisma.projectMembership.findMany({ where: { userId: user.id, status: "active", OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] }, select: { project: { select: { libraryFolderId: true, archived: true } } } });
     const roots = new Set(memberships.filter((row: any) => row.project && !row.project.archived && row.project.libraryFolderId).map((row: any) => String(row.project.libraryFolderId)));
     let cursor: string | null = item.parentId;
@@ -1135,7 +1135,7 @@ export function registerLibraryRoutes({
   // system "Note media" folder and are reached through the note, so anyone
   // who can see the note sees them, wherever the note is moved or shared.
   const NOTE_MEDIA_MIME = /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime|x-m4v|ogg))$/;
-  const noteMediaRootWhere = { type: "folder", source: "note-media-root", deletedAt: null, status: { notIn: ["archived", "trashed"] } };
+  const noteMediaRootWhere = { type: "folder", source: "note-media-root", status: { notIn: ["archived", "trashed"] } };
   async function noteMediaRoot() {
     const existing = await prisma.libraryItem.findFirst({ where: noteMediaRootWhere, select: { id: true } });
     if (existing) return existing.id as string;
@@ -1165,7 +1165,7 @@ export function registerLibraryRoutes({
       data: {
         parentId, projectId: null, ownerId: user.id, creatorId: user.id, uploaderId: user.id, lastEditorId: user.id,
         title: libraryDisplayTitle(body.originalName), type: "file", status: "active", priority: "medium", tags: "[]",
-        visibility: "internal", classification: normalizeLibraryClassification("internal"), lifecycleState: "active",
+        visibility: "internal", classification: normalizeLibraryClassification("internal"),
         fileName: path.relative(dataLayout.libraryFilesRoot, stored.fullPath), originalName: body.originalName, mimeType,
         sizeBytes: stored.actualSize, checksumSha256: await sha256File(stored.fullPath), integrityState: "verified", integrityCheckedAt: new Date(),
         extension: libraryFileExtension(body.originalName), metadata: JSON.stringify({ noteId }), source: "note-media", originKind: "note", originRef: noteId,
@@ -1186,7 +1186,7 @@ export function registerLibraryRoutes({
     if (!note) return;
     if (note.item.type !== "note") return reply.code(404).send({ ok: false, error: "Not a note." });
     const item = await prisma.libraryItem.findUnique({ where: { id: params.itemId }, include: itemInclude });
-    if (!item || item.type !== "file" || item.status === "trashed" || item.lifecycleState === "destroyed") return reply.code(404).send({ ok: false, error: "Media not found." });
+    if (!item || item.type !== "file" || isLibraryItemTrashed(item)) return reply.code(404).send({ ok: false, error: "Media not found." });
     if (item.source === "note-media") {
       const origin = String(item.originRef || "");
       if (origin !== params.noteId) {
@@ -1231,7 +1231,7 @@ export function registerLibraryRoutes({
       data: {
         parentId, projectId: body.projectId, ownerId: user.id, creatorId: user.id, uploaderId: user.id, lastEditorId: user.id,
         title: libraryDisplayTitle(body.originalName), type: "file", status: "active", priority: "medium", tags: "[]",
-        visibility: "internal", classification: normalizeLibraryClassification("internal"), lifecycleState: "active",
+        visibility: "internal", classification: normalizeLibraryClassification("internal"),
         fileName: path.relative(dataLayout.libraryFilesRoot, stored.fullPath), originalName: body.originalName, mimeType: stored.detectedMime,
         sizeBytes: stored.actualSize, checksumSha256: await sha256File(stored.fullPath), integrityState: "verified", integrityCheckedAt: new Date(),
         extension: libraryFileExtension(body.originalName), metadata: "{}", source: "portal", originKind: "upload", originRef: body.uploadId,
@@ -1643,7 +1643,6 @@ export function registerLibraryRoutes({
         tags: JSON.stringify(unique(body.tags)),
         visibility: body.visibility || "internal",
         classification: normalizeLibraryClassification(body.classification || "internal"),
-        lifecycleState: "active",
         fileName: relativeFileName,
         originalName: body.originalName,
         mimeType: stored.detectedMime,
@@ -1680,6 +1679,7 @@ export function registerLibraryRoutes({
     const body = itemWriteSchema().parse(request.body);
     const title = String(body.title || "").trim();
     if (!title) throw new Error("Library item title is required.");
+    if (isLibraryItemTrashed(body)) return reply.code(400).send({ ok: false, code: "LIBRARY_TRASH_ACTION_REQUIRED", error: "New Library items cannot start in Trash." });
     await assertValidParent(null, body.parentId);
     if (body.parentId) {
       const destination = await findAccessibleItem(request, reply, body.parentId, "contribute");
@@ -1729,7 +1729,6 @@ export function registerLibraryRoutes({
         approvedAt: body.approvedAt ? new Date(body.approvedAt) : (body.status === "approved" ? new Date() : null),
         visibility: body.visibility || "internal",
         classification: normalizeLibraryClassification(body.classification || "internal"),
-        lifecycleState: normalizeLibraryLifecycleState(body.lifecycleState || "active"),
         retentionPolicyKey: body.retentionPolicyKey || null,
         retentionUntil: body.retentionUntil ? new Date(body.retentionUntil) : null,
         legalHold: Boolean(body.legalHold),
@@ -1761,7 +1760,7 @@ export function registerLibraryRoutes({
       data: {
         parentId, projectId, ownerId: user.id, creatorId: user.id, lastEditorId: user.id, title: title.slice(0, 200) || "Imported note", body, type: "note",
         status: "active", priority: "medium", tags: "[]", visibility: "internal", classification: normalizeLibraryClassification("internal"),
-        lifecycleState: normalizeLibraryLifecycleState("active"), metadata: JSON.stringify({ importedFrom: origin.kind }), source: "import", originKind: origin.kind, originRef: origin.ref, changelog: "[]",
+        metadata: JSON.stringify({ importedFrom: origin.kind }), source: "import", originKind: origin.kind, originRef: origin.ref, changelog: "[]",
       },
       include: itemInclude,
     });
@@ -1781,7 +1780,7 @@ export function registerLibraryRoutes({
       data: {
         parentId, projectId: null, ownerId: user.id, creatorId: user.id, uploaderId: user.id, lastEditorId: user.id,
         title: libraryDisplayTitle(name), type: "file", status: "active", priority: "medium", tags: "[]",
-        visibility: "internal", classification: normalizeLibraryClassification("internal"), lifecycleState: "active",
+        visibility: "internal", classification: normalizeLibraryClassification("internal"),
         fileName: path.relative(dataLayout.libraryFilesRoot, fullPath), originalName: name, mimeType,
         sizeBytes: data.length, checksumSha256: createHash("sha256").update(data).digest("hex"), integrityState: "verified", integrityCheckedAt: new Date(),
         extension: libraryFileExtension(name), metadata: JSON.stringify({ noteId }), source: "note-media", originKind: "note", originRef: noteId, changelog: "[]",
@@ -2218,14 +2217,14 @@ export function registerLibraryRoutes({
   app.get("/api/library/duplicates", async (request, reply) => {
     const user = await getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, error: "Login required." });
-    const live = { type: "file", deletedAt: null, status: { notIn: ["trashed", "archived"] }, checksumSha256: { not: null } };
+    const live = { type: "file", status: { notIn: ["trashed", "archived"] }, checksumSha256: { not: null } };
     const repeated = await prisma.libraryItem.groupBy({ by: ["checksumSha256"], where: live, _count: { _all: true }, having: { checksumSha256: { _count: { gt: 1 } } }, orderBy: { checksumSha256: "asc" }, take: 500 });
     if (!repeated.length) return { ok: true, groups: [], wastedBytes: 0 };
     const context = await accessContext(request);
     const rows = await prisma.libraryItem.findMany({ where: { ...live, checksumSha256: { in: repeated.map((row: any) => row.checksumSha256) } }, include: itemInclude, orderBy: { createdAt: "asc" }, take: 5000 });
     const byChecksum = new Map<string, any[]>();
     for (const row of rows) if (visibleFor(context, row, "view")) byChecksum.set(row.checksumSha256, [...(byChecksum.get(row.checksumSha256) || []), row]);
-    const folders = await prisma.libraryItem.findMany({ where: { type: "folder", deletedAt: null }, select: { id: true, parentId: true, title: true } });
+    const folders = await prisma.libraryItem.findMany({ where: { type: "folder", status: { not: "trashed" } }, select: { id: true, parentId: true, title: true } });
     const groups = [...byChecksum.values()].filter((items) => items.length > 1).map((items) => ({
       checksumSha256: items[0].checksumSha256,
       sizeBytes: Number(items[0].sizeBytes || 0),
@@ -2249,11 +2248,11 @@ export function registerLibraryRoutes({
       prisma.libraryBacklink.findMany({ where: { itemId: id }, orderBy: { updatedAt: "desc" }, take: 100 }),
       prisma.whiteboard.findMany({ where: { elements: { contains: id } }, select: { id: true, name: true }, take }),
       prisma.card.findMany({ where: { archived: false, description: { contains: id } }, select: { id: true, title: true, list: { select: { boardId: true, board: { select: { name: true } } } } }, take }),
-      prisma.libraryItem.findMany({ where: { type: "note", deletedAt: null, id: { not: id }, body: { contains: id } }, include: itemInclude, take }),
+      prisma.libraryItem.findMany({ where: { type: "note", status: { not: "trashed" }, id: { not: id }, body: { contains: id } }, include: itemInclude, take }),
       prisma.libraryCollectionMembership.findMany({ where: { itemId: id, collection: { archived: false, OR: [{ ownerId: user?.id || "" }, { grants: { some: { userId: user?.id || "" } } }] } }, select: { collection: { select: { id: true, name: true } } }, take }),
     ]);
     // Boards and whiteboards are Library items; their Library access decides what's shown.
-    const linkedItems = await prisma.libraryItem.findMany({ where: { deletedAt: null, originRef: { in: [...whiteboards.map((board: any) => board.id), ...cards.map((card: any) => card.list?.boardId).filter(Boolean)] } }, include: itemInclude });
+    const linkedItems = await prisma.libraryItem.findMany({ where: { status: { not: "trashed" }, originRef: { in: [...whiteboards.map((board: any) => board.id), ...cards.map((card: any) => card.list?.boardId).filter(Boolean)] } }, include: itemInclude });
     const openable = new Set(linkedItems.filter((item: any) => visibleFor(context, item, "view")).map((item: any) => String(item.originRef)));
     const uses = [
       ...whiteboards.filter((board: any) => openable.has(board.id)).map((board: any) => ({ kind: "whiteboard", id: board.id, title: board.name, detail: "Whiteboard" })),
@@ -2286,18 +2285,18 @@ export function registerLibraryRoutes({
     const activeHierarchyMark = await prisma.libraryHierarchyLifecycleEntry.findFirst({ where: { itemId: item.id, restoredAt: null }, select: { jobId: true } });
     if (activeHierarchyMark) return reply.code(409).send({ ok: false, code: "LIBRARY_HIERARCHY_RESTORE_PROVENANCE_REQUIRED",
       error: "This item is part of an active hierarchy operation. Restore its originating folder instead." });
-    if (String(item.status) !== "trashed" && String(item.lifecycleState) !== "trashed") return reply.code(409).send({ ok: false, code: "LIBRARY_NOT_TRASHED", error: "This object is not in Trash." });
+    if (!isLibraryItemTrashed(item)) return reply.code(409).send({ ok: false, code: "LIBRARY_NOT_TRASHED", error: "This object is not in Trash." });
     let restored: any;
     try {
       restored = await prisma.$transaction(async (tx: any) => {
         const current = await tx.libraryItem.findUnique({ where: { id: params.itemId } });
-        if (!current || current.revision !== item.revision || (current.status !== "trashed" && current.lifecycleState !== "trashed"))
+        if (!current || current.revision !== item.revision || !isLibraryItemTrashed(current))
           throw new LibraryDispositionError("LIBRARY_REVISION_CONFLICT", "The item changed. Refresh before restoring.");
         const mark = await tx.libraryHierarchyLifecycleEntry.findFirst({ where: { itemId: item.id, restoredAt: null }, select: { jobId: true } });
         if (mark) throw new LibraryDispositionError("LIBRARY_HIERARCHY_RESTORE_PROVENANCE_REQUIRED", "Restore the originating hierarchy first.");
         await cancelLibraryDisposition(tx, { itemId: item.id, actorId: user.id, reason: "Library item restored by an authorized contributor." });
         return tx.libraryItem.update({ where: { id: item.id }, data: {
-          status: "active", lifecycleState: "active", deletedAt: null, deletedById: null,
+          status: "active", deletedAt: null, deletedById: null,
           lastEditorId: user.id, revision: { increment: 1 },
         }, include: itemInclude });
       }, { isolationLevel: "Serializable" });
@@ -2600,6 +2599,11 @@ export function registerLibraryRoutes({
       const canEditStudio = accessible.context.decorated?.isAdmin || hasToolPermission(user, accessible.context.decorated?.workspaceRole, "settings", "edit");
       if (changed.length || !canEditStudio) return reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: canEditStudio ? "Edit the studio palette from its palette window." : "Only studio admins can change the studio palette." });
     }
+    // A personal palette can only be renamed here; its colors live in its window.
+    if (existing.source === PERSONAL_PALETTE_SOURCE) {
+      const changed = Object.keys((request.body as Record<string, unknown>) || {}).filter((key) => !["title", "expectedRevision"].includes(key));
+      if (changed.length || existing.ownerId !== user.id) return reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Edit your palette from its palette window." });
+    }
     // Renaming a board, whiteboard or form item renames the thing itself.
     const nextTitle = typeof body.title === "string" ? body.title.trim() : "";
     if (nextTitle && nextTitle !== existing.title && existing.originRef) {
@@ -2614,12 +2618,10 @@ export function registerLibraryRoutes({
     }
     if (isManagedLibraryFolder(existing) && (body.status === "archived" || (body.parentId !== undefined && (body.parentId || null) !== (existing.parentId || null)))) return rejectManagedFolderChange(reply);
     if (existing.type === "folder" && ((body.status !== undefined && (["archived", "trashed"].includes(body.status) || (["archived", "trashed"].includes(existing.status) && body.status !== existing.status))) ||
-      (body.lifecycleState !== undefined && body.lifecycleState !== existing.lifecycleState && (body.lifecycleState === "trashed" || existing.lifecycleState === "trashed")) ||
       (body.type !== undefined && body.type !== "folder")))
       return reply.code(409).send({ ok: false, code: "LIBRARY_HIERARCHY_LIFECYCLE_REQUIRED",
         error: "Folder lifecycle changes require the durable hierarchy lifecycle operation." });
     if ((body.status !== undefined && body.status !== existing.status) ||
-      (body.lifecycleState !== undefined && body.lifecycleState !== existing.lifecycleState) ||
       (body.parentId !== undefined && (body.parentId || null) !== (existing.parentId || null)) ||
       (body.type !== undefined && body.type !== existing.type)) {
       const activeHierarchyMark = await prisma.libraryHierarchyLifecycleEntry.findFirst({ where: { itemId: existing.id, restoredAt: null }, select: { jobId: true } });
@@ -2642,7 +2644,6 @@ export function registerLibraryRoutes({
     for (const field of ["projectId", "ownerId", "reviewerId", "parentId", "generatedForUserId"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
     for (const field of ["title", "body", "type", "status", "priority", "versionLabel", "visibility", "lifecycleNotes", "source", "retentionPolicyKey", "originKind", "originRef", "generatedByKind", "generatedById"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
     if (body.classification !== undefined) data.classification = normalizeLibraryClassification(body.classification);
-    if (body.lifecycleState !== undefined) data.lifecycleState = normalizeLibraryLifecycleState(body.lifecycleState);
     if (body.retentionUntil !== undefined) data.retentionUntil = body.retentionUntil ? new Date(body.retentionUntil) : null;
     if (body.legalHold !== undefined) data.legalHold = body.legalHold;
     if (body.tags !== undefined) data.tags = JSON.stringify(unique(body.tags));
@@ -2721,7 +2722,7 @@ export function registerLibraryRoutes({
     parentId: z.string().optional().nullable(),
     tag: z.string().max(80).optional(),
     // Archive/Trash have dedicated lifecycle actions with extra safeguards.
-    status: z.enum(["draft", "active", "in-review", "approved", "needs-update", "deprecated"]).optional(),
+    status: z.enum(LIBRARY_EDITABLE_STATUSES).optional(),
     pinned: z.boolean().optional(),
   }).superRefine((value, ctx) => {
     if (value.action === "status" && !value.status) ctx.addIssue({ code: "custom", path: ["status"], message: "Select a status." });
@@ -2749,13 +2750,13 @@ export function registerLibraryRoutes({
     }
     // Bulk rename edits display names, never persisted blob filenames or paths.
     // Folder renames need the standalone path-reconciliation flow.
-    if (body.action === "rename" && items.some((item: any) => item.type === "folder" || item.status === "trashed" || Boolean(item.deletedAt))) {
+    if (body.action === "rename" && items.some((item: any) => item.type === "folder" || isLibraryItemTrashed(item))) {
       reply.code(409).send({ ok: false, code: "LIBRARY_BULK_RENAME_SCOPE", error: "Only active, non-folder items may be bulk renamed." }); return null;
     }
     // A status-only bulk edit must not revive trashed objects while leaving
     // their lifecycle/deletion evidence marked as trashed. Archive is similarly
     // invalid until an item is restored through the dedicated transition.
-    if (["status", "archive"].includes(body.action) && items.some((item: any) => item.status === "trashed" || item.lifecycleState === "trashed" || Boolean(item.deletedAt))) {
+    if (["status", "archive"].includes(body.action) && items.some((item: any) => isLibraryItemTrashed(item))) {
       reply.code(409).send({ ok: false, code: "LIBRARY_BULK_LIFECYCLE_CONFLICT", error: "Restore trashed Library items before changing their status or archiving them." }); return null;
     }
     if (["move", "archive", "trash"].includes(body.action) && items.some((item: any) => isManagedLibraryFolder(item))) {
@@ -2763,6 +2764,9 @@ export function registerLibraryRoutes({
     }
     if (["archive", "trash", "rename"].includes(body.action) && items.some((item: any) => item.type === "palette" && item.source === STUDIO_PALETTE_SOURCE)) {
       reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: "The studio palette can't be archived, renamed in bulk or moved to Trash." }); return null;
+    }
+    if (["move", "archive", "trash"].includes(body.action) && items.some((item: any) => item.type === "palette" && item.source === PERSONAL_PALETTE_SOURCE)) {
+      reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Your personal palette stays at the top of your Library. It can't be moved, archived or moved to Trash." }); return null;
     }
     if (body.action === "move") {
       if (body.parentId) {
@@ -3120,8 +3124,8 @@ export function registerLibraryRoutes({
           if (body.action === "rename") data.title = renameById.get(item.id)!.to;
           if (body.action === "move") data.parentId = body.parentId || null;
           if (body.action === "archive") data.status = "archived";
-          if (body.action === "trash") { data.status = "trashed"; data.lifecycleState = "trashed"; data.deletedAt = new Date(); data.deletedById = context.user.id; }
-          if (body.action === "restore") { data.status = "active"; data.lifecycleState = "active"; data.deletedAt = null; data.deletedById = null; }
+          if (body.action === "trash") { data.status = "trashed"; data.deletedAt = new Date(); data.deletedById = context.user.id; }
+          if (body.action === "restore") { data.status = "active"; data.deletedAt = null; data.deletedById = null; }
           if (body.action === "status") {
             data.status = body.status!;
             data.approvedAt = body.status === "approved" ? (item.approvedAt || new Date()) : null;
@@ -3177,6 +3181,7 @@ export function registerLibraryRoutes({
     if (await rejectMountedWriteWhenLocked(reply, accessible.item.id)) return;
     if (isManagedLibraryFolder(accessible.item)) return rejectManagedFolderChange(reply);
     if (accessible.item.source === STUDIO_PALETTE_SOURCE) return reply.code(409).send({ ok: false, code: "STUDIO_PALETTE_MANAGED", error: "The studio palette can't be moved to Trash." });
+    if (accessible.item.source === PERSONAL_PALETTE_SOURCE) return reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Your personal palette can't be moved to Trash. Remove its colors instead." });
     if (body.expectedRevision !== undefined && body.expectedRevision !== accessible.item.revision) {
       return reply.code(409).send({ ok: false, code: "revision_conflict", error: "The Library item changed on the server.", current: serializeLibraryItem(accessible.item, true) });
     }
@@ -3190,8 +3195,7 @@ export function registerLibraryRoutes({
       item = await prisma.$transaction(async (tx: any) => {
         const current = await tx.libraryItem.findUnique({ where: { id: params.itemId }, include: itemInclude });
         if (!current || current.revision !== accessible.item.revision) throw new LibraryBulkGuardError("REVISION_CONFLICT", "The Library item changed on the server.");
-        if (current.type === "folder" || current.deletedAt || current.status === "trashed" ||
-          ["trashed", "destroyed"].includes(String(current.lifecycleState))) throw new LibraryBulkGuardError("LIBRARY_LIFECYCLE_CONFLICT", "Use the canonical lifecycle workflow.");
+        if (current.type === "folder" || isLibraryItemTrashed(current)) throw new LibraryBulkGuardError("LIBRARY_LIFECYCLE_CONFLICT", "Use the canonical lifecycle workflow.");
         const retention = await resolveLibraryEffectiveRetention(tx, current);
         if (isLibraryRetentionActive(retention)) throw new LibraryBulkGuardError("LIBRARY_INHERITED_RETENTION_ACTIVE", "A Library hold or inherited retention deadline prevents Trash.", 403);
         const [attachments, locks, children, mark] = await Promise.all([
@@ -3202,7 +3206,7 @@ export function registerLibraryRoutes({
         ]);
         if (attachments || children || mark || locks.some((lock: any) => libraryLockIsActive(lock))) throw new LibraryBulkGuardError("LIBRARY_TRASH_PROTECTED", "Active references, locks or hierarchy state prevent Trash.", 403);
         const archived = await tx.libraryItem.updateMany({ where: { id: params.itemId, revision: current.revision },
-          data: { status: "trashed", lifecycleState: "trashed", deletedAt: new Date(), deletedById: user.id, lastEditorId: user.id, revision: { increment: 1 } } });
+          data: { status: "trashed", deletedAt: new Date(), deletedById: user.id, lastEditorId: user.id, revision: { increment: 1 } } });
         if (archived.count !== 1) throw new LibraryBulkGuardError("REVISION_CONFLICT", "The item changed during Trash.");
         return tx.libraryItem.findUniqueOrThrow({ where: { id: params.itemId }, include: itemInclude });
       }, { isolationLevel: "Serializable" });
@@ -3235,7 +3239,6 @@ export function registerLibraryRoutes({
       approvedAt: z.string().optional().nullable(),
       visibility: z.string().max(40).optional().default("internal"),
       classification: libraryClassificationSchema.optional().default("internal"),
-      lifecycleState: libraryLifecycleSchema.optional().default("active"),
       retentionPolicyKey: z.string().max(120).optional().nullable(),
       retentionUntil: z.string().optional().nullable(),
       legalHold: z.boolean().optional().default(false),

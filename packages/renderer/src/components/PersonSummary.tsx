@@ -1,4 +1,5 @@
 import type { ClusterPersonSummary } from "@cluster/shared";
+import { usePresenceUpdates } from "../core/presence-store";
 import { openClusterWorkNavigation } from "../features/workflow/work-navigation";
 import { personDisplayName, personInitial, personMetaLabel, personStatusSummary } from "../features/people/person-summary";
 import { PresenceAvatar } from "./PresenceAvatar";
@@ -29,6 +30,7 @@ export function PersonSummary({
   departmentIdentity?: DepartmentIdentity | null;
   className?: string;
 }) {
+  usePresenceUpdates();
   const summary = personStatusSummary(person);
   const name = personDisplayName(person);
   const openProfile = () => openClusterWorkNavigation({ screen: "people", inspectScope: "person", inspectId: person.id });

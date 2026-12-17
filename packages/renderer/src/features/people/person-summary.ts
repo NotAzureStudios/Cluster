@@ -1,7 +1,5 @@
-import type { ClusterPersonPresenceState, ClusterPersonStatusSummary, ClusterPersonSummary } from "@cluster/shared";
-
-const FIFTEEN_MINUTES = 15 * 60 * 1000;
-const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+import { derivePersonPresence, personPresenceStateLabel, type ClusterPersonPresenceState, type ClusterPersonStatusSummary, type ClusterPersonSummary } from "@cluster/shared";
+import { livePresence } from "../../core/presence-store";
 
 export function personDisplayName(person?: Partial<Pick<ClusterPersonSummary, "preferredName" | "displayName" | "username">> | null) {
   return String(person?.preferredName || person?.displayName || person?.username || "Unassigned");
@@ -21,37 +19,22 @@ export function personLocalTime(timezone?: string | null, now = new Date()) {
   }
 }
 
-function lastSignalAt(person?: Partial<Pick<ClusterPersonSummary, "lastSeenAt" | "lastActivityAt">> | null) {
-  const values = [person?.lastSeenAt, person?.lastActivityAt]
-    .map((value) => value ? new Date(value).getTime() : 0)
-    .filter((value) => Number.isFinite(value) && value > 0);
-  return values.length ? Math.max(...values) : 0;
-}
+type PersonPresenceInput = Partial<Pick<ClusterPersonSummary, "id" | "status" | "archived" | "lastSeenAt" | "lastActivityAt">> & { connectionVisibility?: string | null };
 
-export function personPresence(person?: Partial<Pick<ClusterPersonSummary, "status" | "archived" | "lastSeenAt" | "lastActivityAt">> | null, now = Date.now()): ClusterPersonPresenceState {
+/**
+ * One answer for every activity indicator: the server's live presence when this
+ * client holds a fresh one, otherwise the shared presence policy applied to the
+ * person data the caller has.
+ */
+export function personPresence(person?: PersonPresenceInput | null, now = Date.now()): ClusterPersonPresenceState {
   if (!person || person.archived) return "offline";
-  const declared = String(person.status || "").trim().toLowerCase();
-  if (declared === "offline") return "offline";
-  if (["focus", "busy", "dnd", "do_not_disturb"].includes(declared)) return "focus";
-  if (["away", "idle"].includes(declared)) return "away";
-  const signalAt = lastSignalAt(person);
-  if (signalAt) {
-    const age = Math.max(0, now - signalAt);
-    if (age <= FIFTEEN_MINUTES) return "available";
-    if (age <= TWENTY_FOUR_HOURS) return "recent";
-    return "offline";
-  }
-  return declared === "available" || declared === "online" || declared === "active" ? "available" : "offline";
+  const live = livePresence(person.id, now);
+  if (live) return live;
+  return derivePersonPresence(person, now);
 }
 
-export function personPresenceLabel(person?: Partial<Pick<ClusterPersonSummary, "status" | "archived" | "lastSeenAt" | "lastActivityAt">> | null, now = Date.now()) {
-  const state = personPresence(person, now);
-  const declared = String(person?.status || "").trim().toLowerCase();
-  if (state === "available") return "Available now";
-  if (state === "recent") return "Recently active";
-  if (state === "focus") return declared === "do_not_disturb" || declared === "dnd" ? "Do not disturb" : declared === "busy" ? "Busy" : "Focus mode";
-  if (state === "away") return "Away";
-  return "Offline";
+export function personPresenceLabel(person?: PersonPresenceInput | null, now = Date.now()) {
+  return personPresenceStateLabel(personPresence(person, now), person?.status);
 }
 
 export function personCapacityLabel(hours?: number | null) {
