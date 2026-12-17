@@ -40,7 +40,7 @@ import { AdminToolControls, type ToolKey } from "../../admin/AdminToolControls";
 import type { AdminPageDependencies } from "../../admin/AdminWorkspacePage";
 import { LazyLibraryWorkspacePage, LazyPacketsPage, LazyTimeWorkspacePage } from "../application-entrypoints";
 import { CardSelect } from "./application-utility-workspaces";
-import type { User, Project, Priority, Card, Settings, LibraryItem, TimeEntry, TimeSummary, ActivityEvent, TeamAssignment, UserActivitySummary, AvatarAudit, ClockIntentPayload, ImportPreviewRecord, ToolInfrastructureSnapshot, OperationsReportRequest } from "../application-models";import { AdminMaintenanceToolsPanel, SharedCreateDrawer, TimeCorrectionRequestPanel, TimeRulesPanel } from "../../operations/modules/operations-admin";
+import type { User, Project, Priority, Card, Settings, LibraryItem, TimeEntry, TimeSummary, ActivityEvent, TeamAssignment, UserActivitySummary, AvatarAudit, ClockIntentPayload, ImportPreviewRecord, ToolInfrastructureSnapshot, OperationsReportRequest } from "../application-models";import { SharedCreateDrawer, TimeCorrectionRequestPanel, TimeRulesPanel } from "../../operations/modules/operations-admin";
 import { CustomFieldValuesPanel, PersistenceBridgePanel } from "../../operations/modules/operations-workflows";
 import { DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_PROJECT_TYPE_PRESETS, DEFAULT_ROLE_APPROVAL_ROLES, boardOptions, fromDateTimeLocalInput, mergeProjectTypePresets, projectTypeBadge, projectTypePresetsFromSettings, sanitizeProjectTypePreset, slugProjectTypeId, writeProjectTypePresetsCache } from "../../operations/modules/operations-foundation";
 import { EditableAvailabilityPlanner, PermissionMatrixControls, WorkloadCommandPanel } from "../../operations/modules/operations-dashboard";
@@ -1551,4 +1551,4 @@ export function AdminReportsPanel({ projects, users, onOpenProject }: { projects
   );
 }
 
-export const ADMIN_PAGE_DEPENDENCIES: AdminPageDependencies = { PersistenceBridgePanel, AdminMaintenanceToolsPanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason };
+export const ADMIN_PAGE_DEPENDENCIES: AdminPageDependencies = { PersistenceBridgePanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason };

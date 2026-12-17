@@ -20,6 +20,7 @@ import { ClusterCopyButton } from "../../components/ClusterCopyButton";
 import { ServerAddressPanel } from "../domains/ServerAddressPanel";
 import { ServerConnectionGuide } from "./ServerConnectionGuide";
 import { ServerUpdateControls } from "./ServerUpdateControls";
+import { ServerMaintenanceTools } from "./ServerMaintenanceTools";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
 import { StorageLocationsPanel } from "./StorageLocationsPanel";
 import { ServerNetworkTopology } from "./ServerNetworkTopology";
@@ -631,7 +632,7 @@ const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
   backupVerifyAfterCreate: "Read and validate each backup immediately after creation so corrupt archives are detected early.",
 
 };
-export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionChange, currentUser }: ServerConfigPageProps) {
+export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionChange, currentUser, onOpenOperationsCenter }: ServerConfigPageProps) {
   const [settings, setSettings] = useState<Settings>({});
   const [savedSettings, setSavedSettings] = useState<Settings>({});
   const loadedRawSettingsRef = useRef<Settings>({});
@@ -1291,7 +1292,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   }
   const sectionLabels: Array<{ id: ServerConfigSection; label: string; icon: ClusterIconName }> = [
     { id: "performance", label: "Performance", icon: "settings" },
-    { id: "maintenance", label: "Updates", icon: "clock" },
+    { id: "maintenance", label: "Updates & maintenance", icon: "tools" },
     { id: "network", label: "Network", icon: "cloud" },
     { id: "domains", label: "Address & portal", icon: "link" },
     { id: "security", label: "Security & sessions", icon: "lock" },
@@ -1525,6 +1526,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               <p className="muted tight">{maintenancePreflight.note}</p>
             </div>}
           </section>
+          <ServerMaintenanceTools onOpenOperationsCenter={onOpenOperationsCenter} />
         </>
       )}
       {section === "security" && (
