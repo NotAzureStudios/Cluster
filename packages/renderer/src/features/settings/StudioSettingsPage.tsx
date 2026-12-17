@@ -77,7 +77,7 @@ const ROLE_DIRECTORY_FILTER_OPTIONS: readonly { value: RoleDirectoryFilter; labe
 ];
 
 export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSection, initialSubsection, onSubsectionChange, onSectionChange }: StudioSettingsPageProps) {
-  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_WEBHOOK_EVENTS, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, roleLabelFromId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
+  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, roleLabelFromId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
   const [settings, setSettings] = useState<Settings>({});
   const [heldStudioDraft, setHeldStudioDraft] = useState<{ settings?: Settings; section?: StudioSettingsSection } | null>(null);
   const [projectBundleTarget, setProjectBundleTarget] = useState("");
@@ -278,11 +278,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           studioQaRequiredPasses: 1,
           studioQaTestMatrixCsv: "Windows, Linux, Server, Client, Multiplayer, Install",
           studioQaKnownIssuePolicy: "requires-waiver",
-          studioIntegrationPolicy: "suggested",
-          studioWebhookEventsCsv: DEFAULT_WEBHOOK_EVENTS.join(", "),
-          studioGitSyncDirection: "import-only",
-          studioDiscordNotifyEventsCsv: "build.failed, qa.failed, release.approved",
-          studioCurseForgePublishingMode: "checklist",
           studioDataBackupMode: "scheduled",
           studioBackupStartDate: new Date().toISOString().slice(0, 10),
           studioBackupTime: "03:00",
@@ -985,7 +980,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   const enabledSpecializedProfileDefinitions = CLUSTER_PRODUCTION_PROFILE_DEFINITIONS.filter((profile) => profile.classification === "specialized" && enabledSpecializedProductionProfiles.has(profile.id));
   const enabledSpecializedBuildProfileKeys = new Set(enabledSpecializedProfileDefinitions.map((profile) => profile.buildProfileKey));
   const availableBuildProfiles = BUILD_PLATFORM_PROFILES.filter((profile) => profile.key === "generic" || enabledSpecializedBuildProfileKeys.has(profile.key));
-  const curseForgePublishingEnabled = enabledSpecializedProfileDefinitions.some((profile) => ["curseforge", "ark_mod", "ark_map", "minecraft_map", "minecraft_mod"].includes(profile.id));
   if (loading) return <SettingsLoadingState label="Loading studio settings" />;
   if (loadError) return (
     <section className="page settings-workspace-v298">
@@ -1705,56 +1699,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                     <div className="field">
                       <label>Archive after days</label>
                       <NumberStepper min={30} max={730} value={settings.studioArchiveAfterDays || 180} onValueChange={(value) => patch("studioArchiveAfterDays", Number(value || 180))} ariaLabel="Archive after days" />
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>External workflow</h3>
-                    <span>Project and release behavior</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Connection policy</label>
-                      <ClusterNativeSelect value={settings.studioIntegrationPolicy || "suggested"} onChange={(e) => patch("studioIntegrationPolicy", e.target.value as Settings["studioIntegrationPolicy"])}>
-                        <option value="manual">Manual only</option>
-                        <option value="suggested">Suggested per project</option>
-                        <option value="required">Required for releases</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Git sync direction</label>
-                      <ClusterNativeSelect value={settings.studioGitSyncDirection || "import-only"} onChange={(e) => patch("studioGitSyncDirection", e.target.value as Settings["studioGitSyncDirection"])}>
-                        <option value="import-only">Import only</option>
-                        <option value="export-only">Export only</option>
-                        <option value="two-way">Two-way</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>CI provider</label>
-                      <ClusterNativeSelect value={settings.studioCiProvider || "none"} onChange={(e) => patch("studioCiProvider", e.target.value as Settings["studioCiProvider"])}>
-                        <option value="none">None</option>
-                        <option value="github">GitHub Actions</option>
-                        <option value="gitea">Gitea</option>
-                        <option value="jenkins">Jenkins</option>
-                        <option value="custom">Custom</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    {curseForgePublishingEnabled ? <div className="field">
-                      <label>CurseForge publishing</label>
-                      <ClusterNativeSelect value={settings.studioCurseForgePublishingMode || "checklist"} onChange={(e) => patch("studioCurseForgePublishingMode", e.target.value as Settings["studioCurseForgePublishingMode"])}>
-                        <option value="manual">Manual notes</option>
-                        <option value="checklist">Checklist driven</option>
-                        <option value="ready-for-api">API-ready</option>
-                      </ClusterNativeSelect>
-                    </div> : null}
-                    <div className="field span-2">
-                      <label>Webhook events</label>
-                      <ClusterTextarea value={settings.studioWebhookEventsCsv || DEFAULT_WEBHOOK_EVENTS.join(", ")} onChange={(e) => patch("studioWebhookEventsCsv", e.target.value)} />
-                    </div>
-                    <div className="field span-2">
-                      <label>Discord notification events</label>
-                      <ClusterTextarea value={settings.studioDiscordNotifyEventsCsv || "build.failed, qa.failed, release.approved"} onChange={(e) => patch("studioDiscordNotifyEventsCsv", e.target.value)} />
                     </div>
                   </div>
                 </div>

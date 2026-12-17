@@ -10,6 +10,7 @@ const navigation = read("packages/renderer/src/core/navigation.ts");
 const app = read("packages/renderer/src/features/application/ClusterApplication.tsx");
 const runtime = read("packages/renderer/src/features/application/application-runtime-ux.tsx");
 const registry = read("apps/server/src/domains/integrations/integration-provider-registry.ts");
+const studio = read("packages/renderer/src/features/settings/StudioSettingsPage.tsx");
 let passed = 0;
 function check(condition, label) { assert.ok(condition, label); passed += 1; }
 
@@ -25,4 +26,8 @@ check(navigation.includes("const moved = movedNavigationTarget(route,"), "hash, 
 check(app.includes("const moved = movedNavigationTarget(next, options.section)"), "in-app navigation goes through the redirect");
 check(!registry.includes('"server-config:email"') && !registry.includes('"server-config:webhooks"') && !registry.includes('"server-config:public-api"'), "provider registry points at Admin Integrations");
 check(registry.includes('setupSurface: "administration:email"') && registry.includes('setupSurface: "administration:webhooks"'), "provider registry names the new setup sections");
+check(!studio.includes("External workflow"), "Studio Automations no longer has an External workflow card");
+for (const key of ["studioIntegrationPolicy", "studioGitSyncDirection", "studioCurseForgePublishingMode", "studioWebhookEventsCsv", "studioDiscordNotifyEventsCsv"]) {
+  check(!studio.includes(key), `${key} is gone (nothing read it)`);
+}
 console.log(`Integrations single home: ${passed} source contracts passed.`);

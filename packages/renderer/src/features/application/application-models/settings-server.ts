@@ -419,11 +419,6 @@ export type Settings = {
   studioQaRequiredPasses?: number;
   studioQaTestMatrixCsv?: string;
   studioQaKnownIssuePolicy?: "allow-with-note" | "requires-waiver" | "block-release";
-  studioIntegrationPolicy?: "manual" | "suggested" | "required";
-  studioWebhookEventsCsv?: string;
-  studioGitSyncDirection?: "import-only" | "export-only" | "two-way";
-  studioDiscordNotifyEventsCsv?: string;
-  studioCurseForgePublishingMode?: "manual" | "checklist" | "ready-for-api";
   studioDataBackupMode?: "manual" | "scheduled" | "external";
   studioBackupStartDate?: string;
   studioBackupTime?: string;
