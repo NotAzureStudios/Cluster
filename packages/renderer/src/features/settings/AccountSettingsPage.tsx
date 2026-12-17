@@ -30,7 +30,6 @@ import { setToastPosition, showToast } from "../../core/toasts";
 import { DesignSystemPreview } from "../../components/DesignSystemPreview";
 import { AppearanceShellPreview } from "./AppearanceShellPreview";
 import { SyncSettingsPanel } from "../../components/SyncStatusIndicator";
-import { ErrorCodeReferencePanel } from "./ErrorCodeReferencePanel";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
 
@@ -218,6 +217,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const [dirty, setDirty] = useState(false);
   const [settingsProjects, setSettingsProjects] = useState<Project[]>([]);
   const runtimeInfo = useMemo(() => getClusterRuntimeInfo(), []);
+  /* Every Desktop control needs the native shell, so the page only exists in the desktop app. */
+  const isDesktopApp = runtimeInfo.kind === "desktop";
   const [desktopServerUrl, setDesktopServerUrl] = useState(runtimeInfo.serverUrl || "");
   const [desktopConnectionStatus, setDesktopConnectionStatus] = useState("");
   const [desktopConnectionBusy, setDesktopConnectionBusy] = useState(false);
@@ -1130,6 +1131,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     } finally { finishMfaAction(owner); }
   }
   const settingsSections = buildAccountSettingsSections();
+  const visibleSettingsSections = isDesktopApp ? settingsSections : settingsSections.filter((item) => item.key !== "desktop");
+  const searchEntries = isDesktopApp ? ACCOUNT_SETTINGS_SEARCH_ENTRIES : ACCOUNT_SETTINGS_SEARCH_ENTRIES.filter((entry) => entry.section !== "desktop");
   const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
   if (loading) return <SettingsLoadingState label="Loading account settings" />;
@@ -1143,7 +1146,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       className="settings-workspace-v298 settings-page-v092 account-settings-page-v267 account-settings-console-v271 settings-console-v269"
       title="Account"
       icon="user"
-      actions={section === "licenses" || section === "forms" || section === "git" ? null : section === "profile" ? (
+      actions={section === "licenses" || section === "forms" || section === "git" || (section === "desktop" && !isDesktopApp) ? null : section === "profile" ? (
         <ClusterButton type="button" variant={profileDirty ? "primary" : "secondary"} onClick={() => void saveProfile()} disabled={profileSaving || !profileDirty}>
           {profileSaving ? "Saving…" : profileDirty ? "Save profile" : "Saved"}
         </ClusterButton>
@@ -1156,10 +1159,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       navLabel="Account settings sections"
       activeId={section}
       onChange={(nextSection) => { setSection(nextSection); onSectionChange?.(nextSection); }}
-      items={settingsSections.map((item) => ({ id: item.key, label: item.label, group: item.domain }))}
+      items={visibleSettingsSections.map((item) => ({ id: item.key, label: item.label, group: item.domain }))}
       navTop={<ClusterSettingsSearch
         label="Find account settings"
-        entries={ACCOUNT_SETTINGS_SEARCH_ENTRIES}
+        entries={searchEntries}
         onNavigate={(entry) => {
           setSection(entry.section);
           onSectionChange?.(entry.section);
@@ -1748,25 +1751,37 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "git" && <GitAccessPanel key={currentUser.id} />}
           {section === "licenses" && <MyInventoryLicensesPanel key={currentUser.id} pinConfigured={Boolean(currentUser.pinConfigured)} />}
 
-          {section === "desktop" && (
+          {section === "desktop" && !isDesktopApp && (
+            /* Web only reaches this from the sync Review button: show just the sync queue. */
             <div className="settings-section-v092 desktop-settings-v261">
               <div className="settings-panel-head-v092">
-                <h2>Desktop & device</h2>
+                <h2>Offline sync</h2>
+              </div>
+              <div className="settings-card-v092 span-2 sync-settings-card-v311">
+                <SyncSettingsPanel />
+              </div>
+            </div>
+          )}
+
+          {section === "desktop" && isDesktopApp && (
+            <div className="settings-section-v092 desktop-settings-v261">
+              <div className="settings-panel-head-v092">
+                <h2>Desktop</h2>
               </div>
               <div className="desktop-runtime-card-v261">
                 <div>
-                  <strong>{runtimeInfo.kind === "desktop" ? `Cluster Desktop · ${runtimeInfo.platform}` : "Web browser"}</strong>
-                  <span>{runtimeInfo.kind === "desktop" ? `Native shell connected${runtimeInfo.appVersion ? ` · ${runtimeInfo.appVersion}` : ""}` : "Install and open Cluster Desktop to use device controls."}</span>
+                  <strong>{`Cluster Desktop · ${runtimeInfo.platform}`}</strong>
+                  <span>{runtimeInfo.appVersion ? `Version ${runtimeInfo.appVersion}` : "Native shell"}</span>
                 </div>
-                <b data-ready={runtimeInfo.kind === "desktop" ? "true" : "false"}>{runtimeInfo.kind === "desktop" ? "Connected" : "Web"}</b>
+                <b data-ready="true">Connected</b>
               </div>
               <div className="settings-card-grid-v092">
                 <div className="settings-card-v092 span-2 desktop-server-card-v264">
                   <div className="settings-card-head-v092">
                     <h3>Cluster server</h3>
-                    <span>{runtimeInfo.kind === "desktop" ? "Device setting" : "Desktop only"}</span>
+                    <span>This device</span>
                   </div>
-                  <p className="muted tight">The desktop app can connect to a Cluster Host on this computer, a trusted studio network, or an HTTPS endpoint. Use the Host web address, not the private API port. This address is stored only on this device.</p>
+                  <p className="muted tight">Use the Host web address, not the private API port.</p>
                   <div className="desktop-server-controls-v264">
                     <div className="field">
                       <label>Server URL</label>
@@ -1775,11 +1790,11 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                         value={desktopServerUrl}
                         onChange={(event) => setDesktopServerUrl(event.target.value)}
                         placeholder="http://192.168.1.50:3000"
-                        disabled={runtimeInfo.kind !== "desktop" || desktopConnectionBusy}
+                        disabled={desktopConnectionBusy}
                       />
                     </div>
-                    <ClusterButton variant="secondary" type="button" disabled={runtimeInfo.kind !== "desktop" || desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(false)}>Test</ClusterButton>
-                    <ClusterButton variant="primary" type="button" disabled={runtimeInfo.kind !== "desktop" || desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(true)}>Connect</ClusterButton>
+                    <ClusterButton variant="secondary" type="button" disabled={desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(false)}>Test</ClusterButton>
+                    <ClusterButton variant="primary" type="button" disabled={desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(true)}>Connect</ClusterButton>
                   </div>
                   {desktopConnectionStatus && <p className="desktop-connection-status-v264" role="status">{desktopConnectionStatus}</p>}
                 </div>
@@ -1823,20 +1838,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   </div>
                   <SyncSettingsPanel />
                 </div>
-                <DesktopDevicePackagesPanel available={runtimeInfo.kind === "desktop"} runtimePlatform={String(runtimeInfo.platform || "windows")} />
-                <ErrorCodeReferencePanel />
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Native capabilities</h3>
-                    <span>{runtimeInfo.kind === "desktop" ? "Available" : "Requires desktop app"}</span>
-                  </div>
-                  <div className="desktop-capability-grid-v261">
-                    <span data-ready={runtimeInfo.nativeNotifications}>Native notifications</span>
-                    <span data-ready={runtimeInfo.kind === "desktop"}>Native file pickers</span>
-                    <span data-ready={runtimeInfo.kind === "desktop"}>Isolated server profiles</span>
-                    <span data-ready={runtimeInfo.connectionControl}>Server manager</span>
-                  </div>
-                </div>
+                <DesktopDevicePackagesPanel available runtimePlatform={String(runtimeInfo.platform || "windows")} />
               </div>
             </div>
           )}
