@@ -1,10 +1,10 @@
 import { boardCivilDate } from "./board-civil-date";
+import { startOfWeek } from "../../core/date-time-preferences";
 import type { BoardViewRow } from "./BoardAlternativeViews";
 
 /** A view-only calculation; the canonical Board Card remains the source of truth. */
 export function timelineWeekStart(value: Date) {
-  const mondayOffset = (value.getDay() + 6) % 7;
-  return new Date(value.getFullYear(), value.getMonth(), value.getDate() - mondayOffset);
+  return startOfWeek(value);
 }
 
 

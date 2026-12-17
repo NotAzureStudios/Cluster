@@ -54,6 +54,6 @@ export type StudioSettingsDependencies = {
   AutomationRulesPanel: React.ComponentType<any>;
   StudioPermissionEditor: React.ComponentType<StudioPermissionEditorProps>;
 };
-export type StudioSettingsPageProps = { onSettingsSaved?: (settings: Settings) => void; currentUser: User; initialSection?: StudioSettingsSection | string | null; initialSubsection?: string | null; onSubsectionChange?: (tab: string) => void; onSectionChange?: (section: StudioSettingsSection) => void; };
+export type StudioSettingsPageProps = { onSettingsSaved?: (settings: Settings) => void; currentUser: User; initialSection?: StudioSettingsSection | string | null; initialSubsection?: string | null; onSubsectionChange?: (tab: string) => void; onSectionChange?: (section: StudioSettingsSection) => void; /** "people" renders the People pages in Admin (departments, roles, onboarding and offboarding). */ scope?: "studio" | "people"; };
 
 export type ServerConfigPageProps = { onSettingsSaved?: (settings: Settings) => void; initialSection?: ServerConfigSection; onSectionChange?: (section: ServerConfigSection) => void; currentUser: User; onOpenOperationsCenter?: () => void; };

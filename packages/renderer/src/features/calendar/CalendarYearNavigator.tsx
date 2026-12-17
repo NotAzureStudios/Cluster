@@ -2,8 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { calendarDateInputValue } from "./calendar-date-navigation";
 import { calendarYearMonths } from "./calendar-year-projection";
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+import { dayOfWeekPosition, firstDayOfWeek, useDateTimePreferences, weekdayLabels } from "../../core/date-time-preferences";
 
 type CalendarYearNavigatorProps = {
   year: number;
@@ -13,7 +12,9 @@ type CalendarYearNavigatorProps = {
 };
 
 export function CalendarYearNavigator({ year, selectedDate, onOpenMonth, onOpenDay }: CalendarYearNavigatorProps) {
-  const months = useMemo(() => calendarYearMonths(year), [year]);
+  const dateTimePreferences = useDateTimePreferences();
+  const months = useMemo(() => calendarYearMonths(year, firstDayOfWeek()), [year, dateTimePreferences]);
+  const weekdays = useMemo(() => weekdayLabels("narrow"), [dateTimePreferences]);
   const [focusDayKey, setFocusDayKey] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const selectedKey = calendarDateInputValue(selectedDate);
@@ -25,8 +26,8 @@ export function CalendarYearNavigator({ year, selectedDate, onOpenMonth, onOpenD
     else if (event.key === "ArrowLeft") next = new Date(year, day.getMonth(), day.getDate() - 1);
     else if (event.key === "ArrowDown") next = new Date(year, day.getMonth(), day.getDate() + 7);
     else if (event.key === "ArrowUp") next = new Date(year, day.getMonth(), day.getDate() - 7);
-    else if (event.key === "Home") next = new Date(year, day.getMonth(), day.getDate() - day.getDay());
-    else if (event.key === "End") next = new Date(year, day.getMonth(), day.getDate() + 6 - day.getDay());
+    else if (event.key === "Home") next = new Date(year, day.getMonth(), day.getDate() - dayOfWeekPosition(day));
+    else if (event.key === "End") next = new Date(year, day.getMonth(), day.getDate() + 6 - dayOfWeekPosition(day));
     else if (event.key === "PageDown") next = new Date(year, day.getMonth() + 1, Math.min(day.getDate(), new Date(year, day.getMonth() + 2, 0).getDate()));
     else if (event.key === "PageUp") next = new Date(year, day.getMonth() - 1, Math.min(day.getDate(), new Date(year, day.getMonth(), 0).getDate()));
     else return;
@@ -56,7 +57,7 @@ export function CalendarYearNavigator({ year, selectedDate, onOpenMonth, onOpenD
               </ClusterButton>
             </header>
             <div className="calendar-year-weekdays-v11" aria-hidden="true">
-              {WEEKDAYS.map((label) => <span key={label}>{label.slice(0, 1)}</span>)}
+              {weekdays.map((label, index) => <span key={index}>{label}</span>)}
             </div>
             <div className="calendar-year-days-v11" role="group" aria-label={`${month.title} ${year} days; use arrow keys to move and Enter to open`}>
               {month.days.map((day, index) => {

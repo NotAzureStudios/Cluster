@@ -44,7 +44,9 @@ assert.match(background, /id: "finishedAt", label: "Finished"/);
 assert.match(queue, /startedAt: '"startedAt"', finishedAt: '"finishedAt"'/);
 assert.match(studio, /activeId=\{section\}/);
 assert.match(studio, /items=\{studioSections\.map\(\(entry\) => \(\{ id: entry\.key, label: entry\.label/);
-assert.match(studioState, /\{ id: "people", label: "People & access", sections: \["departments", "roles", "onboarding", "offboarding"\] \}/);
+// People pages moved to Admin, beside Users.
+assert.match(studioState, /PEOPLE_SETTINGS_SECTIONS: readonly StudioSettingsSection\[\] = \["departments", "roles", "lifecycle"\]/);
+assert.doesNotMatch(studioState, /id: "people", label: "People & access"/);
 assert.match(studioState, /sections: \["identity", "privacy", "kiosk", "studioSystems"\]/);
 assert.match(studioState, /projectTypes: "Project types"/);
 assert.match(server, /activeId=\{section\}/);

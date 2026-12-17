@@ -13,6 +13,10 @@ import { clearOfflineDraft, readOfflineDraft, saveOfflineDraft } from "../../cor
 import { accessibilityPreferenceDefaults } from "../../core/accessibility-preferences";
 import { applyDesktopPreferences, connectDesktopServer, getClusterRuntimeInfo, getDesktopServerUrl, requestDesktopNotificationPermission, testDesktopServerConnection } from "../../core/desktop";
 import { compactDateTime } from "../../core/date-time";
+import { weekdayOrder } from "../../core/date-time-preferences";
+import { CLOCK_FORMAT_LABELS, CLOCK_FORMATS, WEEK_START_LABELS, WEEK_START_PREFERENCES } from "@cluster/shared";
+import { AccountPasswordCard } from "./AccountPasswordCard";
+import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { NumberStepper } from "../../components/NumberStepper";
 import { ClusterSlider } from "../../components/ClusterSlider";
 import { ColorField } from "../../components/ColorField";
@@ -43,7 +47,7 @@ import { MyFormsPanel } from "./MyFormsPanel";
 import { MyInventoryLicensesPanel } from "./MyInventoryLicensesPanel";
 import { RequestErrorState } from "../../components/RequestState";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
-import { displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
+import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
 import { requestSecurityPinChange, requestSecurityPinSetup } from "../../core/security-pin";
 import type { AppTheme, Project, ServerSessionRecord, Settings, SettingsSection, User } from "../application/application-models";
 import { projectMemberIds } from "../projects/projects-utils";
@@ -100,8 +104,6 @@ type MfaStatusRecord = {
 };
 
 
-type PresenceAvailability = "available" | "busy" | "focus" | "do_not_disturb" | "away";
-type ConnectionVisibility = "visible" | "invisible";
 
 function readProfileImageAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -132,8 +134,20 @@ type ProfileForm = {
   profileShowPhone: boolean;
   profileShowDiscord: boolean;
   profileShowTimezone: boolean;
-  profileShowStatus: boolean;
 };
+
+type SettingsUndoEntry =
+  | { kind: "preferences"; settings: Settings; theme: AppTheme }
+  | { kind: "profile"; form: ProfileForm; accent: string };
+const SETTINGS_UNDO_LIMIT = 25;
+const PREFERENCES_AUTOSAVE_DELAY_MS = 450;
+const PROFILE_AUTOSAVE_DELAY_MS = 900;
+function sameSnapshot(left: unknown, right: unknown) { return JSON.stringify(left) === JSON.stringify(right); }
+function isEditableShortcutTarget(target: EventTarget | null) {
+  const element = target instanceof HTMLElement ? target : null;
+  if (!element) return false;
+  return element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName);
+}
 
 // Expertise is the one list on the profile. Skills is the same data without a
 // level, so any skill that is not already an expertise entry is carried over as
@@ -173,7 +187,6 @@ function profileFormFromUser(user: User): ProfileForm {
     profileShowPhone: Boolean(user.profileShowPhone),
     profileShowDiscord: Boolean(user.profileShowDiscord),
     profileShowTimezone: user.profileShowTimezone !== false,
-    profileShowStatus: user.profileShowStatus !== false,
   };
 }
 
@@ -194,10 +207,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const sessionActionGateRef = useRef<AccountRequestTicket | null>(null);
   const deviceActionGateRef = useRef<AccountRequestTicket | null>(null);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(currentUser.avatarUrl || null);
-  const [presenceAvailability, setPresenceAvailability] = useState<PresenceAvailability>(() => (["available", "busy", "focus", "do_not_disturb", "away"].includes(String(currentUser.status)) ? currentUser.status as PresenceAvailability : "available"));
-  const [presenceStatusMessage, setPresenceStatusMessage] = useState(currentUser.statusMessage || "");
-  const [presenceVisibility, setPresenceVisibility] = useState<ConnectionVisibility>(currentUser.connectionVisibility === "invisible" ? "invisible" : "visible");
-  const [presenceBusy, setPresenceBusy] = useState(false);
   const [expertiseDraft, setExpertiseDraft] = useState("");
   const [expertiseLevel, setExpertiseLevel] = useState<"learning" | "working" | "advanced" | "expert">("working");
   const [personalAccentColor, setPersonalAccentColor] = useState(currentUser.personalAccentColor || "#57c1ff");
@@ -215,6 +224,21 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const accountSaveGateRef = useRef<{ ownerId: string } | null>(null);
   const accountSaveOwnerRef = useRef(currentUser.id);
   const [dirty, setDirty] = useState(false);
+  // Changes apply right away: every edit is saved after a short pause, and each
+  // saved change can be undone (like macOS Settings) instead of a Save button.
+  const [undoStack, setUndoStack] = useState<SettingsUndoEntry[]>([]);
+  const preferencesBaselineRef = useRef<{ settings: Settings; theme: AppTheme } | null>(null);
+  const profileBaselineRef = useRef<{ form: ProfileForm; accent: string } | null>(null);
+  const preferencesEditRef = useRef(0);
+  const profileEditRef = useRef(0);
+  const preferencesUndoPendingRef = useRef(false);
+  const profileUndoPendingRef = useRef(false);
+  const accountFailedEditRef = useRef<number | null>(null);
+  const profileFailedEditRef = useRef<number | null>(null);
+  const [accountSaveFailed, setAccountSaveFailed] = useState(false);
+  function markPreferencesEdited() { preferencesEditRef.current += 1; setDirty(true); }
+  function markProfileEdited() { profileEditRef.current += 1; setProfileDirty(true); }
+  function pushUndo(entry: SettingsUndoEntry) { setUndoStack((stack) => [...stack, entry].slice(-SETTINGS_UNDO_LIMIT)); }
   const [settingsProjects, setSettingsProjects] = useState<Project[]>([]);
   const runtimeInfo = useMemo(() => getClusterRuntimeInfo(), []);
   /* Every Desktop control needs the native shell, so the page only exists in the desktop app. */
@@ -294,9 +318,11 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     }, 220);
   }
   useUnsavedChangesGuard({
-    dirty: dirty || profileDirty,
+    // Pending changes save on their own, even when the page closes; only a
+    // change the server refused still needs a decision before leaving.
+    dirty: (dirty && accountSaveFailed) || (profileDirty && Boolean(profileSaveError)),
     title: "Discard unsaved account settings?",
-    message: "You have unsaved account or profile changes. Leave this work and discard them?",
+    message: "Some account or profile changes could not be saved. Leave this work and discard them?",
   });
   useEffect(() => setSection(initialSection), [initialSection]);
   useEffect(() => {
@@ -372,9 +398,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           userNotificationSoundsEnabled: true,
           userNotificationSoundVolume: 70,
           browserNotifications: false,
-          userShortcutProfile: "default",
           userCommandPaletteHotkey: "Ctrl+K",
-          userPinnedToolsCsv: "Dashboard, Projects, My Work, Builds, QA",
           userReducedContrast: false,
           userMotionPreference: "system",
           userContrastPreference: "system",
@@ -384,7 +408,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           userLargeClickTargets: false,
           userStatusPalette: "default",
           userFocusModeDefault: false,
-          userDefaultFilterScope: "mine",
           notifyCardCreated: false,
           notifyCardMoved: false,
           notifyCardCompleted: true,
@@ -414,6 +437,13 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
         preferencesFingerprintRef.current = preferenceResult.fingerprint;
         setHeldAccountDraft(draftAuthority === "older-or-unverified" ? recoveredDraft?.value || null : null);
         setSettings(effectiveSettings);
+        preferencesBaselineRef.current = { settings: merged, theme };
+        profileBaselineRef.current = { form: profileFormFromUser(preferenceResult.user), accent: preferenceResult.user.personalAccentColor || "#57c1ff" };
+        setUndoStack([]);
+        accountFailedEditRef.current = null;
+        profileFailedEditRef.current = null;
+        setAccountSaveFailed(false);
+        if (trustedDraft) preferencesEditRef.current += 1;
         setSettingsProjects(projectRows);
         setPersonalAccentColor(effectiveAccent);
         onUserUpdated(preferenceResult.user);
@@ -467,9 +497,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     });
   }, [runtimeInfo.kind]);
   useEffect(() => { setProfileAvatarUrl(currentUser.avatarUrl || null); }, [currentUser.avatarUrl]);
-  useEffect(() => { setPresenceAvailability((["available", "busy", "focus", "do_not_disturb", "away"].includes(String(currentUser.status)) ? currentUser.status : "available") as PresenceAvailability); }, [currentUser.status]);
-  useEffect(() => { setPresenceStatusMessage(currentUser.statusMessage || ""); }, [currentUser.statusMessage]);
-  useEffect(() => { setPresenceVisibility(currentUser.connectionVisibility === "invisible" ? "invisible" : "visible"); }, [currentUser.connectionVisibility]);
 
   async function uploadProfileAvatar(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -507,25 +534,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     }
   }
 
-  async function updateAccountPresence(patch: { availability?: PresenceAvailability; message?: string | null; connectionVisibility?: ConnectionVisibility }) {
-    if (presenceBusy) return;
-    const nextAvailability = patch.availability ?? presenceAvailability;
-    const nextMessage = patch.message === undefined ? currentUser.statusMessage || null : patch.message;
-    const nextVisibility = patch.connectionVisibility ?? presenceVisibility;
-    setPresenceBusy(true);
-    try {
-      const result = await api<{ ok: boolean; user: User }>("/api/me/presence", { method: "PATCH", body: JSON.stringify({ availability: nextAvailability, message: nextMessage, connectionVisibility: nextVisibility }) });
-      setPresenceAvailability(nextAvailability);
-      if (patch.message !== undefined) setPresenceStatusMessage(nextMessage || "");
-      setPresenceVisibility(nextVisibility);
-      onUserUpdated(result.user);
-      setStatus("Presence updated.");
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Presence could not be updated."); }
-    finally { setPresenceBusy(false); }
-  }
-
   function patchProfile<K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) {
-    setProfileDirty(true);
+    markProfileEdited();
     setProfileForm((current) => ({ ...current, [key]: value }));
   }
   function addExpertise() {
@@ -536,6 +546,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   }
   function removeExpertise(name: string) { patchProfile("expertise", profileForm.expertise.filter((item) => item.name !== name)); }
   const workingDayKeys = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+  // Same order as the person's week; getDay() 0 is Sunday, the last key here.
+  const orderedWorkingDayKeys = weekdayOrder().map((day) => workingDayKeys[(day + 6) % 7]);
   function patchWorkingDay(day: typeof workingDayKeys[number], enabled: boolean, start?: string, end?: string) {
     const current = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : [];
     const first = current[0] || { start: "09:00", end: "17:00" };
@@ -563,6 +575,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (!securityRequestsRef.current.isCurrent(ticket)) return;
       onUserUpdated(result.user);
       setProfileForm(profileFormFromUser(result.user));
+      profileBaselineRef.current = { form: profileFormFromUser(result.user), accent: result.user.personalAccentColor || personalAccentColor };
+      setPersonalAccentColor(result.user.personalAccentColor || personalAccentColor);
+      profileEditRef.current += 1;
+      profileFailedEditRef.current = null;
       setProfileDirty(false);
       setProfileSaveError(null);
       setStatus("Profile reloaded from the server.");
@@ -579,21 +595,31 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     securityRequestsRef.current.invalidate("profile-refresh");
     setProfileSaving(true);
     setProfileSaveError(null);
-    setStatus("Saving profile…");
+    setStatus("Saving…");
+    const startEdit = profileEditRef.current;
+    const fromUndo = profileUndoPendingRef.current;
+    profileUndoPendingRef.current = false;
+    const sentProfile = { form: profileForm, accent: personalAccentColor };
+    const before = profileBaselineRef.current;
     try {
       // Skills mirrors Expertise names for servers that only read the older field.
       const skills = profileForm.expertise.map((item) => item.name);
       const result = await api<{ ok: boolean; user: User }>("/api/me/profile", { method: "PATCH", body: JSON.stringify({ ...profileForm, skills, personalAccentColor, expectedProfileRevision: currentUser.profileRevision || undefined }) });
       if (!securityRequestsRef.current.isCurrent(ticket)) return;
       // After successful commit, local UI callback errors are not a failed save.
-      setProfileForm(profileFormFromUser(result.user));
-      setProfileDirty(false);
+      // Keep the form as typed: replacing it with the server copy while the
+      // person keeps typing would drop characters (a trailing space, say).
+      profileBaselineRef.current = sentProfile;
+      profileFailedEditRef.current = null;
+      if (!fromUndo && before && !sameSnapshot(before, sentProfile)) pushUndo({ kind: "profile", form: before.form, accent: before.accent });
+      if (profileEditRef.current === startEdit) setProfileDirty(false);
       setLastSavedAt(new Date().toISOString());
       const presentationWarning = await reconcileAfterCommit(async () => onUserUpdated(result.user));
       if (securityRequestsRef.current.isCurrent(ticket)) setStatus(presentationWarning
         ? "Profile saved; local account display could not refresh. Reopen this page."
-        : "Profile saved.");
+        : "Saved.");
     } catch (error) {
+      profileFailedEditRef.current = startEdit;
       if (securityRequestsRef.current.isCurrent(ticket)) { setProfileSaveError(error); setStatus(""); }
     } finally {
       if (profileSaveGateRef.current === ticket) {
@@ -603,7 +629,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     }
   }
   function patch<K extends keyof Settings>(key: K, value: Settings[K]) {
-    setDirty(true);
+    markPreferencesEdited();
     setSettings((prev) => {
       const next = { ...prev, [key]: value };
       if (appearanceKeys.has(key)) applyCustomization(next, personalAccentColor);
@@ -614,7 +640,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     });
   }
   function applyVisualDefaults() {
-    setDirty(true);
+    markPreferencesEdited();
     const next: Settings = {
       ...settings,
       interfaceDensity: "compact",
@@ -654,7 +680,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     onThemeChange("dark");
   }
   function applyAppearancePreset(preset: "dense" | "dark" | "clean" | "lowMotion") {
-    setDirty(true);
+    markPreferencesEdited();
     const presets: Record<"dense" | "dark" | "clean" | "lowMotion", Partial<Settings> & { theme: AppTheme }> = {
       dense: {
         theme: "dark",
@@ -757,11 +783,11 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     setSettings(next);
     setPersonalAccentColor(accent);
     setHeldAccountDraft(null);
-    setDirty(true);
+    markPreferencesEdited();
     applyCustomization(next, accent);
     if (nextTheme !== theme) onThemeChange(nextTheme);
     persistAccountDraft(next, accent, nextTheme); // Rebind only after explicit review selection.
-    setStatus("Older local draft loaded for review. It may override newer preferences. Check the changes before saving.");
+    setStatus("Older local draft applied. Undo returns to your previous settings.");
   }
   async function discardHeldAccountDraft() {
     const warning = await reconcileAfterCommit(() => clearOfflineDraft(accountDraftKey));
@@ -774,7 +800,12 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     const ticket = { ownerId: currentUser.id };
     accountSaveGateRef.current = ticket;
     setSaving(true);
-    setStatus("Saving account settings...");
+    setStatus("Saving…");
+    const startEdit = preferencesEditRef.current;
+    const fromUndo = preferencesUndoPendingRef.current;
+    preferencesUndoPendingRef.current = false;
+    const sentPreferences = { settings, theme };
+    const before = preferencesBaselineRef.current;
     try {
       const preferencePayload = { ...userPreferenceSettingsPayload(settings, theme), userAutoSaveDrafts: true };
       if (!preferencesFingerprintRef.current) {
@@ -808,7 +839,13 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       const preferenceResult = preferenceMutation.result!;
       // Queued offline mutations are not server-committed versions yet.
       if (!preferenceMutation.queued) preferencesFingerprintRef.current = preferenceResult.fingerprint;
-      setDirty(false);
+      preferencesBaselineRef.current = sentPreferences;
+      accountFailedEditRef.current = null;
+      setAccountSaveFailed(false);
+      if (!fromUndo && before && !sameSnapshot(before, sentPreferences)) pushUndo({ kind: "preferences", settings: before.settings, theme: before.theme });
+      // Edits made while this request was in flight stay pending and save next.
+      const newerEdits = preferencesEditRef.current !== startEdit;
+      if (!newerEdits) setDirty(false);
       const presentationWarning = await reconcileAfterCommit(async () => {
         onUserUpdated(preferenceResult.user);
         applyCustomization(settings, preferenceResult.user.personalAccentColor);
@@ -819,18 +856,26 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (!preferenceMutation.queued && (currentUser.preferences?.userCalendarDefaultView ?? null) !== (settings.userCalendarDefaultView ?? null)) {
         window.dispatchEvent(new Event("cluster-calendar-view-preference-changed"));
       }
-      if (accountDraftTimer.current !== null) window.clearTimeout(accountDraftTimer.current);
-      accountDraftTimer.current = null;
+      if (!newerEdits && accountDraftTimer.current !== null) window.clearTimeout(accountDraftTimer.current);
+      if (!newerEdits) accountDraftTimer.current = null;
       setLastSavedAt(new Date().toISOString());
-      const committedMessage = preferenceMutation.queued ? "Settings saved on this device and queued for synchronization." : "Account settings saved.";
-      const cleanupWarning = await reconcileAfterCommit(() => clearOfflineDraft(accountDraftKey));
+      const committedMessage = preferenceMutation.queued ? "Saved on this device and queued for synchronization." : "Saved.";
+      let draftCleanupWarning: string | null = null;
+      if (!newerEdits) {
+        const cleanupWarning = await reconcileAfterCommit(() => clearOfflineDraft(accountDraftKey));
+        draftCleanupWarning = cleanupWarning;
+      }
       setStatus([
         committedMessage,
         presentationWarning ? "The local UI could not fully refresh; reopen Account Settings." : "",
-        cleanupWarning ? "Could not clear the previous local draft; it may reappear when Settings is reopened." : "",
+        draftCleanupWarning ? "Could not clear the previous local draft; it may reappear when Settings is reopened." : "",
       ].filter(Boolean).join(" "));
     } catch (error) {
-      if (accountSaveOwnerRef.current === ticket.ownerId) setStatus(error instanceof Error ? `Could not save account settings: ${error.message}` : "Could not save account settings.");
+      if (accountSaveOwnerRef.current === ticket.ownerId) {
+        accountFailedEditRef.current = startEdit;
+        setAccountSaveFailed(true);
+        setStatus(error instanceof Error ? `Could not save account settings: ${error.message}` : "Could not save account settings.");
+      }
     } finally {
       if (accountSaveGateRef.current === ticket) { accountSaveGateRef.current = null; setSaving(false); }
     }
@@ -854,6 +899,99 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       setDesktopConnectionBusy(false);
     }
   }
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const saveProfileRef = useRef(saveProfile);
+  saveProfileRef.current = saveProfile;
+  useEffect(() => {
+    if (loading || !dirty || saving) return;
+    if (accountFailedEditRef.current === preferencesEditRef.current) return; // Wait for a new edit or Try again.
+    const timer = window.setTimeout(() => { void saveRef.current(); }, PREFERENCES_AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading, dirty, saving, settings, theme]);
+  useEffect(() => {
+    if (loading || !profileDirty || profileSaving) return;
+    if (profileFailedEditRef.current === profileEditRef.current) return;
+    const timer = window.setTimeout(() => { void saveProfileRef.current(); }, PROFILE_AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading, profileDirty, profileSaving, profileForm, personalAccentColor]);
+  // Leaving the page inside the autosave pause still saves the change.
+  const pendingSaveRef = useRef({ preferences: false, profile: false });
+  pendingSaveRef.current = {
+    preferences: dirty && !saving && accountFailedEditRef.current !== preferencesEditRef.current,
+    profile: profileDirty && !profileSaving && profileFailedEditRef.current !== profileEditRef.current,
+  };
+  useEffect(() => () => {
+    if (pendingSaveRef.current.preferences) void saveRef.current();
+    if (pendingSaveRef.current.profile) void saveProfileRef.current();
+  }, []);
+  function restorePreferences(snapshot: { settings: Settings; theme: AppTheme }) {
+    const next: Settings = { ...snapshot.settings, userAutoSaveDrafts: true };
+    setSettings(next);
+    applyCustomization(next, personalAccentColor);
+    configureClusterSounds(next);
+    setToastPosition(next.userToastPosition);
+    if (snapshot.theme !== theme) onThemeChange(snapshot.theme);
+    return next;
+  }
+  function restoreProfile(snapshot: { form: ProfileForm; accent: string }) {
+    setProfileForm(snapshot.form);
+    setPersonalAccentColor(snapshot.accent);
+    applyCustomization(settings, snapshot.accent);
+  }
+  const canUndo = !saving && !profileSaving && (dirty || profileDirty || undoStack.length > 0);
+  function undoLastChange() {
+    if (saving || profileSaving) return;
+    // A change still inside its autosave pause (or refused by the server) is
+    // dropped locally: the server already holds the previous value.
+    if (dirty && preferencesBaselineRef.current) {
+      restorePreferences(preferencesBaselineRef.current);
+      preferencesEditRef.current += 1;
+      accountFailedEditRef.current = null;
+      setAccountSaveFailed(false);
+      setDirty(false);
+      if (accountDraftTimer.current !== null) window.clearTimeout(accountDraftTimer.current);
+      accountDraftTimer.current = null;
+      void clearOfflineDraft(accountDraftKey).catch(() => undefined);
+      setStatus("Change undone.");
+      return;
+    }
+    if (profileDirty && profileBaselineRef.current) {
+      restoreProfile(profileBaselineRef.current);
+      profileEditRef.current += 1;
+      profileFailedEditRef.current = null;
+      setProfileSaveError(null);
+      setProfileDirty(false);
+      setStatus("Change undone.");
+      return;
+    }
+    const entry = undoStack[undoStack.length - 1];
+    if (!entry) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    if (entry.kind === "preferences") {
+      preferencesUndoPendingRef.current = true;
+      const next = restorePreferences(entry);
+      persistAccountDraft(next, personalAccentColor, entry.theme);
+      markPreferencesEdited();
+    } else {
+      profileUndoPendingRef.current = true;
+      restoreProfile(entry);
+      markProfileEdited();
+    }
+    setStatus("Undoing…");
+  }
+  const undoRef = useRef(undoLastChange);
+  undoRef.current = undoLastChange;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
+      if (event.defaultPrevented || isEditableShortcutTarget(event.target)) return;
+      event.preventDefault();
+      undoRef.current();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   async function savePin() {
     if (!/^\d{4,8}$/.test(pinForm.pin)) {
       setStatus("PIN must contain 4–8 digits.");
@@ -1146,14 +1284,13 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       className="settings-workspace-v298 settings-page-v092 account-settings-page-v267 account-settings-console-v271 settings-console-v269"
       title="Account"
       icon="user"
-      actions={section === "licenses" || section === "forms" || section === "git" || (section === "desktop" && !isDesktopApp) ? null : section === "profile" ? (
-        <ClusterButton type="button" variant={profileDirty ? "primary" : "secondary"} onClick={() => void saveProfile()} disabled={profileSaving || !profileDirty}>
-          {profileSaving ? "Saving…" : profileDirty ? "Save profile" : "Saved"}
-        </ClusterButton>
-      ) : (
-        <ClusterButton type="button" variant={dirty ? "primary" : "secondary"} onClick={save} disabled={saving || !dirty}>
-          {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
-        </ClusterButton>
+      actions={section === "licenses" || section === "forms" || section === "git" || (section === "desktop" && !isDesktopApp) ? null : (
+        <div className="button-row compact account-settings-autosave-v1">
+          {accountSaveFailed && dirty ? <ClusterButton type="button" variant="primary" size="compact" onClick={() => void save()} disabled={saving}>Try again</ClusterButton> : null}
+          <ClusterButton type="button" variant="secondary" size="compact" onClick={undoLastChange} disabled={!canUndo} title="Undo the last change (Ctrl+Z)">
+            <ClusterIcon name="undo" /> Undo
+          </ClusterButton>
+        </div>
       )}
       status={status}
       navLabel="Account settings sections"
@@ -1200,9 +1337,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <div className="profile-account-hero-copy-v547">
                   <h3>{profileForm.preferredName || profileForm.displayName || currentUser.username}</h3>
                   <p>@{currentUser.username}{currentUser.title ? ` · ${currentUser.title}` : ""}{currentUser.department ? ` · ${currentUser.department}` : ""}</p>
-                  <div className="profile-account-hero-meta-v547"><span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceLabel({ ...currentUser, status: presenceAvailability })}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileForm.expertise.length} expertise areas</span></div>
+                  <div className="profile-account-hero-meta-v547"><span>{appearsOffline(currentUser) ? "Appearing offline" : presenceLabel(currentUser)}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileForm.expertise.length} expertise areas</span></div>
                 </div>
-                <div className="profile-account-color-v547"><span>User color</span><ColorField label="User color" value={personalAccentColor} onChange={(next) => { setPersonalAccentColor(next); setProfileDirty(true); persistAccountDraft(settings, next, theme); applyCustomization(settings, next); }} /></div>
+                <div className="profile-account-color-v547"><span>User color</span><ColorField label="User color" value={personalAccentColor} onChange={(next) => { setPersonalAccentColor(next); markProfileEdited(); persistAccountDraft(settings, next, theme); applyCustomization(settings, next); }} /></div>
               </section>
               <section className="settings-card-v092 cluster-discord-identity-v548" aria-label="Discord account connection">
                 <h3><ResourceIdentityMark iconId="icon:simple-icons:discord" label="Discord" /> Discord</h3>
@@ -1252,7 +1389,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <div className="people-expertise-tags-v495">{profileForm.expertise.map((item) => <ClusterButton type="button" key={item.name} className="tag-chip" onClick={() => removeExpertise(item.name)} title={`Remove ${item.name}`}><strong>{item.name}</strong><span>{item.level}</span><b aria-hidden="true"><ClusterIcon name="close" /></b></ClusterButton>)}</div>
                   </div>
                   <div className="people-working-hours-v495">
-                    {workingDayKeys.map((day) => { const intervals = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : []; const first = intervals[0] || { start: "09:00", end: "17:00" }; const enabled = intervals.length > 0; return <div key={day}><label><ClusterInput type="checkbox" checked={enabled} onChange={(event) => patchWorkingDay(day, event.target.checked)} /><span>{day.slice(0,3).toUpperCase()}</span></label><ClusterInput type="time" value={first.start} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, event.target.value, first.end)} /><span>to</span><ClusterInput type="time" value={first.end} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, first.start, event.target.value)} /></div>; })}
+                    {orderedWorkingDayKeys.map((day) => { const intervals = Array.isArray(profileForm.workingHours[day]) ? profileForm.workingHours[day] as Array<{ start: string; end: string }> : []; const first = intervals[0] || { start: "09:00", end: "17:00" }; const enabled = intervals.length > 0; return <div key={day}><label><ClusterInput type="checkbox" checked={enabled} onChange={(event) => patchWorkingDay(day, event.target.checked)} /><span>{day.slice(0,3).toUpperCase()}</span></label><ClusterInput type="time" value={first.start} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, event.target.value, first.end)} /><span>to</span><ClusterInput type="time" value={first.end} disabled={!enabled} onChange={(event) => patchWorkingDay(day, true, first.start, event.target.value)} /></div>; })}
                   </div>
                 </section>
                 {(settings.studioPeopleProfileFields || []).length > 0 && <section className="settings-card-v092 profile-editor-card-v473 span-2 people-custom-fields-v495">
@@ -1263,7 +1400,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   <div className="settings-card-head-v092"><h3>Profile visibility</h3><span>Studio profile</span></div>
                   <div className="profile-visibility-grid-v473">
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowTimezone} onCheckedChange={(checked) => patchProfile("profileShowTimezone", checked)} label="Show timezone" description="Helps teammates understand your local time." />
-                    <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowStatus} onCheckedChange={(checked) => patchProfile("profileShowStatus", checked)} label="Show presence" description="Expose availability and custom status." />
                   </div>
                   <div className="profile-preview-v473">
                     <div><span className="eyebrow">Preview</span><strong>{profileForm.preferredName || profileForm.displayName || currentUser.username}</strong><small>@{currentUser.username}{currentUser.title ? ` · ${currentUser.title}` : ""}</small></div>
@@ -1314,7 +1450,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <ClusterSettingsChoiceGroup<AppTheme>
                       label="Theme"
                       value={theme}
-                      onChange={(option) => { setDirty(true); onThemeChange(option); }}
+                      onChange={(option) => { markPreferencesEdited(); onThemeChange(option); }}
                       options={[
                         { value: "dark", label: "Dark", preview: <span className="cluster-settings-theme-preview-v11" data-theme="dark"><i /><i /></span> },
                         { value: "light", label: "Light", preview: <span className="cluster-settings-theme-preview-v11" data-theme="light"><i /><i /></span> },
@@ -1363,7 +1499,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 onReset={() => {
                   const defaults = accessibilityPreferenceDefaults();
                   setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
-                  setDirty(true);
+                  markPreferencesEdited();
                 }}
               />
               <ClusterDisclosureGroup className="settings-component-gallery-v11" title="Design system gallery" summary="Examples of Cluster controls">
@@ -1431,6 +1567,15 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                         <option value="whiteboard">Whiteboard</option>
                       </ClusterNativeSelect>
                     </div>
+                  </div>
+                </div>
+                <div className="settings-card-v092 span-2" id="account-date-time-v11">
+                  <div className="settings-card-head-v092"><h3>Date and time</h3></div>
+                  <div className="account-date-time-v11">
+                    <span>Clock</span>
+                    <ClusterSegmentedControl label="Clock" value={settings.userClockFormat || "auto"} onChange={(value) => patch("userClockFormat", value)} options={CLOCK_FORMATS.map((value) => ({ value, label: CLOCK_FORMAT_LABELS[value] }))} />
+                    <span>Week starts on</span>
+                    <ClusterSegmentedControl label="Week starts on" value={settings.userWeekStart || "auto"} onChange={(value) => patch("userWeekStart", value)} options={WEEK_START_PREFERENCES.map((value) => ({ value, label: WEEK_START_LABELS[value] }))} />
                   </div>
                 </div>
                 <div className="settings-card-v092 span-2">
@@ -1606,24 +1751,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <h2>Privacy & data</h2>
               </div>
               <div className="settings-card-grid-v092">
-                <div className="settings-card-v092 span-2 account-presence-card-v547">
-                  <div className="settings-card-head-v092">
-                    <div><h3 title="Applies immediately">Presence</h3></div>
-                    <span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceAvailability}</span>
-                  </div>
-                  <div className="account-presence-grid-v547">
-                    <div className="field">
-                      <label>Availability</label>
-                      <ClusterSelect value={presenceAvailability} disabled={presenceBusy} onChange={(value) => void updateAccountPresence({ availability: value as PresenceAvailability })} ariaLabel="Availability" options={[{ value: "available", label: "Available" }, { value: "busy", label: "Busy" }, { value: "focus", label: "Focus" }, { value: "do_not_disturb", label: "Do not disturb" }, { value: "away", label: "Away" }]} />
-                    </div>
-                    <ClusterToggle checked={presenceVisibility === "invisible"} disabled={presenceBusy} onCheckedChange={(checked) => void updateAccountPresence({ connectionVisibility: checked ? "invisible" : "visible" })} label="Appear offline" description="Hide your live presence without changing availability or time records." />
-                    <div className="field account-presence-message-v547">
-                      <label>Status message</label>
-                      <div><ClusterInput value={presenceStatusMessage} maxLength={160} disabled={presenceBusy} onChange={(event) => setPresenceStatusMessage(event.target.value)} placeholder="What should teammates know?" /><ClusterButton type="button" variant="secondary" size="compact" disabled={presenceBusy || (presenceStatusMessage.trim() || "") === (currentUser.statusMessage || "")} onClick={() => void updateAccountPresence({ message: presenceStatusMessage.trim() || null })}>Save status</ClusterButton></div>
-                    </div>
-                  </div>
-                </div>
                 {securityViewOwner === currentUser.id ? <>
+                <AccountPasswordCard user={currentUser} onUserUpdated={onUserUpdated} />
                 <div className="settings-card-v092 span-2 account-mfa-v495">
                   <div className="settings-card-head-v092"><h3 title="Passkeys, security keys or an authenticator app">Two-factor</h3><span>{!mfaStatusLoaded ? "Unavailable" : mfaStatus.enabled ? "Enabled" : "Optional"}</span></div>
                   <div className="button-row compact"><ClusterButton type="button" variant="secondary" onClick={() => void enrollPasskey()} disabled={!mfaStatusLoaded || mfaBusy || !webAuthnAvailable()}>Add passkey</ClusterButton>{mfaStatusLoaded && !mfaStatus.enabled && !mfaEnrollment && <ClusterButton type="button" variant="secondary" onClick={beginMfaEnrollment} disabled={mfaBusy}>Set up authenticator</ClusterButton>}</div>
@@ -1693,41 +1822,17 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "navigation" && (
             <div className="settings-section-v092 user-settings-shortcuts-v167">
               <div className="settings-panel-head-v092">
-                <h2>Shortcuts & personal rails</h2>
+                <h2>Shortcuts</h2>
               </div>
               <div className="settings-card-grid-v092">
                 <div className="settings-card-v092 span-2">
                   <div className="settings-card-head-v092">
                     <h3>Command behavior</h3>
-                    <span>{settings.userShortcutProfile || "default"}</span>
                   </div>
                   <div className="two-col compact-fields-v092">
                     <div className="field">
-                      <label>Shortcut profile</label>
-                      <ClusterNativeSelect value={settings.userShortcutProfile || "default"} onChange={(e) => patch("userShortcutProfile", e.target.value as Settings["userShortcutProfile"])}>
-                        <option value="default">Default</option>
-                        <option value="editor">Editor</option>
-                        <option value="producer">Producer</option>
-                        <option value="qa">QA</option>
-                        <option value="custom">Custom</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
                       <label>Command palette hotkey</label>
                       <ClusterInput value={settings.userCommandPaletteHotkey || "Ctrl+K"} onChange={(e) => patch("userCommandPaletteHotkey", e.target.value)} placeholder="Ctrl+K" />
-                    </div>
-                    <div className="field">
-                      <label>Default filter scope</label>
-                      <ClusterNativeSelect value={settings.userDefaultFilterScope || "mine"} onChange={(e) => patch("userDefaultFilterScope", e.target.value as Settings["userDefaultFilterScope"])}>
-                        <option value="mine">My work</option>
-                        <option value="team">Team</option>
-                        <option value="project">Current project</option>
-                        <option value="all">Everything</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field span-2">
-                      <label>Pinned tools</label>
-                      <ClusterTextarea value={settings.userPinnedToolsCsv || ""} onChange={(e) => patch("userPinnedToolsCsv", e.target.value)} placeholder="Dashboard, Projects, Builds, QA" />
                     </div>
                   </div>
                 </div>
@@ -1736,7 +1841,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   <div className="shortcut-reference-grid-v270">
                     <div><kbd>Ctrl K</kbd><span>Open command search</span></div>
                     <div><kbd>Ctrl /</kbd><span>Show available shortcuts</span></div>
-                    <div><kbd>Alt 1–9</kbd><span>Open pinned tools</span></div>
+                    <div><kbd>Alt 1–9</kbd><span>Open pages pinned to the taskbar</span></div>
                     <div><kbd>Esc</kbd><span>Close the active dialog or viewer</span></div>
                     <div><kbd>Shift ← / →</kbd><span>Previous or next media item</span></div>
                     <div><kbd>?</kbd><span>Open viewer shortcut help</span></div>

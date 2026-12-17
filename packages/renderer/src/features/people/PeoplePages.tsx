@@ -6,6 +6,7 @@ import "./people.css";
 import { api, queryApi } from "../../core/api";
 import { reconcileAfterCommit } from "../../core/post-commit-reconciliation";
 import { formatDueDate, formatRelativeTime, levelLabel } from "../../core/format";
+import { formatClockTime } from "../../core/date-time-preferences";
 import { getToolLevel, TOOL_PERMISSION_OPTIONS } from "../../core/permissions";
 import { DataViewAggregationStrip, DataViewDerivedFieldBuilder, DataViewFacetBar, DataViewGroupControl, DataViewProjection, DataViewProjectionComposer, DataViewSelectionBar, DataViewSelectionSetBar, selectedDataSummary, useDataViewDrilldownHistory } from "../../components/DataView";
 import { ClusterTableToolbar } from "../../components/ClusterTableToolbar";
@@ -123,7 +124,7 @@ function workingHoursSummary(hours?: User["workingHours"]) {
   if (!days.length) return null;
   const first = hours[days[0]] as Array<{ start: string; end: string }>;
   const same = days.every((day) => { const value = hours[day] as Array<{ start: string; end: string }>; return value?.[0]?.start === first?.[0]?.start && value?.[0]?.end === first?.[0]?.end; });
-  return `${days.length} days${same && first?.[0] ? ` · ${first[0].start}–${first[0].end}` : " configured"}`;
+  return `${days.length} days${same && first?.[0] ? ` · ${formatClockTime(first[0].start)}–${formatClockTime(first[0].end)}` : " configured"}`;
 }
 
 export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenProject, onEditProfile, adminMode = false, onCreateAccount, onBack }: { onBack?: () => void; onCreateAccount?: () => void; currentUser: User; projects: Project[]; onReloadProjects?: () => unknown; onOpenProject: (projectId: string) => void; onEditProfile?: () => void; adminMode?: boolean }) {

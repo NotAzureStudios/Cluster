@@ -2,9 +2,13 @@ import { CLUSTER_DOMAIN_EVENTS } from "@cluster/shared";
 import { createClusterDomainEvent } from "../../core/domain-events.js";
 import { dueCalendarReminderOccurrence, movedCalendarOccurrence } from "./calendar-reminder-occurrences.js";
 
-/** "Nov 21, 6:57 PM EST" in the event's own time zone; reminders are read later, so no raw ISO. */
-function reminderStartLabel(startsAt: Date, timeZone?: string | null) {
-  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" };
+/** "Nov 21, 6:57 PM EST" in the event's own time zone; reminders are read later, so no raw ISO.
+ * The recipient's clock choice (12 or 24-hour) decides the hour format. */
+function reminderStartLabel(startsAt: Date, timeZone?: string | null, recipientPreferences?: string | null) {
+  let clockFormat: unknown;
+  try { clockFormat = recipientPreferences ? JSON.parse(recipientPreferences)?.userClockFormat : undefined; } catch { clockFormat = undefined; }
+  const hour12 = clockFormat === "12h" ? true : clockFormat === "24h" ? false : undefined;
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short", ...(hour12 === undefined ? {} : { hour12 }) };
   try { return new Intl.DateTimeFormat("en-US", { ...options, timeZone: timeZone || "UTC" }).format(startsAt); }
   catch { return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(startsAt); }
 }
@@ -84,7 +88,7 @@ export function createCalendarReminderLifecycle(input: {
           const activity = await tx.activityEvent.create({ data: {
             userId: null, type: "due", entityType: "calendar_reminder", entityId: current.id,
             title: `Calendar reminder: ${current.title}`.slice(0, 220),
-            message: `Starts ${reminderStartLabel(movedCalendarOccurrence(current, occurrence)?.startsAt || occurrence, current.timezone)}${current.location ? ` · ${current.location}` : ""}`.slice(0, 4000),
+            message: `Starts ${reminderStartLabel(movedCalendarOccurrence(current, occurrence)?.startsAt || occurrence, current.timezone, typeof (user as any)?.preferences === "string" ? (user as any).preferences : null)}${current.location ? ` · ${current.location}` : ""}`.slice(0, 4000),
             metadata: JSON.stringify({ userIds: [id], notifyInbox: true, notificationSignal: "due", notificationTool: "calendar", notificationGroupKey: `calendar-reminder:${current.id}:${current.revision}:${occurrence.toISOString()}:${id}`, calendarEventId: current.id, eventRevision: current.revision, occurrenceStartsAt: occurrence.toISOString() }),
           } });
           await tx.calendarEventReminderDispatch.create({ data: {

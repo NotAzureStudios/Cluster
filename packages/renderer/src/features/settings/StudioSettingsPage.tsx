@@ -57,13 +57,12 @@ import { VersioningAdminPage } from "../admin/ProductionIntegrationAdminPages";
 import { ClusterTimezoneSelect } from "../../components/ClusterTimezoneSelect";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 import { LegalPagesEditor } from "../legal/LegalPagesEditor";
-import { StudioOnboardingPanel } from "./StudioOnboardingPanel";
-import { StudioOffboardingPanel } from "./StudioOffboardingPanel";
+import { PeopleLifecyclePanel } from "./PeopleLifecyclePanel";
 
 /** Navigation is the single section locator; avoid a second numbered progress rail. */
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
   identity: "user", privacy: "lock", kiosk: "fullscreen", studioSystems: "file",
-  departments: "users", roles: "lock", onboarding: "check", offboarding: "arrow", defaults: "settings", projectTypes: "project",
+  departments: "users", roles: "lock", lifecycle: "check", defaults: "settings", projectTypes: "project",
   customFields: "list", whiteboards: "palette",
   builds: "code", versioning: "timeline", qa: "check", automations: "sync",
 };
@@ -76,8 +75,8 @@ const ROLE_DIRECTORY_FILTER_OPTIONS: readonly { value: RoleDirectoryFilter; labe
   { value: "unassigned", label: "Unused", needsCounts: true },
 ];
 
-export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSection, initialSubsection, onSubsectionChange, onSectionChange }: StudioSettingsPageProps) {
-  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_WEBHOOK_EVENTS, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, roleLabelFromId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
+export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSection, initialSubsection, onSubsectionChange, onSectionChange, scope = "studio" }: StudioSettingsPageProps) {
+  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, roleLabelFromId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
   const [settings, setSettings] = useState<Settings>({});
   const [heldStudioDraft, setHeldStudioDraft] = useState<{ settings?: Settings; section?: StudioSettingsSection } | null>(null);
   const [projectBundleTarget, setProjectBundleTarget] = useState("");
@@ -115,8 +114,9 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   const studioSaveOwnerRef = useRef(currentUser.id);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [logoUploading, setLogoUploading] = useState(false);
+  // Studio and the People pages in Admin each open only their own sections.
   const validStudioSection = (value: unknown): StudioSettingsSection =>
-    studioSettingsSections(true).some((entry) => entry.key === value) ? value as StudioSettingsSection : "identity";
+    studioSettingsSections(true, scope).some((entry) => entry.key === value) ? value as StudioSettingsSection : scope === "people" ? "departments" : "identity";
   const [section, setSection] = useState<StudioSettingsSection>(() => validStudioSection(initialSection));
   useEffect(() => { const selected = validStudioSection(initialSection); setSection((current: StudioSettingsSection) => current === selected ? current : selected); }, [initialSection]);
   useEffect(() => { onSectionChange?.(section); }, [section]);
@@ -278,11 +278,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           studioQaRequiredPasses: 1,
           studioQaTestMatrixCsv: "Windows, Linux, Server, Client, Multiplayer, Install",
           studioQaKnownIssuePolicy: "requires-waiver",
-          studioIntegrationPolicy: "suggested",
-          studioWebhookEventsCsv: DEFAULT_WEBHOOK_EVENTS.join(", "),
-          studioGitSyncDirection: "import-only",
-          studioDiscordNotifyEventsCsv: "build.failed, qa.failed, release.approved",
-          studioCurseForgePublishingMode: "checklist",
           studioDataBackupMode: "scheduled",
           studioBackupStartDate: new Date().toISOString().slice(0, 10),
           studioBackupTime: "03:00",
@@ -980,12 +975,11 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   useEffect(() => {
     if (studioDepartments.length && !studioDepartments.some((department) => department.id === selectedDepartmentId)) setSelectedDepartmentId(studioDepartments[0].id);
   }, [studioDepartments, selectedDepartmentId]);
-  const studioSections = studioSettingsSections(Boolean(currentUser.isAdmin));
+  const studioSections = studioSettingsSections(Boolean(currentUser.isAdmin), scope);
   const enabledSpecializedProductionProfiles = new Set(settings.studioEnabledProductionProfileIds || []);
   const enabledSpecializedProfileDefinitions = CLUSTER_PRODUCTION_PROFILE_DEFINITIONS.filter((profile) => profile.classification === "specialized" && enabledSpecializedProductionProfiles.has(profile.id));
   const enabledSpecializedBuildProfileKeys = new Set(enabledSpecializedProfileDefinitions.map((profile) => profile.buildProfileKey));
   const availableBuildProfiles = BUILD_PLATFORM_PROFILES.filter((profile) => profile.key === "generic" || enabledSpecializedBuildProfileKeys.has(profile.key));
-  const curseForgePublishingEnabled = enabledSpecializedProfileDefinitions.some((profile) => ["curseforge", "ark_mod", "ark_map", "minecraft_map", "minecraft_mod"].includes(profile.id));
   if (loading) return <SettingsLoadingState label="Loading studio settings" />;
   if (loadError) return (
     <section className="page settings-workspace-v298">
@@ -995,19 +989,19 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   return (
     <SettingsWorkspaceShell
       className="settings-workspace-v298 settings-page-v092 studio-settings-page-v165 studio-settings-console-v271 settings-console-v269"
-      title="Studio Settings"
+      title={scope === "people" ? "People" : "Studio Settings"}
       icon="settings"
       actions={
         <>
           {heldStudioDraft && <SettingsStateChip tone="warning" icon="note">Stored draft requires review</SettingsStateChip>}
           {dirty ? <SettingsStateChip tone="warning" icon="note">Unsaved studio changes</SettingsStateChip> : null}
-          {dirty || (section !== "onboarding" && section !== "offboarding") ? <ClusterButton type="button" variant={dirty ? "primary" : "secondary"} onClick={() => void save()} disabled={!dirty || saving} busy={saving} busyLabel="Saving…">
+          {dirty || section !== "lifecycle" ? <ClusterButton type="button" variant={dirty ? "primary" : "secondary"} onClick={() => void save()} disabled={!dirty || saving} busy={saving} busyLabel="Saving…">
             <ClusterIcon name="check" aria-hidden="true" /> Save changes
           </ClusterButton> : null}
         </>
       }
       status={status}
-      navLabel="Studio settings sections"
+      navLabel={scope === "people" ? "People sections" : "Studio settings sections"}
       activeId={section}
       onChange={(value) => setSection(value as StudioSettingsSection)}
       items={studioSections.map((entry) => ({ id: entry.key, label: entry.label, icon: STUDIO_SETTINGS_NAV_ICONS[entry.key], group: entry.group }))}
@@ -1103,8 +1097,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {section === "kiosk" && currentUser.isAdmin && <StudioKioskSettingsSection settings={settings} patch={patch} />}
 
-          {section === "onboarding" && currentUser.isAdmin && <StudioOnboardingPanel />}
-          {section === "offboarding" && currentUser.isAdmin && <StudioOffboardingPanel />}
+          {section === "lifecycle" && currentUser.isAdmin && <PeopleLifecyclePanel tab={initialSubsection} onTabChange={onSubsectionChange} />}
           {section === "studioSystems" && currentUser.isAdmin && <StudioSystemsSettingsSection
             initialTab={initialSubsection} onTabChange={onSubsectionChange}
             targetFormId={studioResource?.scope === "studio-form" ? studioResource.id : null}
@@ -1705,56 +1698,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                     <div className="field">
                       <label>Archive after days</label>
                       <NumberStepper min={30} max={730} value={settings.studioArchiveAfterDays || 180} onValueChange={(value) => patch("studioArchiveAfterDays", Number(value || 180))} ariaLabel="Archive after days" />
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>External workflow</h3>
-                    <span>Project and release behavior</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Connection policy</label>
-                      <ClusterNativeSelect value={settings.studioIntegrationPolicy || "suggested"} onChange={(e) => patch("studioIntegrationPolicy", e.target.value as Settings["studioIntegrationPolicy"])}>
-                        <option value="manual">Manual only</option>
-                        <option value="suggested">Suggested per project</option>
-                        <option value="required">Required for releases</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Git sync direction</label>
-                      <ClusterNativeSelect value={settings.studioGitSyncDirection || "import-only"} onChange={(e) => patch("studioGitSyncDirection", e.target.value as Settings["studioGitSyncDirection"])}>
-                        <option value="import-only">Import only</option>
-                        <option value="export-only">Export only</option>
-                        <option value="two-way">Two-way</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>CI provider</label>
-                      <ClusterNativeSelect value={settings.studioCiProvider || "none"} onChange={(e) => patch("studioCiProvider", e.target.value as Settings["studioCiProvider"])}>
-                        <option value="none">None</option>
-                        <option value="github">GitHub Actions</option>
-                        <option value="gitea">Gitea</option>
-                        <option value="jenkins">Jenkins</option>
-                        <option value="custom">Custom</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    {curseForgePublishingEnabled ? <div className="field">
-                      <label>CurseForge publishing</label>
-                      <ClusterNativeSelect value={settings.studioCurseForgePublishingMode || "checklist"} onChange={(e) => patch("studioCurseForgePublishingMode", e.target.value as Settings["studioCurseForgePublishingMode"])}>
-                        <option value="manual">Manual notes</option>
-                        <option value="checklist">Checklist driven</option>
-                        <option value="ready-for-api">API-ready</option>
-                      </ClusterNativeSelect>
-                    </div> : null}
-                    <div className="field span-2">
-                      <label>Webhook events</label>
-                      <ClusterTextarea value={settings.studioWebhookEventsCsv || DEFAULT_WEBHOOK_EVENTS.join(", ")} onChange={(e) => patch("studioWebhookEventsCsv", e.target.value)} />
-                    </div>
-                    <div className="field span-2">
-                      <label>Discord notification events</label>
-                      <ClusterTextarea value={settings.studioDiscordNotifyEventsCsv || "build.failed, qa.failed, release.approved"} onChange={(e) => patch("studioDiscordNotifyEventsCsv", e.target.value)} />
                     </div>
                   </div>
                 </div>

@@ -7,14 +7,16 @@ export type CalendarYearMonth = {
   days: readonly (Date | null)[];
 };
 
-export function calendarYearMonths(year: number): CalendarYearMonth[] {
+/** `firstDay` is the first weekday column as a Date#getDay() index (0 Sunday). */
+export function calendarYearMonths(year: number, firstDay = 0): CalendarYearMonth[] {
   if (!Number.isSafeInteger(year) || year < 1000 || year > 9999) return [];
   return Array.from({ length: 12 }, (_, month) => {
     const first = new Date(year, month, 1);
     const lastDay = new Date(year, month + 1, 0).getDate();
-    const length = Math.ceil((first.getDay() + lastDay) / 7) * 7;
+    const lead = (first.getDay() - firstDay + 7) % 7;
+    const length = Math.ceil((lead + lastDay) / 7) * 7;
     const days = Array.from({ length }, (_, offset) => {
-      const day = offset - first.getDay() + 1;
+      const day = offset - lead + 1;
       return day < 1 || day > lastDay ? null : new Date(year, month, day);
     });
     return {

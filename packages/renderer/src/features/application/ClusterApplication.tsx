@@ -7,7 +7,9 @@ import { clusterAccountPortal } from "@cluster/shared";
 import { writePreferenceStorage } from "../../core/preference-storage";
 import { configureClusterSounds, installClusterUiSoundInteractions } from "../../core/cluster-sounds";
 import { setToastPosition } from "../../core/toasts";
+import { configureDateTimePreferences } from "../../core/date-time-preferences";
 import { AdminFrame, ADMIN_FRAME_SCREENS } from "../admin/AdminFrame";
+import { isPeopleSettingsSection } from "../settings/studio-settings-state";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useWindowEvent } from "../../core/window-events";
 import "./styles/application-shell.css";
@@ -19,7 +21,7 @@ import { CLUSTER_SESSION_INVALIDATED_EVENT, api, queryApi } from "../../core/api
 import { boardNeedsBlockingLoading } from "./board-loading-policy";
 import { accessibleDocumentTitle } from "../../core/accessibility";
 import { isMeaningfulWorkspaceScreen, type SmartWorkspaceContext } from "../../core/smart-interface";
-import { canOpenScreen, createNavigationState, isProjectContextScreen, isAppScreen, navigationHash, navigationParentState, navigationStateFromHistory, parseNavigationRoute, readNavigationSession, resolveInitialNavigation, screenFromStartSetting, screenLabel, serializeNavigationRoute, writeNavigationSession, type AppNavigationState, type AppScreen } from "../../core/navigation";
+import { APP_SCREENS, canOpenScreen, createNavigationState, isProjectContextScreen, isAppScreen, movedNavigationTarget, navigationHash, navigationParentState, navigationStateFromHistory, parseNavigationRoute, readNavigationSession, resolveInitialNavigation, routeDefinition, screenFromStartSetting, screenLabel, serializeNavigationRoute, writeNavigationSession, type AppNavigationState, type AppScreen } from "../../core/navigation";
 import { useServerState } from "../../core/server-state";
 import { getOfflineConnectivitySnapshot, getOfflineOperationalSnapshot, initializeOfflineRuntime, refreshOfflineSyncState, setOfflineRuntimeAuthenticated, subscribeOfflineSync } from "../../core/offline-runtime-shell";
 import { saveWorkspaceRecoverySnapshot, type WorkspaceRecoverySnapshot } from "../../core/workspace-recovery";
@@ -58,6 +60,7 @@ import "../shell/shell-spatial-rc27.css";
 import "../shell/shell-frame.css";
 import "../../styles/visual-system.css";
 import { useRoutePerformance, useRouteScrollRestoration, useShellKeyboardShortcuts, useUserHeartbeat } from "../shell/runtime-hooks";
+import { isPinnableScreen, parsePinnedTools, serializePinnedTools, togglePinnedTool } from "../shell/pinned-tools";
 import { importantBuildEntries, projectCompleteness, projectHealth, projectStatusLabel } from "../projects/projects-utils";
 import { displayUserName } from "../people/people-utils";
 import { LoadingState, ScreenLoadingState, BoardLoadingState, WorkspaceLoadingState } from "../../components/LoadingState";
@@ -151,6 +154,11 @@ export default function App() {
     // Explicit navigation supersedes any outstanding asynchronous Back/Forward
     // admission, even if the user ultimately returns to the same route.
     interactiveNavigationEpochRef.current += 1;
+    const moved = movedNavigationTarget(next, options.section);
+    if (moved) {
+      next = moved.route;
+      options = { ...options, section: moved.section, subsection: null };
+    }
     const requestedScreen = next;
     next = kioskActiveRef.current ? kioskSafeScreen(kioskPolicyRef.current, next) : next;
     if (requestedScreen !== next) {
@@ -161,7 +169,10 @@ export default function App() {
     if (next === "serverConfig") setServerConfigInitialSection(normalizeServerConfigSection(requestedSection));
     setMobileSidebarOpen(false);
     if (next !== screen) clearIncompatibleRouteContext(next);
-    if (next !== screen && hasUnsavedChanges()) {
+    // Departments, roles and onboarding share one Studio settings draft; going
+    // from them to Users or a person closes it, like leaving the screen.
+    const leavesPeopleSettings = next === "people" && screen === "people" && isPeopleSettingsSection(routeSection) && !isPeopleSettingsSection(options.section);
+    if ((next !== screen || leavesPeopleSettings) && hasUnsavedChanges()) {
       const discard = await confirmCluster({ title: "Discard unsaved changes?", message: "You have unsaved work on this screen. Leave it and discard those changes?", confirmLabel: "Discard changes", tone: "danger" });
       if (!discard) return;
     }
@@ -170,7 +181,8 @@ export default function App() {
     setScreenState((current) => {
       // Admin deep links may change sections without changing the parent route.
       // Keep URL/history in sync with the section picker rather than leaving stale hashes.
-      if (!historyRestoreRef.current && (current !== next || (next === "studioSettings" && (routeSection !== (options.section || null) || routeSubsection !== (options.subsection || null))))) {
+      const peoplePageChange = next === "people" && (isPeopleSettingsSection(routeSection) || isPeopleSettingsSection(options.section));
+      if (!historyRestoreRef.current && (current !== next || ((next === "studioSettings" || peoplePageChange) && (routeSection !== (options.section || null) || routeSubsection !== (options.subsection || null))))) {
         const nextNavigation = createNavigationState(next, {
           projectId: next === "project" || next === "board" || next === "whiteboard" ? projectId : null,
           boardId: next === "board" ? boardId : null,
@@ -235,6 +247,14 @@ export default function App() {
     appDisplayName: "Cluster",
     studioName: "",
     organizationLogoUrl: "",
+  });
+  // Clock and week start are read from one place (core/date-time-preferences).
+  // Set them before children render so the first paint already uses them.
+  const signedInPreferences = userPreferencesFromUser(user);
+  configureDateTimePreferences({
+    userClockFormat: appSettings.userClockFormat ?? signedInPreferences.userClockFormat,
+    userWeekStart: appSettings.userWeekStart ?? signedInPreferences.userWeekStart,
+    calendarWeekStartsMonday: appSettings.calendarWeekStartsMonday,
   });
   // The boot payload carries these for a signed-out visitor, so the sign-in
   // screen does not fetch its own configuration on a second round trip.
@@ -1274,19 +1294,36 @@ export default function App() {
   }, [activeUser, screen]);
   useRouteScrollRestoration(mainContentRef, `${screen}:${projectId || ""}:${boardId || ""}:${whiteboardId || ""}`);
   useRoutePerformance(`${screen}:${projectId || ""}:${boardId || ""}:${whiteboardId || ""}`);
-  const pinnedToolScreens = useMemo(() => {
-    const aliases: Record<string, AppScreen> = {
-      home: "dashboard", dashboard: "dashboard", "my work": "mywork", mywork: "mywork", projects: "projects",
-      notifications: "inbox", calendar: "calendar", timeline: "timeline", builds: "builds", qa: "qa", tickets: "tickets",
-      scheduler: "scheduler", time: "scheduler", library: "library", people: "people", activity: "activity", operations: "admin", settings: "settings",
-    };
-    return String(appSettings.userPinnedToolsCsv || "Home, My Work, Projects, Inbox")
-      .split(",")
-      .map((item) => aliases[item.trim().toLowerCase()])
-      .filter((item): item is AppScreen => Boolean(item))
-      .filter((item, index, all) => all.indexOf(item) === index)
-      .slice(0, 9);
-  }, [appSettings.userPinnedToolsCsv]);
+  const pinnedToolScreens = useMemo(() => parsePinnedTools(appSettings.userPinnedToolsCsv), [appSettings.userPinnedToolsCsv]);
+  const pinnableToolScreens = useMemo(() => {
+    if (!activeUser) return [];
+    const flags = appSettings as Record<string, unknown>;
+    return APP_SCREENS.filter((item) => {
+      const definition = routeDefinition(item);
+      if (!isPinnableScreen(item) || !(definition.sidebar || definition.action?.group === "navigation" || pinnedToolScreens.includes(item))) return false;
+      if (!canOpenScreen(activeUser, item)) return false;
+      if (definition.sidebar?.desktopOnly && !desktopHost) return false;
+      const featureFlag = definition.sidebar?.featureFlag;
+      return !(featureFlag && flags[featureFlag] === false);
+    });
+  }, [activeUser, appSettings, desktopHost, pinnedToolScreens]);
+  // Pins the user can't open right now (permission or feature turned off) stay saved but hidden, and Alt+1–9 follows what's shown.
+  const visiblePinnedToolScreens = useMemo(() => pinnedToolScreens.filter((item) => pinnableToolScreens.includes(item)), [pinnedToolScreens, pinnableToolScreens]);
+  // Pins save on their own, straight from the taskbar; a failed save puts the old pins back.
+  const toggleToolPin = useCallback(async (target: AppScreen) => {
+    const previous = appSettings.userPinnedToolsCsv;
+    const next = serializePinnedTools(togglePinnedTool(pinnedToolScreens, target));
+    if (next === serializePinnedTools(pinnedToolScreens)) return;
+    setAppSettings((current) => ({ ...current, userPinnedToolsCsv: next }));
+    try {
+      const result = await api<{ user?: User }>("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ preferences: { userPinnedToolsCsv: next } }) });
+      // Keep the signed-in user's saved preferences current, since app settings are rebuilt from them.
+      if (result?.user) setUser(result.user);
+    } catch (error) {
+      setAppSettings((current) => current.userPinnedToolsCsv === next ? { ...current, userPinnedToolsCsv: previous } : current);
+      throw error;
+    }
+  }, [appSettings.userPinnedToolsCsv, pinnedToolScreens]);
   const shellShortcutRegistry = useShellKeyboardShortcuts({
     commandHotkey: appSettings.userCommandPaletteHotkey,
     toggleCommand: useCallback(() => { if (!resourceWindow) setCommandOpen((open) => !open); }, [resourceWindow]),
@@ -1295,10 +1332,10 @@ export default function App() {
     openShortcutHelp: useCallback(() => { if (!resourceWindow) setShortcutHelpOpen(true); }, [resourceWindow]),
     openPinnedTool: useCallback((index: number) => {
       if (resourceWindow) return;
-      const target = pinnedToolScreens[index];
+      const target = visiblePinnedToolScreens[index];
       if (!target || !activeUser || !canOpenScreen(activeUser, target)) return;
       void setScreen(target);
-    }, [resourceWindow, pinnedToolScreens, activeUser, setScreen]),
+    }, [resourceWindow, visiblePinnedToolScreens, activeUser, setScreen]),
   });
   async function updatePresence(availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") {
     const result = await api<{ ok: boolean; user: User }>("/api/me/presence", {
@@ -1362,7 +1399,7 @@ export default function App() {
         <div className="sr-only-v204" role="status" aria-live="polite" aria-atomic="true">
           Opened {accessibleRouteLabel}
         </div>
-        {!resourceWindow && <Suspense fallback={<div className="project-tabs-loading-v499" aria-hidden="true" />}><LazyProjectTabsBar projects={visibleProjects} openProjectIds={openProjectTabIds} pinnedProjectIds={pinnedProjectTabIds} activeProjectId={projectId} screen={screen} currentRoute={currentNavigationRoute} user={activeUser} settings={appSettings} onOpenHome={() => setScreen("dashboard")} onOpenProject={openProject} onCloseProject={closeProjectTab} onToggleProjectPin={toggleProjectTabPin} onMoveProjectTab={moveProjectTab} onCloseOtherProjects={closeOtherProjectTabs} onOpenProjects={() => setScreen("projects")} onOpenMyWork={() => setScreen("mywork")} onOpenNotifications={() => setScreen("inbox")} onOpenTickets={() => setScreen("tickets")} onOpenPeople={() => setScreen("people")} onOpenUserAdmin={() => setScreen("people", { section: activeUser.isAdmin ? "admin" : null })} onOpenProfile={() => setScreen("people")} onOpenSettings={() => setScreen("settings")} onOpenQuickCreate={() => setQuickCreateOpen(true)} commandPaletteOpen={commandOpen} resumeContext={resumeContext} onResumeContext={resumeWorkspace} onClearResumeContext={clearResumeWorkspace} onOpenCommandPalette={() => { setMobileSidebarOpen(false); setCommandOpen((current) => !current); }} onOpenNavigation={() => setMobileSidebarOpen(true)} onPresenceChange={updatePresence} onLogout={logout} /></Suspense>}
+        {!resourceWindow && <Suspense fallback={<div className="project-tabs-loading-v499" aria-hidden="true" />}><LazyProjectTabsBar projects={visibleProjects} openProjectIds={openProjectTabIds} pinnedProjectIds={pinnedProjectTabIds} activeProjectId={projectId} screen={screen} currentRoute={currentNavigationRoute} user={activeUser} settings={appSettings} onOpenHome={() => setScreen("dashboard")} onOpenProject={openProject} onCloseProject={closeProjectTab} onToggleProjectPin={toggleProjectTabPin} onMoveProjectTab={moveProjectTab} onCloseOtherProjects={closeOtherProjectTabs} onOpenProjects={() => setScreen("projects")} onOpenMyWork={() => setScreen("mywork")} onOpenNotifications={() => setScreen("inbox")} onOpenTickets={() => setScreen("tickets")} onOpenPeople={() => setScreen("people")} onOpenUserAdmin={() => setScreen("people", { section: activeUser.isAdmin ? "admin" : null })} onOpenProfile={() => setScreen("people")} onOpenSettings={() => setScreen("settings")} onOpenQuickCreate={() => setQuickCreateOpen(true)} commandPaletteOpen={commandOpen} resumeContext={resumeContext} onResumeContext={resumeWorkspace} onClearResumeContext={clearResumeWorkspace} onOpenCommandPalette={() => { setMobileSidebarOpen(false); setCommandOpen((current) => !current); }} onOpenNavigation={() => setMobileSidebarOpen(true)} onPresenceChange={updatePresence} onLogout={logout} pinnedTools={visiblePinnedToolScreens} pinnableTools={pinnableToolScreens} onOpenPinnedTool={(target) => void setScreen(target)} onTogglePinnedTool={toggleToolPin} /></Suspense>}
         {resourceWindow && <nav className="resource-window-toolbar-v493" aria-label="Workspace window navigation">
           <div className="resource-window-history-v493">
             <ClusterButton variant="quiet" size="compact" onClick={() => window.history.back()} aria-label="Go back"><ClusterIcon name="chevron-left" />Back</ClusterButton>
@@ -1373,7 +1410,7 @@ export default function App() {
             if (!await copyClusterText(window.location.href)) throw new Error("Clipboard access was denied.");
           }} workingLabel="Copying…" successLabel="Copied" errorLabel="Copy failed">Copy link</ClusterActionButton>
         </nav>}
-        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || (screen === "people" && (routeSection === "admin" || routeSection === "account")))) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
+        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || (screen === "people" && (routeSection === "admin" || routeSection === "account" || isPeopleSettingsSection(routeSection))))) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
           <ClusterButton type="button" className="" onClick={openContextualParent} variant="quiet" size="compact">
             <ClusterIcon name="chevron-left" />
             <span>{contextualParentLabel}</span>
@@ -1402,7 +1439,34 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={<ScreenLoadingState screen={screen} />}>
-        {screen === "people" && routeSection === "admin" && activeUser.isAdmin ? adminFramed(<LazyFeatureBoundary label="Users"><LazyAdminUsersPage currentUser={activeUser} startCreating={routeSubsection === "create"} onOpenPerson={(id) => {
+        {screen === "people" && isPeopleSettingsSection(routeSection) && activeUser.isAdmin ? adminFramed(
+          <LazyStudioSettingsPage
+            scope="people"
+            currentUser={user}
+            initialSection={routeSection}
+            initialSubsection={routeSubsection}
+            onSubsectionChange={(nextTab) => {
+              if (routeSubsection === nextTab) return;
+              setRouteSubsection(nextTab);
+              if (!historyRestoreRef.current) {
+                const navigation = createNavigationState("people", { section: routeSection, subsection: nextTab });
+                window.history.pushState(navigation, "", `${window.location.pathname}${window.location.search}${navigationHash(navigation)}`);
+              }
+            }}
+            onSectionChange={(nextSection) => {
+              if (nextSection === routeSection) return;
+              setRouteSection(nextSection);
+              if (!historyRestoreRef.current) {
+                const navigation = createNavigationState("people", { section: nextSection });
+                window.history.pushState(navigation, "", `${window.location.pathname}${window.location.search}${navigationHash(navigation)}`);
+              }
+            }}
+            onSettingsSaved={(settings) => {
+              setAppSettings(settings);
+              applyCustomization(settings, user.personalAccentColor);
+            }}
+          />
+        ) : screen === "people" && routeSection === "admin" && activeUser.isAdmin ? adminFramed(<LazyFeatureBoundary label="Users"><LazyAdminUsersPage currentUser={activeUser} startCreating={routeSubsection === "create"} onOpenPerson={(id) => {
           const url = new URL(window.location.href);
           url.searchParams.set("inspect", `person:${id}`);
           window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
@@ -1597,6 +1661,8 @@ export default function App() {
         {isStandaloneToolRoute(screen) && adminFramed(<StandaloneToolRoute screen={screen} context={{
           isAdmin: Boolean(activeUser.isAdmin),
           pinConfigured: Boolean(activeUser.pinConfigured),
+          section: routeSection,
+          onSectionChange: (section) => { if (section !== routeSection) void setScreen(screen, { section }); },
         }} />, ADMIN_FRAME_SCREENS.includes(screen))}
         {screen === "toolInfrastructure" && user.isAdmin && adminFramed(<LazyToolInfrastructurePage projects={projects} settings={appSettings} initialSection={routeSection} />)}
         {screen === "admin" && user.isAdmin && adminFramed(
@@ -1648,7 +1714,8 @@ export default function App() {
             theme={theme}
             onThemeChange={setTheme}
             onSettingsSaved={(settings) => {
-              setAppSettings(settings);
+              // Pins save from the taskbar, so a settings page's copy may be older.
+              setAppSettings((current) => ({ ...settings, userPinnedToolsCsv: current.userPinnedToolsCsv }));
               applyCustomization(settings, user.personalAccentColor);
             }}
             currentUser={user}
@@ -1689,7 +1756,8 @@ export default function App() {
               }
             }}
             onSettingsSaved={(settings) => {
-              setAppSettings(settings);
+              // Pins save from the taskbar, so a settings page's copy may be older.
+              setAppSettings((current) => ({ ...settings, userPinnedToolsCsv: current.userPinnedToolsCsv }));
               applyCustomization(settings, user.personalAccentColor);
             }}
           />
@@ -1708,7 +1776,8 @@ export default function App() {
               }
             }}
             onSettingsSaved={(settings) => {
-              setAppSettings(settings);
+              // Pins save from the taskbar, so a settings page's copy may be older.
+              setAppSettings((current) => ({ ...settings, userPinnedToolsCsv: current.userPinnedToolsCsv }));
               applyCustomization(settings, user.personalAccentColor);
             }}
           />
@@ -1763,7 +1832,7 @@ export default function App() {
             {shellShortcutRegistry.conflicts.length ? <p className="muted" role="status">{shellShortcutRegistry.conflicts.length} shortcut collision{shellShortcutRegistry.conflicts.length === 1 ? "" : "s"} detected. Higher-priority commands win until the shortcut is changed.</p> : null}
             <div className="power-pinned-tools-v421">
               <strong>Pinned tools</strong>
-              {pinnedToolScreens.length ? pinnedToolScreens.map((item, index) => <ClusterButton unstyled type="button" key={item} onClick={() => { setShortcutHelpOpen(false); void setScreen(item); }}><kbd>Alt+{index + 1}</kbd><span>{screenLabel(item)}</span></ClusterButton>) : <span>No valid pinned tools configured.</span>}
+              {visiblePinnedToolScreens.length ? visiblePinnedToolScreens.map((item, index) => <ClusterButton unstyled type="button" key={item} onClick={() => { setShortcutHelpOpen(false); void setScreen(item); }}><kbd>Alt+{index + 1}</kbd><span>{screenLabel(item)}</span></ClusterButton>) : <span>Nothing pinned. Use the pin on the taskbar.</span>}
             </div>
       </ClusterModal>
       {commandOpen && <Suspense fallback={null}><LazyCommandPalette

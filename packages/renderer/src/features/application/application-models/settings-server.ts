@@ -2,7 +2,7 @@ import type { ToolPermissions } from "../../../core/permissions";
 import type { User } from "./identity";
 import type { AppTheme, ProjectStatus } from "./project-settings";
 import type { Priority } from "./projects";
-import type { ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition } from "@cluster/shared";
+import type { ClockFormat, ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition, WeekStartPreference } from "@cluster/shared";
 
 export type SetupStatus = {
   ok: boolean;
@@ -117,6 +117,8 @@ export type Settings = {
   userAutoSaveDrafts?: boolean;
   userCalendarDefaultView?: "day" | "week" | "month" | "agenda" | null;
   userTimeTrackingDefault?: "timer" | "manual" | "schedule";
+  userClockFormat?: ClockFormat;
+  userWeekStart?: WeekStartPreference;
   userQuietHoursEnabled?: boolean;
   userQuietHoursStart?: string;
   userQuietHoursEnd?: string;
@@ -129,8 +131,8 @@ export type Settings = {
   userToastPosition?: "top-right" | "top-left" | "bottom-right" | "bottom-left";
   userNotificationSoundVolume?: number;
   browserNotifications?: boolean;
-  userShortcutProfile?: "default" | "editor" | "producer" | "qa" | "custom";
   userCommandPaletteHotkey?: string;
+  /** Pages pinned to the taskbar (Alt+1–9), saved from the taskbar. See features/shell/pinned-tools.ts. */
   userPinnedToolsCsv?: string;
   userReducedContrast?: boolean;
   userMotionPreference?: "system" | "full" | "reduced" | "none";
@@ -144,7 +146,6 @@ export type Settings = {
   studioHomeRequiredWidgetsCsv?: string;
   studioHomeUnavailableWidgetsCsv?: string;
   studioHomeRecommendedWidgetsCsv?: string;
-  userDefaultFilterScope?: "mine" | "team" | "project" | "all";
   tagPresetCsv?: string;
   defaultCardPriority?: Priority;
   defaultCardLabels?: string;
@@ -415,11 +416,6 @@ export type Settings = {
   studioQaRequiredPasses?: number;
   studioQaTestMatrixCsv?: string;
   studioQaKnownIssuePolicy?: "allow-with-note" | "requires-waiver" | "block-release";
-  studioIntegrationPolicy?: "manual" | "suggested" | "required";
-  studioWebhookEventsCsv?: string;
-  studioGitSyncDirection?: "import-only" | "export-only" | "two-way";
-  studioDiscordNotifyEventsCsv?: string;
-  studioCurseForgePublishingMode?: "manual" | "checklist" | "ready-for-api";
   studioDataBackupMode?: "manual" | "scheduled" | "external";
   studioBackupStartDate?: string;
   studioBackupTime?: string;

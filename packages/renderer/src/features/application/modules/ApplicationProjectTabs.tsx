@@ -18,7 +18,7 @@ import { compactDateTime } from "../../../core/date-time";
 import { formatRelativeTime, levelLabel } from "../../../core/format";
 import { ClusterIcon, type ClusterIconName } from "../../../components/ClusterIcon";
 import { collectBoardCards, projectMemberIds, projectStatusLabel } from "../../projects/projects-utils";
-import { displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
+import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
 import { PresenceAvatar } from "../../../components/PresenceAvatar";
 import { useDesktopNotificationSync } from "../../notifications/desktop-notification-sync";
 import { isMandatorySecurityNotification } from "../../notifications/notification-mandatory-security";
@@ -52,6 +52,7 @@ import { createClusterCreateIntentControl } from "../../create/create-intent-con
 import { createTaskbarActionRequestGate } from "./taskbar-action-requests";
 import { CLUSTER_OPEN_CONTEXTUAL_HELP_EVENT } from "../../help/contextual-help";
 import { createClusterCommandInvocation } from "../../search/cluster-command-invocation";
+import { TaskbarPinnedTools } from "../../shell/TaskbarPinnedTools";
 
 type NotificationPreview = NotificationItem;
 
@@ -63,7 +64,7 @@ const TASKBAR_PRESENCE_OPTIONS = [
   { value: "away", label: "Away", meta: "Temporarily unavailable" },
 ] as const;
 
-export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void }) {
+export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout, pinnedTools, pinnableTools, onOpenPinnedTool, onTogglePinnedTool }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void; pinnedTools: AppScreen[]; pinnableTools: AppScreen[]; onOpenPinnedTool: (screen: AppScreen) => void; onTogglePinnedTool: (screen: AppScreen) => void | Promise<void> }) {
   // The account chip shows the signed-in person's own presence; follow the live answer.
   usePresenceUpdates();
   const assignedProjectCount = projects.filter((project) => projectMemberIds(project).includes(user.id)).length;
@@ -600,6 +601,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       return groups;
     }, {}));
   const notificationBadgeLabel = `${notificationCount} unread ${notificationSeverity} notification${notificationCount === 1 ? "" : "s"}`;
+  const appearingOffline = appearsOffline(user);
   const taskbarUserMenu = (
     <div className="cl-tb-menu">
       <ClusterButton ref={userMenuTriggerRef} unstyled type="button" className={`cl-tb-profile ${screen === "people" ? "active" : ""}`} onClick={() => { if (presenceRequestGateRef.current.isMutating() || accountUtilityInvocationRef.current.isExecuting()) return; setAccountUtilityError(""); setUserMenuOpen((open) => !open); setNotificationMenuOpen(false); setTicketMenuOpen(false); }} title="Open account menu" aria-haspopup="dialog" aria-expanded={userMenuOpen}>
@@ -636,7 +638,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
           <div className="taskbar-account-facts-v546" aria-label="Account summary">
             <span><strong>{assignedProjectCount}</strong> project{assignedProjectCount === 1 ? "" : "s"}</span>
             {primaryStudioTeam?.name && <span>{primaryStudioTeam.name}</span>}
-            <span>{user.connectionVisibility === "invisible" ? "Invisible" : presenceLabel(user)}</span>
+            <span>{appearingOffline ? "Appearing offline" : presenceLabel(user)}</span>
           </div>
         </header>
 
@@ -669,16 +671,16 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
           <ClusterButton
             unstyled
             type="button"
-            className={`taskbar-presence-visibility-v546 ${user.connectionVisibility === "invisible" ? "active" : ""}`}
-            aria-pressed={user.connectionVisibility === "invisible"}
+            className={`taskbar-presence-visibility-v546 ${appearingOffline ? "active" : ""}`}
+            aria-pressed={appearingOffline}
             disabled={presenceBusy}
-            onClick={() => void updateOwnPresence(user.status || "available", presenceMessage.trim() || null, user.connectionVisibility === "invisible" ? "visible" : "invisible")}
+            onClick={() => void updateOwnPresence(user.status || "available", presenceMessage.trim() || null, appearingOffline ? "visible" : "invisible")}
           >
-            <span className="taskbar-account-action-icon-v546"><ClusterIcon name={user.connectionVisibility === "invisible" ? "cloud-off" : "cloud"} /></span>
-            <span><strong>{user.connectionVisibility === "invisible" ? "Become visible" : "Appear offline"}</strong></span>
+            <span className="taskbar-account-action-icon-v546"><ClusterIcon name={appearingOffline ? "cloud-off" : "cloud"} /></span>
+            <span><strong>{appearingOffline ? "Become visible" : "Appear offline"}</strong></span>
           </ClusterButton>
           <div className="taskbar-presence-message-v228 taskbar-presence-message-v546">
-            <ClusterTextInput value={presenceMessage} onChange={(event) => setPresenceMessage(event.target.value)} placeholder="Add a status message" maxLength={120} aria-label="Status message" />
+            <ClusterTextInput value={presenceMessage} onChange={(event) => setPresenceMessage(event.target.value)} placeholder="Add a status message" maxLength={160} aria-label="Status message" />
             {presenceMessage && (
               <ClusterButton unstyled type="button" className="taskbar-status-clear-v546" onClick={() => { setPresenceMessage(""); void updateOwnPresence(user.status || "available", null); }} disabled={presenceBusy}>
                 Clear
@@ -974,6 +976,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
                 </ClusterFloatingSurface>
               </div>
             )}
+            <TaskbarPinnedTools pinned={pinnedTools} available={pinnableTools} screen={screen} onOpen={onOpenPinnedTool} onTogglePin={onTogglePinnedTool} />
             <ClusterButton unstyled type="button" className="cl-tb-action cl-tb-action--icon cl-tb-create" onClick={onOpenQuickCreate} title="Quick create" aria-label="Quick create">
               <ClusterIcon name="plus" className="cl-tb-action__icon" />
             </ClusterButton>

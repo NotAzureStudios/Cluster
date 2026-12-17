@@ -10,6 +10,7 @@ import {
   type ClusterAppSidebarSection,
 } from "@cluster/shared";
 import { canUseTool, type PermissionUser, type ToolPermissionKey } from "./permissions";
+import { legacyStudioPeopleTarget } from "../features/settings/studio-settings-state";
 
 export type AppRouteGroup = ClusterAppRouteGroup;
 export type AppSidebarSection = ClusterAppSidebarSection;
@@ -103,6 +104,21 @@ const MOVED_ADMIN_SECTIONS: Readonly<Record<string, { route: AppScreen; section:
   permissions: { route: "serverConfig", section: "security" },
 };
 
+/**
+ * Settings pages that moved. Old links, bookmarks, browser history and saved
+ * sessions that still name the old place open the new home instead.
+ */
+const MOVED_NAVIGATION_SECTIONS: ReadonlyArray<{ from: { route: AppScreen; section: string }; to: { route: AppScreen; section: string } }> = [
+  // Email delivery, outbound webhooks and the public API now live in Admin → Integrations.
+  { from: { route: "serverConfig", section: "integrations" }, to: { route: "integrations", section: "email" } },
+];
+
+export function movedNavigationTarget(route: AppScreen, section: string | null | undefined): { route: AppScreen; section: string } | null {
+  if (!section) return null;
+  const moved = MOVED_NAVIGATION_SECTIONS.find((entry) => entry.from.route === route && entry.from.section === section);
+  return moved ? moved.to : null;
+}
+
 export function createNavigationState(
   route: AppScreen,
   input: Partial<AppNavigationContext> & { section?: string | null; subsection?: string | null } = {},
@@ -114,6 +130,18 @@ export function createNavigationState(
   if (route === "admin" && requestedSection && Object.prototype.hasOwnProperty.call(MOVED_ADMIN_SECTIONS, requestedSection)) {
     const moved = MOVED_ADMIN_SECTIONS[requestedSection];
     return createNavigationState(moved.route, { section: moved.section });
+  }
+  // Departments, roles, onboarding and offboarding moved from Studio settings
+  // to the People pages in Admin. Older links and saved history open there.
+  const movedPeople = route === "studioSettings" ? legacyStudioPeopleTarget(input.section) : null;
+  if (movedPeople) {
+    route = "people";
+    input = { ...input, section: movedPeople.section, subsection: movedPeople.subsection ?? input.subsection };
+  }
+  const relocated = movedNavigationTarget(route, requestedSection);
+  if (relocated) {
+    route = relocated.route;
+    input = { ...input, section: relocated.section, subsection: null };
   }
   return {
     route,

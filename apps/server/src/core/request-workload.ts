@@ -23,6 +23,7 @@ const AUTH_TRANSPORT_LIMITED_PATHS = new Set([
   "/api/auth/mfa/challenge",
   "/api/auth/reauth",
   "/api/auth/session-password",
+  "/api/auth/password",
   "/api/auth/dev-login",
 ]);
 
