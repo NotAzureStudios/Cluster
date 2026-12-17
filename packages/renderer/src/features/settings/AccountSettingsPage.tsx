@@ -1624,45 +1624,20 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "privacy" && (
             <div className="settings-section-v092 security-pin-section-v267">
               <div className="settings-panel-head-v092">
-                <div>
-                  <h2>Security PIN</h2>
-                  <p className="muted tight">Used for clock and break actions, applying protected settings, project archiving, and completion submission.</p>
-                </div>
+                <h2>Security PIN</h2>
               </div>
               <div className="pin-control-layout-v267">
-                <section className="settings-card-v092 pin-status-card-v267">
-                  <div className="pin-status-icon-v267" data-configured={currentUser.pinConfigured ? "true" : "false"}>••••</div>
-                  <div>
-                    <span className="eyebrow">Status</span>
-                    <h3>{currentUser.pinConfigured ? "PIN configured" : "PIN required"}</h3>
-
-                  </div>
-                  <ClusterButton variant="primary" type="button" onClick={() => void openSecurityPinPad()}>
-                    {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
-                  </ClusterButton>
-                </section>
-                <section className="settings-card-v092 pin-protection-card-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Protected actions</h3>
-                    <span>PIN pad</span>
-                  </div>
-                  <div className="pin-protection-list-v267">
-                    <span>Clock in and out</span>
-                    <span>Apply Studio Settings</span>
-                    <span>Apply Server Configuration</span>
-                    <span>Archive or restore projects</span>
-                    <span>Submit project completion</span>
-                  </div>
-                </section>
-                <section className="settings-card-v092 pin-security-note-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Security controls</h3>
-                    <span>Server enforced</span>
-                  </div>
-                  <p className="muted tight">PINs contain 4–8 digits, are hashed on the server, and lock temporarily after repeated failed attempts.</p>
-                  <ClusterButton variant="secondary" type="button" onClick={() => void openSecurityPinPad()}>
-                    Open PIN pad
-                  </ClusterButton>
+                <section className="settings-card-v092">
+                  <ClusterSettingsRow
+                    label="PIN"
+                    status={currentUser.pinConfigured ? "On" : "Not set"}
+                    description="Clock in and out, apply studio or server settings, archive projects and submit completions."
+                    help="4–8 digits. Hashed on the server and locked for a while after repeated wrong tries."
+                  >
+                    <ClusterButton variant={currentUser.pinConfigured ? "secondary" : "primary"} type="button" onClick={() => void openSecurityPinPad()}>
+                      {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
+                    </ClusterButton>
+                  </ClusterSettingsRow>
                 </section>
                 <BiometricKeysCard />
               </div>
