@@ -114,6 +114,9 @@ export function isPublicRequest(pathname: string, method = "GET") {
     || (normalizedMethod === "PUT" && /^\/api\/portal\/public\/requests\/[^/]+\/attachments\/[^/]+$/.test(path));
   if (path === "/api/setup/complete") return normalizedMethod === "POST";
   if (path === "/api/auth/discord/callback" || path === "/api/auth/discord/link") return normalizedMethod === "GET";
+  // Google returns here from its own site, so the browser leaves out Cluster's
+  // strict session cookie. The single-use state names who started the sign-in.
+  if (path === "/api/youtube/oauth/callback") return normalizedMethod === "GET";
   if (["/api/integrations/discord/interactions", "/api/integrations/discord/gateway-relay"].includes(path)) return normalizedMethod === "POST";
   if (path.startsWith("/api/branding/")) return normalizedMethod === "GET" || normalizedMethod === "HEAD";
   if (path === "/api/kiosk/public") return normalizedMethod === "GET" || normalizedMethod === "HEAD";

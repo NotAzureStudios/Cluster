@@ -6,7 +6,9 @@ import { channelInsights, channelTokenPurpose, INSIGHT_RANGES, clearReconnectNot
 import { prePublishChecklist, repeatedPhrases } from "./youtube-rules.js";
 
 type Deps = {
-  app: any; prisma: any; authorization: any; getCurrentUser: (request: any) => Promise<any>;
+  app: any; prisma: any; authorization: any;
+  /** Loads a user with their workspace role, as a signed-in request would see them. */
+  loadUser: (userId: string) => Promise<any>;
   webOrigin: string; fetcher?: Fetcher;
 };
 
@@ -70,7 +72,7 @@ export function withOutliers(videos: any[]) {
 }
 
 export function registerYouTubeRoutes(deps: Deps) {
-  const { app, prisma, authorization, getCurrentUser, webOrigin } = deps;
+  const { app, prisma, authorization, loadUser, webOrigin } = deps;
   const fetcher = deps.fetcher || googleFetch;
   const tool = (request: any, reply: any, level: "view" | "edit" | "manage") => authorization.requireTool(request, reply, "youtube", level);
   const canManage = (user: any) => Boolean(user.isAdmin) || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "manage"));
@@ -116,8 +118,9 @@ export function registerYouTubeRoutes(deps: Deps) {
     await prisma.appSetting.deleteMany({ where: { key: `${STATE_PREFIX}${query.state}` } });
     let state: any = null;
     try { state = stored ? JSON.parse(stored.value) : null; } catch {}
-    const user = await getCurrentUser(request);
-    if (!state || state.expiresAt < Date.now() || !user || user.id !== state.userId) return done("youtube_error=This+sign-in+link+expired.+Try+again.");
+    if (!state || state.expiresAt < Date.now()) return done("youtube_error=This+sign-in+link+expired.+Try+again.");
+    const user = await loadUser(String(state.userId || ""));
+    if (!user || !authorization.hasToolPermission(user, user.workspaceRole, "youtube", "manage")) return done("youtube_error=You+can+no+longer+manage+YouTube+channels.");
     const config = await readYouTubeConfig(prisma);
     if (!config) return done("youtube_error=YouTube+isn't+set+up.");
     try {

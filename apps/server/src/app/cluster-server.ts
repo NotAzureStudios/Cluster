@@ -675,7 +675,13 @@ registerContactsRoutes({ app, prisma, authorization, getCurrentUser, access: con
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
 registerInventoryAssetExtras({ app, prisma, admin: (request: any, reply: any) => authorization.requireAdmin(request, reply), getCurrentUser, runtimeRoot: DATA_LAYOUT.runtimeRoot });
-registerYouTubeRoutes({ app, prisma, authorization, getCurrentUser, webOrigin: WEB_ORIGIN });
+registerYouTubeRoutes({
+  app, prisma, authorization, webOrigin: WEB_ORIGIN,
+  loadUser: async (userId) => {
+    const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
+    return user ? decorateUserForClient(user) : null;
+  },
+});
 const push = registerPushRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, notifications: notificationService,
   logger: { warn: (data, message) => app.log.warn(data, message) } });
 notificationService.addExternalDeliveryHandler((record: any) => { void push.deliver(record); });
