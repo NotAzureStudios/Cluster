@@ -60,7 +60,7 @@ assert.match(server, /recoveryHoldMs: BOOT_SETTINGS\.serverResourceRecoveryHoldM
 assert.match(ui, /section === "performance"/);
 assert.match(ui, /renderSectionFields\("performance"\)/);
 assert.match(routeModels, /"performance"/);
-assert.match(routing, /"overview", "performance"/);
+assert.match(routing, /\["performance", "network"/);
 assert.match(ui, /restart: true/);
 assert.match(diagnostics, /"\/api\/server-config\/performance\/runtime"/);
 assert.match(diagnostics, /"serverConfig", "manage"/);

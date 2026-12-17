@@ -13,6 +13,32 @@ function profileShowsStatus(preferences: unknown) {
   }
 }
 
+/**
+ * "Appear offline" is the one switch for hiding presence. The older profile switch
+ * (profileShowStatus) hid status and last seen from profiles and search, so it is kept
+ * in step with the visibility here: appearing offline hides both, becoming visible shows both.
+ * The write only lands if no other session changed the preferences since this read.
+ */
+async function syncProfileStatusVisibility(prisma: any, userId: string, visibility: "visible" | "invisible") {
+  const show = visibility === "visible";
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const fresh = await prisma.user.findUnique({ where: { id: userId }, select: { preferences: true } });
+    if (!fresh) return;
+    let parsed: Record<string, unknown> = {};
+    try {
+      const value = typeof fresh.preferences === "string" ? JSON.parse(fresh.preferences) : fresh.preferences;
+      if (value && typeof value === "object" && !Array.isArray(value)) parsed = value as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+    if ((parsed.profileShowStatus !== false) === show) return;
+    const next = { ...parsed, profileShowStatus: show };
+    const result = await prisma.user.updateMany({ where: { id: userId, preferences: fresh.preferences }, data: { preferences: JSON.stringify(next) } });
+    if (result.count > 0) return;
+  }
+  throw new Error("Your preferences changed in another session. Try again.");
+}
+
 function contextExpiry(value: string | null | undefined) {
   if (!value) return new Date(Date.now() + 2 * 60 * 60 * 1000);
   const date = new Date(value);
@@ -112,6 +138,7 @@ export function createPresenceService(deps: any) {
           updatedByUserId: user.id,
         },
       });
+      if (input.connectionVisibility) await syncProfileStatusVisibility(deps.prisma, user.id, input.connectionVisibility);
       const updated = await deps.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } });
       await deps.logActivity({
         userId: user.id,

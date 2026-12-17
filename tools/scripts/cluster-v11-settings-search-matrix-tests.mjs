@@ -108,7 +108,8 @@ test("notification delivery matrix uses single-select native radio groups", () =
 test("Account settings uses one primary save action, registered navigation, and existing mutation contract", () => {
   const source = read("packages/renderer/src/features/settings/AccountSettingsPage.tsx");
   assert.match(source, /<ClusterSettingsSearch/);
-  assert.match(source, /entries=\{ACCOUNT_SETTINGS_SEARCH_ENTRIES\}/);
+  assert.match(source, /entries=\{searchEntries\}/);
+  assert.match(source, /ACCOUNT_SETTINGS_SEARCH_ENTRIES\.filter\(\(entry\) => entry\.section !== "desktop"\)/);
   assert.match(source, /setSection\(entry.section\)/);
   assert.match(source, /setSettingsSearchJump/);
   assert.match(source, /account-settings-section-focus-v11/);

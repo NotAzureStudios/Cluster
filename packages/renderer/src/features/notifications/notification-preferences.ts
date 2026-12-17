@@ -1,22 +1,19 @@
 import {
   CLUSTER_NOTIFICATION_CATEGORIES,
   notificationQuietHoursForZone,
-  CLUSTER_NOTIFICATION_TOOLS,
-  CLUSTER_NOTIFICATION_TOOL_DETAILS,
   PRODUCT_TERMS,
   type NotificationCategory,
   type NotificationDeliveryMode,
-  type NotificationPriorityFloor,
+  type NotificationProjectMode,
   type NotificationQuietHoursBehavior,
-  type NotificationTool,
-  type NotificationToolMode,
 } from "@cluster/shared";
 import type { Settings, User } from "../application/application-models";
-export type { NotificationCategory, NotificationDeliveryMode, NotificationToolMode } from "@cluster/shared";
+export type { NotificationCategory, NotificationDeliveryMode, NotificationProjectMode } from "@cluster/shared";
 
+/* One setting per choice. The category grid in Settings decides where each
+   kind of notification goes; each project's bell decides that project's
+   level. Minimum priority, tool levels and escalation mode are retired. */
 export const NOTIFICATION_CATEGORIES = CLUSTER_NOTIFICATION_CATEGORIES;
-export const NOTIFICATION_TOOLS = CLUSTER_NOTIFICATION_TOOLS;
-export const NOTIFICATION_TOOL_DETAILS = CLUSTER_NOTIFICATION_TOOL_DETAILS;
 
 export const NOTIFICATION_DELIVERY_OPTIONS: Array<{ value: NotificationDeliveryMode; label: string; detail: string }> = [
   { value: "toast", label: "Toast", detail: "Inbox + live in-app toast" },
@@ -125,43 +122,6 @@ export function normalizedNotificationCategoryDelivery(source: User | Partial<Se
   ) as Record<NotificationCategory, NotificationDeliveryMode>;
 }
 
-
-function toolModeRecord(source: User | Partial<Settings> | null | undefined) {
-  const raw = rawPreferences(source).notificationToolModes;
-  return raw && typeof raw === "object" && !Array.isArray(raw)
-    ? raw as Partial<Record<NotificationTool, NotificationToolMode>>
-    : null;
-}
-
-export function notificationToolMode(source: User | Partial<Settings> | null | undefined, toolValue: string | null | undefined): NotificationToolMode {
-  if (!toolValue || !NOTIFICATION_TOOLS.includes(toolValue as NotificationTool)) return "all";
-  const explicit = toolModeRecord(source)?.[toolValue as NotificationTool];
-  return explicit === "important" || explicit === "off" ? explicit : "all";
-}
-
-export function notificationPriorityAllowed(source: User | Partial<Settings> | null | undefined, priorityValue: string, categoryValue = "activity") {
-  if (categoryValue === "mentions" || categoryValue === "system") return true;
-  const raw = rawPreferences(source);
-  const floor = (["all", "medium", "high", "critical"].includes(String(raw.notificationPriorityFloor))
-    ? raw.notificationPriorityFloor
-    : "all") as NotificationPriorityFloor;
-  if (floor === "all") return true;
-  const ranks: Record<string, number> = { normal: 0, medium: 1, high: 2, critical: 3 };
-  return (ranks[String(priorityValue)] ?? 0) >= ranks[floor];
-}
-
-export function notificationToolAllowed(source: User | Partial<Settings> | null | undefined, toolValue: string | null | undefined, priorityValue: string, categoryValue = "activity") {
-  if (categoryValue === "mentions" || categoryValue === "system") return true;
-  const mode = notificationToolMode(source, toolValue);
-  if (mode === "off") return false;
-  if (mode === "important") return priorityValue === "high" || priorityValue === "critical";
-  return true;
-}
-
-export function normalizedNotificationToolModes(source: User | Partial<Settings> | null | undefined) {
-  return Object.fromEntries(NOTIFICATION_TOOLS.map((tool) => [tool, notificationToolMode(source, tool)])) as Record<NotificationTool, NotificationToolMode>;
-}
-
 /** Project mutes must agree in Inbox, the taskbar, and the Desktop bridge. */
 export function notificationProjectAllowed(
   source: User | Partial<Settings> | null | undefined,
@@ -170,9 +130,15 @@ export function notificationProjectAllowed(
   priority: string,
 ): boolean {
   if (!projectId || category === "mentions" || category === "system") return true;
-  const modes = rawPreferences(source).notificationProjectModes;
-  if (!modes || typeof modes !== "object" || Array.isArray(modes)) return true;
-  const mode = String((modes as Record<string, unknown>)[projectId] || "all");
+  const mode = notificationProjectMode(source, projectId);
   if (mode === "off") return false;
   return mode !== "important" || priority === "high" || priority === "critical";
+}
+
+export function notificationProjectMode(source: User | Partial<Settings> | null | undefined, projectId: string | null | undefined): NotificationProjectMode {
+  if (!projectId) return "all";
+  const modes = rawPreferences(source).notificationProjectModes;
+  if (!modes || typeof modes !== "object" || Array.isArray(modes)) return "all";
+  const mode = (modes as Record<string, unknown>)[projectId];
+  return mode === "important" || mode === "off" ? mode : "all";
 }

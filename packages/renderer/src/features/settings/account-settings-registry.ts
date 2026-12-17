@@ -5,7 +5,7 @@ export type AccountSettingsDomain = "Account" | "Preferences" | "My studio";
 /* The one list of Account settings pages: order, grouping and labels. */
 export const ACCOUNT_SETTINGS_SECTIONS = [
   { key: "profile", label: "Profile", description: "Name, contact details and what others see.", domain: "Account", order: 10 },
-  { key: "privacy", label: "Privacy & security", description: "Presence, password, sign-in, sessions and Security PIN.", domain: "Account", order: 20 },
+  { key: "privacy", label: "Privacy & security", description: "Personal data, password, sign-in, sessions and Security PIN.", domain: "Account", order: 20 },
   { key: "notifications", label: "Notifications", description: "Delivery, reminders, quiet hours and project controls.", domain: "Preferences", order: 40 },
   { key: "appearance", label: "Appearance", description: "Theme, text size, contrast, motion, density and device performance.", domain: "Preferences", order: 50 },
   { key: "navigation", label: "Navigation & shortcuts", description: "Start screen, clock, week start, search, pinned tools and shortcuts.", domain: "Preferences", order: 60 },
