@@ -16,6 +16,7 @@
   ],
   "scripts": {
     "performance:settings:check": "node tools/scripts/cluster-performance-settings-tests.mjs",
+    "settings:account-accessibility:check": "node tools/scripts/cluster-account-settings-accessibility-merge-tests.mjs",
     "performance:ui:check": "node tools/scripts/cluster-ui-idle-portfolio-tests.mjs",
     "performance:server:check": "node tools/scripts/cluster-server-resource-performance-tests.mjs",
     "performance:analytics:check": "node tools/scripts/cluster-performance-analytics-query-tests.mjs",

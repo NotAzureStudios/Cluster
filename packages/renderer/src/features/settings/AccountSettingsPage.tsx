@@ -1133,18 +1133,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (isCurrentMfaOwner(owner)) setStatus(error instanceof Error ? error.message : "MFA could not be disabled.");
     } finally { finishMfaAction(owner); }
   }
-  const settingsSections = buildAccountSettingsSections({
-    profile: profileForm.profilePreferredContact,
-    privacy: presenceVisibility === "invisible" ? "offline" : presenceAvailability,
-    notifications: settings.userDigestCadence || `${settings.notificationLookaheadDays || 7} days`,
-    appearance: settings.interfaceDensity || "compact",
-    navigation: settings.userStartScreen || "dashboard",
-    accessibility: settings.userMotionPreference || "system",
-    desktop: runtimeInfo.kind === "desktop" ? runtimeInfo.platform : "web preview",
-    licenses: "assigned assets & keys",
-    forms: "available forms",
-    git: "clone tokens",
-  });
+  const settingsSections = buildAccountSettingsSections();
   const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
   const notificationToolModes = normalizedNotificationToolModes(settings);
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
@@ -1172,7 +1161,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       navLabel="Account settings sections"
       activeId={section}
       onChange={(nextSection) => { setSection(nextSection); onSectionChange?.(nextSection); }}
-      items={settingsSections.map((item) => ({ id: item.key, label: item.label, detail: item.meta, group: item.domain }))}
+      items={settingsSections.map((item) => ({ id: item.key, label: item.label, group: item.domain }))}
       navTop={<ClusterSettingsSearch
         label="Find account settings"
         entries={ACCOUNT_SETTINGS_SEARCH_ENTRIES}
@@ -1369,6 +1358,15 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <aside className="ap-preview"><AppearanceShellPreview settings={settings} theme={theme} /></aside>
               </div>
+              <AccountAccessibilitySettingsSection
+                settings={settings}
+                patch={patch}
+                onReset={() => {
+                  const defaults = accessibilityPreferenceDefaults();
+                  setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
+                  setDirty(true);
+                }}
+              />
               <ClusterDisclosureGroup className="settings-component-gallery-v11" title="Design system gallery" summary="Examples of Cluster controls">
                 <DesignSystemPreview />
               </ClusterDisclosureGroup>
@@ -1817,17 +1815,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>
           )}
 
-          {section === "accessibility" && (
-            <AccountAccessibilitySettingsSection
-              settings={settings}
-              patch={patch}
-              onReset={() => {
-                const defaults = accessibilityPreferenceDefaults();
-                setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
-                setDirty(true);
-              }}
-            />
-          )}
 
           {section === "forms" && <MyFormsPanel key={currentUser.id} />}
           {section === "git" && <GitAccessPanel key={currentUser.id} />}
