@@ -22,7 +22,7 @@ const CONTROLS: readonly ClusterSettingsSearchEntry<SettingsSection>[] = [
   { id: "start-screen", label: "Default landing screen", section: "navigation", keywords: "start screen launch taskbar" },
   { id: "sidebar", label: "Sidebar and taskbar", section: "navigation", keywords: "pinned shortcuts tabs search" },
   { id: "shortcut", label: "Keyboard shortcuts", section: "navigation", keywords: "hotkeys command palette" },
-  { id: "accessibility", label: "Accessibility options", section: "accessibility", keywords: "font contrast target size focus reduced motion" },
+  { id: "accessibility", label: "Accessibility: text size, contrast, focus and targets", section: "appearance", keywords: "font contrast target size focus reduced motion transparency status colors", targetId: "appearance-accessibility-v1" },
   { id: "desktop-startup", label: "Desktop startup and tray", section: "desktop", keywords: "launch at login close minimize notification device" },
   { id: "desktop-server", label: "Desktop server connection", section: "desktop", keywords: "host endpoint url" },
   { id: "my-forms", label: "My assigned forms", section: "forms", keywords: "signatures surveys approvals" },

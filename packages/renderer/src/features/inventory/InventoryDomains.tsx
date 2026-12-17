@@ -51,7 +51,7 @@ export function InventoryDomains({ focusId = "" }: { focusId?: string }) {
     : selected ? <InvPanel key={selected.id} icon={selected.verificationState === "verified" ? "check" : "globe"} title={selected.domain} subtitle={selected.verificationState === "verified" ? "Verified" : "Not verified"}
       status={due(selected.expiresOn, "Renews", "Expired", 30)} expanded={expanded} onExpand={() => setExpanded(!expanded)} onClose={close}
       actions={<a className="inv-linkbutton" href={`https://${selected.domain}`} target="_blank" rel="noreferrer"><ClusterIcon name="globe" />Visit</a>}>
-      <DomainDetail bare domain={selected} onClose={close} onChanged={async () => { await load(); refreshCounts(); }} />
+      <DomainDetail domain={selected} onClose={close} onChanged={async () => { await load(); refreshCounts(); }} />
     </InvPanel> : null} />;
 }
 
