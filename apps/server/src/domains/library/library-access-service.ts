@@ -136,6 +136,11 @@ export function createLibraryAccessService({ prisma, getCurrentUser, decorateUse
       const allowed = item.ownerId === context.user.id;
       return { allowed, required: minimum, effectiveAccess: allowed ? "manage" : "none", reasonCode: allowed ? "OWNER" : "DENY", contributors: [{ kind: "private-generated-artifact", id: item.id, access: allowed ? "manage" : "none", detail: allowed ? "Private generated artifacts are available only to their owner." : "This generated artifact belongs to another user." }] };
     }
+    // A personal color palette is its owner's alone.
+    if (String(item.source || "") === "personal-palette") {
+      const allowed = item.ownerId === context.user.id;
+      return { allowed, required: minimum, effectiveAccess: allowed ? "manage" : "none", reasonCode: allowed ? "OWNER" : "DENY", contributors: [{ kind: "personal-palette", id: item.id, access: allowed ? "manage" : "none", detail: allowed ? "Personal palettes are available only to their owner." : "This personal palette belongs to another user." }] };
+    }
     if (item.ownerId === context.user.id) return { allowed: true, required: minimum, effectiveAccess: "manage", reasonCode: "OWNER", contributors: [{ kind: "owner", id: context.user.id, access: "manage", detail: "Library ownership grants management access unless a stronger Records policy applies." }] };
     const levels: LibraryAccessLevel[] = ["manage", "edit", "contribute", "view"];
     const effective = levels.find((level) => hasTargetAccess(context.user, context.decorated?.workspaceRole, "library", item.id, item.project || null, context.rules, level)) || "none";

@@ -211,7 +211,7 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
     await updateProgress(60, "Provisioning project Library and access");
     if (request.createLibraryFolder) {
       let folder = project.libraryFolderId ? await input.prisma.libraryItem.findUnique({ where: { id: project.libraryFolderId } }) : null;
-      if (!folder) folder = await input.prisma.libraryItem.findFirst({ where: { projectId: project.id, type: "folder", source: "project-folder", status: { notIn: ["archived", "trashed"] }, lifecycleState: { not: "destroyed" }, deletedAt: null } });
+      if (!folder) folder = await input.prisma.libraryItem.findFirst({ where: { projectId: project.id, type: "folder", source: "project-folder", status: { notIn: ["archived", "trashed"] } } });
       const existed = Boolean(folder);
       if (!folder) folder = await input.prisma.libraryItem.create({ data: { projectId: project.id, title: request.libraryFolderName || `${request.name} Library`, body: request.libraryFolderDescription || request.description || "Project-bound library folder.", type: "folder", status: "active", priority: "medium", tags: JSON.stringify(unique(["project-library", "folder", projectType, profile.id])), pinned: true, source: "project-folder" } });
       if (project.libraryFolderId !== folder.id) await input.prisma.project.update({ where: { id: project.id }, data: { libraryFolderId: folder.id } });

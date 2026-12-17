@@ -36,7 +36,7 @@ function managedFolder(item: any) {
 }
 function rowFingerprint(item: any) {
   return [item.id, item.parentId || null, item.projectId || null, item.revision, item.type,
-    item.source, item.status, item.lifecycleState, item.deletedAt ? new Date(item.deletedAt).toISOString() : null];
+    item.source, item.status, item.deletedAt ? new Date(item.deletedAt).toISOString() : null];
 }
 
 export async function inspectLibraryHierarchyGovernance(input: {

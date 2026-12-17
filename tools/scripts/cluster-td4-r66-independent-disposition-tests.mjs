@@ -19,7 +19,7 @@ vm.runInNewContext(trans.outputText,{module:mod,exports:mod.exports,require:id=>
 const {requestLibraryDisposition,reviewLibraryDisposition,decideLibraryDisposition,cancelLibraryDisposition,projectLibraryDispositionApprovals}=mod.exports;
 const START=new Date('2026-10-15T00:00:00Z');const LATER=new Date('2026-12-20T00:00:00Z');
 function fixture(){
- const state={item:{id:'asset',revision:5,title:'Audio Sample',projectId:'p1',status:'trashed',lifecycleState:'trashed',retentionPolicyKey:'default',retentionUntil:null,legalHold:false,fileName:'asset.wav'},requests:[],decisions:[],events:[],activity:[],children:0,backlinks:0,releases:0,versions:2,derivatives:1};
+ const state={item:{id:'asset',revision:5,title:'Audio Sample',projectId:'p1',status:'trashed',retentionPolicyKey:'default',retentionUntil:null,legalHold:false,fileName:'asset.wav'},requests:[],decisions:[],events:[],activity:[],children:0,backlinks:0,releases:0,versions:2,derivatives:1};
  const tx={
   libraryItem:{findUnique:async()=>state.item,count:async()=>state.children},libraryBacklink:{count:async()=>state.backlinks},
   libraryVersion:{count:async()=>state.versions},libraryDerivative:{count:async()=>state.derivatives},

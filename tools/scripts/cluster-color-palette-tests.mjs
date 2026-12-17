@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { colorShades, contrastRatio, describeColor, formatColor, normalizeHex, parseColorsFromText, readableTextColor } from '../../packages/renderer/src/core/color.ts';
-import { normalizePaletteHex, paletteSwatches, parsePaletteBody, serializePaletteBody, PALETTE_COLOR_LIMIT } from '../../apps/server/src/domains/library/library-palettes.ts';
+import { normalizePaletteHex, paletteSwatches, parsePaletteBody, serializePaletteBody, PALETTE_COLOR_LIMIT, PERSONAL_PALETTE_SOURCE } from '../../apps/server/src/domains/library/library-palettes.ts';
+import { createLibraryAccessService } from '../../apps/server/src/domains/library/library-access-service.ts';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const palettes = read('apps/server/src/domains/library/library-palettes.ts');
@@ -14,6 +15,7 @@ const notes = read('packages/renderer/src/features/notes/NoteDocument.tsx');
 const library = read('packages/renderer/src/features/library/LibraryWorkspacePage.tsx');
 const media = read('packages/renderer/src/features/projects/ProjectMedia.tsx');
 const app = read('packages/renderer/src/features/application/ClusterApplication.tsx');
+const access = read('apps/server/src/domains/library/library-access-service.ts');
 
 let checks = 0;
 function check(name, fn) { fn(); checks++; console.log(`PASS ${name}`); }
@@ -142,6 +144,56 @@ check('projects show their palettes outside the media grid', () => {
   assert.ok(media.includes('entry.palette.projectIds.includes(project.id)'));
   assert.ok(media.includes('id: "palette", label: "Color palette"'));
   assert.ok(app.includes('setPaletteProject(projectId)'));
+});
+
+// Personal palettes
+const accessService = createLibraryAccessService({ prisma: {}, getCurrentUser: async () => null, decorateUserForClient: async (user) => user, hasTargetAccess: () => true });
+const personal = { id: 'p1', type: 'palette', source: PERSONAL_PALETTE_SOURCE, ownerId: 'u1', parentId: null };
+const contextFor = (user) => ({ user, decorated: user, rules: [], folderPermissions: [], folderParents: new Map() });
+check('a personal palette is open to its owner only', () => {
+  assert.equal(accessService.explainAccess(contextFor({ id: 'u1' }), personal, 'manage').allowed, true);
+  const other = accessService.explainAccess(contextFor({ id: 'u2' }), personal, 'view');
+  assert.equal(other.allowed, false);
+  assert.equal(other.reasonCode, 'DENY');
+  assert.ok(access.indexOf('"personal-palette"') < access.indexOf('if (item.ownerId === context.user.id) return'));
+});
+check('everyone gets one personal palette, made on first use', () => {
+  assert.ok(palettes.includes('await ensurePersonalPalette(context.user.id);'));
+  assert.ok(palettes.includes('ownerId: userId, creatorId: userId, lastEditorId: userId, generatedForUserId: userId'));
+  assert.ok(palettes.includes('visibility: "private"'));
+  assert.ok(palettes.includes('ensuringPersonal.set(userId, pending)'));
+});
+check("someone else's personal palette stays hidden, admins included", () => {
+  assert.ok(palettes.includes('return item.source === PERSONAL_PALETTE_SOURCE && item.ownerId !== context?.user?.id;'));
+  assert.equal((palettes.match(/isOthersPersonal\(context, (item|existing)\)/g) || []).length, 3);
+  assert.ok(routes.includes('{ OR: [{ source: { not: PERSONAL_PALETTE_SOURCE } }, { ownerId: context.user?.id || "__no_library_user__" }] }'));
+});
+check('only the owner edits a personal palette, and it keeps no project list', () => {
+  assert.ok(palettes.includes('if (item.source === PERSONAL_PALETTE_SOURCE) return item.ownerId === context?.user?.id;'));
+  assert.ok(palettes.includes('projectIds: unassigned ? [] : body.projectIds'));
+});
+check('a personal palette cannot be trashed, archived, moved or edited outside its window', () => {
+  assert.ok(routes.includes('["move", "archive", "trash"].includes(body.action) && items.some((item: any) => item.type === "palette" && item.source === PERSONAL_PALETTE_SOURCE)'));
+  assert.ok(routes.includes('Your personal palette can\'t be moved to Trash.'));
+  assert.ok(routes.includes('code: "PERSONAL_PALETTE_MANAGED", error: "Edit your palette from its palette window."'));
+});
+check('saving a color appends once, checks the revision and stops when full', () => {
+  assert.ok(palettes.includes('app.post("/api/library/palettes/mine/colors"'));
+  assert.ok(palettes.includes('if (current.colors.some((color) => color.hex === hex)) return { ok: true, added: false'));
+  assert.ok(palettes.includes('code: "PALETTE_FULL"'));
+  assert.ok(palettes.includes('where: { id: item.id, revision: item.revision }'));
+});
+check('color pickers show your palette with a save button', () => {
+  assert.ok(colorField.includes('entry.palette.colors.length || entry.palette.personal'));
+  assert.ok(colorField.includes('onClick={() => void savePersonalColor(safeValue)}'));
+  assert.ok(!/<em>(Studio|Yours|This project)<\/em>/.test(colorField), 'picker rows show only the palette name');
+  assert.ok(store.includes('"/api/library/palettes/mine/colors"'));
+});
+check('other palettes can save a color or shade to your palette', () => {
+  assert.ok(window_.includes('Save to my palette'));
+  assert.ok(window_.includes('onClick={() => void savePersonalColor(shade.hex)}'));
+  assert.ok(window_.includes('Only you can see this palette.'));
+  assert.ok(serialization.includes('personalPalette: item.type === PALETTE_TYPE && item.source === PERSONAL_PALETTE_SOURCE'));
 });
 
 console.log(`${checks} color palette checks passed`);
