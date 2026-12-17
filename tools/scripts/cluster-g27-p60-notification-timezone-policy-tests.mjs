@@ -15,7 +15,7 @@ function load(fileName, mocks={}){
   return module.exports;
 }
 const shared=load('packages/shared/src/notification-quiet-hours.ts');
-const constants={...shared,CLUSTER_NOTIFICATION_PRIORITIES:['normal','medium','high','critical'],CLUSTER_NOTIFICATION_CATEGORIES:['mentions','approvals','work','schedule','delivery','qa','system','activity'],CLUSTER_NOTIFICATION_TOOLS:['project','system'],CLUSTER_NOTIFICATION_TOOL_DETAILS:{},PRODUCT_TERMS:{qa:'QA'}};
+const constants={...shared,CLUSTER_NOTIFICATION_PRIORITIES:['normal','medium','high','critical'],CLUSTER_NOTIFICATION_CATEGORIES:['mentions','approvals','work','schedule','delivery','qa','system','activity'],CLUSTER_NOTIFICATION_TOOLS:['project','system'],PRODUCT_TERMS:{qa:'QA'}};
 const server=load('apps/server/src/domains/notifications/notification-policy.ts',{'@cluster/shared':constants});
 const client=load('packages/renderer/src/features/notifications/notification-preferences.ts',{'@cluster/shared':constants});
 let n=0;

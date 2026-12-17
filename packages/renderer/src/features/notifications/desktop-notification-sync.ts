@@ -185,5 +185,5 @@ export function useDesktopNotificationSync({ enabled, user, settings }: { enable
       window.removeEventListener(CLUSTER_NOTIFICATION_READ_STATE_EVENT, refresh);
       window.removeEventListener(CLUSTER_LIVE_NOTIFICATION_EVENT, live);
     };
-  }, [enabled, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.notificationToolModes, settings.notificationPriorityFloor, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior, user.timezone]);
+  }, [enabled, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior, user.timezone]);
 }
