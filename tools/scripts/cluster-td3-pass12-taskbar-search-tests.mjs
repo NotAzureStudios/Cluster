@@ -9,6 +9,7 @@ const taskbar=read('packages/renderer/src/features/application/modules/Applicati
 const app=read('packages/renderer/src/features/application/ClusterApplication.tsx');
 const palette=read('packages/renderer/src/features/search/CommandPalette.tsx');
 const css=read('packages/renderer/src/features/shell/shell-v2.css');
+const frameCss=read('packages/renderer/src/features/shell/shell-frame.css');
 const resultsCss=read('packages/renderer/src/features/search/search.css');
 const people=read('packages/renderer/src/components/PresenceAvatar.tsx');
 let count=0;
@@ -37,10 +38,10 @@ check('Palette results use existing floating surface',()=>assert.match(palette,/
 check('Search input is controlled by existing query state',()=>assert.match(palette,/value=\{query\}/));
 check('Escape on input restores focus to trigger',()=>assert.match(palette,/event\.key === "Escape"[\s\S]*?closeSearch\(true\)/));
 check('Outside click uses shared floating dismissal',()=>assert.match(palette,/onDismiss=\{\(reason\) => closeSearch\(reason === "escape"\)\}/));
-check('Project-tab transition is reversible',()=>{assert.match(css,/data-search-open="true"\] \.cluster-taskbar-search-switch__projects/);assert.match(css,/data-search-open="true"\] \.cluster-taskbar-search-switch__input/)});
+check('Project-tab transition is reversible',()=>{assert.match(frameCss,/data-search-open="true"\] > \.cl-tb__tabs \{ visibility: hidden; \}/);assert.match(frameCss,/data-search-open="false"\] > \.cl-tb__search-slot \{ visibility: hidden; \}/)});
 check('Search input has its own surface',()=>assert.match(css,/\.cluster-taskbar-search-field-v546 \{[\s\S]*?background: var\(--cluster-visual-surface-raised/));
 check('Search panel uses separate presentation without modal backdrop',()=>assert.match(resultsCss,/cluster-floating-surface-v504\.cluster-taskbar-search-results-v546/));
-check('Mobile layout preserves a search slot',()=>assert.match(css, /@media \(max-width: 767px\)[\s\S]*?data-search-open="true"/));
-check('Reduced motion eliminates the transition',()=>assert.match(css,/@media \(prefers-reduced-motion: reduce\)/));
+check('Mobile layout preserves a search slot',()=>assert.match(frameCss, /@media \(max-width: 640px\)[\s\S]*?data-search-open="true"[\s\S]*?\.cl-tb__search-slot \.cluster-taskbar-search-field-v546 \{ width: 100%; \}/));
+check('Search swap is instant, so there is no motion to reduce',()=>assert.ok(!/\.cl-tb__center[^{]*\{[^}]*transition/.test(frameCss)));
 check('People avatar still supports per-user identity treatment',()=>{assert.match(people,/avatar/);assert.match(people,/presence/)});
 console.log(`${count}/${count} TD3 Pass 12 search/identity/utility contracts passed`);

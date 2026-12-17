@@ -24,9 +24,10 @@ for(const screen of ['board','whiteboard','projects','library','settings','studi
 const app=read('packages/renderer/src/features/application/ClusterApplication.tsx');
 assert.match(app,/<Suspense fallback=\{<ScreenLoadingState screen=\{screen\} \/>\}>/);
 assert.match(app,/<BoardLoadingState label="Loading board"/);
-const css=read('packages/renderer/src/features/shell/shell-v2.css');
-assert.match(css,/RC14: Search takes the full remaining taskbar row/);
-assert.match(css,/\[data-search-open="true"\] \.cluster-taskbar-search-field-v546 \{ min-width: 0; width: 100%; height: 100%; \}/);
+// Search shares the project tabs' cell in the taskbar and takes it over while open.
+const css=read('packages/renderer/src/features/shell/shell-frame.css');
+assert.match(css,/\.cl-tb__center > \* \{ grid-area: 1 \/ 1;/);
+assert.match(css,/\.cl-tb__center\[data-search-open="true"\] > \.cl-tb__tabs \{ visibility: hidden; \}/);
 const manifest=JSON.parse(read('config/release-candidate.json'));
 assert.ok(validStableServerRelease(manifest));
 console.log('RC14: unused PostgreSQL parameter removed, settings URL wired, void locks handled, search expanded, skeletons mapped');

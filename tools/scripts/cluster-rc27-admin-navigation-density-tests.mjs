@@ -21,10 +21,12 @@ assert.match(shared, /inventory: \{[^\n]*sidebar: \{[^\n]*icon: "inventory"/);
 assert.match(shared, /ClusterAppNavigationIcon[^\n]*"inventory"/);
 // The sidebar has one Admin entry; Studio Settings owns its section list.
 assert.match(sidebar, /section\.id === "administration"[\s\S]*?navigate\("admin"\)/);
-for (const section of ['customFields','projectTypes','domains','automations','studioSystems']) assert.match(state, new RegExp(`key: "${section}"`));
+// Studio settings pages are listed once, by group, in STUDIO_SETTINGS_GROUPS. Domains live in Server settings.
+for (const section of ['customFields','projectTypes','automations','studioSystems']) assert.match(state, new RegExp(`STUDIO_SETTINGS_GROUPS[\\s\\S]*?sections: \\[[^\\]]*"${section}"`));
 for (const tab of ['policies']) assert.match(systems, new RegExp(`initialTab === "${tab}"`));
 assert.match(application, /initialSubsection=\{routeSubsection\}/);
-assert.match(application, /current !== next \|\| \(next === "studioSettings"/);
+// Section changes on Studio settings and the People pages each get a history entry.
+assert.match(application, /current !== next \|\| \(\(next === "studioSettings" \|\| peoplePageChange\)/);
 assert.match(systems, /initialTab/);
 assert.match(systems, /onTabChange\?\.\(value\)/);
 assert.match(settings, /section === "customFields" && \(\s*<div[^>]*people-profile-fields-admin/);
