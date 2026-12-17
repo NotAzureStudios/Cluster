@@ -22,3 +22,9 @@
 .adx-method[data-method="POST"] { background: rgba(52,199,89,.16); color: #34c759; }
 .adx-method[data-method="PUT"], .adx-method[data-method="PATCH"] { background: rgba(255,159,10,.16); color: #ff9f0a; }
 .adx-method[data-method="DELETE"] { background: rgba(255,69,58,.16); color: #ff453a; }
+.adx-errors li { grid-template-columns: minmax(9rem, auto) 3rem minmax(0, 1fr) auto; align-items: start; }
+.adx-errors li > span:nth-child(3) { display: grid; gap: .15rem; min-width: 0; }
+.adx-errors li small { line-height: 1.4; }
+.adx-errors li[data-severity="error"] code { color: #ff453a; }
+.adx-errors li[data-severity="warning"] code { color: #ff9f0a; }
+.adx-errors__status { opacity: .6; font-variant-numeric: tabular-nums; }
