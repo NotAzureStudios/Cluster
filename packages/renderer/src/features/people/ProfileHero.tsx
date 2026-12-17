@@ -7,10 +7,11 @@ import { ClusterModal } from "../../components/ClusterModal";
 import { ColorField } from "../../components/ColorField";
 import { presenceState } from "./people-utils";
 import { DepartmentIdentityMark, type DepartmentIdentity } from "../../components/DepartmentIdentityMark";
+import { formatEmployeeStartMonth } from "./people-start-date";
 import type { User } from "../application/application-models";
 import "./profile-hero.css";
 
-type ProfilePerson = User & { createdAt?: string; title?: string | null; workLocation?: string | null; timezone?: string | null; hideLocation?: boolean };
+type ProfilePerson = User & { title?: string | null; workLocation?: string | null; timezone?: string | null; hideLocation?: boolean };
 type Stat = { label: string; value: number; onClick?: () => void };
 
 const media = (url?: string | null) => !url ? "" : /^(?:https?:|data:|blob:)/i.test(url) ? url : `${API_URL.replace(/\/$/, "")}${url}`;
@@ -27,6 +28,9 @@ export function ProfileHero({ person, isSelf, subtitle, departmentIdentity, stat
   const name = person.preferredName || person.displayName || person.username;
   const links = [...(person.profileWebsite ? [{ label: "", url: person.profileWebsite }] : []), ...(person.profileLinks || [])];
   const time = person.profileShowTimezone !== false ? localTime(person.timezone) : "";
+  // The employee start date from the person's employment record. When none
+  // is set the line is left out, never filled with the Cluster account date.
+  const started = formatEmployeeStartMonth(person.startDate);
   return <header className="ph" style={{ ["--ph-accent" as string]: accent }}>
     <div className="ph__banner">{person.profileBanner ? <img src={media(person.profileBanner)} alt="" /> : null}{leading ? <div className="ph__leading">{leading}</div> : null}</div>
     <div className="ph__row">
@@ -44,7 +48,7 @@ export function ProfileHero({ person, isSelf, subtitle, departmentIdentity, stat
         {person.workLocation && !person.hideLocation ? <li><ClusterIcon name="globe" />{person.workLocation}</li> : null}
         {time ? <li title={person.timezone || undefined}><ClusterIcon name="clock" />{time} local</li> : null}
         {links.map((link) => <li key={link.url}><ClusterIcon name="link" /><a href={link.url} target="_blank" rel="noreferrer">{link.label || host(link.url)}</a></li>)}
-        {person.joinedAt || person.createdAt ? <li><ClusterIcon name="calendar" />Joined {new Date(String(person.joinedAt || person.createdAt)).toLocaleDateString([], { month: "long", year: "numeric" })}</li> : null}
+        {started ? <li title="Employee start date"><ClusterIcon name="calendar" />Started {started}</li> : null}
       </ul>
       {stats.length ? <div className="ph__stats">{stats.map((stat) => <button key={stat.label} type="button" disabled={!stat.onClick} onClick={stat.onClick}><strong>{stat.value}</strong> {stat.value === 1 ? stat.label.replace(/s$/, "") : stat.label}</button>)}</div> : null}
     </div>

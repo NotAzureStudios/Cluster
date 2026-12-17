@@ -70,7 +70,6 @@ export const LIBRARY_DATA_FIELDS = [
   { id: "extension", label: "Extension", type: "enum", sortable: true, filterable: true, groupable: true, facet: true, exportable: true },
   { id: "status", label: "Status", type: "status", sortable: true, filterable: true, groupable: true, facet: true, exportable: true },
   { id: "reviewState", label: "Review state", type: "status", sortable: true, filterable: true, groupable: true, facet: true, exportable: true },
-  { id: "lifecycleState", label: "Lifecycle", type: "status", sortable: true, filterable: true, groupable: true, facet: true, exportable: true },
   { id: "classification", label: "Classification", type: "enum", sortable: true, filterable: true, groupable: true, facet: true, exportable: true, enumValues: ["public", "internal", "confidential", "restricted"] },
   { id: "integrityState", label: "Integrity", type: "status", sortable: true, filterable: true, groupable: true, facet: true, exportable: true },
   { id: "source", label: "Source", type: "enum", sortable: true, filterable: true, groupable: true, facet: true, exportable: true },

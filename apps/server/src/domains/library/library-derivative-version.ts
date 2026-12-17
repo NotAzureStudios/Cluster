@@ -8,7 +8,6 @@ export function libraryDerivativeMatchesSource(item: any, derivative: any): bool
   const current = String(item?.checksumSha256 || "");
   const source = String(derivative?.sourceChecksumSha256 || "");
   return item?.type === "file"
-    && item?.lifecycleState !== "destroyed"
     && Boolean(item?.fileName)
     && CHECKSUM_SHA256.test(current)
     && CHECKSUM_SHA256.test(source)

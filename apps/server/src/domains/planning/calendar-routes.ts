@@ -244,7 +244,7 @@ export function registerCalendarRoutes({
     }
     const attachmentIds = uniqueStrings(body.attachmentIds || []);
     if (attachmentIds.length) {
-      const items = await prisma.libraryItem.findMany({ where: { id: { in: attachmentIds }, deletedAt: null }, select: { id: true, projectId: true } });
+      const items = await prisma.libraryItem.findMany({ where: { id: { in: attachmentIds }, status: { not: "trashed" } }, select: { id: true, projectId: true } });
       if (items.length !== attachmentIds.length || (body.projectId && items.some((item: any) => item.projectId && item.projectId !== body.projectId))) {
         reply.code(400).send({ ok: false, code: "CALENDAR_ATTACHMENT_INVALID", error: "One or more linked Library items are unavailable or belong to another project." });
         return null;

@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+const shared = await import('../../packages/shared/src/library-item-status.ts');
 import { collectLibraryMatchingSelection, LibraryMatchingSelectionError } from '../../apps/server/src/domains/library/library-matching-selection.ts';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const work = fs.readFileSync(path.join(root, 'apps/server/src/domains/library/library-bulk-jobs.ts'), 'utf8');
@@ -12,7 +13,7 @@ const schema = fs.readFileSync(path.join(root, 'apps/server/prisma/schema.prisma
 const ui = fs.readFileSync(path.join(root, 'packages/renderer/src/features/library/LibraryWorkspacePage.tsx'), 'utf8');
 const transpile = (text) => ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const lifecycle = {};
-vm.runInNewContext(transpile(fs.readFileSync(path.join(root,'apps/server/src/domains/library/library-bulk-lifecycle.ts'),'utf8')), {exports:lifecycle});
+vm.runInNewContext(transpile(fs.readFileSync(path.join(root,'apps/server/src/domains/library/library-bulk-lifecycle.ts'),'utf8')), {exports:lifecycle, require(spec) { if (spec === '@cluster/shared') return shared; throw new Error('Unexpected import: ' + spec); }});
 // Minimal schema builder isolates the real transaction/worker implementation
 // from the lean archive's missing Zod package. Contract enforcement is also
 // examined at the source boundary below.
@@ -25,6 +26,7 @@ let registered;
 const exports = {};
 vm.runInNewContext(transpile(work), { exports, require(spec) {
   if (spec === 'zod') return { z };
+  if (spec === '@cluster/shared') return shared;
   if (spec === './library-item-serialization.js') return { parseJsonArray: (value) => JSON.parse(value || '[]') };
   if (spec === './library-platform-9e2.js') return { libraryLockIsActive: (value) => Boolean(value?.active) };
   if (spec === './library-collection-access.js') return { libraryCollectionRole: (collection, userId, admin) => admin || collection.ownerId === userId ? 'owner' : collection.grants?.find(g=>g.userId===userId)?.role || null, libraryCollectionCan: (role, minimum) => minimum === 'edit' ? role === 'owner' || role === 'editor' : Boolean(role) };
@@ -34,7 +36,7 @@ vm.runInNewContext(transpile(work), { exports, require(spec) {
 }, console });
 let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log('PASS', name); }
-function data(count) { return Array.from({length: count}, (_, idx) => ({ id: `i${idx}`, revision: 1, type: 'file', tags: '[]', pinned: false, status: 'active', lifecycleState: 'active', deletedAt: null })); }
+function data(count) { return Array.from({length: count}, (_, idx) => ({ id: `i${idx}`, revision: 1, type: 'file', tags: '[]', pinned: false, status: 'active', deletedAt: null })); }
 function dbFixture(count) {
   let items = new Map(data(count).map(item => [item.id, item]));
   let checkpoints = new Map();
@@ -188,8 +190,8 @@ await check('archive changes only standalone files and rejects protected, locked
   db.items.get('i0').type='folder';
   db.items.get('i1').parentId='i2'; // A non-folder with a child is still a hierarchy operation.
   db.items.get('i3').status='archived';
-  db.items.get('i4').deletedAt=new Date();
-  db.items.get('i5').lifecycleState='trashed';
+  db.items.get('i4').status='trashed';
+  db.items.get('i5').status='trashed';
   db.protectedIds.add('i6'); db.lockedIds.add('i7');
   const result=await db.run({action:'archive'});
   assert.equal(result.changed,2);assert.equal(result.denied,1);
@@ -202,9 +204,8 @@ await check('unarchive is not Trash restore and requires an archived non-folder 
   const db=dbFixture(5);
   db.items.get('i0').status='archived';db.items.get('i1').status='archived';
   db.items.get('i1').type='folder';db.items.get('i2').status='trashed';
-  db.items.get('i3').lifecycleState='destroyed';
   const result=await db.run({action:'unarchive'});
-  assert.equal(result.changed,1);assert.equal(result.blocked,3);assert.equal(result.skipped,1);
+  assert.equal(result.changed,1);assert.equal(result.blocked,2);assert.equal(result.skipped,2);
   assert.equal(db.items.get('i0').status,'active');
   assert.equal(db.items.get('i2').status,'trashed');
   assert.equal(db.items.get('i1').status,'archived');
@@ -218,15 +219,15 @@ await check('archive retries never reapply a committed chunk and preserve audit 
   assert.equal(db.events[1].type,'library.bulk.lifecycle.chunk');
 });
 await check('lifecycle eligibility and public UI route contracts agree',async()=>{
-  assert(lifecycle.libraryBackgroundLifecycleEligible({type:'file',status:'active',lifecycleState:'active'},'archive'));
-  assert(!lifecycle.libraryBackgroundLifecycleEligible({type:'folder',status:'active',lifecycleState:'active'},'archive'));
-  assert(!lifecycle.libraryBackgroundLifecycleEligible({type:'file',status:'trashed',lifecycleState:'trashed'},'unarchive'));
-  assert(lifecycle.libraryBackgroundLifecycleEligible({type:'file',status:'archived',lifecycleState:'active'},'unarchive'));
+  assert(lifecycle.libraryBackgroundLifecycleEligible({type:'file',status:'active'},'archive'));
+  assert(!lifecycle.libraryBackgroundLifecycleEligible({type:'folder',status:'active'},'archive'));
+  assert(!lifecycle.libraryBackgroundLifecycleEligible({type:'file',status:'trashed'},'unarchive'));
+  assert(lifecycle.libraryBackgroundLifecycleEligible({type:'file',status:'archived'},'unarchive'));
   assert.match(routes,/filterLibraryBackgroundCandidates\(permitted, body\.action/);
   assert.match(ui,/Restore archived matching files/);
   assert.match(ui,/Archive matching files/);
   assert.match(work,/parentsWithChildren\.has\(target\.id\)/);
-  const rows=[{id:'a',type:'file',status:'active',lifecycleState:'active'},{id:'b',type:'file',status:'active',lifecycleState:'active'}];
+  const rows=[{id:'a',type:'file',status:'active'},{id:'b',type:'file',status:'active'}];
   assert.deepEqual(Array.from(await lifecycle.filterLibraryBackgroundCandidates(rows,'archive',async()=>['b']), item=>item.id),['a']);
 });
 console.log(`${passed}/${passed} durable Library background bulk assertions passed`);

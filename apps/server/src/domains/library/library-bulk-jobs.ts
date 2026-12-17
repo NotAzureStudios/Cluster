@@ -1,3 +1,4 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
 import { z } from "zod";
 import type { DurableJobWorker } from "../jobs/job-worker.js";
 import type { LibraryAccessService } from "./library-access-service.js";
@@ -100,7 +101,7 @@ export function registerLibraryBulkJobHandler(input: {
           const row = byId.get(target.id);
           // Never report hidden resource data or grant authority from the initial snapshot.
           if (!collectionAllowed || !row || protectedIds.has(target.id) || !libraryAccess.visibleFor(context, row, "contribute")) { counts.denied++; continue; }
-          if (row.deletedAt || row.status === "trashed" || ["trashed", "destroyed"].includes(String(row.lifecycleState))) { counts.blocked++; continue; }
+          if (isLibraryItemTrashed(row)) { counts.blocked++; continue; }
           if (lockedIds.has(target.id)) { counts.blocked++; continue; }
           if (lifecycleAction && (row.type === "folder" || parentsWithChildren.has(target.id) || activeHierarchyIds.has(target.id))) { counts.blocked++; continue; }
           if (row.revision !== target.revision) { counts.conflicted++; continue; }

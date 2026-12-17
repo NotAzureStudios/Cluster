@@ -38,7 +38,7 @@ const bulk = load('library-bulk-transaction-guard', {
 let count=0;
 async function test(title, fn) { await fn(); count++; console.log('PASS G26 retention mutation:', title); }
 const future='2031-01-01T00:00:00.000Z', sooner='2030-01-01T00:00:00.000Z', past='2020-01-01T00:00:00.000Z';
-const row=(id,parentId=null,more={})=>({id,parentId,projectId:'project',revision:1,type:'file',legalHold:false,retentionUntil:null,status:'active',lifecycleState:'active',...more});
+const row=(id,parentId=null,more={})=>({id,parentId,projectId:'project',revision:1,type:'file',legalHold:false,retentionUntil:null,status:'active',...more});
 function db(rows, opts={}) {
   const entries = Object.fromEntries(rows.map(x=>[x.id,x]));
   return {
@@ -138,7 +138,7 @@ await test('metadata PATCH cannot Trash directly',()=>{
   assert.equal(guard.libraryMetadataMutationDenial(row('i'),{status:'trashed'}).code,'LIBRARY_LIFECYCLE_WORKFLOW_REQUIRED');
 });
 await test('metadata PATCH cannot restore lifecycle without dedicated path',()=>{
-  assert.equal(guard.libraryMetadataMutationDenial(row('i',null,{status:'trashed',lifecycleState:'trashed'}),{status:'active'}).code,'LIBRARY_LIFECYCLE_WORKFLOW_REQUIRED');
+  assert.equal(guard.libraryMetadataMutationDenial(row('i',null,{status:'trashed'}),{status:'active'}).code,'LIBRARY_LIFECYCLE_WORKFLOW_REQUIRED');
 });
 await test('normal title and description PATCH remains available',()=>{
   assert.equal(guard.libraryMetadataMutationDenial(row('i'),{title:'Asset',body:'notes'}),null);

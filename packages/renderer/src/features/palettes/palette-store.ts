@@ -6,7 +6,7 @@ import type { LibraryItem } from "../library/library-types";
 
 export type PaletteColor = { hex: string; name: string };
 export type ColorPalette = LibraryItem & {
-  palette: { colors: PaletteColor[]; projectIds: string[]; studio: boolean };
+  palette: { colors: PaletteColor[]; projectIds: string[]; studio: boolean; personal?: boolean };
   assigned?: boolean;
   canEdit?: boolean;
 };
@@ -63,6 +63,22 @@ export function usePalettes(enabled = true, projectOverride?: string | null) {
   const value = useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => snapshot, () => snapshot);
   useEffect(() => { if (enabled) void loadPalettes(projectId); }, [enabled, projectId]);
   return value.palettes;
+}
+
+/** Save a color to the person's own palette, and say so. */
+export async function savePersonalColor(hex: string, name = "") {
+  try {
+    const result = await api<{ added: boolean; palette: ColorPalette }>("/api/library/palettes/mine/colors", { method: "POST", body: JSON.stringify({ hex, name }) });
+    const where = result.palette?.title || "My palette";
+    showToast(result.added
+      ? { tone: "success", title: `Saved to ${where}`, message: hex.toUpperCase(), icon: "palette", duration: 1800 }
+      : { tone: "info", title: `Already in ${where}`, message: hex.toUpperCase(), duration: 1800 });
+    invalidatePalettes();
+    return true;
+  } catch (reason) {
+    showToast({ tone: "warning", title: "Couldn't save the color", message: reason instanceof Error ? reason.message : undefined, duration: 4000 });
+    return false;
+  }
 }
 
 const FORMAT_KEY = "cluster.palette-copy-format";

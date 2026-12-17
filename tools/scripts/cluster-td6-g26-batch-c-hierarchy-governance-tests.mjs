@@ -21,7 +21,7 @@ const flat=load('apps/server/src/domains/library/library-bulk-governance.ts',{'.
 const hierarchy=load('apps/server/src/domains/library/library-hierarchy-governance.ts',{
  './library-bulk-scope.js':scope,'./library-bulk-transaction-guard.js':guards,'./library-bulk-governance.js':flat,
 });
-function item(id,parentId=null,extra={}){return {id,parentId,title:`Item ${id}`,projectId:'project',revision:3,type:parentId?'file':'folder',source:'manual',status:'active',lifecycleState:'active',legalHold:false,retentionUntil:null,...extra}};
+function item(id,parentId=null,extra={}){return {id,parentId,title:`Item ${id}`,projectId:'project',revision:3,type:parentId?'file':'folder',source:'manual',status:'active',legalHold:false,retentionUntil:null,...extra}};
 function fixture(initial=[item('root'),item('a','root'),item('b','root')]){
  let rows=initial,active=true,admin=true,denied=new Set(),writes=[],mutationFault=false;
  const lookup=(ids)=>rows.filter(row=>ids.includes(row.id));
