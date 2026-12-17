@@ -220,8 +220,12 @@ export async function api<T>(path: string, options: ApiRequestOptions = {}): Pro
   }
   // An old /me, login or logout response must not rebind or clear a newer
   // account. The caller also receives an explicit stale-context failure.
-  if (!accountUnchanged()) throw new ApiError("This request belongs to a previous account session.", 409, null, null, "AUTH_CONTEXT_CHANGED");
+  // One exception: requests that left before the page knew who was signed in
+  // (startup sends /api/bootstrap and /api/me together) may name the account
+  // that another of them just bound. That is the same account, not a stale one.
   const userId = authenticatedUserIdFromResponse(path, payload);
+  const boundBySibling = startedAccount.scope === "anonymous" && userId !== null && getOfflineScopeIdentity().scope === userId;
+  if (!accountUnchanged() && !boundBySibling) throw new ApiError("This request belongs to a previous account session.", 409, null, null, "AUTH_CONTEXT_CHANGED");
   if (userId) {
     setOfflineScope(userId);
     void resumeAuthenticationPausedOfflineWork(userId).catch(() => undefined);

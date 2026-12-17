@@ -82,4 +82,18 @@ check('stale authentication error does not clear new session',()=>{assert.equal(
 const fakeFactor=api('/api/auth/mfa/factors/factor-X',{method:'DELETE',body:'{}'});await tick();
 requests[4].resolve(response({ok:true,id:'factor-X'}));await fakeFactor;
 check('successful unrelated auth route does not establish factor ID as user',()=>assert.equal(identity.scope,'third-user'));
+// A fresh page sends /api/bootstrap and /api/me before it knows who is signed
+// in; whichever answers second names the account the first just bound.
+setScope('anonymous');
+const bootstrap=api('/api/bootstrap');const me=api('/api/me');await tick();
+requests[6].resolve(response({id:'same-user'}));await me;
+requests[5].resolve(response({ok:true,user:{id:'same-user'}}));
+await bootstrap;
+check('startup sibling naming the bound account is accepted',()=>assert.equal(identity.scope,'same-user'));
+setScope('anonymous');
+const otherBoot=api('/api/bootstrap');const otherMe=api('/api/me');await tick();
+requests[8].resolve(response({id:'user-A'}));await otherMe;
+requests[7].resolve(response({ok:true,user:{id:'user-B'}}));
+await assert.rejects(otherBoot,(err)=>err.code==='AUTH_CONTEXT_CHANGED');
+check('startup sibling naming a different account is still refused',()=>assert.equal(identity.scope,'user-A'));
 console.log(`G27 P46 transport session ownership: ${count}/${count} assertions passed`);

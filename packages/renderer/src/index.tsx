@@ -34,6 +34,12 @@ function initializeRendererRuntime(host: ClusterRendererHost) {
   }
 }
 
+/** Inside the Cluster desktop app, whose own sidebar replaces the web one. */
+function markEmbeddedHost() {
+  if (typeof window === "undefined") return;
+  if (new URLSearchParams(window.location.search).get("embed") === "desktop") document.documentElement.dataset.embed = "desktop";
+}
+
 function rendererHostFromEnvironment(): ClusterRendererHost {
   if (typeof window === "undefined") return "web";
   if (new URLSearchParams(window.location.search).get("clusterDesktop") === "1") return "desktop";
@@ -41,6 +47,7 @@ function rendererHostFromEnvironment(): ClusterRendererHost {
 }
 
 export function mountClusterRenderer(element: HTMLElement, options: ClusterRendererMountOptions = {}) {
+  markEmbeddedHost();
   const host = options.host || rendererHostFromEnvironment();
   initializeRendererRuntime(host);
   const root = ReactDOM.createRoot(element);

@@ -62,6 +62,11 @@
   padding-top: var(--space-4);
 }
 
+/* Inside the desktop app its native sidebar replaces this one. */
+:root[data-embed="desktop"] .cl-shell { grid-template-columns: minmax(0, 1fr); }
+:root[data-embed="desktop"] .cl-shell > .cl-sb { display: none; }
+:root[data-embed="desktop"] .cl-shell > .content-shell { grid-column: 1; }
+
 /* ---------- title bar ---------- */
 
 .cl-tb {
