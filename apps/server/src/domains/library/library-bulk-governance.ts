@@ -2,6 +2,7 @@
  * Preview is not authorization; the API re-evaluates this snapshot, actor rights,
  * dependencies and each revision inside the Serializable write transaction.
  */
+import { isLibraryItemTrashed } from "@cluster/shared";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { libraryLockIsActive } from "./library-platform-9e2.js";
@@ -82,8 +83,8 @@ export async function inspectLibraryBulkGovernance(input: {
     if (!input.hierarchyMode && (item.type === "folder" || links.childItems > 0 || links.packetDefinitions > 0))
       reason = "Folder and tree-wide retention require a separate governed hierarchy workflow.";
     else if (links.personnelAttachments > 0) reason = "Personnel Records controls retention for this attachment.";
-    else if (item.status === "trashed" || item.deletedAt || ["trashed", "destroyed"].includes(String(item.lifecycleState)))
-      reason = "Trashed or destroyed records are excluded from this additive workflow.";
+    else if (isLibraryItemTrashed(item))
+      reason = "Items in Trash are excluded from this additive workflow.";
     else if (locked.has(id)) reason = "An active Library edit lock must be released first.";
     else if (marked.has(id)) reason = "An active hierarchy lifecycle mark blocks independent edits.";
     else if (pendingDispositions.has(id)) reason = "An unresolved disposition request requires independent review.";

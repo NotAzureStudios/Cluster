@@ -1,3 +1,4 @@
+import { isLibraryItemTrashed } from "@cluster/shared";
 import { resolveLibraryEffectiveRetention, type LibraryRetentionEvidence } from "./library-effective-retention.js";
 
 /** A move must not weaken an active hold or retention deadline just by changing
@@ -42,9 +43,7 @@ export function libraryMetadataMutationDenial(existing: any, body: any): { code:
     return { code: "LIBRARY_PROJECT_TRANSFER_WORKFLOW_REQUIRED", message: "Project ownership cannot be reassigned through a metadata edit." };
   }
   if (body.status === "trashed" ||
-      (body.status !== undefined && (existing.status === "trashed" || existing.lifecycleState === "trashed") && body.status !== existing.status) ||
-      (body.lifecycleState !== undefined && body.lifecycleState !== existing.lifecycleState &&
-        (body.lifecycleState === "trashed" || existing.lifecycleState === "trashed"))) {
+      (body.status !== undefined && isLibraryItemTrashed(existing) && body.status !== existing.status)) {
     return { code: "LIBRARY_LIFECYCLE_WORKFLOW_REQUIRED", message: "Trash and restore require their dedicated lifecycle operations." };
   }
   return null;

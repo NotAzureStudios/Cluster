@@ -15,6 +15,7 @@
     "integrations/discord-bot"
   ],
   "scripts": {
+    "settings:security-page:check": "node tools/scripts/cluster-security-page-merge-tests.mjs",
     "performance:settings:check": "node tools/scripts/cluster-performance-settings-tests.mjs",
     "performance:ui:check": "node tools/scripts/cluster-ui-idle-portfolio-tests.mjs",
     "performance:server:check": "node tools/scripts/cluster-server-resource-performance-tests.mjs",
@@ -55,6 +56,7 @@
     "cluster:0536:source-review": "node tools/scripts/cluster-0536-source-review-workflow-tests.mjs",
     "cluster:0534:board-closeout": "node tools/scripts/cluster-0534-board-workflow-tests.mjs",
     "cluster:0533:library-closeout": "node tools/scripts/cluster-0533-library-closeout-tests.mjs",
+    "cluster:live:cleanup": "node tools/scripts/cluster-live-cleanup-tests.mjs",
     "cluster:0531:desktop-files": "node tools/scripts/cluster-0531-desktop-file-updater-assertions.mjs",
     "cluster:0530:work-library": "node tools/scripts/cluster-0530-work-library-assertions.mjs",
     "cluster:0528:work-library": "node tools/scripts/cluster-0528-work-library-assertions.mjs",
@@ -185,6 +187,7 @@
     "techdebt:td3:pass25:scan": "node tools/scripts/cluster-td3-pass25-source-scan.mjs",
     "techdebt:td3:pass26": "node tools/scripts/cluster-td3-pass26-copy-reliability-tests.mjs",
     "techdebt:td3:pass26:scan": "node tools/scripts/cluster-td3-pass26-source-scan.mjs",
+    "presence:accuracy": "node tools/scripts/cluster-presence-accuracy-tests.mjs",
     "techdebt:td3:native-ui": "python tools/scripts/cluster-td3-native-ui-deep-audit.py",
     "techdebt:td3:deep-actions": "node tools/scripts/cluster-td3-deep-shared-action-closeout-tests.mjs",
     "techdebt:td3:cascade": "python tools/scripts/cluster-td3-appearance-cascade-smoke.py",

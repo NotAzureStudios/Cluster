@@ -29,10 +29,6 @@ export function adminWorkspaceSections(scope: AdminPageScope, navOnly = false) {
 
 /** Canonical navigation groups, preserving reachability of specialist admin sections. */
 export const ADMIN_OPERATIONS_CONTEXT = {
-  approvals: [
-    { id: "approvals", label: "Approvals" },
-    { id: "security-center", label: "Security Center" },
-  ],
   reports: [
     { id: "reports", label: "Reports & audit" },
     { id: "imports", label: "Imports" },
@@ -65,8 +61,10 @@ export function coerceAdminWorkspaceSection(scope: AdminPageScope, requested?: A
   if (scope === "users") return requested === "exports" ? "exports" : "users";
   // Kept so an old Maintenance link can be sent on to Server settings.
   if (requested === "maintenance") return "maintenance";
-  if (requested === "security-center" || requested === "reports" || requested === "imports" || requested === "overview" || requested === "approvals") return requested;
-  if (requested === "permissions") return "security-center";
+  if (requested === "reports" || requested === "imports" || requested === "overview" || requested === "approvals") return requested;
+  // Security findings and events moved to Server settings > Security; old
+  // links are sent there by the navigation layer (adminSectionMovedTo).
+  if (requested === "security-center" || requested === "permissions") return "approvals";
   const health = requested ? adminHealthTab(requested) : null;
   if (health) return health;
   if (["activity", "changelog", "templates"].includes(String(requested || ""))) return "reports";

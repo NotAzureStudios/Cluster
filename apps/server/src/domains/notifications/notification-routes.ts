@@ -106,6 +106,10 @@ export function registerNotificationRoutes(deps: any) {
     };
     request.raw.once("close", cleanup);
     request.raw.once("error", cleanup);
+    // The server ends this stream itself on a full buffer or revoked access;
+    // request.raw does not always close then, so watch the response too.
+    reply.raw.once("close", cleanup);
+    reply.raw.once("finish", cleanup);
   });
 
   app.get("/api/notifications/summary", async (request: any, reply: any) => {

@@ -1,3 +1,4 @@
+import { LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUS_LABELS } from "@cluster/shared";
 import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { LibrarySpaceIndicator } from "./LibrarySpaceIndicator";
@@ -69,6 +70,11 @@ import { ClusterInput } from "../../components/ClusterNativeControls";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 
 const PAGE_SIZE = 80;
+const LIBRARY_STATUS_FILTER_OPTIONS = [
+  { value: "active", label: LIBRARY_ITEM_STATUS_LABELS.active },
+  { value: "all", label: "Any status" },
+  ...LIBRARY_EDITABLE_STATUSES.filter((status) => status !== "active").map((value) => ({ value, label: LIBRARY_ITEM_STATUS_LABELS[value] })),
+];
 
 type LibraryCollectionGrant = { userId: string; role: "viewer" | "editor"; user: { id: string; username: string; displayName?: string | null; archived?: boolean } };
 type LibraryBulkRenameMode = "replace" | "prefix" | "suffix" | "number" | "case" | "regex" | "unreal-prefix";
@@ -317,7 +323,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
 
 function paletteSummary(item: LibraryItem) {
   const count = item.paletteColors?.length || 0;
-  return `${item.studioPalette ? "Studio palette" : "Palette"} · ${count >= 12 ? "12+" : count} ${count === 1 ? "color" : "colors"}`;
+  return `${item.studioPalette ? "Studio palette" : item.personalPalette ? "Only you" : "Palette"} · ${count >= 12 ? "12+" : count} ${count === 1 ? "color" : "colors"}`;
 }
 
 function libraryGroupLabel(item: LibraryItem, mode: LibraryGroupMode) {
@@ -2100,7 +2106,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterSelect value={searchScope} onChange={(value) => setSearchScope(value as LibrarySearchScope)} ariaLabel="Library search scope" options={[{ value: "folder", label: "Search current folder" }, { value: "descendants", label: "Folder + subfolders" }, { value: "project", label: "Current project" }, ...(scopeRootId ? [] : [{ value: "library", label: "Entire Library" }])]} />
           <ClusterSelect value={filters.type} onChange={(type) => setFilters((value) => ({ ...value, type }))} ariaLabel="Filter Library item type" options={[{ value: "all", label: "All item types" }, { value: "file", label: "Files" }, { value: "folder", label: "Folders" }, { value: "link", label: "Links" }, { value: "youtube-video", label: "YouTube videos" }, { value: "youtube-playlist", label: "YouTube playlists" }]} />
           <ClusterSelect value={filters.ownerId} onChange={(ownerId) => setFilters((value) => ({ ...value, ownerId }))} ariaLabel="Filter Library owner" options={[{ value: "", label: "All owners" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} />
-          <ClusterSelect value={filters.status} onChange={(status) => setFilters((value) => ({ ...value, status }))} ariaLabel="Filter Library status" options={[{ value: "active", label: "Active" }, { value: "all", label: "Any status" }, { value: "draft", label: "Draft" }, { value: "in-review", label: "In review" }, { value: "approved", label: "Approved" }, { value: "needs-update", label: "Needs update" }, { value: "deprecated", label: "Deprecated" }, { value: "archived", label: "Archived" }]} />
+          <ClusterSelect value={filters.status} onChange={(status) => setFilters((value) => ({ ...value, status }))} ariaLabel="Filter Library status" options={LIBRARY_STATUS_FILTER_OPTIONS} />
           <ClusterSelect value={filters.modified} onChange={(modified) => setFilters((value) => ({ ...value, modified }))} ariaLabel="Filter Library modification date" options={[{ value: "any", label: "Any time" }, { value: "day", label: "Past 24 hours" }, { value: "week", label: "Past week" }, { value: "month", label: "Past month" }, { value: "year", label: "Past year" }]} />
           <ClusterTextInput value={filters.tag} onChange={(event) => setFilters((value) => ({ ...value, tag: event.target.value }))} placeholder="Tag" aria-label="Filter Library by tag" />
           <ClusterSelect value={groupBy} onChange={(value) => setGroupBy(value as LibraryGroupMode)} ariaLabel="Group Library items" options={[{ value: "none", label: "No grouping" }, { value: "type", label: "Group by type" }, { value: "project", label: "Group by project" }, { value: "review", label: "Group by review state" }]} />

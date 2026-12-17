@@ -20,14 +20,14 @@ function test(title, fn) {
   catch (error) { console.error(`FAIL G26 Library media: ${title}`); throw error; }
 }
 const records = [
-  { id: 'texture', type: 'file', fileName: 'textures/a.png', status: 'active', lifecycleState: 'active', revision: 1, checksumSha256: 'ab'.repeat(32) },
-  { id: 'hidden', type: 'file', fileName: 'private/secret.png', status: 'active', lifecycleState: 'active' },
-  { id: 'trash', type: 'file', fileName: 'old.png', status: 'trashed', lifecycleState: 'trashed' },
-  { id: 'archive', type: 'file', fileName: 'old.png', status: 'archived', lifecycleState: 'active' },
+  { id: 'texture', type: 'file', fileName: 'textures/a.png', status: 'active', revision: 1, checksumSha256: 'ab'.repeat(32) },
+  { id: 'hidden', type: 'file', fileName: 'private/secret.png', status: 'active' },
+  { id: 'trash', type: 'file', fileName: 'old.png', status: 'trashed' },
+  { id: 'archive', type: 'file', fileName: 'old.png', status: 'archived' },
   { id: 'folder', type: 'folder', fileName: 'folder', status: 'active' },
   { id: 'no-file', type: 'file', fileName: null },
   { id: 'record', type: 'file', fileName: 'records/abc.bin' },
-  { id: 'deleted', type: 'file', fileName: 'deleted.bin', deletedAt: new Date() },
+  { id: 'deleted', type: 'file', fileName: 'deleted.bin', status: 'trashed', deletedAt: new Date() },
 ];
 const reference = (id, name = 'a.png') => [{ id, name }];
 const visible = (item) => item.id !== 'hidden';

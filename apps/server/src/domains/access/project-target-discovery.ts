@@ -84,7 +84,7 @@ export async function discoverProjectAccessTargets(args: DiscoveryArgs) {
   const options = [
     { kind: "board" as const, model: prisma.board, field: "name" as const, where: { projectId: project.id, archived: false } },
     { kind: "whiteboard" as const, model: prisma.whiteboard, field: "name" as const, where: { projectId: project.id } },
-    { kind: "library" as const, model: prisma.libraryItem, field: "title" as const, where: { projectId: project.id, deletedAt: null, status: { notIn: ["archived", "trashed"] } } },
+    { kind: "library" as const, model: prisma.libraryItem, field: "title" as const, where: { projectId: project.id, status: { notIn: ["archived", "trashed"] } } },
     { kind: "review_asset" as const, model: prisma.reviewAsset, field: "title" as const, where: { projectId: project.id } },
   ].filter((group) => kinds.includes(group.kind));
   const authorizes = async (candidates: Array<ProjectAccessPickerTarget & { item?: any }>) => {

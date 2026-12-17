@@ -1,4 +1,4 @@
-import { DomainSetupContinuation } from "../domains/DomainSetupContinuation";
+import { openInventoryDomains } from "../domains/DomainsManager";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
@@ -256,7 +256,6 @@ export function AdminSetupChecklist({ onOpenStudioSettings, onOpenServerConfig, 
   onOpenUserAdmin?: () => void;
 }) {
   const [state, setState] = useState<ChecklistResponse | null>(null);
-  const [domainGuideOpen, setDomainGuideOpen] = useState(false);
   const [error, setError] = useState("");
   const { pending: busyId, begin: beginAction, finish: finishAction } = useClusterActionFlight();
   const refreshGeneration = useRef(createClusterLatestResponse());
@@ -288,7 +287,7 @@ export function AdminSetupChecklist({ onOpenStudioSettings, onOpenServerConfig, 
     "backups": onOpenServerConfig,
     "second-admin": onOpenUserAdmin,
     "first-project": onOpenProjects,
-    "domains": () => setDomainGuideOpen(true),
+    "domains": () => openInventoryDomains(),
     "owner-passkey": onOpenUserAdmin,
     "recovery-codes": onOpenUserAdmin,
   };
@@ -317,7 +316,6 @@ export function AdminSetupChecklist({ onOpenStudioSettings, onOpenServerConfig, 
     {state && !state.security.ready ? <p className="adm-setup__warn" role="status"><ClusterIcon name="lock" />Owner recovery isn't set up</p> : null}
     {state ? open.length ? <ul className="adm-setup__list">{open.map(row)}</ul> : <p className="adm-card__empty"><ClusterIcon name="check" />All set</p> : null}
     {settled.length ? <details className="adm-setup__done"><summary>{settled.length} done or skipped</summary><ul className="adm-setup__list">{settled.map(row)}</ul></details> : null}
-    {domainGuideOpen && <DomainSetupContinuation onRefresh={() => void reload()} onClose={() => setDomainGuideOpen(false)} />}
   </section>;
 }
 

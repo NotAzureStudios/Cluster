@@ -212,7 +212,7 @@ export function registerPortalRoutes(deps: Deps) {
     const [folder, items] = await Promise.all([
       prisma.libraryItem.findUnique({ where: { id: folderId }, select: { id: true, title: true, parentId: true } }),
       prisma.libraryItem.findMany({
-        where: { parentId: folderId, deletedAt: null, status: { notIn: ["trashed", "archived"] } },
+        where: { parentId: folderId, status: { notIn: ["trashed", "archived"] } },
         select: { id: true, title: true, type: true, fileName: true, originalName: true, mimeType: true, sizeBytes: true, extension: true, externalUrl: true, updatedAt: true },
         orderBy: { title: "asc" }, take: 500,
       }),

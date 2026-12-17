@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
+const shared = await import('../../packages/shared/src/library-item-status.ts');
 const require = createRequire(import.meta.url);
 const ts = (()=>{try{return require('typescript')}catch{return require(path.join(execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim(),'typescript/lib/typescript.js'))}})();
 const libraries = new Map();
@@ -22,6 +23,7 @@ function load(file){
  const dep={
   'zod':{z},
   './library-platform-9e2.js':{libraryLockIsActive:row=>Boolean(row && row.active)},
+  '@cluster/shared':shared,
  };
  const requireSource=id=>{
   if(id in dep)return dep[id];
@@ -41,11 +43,11 @@ const {LibraryBulkGuardError}=load('apps/server/src/domains/library/library-bulk
 const clone=x=>structuredClone(x);
 function fixture(){
  const items=new Map([
-  ['a',{id:'a',parentId:null,projectId:'p',type:'folder',title:'A',revision:1,status:'active',lifecycleState:'active'}],
-  ['b',{id:'b',parentId:null,projectId:'p',type:'folder',title:'B',revision:1,status:'active',lifecycleState:'active'}],
-  ['a1',{id:'a1',parentId:'a',projectId:'p',type:'note',title:'File A',revision:1,status:'active',lifecycleState:'active'}],
-  ['b1',{id:'b1',parentId:'b',projectId:'p',type:'note',title:'File B',revision:1,status:'active',lifecycleState:'active'}],
-  ['dest',{id:'dest',parentId:null,projectId:'p',type:'folder',title:'Destination',revision:1,status:'active',lifecycleState:'active'}],
+  ['a',{id:'a',parentId:null,projectId:'p',type:'folder',title:'A',revision:1,status:'active'}],
+  ['b',{id:'b',parentId:null,projectId:'p',type:'folder',title:'B',revision:1,status:'active'}],
+  ['a1',{id:'a1',parentId:'a',projectId:'p',type:'note',title:'File A',revision:1,status:'active'}],
+  ['b1',{id:'b1',parentId:'b',projectId:'p',type:'note',title:'File B',revision:1,status:'active'}],
+  ['dest',{id:'dest',parentId:null,projectId:'p',type:'folder',title:'Destination',revision:1,status:'active'}],
  ]);
  const f={state:{items,checkpoints:new Map(),activity:[],jobs:[],actor:{id:'u',archived:false,accountState:'ACTIVE'},denied:new Set(),locks:new Set(),protected:new Set(),failRepair:false}};
  const access={
@@ -129,7 +131,7 @@ await check('destination chain revisions and parent changes invalidate the previ
  assert.equal(f.state.items.get('a').parentId,null);
 });
 await check('overlapping selected folder roots are refused',async()=>{
- const f=fixture();f.state.items.set('nested',{id:'nested',parentId:'a',projectId:'p',type:'folder',revision:1,status:'active',lifecycleState:'active'});
+ const f=fixture();f.state.items.set('nested',{id:'nested',parentId:'a',projectId:'p',type:'folder',revision:1,status:'active'});
  await assert.rejects(()=>f.snapshot([{id:'a',revision:1},{id:'nested',revision:1}]),/overlap/);
 });
 await check('nested ACL revocation blocks the move',async()=>{
@@ -176,7 +178,7 @@ await check('cancel before a root transaction changes nothing',async()=>{
  assert.equal(f.state.items.get('a').parentId,null);assert.equal(f.state.jobs.length,0);
 });
 await check('preview limit refuses a hierarchy over 5000 entries',async()=>{
- const f=fixture();for(let i=0;i<5002;i++)f.state.items.set('child'+i,{id:'child'+i,parentId:'a',projectId:'p',type:'note',revision:1,status:'active',lifecycleState:'active'});
+ const f=fixture();for(let i=0;i<5002;i++)f.state.items.set('child'+i,{id:'child'+i,parentId:'a',projectId:'p',type:'note',revision:1,status:'active'});
  await assert.rejects(()=>f.snapshot(),/too large|more than 5,000/);
 });
 await check('same-parent move records skip without scheduling storage repair',async()=>{

@@ -194,7 +194,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     if (!user) return;
     const { q } = z.object({ q: z.string().trim().max(120).default("") }).parse(request.query || {});
     const rows = await prisma.libraryItem.findMany({
-      where: { status: "active", lifecycleState: "active", ...(q ? { title: { contains: q, mode: "insensitive" } } : {}) },
+      where: { status: "active", ...(q ? { title: { contains: q, mode: "insensitive" } } : {}) },
       orderBy: { updatedAt: "desc" }, take: 60, select: { id: true, title: true, type: true, projectId: true },
     });
     const items = [];

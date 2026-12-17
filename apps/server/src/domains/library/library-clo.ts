@@ -53,7 +53,7 @@ export function createCloService(deps: { prisma: any; resolveStoredLibraryFile: 
       if (board) node.whiteboard = { description: board.description, backgroundColor: board.backgroundColor, gridColor: board.gridColor, gridStyle: board.gridStyle, canvasWidth: board.canvasWidth, canvasHeight: board.canvasHeight, elements: parse(board.elements, []), categories: parse(board.categories, []), labels: parse(board.labels, []) };
     }
     if (item.type === "folder" && depth < 12) {
-      const children = await prisma.libraryItem.findMany({ where: { parentId: item.id, status: { not: "trashed" }, deletedAt: null }, orderBy: [{ manualOrder: "asc" }, { title: "asc" }] });
+      const children = await prisma.libraryItem.findMany({ where: { parentId: item.id, status: { not: "trashed" } }, orderBy: [{ manualOrder: "asc" }, { title: "asc" }] });
       node.children = [];
       for (const child of children) node.children.push(await nodeFor(child, budget, depth + 1));
     }
