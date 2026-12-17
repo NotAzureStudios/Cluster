@@ -52,6 +52,7 @@ import { createClusterCreateIntentControl } from "../../create/create-intent-con
 import { createTaskbarActionRequestGate } from "./taskbar-action-requests";
 import { CLUSTER_OPEN_CONTEXTUAL_HELP_EVENT } from "../../help/contextual-help";
 import { createClusterCommandInvocation } from "../../search/cluster-command-invocation";
+import { TaskbarPinnedTools } from "../../shell/TaskbarPinnedTools";
 
 type NotificationPreview = NotificationItem;
 
@@ -63,7 +64,7 @@ const TASKBAR_PRESENCE_OPTIONS = [
   { value: "away", label: "Away", meta: "Temporarily unavailable" },
 ] as const;
 
-export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void }) {
+export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout, pinnedTools, pinnableTools, onOpenPinnedTool, onTogglePinnedTool }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void; pinnedTools: AppScreen[]; pinnableTools: AppScreen[]; onOpenPinnedTool: (screen: AppScreen) => void; onTogglePinnedTool: (screen: AppScreen) => void | Promise<void> }) {
   // The account chip shows the signed-in person's own presence; follow the live answer.
   usePresenceUpdates();
   const assignedProjectCount = projects.filter((project) => projectMemberIds(project).includes(user.id)).length;
@@ -975,6 +976,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
                 </ClusterFloatingSurface>
               </div>
             )}
+            <TaskbarPinnedTools pinned={pinnedTools} available={pinnableTools} screen={screen} onOpen={onOpenPinnedTool} onTogglePin={onTogglePinnedTool} />
             <ClusterButton unstyled type="button" className="cl-tb-action cl-tb-action--icon cl-tb-create" onClick={onOpenQuickCreate} title="Quick create" aria-label="Quick create">
               <ClusterIcon name="plus" className="cl-tb-action__icon" />
             </ClusterButton>

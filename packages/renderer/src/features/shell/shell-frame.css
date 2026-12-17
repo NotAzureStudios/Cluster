@@ -145,6 +145,13 @@
 
 .cl-tb-menu { position: relative; display: flex; }
 
+/* Pinned pages: icon buttons in Alt+1–9 order, then the pin menu. */
+.cl-tb-pins { display: flex; align-items: center; gap: 2px; }
+.cl-tb-pins__menu .cluster-icon-button-v425,
+.cl-tb-pins__menu > button { width: 30px; height: 30px; border: 0; background: transparent; box-shadow: none; color: var(--muted); }
+.cl-tb-pins__menu .cluster-icon-button-v425:hover,
+.cl-tb-pins__menu > button:hover { background: var(--cluster-button-fill); color: var(--text); }
+
 /* Counts sit on the icon's corner and disappear at zero. */
 .cl-tb-badge {
   position: absolute;
@@ -475,7 +482,7 @@ main.content-shell:focus, :where(main, section, div, article, h1, h2, h3)[tabind
    keeps only the current page, notifications, transfers and the account. */
 @media (max-width: 640px) {
   .cl-tb { gap: var(--space-1); }
-  .cl-tb-history, .cl-tb-action.tickets, .cl-tb-create, .cl-tb-command, .cl-tb-projects__empty { display: none; }
+  .cl-tb-history, .cl-tb-action.tickets, .cl-tb-create, .cl-tb-command, .cl-tb-projects__empty, .cl-tb-pins { display: none; }
   .cl-tb__start { min-width: 0; overflow: hidden; padding-left: 42px; }
   .cl-tb-resume { min-width: 0; }
   .cl-tb-resume__main { min-width: 0; max-width: 46vw; }
