@@ -122,7 +122,6 @@ type ProfileForm = {
   timezone: string;
   workLocation: string;
   profileBio: string;
-  skillsCsv: string;
   expertise: NonNullable<User["expertise"]>;
   workingHours: NonNullable<User["workingHours"]>;
   customProfileFields: Record<string, unknown>;
@@ -137,6 +136,21 @@ type ProfileForm = {
   profileShowStatus: boolean;
 };
 
+// Expertise is the one list on the profile. Skills is the same data without a
+// level, so any skill that is not already an expertise entry is carried over as
+// "working" rather than dropped.
+function expertiseWithLegacySkills(user: User): NonNullable<User["expertise"]> {
+  const expertise = [...(user.expertise || [])];
+  const known = new Set(expertise.map((item) => item.name.trim().toLowerCase()));
+  for (const raw of user.skills || []) {
+    const name = String(raw || "").trim();
+    if (!name || known.has(name.toLowerCase())) continue;
+    known.add(name.toLowerCase());
+    expertise.push({ name, level: "working", years: null });
+  }
+  return expertise.slice(0, 40);
+}
+
 function profileFormFromUser(user: User): ProfileForm {
   return {
     displayName: user.displayName || "",
@@ -147,12 +161,13 @@ function profileFormFromUser(user: User): ProfileForm {
     timezone: user.timezone || "",
     workLocation: user.workLocation || "",
     profileBio: user.profileBio || "",
-    skillsCsv: (user.skills || []).join(", "),
-    expertise: (user.expertise || []).slice(0, 40),
+    expertise: expertiseWithLegacySkills(user),
     workingHours: { ...(user.workingHours || {}), timezone: user.timezone || String(user.workingHours?.timezone || "") || null },
     customProfileFields: { ...(user.customProfileFields || {}) },
     profileWebsite: user.profileWebsite || "",
-    profileDiscordUsername: user.profileDiscordUsername || user.discordUsername || "",
+    // A linked Discord account is the single source for the Discord name, so the
+    // typed copy is cleared and the server falls back to the linked identity.
+    profileDiscordUsername: user.discordUserId ? "" : user.profileDiscordUsername || user.discordUsername || "",
     profilePreferredContact: (["cluster", "discord", "email", "phone"].includes(String(user.profilePreferredContact)) ? user.profilePreferredContact : "cluster") as ProfileForm["profilePreferredContact"],
     profilePinnedProjectIds: (user.profilePinnedProjectIds || []).slice(0, 4),
     profileShowEmail: Boolean(user.profileShowEmail),
@@ -184,7 +199,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const [presenceStatusMessage, setPresenceStatusMessage] = useState(currentUser.statusMessage || "");
   const [presenceVisibility, setPresenceVisibility] = useState<ConnectionVisibility>(currentUser.connectionVisibility === "invisible" ? "invisible" : "visible");
   const [presenceBusy, setPresenceBusy] = useState(false);
-  const [skillDraft, setSkillDraft] = useState("");
   const [expertiseDraft, setExpertiseDraft] = useState("");
   const [expertiseLevel, setExpertiseLevel] = useState<"learning" | "working" | "advanced" | "expert">("working");
   const [personalAccentColor, setPersonalAccentColor] = useState(currentUser.personalAccentColor || "#57c1ff");
@@ -517,24 +531,10 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     setProfileDirty(true);
     setProfileForm((current) => ({ ...current, [key]: value }));
   }
-  const profileSkills = useMemo(() => [...new Set(profileForm.skillsCsv.split(",").map((skill) => skill.trim()).filter(Boolean))].slice(0, 40), [profileForm.skillsCsv]);
-  function addProfileSkill(value = skillDraft) {
-    const next = String(value || "").trim().replace(/,+$/g, "");
-    if (!next || profileSkills.some((skill) => skill.toLowerCase() === next.toLowerCase()) || profileSkills.length >= 40) {
-      setSkillDraft("");
-      return;
-    }
-    patchProfile("skillsCsv", [...profileSkills, next].join(", "));
-    setSkillDraft("");
-  }
-  function removeProfileSkill(skill: string) {
-    patchProfile("skillsCsv", profileSkills.filter((item) => item !== skill).join(", "));
-  }
   function addExpertise() {
     const name = expertiseDraft.trim();
     if (!name || profileForm.expertise.some((item) => item.name.toLowerCase() === name.toLowerCase()) || profileForm.expertise.length >= 40) return;
     patchProfile("expertise", [...profileForm.expertise, { name, level: expertiseLevel }]);
-    if (!profileSkills.some((skill) => skill.toLowerCase() === name.toLowerCase())) patchProfile("skillsCsv", [...profileSkills, name].join(", "));
     setExpertiseDraft("");
   }
   function removeExpertise(name: string) { patchProfile("expertise", profileForm.expertise.filter((item) => item.name !== name)); }
@@ -584,9 +584,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     setProfileSaveError(null);
     setStatus("Saving profile…");
     try {
-      const { skillsCsv, ...profilePayload } = profileForm;
-      const skills = [...new Set(skillsCsv.split(",").map((skill) => skill.trim()).filter(Boolean))].slice(0, 40);
-      const result = await api<{ ok: boolean; user: User }>("/api/me/profile", { method: "PATCH", body: JSON.stringify({ ...profilePayload, skills, personalAccentColor, expectedProfileRevision: currentUser.profileRevision || undefined }) });
+      // Skills mirrors Expertise names for servers that only read the older field.
+      const skills = profileForm.expertise.map((item) => item.name);
+      const result = await api<{ ok: boolean; user: User }>("/api/me/profile", { method: "PATCH", body: JSON.stringify({ ...profileForm, skills, personalAccentColor, expectedProfileRevision: currentUser.profileRevision || undefined }) });
       if (!securityRequestsRef.current.isCurrent(ticket)) return;
       // After successful commit, local UI callback errors are not a failed save.
       setProfileForm(profileFormFromUser(result.user));
@@ -1133,18 +1133,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (isCurrentMfaOwner(owner)) setStatus(error instanceof Error ? error.message : "MFA could not be disabled.");
     } finally { finishMfaAction(owner); }
   }
-  const settingsSections = buildAccountSettingsSections({
-    profile: profileForm.profilePreferredContact,
-    privacy: presenceVisibility === "invisible" ? "offline" : presenceAvailability,
-    notifications: settings.userDigestCadence || `${settings.notificationLookaheadDays || 7} days`,
-    appearance: settings.interfaceDensity || "compact",
-    navigation: settings.userStartScreen || "dashboard",
-    accessibility: settings.userMotionPreference || "system",
-    desktop: runtimeInfo.kind === "desktop" ? runtimeInfo.platform : "web preview",
-    licenses: "assigned assets & keys",
-    forms: "available forms",
-    git: "clone tokens",
-  });
+  const settingsSections = buildAccountSettingsSections();
   const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
   const notificationToolModes = normalizedNotificationToolModes(settings);
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
@@ -1172,7 +1161,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       navLabel="Account settings sections"
       activeId={section}
       onChange={(nextSection) => { setSection(nextSection); onSectionChange?.(nextSection); }}
-      items={settingsSections.map((item) => ({ id: item.key, label: item.label, detail: item.meta, group: item.domain }))}
+      items={settingsSections.map((item) => ({ id: item.key, label: item.label, group: item.domain }))}
       navTop={<ClusterSettingsSearch
         label="Find account settings"
         entries={ACCOUNT_SETTINGS_SEARCH_ENTRIES}
@@ -1213,7 +1202,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 <div className="profile-account-hero-copy-v547">
                   <h3>{profileForm.preferredName || profileForm.displayName || currentUser.username}</h3>
                   <p>@{currentUser.username}{currentUser.title ? ` · ${currentUser.title}` : ""}{currentUser.department ? ` · ${currentUser.department}` : ""}</p>
-                  <div className="profile-account-hero-meta-v547"><span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceLabel({ ...currentUser, status: presenceAvailability })}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileSkills.length} skills</span></div>
+                  <div className="profile-account-hero-meta-v547"><span>{presenceVisibility === "invisible" ? "Appearing offline" : presenceLabel({ ...currentUser, status: presenceAvailability })}</span><span>{profileForm.timezone || "Timezone not set"}</span><span>{profileForm.expertise.length} expertise areas</span></div>
                 </div>
                 <div className="profile-account-color-v547"><span>User color</span><ColorField label="User color" value={personalAccentColor} onChange={(next) => { setPersonalAccentColor(next); setProfileDirty(true); persistAccountDraft(settings, next, theme); applyCustomization(settings, next); }} /></div>
               </section>
@@ -1241,7 +1230,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <label className="field"><span>Location</span><ClusterInput value={profileForm.workLocation} onChange={(event) => patchProfile("workLocation", event.target.value)} placeholder="Studio, city, remote..." /></label>
                     <label className="field"><span>Timezone</span><ClusterTimezoneSelect value={profileForm.timezone} onChange={(value) => patchProfile("timezone", value)} /></label>
                     <label className="field span-2"><span>Bio</span><ClusterTextarea rows={4} maxLength={600} value={profileForm.profileBio} onChange={(event) => patchProfile("profileBio", event.target.value)} placeholder="A short introduction, specialties, or what you work on." /></label>
-                    <div className="field span-2 profile-skill-editor-v473"><span>Skills</span><div className="profile-skill-input-v473"><ClusterInput value={skillDraft} onChange={(event) => setSkillDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addProfileSkill(); } }} placeholder="Add a skill" /><ClusterButton type="button" variant="secondary" onClick={() => addProfileSkill()} disabled={!skillDraft.trim() || profileSkills.length >= 40}>Add</ClusterButton></div><div className="profile-skill-tags-v473">{profileSkills.map((skill) => <ClusterButton type="button" key={skill} className="tag-chip profile-skill-tag-v473" onClick={() => removeProfileSkill(skill)} title={`Remove ${skill}`}>{skill}<span aria-hidden="true"><ClusterIcon name="close" /></span></ClusterButton>)}</div></div>
                   </div>
                 </section>
                 <section className="settings-card-v092 profile-editor-card-v473">
@@ -1251,7 +1239,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowEmail} disabled={!profileForm.email} onCheckedChange={(checked) => patchProfile("profileShowEmail", checked)} label="Public" aria-label="Show email on profile" />
                     <label className="field"><span>Phone</span><ClusterInput inputMode="tel" value={profileForm.phoneNumber} onChange={(event) => patchProfile("phoneNumber", event.target.value)} placeholder="Optional" /></label>
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowPhone} disabled={!profileForm.phoneNumber} onCheckedChange={(checked) => patchProfile("profileShowPhone", checked)} label="Public" aria-label="Show phone on profile" />
-                    <label className="field"><span>Discord username</span><ClusterInput value={profileForm.profileDiscordUsername} onChange={(event) => patchProfile("profileDiscordUsername", event.target.value)} placeholder="username" /></label>
+                    {currentUser.discordUserId
+                      ? <label className="field"><span>Discord</span><ClusterInput value={currentUser.discordUsername ? `@${currentUser.discordUsername}` : "Linked"} readOnly disabled /></label>
+                      : <label className="field"><span>Discord username</span><ClusterInput value={profileForm.profileDiscordUsername} onChange={(event) => patchProfile("profileDiscordUsername", event.target.value)} placeholder="username" /></label>}
                     <ClusterToggle className="profile-visibility-toggle-v547" checked={profileForm.profileShowDiscord} disabled={!profileForm.profileDiscordUsername && !currentUser.discordUsername} onCheckedChange={(checked) => patchProfile("profileShowDiscord", checked)} label="Public" aria-label="Show Discord on profile" />
                     <label className="field span-2"><span>Website / portfolio</span><ClusterInput type="url" value={profileForm.profileWebsite} onChange={(event) => patchProfile("profileWebsite", event.target.value)} placeholder="https://..." /></label>
                     <label className="field span-2"><span>Preferred contact</span><ClusterNativeSelect value={profileForm.profilePreferredContact} onChange={(event) => patchProfile("profilePreferredContact", event.target.value as ProfileForm["profilePreferredContact"])}><option value="cluster">Cluster</option><option value="discord" disabled={!profileForm.profileDiscordUsername && !currentUser.discordUsername}>Discord</option><option value="email" disabled={!profileForm.email}>Email</option><option value="phone" disabled={!profileForm.phoneNumber}>Phone</option></ClusterNativeSelect></label>
@@ -1369,6 +1359,15 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <aside className="ap-preview"><AppearanceShellPreview settings={settings} theme={theme} /></aside>
               </div>
+              <AccountAccessibilitySettingsSection
+                settings={settings}
+                patch={patch}
+                onReset={() => {
+                  const defaults = accessibilityPreferenceDefaults();
+                  setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
+                  setDirty(true);
+                }}
+              />
               <ClusterDisclosureGroup className="settings-component-gallery-v11" title="Design system gallery" summary="Examples of Cluster controls">
                 <DesignSystemPreview />
               </ClusterDisclosureGroup>
@@ -1626,45 +1625,20 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "privacy" && (
             <div className="settings-section-v092 security-pin-section-v267">
               <div className="settings-panel-head-v092">
-                <div>
-                  <h2>Security PIN</h2>
-                  <p className="muted tight">Used for clock and break actions, applying protected settings, project archiving, and completion submission.</p>
-                </div>
+                <h2>Security PIN</h2>
               </div>
               <div className="pin-control-layout-v267">
-                <section className="settings-card-v092 pin-status-card-v267">
-                  <div className="pin-status-icon-v267" data-configured={currentUser.pinConfigured ? "true" : "false"}>••••</div>
-                  <div>
-                    <span className="eyebrow">Status</span>
-                    <h3>{currentUser.pinConfigured ? "PIN configured" : "PIN required"}</h3>
-
-                  </div>
-                  <ClusterButton variant="primary" type="button" onClick={() => void openSecurityPinPad()}>
-                    {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
-                  </ClusterButton>
-                </section>
-                <section className="settings-card-v092 pin-protection-card-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Protected actions</h3>
-                    <span>PIN pad</span>
-                  </div>
-                  <div className="pin-protection-list-v267">
-                    <span>Clock in and out</span>
-                    <span>Apply Studio Settings</span>
-                    <span>Apply Server Configuration</span>
-                    <span>Archive or restore projects</span>
-                    <span>Submit project completion</span>
-                  </div>
-                </section>
-                <section className="settings-card-v092 pin-security-note-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Security controls</h3>
-                    <span>Server enforced</span>
-                  </div>
-                  <p className="muted tight">PINs contain 4–8 digits, are hashed on the server, and lock temporarily after repeated failed attempts.</p>
-                  <ClusterButton variant="secondary" type="button" onClick={() => void openSecurityPinPad()}>
-                    Open PIN pad
-                  </ClusterButton>
+                <section className="settings-card-v092">
+                  <ClusterSettingsRow
+                    label="PIN"
+                    status={currentUser.pinConfigured ? "On" : "Not set"}
+                    description="Clock in and out, apply studio or server settings, archive projects and submit completions."
+                    help="4–8 digits. Hashed on the server and locked for a while after repeated wrong tries."
+                  >
+                    <ClusterButton variant={currentUser.pinConfigured ? "secondary" : "primary"} type="button" onClick={() => void openSecurityPinPad()}>
+                      {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
+                    </ClusterButton>
+                  </ClusterSettingsRow>
                 </section>
                 <BiometricKeysCard />
               </div>
@@ -1817,17 +1791,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>
           )}
 
-          {section === "accessibility" && (
-            <AccountAccessibilitySettingsSection
-              settings={settings}
-              patch={patch}
-              onReset={() => {
-                const defaults = accessibilityPreferenceDefaults();
-                setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
-                setDirty(true);
-              }}
-            />
-          )}
 
           {section === "forms" && <MyFormsPanel key={currentUser.id} />}
           {section === "git" && <GitAccessPanel key={currentUser.id} />}
