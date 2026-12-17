@@ -357,9 +357,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           userNotificationSoundsEnabled: true,
           userNotificationSoundVolume: 70,
           browserNotifications: false,
-          userShortcutProfile: "default",
           userCommandPaletteHotkey: "Ctrl+K",
-          userPinnedToolsCsv: "Dashboard, Projects, My Work, Builds, QA",
           userReducedContrast: false,
           userMotionPreference: "system",
           userContrastPreference: "system",
@@ -369,7 +367,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           userLargeClickTargets: false,
           userStatusPalette: "default",
           userFocusModeDefault: false,
-          userDefaultFilterScope: "mine",
           notifyCardCreated: false,
           notifyCardMoved: false,
           notifyCardCompleted: true,
@@ -1764,41 +1761,17 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "navigation" && (
             <div className="settings-section-v092 user-settings-shortcuts-v167">
               <div className="settings-panel-head-v092">
-                <h2>Shortcuts & personal rails</h2>
+                <h2>Shortcuts</h2>
               </div>
               <div className="settings-card-grid-v092">
                 <div className="settings-card-v092 span-2">
                   <div className="settings-card-head-v092">
                     <h3>Command behavior</h3>
-                    <span>{settings.userShortcutProfile || "default"}</span>
                   </div>
                   <div className="two-col compact-fields-v092">
                     <div className="field">
-                      <label>Shortcut profile</label>
-                      <ClusterNativeSelect value={settings.userShortcutProfile || "default"} onChange={(e) => patch("userShortcutProfile", e.target.value as Settings["userShortcutProfile"])}>
-                        <option value="default">Default</option>
-                        <option value="editor">Editor</option>
-                        <option value="producer">Producer</option>
-                        <option value="qa">QA</option>
-                        <option value="custom">Custom</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
                       <label>Command palette hotkey</label>
                       <ClusterInput value={settings.userCommandPaletteHotkey || "Ctrl+K"} onChange={(e) => patch("userCommandPaletteHotkey", e.target.value)} placeholder="Ctrl+K" />
-                    </div>
-                    <div className="field">
-                      <label>Default filter scope</label>
-                      <ClusterNativeSelect value={settings.userDefaultFilterScope || "mine"} onChange={(e) => patch("userDefaultFilterScope", e.target.value as Settings["userDefaultFilterScope"])}>
-                        <option value="mine">My work</option>
-                        <option value="team">Team</option>
-                        <option value="project">Current project</option>
-                        <option value="all">Everything</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field span-2">
-                      <label>Pinned tools</label>
-                      <ClusterTextarea value={settings.userPinnedToolsCsv || ""} onChange={(e) => patch("userPinnedToolsCsv", e.target.value)} placeholder="Dashboard, Projects, Builds, QA" />
                     </div>
                   </div>
                 </div>
@@ -1807,7 +1780,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   <div className="shortcut-reference-grid-v270">
                     <div><kbd>Ctrl K</kbd><span>Open command search</span></div>
                     <div><kbd>Ctrl /</kbd><span>Show available shortcuts</span></div>
-                    <div><kbd>Alt 1–9</kbd><span>Open pinned tools</span></div>
+                    <div><kbd>Alt 1–9</kbd><span>Open pages pinned to the taskbar</span></div>
                     <div><kbd>Esc</kbd><span>Close the active dialog or viewer</span></div>
                     <div><kbd>Shift ← / →</kbd><span>Previous or next media item</span></div>
                     <div><kbd>?</kbd><span>Open viewer shortcut help</span></div>
