@@ -15,6 +15,23 @@ public sealed record RepoItem(Workspace Workspace, RepoRef Repo)
 
 public enum Page { Changes, History, Locks }
 
+/// <summary>A sidebar entry: a native screen, or a web screen shown by its route.</summary>
+public sealed partial class Section(string id, string label, string icon, string? route, string? flag = null, bool adminOnly = false) : ObservableObject
+{
+    public string Id { get; } = id;
+    public string Label { get; } = label;
+    public string Icon { get; } = icon;
+    /// <summary>The web app route (its #hash); null for a native screen.</summary>
+    public string? Route { get; } = route;
+    /// <summary>The studio setting that turns this tool on, if it can be turned off.</summary>
+    public string? Flag { get; } = flag;
+    public bool AdminOnly { get; } = adminOnly;
+    [ObservableProperty] bool _selected;
+    [ObservableProperty] bool _visible = true;
+}
+
+public sealed record SectionGroup(string? Title, IReadOnlyList<Section> Sections);
+
 public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
     readonly AppStore _store;
@@ -29,16 +46,35 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     public SignInViewModel SignIn { get; }
+
+    /// <summary>The same tools, in the same order, as the web app's sidebar.</summary>
+    public IReadOnlyList<SectionGroup> Groups { get; } =
+    [
+        new(null, [
+            new("home", "Home", "home", "dashboard"), new("mywork", "My Work", "list-check", "mywork"), new("chat", "Chat", "message-circle", "chat"),
+            new("contacts", "Contacts", "address-book", "contacts"), new("tickets", "Tickets", "ticket", "tickets"), new("projects", "Projects", "stack-2", "projects"),
+        ]),
+        new("WORK", [new("boards", "Boards", "layout-kanban", "board"), new("whiteboards", "Whiteboards", "chalkboard", "whiteboard"), new("source", "Source control", "git-branch", null)]),
+        new("PLAN", [new("calendar", "Calendar", "calendar", "calendar", "calendarEnabled"), new("timeline", "Timeline", "timeline", "timeline", "timelineEnabled"), new("scheduler", "Scheduler", "clock", "scheduler", "schedulerEnabled")]),
+        new("LIBRARY", [new("library", "Library", "books", "library", "libraryEnabled"), new("packets", "Packets", "packages", "packets", "packetsEnabled"), new("inventory", "Inventory", "box", "inventory"), new("channels", "Channels", "video", "channels")]),
+    ];
+
+    public Section AdminSection { get; } = new("admin", "Admin", "settings", "admin", adminOnly: true);
+
+    IEnumerable<Section> AllSections => Groups.SelectMany(g => g.Sections).Append(AdminSection);
     public ObservableCollection<RepoItem> Repos { get; } = [];
     public IReadOnlyList<Page> Pages { get; } = [Page.Changes, Page.History, Page.Locks];
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SignedIn), nameof(Loading))] bool _ready;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Loading))] bool _needsSignIn;
     [ObservableProperty] User? _user;
-    [ObservableProperty] string? _serverName;
+    [ObservableProperty] string? ServerName;
     [ObservableProperty] RepoItem? _selectedRepo;
     [ObservableProperty] SourceControlViewModel? _repo;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChanges), nameof(ShowHistory), nameof(ShowLocks))] Page _page = Page.Changes;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowWeb), nameof(ShowSourceControl), nameof(Title))] Section? _current;
+    /// <summary>The signed-in server, for the web screens.</summary>
+    [ObservableProperty] ServerClient? _server;
     [ObservableProperty] string? _engineError;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(JobRunning))] GitOperation? _job;
     [ObservableProperty] string _cloneUrl = "";
@@ -46,6 +82,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] string _cloneHint = "https://cluster.example/git/project.git";
 
     public bool SignedIn => Ready;
+    public bool ShowWeb => Current?.Route is not null;
+    public bool ShowSourceControl => Current?.Id == "source";
+    public string Title => Current?.Label ?? "";
+    public string DeviceId => _store.DeviceId;
     public bool Loading => !Ready && !NeedsSignIn;
     public bool ShowChanges => Page == Page.Changes;
     public bool ShowHistory => Page == Page.History;
@@ -75,15 +115,27 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         NeedsSignIn = true;
     }
 
-    ServerClient? _server;
-
     async Task OnSignedInAsync(ServerClient client, User user)
     {
-        _server?.Dispose();
-        _server = client;
+        Server?.Dispose();
+        Server = client;
         client.SignedOut += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { Ready = false; NeedsSignIn = true; });
         await EnterAsync(user, client.BaseUrl.Host);
+        await ApplyStudioToolsAsync(client);
         await SignInGitAsync(client);
+    }
+
+    /// <summary>Hides tools the studio turned off, and Admin for non-admins.</summary>
+    async Task ApplyStudioToolsAsync(ServerClient client)
+    {
+        try
+        {
+            var settings = (await client.GetAsync("/api/bootstrap"))?["settings"];
+            foreach (var section in AllSections)
+                section.Visible = (!section.AdminOnly || User?.IsAdmin == true)
+                    && (section.Flag is null || settings?[section.Flag]?.GetValue<bool>() != false);
+        }
+        catch (ApiException) { }
     }
 
     /// <summary>
@@ -115,6 +167,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ServerName = serverName;
         NeedsSignIn = false;
         Ready = true;
+        AdminSection.Visible = user.IsAdmin == true;
+        Go(Current ?? Groups[0].Sections[0]);
         await ConnectEngineAsync();
     }
 
@@ -149,7 +203,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     partial void OnJobChanged(GitOperation? value) => OnPropertyChanged(nameof(JobText));
 
-    [RelayCommand] void Go(Page page) => Page = page;
+    [RelayCommand] void ShowPage(Page page) => Page = page;
+
+    [RelayCommand]
+    void Go(Section section)
+    {
+        foreach (var each in AllSections) each.Selected = each == section;
+        Current = section;
+    }
 
     [RelayCommand]
     async Task Refresh()
@@ -194,16 +255,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [RelayCommand]
     async Task SignOut()
     {
-        if (_server is not null)
+        if (Server is not null)
         {
-            var url = _server.BaseUrl.ToString();
-            if (_store.GitToken(url) is { } token) await _server.RevokeGitTokenAsync(token.Id);
+            var url = Server.BaseUrl.ToString();
+            if (_store.GitToken(url) is { } token) await Server.RevokeGitTokenAsync(token.Id);
             _store.SetGitToken(url, null);
             if (_engine is not null)
             {
-                try { await _engine.SetCredentialsAsync(_server.BaseUrl, "", null); } catch (WorkstationException) { }
+                try { await _engine.SetCredentialsAsync(Server.BaseUrl, "", null); } catch (WorkstationException) { }
             }
-            await _server.SignOutAsync();
+            await Server.SignOutAsync();
             _store.SetSession(url, null);
         }
         Ready = false;
@@ -220,6 +281,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _engine?.Dispose();
-        _server?.Dispose();
+        Server?.Dispose();
     }
 }

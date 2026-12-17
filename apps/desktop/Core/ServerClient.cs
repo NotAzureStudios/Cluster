@@ -56,6 +56,9 @@ public sealed class ServerClient : IDisposable
 
     public string ExportSession() => _cookies.GetCookieHeader(BaseUrl);
 
+    /// <summary>The session cookies, for handing the session to the web screens.</summary>
+    public IReadOnlyList<Cookie> Cookies => _cookies.GetCookies(BaseUrl).ToList();
+
     public void ImportSession(string? header)
     {
         if (string.IsNullOrEmpty(header)) return;

@@ -57,6 +57,7 @@ public static class Program
         await engine.AttachFoundRepositoriesAsync(await engine.AddWorkspaceAsync(repoFolder));
         var shell = new ShellViewModel(store, host);
         await shell.EnterAsync(alex, "cluster.example.dev");
+        shell.GoCommand.Execute(shell.Groups.SelectMany(g => g.Sections).First(s => s.Id == "source"));
         await shell.Repo!.RefreshAsync();
         shell.Repo.Message = "Raft physics and hero LODs";
         shell.Repo.Selected = shell.Repo.Files.First(f => f.Change.Path.EndsWith(".cpp", StringComparison.Ordinal));

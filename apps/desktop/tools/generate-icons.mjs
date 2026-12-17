@@ -12,6 +12,8 @@ const ICONS = [
   "circle-check", "cloud-download", "cloud-upload", "cube", "file", "file-code", "file-plus", "file-minus",
   "file-diff", "folder", "folder-open", "git-branch", "git-commit", "git-merge", "history", "lock", "lock-open",
   "logout", "minus", "plus", "refresh", "search", "server", "settings", "user", "x", "player-stop",
+  "home", "list-check", "message-circle", "address-book", "ticket", "stack-2", "layout-kanban", "chalkboard", "calendar",
+  "timeline", "clock", "books", "packages", "box", "video", "external-link",
 ];
 
 const pathData = (body) => {

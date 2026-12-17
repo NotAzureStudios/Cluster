@@ -25,6 +25,7 @@
     <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="$(WebViewVersion)" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="$(MvvmVersion)" />
   </ItemGroup>
 </Project>

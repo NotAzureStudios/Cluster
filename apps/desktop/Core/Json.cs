@@ -9,6 +9,7 @@ namespace Cluster.Desktop.Core;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(JsonNode))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(User))]
 [JsonSerializable(typeof(Workspace))]
 [JsonSerializable(typeof(List<Workspace>))]

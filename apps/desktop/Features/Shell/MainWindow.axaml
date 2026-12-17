@@ -5,6 +5,7 @@
         xmlns:sc="using:Cluster.Desktop.Features.SourceControl"
         xmlns:signin="using:Cluster.Desktop.Features.SignIn"
         xmlns:core="using:Cluster.Desktop.Core"
+        xmlns:web="using:Cluster.Desktop.Features.Web"
         x:Class="Cluster.Desktop.Features.Shell.MainWindow"
         x:DataType="shell:ShellViewModel"
         Title="Cluster" Icon="avares://Cluster/Assets/cluster.ico"
@@ -62,6 +63,25 @@
     <Style Selector="ListBox.diff ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <!-- Sidebar entries -->
+    <Style Selector="Button.nav">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Brush.Hover}" />
+    </Style>
+    <Style Selector="Button.nav.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Brush.AccentSoft}" />
+    </Style>
+    <Style Selector="Button.nav ui|Icon"><Setter Property="Foreground" Value="{StaticResource Brush.Muted}" /></Style>
+    <Style Selector="Button.nav.selected ui|Icon"><Setter Property="Foreground" Value="{StaticResource Brush.Accent}" /></Style>
   </Window.Styles>
 
   <Grid>
@@ -72,12 +92,12 @@
     <signin:SignInView DataContext="{Binding SignIn}" IsVisible="{Binding $parent[Window].((shell:ShellViewModel)DataContext).NeedsSignIn}" />
 
     <!-- Signed in -->
-    <Grid ColumnDefinitions="232,*" IsVisible="{Binding SignedIn}">
+    <Grid ColumnDefinitions="220,*" IsVisible="{Binding SignedIn}">
 
-      <!-- Sidebar -->
+      <!-- Sidebar: every Cluster tool, in the web app's order -->
       <Border Background="{StaticResource Brush.Panel}">
         <DockPanel Margin="10,14,10,10">
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="6,2,0,18" IsHitTestVisible="False">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="6,2,0,16" IsHitTestVisible="False">
             <Image Source="avares://Cluster/Assets/cluster.png" Width="22" Height="22" />
             <StackPanel>
               <TextBlock Classes="heading" Text="Cluster" />
@@ -97,8 +117,54 @@
             </Button>
           </Grid>
 
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto" Margin="8,0,0,0">
+          <Button DockPanel.Dock="Bottom" Classes="nav" Classes.selected="{Binding AdminSection.Selected}" IsVisible="{Binding AdminSection.Visible}"
+                  Command="{Binding GoCommand}" CommandParameter="{Binding AdminSection}">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <ui:Icon Kind="{Binding AdminSection.Icon}" />
+              <TextBlock Text="{Binding AdminSection.Label}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="shell:SectionGroup">
+                  <StackPanel Margin="0,0,0,10">
+                    <TextBlock Classes="group" Text="{Binding Title}" Margin="10,0,0,4"
+                               IsVisible="{Binding Title, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <ItemsControl ItemsSource="{Binding Sections}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="shell:Section">
+                          <Button Classes="nav" Classes.selected="{Binding Selected}" IsVisible="{Binding Visible}"
+                                  Command="{Binding $parent[Window].((shell:ShellViewModel)DataContext).GoCommand}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                              <ui:Icon Kind="{Binding Icon}" />
+                              <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- Content -->
+      <Grid Grid.Column="1" RowDefinitions="40,*">
+        <TextBlock Classes="title" Text="{Binding Title}" Margin="18,0,150,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+
+        <!-- Web screens -->
+        <web:WebPane Grid.Row="1" IsVisible="{Binding ShowWeb}" />
+
+        <!-- Source control (native) -->
+        <Grid Grid.Row="1" ColumnDefinitions="200,*" IsVisible="{Binding ShowSourceControl}">
+          <!-- Repositories -->
+          <DockPanel Margin="12,0,0,18">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,0,0,4">
               <TextBlock Classes="group" Text="REPOSITORIES" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="icon" Command="{Binding ShowAddCommand}" ToolTip.Tip="Add a repository">
                 <ui:Icon Kind="plus" Foreground="{StaticResource Brush.Muted}" />
@@ -114,89 +180,84 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-          </StackPanel>
-        </DockPanel>
-      </Border>
+          </DockPanel>
 
-      <!-- Content -->
-      <Grid Grid.Column="1" RowDefinitions="44,Auto,*">
-
-        <!-- Title bar area: the repository you're in and what to do with it -->
-        <Grid ColumnDefinitions="*,Auto" Margin="18,0,150,0" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <TextBlock Classes="title" Text="{Binding Repo.Repo.Name}" VerticalAlignment="Center" IsHitTestVisible="False" />
-            <!-- Branch: switch, or start a new one -->
-            <Button Classes="quiet" MinHeight="24" Height="24" Padding="8,0" CornerRadius="12" Background="{StaticResource Brush.Panel2}" ToolTip.Tip="Branches">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <ui:Icon Kind="git-branch" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}" />
-                <TextBlock Text="{Binding Repo.BranchText}" FontSize="12" />
-                <ui:Icon Kind="chevron-down" Width="11" Height="11" Foreground="{StaticResource Brush.Muted}" />
+          <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <!-- Branch, status, page switch and actions -->
+            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="12,0,18,12" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding Page}" />
+              <Button Grid.Column="1" Classes="quiet" MinHeight="26" Height="26" Padding="8,0" CornerRadius="13" Margin="12,0,0,0"
+                      Background="{StaticResource Brush.Panel2}" VerticalAlignment="Center" ToolTip.Tip="Branches">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ui:Icon Kind="git-branch" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}" />
+                  <TextBlock Text="{Binding Repo.BranchText}" FontSize="12" />
+                  <ui:Icon Kind="chevron-down" Width="11" Height="11" Foreground="{StaticResource Brush.Muted}" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedLeft">
+                    <StackPanel Width="260" Spacing="8" x:DataType="shell:ShellViewModel">
+                      <ListBox Classes="rows" ItemsSource="{Binding Repo.Branches}" MaxHeight="260">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="core:Branch">
+                            <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="4,0"
+                                    Command="{Binding $parent[ListBox].((shell:ShellViewModel)DataContext).Repo.SwitchBranchCommand}" CommandParameter="{Binding}">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ui:Icon Kind="check" Width="14" Height="14" Foreground="{StaticResource Brush.Accent}" IsVisible="{Binding Current}" />
+                                <Border Width="14" IsVisible="{Binding !Current}" />
+                                <TextBlock Text="{Binding Name}" />
+                              </StackPanel>
+                            </Button>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                      <Border Classes="divider" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Text="{Binding Repo.NewBranch}" Watermark="New branch" Margin="0,0,6,0" />
+                        <Button Grid.Column="1" Classes="primary" Content="Create" Command="{Binding Repo.CreateBranchCommand}" />
+                      </Grid>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" Margin="10,0,0,0" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" Margin="16,0" VerticalAlignment="Center" IsVisible="{Binding JobRunning}">
+                <ProgressBar Width="140" Value="{Binding Job.Percent}" Maximum="100" VerticalAlignment="Center" />
+                <TextBlock Classes="muted small" Text="{Binding JobText}" VerticalAlignment="Center" />
               </StackPanel>
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft">
-                  <StackPanel Width="260" Spacing="8" x:DataType="shell:ShellViewModel">
-                    <ListBox Classes="rows" ItemsSource="{Binding Repo.Branches}" MaxHeight="260">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="core:Branch">
-                          <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="28" Padding="4,0"
-                                  Command="{Binding $parent[ListBox].((shell:ShellViewModel)DataContext).Repo.SwitchBranchCommand}" CommandParameter="{Binding}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                              <ui:Icon Kind="check" Width="14" Height="14" Foreground="{StaticResource Brush.Accent}" IsVisible="{Binding Current}" />
-                              <Border Width="14" IsVisible="{Binding !Current}" />
-                              <TextBlock Text="{Binding Name}" />
-                            </StackPanel>
-                          </Button>
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <Border Classes="divider" />
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBox Text="{Binding Repo.NewBranch}" Watermark="New branch" Margin="0,0,6,0" />
-                      <Button Grid.Column="1" Classes="primary" Content="Create" Command="{Binding Repo.CreateBranchCommand}" />
-                    </Grid>
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
-            </Button>
-            <TextBlock Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" IsHitTestVisible="False" />
-          </StackPanel>
+              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
+                <Button Classes="icon" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh">
+                  <ui:Icon Kind="refresh" Foreground="{StaticResource Brush.Muted}" />
+                </Button>
+                <Button Command="{Binding Repo.SyncCommand}" ToolTip.Tip="Get the latest from everyone">
+                  <StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon Kind="cloud-download" /><TextBlock Text="Get latest" /></StackPanel>
+                </Button>
+                <Button Command="{Binding Repo.PushCommand}" ToolTip.Tip="Send your commits">
+                  <StackPanel Orientation="Horizontal" Spacing="7"><ui:Icon Kind="cloud-upload" /><TextBlock Text="Push" /></StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Grid.Row="1" Classes="danger small" Text="{Binding EngineError}" TextWrapping="Wrap" Margin="12,0" VerticalAlignment="Top" ZIndex="1"
+                       IsVisible="{Binding EngineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <!-- No repositories yet -->
+            <StackPanel Grid.RowSpan="2" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasRepos}">
+              <ui:Icon Kind="git-branch" Width="36" Height="36" Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
+              <TextBlock Classes="title" Text="No repositories yet" HorizontalAlignment="Center" />
+              <Button Classes="primary" Content="Add a repository" Command="{Binding ShowAddCommand}" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <Panel Grid.Row="1" Margin="12,0,18,18" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <sc:ChangesView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowChanges}" />
+              <sc:HistoryView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowHistory}" />
+              <sc:LocksView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowLocks}" />
+            </Panel>
+          </Grid>
         </Grid>
-
-        <!-- Page switch and repository actions -->
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="18,6,18,12" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding Page}" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="16,0" VerticalAlignment="Center" IsVisible="{Binding JobRunning}">
-            <ProgressBar Width="140" Value="{Binding Job.Percent}" Maximum="100" VerticalAlignment="Center" />
-            <TextBlock Classes="muted small" Text="{Binding JobText}" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-            <Button Classes="icon" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh">
-              <ui:Icon Kind="refresh" Foreground="{StaticResource Brush.Muted}" />
-            </Button>
-            <Button Command="{Binding Repo.SyncCommand}" ToolTip.Tip="Get the latest from everyone">
-              <StackPanel Orientation="Horizontal" Spacing="7">
-                <ui:Icon Kind="cloud-download" />
-                <TextBlock Text="Get latest" />
-              </StackPanel>
-            </Button>
-            <Button Command="{Binding Repo.PushCommand}" ToolTip.Tip="Send your commits">
-              <StackPanel Orientation="Horizontal" Spacing="7">
-                <ui:Icon Kind="cloud-upload" />
-                <TextBlock Text="Push" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
-        </Grid>
-
-        <!-- Messages -->
-        <StackPanel Grid.Row="2" Margin="18,0" VerticalAlignment="Top" ZIndex="1" Spacing="6">
-          <TextBlock Classes="danger small" Text="{Binding EngineError}" TextWrapping="Wrap"
-                     IsVisible="{Binding EngineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        </StackPanel>
 
         <!-- Adding a repository -->
-        <Border Grid.RowSpan="3" Background="#99000000" IsVisible="{Binding Adding}" ZIndex="2" />
-        <Border Grid.Row="1" Grid.RowSpan="2" Classes="card" Width="440" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <Border Grid.RowSpan="2" Background="#99000000" IsVisible="{Binding Adding}" ZIndex="2" />
+        <Border Grid.RowSpan="2" Classes="card" Width="440" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center"
                 Background="{StaticResource Brush.Panel2}" IsVisible="{Binding Adding}" ZIndex="3" BoxShadow="0 20 60 0 #80000000">
           <StackPanel Spacing="14">
             <TextBlock Classes="title" Text="Add a repository" />
@@ -214,21 +275,6 @@
             </Grid>
           </StackPanel>
         </Border>
-
-        <!-- No repositories yet -->
-        <StackPanel Grid.RowSpan="3" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    IsVisible="{Binding !HasRepos}">
-          <ui:Icon Kind="git-branch" Width="36" Height="36" Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
-          <TextBlock Classes="title" Text="No repositories yet" HorizontalAlignment="Center" />
-          <Button Classes="primary" Content="Add a repository" Command="{Binding ShowAddCommand}" HorizontalAlignment="Center" />
-        </StackPanel>
-
-        <!-- The repository -->
-        <Panel Grid.Row="2" Margin="18,0,18,18" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <sc:ChangesView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowChanges}" />
-          <sc:HistoryView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowHistory}" />
-          <sc:LocksView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowLocks}" />
-        </Panel>
       </Grid>
     </Grid>
   </Grid>
