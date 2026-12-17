@@ -25,6 +25,7 @@ static class ExplorerCheck
         var drive = new CloudLibrary(new LibraryApi(client), root, state, "Alex");
         var before = check;
         drive.Status += status => Console.WriteLine($"  status: {status}");
+        drive.Trace += trace => Console.WriteLine($"  trace: {trace}");
         var failed = 0;
         void Check(string name, bool ok) { before(name, ok); if (!ok) failed++; }
         try
@@ -39,10 +40,13 @@ static class ExplorerCheck
             await drive.SyncAsync();
             Check("a new file uploads", server.Saw("POST /api/desktop-libraries/from-upload"));
 
+            Console.WriteLine($"  Readme.md before rename: {CloudLibrary.Info(Path.Combine(root, "Readme.md"))}");
             File.Move(Path.Combine(root, "Readme.md"), Path.Combine(root, "Notes.md"));
+            Console.WriteLine($"  Notes.md after rename: {CloudLibrary.Info(Path.Combine(root, "Notes.md"))}");
             await Until(() => server.Saw("PATCH /api/desktop-libraries/readme/rename"));
             Check("renaming renames it in the Library", server.Saw("PATCH /api/desktop-libraries/readme/rename") && server.Bodies.Any(b => b.Contains("Notes.md")));
 
+            Console.WriteLine($"  Hero.txt before delete: {CloudLibrary.Info(hero)}");
             File.Delete(hero);
             await Until(() => server.Saw("DELETE /api/library/hero"));
             Check("deleting a file moves it to the Library's Trash", server.Saw("DELETE /api/library/hero"));

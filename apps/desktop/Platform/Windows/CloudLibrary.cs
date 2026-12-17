@@ -53,6 +53,7 @@ public sealed class CloudLibrary : ILibraryDrive
 
     public string Root => _root;
     public event Action<string>? Status;
+    internal event Action<string>? Trace;
 
     public static bool Supported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) && StorageProviderSyncRootManager.IsSupported();
 
@@ -325,7 +326,7 @@ public sealed class CloudLibrary : ILibraryDrive
 
     /// <summary>Pin state, sync state and the item id stored on a placeholder; null for ordinary files.</summary>
     /// <remarks>Read by hand: CF_PLACEHOLDER_BASIC_INFO ends in a variable-length identity.</remarks>
-    static (CF_PIN_STATE Pin, CF_IN_SYNC_STATE Sync, string? Id)? Info(string path)
+    internal static (CF_PIN_STATE Pin, CF_IN_SYNC_STATE Sync, string? Id)? Info(string path)
     {
         const int identityOffset = 28; // PinState, InSyncState, FileId, SyncRootFileId, FileIdentityLength
         var buffer = Marshal.AllocHGlobal(identityOffset + 4096);
@@ -422,6 +423,7 @@ public sealed class CloudLibrary : ILibraryDrive
         var path = FromVolumePath(info.NormalizedPath);
         var isFolder = parameters.Delete.Flags.HasFlag(CF_CALLBACK_DELETE_FLAGS.CF_CALLBACK_DELETE_FLAG_IS_DIRECTORY);
         var id = Identity(info);
+        Trace?.Invoke($"delete notice {path} id={id} folder={isFolder}");
         _ = Task.Run(async () =>
         {
             var status = NTStatus.STATUS_SUCCESS;
@@ -458,6 +460,7 @@ public sealed class CloudLibrary : ILibraryDrive
         var to = FromVolumePath(rename.TargetPath);
         var inside = rename.Flags.HasFlag(CF_CALLBACK_RENAME_FLAGS.CF_CALLBACK_RENAME_FLAG_TARGET_IN_SCOPE);
         var id = Identity(info);
+        Trace?.Invoke($"rename notice {from} -> {to} id={id} inside={inside}");
         _ = Task.Run(async () =>
         {
             var status = NTStatus.STATUS_SUCCESS;
