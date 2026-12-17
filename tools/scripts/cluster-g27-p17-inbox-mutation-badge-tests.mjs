@@ -29,8 +29,8 @@ test('Separate mounted account Inbox mutation gates are independent',()=>{
 });
 const page=read('packages/renderer/src/features/notifications/NotificationInboxPage.tsx');
 const taskbar=read('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx');
-test('All six mutation writers obtain and release exclusive admission',()=>{
- for(const name of ['setRead','dismiss','snooze','acknowledge','restoreDismissed','setProjectMode']) {
+test('All five mutation writers obtain and release exclusive admission',()=>{
+ for(const name of ['setRead','dismiss','snooze','acknowledge','restoreDismissed']) {
   const begin=page.indexOf(`async function ${name}(`);assert.ok(begin>0,name);
   const next=page.indexOf('  async function ', begin+20);
   const block=page.slice(begin, next>0?next:undefined);

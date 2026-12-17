@@ -23,7 +23,7 @@ import { PresenceAvatar } from "../../../components/PresenceAvatar";
 import { useDesktopNotificationSync } from "../../notifications/desktop-notification-sync";
 import { isMandatorySecurityNotification } from "../../notifications/notification-mandatory-security";
 import { notificationLiveChannels } from "../../notifications/notification-live-channels";
-import { NOTIFICATION_CATEGORY_DETAILS, hasNativeNotificationDelivery, notificationCategoryEnabled, notificationPriorityAllowed, notificationToolAllowed, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
+import { NOTIFICATION_CATEGORY_DETAILS, hasNativeNotificationDelivery, notificationCategoryEnabled, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
 import { playClusterNotificationSound } from "../../../core/cluster-sounds";
 import { notificationWorkNavigation } from "../../notifications/notification-navigation";
 import { CLUSTER_LIVE_NOTIFICATION_EVENT, CLUSTER_NOTIFICATION_READ_STATE_EVENT } from "../../notifications/notification-events";
@@ -305,8 +305,6 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
   useVisibleRefresh(() => loadPersonalTickets(), { enabled: canSeeTickets, intervalMs: 60_000 });
   function notificationAllowed(item: NotificationPreview) {
     if (!isMandatorySecurityNotification(item) && !notificationCategoryEnabled(settings, item.category)) return false;
-    if (!notificationPriorityAllowed(settings, item.priority, item.category)) return false;
-    if (!notificationToolAllowed(settings, item.tool, item.priority, item.category)) return false;
     return notificationProjectAllowed(settings, item.projectId, item.category, item.priority);
   }
   function notificationShouldToast(item: NotificationPreview) {
@@ -555,7 +553,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(CLUSTER_NOTIFICATION_READ_STATE_EVENT, refreshNotificationBadge);
     };
-  }, [canSeeNotifications, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.notificationToolModes, settings.notificationPriorityFloor, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior]);
+  }, [canSeeNotifications, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior]);
   const desktopActiveProject = activeProjectId ? projects.find((project) => project.id === activeProjectId) : undefined;
   useEffect(() => {
     if (!desktopShell) return;

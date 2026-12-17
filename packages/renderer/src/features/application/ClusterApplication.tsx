@@ -1510,6 +1510,7 @@ export default function App() {
             onOpenTime={(id) => openClusterWorkNavigation({ screen: "scheduler", projectId: id })}
             onReloadProjects={loadProjects}
             onReloadWhiteboards={loadWhiteboards}
+            onUserUpdated={previewUser ? undefined : setUser}
             onOpenBoard={(id) => {
               setBoardId(id);
               setScreen("board");

@@ -149,7 +149,7 @@ const {createNotificationService} = load('apps/server/src/domains/notifications/
   './notification-repository.js': { createNotificationRepository:()=>repository },
   '../comments/subscription-service.js': { createSubscriptionService:()=>({ recipientIds:async()=>[] }), notificationWatchScope:()=> 'all' },
   '../../core/bounded-cache.js': { BoundedCache: class { deleteWhere(){} clear(){} getOrLoad(_k,_o,fn){return fn()} } },
-  './notification-policy.js': { evaluateNotificationPolicy:()=>({store:true,deliveryMode:'in_app',interruptive:false,quietHours:false,projectMode:'all',toolMode:'all',priorityFloor:'normal',priority:'normal'}) },
+  './notification-policy.js': { evaluateNotificationPolicy:()=>({store:true,deliveryMode:'in_app',interruptive:false,quietHours:false,projectMode:'all',priority:'normal'}) },
   './notification-lifecycle.js': { NOTIFICATION_RETENTION:{}, notificationDigestSlot:()=>'', notificationEscalationLevel:()=>0, notificationEscalationPriority:()=> 'normal' },
 });
 const notificationService = createNotificationService({ prisma:{}, events: {subscribe:(_type,key,fn)=>{captured[key]=fn;}}, logger:{warn(){}}, publishSummaryInvalidation:()=>{} });
