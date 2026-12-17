@@ -2,7 +2,7 @@ name: Desktop app (C#)
 
 on:
   push:
-    branches: [development, desktop/native-app]
+    branches: [development]
     paths:
       - 'apps/desktop/**'
       - 'apps/workstation-go/**'
