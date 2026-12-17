@@ -10,7 +10,7 @@ import type { ServerConfigSection, Settings, SettingsSection, SetupStatus, User 
 import type { AuthConfig } from "../auth/AuthScreens";
 
 const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "notifications", "desktop", "forms", "licenses", "git"]);
-const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["performance", "network", "domains", "security", "storage", "backups", "maintenance"]);
+const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["performance", "network", "domains", "security", "storage", "maintenance"]);
 
 export type NavigationRecoveryNotice = {
   title: string;
@@ -28,6 +28,7 @@ export function normalizeAccountSettingsSection(value?: string | null): Settings
 }
 
 export function normalizeServerConfigSection(value?: string | null): ServerConfigSection {
+  if (value === "backups") return "storage"; // Backups is part of Storage
   return SERVER_CONFIG_SECTIONS.has(value as ServerConfigSection) ? value as ServerConfigSection : "performance";
 }
 

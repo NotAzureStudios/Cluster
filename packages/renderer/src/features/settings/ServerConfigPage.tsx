@@ -27,6 +27,7 @@ import { ServerNetworkTopology } from "./ServerNetworkTopology";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { ContextPacksPanel } from "../admin/ContextPacksPanel";
 import { RequestErrorState } from "../../components/RequestState";
+import { normalizeServerConfigSection } from "../application/application-runtime-ux";
 
 import type { ServerConfigPageProps } from "./settings-workspace-contracts";
 import { SettingsLoadingState } from "../../components/LoadingState";
@@ -493,14 +494,14 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "backupEnabled",
     label: "Enable scheduled backups",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "boolean",
   },
   {
     key: "backupFrequency",
     label: "Frequency",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "select",
     options: [
@@ -514,21 +515,21 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "backupScheduleDate",
     label: "Start date",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "date",
   },
   {
     key: "backupScheduleTime",
     label: "Run time",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "time",
   },
   {
     key: "backupScheduleDaysCsv",
     label: "Scheduled days",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "select",
     options: [...WORKING_DAY_OPTIONS],
@@ -537,14 +538,14 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "backupTimezone",
     label: "Timezone",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "timezone",
   },
   {
     key: "backupScheduleRule",
     label: "Custom schedule rule",
-    section: "backups",
+    section: "storage",
     group: "Schedule",
     type: "textarea",
     wide: true,
@@ -552,7 +553,7 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "backupRetentionDays",
     label: "Retention (days)",
-    section: "backups",
+    section: "storage",
     group: "Verification and retention",
     type: "number",
     min: 1,
@@ -560,12 +561,14 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   {
     key: "backupVerifyAfterCreate",
     label: "Verify every new backup",
-    section: "backups",
+    section: "storage",
     group: "Verification and retention",
     type: "boolean",
   },
 
 ];
+/* Backups live on the Storage page, in their own block beside the backup list. */
+const BACKUP_FIELD_KEYS = SERVER_CONFIG_FIELDS.filter((field) => String(field.key).startsWith("backup") && field.key !== "backupsRootOverride").map((field) => String(field.key));
 const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
   operationsReadinessIntervalMinutes: "How often the existing cached API dependency monitor samples shared health signals. Two to fifteen minutes; no additional probe per tool.",
   operationsEscalationIntervalMinutes: "Sweep unacknowledged incident deadlines using durable notification receipts. Two to five minutes; escalation policy deadlines are separate.",
@@ -726,7 +729,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const [section, setSection] = useState<ServerConfigSection>(() => {
     const requested = initialSection || window.sessionStorage.getItem("cluster-server-config-section");
     window.sessionStorage.removeItem("cluster-server-config-section");
-    return (["performance", "network", "domains", "security", "storage", "backups", "maintenance"] as ServerConfigSection[]).includes(requested as ServerConfigSection) ? (requested as ServerConfigSection) : "performance";
+    return normalizeServerConfigSection(requested);
   });
   useEffect(() => {
     if (section === "performance") void refreshGovernorRuntime();
@@ -1296,8 +1299,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     { id: "network", label: "Network", icon: "cloud" },
     { id: "domains", label: "Address & portal", icon: "link" },
     { id: "security", label: "Security & sessions", icon: "lock" },
-    { id: "storage", label: "Storage", icon: "folder" },
-    { id: "backups", label: "Backups", icon: "archive" },
+    { id: "storage", label: "Storage & backups", icon: "folder" },
   ];
   return (
     <SettingsWorkspaceShell
@@ -1592,15 +1594,10 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
+      {section === "storage" && <StorageLocationsPanel />}
       {section === "storage" && (
-        <>
-          <StorageLocationsPanel />
-          {renderSectionFields("storage", MOVED_BY_STORAGE_PANEL)}
-        </>
-      )}
-      {section === "backups" && (
         <div className="server-config-contained-v241 server-config-backups-v241">
-          <div className="server-config-contained-settings-v241">{renderSectionFields("backups")}</div>
+          <div className="server-config-contained-settings-v241">{renderSectionFields("storage", SERVER_CONFIG_FIELDS.map((field) => String(field.key)).filter((key) => !BACKUP_FIELD_KEYS.includes(key)))}</div>
           <section className="panel server-config-operations-v238 server-config-sidecar-v241">
             <div className="server-config-group-head-v238">
               <h2>Backups</h2>
@@ -1651,8 +1648,9 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </div>
       )}
-      {section === "backups" && <AdminConfigurationTransfer />}
-      {section === "backups" && <ContextPacksPanel />}
+      {section === "storage" && <AdminConfigurationTransfer />}
+      {section === "storage" && <ContextPacksPanel />}
+      {section === "storage" && renderSectionFields("storage", [...MOVED_BY_STORAGE_PANEL, ...BACKUP_FIELD_KEYS])}
       {section === "security" && (
         <section className="panel server-config-sessions-v238">
           <div className="server-config-group-head-v238">

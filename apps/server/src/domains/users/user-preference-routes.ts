@@ -42,7 +42,6 @@ const userPreferenceSchema = z
     taskbarSurface: z.enum(["match", "solid", "glass"]).optional(),
     taskbarLayout: z.enum(["floating", "full-width"]).optional(),
     sidebarLayout: z.enum(["docked", "floating"]).optional(),
-    sidebarItemStyle: z.enum(["soft", "divided", "outlined"]).optional(),
     surfaceDepth: z.enum(["flat", "soft", "elevated"]).optional(),
     surfaceTexture: z.enum(["none", "fine", "brushed"]).optional(),
     surfaceTextureIntensity: z.number().int().min(0).max(20).optional(),
@@ -102,6 +101,7 @@ const userPreferenceSchema = z
     // Retired settings that nothing read. Still accepted so older clients can
     // save, then dropped before the preferences are stored.
     userShortcutProfile: z.unknown().optional(),
+    sidebarItemStyle: z.unknown().optional(),
     userCommandPaletteHotkey: z.string().max(80).optional(),
     userPinnedToolsCsv: z.string().max(2000).optional(),
     userReducedContrast: z.boolean().optional(),
@@ -173,7 +173,7 @@ const userPreferenceSchema = z
   .strict();
 
 /** Saved by older Settings pages; nothing reads them. Removed from stored preferences on the next save. */
-const RETIRED_PREFERENCE_KEYS = ["userShortcutProfile", "userDefaultFilterScope"] as const;
+const RETIRED_PREFERENCE_KEYS = ["userShortcutProfile", "userDefaultFilterScope", "sidebarItemStyle"] as const;
 /** Notification controls replaced by the category grid and each project's bell. */
 const RETIRED_NOTIFICATION_PREFERENCE_KEYS = ["notificationToolModes", "notificationPriorityFloor", "notificationEscalationMode"] as const;
 

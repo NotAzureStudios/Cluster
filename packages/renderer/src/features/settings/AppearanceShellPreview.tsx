@@ -41,7 +41,6 @@ export function AppearanceShellPreview({ settings, theme }: { settings: Settings
     data-background-pattern={context.backgroundPattern} data-surface-style={context.surfaceStyle}
     data-sidebar-surface={context.sidebarSurface} data-taskbar-surface={context.taskbarSurface}
     data-taskbar-layout={context.taskbarLayout} data-sidebar-layout={context.sidebarLayout}
-    data-sidebar-item-style={context.sidebarItemStyle}
     data-surface-depth={context.surfaceDepth} data-surface-texture={context.surfaceTexture}
     data-high-contrast={context.accessibility.highContrast ? "true" : "false"}
     data-icon-size={context.iconSize} data-panel-borders={context.accessibility.highContrast ? "defined" : context.panelBorders}

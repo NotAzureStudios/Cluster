@@ -83,7 +83,6 @@ export type Settings = {
   taskbarSurface?: "match" | "solid" | "glass";
   taskbarLayout?: "floating" | "full-width";
   sidebarLayout?: "docked" | "floating";
-  sidebarItemStyle?: "soft" | "divided" | "outlined";
   surfaceDepth?: "flat" | "soft" | "elevated";
   surfaceTexture?: "none" | "fine" | "brushed";
   surfaceTextureIntensity?: number;
