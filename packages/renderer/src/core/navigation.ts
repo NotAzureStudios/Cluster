@@ -96,6 +96,13 @@ function safeNavigationSegment(value: unknown) {
   return trimmed;
 }
 
+/** Admin sections that moved to another page. Old links, history entries and
+ * saved sessions open the new page instead of a section that no longer exists. */
+const MOVED_ADMIN_SECTIONS: Readonly<Record<string, { route: AppScreen; section: string }>> = {
+  "security-center": { route: "serverConfig", section: "security" },
+  permissions: { route: "serverConfig", section: "security" },
+};
+
 /**
  * Settings pages that moved. Old links, bookmarks, browser history and saved
  * sessions that still name the old place open the new home instead.
@@ -115,10 +122,15 @@ export function createNavigationState(
   route: AppScreen,
   input: Partial<AppNavigationContext> & { section?: string | null; subsection?: string | null } = {},
 ): AppNavigationState {
-  const moved = movedNavigationTarget(route, safeNavigationSegment(input.section));
-  if (moved) {
-    route = moved.route;
-    input = { ...input, section: moved.section, subsection: null };
+  const requestedSection = safeNavigationSegment(input.section);
+  if (route === "admin" && requestedSection && Object.prototype.hasOwnProperty.call(MOVED_ADMIN_SECTIONS, requestedSection)) {
+    const moved = MOVED_ADMIN_SECTIONS[requestedSection];
+    return createNavigationState(moved.route, { section: moved.section });
+  }
+  const relocated = movedNavigationTarget(route, requestedSection);
+  if (relocated) {
+    route = relocated.route;
+    input = { ...input, section: relocated.section, subsection: null };
   }
   return {
     route,

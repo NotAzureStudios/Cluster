@@ -6,6 +6,7 @@ import { API_URL, ApiError, api, queryApi } from "../../core/api";
 import { WORKING_DAY_OPTIONS, optionsWithCurrent } from "../../core/options";
 import { compactDateTime } from "../../core/date-time";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
+import { SecurityCenterPanel, type SecurityPosture } from "../admin/SecurityCenterPanel";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { AdminConfigurationTransfer } from "../admin/AdminSetupChecklist";
@@ -16,7 +17,7 @@ import type { SecurityDiagnostics, ServerBackupRecord, ServerBackupVerification,
 import "./settings-workspace.css";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
-import { DomainsManager } from "../domains/DomainsManager";
+import { ServerAddressPanel } from "../domains/ServerAddressPanel";
 import { ServerConnectionGuide } from "./ServerConnectionGuide";
 import { ServerUpdateControls } from "./ServerUpdateControls";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
@@ -35,8 +36,6 @@ import { SECRET_INPUT_PROPS } from "../../components/secret-input";
 type AdminDeviceRecord = { id: string; deviceId: string; label: string; platform?: string | null; userAgent: string; lastSeenAt: string; activeSessionCount: number; current?: boolean; userId: string; proofStatus?: string; proofKeyFingerprint?: string | null; cryptographicallyBound?: boolean; user?: { id: string; username: string; displayName?: string | null } };
 type ServiceCredentialRecord = { id: string; name: string; credentialType: "api_token" | "webhook_signing" | "extension_token"; scopes: string[]; tokenPrefix?: string | null; secretFingerprint?: string | null; expiresAt?: string | null; lastUsedAt?: string | null; revokedAt?: string | null; createdAt: string; rotationDue?: boolean; scopePolicyCompliant?: boolean };
 type StudioSecurityPolicy = { mfaRequirement: "optional" | "admins" | "all"; mfaMinimumStrength: "mfa" | "phishing_resistant" | "hardware_backed"; adminMfaMinimumStrength: "mfa" | "phishing_resistant" | "hardware_backed"; highRiskVerificationMinimumStrength: "knowledge" | "mfa" | "phishing_resistant" | "hardware_backed"; highRiskRequireDeviceProof: boolean; sessionDays: number; sessionIdleHours: number; sessionMaxPerUser: number; credentialRequireExpiry: boolean; credentialMaxLifetimeDays: number; credentialRotationDays: number; credentialAllowedScopes: string[] };
-type SecurityPostureFinding = { id: string; severity: "critical" | "warning" | "info"; title: string; detail: string; remediation: string };
-type SecurityPosture = { activeUsers: number; mfaEnabledUsers: number; mfaRequiredUsers: number; mfaEnrollmentGaps: number; mfaStrengthGaps: number; activeSessions: number; requiredSessionsWithoutMfa: number; registeredDevices: number; verifiedDevices: number; unverifiedDevices: number; activeCredentials: number; credentialRotationDue: number; credentialsWithoutExpiry: number; credentialScopePolicyViolations: number; credentialLifetimePolicyViolations: number; encryptionKeyConfigured: boolean; encryptionKeyId?: string | null; previousEncryptionKeyIds: string[]; findings: SecurityPostureFinding[]; healthy: boolean };
 type NetworkReview = {
   ok: boolean;
   editedKeys: string[];
@@ -1295,7 +1294,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     { id: "performance", label: "Performance", icon: "settings" },
     { id: "maintenance", label: "Updates", icon: "clock" },
     { id: "network", label: "Network", icon: "cloud" },
-    { id: "domains", label: "Domains & portal", icon: "link" },
+    { id: "domains", label: "Address & portal", icon: "link" },
     { id: "security", label: "Security & sessions", icon: "lock" },
     { id: "storage", label: "Storage", icon: "folder" },
     { id: "backups", label: "Backups", icon: "archive" },
@@ -1677,7 +1676,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
-      {section === "domains" && <><DomainsManager /><PortalSettingsPanel /></>}
+      {section === "domains" && <><ServerAddressPanel /><PortalSettingsPanel /></>}
       {section === "maintenance" && (
         <>
           <ServerUpdateControls owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />
@@ -1722,6 +1721,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       )}
       {section === "security" && (
         <>
+          <SecurityCenterPanel posture={securityPosture} />
           {renderSectionFields("security")}
           {securityPolicy && (
             <section className="panel server-config-operations-v238 studio-security-policy-v495">
@@ -1741,7 +1741,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
                 <label className="field wide"><span>Allowed credential scopes</span><ClusterTextarea rows={3} value={securityPolicy.credentialAllowedScopes.join(", ")} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialAllowedScopes: [...new Set(event.target.value.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean))] })} /></label>
               </div>
               {securityPosture && <div className="hint-box"><strong>Security posture</strong><span>{securityPosture.mfaEnrollmentGaps} MFA enrollment gap{securityPosture.mfaEnrollmentGaps === 1 ? "" : "s"} · {securityPosture.mfaStrengthGaps} factor-strength gap{securityPosture.mfaStrengthGaps === 1 ? "" : "s"} · {securityPosture.requiredSessionsWithoutMfa} noncompliant session{securityPosture.requiredSessionsWithoutMfa === 1 ? "" : "s"} · {securityPosture.verifiedDevices}/{securityPosture.registeredDevices} devices cryptographically bound · {securityPosture.credentialRotationDue} credential rotation{securityPosture.credentialRotationDue === 1 ? "" : "s"} due · {securityPosture.credentialsWithoutExpiry} credential{securityPosture.credentialsWithoutExpiry === 1 ? "" : "s"} without expiry · {securityPosture.credentialScopePolicyViolations} scope-policy violation{securityPosture.credentialScopePolicyViolations === 1 ? "" : "s"} · {securityPosture.credentialLifetimePolicyViolations} max-lifetime violation{securityPosture.credentialLifetimePolicyViolations === 1 ? "" : "s"}</span><span>Encryption key: {securityPosture.encryptionKeyConfigured ? securityPosture.encryptionKeyId || "configured" : "not configured"}{securityPosture.previousEncryptionKeyIds.length ? ` · ${securityPosture.previousEncryptionKeyIds.length} previous key${securityPosture.previousEncryptionKeyIds.length === 1 ? "" : "s"} available for rotation` : ""}</span></div>}
-              {securityPosture?.findings?.length ? <div className="security-findings-v504" aria-label="Security findings">{securityPosture.findings.map((finding) => <div key={finding.id} className={`hint-box security-finding-v504 security-finding-${finding.severity}-v504`}><strong>{finding.title}</strong><span>{finding.detail}</span><span><b>Remediation:</b> {finding.remediation}</span></div>)}</div> : null}
               <div className="button-row"><ClusterButton type="button" variant="primary" onClick={() => void saveStudioSecurityPolicy()}>Apply security policy</ClusterButton><ClusterButton type="button" variant="secondary" disabled={!securityPosture?.encryptionKeyConfigured} onClick={() => void rewrapProtectedSecrets()}>Rewrap protected secrets</ClusterButton></div>
             </section>
           )}

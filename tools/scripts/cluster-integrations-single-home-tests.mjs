@@ -22,7 +22,7 @@ check(integrations.includes("<IntegrationEmailPanel") && integrations.includes("
 check(!server.includes('id: "integrations"') && !server.includes('section: "integrations"') && !server.includes("/api/admin/mail/") && !server.includes("/api/admin/integrations/webhooks"), "Server settings no longer sets up email or webhooks");
 check(!runtime.includes('"maintenance", "integrations"'), "serverConfig no longer accepts an integrations section");
 check(navigation.includes('from: { route: "serverConfig", section: "integrations" }, to: { route: "integrations", section: "email" }'), "old API & email links are redirected");
-check(navigation.includes("const moved = movedNavigationTarget(route,"), "hash, history and saved sessions go through the redirect");
+check(navigation.includes("const relocated = movedNavigationTarget(route, requestedSection)"), "hash, history and saved sessions go through the redirect");
 check(app.includes("const moved = movedNavigationTarget(next, options.section)"), "in-app navigation goes through the redirect");
 check(!registry.includes('"server-config:email"') && !registry.includes('"server-config:webhooks"') && !registry.includes('"server-config:public-api"'), "provider registry points at Admin Integrations");
 check(registry.includes('setupSurface: "administration:email"') && registry.includes('setupSurface: "administration:webhooks"'), "provider registry names the new setup sections");

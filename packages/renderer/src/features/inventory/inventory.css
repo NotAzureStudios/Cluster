@@ -203,10 +203,6 @@ select.inv-filter { flex: none; width: auto !important; min-width: 104px; max-wi
 .inv-ov__spend i { align-self: end; display: block; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .85; }
 .inv-ov__spend small { color: var(--muted); font-size: 10px; }
 
-/* Domain detail inside the item panel */
-.dm__detail.dm__detail--bare { padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.dm__detail.dm__detail--bare h4 { margin: 4px 0 0; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
-
 @media (max-width: 1180px) {
   .inv-ov__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .inv-view[data-panel="side"] { grid-template-columns: minmax(0, 1fr); }
