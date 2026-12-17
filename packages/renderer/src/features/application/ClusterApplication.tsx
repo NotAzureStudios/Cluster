@@ -21,7 +21,7 @@ import { CLUSTER_SESSION_INVALIDATED_EVENT, api, queryApi } from "../../core/api
 import { boardNeedsBlockingLoading } from "./board-loading-policy";
 import { accessibleDocumentTitle } from "../../core/accessibility";
 import { isMeaningfulWorkspaceScreen, type SmartWorkspaceContext } from "../../core/smart-interface";
-import { APP_SCREENS, canOpenScreen, createNavigationState, isProjectContextScreen, isAppScreen, navigationHash, navigationParentState, navigationStateFromHistory, parseNavigationRoute, readNavigationSession, resolveInitialNavigation, routeDefinition, screenFromStartSetting, screenLabel, serializeNavigationRoute, writeNavigationSession, type AppNavigationState, type AppScreen } from "../../core/navigation";
+import { APP_SCREENS, canOpenScreen, createNavigationState, isProjectContextScreen, isAppScreen, movedNavigationTarget, navigationHash, navigationParentState, navigationStateFromHistory, parseNavigationRoute, readNavigationSession, resolveInitialNavigation, routeDefinition, screenFromStartSetting, screenLabel, serializeNavigationRoute, writeNavigationSession, type AppNavigationState, type AppScreen } from "../../core/navigation";
 import { useServerState } from "../../core/server-state";
 import { getOfflineConnectivitySnapshot, getOfflineOperationalSnapshot, initializeOfflineRuntime, refreshOfflineSyncState, setOfflineRuntimeAuthenticated, subscribeOfflineSync } from "../../core/offline-runtime-shell";
 import { saveWorkspaceRecoverySnapshot, type WorkspaceRecoverySnapshot } from "../../core/workspace-recovery";
@@ -154,6 +154,11 @@ export default function App() {
     // Explicit navigation supersedes any outstanding asynchronous Back/Forward
     // admission, even if the user ultimately returns to the same route.
     interactiveNavigationEpochRef.current += 1;
+    const moved = movedNavigationTarget(next, options.section);
+    if (moved) {
+      next = moved.route;
+      options = { ...options, section: moved.section, subsection: null };
+    }
     const requestedScreen = next;
     next = kioskActiveRef.current ? kioskSafeScreen(kioskPolicyRef.current, next) : next;
     if (requestedScreen !== next) {
@@ -1656,6 +1661,8 @@ export default function App() {
         {isStandaloneToolRoute(screen) && adminFramed(<StandaloneToolRoute screen={screen} context={{
           isAdmin: Boolean(activeUser.isAdmin),
           pinConfigured: Boolean(activeUser.pinConfigured),
+          section: routeSection,
+          onSectionChange: (section) => { if (section !== routeSection) void setScreen(screen, { section }); },
         }} />, ADMIN_FRAME_SCREENS.includes(screen))}
         {screen === "toolInfrastructure" && user.isAdmin && adminFramed(<LazyToolInfrastructurePage projects={projects} settings={appSettings} initialSection={routeSection} />)}
         {screen === "admin" && user.isAdmin && adminFramed(

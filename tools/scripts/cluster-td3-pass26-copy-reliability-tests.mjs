@@ -72,7 +72,8 @@ test('One-time codes, credentials, and partner links copy through the shared con
   const server = renderer('features/settings/ServerConfigPage.tsx');
   const closeout = renderer('features/projects/CloseoutPortalPanel.tsx');
   assert.match(auth, /<ClusterCopyButton text=\{recoveryCodes\.join\("\\n"\)\}/);
-  for (const needle of ['credentialSecret.value','webhookSecret.value']) assert.ok(server.includes(`<ClusterCopyButton text={${needle}}`));
+  assert.ok(server.includes('<ClusterCopyButton text={credentialSecret.value}'));
+  assert.ok(renderer('features/admin/IntegrationWebhooksPanel.tsx').includes('<ClusterCopyButton text={webhookSecret.value}'));
   // One-time password handoff moved to its own component.
   assert.ok(renderer('features/people/AccountCredentialHandoff.tsx').includes('<ClusterCopyButton text={temporaryPassword}'));
   assert.ok(closeout.includes('<ClusterCopyButton text={newShareUrl}'));

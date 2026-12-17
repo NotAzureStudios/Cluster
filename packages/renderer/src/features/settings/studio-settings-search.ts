@@ -17,7 +17,7 @@ const STUDIO_SETTING_TERMS: Partial<Record<StudioSettingsSection, string>> = {
   builds: "build releases approval channels artifact",
   versioning: "semver calendar project version policies",
   qa: "testing gates checks severity test plans",
-  automations: "rules events triggers actions integrations webhook policy external access",
+  automations: "rules events triggers actions policy external review governance",
 };
 
 /** Only sections present in the caller's authorized navigation are indexed. */

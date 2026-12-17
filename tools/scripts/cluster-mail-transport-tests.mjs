@@ -146,10 +146,10 @@ await check("mail is reachable from the interface, not just from the API", async
   // screen. Mail must not join that list, so the settings fields and the three
   // endpoints are asserted to exist in the renderer.
   const { readFileSync } = await import("node:fs");
-  const page = readFileSync(new URL("../../packages/renderer/src/features/settings/ServerConfigPage.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../packages/renderer/src/features/admin/IntegrationEmailPanel.tsx", import.meta.url), "utf8");
 
   for (const key of ["mailEnabled", "mailHost", "mailPort", "mailUsername", "mailPassword", "mailFromAddress", "mailFromName"]) {
-    assert.match(page, new RegExp(`key: "${key}"`), `${key} must be editable in Server Configuration`);
+    assert.match(page, new RegExp(`key: "${key}"`), `${key} must be editable in Admin → Integrations → Email`);
   }
   // The password field must never be a plain text input.
   const passwordField = page.slice(page.indexOf('key: "mailPassword"'));
