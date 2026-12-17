@@ -258,6 +258,8 @@ public sealed class CloudLibrary : ILibraryDrive
             var known = IdentityOf(path);
             try
             {
+                if (known is not null && _state.Items.TryGetValue(known, out var seen) && !string.Equals(seen.Path, relative, StringComparison.Ordinal))
+                    await CatchUpMoveAsync(path, relative, seen);
                 if (Directory.Exists(path))
                 {
                     if (known is not null) continue;
@@ -288,6 +290,33 @@ public sealed class CloudLibrary : ILibraryDrive
                 _state.Items[known] = new MirrorItem(known, relative, current.Revision, false);
             }
         }
+    }
+
+    /// <summary>
+    /// Renamed or moved without a notice from Windows (while Cluster wasn't running, or by
+    /// Cluster itself): send the move, and carry the folder's contents along in the state.
+    /// </summary>
+    async Task CatchUpMoveAsync(string path, string relative, MirrorItem seen)
+    {
+        var revision = seen.Revision;
+        if (!string.Equals(Parent(seen.Path), Parent(relative), StringComparison.OrdinalIgnoreCase))
+            revision = (await _api.MoveAsync(seen.Id, ParentId(relative), revision)).Revision;
+        if (!string.Equals(Path.GetFileName(seen.Path), Path.GetFileName(relative), StringComparison.Ordinal))
+            revision = (await _api.RenameAsync(seen.Id, Path.GetFileName(relative), revision)).Revision;
+        _state.Items[seen.Id] = seen with { Path = relative, Revision = revision };
+        if (seen.IsFolder)
+            foreach (var child in _state.Items.Values.Where(i => i.Path.StartsWith(seen.Path + "/", StringComparison.Ordinal)).ToList())
+                _state.Items[child.Id] = child with { Path = relative + child.Path[seen.Path.Length..] };
+        // A file that was never downloaded can't have new contents: the move was the only change.
+        if (seen.IsFolder || Dehydrated(path)) MarkInSync(path);
+    }
+
+    static string Parent(string relative) => relative.LastIndexOf('/') is var slash and >= 0 ? relative[..slash] : "";
+
+    static bool Dehydrated(string path)
+    {
+        const System.IO.FileAttributes recallOnDataAccess = (System.IO.FileAttributes)0x400000;
+        return (File.GetAttributes(path) & (System.IO.FileAttributes.Offline | recallOnDataAccess)) != 0;
     }
 
     string? ParentId(string relative)

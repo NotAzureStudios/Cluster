@@ -40,17 +40,20 @@ static class ExplorerCheck
             await drive.SyncAsync();
             Check("a new file uploads", server.Saw("POST /api/desktop-libraries/from-upload"));
 
-            Console.WriteLine($"  Readme.md before rename: {CloudLibrary.Info(Path.Combine(root, "Readme.md"))}");
-            File.Move(Path.Combine(root, "Readme.md"), Path.Combine(root, "Notes.md"));
-            Console.WriteLine($"  Notes.md after rename: {CloudLibrary.Info(Path.Combine(root, "Notes.md"))}");
+            // Windows tells the Library about renames and deletes by other programs, like File Explorer.
+            Shell($"move \"{Path.Combine(root, "Readme.md")}\" \"{Path.Combine(root, "Notes.md")}\"");
             await Until(() => server.Saw("PATCH /api/desktop-libraries/readme/rename"));
             Check("renaming renames it in the Library", server.Saw("PATCH /api/desktop-libraries/readme/rename") && server.Bodies.Any(b => b.Contains("Notes.md")));
 
-            Console.WriteLine($"  Hero.txt before delete: {CloudLibrary.Info(hero)}");
-            File.Delete(hero);
+            Shell($"del \"{hero}\"");
             await Until(() => server.Saw("DELETE /api/library/hero"));
             Check("deleting a file moves it to the Library's Trash", server.Saw("DELETE /api/library/hero"));
-            if (failed > 0) Console.WriteLine("  server saw:\n    " + string.Join("\n    ", server.Seen));
+
+            // A rename Windows didn't report (made while Cluster was closed) is caught up on the next sync.
+            File.Move(Path.Combine(root, "New.txt"), Path.Combine(root, "Fresh.txt"));
+            await drive.SyncAsync();
+            Check("a rename made while Cluster was closed reaches the Library", server.Saw("PATCH /api/desktop-libraries/new1/rename"));
+            Console.WriteLine("  server saw:\n    " + string.Join("\n    ", server.Seen));
         }
         catch (Exception e)
         {
@@ -63,6 +66,12 @@ static class ExplorerCheck
             server.Dispose();
         }
         return failed;
+    }
+
+    static void Shell(string command)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c {command}") { UseShellExecute = false })!;
+        process.WaitForExit();
     }
 
     static async Task Until(Func<bool> done)
@@ -114,6 +123,7 @@ static class ExplorerCheck
                 ("POST", "/api/uploads/up1/complete") => new JsonObject { ["ok"] = true },
                 ("POST", "/api/desktop-libraries/from-upload") => Item("new1", 1),
                 ("PATCH", "/api/desktop-libraries/readme/rename") => Item("readme", 2),
+                ("PATCH", "/api/desktop-libraries/new1/rename") => Item("new1", 2),
                 ("DELETE", "/api/library/hero") => new JsonObject { ["ok"] = true },
                 _ => new JsonObject { ["ok"] = false, ["error"] = $"Not in the stub: {request.HttpMethod} {path}" },
             };
