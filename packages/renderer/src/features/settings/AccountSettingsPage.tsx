@@ -1133,18 +1133,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (isCurrentMfaOwner(owner)) setStatus(error instanceof Error ? error.message : "MFA could not be disabled.");
     } finally { finishMfaAction(owner); }
   }
-  const settingsSections = buildAccountSettingsSections({
-    profile: profileForm.profilePreferredContact,
-    privacy: presenceVisibility === "invisible" ? "offline" : presenceAvailability,
-    notifications: settings.userDigestCadence || `${settings.notificationLookaheadDays || 7} days`,
-    appearance: settings.interfaceDensity || "compact",
-    navigation: settings.userStartScreen || "dashboard",
-    accessibility: settings.userMotionPreference || "system",
-    desktop: runtimeInfo.kind === "desktop" ? runtimeInfo.platform : "web preview",
-    licenses: "assigned assets & keys",
-    forms: "available forms",
-    git: "clone tokens",
-  });
+  const settingsSections = buildAccountSettingsSections();
   const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
   const notificationToolModes = normalizedNotificationToolModes(settings);
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
@@ -1172,7 +1161,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       navLabel="Account settings sections"
       activeId={section}
       onChange={(nextSection) => { setSection(nextSection); onSectionChange?.(nextSection); }}
-      items={settingsSections.map((item) => ({ id: item.key, label: item.label, detail: item.meta, group: item.domain }))}
+      items={settingsSections.map((item) => ({ id: item.key, label: item.label, group: item.domain }))}
       navTop={<ClusterSettingsSearch
         label="Find account settings"
         entries={ACCOUNT_SETTINGS_SEARCH_ENTRIES}
@@ -1369,6 +1358,15 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                 </div>
                 <aside className="ap-preview"><AppearanceShellPreview settings={settings} theme={theme} /></aside>
               </div>
+              <AccountAccessibilitySettingsSection
+                settings={settings}
+                patch={patch}
+                onReset={() => {
+                  const defaults = accessibilityPreferenceDefaults();
+                  setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
+                  setDirty(true);
+                }}
+              />
               <ClusterDisclosureGroup className="settings-component-gallery-v11" title="Design system gallery" summary="Examples of Cluster controls">
                 <DesignSystemPreview />
               </ClusterDisclosureGroup>
@@ -1626,45 +1624,20 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           {section === "privacy" && (
             <div className="settings-section-v092 security-pin-section-v267">
               <div className="settings-panel-head-v092">
-                <div>
-                  <h2>Security PIN</h2>
-                  <p className="muted tight">Used for clock and break actions, applying protected settings, project archiving, and completion submission.</p>
-                </div>
+                <h2>Security PIN</h2>
               </div>
               <div className="pin-control-layout-v267">
-                <section className="settings-card-v092 pin-status-card-v267">
-                  <div className="pin-status-icon-v267" data-configured={currentUser.pinConfigured ? "true" : "false"}>••••</div>
-                  <div>
-                    <span className="eyebrow">Status</span>
-                    <h3>{currentUser.pinConfigured ? "PIN configured" : "PIN required"}</h3>
-
-                  </div>
-                  <ClusterButton variant="primary" type="button" onClick={() => void openSecurityPinPad()}>
-                    {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
-                  </ClusterButton>
-                </section>
-                <section className="settings-card-v092 pin-protection-card-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Protected actions</h3>
-                    <span>PIN pad</span>
-                  </div>
-                  <div className="pin-protection-list-v267">
-                    <span>Clock in and out</span>
-                    <span>Apply Studio Settings</span>
-                    <span>Apply Server Configuration</span>
-                    <span>Archive or restore projects</span>
-                    <span>Submit project completion</span>
-                  </div>
-                </section>
-                <section className="settings-card-v092 pin-security-note-v267">
-                  <div className="settings-card-head-v092">
-                    <h3>Security controls</h3>
-                    <span>Server enforced</span>
-                  </div>
-                  <p className="muted tight">PINs contain 4–8 digits, are hashed on the server, and lock temporarily after repeated failed attempts.</p>
-                  <ClusterButton variant="secondary" type="button" onClick={() => void openSecurityPinPad()}>
-                    Open PIN pad
-                  </ClusterButton>
+                <section className="settings-card-v092">
+                  <ClusterSettingsRow
+                    label="PIN"
+                    status={currentUser.pinConfigured ? "On" : "Not set"}
+                    description="Clock in and out, apply studio or server settings, archive projects and submit completions."
+                    help="4–8 digits. Hashed on the server and locked for a while after repeated wrong tries."
+                  >
+                    <ClusterButton variant={currentUser.pinConfigured ? "secondary" : "primary"} type="button" onClick={() => void openSecurityPinPad()}>
+                      {currentUser.pinConfigured ? "Change PIN" : "Create PIN"}
+                    </ClusterButton>
+                  </ClusterSettingsRow>
                 </section>
                 <BiometricKeysCard />
               </div>
@@ -1817,17 +1790,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             </div>
           )}
 
-          {section === "accessibility" && (
-            <AccountAccessibilitySettingsSection
-              settings={settings}
-              patch={patch}
-              onReset={() => {
-                const defaults = accessibilityPreferenceDefaults();
-                setSettings((current) => ({ ...current, ...defaults, userShowHelpText: false, userFocusModeDefault: false }));
-                setDirty(true);
-              }}
-            />
-          )}
 
           {section === "forms" && <MyFormsPanel key={currentUser.id} />}
           {section === "git" && <GitAccessPanel key={currentUser.id} />}

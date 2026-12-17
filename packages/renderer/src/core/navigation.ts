@@ -97,16 +97,28 @@ function safeNavigationSegment(value: unknown) {
   return trimmed;
 }
 
+/** Admin sections that moved to another page. Old links, history entries and
+ * saved sessions open the new page instead of a section that no longer exists. */
+const MOVED_ADMIN_SECTIONS: Readonly<Record<string, { route: AppScreen; section: string }>> = {
+  "security-center": { route: "serverConfig", section: "security" },
+  permissions: { route: "serverConfig", section: "security" },
+};
+
 export function createNavigationState(
   route: AppScreen,
   input: Partial<AppNavigationContext> & { section?: string | null; subsection?: string | null } = {},
 ): AppNavigationState {
+  const requestedSection = safeNavigationSegment(input.section);
+  if (route === "admin" && requestedSection && Object.prototype.hasOwnProperty.call(MOVED_ADMIN_SECTIONS, requestedSection)) {
+    const moved = MOVED_ADMIN_SECTIONS[requestedSection];
+    return createNavigationState(moved.route, { section: moved.section });
+  }
   // Departments, roles, onboarding and offboarding moved from Studio settings
   // to the People pages in Admin. Older links and saved history open there.
-  const moved = route === "studioSettings" ? legacyStudioPeopleTarget(input.section) : null;
-  if (moved) {
+  const movedPeople = route === "studioSettings" ? legacyStudioPeopleTarget(input.section) : null;
+  if (movedPeople) {
     route = "people";
-    input = { ...input, section: moved.section, subsection: moved.subsection ?? input.subsection };
+    input = { ...input, section: movedPeople.section, subsection: movedPeople.subsection ?? input.subsection };
   }
   return {
     route,
