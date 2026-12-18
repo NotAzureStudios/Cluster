@@ -34,7 +34,7 @@ const (
 	defaultListen   = "127.0.0.1:0"
 )
 
-var buildVersion = "2.4.0-dev"
+var buildVersion = "2.5.0-dev"
 
 type config struct {
 	listen        string

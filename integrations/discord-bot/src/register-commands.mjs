@@ -23,7 +23,7 @@ const response = await fetch(route, {
   headers: {
     authorization: `Bot ${botToken}`,
     "content-type": "application/json",
-    "user-agent": "ClusterDiscordBot/2.4.0",
+    "user-agent": "ClusterDiscordBot/2.5.0",
   },
   body: JSON.stringify(CLUSTER_DISCORD_COMMANDS),
 });
