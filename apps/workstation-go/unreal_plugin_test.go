@@ -25,8 +25,11 @@ func unrealServiceT(t *testing.T) (*service, repository, string) {
 	writeT(t, repoDir, "Game/Archipelago.uproject", `{"FileVersion":3,"EngineAssociation":"5.8","Modules":[{"Name":"Archipelago","Type":"Runtime"}]}`)
 	writeT(t, repoDir, "Tools/Sketch.uproject", `{"FileVersion":3,"EngineAssociation":"5.8"}`)
 	repo := repository{ID: "repo-1", Name: "Archipelago", RelativePath: "Archipelago", RootPath: repoDir, Trust: "trusted"}
+	if err := os.MkdirAll(filepath.Join(root, "state"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	svc := &service{
-		cfg: config{stateDir: filepath.Join(root, "state")}, token: "test-token", startedAt: time.Now(),
+		cfg: config{stateDir: filepath.Join(root, "state")}, statePath: filepath.Join(root, "state", "workspaces.json"), token: "test-token", startedAt: time.Now(),
 		state:      persistedState{Schema: stateSchema, Workspaces: []workspace{{ID: "ws-1", Name: "Studio", RootPath: root, Repositories: []repository{repo}}}},
 		candidates: map[string]candidate{}, operations: map[string]*operation{},
 	}
@@ -38,6 +41,12 @@ func unrealServiceT(t *testing.T) (*service, repository, string) {
 	unrealPollInterval = 20 * time.Millisecond
 	unrealEngines = func() []unrealEngine { return nil }
 	unrealEditorOpen = func(string, string) bool { return false }
+	// Background installs finish before the test's folders are removed.
+	t.Cleanup(func() {
+		for _, op := range svc.operationSnapshots() {
+			waitOpT(t, svc, op)
+		}
+	})
 	return svc, repo, bundled
 }
 
@@ -156,7 +165,7 @@ func TestUpdatesWaitForTheEditorAndRunAutomatically(t *testing.T) {
 	var open atomic.Bool
 	open.Store(true)
 	unrealEditorOpen = func(name, _ string) bool { return name == "Archipelago" && open.Load() }
-	started := svc.updateUnrealPlugins()
+	started := forProjectT(svc.updateUnrealPlugins(), "Archipelago")
 	if len(started) != 1 {
 		t.Fatalf("expected one automatic update, got %d", len(started))
 	}
@@ -164,7 +173,7 @@ func TestUpdatesWaitForTheEditorAndRunAutomatically(t *testing.T) {
 	if op := svc.operationByID(started[0].ID); op.Stage != "waiting" {
 		t.Fatalf("the update should wait while the editor is open, stage = %s", op.Stage)
 	}
-	if again := svc.updateUnrealPlugins(); len(again) != 1 || again[0].ID != started[0].ID {
+	if again := forProjectT(svc.updateUnrealPlugins(), "Archipelago"); len(again) != 1 || again[0].ID != started[0].ID {
 		t.Fatal("a second check must not start a second update for the same project")
 	}
 	if pluginVersion(filepath.Join(repo.RootPath, "Game", "Plugins", unrealPluginName)) != "0.3.0" {
@@ -182,7 +191,7 @@ func TestUpdatesWaitForTheEditorAndRunAutomatically(t *testing.T) {
 	if _, _, err := svc.unrealPluginSettings(map[string]any{"repositoryId": repo.ID, "project": "Game/Archipelago.uproject", "autoUpdate": false}); err != nil {
 		t.Fatal(err)
 	}
-	if started := svc.updateUnrealPlugins(); len(started) != 0 {
+	if started := forProjectT(svc.updateUnrealPlugins(), "Archipelago"); len(started) != 0 {
 		t.Fatal("auto-update was turned off")
 	}
 }
@@ -193,7 +202,7 @@ func TestACopyClusterDidNotInstallIsNotUpdated(t *testing.T) {
 	if got := pluginStateT(t, svc, "Game/Archipelago.uproject"); got != pluginUnmanaged {
 		t.Fatalf("state = %s", got)
 	}
-	if started := svc.updateUnrealPlugins(); len(started) != 0 {
+	if started := forProjectT(svc.updateUnrealPlugins(), "Archipelago"); len(started) != 0 {
 		t.Fatal("a team's or developer's own copy must not be replaced automatically")
 	}
 }
@@ -299,6 +308,129 @@ func TestLauncherEnginesAndVersions(t *testing.T) {
 		if got := newerVersion(c.a, c.b); got != c.want {
 			t.Fatalf("newerVersion(%q, %q) = %v", c.a, c.b, got)
 		}
+	}
+}
+
+func forProjectT(ops []*operation, name string) []*operation {
+	var out []*operation
+	for _, op := range ops {
+		if op.TargetLabel == name {
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+func TestThePluginIsInstalledIntoNewProjectsOnItsOwn(t *testing.T) {
+	svc, repo, _ := unrealServiceT(t)
+	project := map[string]any{"repositoryId": repo.ID, "project": "Game/Archipelago.uproject"}
+	started := forProjectT(svc.updateUnrealPlugins(), "Archipelago")
+	if len(started) != 1 {
+		t.Fatalf("expected an automatic install, got %d", len(started))
+	}
+	if done := waitOpT(t, svc, started[0]); done.State != "succeeded" {
+		t.Fatalf("automatic install failed: %s", done.LastError)
+	}
+	if got := pluginStateT(t, svc, "Game/Archipelago.uproject"); got != pluginCurrent {
+		t.Fatalf("state = %s", got)
+	}
+
+	// Removed by a person: it stays removed.
+	out, _, _ := svc.unrealPluginRemove(project)
+	waitOpT(t, svc, out.(map[string]any)["operation"].(*operation))
+	if again := forProjectT(svc.updateUnrealPlugins(), "Archipelago"); len(again) != 0 {
+		t.Fatal("a removed plugin must not come back on its own")
+	}
+	if removed := projectStatusT(t, svc, "Game/Archipelago.uproject")["plugin"].(map[string]any)["removed"]; removed != true {
+		t.Fatal("the project should show the plugin was removed")
+	}
+	// Installing by hand again works, and automatic updates resume.
+	out, _, _ = svc.unrealPluginInstall(project)
+	if done := waitOpT(t, svc, out.(map[string]any)["operation"].(*operation)); done.State != "succeeded" {
+		t.Fatal(done.LastError)
+	}
+	if rec := svc.unreal().record(repo.ID + "|Game/Archipelago.uproject"); !rec.Managed || rec.Removed || !rec.AutoUpdate {
+		t.Fatalf("record after reinstall: %+v", rec)
+	}
+}
+
+func TestAFailedAutomaticInstallIsNotRetriedEveryFewMinutes(t *testing.T) {
+	svc, repo, bundled := unrealServiceT(t)
+	started := forProjectT(svc.updateUnrealPlugins(), "Sketch")
+	if len(started) != 1 {
+		t.Fatalf("expected an automatic install for the Blueprint-only project, got %d", len(started))
+	}
+	if done := waitOpT(t, svc, started[0]); done.State != "failed" {
+		t.Fatal("expected it to fail without an engine")
+	}
+	plugin := projectStatusT(t, svc, "Tools/Sketch.uproject")["plugin"].(map[string]any)
+	if !strings.Contains(plugin["autoInstallError"].(string), "isn't installed") {
+		t.Fatalf("the failure should be shown: %v", plugin)
+	}
+	if again := forProjectT(svc.updateUnrealPlugins(), "Sketch"); len(again) != 0 {
+		t.Fatal("the same failure must not be retried on every check")
+	}
+	writePluginT(t, bundled, "0.4.0")
+	if again := forProjectT(svc.updateUnrealPlugins(), "Sketch"); len(again) != 1 {
+		t.Fatal("a newer plugin gets another try")
+	} else {
+		waitOpT(t, svc, again[0])
+	}
+	_ = repo
+}
+
+func TestTrustingARepositoryLooksForProjectsStraightAway(t *testing.T) {
+	svc, repo, _ := unrealServiceT(t)
+	svc.state.Workspaces[0].Repositories[0].Trust = "untrusted"
+	if _, code, err := svc.setRepositoryTrust(map[string]any{"workspaceId": "ws-1", "repositoryId": repo.ID, "trusted": true}); err != nil {
+		t.Fatalf("%s: %v", code, err)
+	}
+	select {
+	case <-svc.unreal().kick:
+	default:
+		t.Fatal("trusting a repository should wake the plugin installer")
+	}
+}
+
+func TestUnrealRulesAreCheckedWithGit(t *testing.T) {
+	svc, repo, _ := unrealServiceT(t)
+	project := map[string]any{"repositoryId": repo.ID, "project": "Game/Archipelago.uproject"}
+	rules := projectStatusT(t, svc, "Game/Archipelago.uproject")["rules"].(map[string]any)
+	if rules["complete"] != false || len(rules["missingIgnores"].([]string)) != len(unrealIgnoreRules) || len(rules["missingLfs"].([]string)) != len(unrealLockable)+len(unrealBinary) {
+		t.Fatalf("a bare repository is missing every rule: %v", rules)
+	}
+
+	// Rules written another way still count, and existing files keep their line endings.
+	writeT(t, repo.RootPath, ".gitignore", "node_modules/\r\n**/Intermediate\r\n/Game/Binaries/\r\nSaved")
+	writeT(t, repo.RootPath, ".gitattributes", "*.uasset filter=lfs diff=lfs merge=lfs -text\n*.png filter=lfs diff=lfs merge=lfs -text\n")
+	rules = projectStatusT(t, svc, "Game/Archipelago.uproject")["rules"].(map[string]any)
+	missing := strings.Join(rules["missingIgnores"].([]string), " ")
+	if strings.Contains(missing, "Intermediate") || strings.Contains(missing, "Binaries") || strings.Contains(missing, "Saved") || !strings.Contains(missing, "DerivedDataCache/") {
+		t.Fatalf("missing ignores: %s", missing)
+	}
+	lfs := strings.Join(rules["missingLfs"].([]string), "\n")
+	if !strings.Contains(lfs, "*.uasset filter=lfs diff=lfs merge=lfs -text lockable") || strings.Contains(lfs, "*.png") {
+		t.Fatalf("uasset needs lockable, png is already in LFS: %s", lfs)
+	}
+
+	if _, code, err := svc.unrealAddRules(project); err != nil {
+		t.Fatalf("%s: %v", code, err)
+	}
+	if rules := projectStatusT(t, svc, "Game/Archipelago.uproject")["rules"].(map[string]any); rules["complete"] != true {
+		t.Fatalf("after adding: %v", rules)
+	}
+	ignore := string(mustReadT(t, filepath.Join(repo.RootPath, ".gitignore")))
+	if !strings.HasPrefix(ignore, "node_modules/\r\n**/Intermediate\r\n/Game/Binaries/\r\nSaved\r\n\r\n# Unreal Engine (added by Cluster)\r\n") || strings.Contains(strings.ReplaceAll(ignore, "\r\n", ""), "\n") {
+		t.Fatalf("existing lines kept, new ones appended with the file's line endings: %q", ignore)
+	}
+	if status := gitT(t, repo.RootPath, "status", "--porcelain"); !strings.Contains(status, ".gitignore") || !strings.Contains(status, ".gitattributes") {
+		t.Fatalf("the rules are changes to commit: %s", status)
+	}
+	if again, _, _ := svc.unrealAddRules(project); again == nil {
+		t.Fatal("adding again should be a no-op")
+	}
+	if strings.Count(string(mustReadT(t, filepath.Join(repo.RootPath, ".gitignore"))), "added by Cluster") != 1 {
+		t.Fatal("adding twice must not duplicate the rules")
 	}
 }
 

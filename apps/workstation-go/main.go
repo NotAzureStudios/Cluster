@@ -470,7 +470,7 @@ func nativeCapabilities() []string {
 		"workstation.status", "workspace.local.list", "workspace.local.create", "workspace.local.remove", "workspace.local.discoverRepositories", "workspace.local.attachRepository", "workspace.local.setRepositoryTrust",
 		"git.local.credentials.set", "git.local.status", "git.local.details", "git.local.init", "git.local.lfsHealth", "git.local.lfsPolicy", "git.local.diff", "git.local.mutate", "git.local.secretScan", "git.local.clone", "git.local.operation.start", "git.local.operation.list", "git.local.operation.cancel",
 		"task.local.definitions", "task.local.run", "task.local.list", "task.local.cancel", "hardware.local.capabilities",
-		"unreal.projects", "unreal.plugin.install", "unreal.plugin.remove", "unreal.plugin.settings",
+		"unreal.projects", "unreal.plugin.install", "unreal.plugin.remove", "unreal.plugin.settings", "unreal.repository.addRules",
 	}
 }
 
@@ -645,6 +645,8 @@ func (s *service) dispatchNative(capability string, p map[string]any) (any, stri
 		return s.unrealPluginRemove(p)
 	case "unreal.plugin.settings":
 		return s.unrealPluginSettings(p)
+	case "unreal.repository.addRules":
+		return s.unrealAddRules(p)
 	case "git.local.init":
 		return s.gitInit(p)
 	case "git.local.status":
@@ -873,6 +875,7 @@ func (s *service) setRepositoryTrust(p map[string]any) (any, string, error) {
 				if err := s.saveStateLocked(); err != nil {
 					return nil, "WORKSPACE_STATE_SAVE_FAILED", err
 				}
+				s.unreal().kickNow()
 				return map[string]any{"workspace": publicWorkspace(s.state.Workspaces[wi])}, "", nil
 			}
 		}
@@ -1145,6 +1148,7 @@ func (s *service) nativeClone(p map[string]any) (any, string, error) {
 		}
 		s.mu.Unlock()
 		report("finalizing", "Finalizing repository", 96)
+		s.unreal().kickNow()
 		return map[string]any{"repositoryId": repo.ID, "cloneStrategy": strategy}, nil
 	})
 	return map[string]any{"operation": op}, "", nil
@@ -1240,6 +1244,8 @@ func (s *service) startOperation(kind, wsID, repoID, label string, fn func(conte
 	op := &operation{Schema: 2, ID: id, Kind: kind, State: "queued", Stage: "queued", WorkspaceID: wsID, RepositoryID: repoID, TargetLabel: label, StartedAt: now, UpdatedAt: now, Logs: []string{}, Type: kind, Queue: "workstation", Status: "queued", Trace: map[string]any{"correlationId": id}, Priority: 10, CostUnits: 2, Progress: 0, Attempts: 0, MaxAttempts: 1, RunAfter: now, CreatedAt: now, cancel: cancel}
 	s.mu.Lock()
 	s.operations[id] = op
+	// Copied before the job starts: afterwards only the job, under s.mu, touches op.
+	snapshot := cloneOperation(op)
 	s.mu.Unlock()
 	go func() {
 		report := func(stage, message string, progress int) {
@@ -1293,7 +1299,7 @@ func (s *service) startOperation(kind, wsID, repoID, label string, fn func(conte
 			o.Result = result
 		})
 	}()
-	return cloneOperation(op)
+	return snapshot
 }
 func (s *service) updateOperation(id string, fn func(*operation)) {
 	s.mu.Lock()

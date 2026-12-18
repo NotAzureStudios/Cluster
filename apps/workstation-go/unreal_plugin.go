@@ -48,6 +48,15 @@ type unrealProjectFile struct {
 type unrealPluginRecord struct {
 	Managed    bool `json:"managed"`
 	AutoUpdate bool `json:"autoUpdate"`
+	// Removed: someone removed the plugin here, so it isn't installed again on its own.
+	Removed bool `json:"removed,omitempty"`
+	// An automatic install of this plugin version failed; it isn't retried until a newer one.
+	FailedVersion string `json:"failedVersion,omitempty"`
+	FailedError   string `json:"failedError,omitempty"`
+}
+
+func (r unrealPluginRecord) worthKeeping() bool {
+	return r.Managed || r.Removed || r.FailedVersion != ""
 }
 
 type unrealPluginState struct {
@@ -60,6 +69,15 @@ type unrealManager struct {
 	path     string
 	state    unrealPluginState
 	inFlight map[string]string // project key → operation id
+	kick     chan struct{}
+}
+
+// kickNow asks the background loop to look for projects now (a repository was just added).
+func (m *unrealManager) kickNow() {
+	select {
+	case m.kick <- struct{}{}:
+	default:
+	}
 }
 
 type unrealProject struct {
@@ -81,7 +99,7 @@ var (
 
 func (s *service) unreal() *unrealManager {
 	s.unrealOnce.Do(func() {
-		m := &unrealManager{path: filepath.Join(s.cfg.stateDir, "unreal-plugins.json"), inFlight: map[string]string{}}
+		m := &unrealManager{path: filepath.Join(s.cfg.stateDir, "unreal-plugins.json"), inFlight: map[string]string{}, kick: make(chan struct{}, 1)}
 		m.state = unrealPluginState{Schema: 1, Projects: map[string]unrealPluginRecord{}}
 		if data, err := os.ReadFile(m.path); err == nil {
 			_ = json.Unmarshal(data, &m.state)
@@ -103,7 +121,7 @@ func (m *unrealManager) record(key string) unrealPluginRecord {
 func (m *unrealManager) setRecord(key string, rec unrealPluginRecord) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !rec.Managed {
+	if !rec.worthKeeping() {
 		delete(m.state.Projects, key)
 	} else {
 		m.state.Projects[key] = rec
@@ -274,9 +292,15 @@ func (s *service) pluginStatus(project unrealProject, engines []unrealEngine) ma
 	m.mu.Lock()
 	opID := m.inFlight[project.key]
 	m.mu.Unlock()
+	autoError := ""
+	if rec.FailedVersion == bundled {
+		autoError = rec.FailedError
+	}
 	return map[string]any{
 		"repositoryId": project.repo.ID, "project": project.relative, "name": project.name, "hasCode": project.hasCode, "engine": engine,
-		"plugin":     map[string]any{"state": state, "installed": installed, "bundled": bundled, "managed": rec.Managed, "autoUpdate": rec.Managed && rec.AutoUpdate},
+		"plugin": map[string]any{"state": state, "installed": installed, "bundled": bundled, "managed": rec.Managed, "autoUpdate": rec.Managed && rec.AutoUpdate,
+			"removed": rec.Removed, "autoInstallError": autoError},
+		"rules":      s.unrealRepositoryRules(project),
 		"editorOpen": unrealEditorOpen(project.name, project.file), "operationId": opID,
 	}
 }
@@ -412,6 +436,7 @@ func (s *service) installUnrealPlugin(ctx context.Context, report operationProgr
 	if !rec.Managed {
 		rec = unrealPluginRecord{Managed: true, AutoUpdate: true}
 	}
+	rec.Removed, rec.FailedVersion, rec.FailedError = false, "", ""
 	return s.unreal().setRecord(project.key, rec)
 }
 
@@ -425,7 +450,7 @@ func (s *service) removeUnrealPlugin(ctx context.Context, report operationProgre
 	}
 	_ = includeInGit(project.repo.RootPath, project.pluginDir())
 	deselectClusterProvider(filepath.Dir(project.file))
-	return s.unreal().setRecord(project.key, unrealPluginRecord{})
+	return s.unreal().setRecord(project.key, unrealPluginRecord{Removed: true})
 }
 
 // buildUnrealPlugin packages the plugin with an engine, once per plugin and engine version.
@@ -745,13 +770,22 @@ func discoverUnrealEngines() []unrealEngine {
 	return engines
 }
 
-// keepUnrealPluginsCurrent updates plugins Cluster installed, when auto-update is on.
-// Each update waits for Unreal Editor to close the project.
+// keepUnrealPluginsCurrent installs the plugin into Unreal projects in trusted
+// repositories and keeps Cluster's copies current. Each install waits for Unreal
+// Editor to close the project.
 func (s *service) keepUnrealPluginsCurrent(first, every time.Duration) {
-	time.Sleep(first)
+	m := s.unreal()
+	timer := time.NewTimer(first)
 	for {
+		select {
+		case <-timer.C:
+		case <-m.kick:
+			if !timer.Stop() {
+				<-timer.C
+			}
+		}
 		s.updateUnrealPlugins()
-		time.Sleep(every)
+		timer.Reset(every)
 	}
 }
 
@@ -763,9 +797,31 @@ func (s *service) updateUnrealPlugins() []*operation {
 	var started []*operation
 	for _, project := range s.trustedUnrealProjects() {
 		rec := s.unreal().record(project.key)
-		if rec.Managed && rec.AutoUpdate && newerVersion(bundled, pluginVersion(project.pluginDir())) {
-			started = append(started, s.startUnrealOperation(project, "unreal.plugin.install", s.installUnrealPlugin))
+		installed := pluginVersion(project.pluginDir())
+		wanted := false
+		switch {
+		case rec.FailedVersion == bundled, rec.Removed:
+			// Tried and failed, or someone removed it: wait for a person (or a newer plugin).
+		case rec.Managed:
+			wanted = rec.AutoUpdate && newerVersion(bundled, installed)
+		default:
+			// Not installed here yet; a copy someone else put there is left alone.
+			wanted = installed == ""
+		}
+		if wanted {
+			started = append(started, s.startUnrealOperation(project, "unreal.plugin.install", s.autoInstallUnrealPlugin))
 		}
 	}
 	return started
+}
+
+// autoInstallUnrealPlugin is an install nobody clicked: a failure is remembered so it isn't retried every few minutes.
+func (s *service) autoInstallUnrealPlugin(ctx context.Context, report operationProgressReporter, project unrealProject) error {
+	err := s.installUnrealPlugin(ctx, report, project)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		rec := s.unreal().record(project.key)
+		rec.FailedVersion, rec.FailedError = pluginVersion(bundledUnrealPlugin()), err.Error()
+		_ = s.unreal().setRecord(project.key, rec)
+	}
+	return err
 }
