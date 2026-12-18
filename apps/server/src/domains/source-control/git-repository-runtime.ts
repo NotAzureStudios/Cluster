@@ -94,6 +94,7 @@ function parsePorcelainV2(value: string): Omit<WorkingCopyState, "status" | "hea
 const LOCAL_TIMEOUT_MS = Number(process.env.CLUSTER_GIT_LOCAL_TIMEOUT_MS) || 30 * 60_000;
 const NETWORK_TIMEOUT_MS = Number(process.env.CLUSTER_GIT_NETWORK_TIMEOUT_MS) || 6 * 60 * 60_000;
 const OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
+const PATCH_LIMIT_BYTES = 512 * 1024;
 
 /** `git diff --name-status -z`: verbatim paths, renames as "R100\0old\0new". */
 function parseNameStatusZ(value: string) {
@@ -631,5 +632,16 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     return { defaultBranch: preferred, branches, commits, changes };
   }
 
-  return { repositoryPath, inspect, status, initializeManagedRepository, readLocalHistory, deleteManagedRepository, syncMirror, inspectWorkingCopy, prepareWorkingCopy, commitWorkingCopy, pushWorkingCopy, evaluateMerge, mergeReview };
+  /* One file's change in one commit, as a unified diff, from the repository
+     mirror. Large patches are cut at PATCH_LIMIT_BYTES. */
+  async function readFilePatch(inputData: { repositoryId: string; repositoryPath?: string | null; revision: string; path: string; previousPath?: string | null }) {
+    if (!/^[0-9a-f]{7,64}$/i.test(inputData.revision)) throw new Error("Invalid revision.");
+    const target = repositoryPath(inputData.repositoryId, inputData.repositoryPath);
+    const paths = [inputData.path, inputData.previousPath].filter((value): value is string => Boolean(value));
+    const { stdout } = await run(["--git-dir", target, "show", "--format=", "--no-color", "--no-ext-diff", "-M", "--unified=3", inputData.revision, "--", ...paths], { timeoutMs: 60_000 });
+    const truncated = Buffer.byteLength(stdout) > PATCH_LIMIT_BYTES;
+    return { patch: truncated ? Buffer.from(stdout).subarray(0, PATCH_LIMIT_BYTES).toString("utf8").replace(/\n[^\n]*$/, "") : stdout, truncated };
+  }
+
+  return { repositoryPath, inspect, status, initializeManagedRepository, readLocalHistory, readFilePatch, deleteManagedRepository, syncMirror, inspectWorkingCopy, prepareWorkingCopy, commitWorkingCopy, pushWorkingCopy, evaluateMerge, mergeReview };
 }

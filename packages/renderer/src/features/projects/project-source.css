@@ -84,11 +84,19 @@
 .sx-detail__foot svg.cluster-icon-svg { inline-size: 12px; block-size: 12px; }
 
 .sx-files { display: grid; gap: 1px; margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--cluster-radius-control); background: var(--cluster-recess); list-style: none; }
-.sx-files > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 24px; }
-.sx-files > li > i { color: var(--muted); font-size: var(--cluster-font-size-2xs); font-style: normal; font-weight: 700; text-align: center; }
-.sx-files > li[data-change="added"] > i { color: var(--success); }
-.sx-files > li[data-change="deleted"] > i { color: var(--danger); }
-.sx-files > li[data-change="modified"] > i, .sx-files > li[data-change="renamed"] > i { color: var(--accent); }
+.sx-file { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); width: 100%; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.sx-file { cursor: pointer; }
+button.sx-file:hover code, button.sx-file[aria-expanded="true"] code { color: var(--accent); }
+.sx-file > i { color: var(--muted); font-size: var(--cluster-font-size-2xs); font-style: normal; font-weight: 700; text-align: center; }
+.sx-files > li[data-change="added"] .sx-file > i { color: var(--success); }
+.sx-files > li[data-change="deleted"] .sx-file > i { color: var(--danger); }
+.sx-files > li[data-change="modified"] .sx-file > i, .sx-files > li[data-change="renamed"] .sx-file > i { color: var(--accent); }
+.sx-files > li > .sx-empty { margin: 0 0 var(--space-1) 24px; }
+.sx-patch { max-height: 420px; margin: 2px 0 var(--space-1) 24px; padding: var(--space-1) 0; overflow: auto; border-radius: var(--cluster-radius-control); background: var(--cluster-workbench-panel); color: var(--text); font-family: var(--cluster-font-mono); font-size: var(--cluster-font-size-2xs); line-height: 1.55; }
+.sx-patch > span { display: block; min-width: max-content; padding: 0 var(--space-2); white-space: pre; }
+.sx-patch > span[data-kind="add"] { background: color-mix(in srgb, var(--success) 14%, transparent); }
+.sx-patch > span[data-kind="del"] { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.sx-patch > span[data-kind="hunk"] { color: var(--muted); }
 .sx-files code { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .sx-files small { color: var(--muted); font-size: var(--cluster-font-size-2xs); font-variant-numeric: tabular-nums; }
 
