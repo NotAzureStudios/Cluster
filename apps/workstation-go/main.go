@@ -149,6 +149,9 @@ type service struct {
 	// it as config scoped to that origin, so no other remote ever sees it.
 	authMu     sync.RWMutex
 	remoteAuth map[string]string
+
+	unrealOnce  sync.Once
+	unrealState *unrealManager
 }
 
 func main() {
@@ -172,6 +175,8 @@ func main() {
 	if err := s.loadState(); err != nil {
 		log.Printf("workstation state load warning: %v", err)
 	}
+
+	go s.keepUnrealPluginsCurrent(30*time.Second, 10*time.Minute)
 
 	listener, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
@@ -465,6 +470,7 @@ func nativeCapabilities() []string {
 		"workstation.status", "workspace.local.list", "workspace.local.create", "workspace.local.remove", "workspace.local.discoverRepositories", "workspace.local.attachRepository", "workspace.local.setRepositoryTrust",
 		"git.local.credentials.set", "git.local.status", "git.local.details", "git.local.init", "git.local.lfsHealth", "git.local.lfsPolicy", "git.local.diff", "git.local.mutate", "git.local.secretScan", "git.local.clone", "git.local.operation.start", "git.local.operation.list", "git.local.operation.cancel",
 		"task.local.definitions", "task.local.run", "task.local.list", "task.local.cancel", "hardware.local.capabilities",
+		"unreal.projects", "unreal.plugin.install", "unreal.plugin.remove", "unreal.plugin.settings",
 	}
 }
 
@@ -631,6 +637,14 @@ func (s *service) dispatchNative(capability string, p map[string]any) (any, stri
 		return s.setRepositoryTrust(p)
 	case "git.local.credentials.set":
 		return s.setRemoteCredentials(p)
+	case "unreal.projects":
+		return s.unrealProjectsList(p)
+	case "unreal.plugin.install":
+		return s.unrealPluginInstall(p)
+	case "unreal.plugin.remove":
+		return s.unrealPluginRemove(p)
+	case "unreal.plugin.settings":
+		return s.unrealPluginSettings(p)
 	case "git.local.init":
 		return s.gitInit(p)
 	case "git.local.status":
