@@ -28,7 +28,9 @@ public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealPro
         }
     }
 
-    public string EngineText => Project.Engine.Found ? $"Unreal {Project.Engine.Version}" : $"Unreal {Project.Engine.Association} not found";
+    // Only Blueprint-only projects need the engine found: Cluster builds the plugin with it.
+    public string EngineText => Project.Engine.Found ? $"Unreal {Project.Engine.Version}"
+        : Project.HasCode ? $"Unreal {Project.Engine.Association}" : $"Unreal {Project.Engine.Association} not installed";
     public bool NeedsAttention => Project.Plugin.State is "update-available" or "not-installed";
     // A copy Cluster didn't install (committed by the team, or a developer's build) is left alone.
     public bool CanInstall => Working is null && Project.Plugin.State is "not-installed" or "update-available";
