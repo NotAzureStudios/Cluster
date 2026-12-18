@@ -137,9 +137,12 @@
 
           <!-- You -->
           <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="4,8,0,0">
-            <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Brush.Accent}">
-              <TextBlock Text="{Binding User.Initial}" Foreground="{StaticResource Brush.OnAccent}" FontWeight="Bold" FontSize="12"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border Width="26" Height="26" CornerRadius="13" ClipToBounds="True" Background="{StaticResource Brush.Accent}">
+              <Panel>
+                <TextBlock Text="{Binding User.Initial}" Foreground="{StaticResource Brush.OnAccent}" FontWeight="Bold" FontSize="12"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNull}}" />
+                <Image Source="{Binding UserPicture}" Stretch="UniformToFill" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </Panel>
             </Border>
             <TextBlock Grid.Column="1" Text="{Binding User.Name}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="2" Classes="icon" Command="{Binding SignOutCommand}" ToolTip.Tip="Sign out">

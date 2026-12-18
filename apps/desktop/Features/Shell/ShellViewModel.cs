@@ -76,6 +76,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowWeb), nameof(ShowSourceControl), nameof(Title))] Section? _current;
     /// <summary>The signed-in server, for the web screens.</summary>
     [ObservableProperty] ServerClient? _server;
+    /// <summary>Your picture for the sidebar; the initial shows until it loads, or if you have none.</summary>
+    [ObservableProperty] Avalonia.Media.Imaging.Bitmap? _userPicture;
+    Avatars? _avatars;
     [ObservableProperty] string? _engineError;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(JobRunning))] GitOperation? _job;
     [ObservableProperty] string _cloneUrl = "";
@@ -135,6 +138,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         await ApplyStudioToolsAsync(client);
         await SignInGitAsync(client);
         await StartLibraryAsync();
+    }
+
+    async Task LoadUserPictureAsync(User user)
+    {
+        var picture = await (_avatars?.GetAsync(user.AvatarUrl) ?? Task.FromResult<Avalonia.Media.Imaging.Bitmap?>(null));
+        if (User?.Id == user.Id) UserPicture = picture;
     }
 
     /// <summary>Puts the Library in Explorer, with the drive letter you picked.</summary>
@@ -240,6 +249,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     internal async Task EnterAsync(User user, string serverName)
     {
         User = user;
+        _avatars = Server is { } server ? new Avatars(server) : null;
+        UserPicture = null;
+        _ = LoadUserPictureAsync(user);
         ServerName = serverName;
         NeedsSignIn = false;
         Ready = true;
