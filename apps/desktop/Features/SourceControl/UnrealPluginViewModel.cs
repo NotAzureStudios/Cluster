@@ -6,10 +6,10 @@ using Cluster.Desktop.Core;
 namespace Cluster.Desktop.Features.SourceControl;
 
 /// <summary>Cluster's plugin in one Unreal project: what's installed, and install, update, remove.</summary>
-public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealProject project, Func<Task> reload) : ObservableObject
+public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealProject project, Func<Task> reload, Func<Task> refreshChanges) : ObservableObject
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateText), nameof(CanInstall), nameof(InstallLabel), nameof(CanRemove), nameof(Managed), nameof(AutoUpdate), nameof(EngineText), nameof(NeedsAttention))]
+    [NotifyPropertyChangedFor(nameof(StateText), nameof(CanInstall), nameof(InstallLabel), nameof(CanRemove), nameof(Managed), nameof(AutoUpdate), nameof(EngineText), nameof(NeedsAttention), nameof(RulesText), nameof(NeedsRules), nameof(AutoInstallError), nameof(HasAutoInstallError))]
     UnrealProject _project = project;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(CanInstall), nameof(CanRemove))] string? _working;
@@ -31,7 +31,19 @@ public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealPro
     // Only Blueprint-only projects need the engine found: Cluster builds the plugin with it.
     public string EngineText => Project.Engine.Found ? $"Unreal {Project.Engine.Version}"
         : Project.HasCode ? $"Unreal {Project.Engine.Association}" : $"Unreal {Project.Engine.Association} not installed";
-    public bool NeedsAttention => Project.Plugin.State is "update-available" or "not-installed";
+    public bool NeedsAttention => NeedsRules || HasAutoInstallError || Project.Plugin.State == "update-available"
+        || (Project.Plugin.State == "not-installed" && !Project.Plugin.Removed);
+    public string? AutoInstallError => string.IsNullOrEmpty(Project.Plugin.AutoInstallError) ? null : $"Couldn't install automatically: {Project.Plugin.AutoInstallError}";
+    public bool HasAutoInstallError => AutoInstallError is not null;
+
+    public bool NeedsRules => Project.Rules is { Complete: false };
+    public string RulesText => (Project.Rules?.MissingIgnores?.Count > 0, Project.Rules?.MissingLfs?.Count > 0) switch
+    {
+        (true, true) => "Missing Unreal ignore and Git LFS rules",
+        (true, false) => $"Git isn't ignoring {string.Join(", ", Project.Rules!.MissingIgnores!.Take(4).Select(p => p.TrimEnd('/')))}",
+        (false, true) => "Some assets aren't stored with Git LFS",
+        _ => "",
+    };
     // A copy Cluster didn't install (committed by the team, or a developer's build) is left alone.
     public bool CanInstall => Working is null && Project.Plugin.State is "not-installed" or "update-available";
     public bool CanRemove => Working is null && Managed;
@@ -42,7 +54,7 @@ public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealPro
         "current" => $"Plugin {Project.Plugin.Installed}",
         "update-available" => Project.EditorOpen ? $"{Project.Plugin.Bundled} ready · after Unreal closes" : $"{Project.Plugin.Bundled} ready",
         "unmanaged" => $"Plugin {Project.Plugin.Installed} · a copy in the project, not managed by Cluster",
-        _ => "Plugin not installed",
+        _ => Project.Plugin.Removed ? "Plugin removed" : "Plugin not installed",
     };
 
     [RelayCommand]
@@ -50,6 +62,17 @@ public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealPro
 
     [RelayCommand]
     Task Remove() => Run(() => engine.RemoveUnrealPluginAsync(Project));
+
+    /// <summary>Adds the rules as changes in the Changes list, to commit like any other change.</summary>
+    [RelayCommand]
+    async Task AddRules()
+    {
+        Error = null;
+        try { await engine.AddUnrealRulesAsync(Project); }
+        catch (WorkstationException e) { Error = e.Message; }
+        await reload();
+        await refreshChanges();
+    }
 
     /// <summary>Follows an install the engine started on its own (an automatic update).</summary>
     public async Task FollowAsync(GitOperation operation)
@@ -89,7 +112,7 @@ public sealed partial class UnrealPluginItem(WorkstationClient engine, UnrealPro
 }
 
 /// <summary>The Unreal projects in one repository.</summary>
-public sealed partial class UnrealPlugins(WorkstationClient engine, string repo) : ObservableObject
+public sealed partial class UnrealPlugins(WorkstationClient engine, string repo, Func<Task> refreshChanges) : ObservableObject
 {
     public ObservableCollection<UnrealPluginItem> Projects { get; } = [];
 
@@ -97,7 +120,9 @@ public sealed partial class UnrealPlugins(WorkstationClient engine, string repo)
     public bool NeedsAttention => Projects.Any(p => p.NeedsAttention);
     public string Summary => Projects.FirstOrDefault(p => p.Working is not null)?.Working
         ?? (Projects.Any(p => p.Project.Plugin.State == "update-available") ? "Plugin update"
-        : Projects.Any(p => p.Project.Plugin.State == "not-installed") ? "Plugin not installed"
+        : Projects.Any(p => p.HasAutoInstallError) ? "Plugin didn't install"
+        : Projects.Any(p => p.NeedsRules) ? "Unreal rules missing"
+        : Projects.Any(p => p.Project.Plugin.State == "not-installed" && !p.Project.Plugin.Removed) ? "Plugin not installed"
         : "Unreal plugin");
 
     public async Task LoadAsync()
@@ -111,7 +136,7 @@ public sealed partial class UnrealPlugins(WorkstationClient engine, string repo)
             var item = Projects.FirstOrDefault(p => p.Project.Project == project.Project);
             if (item is null)
             {
-                item = new UnrealPluginItem(engine, project, LoadAsync);
+                item = new UnrealPluginItem(engine, project, LoadAsync, refreshChanges);
                 item.PropertyChanged += (_, _) => Changed();
                 Projects.Add(item);
             }

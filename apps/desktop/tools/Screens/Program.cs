@@ -87,13 +87,20 @@ public static class Program
         shell.Repo.NewBranch = "raft-physics";
         await Shoot(output, "07-protected-branch", shell);
 
-        // Cluster's Unreal plugin: not installed yet, then installed and kept up to date.
+        // Cluster's Unreal plugin, installed on its own when the repository was added; the
+        // repository is missing Unreal's ignore and LFS rules.
         shell.Repo.Error = null;
         shell.Repo.NeedsBranch = false;
-        await shell.Repo.Unreal.LoadAsync();
+        for (var i = 0; i < 100; i++)
+        {
+            await shell.Repo.Unreal.LoadAsync();
+            if (shell.Repo.Unreal.Projects.FirstOrDefault()?.Project.Plugin.State == "current") break;
+            await Task.Delay(200);
+        }
         await Shoot(output, "08-unreal-plugin", shell, OpenUnrealPanel);
-        await shell.Repo.Unreal.Projects[0].InstallCommand.ExecuteAsync(null);
-        await Shoot(output, "09-unreal-plugin-installed", shell, OpenUnrealPanel);
+        await shell.Repo.Unreal.Projects[0].AddRulesCommand.ExecuteAsync(null);
+        shell.Repo.Selected = shell.Repo.Files.FirstOrDefault(f => f.Change.Path == ".gitignore") ?? shell.Repo.Selected;
+        await Shoot(output, "09-unreal-rules-added", shell);
 
         Console.WriteLine($"Saved screens to {output}");
         return 0;

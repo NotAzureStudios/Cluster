@@ -30,7 +30,7 @@ public sealed partial class SourceControlViewModel : ObservableObject
         _engine = engine;
         Repo = repo;
         _job = job;
-        Unreal = new UnrealPlugins(engine, repo.Id);
+        Unreal = new UnrealPlugins(engine, repo.Id, RefreshAsync);
     }
 
     public RepoRef Repo { get; }

@@ -33,7 +33,7 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Test the Git engine
         working-directory: apps/workstation-go
-        run: go test ./...
+        run: go test -race ./...
       - name: Build the Git engine
         working-directory: apps/workstation-go
         run: go build -o "$RUNNER_TEMP/cluster-workstation-service" .

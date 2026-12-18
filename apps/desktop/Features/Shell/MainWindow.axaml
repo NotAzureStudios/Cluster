@@ -271,11 +271,17 @@
                               </Grid>
                               <TextBlock Classes="muted small" Text="{Binding StateText}" TextWrapping="Wrap" />
                               <TextBlock Classes="danger small" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              <TextBlock Classes="danger small" Text="{Binding AutoInstallError}" TextWrapping="Wrap" IsVisible="{Binding HasAutoInstallError}" />
                               <ToggleSwitch IsChecked="{Binding AutoUpdate}" IsVisible="{Binding Managed}" OnContent="Update automatically" OffContent="Update automatically" />
                               <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Button Classes="primary" Content="{Binding InstallLabel}" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}" />
                                 <Button Classes="quiet" Content="Remove" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
                               </StackPanel>
+                              <Border Classes="divider" IsVisible="{Binding NeedsRules}" />
+                              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding NeedsRules}">
+                                <TextBlock Classes="muted small" Text="{Binding RulesText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Grid.Column="1" Content="Add rules" Command="{Binding AddRulesCommand}" ToolTip.Tip="Adds them to .gitignore and .gitattributes, as changes to commit" />
+                              </Grid>
                             </StackPanel>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>

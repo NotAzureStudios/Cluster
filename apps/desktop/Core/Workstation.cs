@@ -38,9 +38,11 @@ public sealed record Branch(string Name, bool Current, string? Upstream);
 public sealed record Commit(string Revision, string ShortRevision, string Author, string AuthoredAt, string Summary);
 
 public sealed record UnrealEngineRef(string Association, bool Found, string? Version);
-public sealed record UnrealPlugin(string State, string Installed, string Bundled, bool Managed, bool AutoUpdate);
+public sealed record UnrealPlugin(string State, string Installed, string Bundled, bool Managed, bool AutoUpdate, bool Removed, string? AutoInstallError);
+/// <summary>Unreal ignore and Git LFS rules the repository doesn't have yet.</summary>
+public sealed record UnrealRules(List<string>? MissingIgnores, List<string>? MissingLfs, bool Complete);
 /// <summary>An Unreal project in a repository, and Cluster's plugin in it. Project is the .uproject's path in the repository.</summary>
-public sealed record UnrealProject(string RepositoryId, string Project, string Name, bool HasCode, UnrealEngineRef Engine, UnrealPlugin Plugin, bool EditorOpen, string? OperationId);
+public sealed record UnrealProject(string RepositoryId, string Project, string Name, bool HasCode, UnrealEngineRef Engine, UnrealPlugin Plugin, UnrealRules? Rules, bool EditorOpen, string? OperationId);
 
 public sealed record GitOperation(string Id, string Kind, string State, string? Stage, string? Message, int Percent, string? ProgressMessage, string? LastError, JsonNode? Result)
 {
@@ -208,6 +210,10 @@ public sealed class WorkstationClient : IDisposable
 
     public async Task<GitOperation> RemoveUnrealPluginAsync(UnrealProject project, CancellationToken ct = default)
         => Read<GitOperation>((await NativeAsync("unreal.plugin.remove", new JsonObject { ["repositoryId"] = project.RepositoryId, ["project"] = project.Project }, ct))?["operation"])!;
+
+    /// <summary>Adds the missing Unreal rules to .gitignore and .gitattributes, as changes to commit.</summary>
+    public Task AddUnrealRulesAsync(UnrealProject project, CancellationToken ct = default)
+        => NativeAsync("unreal.repository.addRules", new JsonObject { ["repositoryId"] = project.RepositoryId, ["project"] = project.Project }, ct);
 
     public Task SetUnrealAutoUpdateAsync(UnrealProject project, bool on, CancellationToken ct = default)
         => NativeAsync("unreal.plugin.settings", new JsonObject { ["repositoryId"] = project.RepositoryId, ["project"] = project.Project, ["autoUpdate"] = on }, ct);
