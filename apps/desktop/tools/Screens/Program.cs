@@ -37,8 +37,12 @@ public static class Program
     static Process StartEngine(string exe, string root)
     {
         var state = Path.Combine(root, "engine");
-        var process = Process.Start(new ProcessStartInfo(exe, ["--state-dir", state, "--discovery-file", Path.Combine(state, "endpoint.json")]) { UseShellExecute = false })!;
-        return process;
+        var start = new ProcessStartInfo(exe, ["--state-dir", state, "--discovery-file", Path.Combine(state, "endpoint.json")]) { UseShellExecute = false };
+        // The Unreal plugin from this checkout, as the packaged app ships it next to the engine.
+        var checkout = AppContext.BaseDirectory;
+        while (checkout is not null && !Directory.Exists(Path.Combine(checkout, "integrations", "unreal"))) checkout = Path.GetDirectoryName(checkout);
+        if (checkout is not null) start.Environment["CLUSTER_UNREAL_PLUGIN_DIR"] = Path.Combine(checkout, "integrations", "unreal", "ClusterSourceControl");
+        return Process.Start(start)!;
     }
 
     static async Task<int> Capture(string output, string root, string engineExe, string repoFolder)
@@ -83,14 +87,29 @@ public static class Program
         shell.Repo.NewBranch = "raft-physics";
         await Shoot(output, "07-protected-branch", shell);
 
+        // Cluster's Unreal plugin: not installed yet, then installed and kept up to date.
+        shell.Repo.Error = null;
+        shell.Repo.NeedsBranch = false;
+        await shell.Repo.Unreal.LoadAsync();
+        await Shoot(output, "08-unreal-plugin", shell, OpenUnrealPanel);
+        await shell.Repo.Unreal.Projects[0].InstallCommand.ExecuteAsync(null);
+        await Shoot(output, "09-unreal-plugin-installed", shell, OpenUnrealPanel);
+
         Console.WriteLine($"Saved screens to {output}");
         return 0;
     }
 
-    static async Task Shoot(string output, string name, ShellViewModel shell)
+    static void OpenUnrealPanel(MainWindow window)
+    {
+        if (window.FindControl<Avalonia.Controls.Button>("UnrealPlugin") is { Flyout: { } flyout } button) flyout.ShowAt(button);
+    }
+
+    static async Task Shoot(string output, string name, ShellViewModel shell, Action<MainWindow>? prepare = null)
     {
         var window = new MainWindow { DataContext = shell, Width = 1280, Height = 800 };
         window.Show();
+        Dispatcher.UIThread.RunJobs();
+        prepare?.Invoke(window);
         for (var i = 0; i < 20; i++)
         {
             Dispatcher.UIThread.RunJobs();

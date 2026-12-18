@@ -37,6 +37,11 @@ public sealed record Branch(string Name, bool Current, string? Upstream);
 
 public sealed record Commit(string Revision, string ShortRevision, string Author, string AuthoredAt, string Summary);
 
+public sealed record UnrealEngineRef(string Association, bool Found, string? Version);
+public sealed record UnrealPlugin(string State, string Installed, string Bundled, bool Managed, bool AutoUpdate);
+/// <summary>An Unreal project in a repository, and Cluster's plugin in it. Project is the .uproject's path in the repository.</summary>
+public sealed record UnrealProject(string RepositoryId, string Project, string Name, bool HasCode, UnrealEngineRef Engine, UnrealPlugin Plugin, bool EditorOpen, string? OperationId);
+
 public sealed record GitOperation(string Id, string Kind, string State, string? Stage, string? Message, int Percent, string? ProgressMessage, string? LastError, JsonNode? Result)
 {
     public bool Finished => State is "succeeded" or "failed" or "cancelled";
@@ -193,6 +198,19 @@ public sealed class WorkstationClient : IDisposable
     /// <summary>fetch, pull (fast-forward only), rebase or push.</summary>
     public async Task<GitOperation> SyncAsync(string repo, string mode, CancellationToken ct = default)
         => Read<GitOperation>((await SourceAsync("operation.start", repo, null, new JsonObject { ["action"] = "repository.sync", ["mode"] = mode }, ct))?["operation"])!;
+
+    public async Task<List<UnrealProject>> UnrealProjectsAsync(string repo, CancellationToken ct = default)
+        => Read<List<UnrealProject>>((await NativeAsync("unreal.projects", new JsonObject { ["repositoryId"] = repo }, ct))?["projects"]) ?? [];
+
+    /// <summary>Installs or updates the plugin; it waits for Unreal Editor to close the project.</summary>
+    public async Task<GitOperation> InstallUnrealPluginAsync(UnrealProject project, CancellationToken ct = default)
+        => Read<GitOperation>((await NativeAsync("unreal.plugin.install", new JsonObject { ["repositoryId"] = project.RepositoryId, ["project"] = project.Project }, ct))?["operation"])!;
+
+    public async Task<GitOperation> RemoveUnrealPluginAsync(UnrealProject project, CancellationToken ct = default)
+        => Read<GitOperation>((await NativeAsync("unreal.plugin.remove", new JsonObject { ["repositoryId"] = project.RepositoryId, ["project"] = project.Project }, ct))?["operation"])!;
+
+    public Task SetUnrealAutoUpdateAsync(UnrealProject project, bool on, CancellationToken ct = default)
+        => NativeAsync("unreal.plugin.settings", new JsonObject { ["repositoryId"] = project.RepositoryId, ["project"] = project.Project, ["autoUpdate"] = on }, ct);
 
     public async Task<GitOperation> OperationAsync(string repo, string operationId, CancellationToken ct = default)
         => Read<GitOperation>((await SourceAsync("operation.status", repo, null, new JsonObject { ["operationId"] = operationId }, ct))?["operation"])!;

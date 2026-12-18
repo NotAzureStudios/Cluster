@@ -21,6 +21,7 @@ namespace Cluster.Desktop.Core;
 [JsonSerializable(typeof(List<Cluster.Desktop.Core.Library.LibraryEntry>))]
 [JsonSerializable(typeof(Cluster.Desktop.Core.Library.MirrorState))]
 [JsonSerializable(typeof(GitOperation))]
+[JsonSerializable(typeof(List<UnrealProject>))]
 [JsonSerializable(typeof(WorkstationDiscovery))]
 [JsonSerializable(typeof(List<GitOperation>))]
 public sealed partial class Json : JsonSerializerContext

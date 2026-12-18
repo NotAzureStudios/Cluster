@@ -30,9 +30,12 @@ public sealed partial class SourceControlViewModel : ObservableObject
         _engine = engine;
         Repo = repo;
         _job = job;
+        Unreal = new UnrealPlugins(engine, repo.Id);
     }
 
     public RepoRef Repo { get; }
+    /// <summary>Cluster's Unreal plugin in this repository's Unreal projects.</summary>
+    public UnrealPlugins Unreal { get; }
     public ObservableCollection<FileItem> Files { get; } = [];
     public ObservableCollection<DiffLine> Diff { get; } = [];
     public ObservableCollection<Commit> Commits { get; } = [];
@@ -72,6 +75,7 @@ public sealed partial class SourceControlViewModel : ObservableObject
     public async Task RefreshAsync()
     {
         var mine = ++_refreshes;
+        _ = Unreal.LoadAsync();
         try
         {
             var status = await _engine.StatusAsync(Repo.Id);

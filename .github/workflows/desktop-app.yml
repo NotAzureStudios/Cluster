@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/desktop/**'
       - 'apps/workstation-go/**'
+      - 'integrations/unreal/**'
       - '.github/workflows/desktop-app.yml'
   workflow_dispatch:
 
@@ -30,6 +31,9 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.x'
+      - name: Test the Git engine
+        working-directory: apps/workstation-go
+        run: go test ./...
       - name: Build the Git engine
         working-directory: apps/workstation-go
         run: go build -o "$RUNNER_TEMP/cluster-workstation-service" .
@@ -75,6 +79,9 @@ jobs:
           go build -ldflags "-H=windowsgui" -o (Join-Path $out 'cluster-workstation-service.exe') .
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
+          # The Unreal plugin ships next to the engine, which installs and updates it.
+          New-Item -ItemType Directory -Force -Path (Join-Path $out 'unreal') | Out-Null
+          Copy-Item -Recurse integrations/unreal/ClusterSourceControl (Join-Path $out 'unreal/ClusterSourceControl')
       - name: Add the private Git and Git LFS (same pinned, hash-checked builds as the Qt app)
         shell: pwsh
         run: |

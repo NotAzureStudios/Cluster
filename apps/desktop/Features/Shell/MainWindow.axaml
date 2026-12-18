@@ -249,7 +249,41 @@
                   </Flyout>
                 </Button.Flyout>
               </Button>
-              <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" Margin="10,0,0,0" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" Margin="10,0,0,0" VerticalAlignment="Center">
+                <TextBlock Classes="muted small" Text="{Binding Repo.AheadBehind}" VerticalAlignment="Center" />
+                <!-- Cluster's plugin in this repository's Unreal projects -->
+                <Button x:Name="UnrealPlugin" Classes="quiet" MinHeight="26" Height="26" Padding="8,0" CornerRadius="13" Background="{StaticResource Brush.Panel2}"
+                        IsVisible="{Binding Repo.Unreal.Any, FallbackValue=False}" ToolTip.Tip="Cluster's plugin for Unreal Editor">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <ui:Icon Kind="cube" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}" />
+                    <TextBlock Text="{Binding Repo.Unreal.Summary}" FontSize="12" />
+                    <Ellipse Width="6" Height="6" Fill="{StaticResource Brush.Accent}" IsVisible="{Binding Repo.Unreal.NeedsAttention}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <ItemsControl Width="300" ItemsSource="{Binding Repo.Unreal.Projects}" x:DataType="shell:ShellViewModel">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="sc:UnrealPluginItem">
+                            <StackPanel Spacing="8" Margin="0,2,0,10">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="heading" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding EngineText}" VerticalAlignment="Center" />
+                              </Grid>
+                              <TextBlock Classes="muted small" Text="{Binding StateText}" TextWrapping="Wrap" />
+                              <TextBlock Classes="danger small" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              <ToggleSwitch IsChecked="{Binding AutoUpdate}" IsVisible="{Binding Managed}" OnContent="Update automatically" OffContent="Update automatically" />
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Classes="primary" Content="{Binding InstallLabel}" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}" />
+                                <Button Classes="quiet" Content="Remove" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
+                              </StackPanel>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
               <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" Margin="16,0" VerticalAlignment="Center" IsVisible="{Binding JobRunning}">
                 <ProgressBar Width="140" Value="{Binding Job.Percent}" Maximum="100" VerticalAlignment="Center" />
                 <TextBlock Classes="muted small" Text="{Binding JobText}" VerticalAlignment="Center" />
