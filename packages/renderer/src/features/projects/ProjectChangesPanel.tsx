@@ -65,6 +65,23 @@ type SourceCommit = {
   changes?: SourceChange[];
 };
 
+type SourcePatchState = "loading" | { error: string } | { patch: string; truncated: boolean; binary: boolean };
+
+const PATCH_HEADER = /^(diff --git |index |--- |\+\+\+ |similarity index |dissimilarity index |rename (from|to) |copy (from|to) |new file mode |deleted file mode |old mode |new mode )/;
+
+/* One file's change in a commit: added and removed lines, hunks as dividers. */
+function SourcePatch({ state }: { state: SourcePatchState | undefined }) {
+  if (!state || state === "loading") return <p className="sx-empty">Loading…</p>;
+  if ("error" in state) return <p className="sx-empty">{state.error}</p>;
+  if (state.binary) return <p className="sx-empty">Binary file</p>;
+  const lines = state.patch.replace(/\n$/, "").split("\n").filter((line) => !PATCH_HEADER.test(line));
+  if (!lines.some(Boolean)) return <p className="sx-empty">Only the name or mode changed.</p>;
+  return <pre className="sx-patch">
+    {lines.map((line, index) => <span key={index} data-kind={line.startsWith("@@") || line.startsWith("\\") ? "hunk" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : undefined}>{line || " "}</span>)}
+    {state.truncated ? <span data-kind="hunk">…</span> : null}
+  </pre>;
+}
+
 type SourceOperationMetadata = {
   repositoryId: string;
   workingCopyId?: string | null;
@@ -231,6 +248,8 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
   const [expandedCommitId, setExpandedCommitId] = useState<string | null>(null);
   const [commitChangesById, setCommitChangesById] = useState<Record<string, SourceChange[]>>({});
   const [loadingCommitId, setLoadingCommitId] = useState<string | null>(null);
+  const [openPatch, setOpenPatch] = useState<string | null>(null);
+  const [patches, setPatches] = useState<Record<string, SourcePatchState>>({});
   const [newBranch, setNewBranch] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
   const [existingBranch, setExistingBranch] = useState("main");
@@ -365,6 +384,22 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
     const link = native ? serializeClusterDeepLink({ type: "resource", resource: { kind, id, projectId: project.id } }) : null;
     const copied = await copyClusterText(link || clusterWorkPermalink(navigation));
     setStatus(copied ? "Source link copied." : "Could not copy the source link to the clipboard.");
+  }
+
+  async function togglePatch(commit: SourceCommit, change: SourceChange) {
+    const key = `${commit.id}:${change.path}`;
+    if (openPatch === key) { setOpenPatch(null); return; }
+    setOpenPatch(key);
+    const cached = patches[key];
+    if (cached && cached !== "loading" && !("error" in cached)) return;
+    setPatches((current) => ({ ...current, [key]: "loading" }));
+    const query = new URLSearchParams({ path: change.path, ...(repositoryId ? { repositoryId } : {}) });
+    try {
+      const result = await queryApi<{ patch: string; truncated: boolean; binary: boolean }>(`/api/projects/${project.id}/source-control/commits/${commit.id}/patch?${query}`, { staleMs: 10 * 60_000, maxAgeMs: 60 * 60_000, tags: ["source-control", "source-patch", project.id, commit.id] });
+      setPatches((current) => ({ ...current, [key]: result }));
+    } catch (error) {
+      setPatches((current) => ({ ...current, [key]: { error: formatApiError(error) } }));
+    }
   }
 
   async function toggleCommit(commit: SourceCommit) {
@@ -676,11 +711,18 @@ export function ProjectChangesPanel({ project, users, currentUser, canContribute
                   <span className="sx-row__actions"><ClusterIconButton size="compact" label="Copy link" onClick={() => void copySourceLink("source_commit", commit.id)}><ClusterIcon name="link" /></ClusterIconButton></span>
                 </div>
                 {expanded ? <ul className="sx-files">
-                  {loadingCommitId === commit.id && !changes ? <li className="sx-empty">Loading files…</li> : changes?.length ? changes.map((change) => <li key={change.id} data-change={change.changeType}>
-                    <i>{change.changeType.slice(0, 1).toUpperCase()}</i>
-                    <code title={change.previousPath ? `${change.previousPath} → ${change.path}` : change.path}>{change.path}</code>
-                    <small>{change.binary ? "binary" : change.additions == null && change.deletions == null ? "" : `+${change.additions || 0} −${change.deletions || 0}`}</small>
-                  </li>) : <li className="sx-empty">No file list cached for this commit.</li>}
+                  {loadingCommitId === commit.id && !changes ? <li className="sx-empty">Loading files…</li> : changes?.length ? changes.map((change) => {
+                    const key = `${commit.id}:${change.path}`;
+                    const row = <>
+                      <i>{change.changeType.slice(0, 1).toUpperCase()}</i>
+                      <code title={change.previousPath ? `${change.previousPath} → ${change.path}` : change.path}>{change.path}</code>
+                      <small>{change.binary ? "binary" : change.additions == null && change.deletions == null ? "" : `+${change.additions || 0} −${change.deletions || 0}`}</small>
+                    </>;
+                    return <li key={change.id} data-change={change.changeType}>
+                      {change.binary ? <span className="sx-file">{row}</span> : <button type="button" className="sx-file" aria-expanded={openPatch === key} onClick={() => void togglePatch(commit, change)}>{row}</button>}
+                      {openPatch === key ? <SourcePatch state={patches[key]} /> : null}
+                    </li>;
+                  }) : <li className="sx-empty">No file list cached for this commit.</li>}
                 </ul> : null}
               </li>;
             })}

@@ -12,6 +12,7 @@ type SourceControlServiceInput = {
     status: (repositoryId: string, repositoryPath?: string | null) => Promise<any>;
     syncMirror: (input: { repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null }) => Promise<any>;
     readLocalHistory?: (input: { repositoryId: string; repositoryPath?: string | null; defaultBranch?: string | null; limit?: number; detailed?: number }) => Promise<{ defaultBranch: string; branches: any[]; commits: any[]; changes: Record<string, any[]> }>;
+    readFilePatch?: (input: { repositoryId: string; repositoryPath?: string | null; revision: string; path: string; previousPath?: string | null }) => Promise<{ patch: string; truncated: boolean }>;
     inspectWorkingCopy: (workingCopyId: string) => Promise<any>;
     prepareWorkingCopy: (input: { workingCopyId: string; repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; branchName: string; baseBranch: string; createBranch?: boolean; lfs?: boolean }) => Promise<any>;
     commitWorkingCopy: (input: { workingCopyId: string; message: string; authorName: string; authorEmail?: string | null }) => Promise<any>;
@@ -522,6 +523,22 @@ export function createSourceControlService(input: SourceControlServiceInput) {
       take: 2_000,
     });
     return { commitId: commit.id, revision: commit.revision, changes: changes.map((change: any) => ({ ...change, metadata: parseObject(change.metadata) })), truncated: changes.length >= 2_000 };
+  }
+
+  /* The lines one commit changed in one file, read from the server's copy of the repository. */
+  async function commitFilePatch(repositoryId: string, commitId: string, filePath: string) {
+    const commit = await input.prisma.sourceCommit.findFirst({ where: { id: commitId, repositoryId }, select: { id: true, revision: true } });
+    if (!commit) throw createHttpError("SOURCE_COMMIT_NOT_FOUND", "Source commit not found.", 404);
+    const change = await input.prisma.sourceChange.findFirst({ where: { repositoryId, commitId, path: filePath }, select: { path: true, previousPath: true, binary: true } });
+    if (!change) throw createHttpError("SOURCE_CHANGE_NOT_FOUND", "This file isn't part of the commit.", 404);
+    if (change.binary) return { commitId: commit.id, path: change.path, binary: true, patch: "", truncated: false };
+    if (!input.gitRuntime?.readFilePatch) throw createHttpError("SOURCE_GIT_UNAVAILABLE", "Git isn't available on this server.", 409);
+    const repository = await requireRepository(repositoryId);
+    const repositoryPath = await managedRepositoryPath(repository);
+    const mirror = await input.gitRuntime.status(repositoryId, repositoryPath);
+    if (mirror?.mirrorState !== "ready") throw createHttpError("SOURCE_MIRROR_NOT_READY", "Sync the repository to see its changes.", 409);
+    const result = await input.gitRuntime.readFilePatch({ repositoryId, repositoryPath, revision: commit.revision, path: change.path, previousPath: change.previousPath });
+    return { commitId: commit.id, path: change.path, binary: /^Binary files .* differ$/m.test(result.patch), ...result };
   }
 
   async function versionSuggestion(projectId: string, repositoryId: string, bumpOverride: "auto" | "major" | "minor" | "patch" = "auto") {
@@ -1234,5 +1251,5 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     }
   }
 
-  return { state, commitChanges, workflowState, reviewForProject, versionSuggestion, createProjectVersion, reviewEligibility, createReview, setReviewAssignments, setReviewDecision, updateBranchPolicy, ensureWorkingCopy, refreshWorkingCopy, validateArtifactLinks, requireRepository, createOperation, attachBackgroundJob, executeSyncJob, executeWorkflowJob };
+  return { state, commitChanges, commitFilePatch, workflowState, reviewForProject, versionSuggestion, createProjectVersion, reviewEligibility, createReview, setReviewAssignments, setReviewDecision, updateBranchPolicy, ensureWorkingCopy, refreshWorkingCopy, validateArtifactLinks, requireRepository, createOperation, attachBackgroundJob, executeSyncJob, executeWorkflowJob };
 }

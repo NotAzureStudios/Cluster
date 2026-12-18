@@ -29,7 +29,9 @@ public sealed class CloudLibrary : ILibraryDrive
     readonly string _statePath;
     readonly string _who;
     readonly MirrorState _state;
-    readonly SemaphoreSlim _sync = new(1, 1);
+    readonly Lock _gate = new();
+    Task _running = Task.CompletedTask;
+    bool _busy, _again;
     readonly ConcurrentDictionary<string, LibraryEntry> _remote = new();
     readonly ConcurrentDictionary<CF_TRANSFER_KEY, CancellationTokenSource> _fetches = new();
     /// <summary>Paths this app is renaming or deleting itself, so the notifications aren't sent back to the server.</summary>
@@ -103,10 +105,35 @@ public sealed class CloudLibrary : ILibraryDrive
         StorageProviderSyncRootManager.Register(info);
     }
 
-    /// <summary>Brings this computer in line with the server, then sends up local changes.</summary>
-    public async Task SyncAsync()
+    /// <summary>
+    /// Brings this computer in line with the server, then sends up local changes. Asked
+    /// while a sync is running, it runs once more after that one, and finishes with it.
+    /// </summary>
+    public Task SyncAsync()
     {
-        if (!await _sync.WaitAsync(0)) return;
+        lock (_gate)
+        {
+            if (_busy) { _again = true; return _running; }
+            _busy = true;
+            return _running = RunAsync();
+        }
+    }
+
+    async Task RunAsync()
+    {
+        while (true)
+        {
+            await SyncOnceAsync();
+            lock (_gate)
+            {
+                if (!_again) { _busy = false; return; }
+                _again = false;
+            }
+        }
+    }
+
+    async Task SyncOnceAsync()
+    {
         try
         {
             Status?.Invoke("Syncing");
@@ -121,7 +148,6 @@ public sealed class CloudLibrary : ILibraryDrive
             Status?.Invoke("Up to date");
         }
         catch (Exception e) when (e is ApiException or IOException or UnauthorizedAccessException) { Status?.Invoke(e.Message); }
-        finally { _sync.Release(); }
     }
 
     void Soon()
@@ -589,10 +615,11 @@ public sealed class CloudLibrary : ILibraryDrive
     {
         _poll?.Dispose();
         _watcher?.Dispose();
-        await _sync.WaitAsync();
+        Task running;
+        lock (_gate) running = _running;
+        await running;
         if (_connected) CfDisconnectSyncRoot(_connection);
         _connected = false;
-        _sync.Release();
     }
 }
 #endif

@@ -12,6 +12,7 @@ type ArtifactLinkInput = { targetType: string; targetId: string; linkRole?: stri
 type SourceControlService = {
   state: (repositoryId: string) => Promise<any>;
   commitChanges: (repositoryId: string, commitId: string) => Promise<any>;
+  commitFilePatch: (repositoryId: string, commitId: string, path: string) => Promise<any>;
   reviewForProject: (projectId: string, repositoryId: string, reviewId: string) => Promise<any | null>;
   workflowState: (repositoryId: string, projectId: string, ownerUserId: string | null, bindingId: string) => Promise<any>;
   createProjectVersion: (projectId: string, repositoryId: string, requestedById: string | null, bumpOverride?: "auto" | "major" | "minor" | "patch") => Promise<any>;
@@ -550,6 +551,16 @@ export function registerSourceControlRoutes(deps: Dependencies) {
     if (!context) return;
     if (!context.binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
     const payload = await deps.sourceControl.commitChanges(context.binding.repositoryId, commitId);
+    return sendPrivateRevalidated(request, reply, { ok: true, projectId, ...payload });
+  });
+
+  deps.app.get("/api/projects/:projectId/source-control/commits/:commitId/patch", async (request, reply) => {
+    const { projectId, commitId } = z.object({ projectId: z.string().min(1), commitId: z.string().min(1) }).parse(request.params);
+    const { path } = z.object({ path: z.string().min(1).max(4096) }).parse(request.query);
+    const context = await projectSourceContext(deps, request, reply, projectId, "view");
+    if (!context) return;
+    if (!context.binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
+    const payload = await deps.sourceControl.commitFilePatch(context.binding.repositoryId, commitId, path);
     return sendPrivateRevalidated(request, reply, { ok: true, projectId, ...payload });
   });
 
