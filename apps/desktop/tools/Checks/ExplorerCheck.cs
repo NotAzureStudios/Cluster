@@ -57,7 +57,7 @@ static class ExplorerCheck
             var fresh = Path.Combine(root, "Fresh.txt");
             await File.WriteAllTextAsync(fresh, "edited on this PC");
             await drive.SyncAsync();
-            Check("an edit uploads a new version", server.Revision("new1") == 3);
+            Check("an edit uploads a new version of the same file", server.Revision("new1") == 3 && server.Revision("new2") == 0);
 
             // Someone else saves first: their version comes down, yours is kept beside it.
             server.EditElsewhere("new1");

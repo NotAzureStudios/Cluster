@@ -172,7 +172,7 @@ public sealed class CloudLibrary : ILibraryDrive
                 {
                     if (IdentityOf(target) == add.Entry.Id) { Remember(add.Entry); break; }
                     // Something of yours already has this name: keep it under another name.
-                    Own(target, () => Move(target, Full(LibraryMirror.ConflictName(add.Entry.RelativePath, _who))));
+                    Own(target, () => Move(target, ConflictPath(add.Entry.RelativePath)));
                 }
                 CreatePlaceholder(add.Entry);
                 Remember(add.Entry);
@@ -195,6 +195,15 @@ public sealed class CloudLibrary : ILibraryDrive
                 _state.Items.Remove(remove.Item.Id);
                 break;
         }
+    }
+
+    /// <summary>Where your copy goes when it can't keep its name; numbered if that's taken too.</summary>
+    string ConflictPath(string relative)
+    {
+        var path = Full(LibraryMirror.ConflictName(relative, _who));
+        for (var n = 2; File.Exists(path) || Directory.Exists(path); n++)
+            path = Full(LibraryMirror.ConflictName(relative, $"{_who} {n}"));
+        return path;
     }
 
     void Remember(LibraryEntry entry) => _state.Items[entry.Id] = new MirrorItem(entry.Id, entry.RelativePath, entry.Revision, entry.IsFolder, WrittenAt(Full(entry.RelativePath)));
@@ -231,7 +240,7 @@ public sealed class CloudLibrary : ILibraryDrive
         if (!File.Exists(full)) { CreatePlaceholder(entry); return; }
         if (!InSync(full))
         {
-            Own(full, () => Move(full, Full(LibraryMirror.ConflictName(entry.RelativePath, _who))));
+            Own(full, () => Move(full, ConflictPath(entry.RelativePath)));
             CreatePlaceholder(entry);
             return;
         }
@@ -283,18 +292,23 @@ public sealed class CloudLibrary : ILibraryDrive
             if (LibraryMirror.IsScratch(name)) continue;
             var relative = Relative(path);
             var parentId = ParentId(relative);
-            var known = IdentityOf(path);
+            // Saving over a file (truncate-and-write, or write-then-replace) can leave a plain
+            // file where the placeholder was: it's still that Library item, matched by path.
+            var identity = IdentityOf(path);
+            var known = identity ?? (_state.At(relative) is { } byPath && byPath.IsFolder == Directory.Exists(path) ? byPath.Id : null);
+            var replaced = identity is null && known is not null;
             try
             {
-                if (known is not null && _state.Items.TryGetValue(known, out var seen) && !string.Equals(seen.Path, relative, StringComparison.Ordinal))
+                if (identity is not null && _state.Items.TryGetValue(identity, out var seen) && !string.Equals(seen.Path, relative, StringComparison.Ordinal))
                     await CatchUpMoveAsync(path, relative, seen);
-                if (known is not null && !InSync(path) && Unchanged(path, _state.Items.GetValueOrDefault(known)))
+                if (identity is not null && !InSync(path) && Unchanged(path, _state.Items.GetValueOrDefault(identity)))
                 {
                     MarkInSync(path);
                     continue;
                 }
                 if (Directory.Exists(path))
                 {
+                    if (replaced) Convert(path, known!);
                     if (known is not null) continue;
                     var folder = await _api.CreateFolderAsync(parentId, name);
                     Convert(path, folder.Id);
@@ -307,10 +321,10 @@ public sealed class CloudLibrary : ILibraryDrive
                     Convert(path, saved.Id);
                     _state.Items[saved.Id] = new MirrorItem(saved.Id, relative, saved.Revision, false, WrittenAt(path));
                 }
-                else if (!InSync(path) && _state.Items.TryGetValue(known, out var item) && Settled(path))
+                else if ((replaced || !InSync(path)) && _state.Items.TryGetValue(known, out var item) && Settled(path))
                 {
                     var saved = await _api.SaveFileAsync(path, known, null, item.Revision);
-                    MarkInSync(path);
+                    if (replaced) Convert(path, known); else MarkInSync(path);
                     _state.Items[known] = item with { Revision = saved.Revision, Written = WrittenAt(path) };
                 }
             }
@@ -321,8 +335,6 @@ public sealed class CloudLibrary : ILibraryDrive
             catch (ApiException e) when (e.Status == 409 && known is not null && _remote.TryGetValue(known, out var current))
             {
                 // Someone else saved first: your version is kept as a copy, theirs comes down.
-                var copy = Full(LibraryMirror.ConflictName(relative, _who));
-                File.Copy(path, copy, overwrite: false);
                 RefreshFile(current);
                 _state.Items[known] = new MirrorItem(known, relative, current.Revision, false, WrittenAt(path));
             }
