@@ -2,6 +2,7 @@
 // repository. Usage: Screens <output folder> <path to cluster-workstation-service>
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Cluster.Desktop;
@@ -101,7 +102,7 @@ public static class Program
 
     static void OpenUnrealPanel(MainWindow window)
     {
-        if (window.FindControl<Avalonia.Controls.Button>("UnrealPlugin") is { Flyout: { } flyout } button) flyout.ShowAt(button);
+        if (window.FindControl<Button>("UnrealPlugin") is { Flyout: { } flyout } button) flyout.ShowAt(button);
     }
 
     static async Task Shoot(string output, string name, ShellViewModel shell, Action<MainWindow>? prepare = null)
