@@ -33,7 +33,7 @@ type ProfilePeek = {
   profilePreferredContact?: string | null;
 };
 
-function resolveAvatarUrl(value?: string | null) {
+export function resolveAvatarUrl(value?: string | null) {
   const input = String(value || "").trim();
   if (!input) return "";
   if (/^(?:https?:|data:|blob:)/i.test(input)) return input;

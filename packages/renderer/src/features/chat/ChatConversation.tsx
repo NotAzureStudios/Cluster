@@ -15,6 +15,7 @@ import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
 import { uploadPortalAttachments } from "../portal/PortalRequestForm";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { clusterResourceNavigation } from "../workflow/resource-navigation";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 export type Person = { id: string; name: string; avatarUrl: string | null; external?: boolean };
 export type ChatSettings = { readReceipts: boolean | null; typing: boolean | null; mutedUntil: string | null };
@@ -41,7 +42,7 @@ const ACCEPT = "image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quickt
 const MAX_FILES = 10;
 
 export function Avatar({ person }: { person: Person | null }) {
-  return <span className="chat__avatar">{person?.avatarUrl ? <img src={`${API_URL}${person.avatarUrl}`} alt="" /> : (person?.name || "?").slice(0, 1).toUpperCase()}</span>;
+  return <span className="chat__avatar"><PersonPicture userId={person?.id} name={person?.name || "?"} imageUrl={person?.avatarUrl} /></span>;
 }
 
 /** A group shows its icon; a direct conversation shows the other person. */

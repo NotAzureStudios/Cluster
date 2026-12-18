@@ -14,6 +14,7 @@ import type { LibraryItem, User } from "./library-types";
 import { FOLDER_COLORS, FolderAppearancePicker, formatBytes, formatDate, isProtectedLibraryFolder, userName } from "./library-ui";
 import "./library-folder-manager.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 export type FolderManagerSection = "overview" | "details" | "sharing" | "cleanup" | "lifecycle";
 type Brief = { id: string; title: string; parentId: string | null; sizeBytes: number; kind: string; updatedAt: string };
@@ -198,9 +199,9 @@ function accessReason(explanation: Explanation) {
   return first?.detail || "";
 }
 
-function SubjectMark({ kind, name, color }: { kind: GrantKind; name: string; color: string | null }) {
+function SubjectMark({ kind, id, name, color }: { kind: GrantKind; id: string; name: string; color: string | null }) {
   return kind === "user"
-    ? <span className="lfm-avatar">{name.slice(0, 1).toUpperCase()}</span>
+    ? <span className="lfm-avatar"><PersonPicture userId={id} name={name} /></span>
     : <span className="lfm-avatar is-group" style={color ? { background: `color-mix(in srgb, ${color} 30%, transparent)` } : undefined}><ClusterIcon name={KIND_ICON[kind]} /></span>;
 }
 
@@ -255,21 +256,21 @@ function Sharing({ folder, onChanged }: { folder: LibraryItem; onChanged: () => 
       <ClusterSearchField className="lfm-search" inputClassName="cl-bare" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person, team or department" aria-label="Find someone to add" />
       <div className="lfm-add__results" role="listbox" aria-label="People, teams and departments you can add">
         {candidates.map((entry) => <button key={`${entry.kind}:${entry.id}`} type="button" role="option" aria-selected="false" onClick={() => { setQuery(""); setAdding(false); void change(entry.kind, entry.id, "view", `${entry.name} added`); }}>
-          <SubjectMark kind={entry.kind} name={entry.name} color={entry.color} /><strong>{entry.name}</strong><small>{entry.detail}</small>
+          <SubjectMark kind={entry.kind} id={entry.id} name={entry.name} color={entry.color} /><strong>{entry.name}</strong><small>{entry.detail}</small>
         </button>)}
         {!candidates.length ? <p className="lfm-empty">{needle ? "No matches." : "Everyone is already added."}</p> : null}
       </div>
     </div> : null}
     <div className="lfm-people">
       {sortedGrants.map((grant) => <div key={`${grant.kind}:${grant.subjectId}`} className="lfm-person">
-        <SubjectMark kind={grant.kind} name={grant.name} color={grant.color} />
+        <SubjectMark kind={grant.kind} id={grant.subjectId} name={grant.name} color={grant.color} />
         <span className="lfm-person__name"><strong>{grant.name}</strong><small>{grant.kind === "user" ? "Added here" : `${KIND_LABEL[grant.kind]} · everyone in it`}</small></span>
         <ClusterSelect ariaLabel={`${grant.name} folder access`} value={grant.access} disabled={state.busy} onChange={(access) => void change(grant.kind, grant.subjectId, access as FolderAccess, "Saved")} options={GRANT_OPTIONS} />
         <ClusterIconButton label={`Remove ${grant.name}`} disabled={state.busy} onClick={() => void change(grant.kind, grant.subjectId, null, `${grant.name} removed`)}><ClusterIcon name="close" /></ClusterIconButton>
       </div>)}
       {others.length ? <p className="lfm-people__label">Also have access</p> : null}
       {others.map(({ user, explanation }) => <div key={user.id} className="lfm-person is-inherited">
-        <SubjectMark kind="user" name={userName(user)} color={null} />
+        <SubjectMark kind="user" id={user.id} name={userName(user)} color={null} />
         <span className="lfm-person__name"><strong>{userName(user)}</strong><small>{accessReason(explanation)}</small></span>
         <span className="lfm-person__level">{ACCESS_LABEL[explanation.effectiveAccess] || explanation.effectiveAccess}</span>
         <span />

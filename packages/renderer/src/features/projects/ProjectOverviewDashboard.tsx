@@ -17,6 +17,7 @@ import { formatRelativeTime } from "../../core/format";
 import type { BoardSummary, Project, ProjectDashboardPayload, ProjectSnapshot, WhiteboardSummary } from "../application/application-models";
 import { formatProjectDate, projectScheduleMeta } from "./project-portfolio-model";
 import type { ProjectControlCenterPayload } from "./project-control-model";
+import { PersonPicture, personInitial } from "../../components/PersonAvatar";
 
 function durationLabel(minutes: number) {
   if (!minutes) return "0h";
@@ -219,7 +220,7 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
                 userId={member.id}
                 imageUrl={member.avatarUrl}
                 label={member.name}
-                fallback={member.name.slice(0, 1).toUpperCase()}
+                fallback={personInitial(member.name)}
                 accentColor={member.personalAccentColor}
                 state={member.connectionVisibility === "invisible" ? "offline" : personPresence(member)}
                 profilePeek={false}
@@ -233,7 +234,7 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
           <header><h3>Activity</h3>{newActivity ? <span className="pv-count pv-count--new">{newActivity} new</span> : null}{attentionItems.length ? null : <ClusterIconButton size="compact" className="pv-refresh" label={loading ? "Refreshing" : "Refresh"} disabled={loading} onClick={onRefresh}><ClusterIcon name="refresh" /></ClusterIconButton>}</header>
           {dashboard?.activity.length
             ? <ul className="pv-feed">{dashboard.activity.slice(0, 8).map((item) => <li key={item.id} data-new={isNewActivity(item) || undefined}>
-                {item.user?.avatarUrl ? <img loading="lazy" decoding="async" src={item.user.avatarUrl} alt="" /> : <span className="pv-feed__mark" aria-hidden="true">{(item.user?.displayName || item.user?.username || item.title || "•").slice(0, 1).toUpperCase()}</span>}
+                <span className="pv-feed__mark" aria-hidden="true">{item.user ? <PersonPicture userId={item.user.id} name={item.user.displayName || item.user.username} imageUrl={item.user.avatarUrl} /> : <ClusterIcon name="activity" />}</span>
                 <p><strong>{item.title}</strong><small>{item.message || item.entityType}</small></p>
                 <time>{formatRelativeTime(item.createdAt)}</time>
               </li>)}</ul>

@@ -6,6 +6,7 @@ import type { UserActivitySummary } from "../application/application-models";
 import { runtimeStyle } from "../../core/runtime-style";
 import { ColorField } from "../../components/ColorField";
 import { ClusterInput } from "../../components/ClusterNativeControls";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 const CARD_COVER_MAX_EDGE = 1400;
 const CARD_COVER_MAX_BYTES = 10 * 1024 * 1024;
@@ -118,7 +119,7 @@ export function BoardCardPlanningFields(props: BoardCardPlanningFieldsProps) {
         <div className="card-member-grid-v300">
           {props.users.map((member) => {
             const selected = props.memberIds.includes(member.id);
-            return <ClusterButton unstyled type="button" key={member.id} className={selected ? "selected" : ""} onClick={() => toggleMember(member.id)} aria-pressed={selected}><span>{(member.displayName || member.username || "?").slice(0, 1).toUpperCase()}</span>{member.displayName || member.username}</ClusterButton>;
+            return <ClusterButton unstyled type="button" key={member.id} className={selected ? "selected" : ""} onClick={() => toggleMember(member.id)} aria-pressed={selected}><span><PersonPicture userId={member.id} name={member.displayName || member.username || "?"} /></span>{member.displayName || member.username}</ClusterButton>;
           })}
           {!props.users.length && <p className="muted tight">No active users are available.</p>}
         </div>

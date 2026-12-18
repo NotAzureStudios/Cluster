@@ -63,3 +63,6 @@
 /* Block 13: final application presence chrome consolidated into the shared presence owner. */
 .cluster-presence-avatar-v227 {box-shadow: 0 0 0 1px var(--user-avatar-accent, var(--accent)), 0 1px 4px color-mix(in srgb, var(--cluster-black) 16%, transparent);border-width: 0 !important;}
 .cluster-presence-indicator-v227 {right: -2px;bottom: -2px;width: 9px;height: 9px;border: 2px solid var(--surface-strong, var(--panel)) !important;box-shadow: none;}
+/* A person's picture inside any avatar frame: it fills the frame and takes its shape. */
+.cluster-person-picture { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+:where(*):has(> .cluster-person-picture) { overflow: hidden; }

@@ -22,6 +22,7 @@ import { promptCluster } from "../../components/cluster-dialog-service";
 import { usePalettes } from "../palettes/palette-store";
 
 import "./notes.css";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 export type NoteDoc = { id: string; title: string; body: string; revision: number; updatedAt?: string };
 type NoteStyle = { font: string; size: number };
@@ -52,7 +53,7 @@ const SLASH_ITEMS: SlashItem[] = [
   { id: "divider", label: "Divider", hint: "---", icon: "minus", keywords: "divider rule line hr separator" },
 ];
 
-type NoteVersion = { id: string; versionNumber: number; title: string; body?: string | null; createdAt: string; actorName?: string | null };
+type NoteVersion = { id: string; versionNumber: number; title: string; body?: string | null; createdAt: string; actorId?: string | null; actorName?: string | null };
 const ZOOMS = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
 const when = (value: string) => new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -549,7 +550,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       <div className="pj-notes__title">{doc ? <ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); view.current?.focus(); } }} /> : null}</div>
       <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
-      <span className="pj-notes__people">{others.slice(0, 6).map((person) => <button type="button" key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}${caretOf(person) ? " · go to" : ""}`} style={{ background: collaborationColor(person.userId) }} onClick={() => jumpTo(person)}>{person.userName.slice(0, 1).toUpperCase()}</button>)}</span>
+      <span className="pj-notes__people">{others.slice(0, 6).map((person) => <button type="button" key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}${caretOf(person) ? " · go to" : ""}`} style={{ background: collaborationColor(person.userId), "--person-color": collaborationColor(person.userId) } as CSSProperties} onClick={() => jumpTo(person)}><PersonPicture userId={person.userId} name={person.userName} /></button>)}</span>
       <button type="button" className="pj-notes__comments" title="Outline" aria-label="Outline" aria-pressed={outline} onClick={toggleOutline}><LibraryIcon set="tabler" name="list-tree" /></button>
       {sideButton("history", "history", "Version history")}
       <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(view.current && !view.current.state.selection.empty) ? setRailOpen(false) : commentOnSelection()}>
@@ -671,7 +672,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
           <button type="button" aria-current={!preview} onClick={() => setPreview(null)}><span>Current</span><small>{syncLabel}</small></button>
           {versions === null ? <p>Loading…</p> : !versions.length ? <p>Earlier versions appear here as the note is edited.</p>
             : versions.map((version) => <button key={version.id} type="button" aria-current={preview?.id === version.id} onClick={() => void openVersion(version)}>
-              <span>{when(version.createdAt)}</span><small>{version.actorName || "Someone"}</small>
+              <span>{when(version.createdAt)}</span><small><i className="pj-notes__who"><PersonPicture userId={version.actorId} name={version.actorName || "Someone"} /></i>{version.actorName || "Someone"}</small>
             </button>)}
         </div> : null}
         {side === "comments" ? <>

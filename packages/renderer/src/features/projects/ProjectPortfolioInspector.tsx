@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import type { Project, UserActivitySummary, WhiteboardSummary } from "../application/application-models";
 import { formatProjectDate, projectScheduleMeta } from "./project-portfolio-model";
 import { runtimeStyle } from "../../core/runtime-style";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 export function ProjectPortfolioInspector({ project, health, schedule, completeness, source, status, whiteboards, members, checklist, gaps, buildPlan, videoProject = false, onOpenProject, onOpenBoard, onOpenWhiteboard, onOpenTimeline, onOpenBuilds, onOpenActivity, onOpenReports }: {
   project: Project | null;
@@ -68,7 +69,7 @@ export function ProjectPortfolioInspector({ project, health, schedule, completen
       </section> : null}
       {members.length ? <section className="pl-insp__section">
         <h3>Team <span>{members.length}</span></h3>
-        <div className="pl-insp__team">{members.slice(0, 10).map((member) => member.avatarUrl ? <img loading="lazy" decoding="async" key={member.id} src={member.avatarUrl} alt={member.displayName || member.username} title={member.displayName || member.username} /> : <span key={member.id} title={member.displayName || member.username}>{(member.displayName || member.username).slice(0, 1).toUpperCase()}</span>)}</div>
+        <div className="pl-insp__team">{members.slice(0, 10).map((member) => <span key={member.id} title={member.displayName || member.username}><PersonPicture userId={member.id} name={member.displayName || member.username} imageUrl={member.avatarUrl} /></span>)}</div>
       </section> : null}
       {summary || project.clientName || (project.tags || []).length ? <section className="pl-insp__section">
         <h3>Brief</h3>

@@ -10,6 +10,7 @@ import { collectBoardCards } from "./projects-utils";
 import "./project-overview.css";
 import type { Board, Card, Project, TicketCard, User } from "../application/application-models";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 type Filter = "mine" | "open" | "done" | "all";
 type Milestone = { id: string; title: string; startsAt: string; total: number; done: number };
@@ -149,7 +150,7 @@ export function ProjectWorkList({ project, currentUser, users, canContribute, on
         </ClusterButton>
         {card.priority === "urgent" || card.priority === "high" ? <span className="pj-tag" data-tone={card.priority === "urgent" ? "danger" : "warning"}>{card.priority === "urgent" ? "Urgent" : "High"}</span> : null}
         {due ? <span className="pj-tag" data-tone={due.tone}>{due.text}</span> : null}
-        {assignee ? <span className="pj-work__who" title={assignee}>{assignee.slice(0, 1).toUpperCase()}</span> : null}
+        {assignee ? <span className="pj-work__who" title={assignee}><PersonPicture userId={card.assigneeId} name={assignee} /></span> : null}
         {canContribute ? <ClusterActionMenu iconOnly label={`${card.title} actions`} items={rowMenu(card)} /> : null}
       </li>;
     })}</ul> : <p className="pv-empty">{filter === "mine" ? "Nothing assigned to you." : filter === "done" ? "Nothing finished yet." : boards.length ? "No work here yet." : "Add a board to start tracking work."}</p>}

@@ -16,6 +16,7 @@ import { PeopleAccountProvisioningWizard } from "../people/PeopleAccountProvisio
 import { useAccountProvisioning } from "../people/use-account-provisioning";
 import "./admin-users.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 /* Admin → Users. Every account in one dense list; the status views
    (All, Needs setup, Restricted, …) nest under Users in the Admin nav.
@@ -230,10 +231,9 @@ export function AdminUsersPage({ currentUser, onOpenPerson, startCreating = fals
       </div>
       {accounts.map((account) => {
         const state = stateOf(account);
-        const initial = (account.displayName || account.username).slice(0, 1).toUpperCase();
         return <div key={account.id} className="au-row" role="row" data-archived={account.archived || undefined}>
           <ClusterButton unstyled type="button" className="au-person" role="cell" onClick={() => onOpenPerson(account.id)}>
-            {account.avatarUrl ? <img src={account.avatarUrl} alt="" loading="lazy" decoding="async" /> : <span className="au-avatar" aria-hidden="true">{initial}</span>}
+            <span className="au-avatar" aria-hidden="true"><PersonPicture userId={account.id} name={account.displayName || account.username} imageUrl={account.avatarUrl} /></span>
             <span className="au-person__copy"><strong>{account.displayName || account.username}</strong><small>@{account.username}{account.email ? ` · ${account.email}` : ""}</small></span>
           </ClusterButton>
           <span role="cell" className="au-role"><b>{roleLabel(account.workspaceRole)}</b>{account.accountType !== "employee" ? <em>{account.accountType}</em> : null}</span>

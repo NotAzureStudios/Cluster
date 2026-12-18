@@ -12,6 +12,7 @@ import { runtimeStyle } from "../../core/runtime-style";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterContextMenuSurface, useClusterContextMenu } from "../../components/ClusterContextMenu";
 import "./board-card.css";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 function priorityIcon(priority: Priority) {
   if (priority === "urgent") return "!!";
@@ -22,10 +23,6 @@ function priorityIcon(priority: Priority) {
 
 export function isCardOverdue(value?: string | null) {
   return boardCardOverdue(value);
-}
-
-function memberInitial(member?: UserActivitySummary) {
-  return (member?.displayName || member?.username || "?").slice(0, 1).toUpperCase();
 }
 
 export const BoardCardTile = memo(function BoardCardTile({ card, onOpen, onMove, onReorder, canMovePrevious, canMoveNext, canMoveUp, canMoveDown, density, liveEditor, userById, currentUserId, labelDefinitions, listDone = false, blocked = false }: { card: Card; onOpen: (card: Card) => void; onMove?: (card: Card, direction: "previous" | "next") => void; onReorder?: (card: Card, direction: "up" | "down") => void; canMovePrevious?: boolean; canMoveNext?: boolean; canMoveUp?: boolean; canMoveDown?: boolean; density: "compact" | "comfortable"; liveEditor?: CollaborationPresence | null; userById: Map<string, UserActivitySummary>; currentUserId: string; labelDefinitions: BoardLabelDefinition[]; listDone?: boolean; blocked?: boolean }) {
@@ -86,7 +83,7 @@ export const BoardCardTile = memo(function BoardCardTile({ card, onOpen, onMove,
           {card.estimatePoints != null && <span className="tc-badge tc-badge--points" title="Estimate">{card.estimatePoints}</span>}
           {!listDone && stateAgeDays > 0 && density === "comfortable" && <span className="tc-badge" title="Days in this column">{stateAgeDays}d</span>}
           {members.length > 0 && <span className="tc-members" aria-label={`${members.length} members`}>
-            {members.slice(0, 3).map((member) => <span key={member.id} title={`${displayUserName(member)}${card.assigneeId === member.id ? " · lead" : ""}`}>{member.avatarUrl ? <img loading="lazy" decoding="async" src={member.avatarUrl} alt="" /> : memberInitial(member)}</span>)}
+            {members.slice(0, 3).map((member) => <span key={member.id} title={`${displayUserName(member)}${card.assigneeId === member.id ? " · lead" : ""}`}><PersonPicture userId={member.id} name={displayUserName(member)} imageUrl={member.avatarUrl} /></span>)}
             {members.length > 3 && <span>+{members.length - 3}</span>}
           </span>}
         </span>

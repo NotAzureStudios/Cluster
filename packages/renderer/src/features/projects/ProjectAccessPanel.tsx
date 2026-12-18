@@ -21,6 +21,7 @@ import type {
 } from "../application/application-models";
 import "./project-access.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 type AccessExplainAction = "view" | "contribute" | "manage";
 type AccessPerson = {
@@ -463,7 +464,7 @@ export function ProjectAccessPanelFeature({ project, media, currentUser, helpers
         <ul className="pa-people">
           {visiblePeople.map((person) => <li key={person.userId} data-open={explainOpen === person.userId || undefined}>
             <button type="button" className="pa-person" aria-expanded={explainOpen === person.userId} onClick={() => openExplain(person.userId)}>
-              {person.avatarUrl ? <img src={person.avatarUrl} alt="" /> : <span className="pa-avatar" aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>}
+              <span className="pa-avatar" aria-hidden="true"><PersonPicture userId={person.userId} name={person.name} imageUrl={person.avatarUrl} /></span>
               <span className="pa-person__name"><b>{person.name}</b><small>{levelLabel(person.role)}</small></span>
               <span className="pa-level" data-level={person.level}><i />{person.level === "none" ? "No access" : levelLabel(person.level)}</span>
               <span className="pa-reason" data-kind={person.reason.kind}>{person.reason.label}</span>

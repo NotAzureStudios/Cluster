@@ -6,6 +6,7 @@ import { COLLABORATION_HEARTBEAT_MS, COLLABORATION_POLL_INTERVAL_MS, collaborati
 import { collaborationMutationQueue, discardCollaborationMutation, flushCollaborationMutationQueue, retryCollaborationMutation, sendOrQueueCollaborationMutation, subscribeCollaborationMutationQueue, type CollaborationMutation } from "./offlineQueue";
 import { runtimeStyle } from "../../core/runtime-style";
 import { ClusterButton } from "../../components/ClusterButton";
+import { PersonPicture } from "../../components/PersonAvatar";
 
 export type CollaborationEntityRef = { entityType: string; entityId: string; label?: string | null };
 export type CollaborationPresence = {
@@ -457,7 +458,7 @@ export function CollaborationStrip({ presence, actions, currentUserId, followedU
       {active.length ? active.slice(0, 10).map((item) => {
         const presenceDetail = [item.declaredStatus || item.availability, item.clockState === "break" ? "on break" : item.clockState === "in" ? "clocked in" : item.clockState === "out" ? "clocked out" : null, item.workContext?.projectName, item.workContext?.branch].filter(Boolean).join(" · ");
         const label = `${item.userName}${item.userId === currentUserId ? " (you)" : ""}${presenceDetail ? ` · ${presenceDetail}` : ""}${item.activity ? ` · ${item.activity}` : ""}${item.editing?.label ? ` · editing ${item.editing.label}` : ""}`;
-        const avatar = <>{item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : item.userName.slice(0, 1).toUpperCase()}<i style={runtimeStyle({ background: collaborationColor(item.userId) })} /></>;
+        const avatar = <><PersonPicture userId={item.userId} name={item.userName} imageUrl={item.avatarUrl} /><i style={runtimeStyle({ background: collaborationColor(item.userId) })} /></>;
         return onFollowUser && item.userId !== currentUserId
           ? <ClusterButton unstyled type="button" className={`collaboration-avatar-v193 ${followedUserId === item.userId ? "following" : ""}`} key={`${item.userId}-${item.clientId || "default"}`} title={`${label}${followedUserId === item.userId ? " · following" : " · click to follow"}`} onClick={() => onFollowUser(item)}>{avatar}</ClusterButton>
           : <span className="collaboration-avatar-v193" key={`${item.userId}-${item.clientId || "default"}`} title={label}>{avatar}</span>;
