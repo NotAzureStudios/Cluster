@@ -53,6 +53,20 @@ static class ExplorerCheck
             await drive.SyncAsync();
             Check("a rename made while Cluster was closed reaches the Library", server.Saw("PATCH /api/desktop-libraries/new1/rename"));
             Check("renamed files aren't uploaded again", server.Seen.Count(r => r == "POST /api/uploads") == 1 && !server.Saw("GET /files/readme"));
+
+            var fresh = Path.Combine(root, "Fresh.txt");
+            await File.WriteAllTextAsync(fresh, "edited on this PC");
+            await drive.SyncAsync();
+            Check("an edit uploads a new version", server.Revision("new1") == 3);
+
+            // Someone else saves first: their version comes down, yours is kept beside it.
+            server.EditElsewhere("new1");
+            await File.WriteAllTextAsync(fresh, "edited again here");
+            await drive.SyncAsync();
+            var copy = Path.Combine(root, "Fresh (conflicted copy from Alex).txt");
+            Check("a conflicting edit is kept as a copy", File.Exists(copy) && await File.ReadAllTextAsync(copy) == "edited again here");
+            Check("the other person's version is what's in the file", await File.ReadAllTextAsync(fresh) == "theirs");
+            Check("the conflicted copy uploads as its own file", server.Saw("POST /api/desktop-libraries/from-upload") && server.Revision("new2") == 1);
             if (failed > 0) Console.WriteLine("  server saw:\n    " + string.Join("\n    ", server.Seen));
         }
         catch (Exception e)
@@ -118,23 +132,24 @@ static class ExplorerCheck
                 ("GET", "/api/auth/csrf") => new JsonObject { ["token"] = "check" },
                 ("GET", "/api/desktop-libraries/mount-manifest") => Manifest(),
                 ("GET", "/files/hero") => null!,
+                ("GET", _) when path.StartsWith("/files/new") => null!,
                 ("POST", "/api/uploads") => new JsonObject { ["uploadId"] = "up1", ["transferMode"] = "chunked", ["chunkSize"] = 262144 },
                 ("PUT", "/api/uploads/up1/chunks") => new JsonObject { ["receivedBytes"] = _received += Encoding.UTF8.GetByteCount(body) },
                 ("POST", "/api/uploads/up1/complete") => new JsonObject { ["ok"] = true },
-                ("POST", "/api/desktop-libraries/from-upload") => Added("new1", body),
+                ("POST", "/api/desktop-libraries/from-upload") => Saved(body),
                 ("PATCH", _) when path.EndsWith("/rename") => Renamed(path.Split('/')[3], body),
                 ("DELETE", "/api/library/hero") => Removed("hero"),
                 _ => new JsonObject { ["ok"] = false, ["error"] = $"Not in the stub: {request.HttpMethod} {path}" },
             };
-            if (path == "/files/hero")
+            if (path.StartsWith("/files/"))
             {
-                var bytes = Encoding.UTF8.GetBytes(Hero);
+                var bytes = Encoding.UTF8.GetBytes(path == "/files/hero" ? Hero : "theirs");
                 var from = request.Headers["Range"] is { } range ? long.Parse(range["bytes=".Length..].TrimEnd('-')) : 0;
                 context.Response.StatusCode = from > 0 ? 206 : 200;
                 await context.Response.OutputStream.WriteAsync(bytes.AsMemory((int)from));
                 return;
             }
-            if (reply is JsonObject o && o["ok"]?.GetValue<bool>() == false) context.Response.StatusCode = 404;
+            if (reply is JsonObject o && o["ok"]?.GetValue<bool>() == false) context.Response.StatusCode = o["conflict"] is null ? 404 : 409;
             context.Response.ContentType = "application/json";
             await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(reply.ToJsonString()));
         }
@@ -151,11 +166,39 @@ static class ExplorerCheck
 
         JsonObject Find(string id) => _entries.First(e => e["id"]!.GetValue<string>() == id);
 
-        JsonObject Added(string id, string body)
+        int _added;
+
+        public int Revision(string id) { lock (_entries) return _entries.FirstOrDefault(e => e["id"]!.GetValue<string>() == id)?["revision"]?.GetValue<int>() ?? 0; }
+
+        /// <summary>Another person saves a new version of the file.</summary>
+        public void EditElsewhere(string id)
         {
-            var name = JsonNode.Parse(body)!["originalName"]!.GetValue<string>();
-            lock (_entries) _entries.Add(Entry(id, null, "file", name, 15, $"/files/{id}"));
-            return Item(id, 1);
+            lock (_entries)
+            {
+                var entry = Find(id);
+                entry["revision"] = entry["revision"]!.GetValue<int>() + 1;
+                entry["sizeBytes"] = "theirs".Length;
+            }
+        }
+
+        /// <summary>A new file, or a new version of one (refused if someone else saved first).</summary>
+        JsonObject Saved(string body)
+        {
+            var request = JsonNode.Parse(body)!;
+            lock (_entries)
+            {
+                if (request["itemId"]?.GetValue<string>() is { } id)
+                {
+                    var entry = Find(id);
+                    var revision = entry["revision"]!.GetValue<int>();
+                    if (request["expectedRevision"]?.GetValue<int>() != revision) return new JsonObject { ["ok"] = false, ["conflict"] = true };
+                    entry["revision"] = revision + 1;
+                    return Item(id, revision + 1);
+                }
+                var added = $"new{++_added}";
+                _entries.Add(Entry(added, null, "file", request["originalName"]!.GetValue<string>(), 15, $"/files/{added}"));
+                return Item(added, 1);
+            }
         }
 
         JsonObject Renamed(string id, string body)
