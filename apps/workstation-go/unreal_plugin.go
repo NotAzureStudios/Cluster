@@ -428,10 +428,13 @@ func (s *service) installUnrealPlugin(ctx context.Context, report operationProgr
 	if err := replaceDirectory(payload, project.pluginDir()); err != nil {
 		return fmt.Errorf("Couldn't install the plugin (is Unreal Editor still open?): %w", err)
 	}
-	if err := excludeFromGit(project.repo.RootPath, project.pluginDir()); err != nil {
+	if err := excludeFromGit(project.repo.RootPath, project.pluginDir(), true, excludePluginNote); err != nil {
 		return fmt.Errorf("The plugin is installed, but Git may show it as a change: %w", err)
 	}
-	selectClusterProvider(filepath.Dir(project.file))
+	// The provider choice lives in Saved/, which a repository without Unreal's ignore rules would commit.
+	projectDir := filepath.Dir(project.file)
+	_ = excludeFromGit(project.repo.RootPath, sourceControlSettingsPath(projectDir), false, excludeSettingsNote)
+	selectClusterProvider(projectDir)
 	rec := s.unreal().record(project.key)
 	if !rec.Managed {
 		rec = unrealPluginRecord{Managed: true, AutoUpdate: true}
@@ -448,7 +451,7 @@ func (s *service) removeUnrealPlugin(ctx context.Context, report operationProgre
 	if err := os.RemoveAll(project.pluginDir()); err != nil {
 		return fmt.Errorf("Couldn't remove the plugin (is Unreal Editor still open?): %w", err)
 	}
-	_ = includeInGit(project.repo.RootPath, project.pluginDir())
+	_ = includeInGit(project.repo.RootPath, project.pluginDir(), true)
 	deselectClusterProvider(filepath.Dir(project.file))
 	return s.unreal().setRecord(project.key, unrealPluginRecord{Removed: true})
 }
@@ -565,9 +568,14 @@ func copyTree(source, target string) error {
 	})
 }
 
-// excludeFromGit keeps the installed plugin out of commits, on this computer only.
-func excludeFromGit(repoRoot, dir string) error {
-	file, line := excludeEntry(repoRoot, dir)
+const (
+	excludePluginNote   = "# Cluster: Unreal plugin installed on this computer"
+	excludeSettingsNote = "# Cluster: your revision control choice in Unreal"
+)
+
+// excludeFromGit keeps a path out of commits, on this computer only (.git/info/exclude).
+func excludeFromGit(repoRoot, target string, isDir bool, note string) error {
+	file, line := excludeEntry(repoRoot, target, isDir)
 	if file == "" {
 		return nil
 	}
@@ -584,18 +592,22 @@ func excludeFromGit(repoRoot, dir string) error {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	return os.WriteFile(file, []byte(text+"# Cluster's Unreal plugin, installed on this computer\n"+line+"\n"), 0o644)
+	return os.WriteFile(file, []byte(text+note+"\n"+line+"\n"), 0o644)
 }
 
-func includeInGit(repoRoot, dir string) error {
-	file, line := excludeEntry(repoRoot, dir)
+// includeInGit takes back an exclude line Cluster added, with its note.
+func includeInGit(repoRoot, target string, isDir bool) error {
+	file, line := excludeEntry(repoRoot, target, isDir)
 	data, err := os.ReadFile(file)
 	if file == "" || err != nil {
 		return nil
 	}
 	var kept []string
 	for _, existing := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
-		if strings.TrimSpace(existing) == line || existing == "# Cluster's Unreal plugin, installed on this computer" {
+		if strings.TrimSpace(existing) == line {
+			if n := len(kept); n > 0 && strings.HasPrefix(kept[n-1], "# Cluster: ") {
+				kept = kept[:n-1]
+			}
 			continue
 		}
 		kept = append(kept, existing)
@@ -607,24 +619,28 @@ func includeInGit(repoRoot, dir string) error {
 	return os.WriteFile(file, []byte(text), 0o644)
 }
 
-func excludeEntry(repoRoot, dir string) (string, string) {
+func excludeEntry(repoRoot, target string, isDir bool) (string, string) {
 	dotGit := gitDir(repoRoot)
 	if dotGit == "" {
 		return "", ""
 	}
 	// A worktree shares its exclude file with the main repository.
 	if common, err := os.ReadFile(filepath.Join(dotGit, "commondir")); err == nil {
-		target := strings.TrimSpace(string(common))
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(dotGit, target)
+		dir := strings.TrimSpace(string(common))
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(dotGit, dir)
 		}
-		dotGit = filepath.Clean(target)
+		dotGit = filepath.Clean(dir)
 	}
-	rel, err := filepath.Rel(repoRoot, dir)
+	rel, err := filepath.Rel(repoRoot, target)
 	if err != nil {
 		return "", ""
 	}
-	return filepath.Join(dotGit, "info", "exclude"), "/" + filepath.ToSlash(rel) + "/"
+	line := "/" + filepath.ToSlash(rel)
+	if isDir {
+		line += "/"
+	}
+	return filepath.Join(dotGit, "info", "exclude"), line
 }
 
 // Source control settings are per user (Saved/), so choosing Cluster changes nothing for the team.

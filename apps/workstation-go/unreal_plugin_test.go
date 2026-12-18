@@ -117,11 +117,11 @@ func TestInstallingThePluginIntoACodeProject(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(plugin, "Intermediate")); err == nil {
 		t.Fatal("build output from elsewhere must not be copied")
 	}
-	if status := gitT(t, repo.RootPath, "status", "--porcelain", "--untracked-files=all"); strings.Contains(status, "Plugins/") {
-		t.Fatalf("the plugin must stay out of Git: %s", status)
+	if status := gitT(t, repo.RootPath, "status", "--porcelain", "--untracked-files=all"); strings.Contains(status, "Plugins/") || strings.Contains(status, "Saved/") {
+		t.Fatalf("the plugin and the per-user provider choice must stay out of Git, even without Unreal ignore rules: %s", status)
 	}
 	exclude, _ := os.ReadFile(filepath.Join(repo.RootPath, ".git", "info", "exclude"))
-	if strings.Count(string(exclude), "/Game/Plugins/ClusterSourceControl/") != 1 {
+	if strings.Count(string(exclude), "/Game/Plugins/ClusterSourceControl/") != 1 || !strings.Contains(string(exclude), "/Game/Saved/Config/") {
 		t.Fatalf("exclude file: %s", exclude)
 	}
 	settings, _ := os.ReadFile(sourceControlSettingsPath(filepath.Join(repo.RootPath, "Game")))
@@ -255,7 +255,7 @@ func TestRemovingThePlugin(t *testing.T) {
 	project := map[string]any{"repositoryId": repo.ID, "project": "Game/Archipelago.uproject"}
 	out, _, _ := svc.unrealPluginInstall(project)
 	waitOpT(t, svc, out.(map[string]any)["operation"].(*operation))
-	writeT(t, repo.RootPath, ".git/info/exclude", strings.Replace(string(mustReadT(t, filepath.Join(repo.RootPath, ".git", "info", "exclude"))), "# Cluster", "*.log\n# Cluster", 1))
+	writeT(t, repo.RootPath, ".git/info/exclude", strings.Replace(string(mustReadT(t, filepath.Join(repo.RootPath, ".git", "info", "exclude"))), excludePluginNote, "*.log\n"+excludePluginNote, 1))
 	out, _, _ = svc.unrealPluginRemove(project)
 	if done := waitOpT(t, svc, out.(map[string]any)["operation"].(*operation)); done.State != "succeeded" {
 		t.Fatalf("remove failed: %s", done.LastError)
@@ -264,8 +264,8 @@ func TestRemovingThePlugin(t *testing.T) {
 		t.Fatal("plugin still there")
 	}
 	exclude := string(mustReadT(t, filepath.Join(repo.RootPath, ".git", "info", "exclude")))
-	if strings.Contains(exclude, "ClusterSourceControl") || !strings.Contains(exclude, "*.log") {
-		t.Fatalf("only Cluster's line should go: %q", exclude)
+	if strings.Contains(exclude, "ClusterSourceControl") || strings.Contains(exclude, excludePluginNote) || !strings.Contains(exclude, "*.log") || !strings.Contains(exclude, excludeSettingsNote+"\n/Game/Saved/Config/") {
+		t.Fatalf("only the plugin's line and note should go: %q", exclude)
 	}
 	if got := pluginStateT(t, svc, "Game/Archipelago.uproject"); got != pluginNotInstalled {
 		t.Fatalf("state = %s", got)
