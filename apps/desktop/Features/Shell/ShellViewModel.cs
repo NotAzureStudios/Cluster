@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Cluster.Desktop.Core;
 using Cluster.Desktop.Core.Library;
+using Cluster.Desktop.Core.Transfers;
 using Cluster.Desktop.Features.SignIn;
 using Cluster.Desktop.Features.SourceControl;
 
@@ -148,6 +149,24 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public string BrokerEpoch { get; private set; } = Guid.NewGuid().ToString("N");
     public WorkstationClient? Engine => _engine;
 
+    /// <summary>This server's uploads and downloads; null while signed out.</summary>
+    public TransferQueue? Transfers { get; private set; }
+    /// <summary>Raised from any thread when a transfer changes.</summary>
+    public event Action? TransfersChanged;
+
+    async Task UseTransfersAsync(ServerClient? client)
+    {
+        if (Transfers is { } old) { Transfers = null; await old.DisposeAsync(); }
+        if (client is not null)
+        {
+            var queue = new TransferQueue(client, Path.Combine(AppStore.ProfileFolder(client.BaseUrl.ToString()), "transfers.json"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
+            queue.Changed += () => TransfersChanged?.Invoke();
+            Transfers = queue;
+        }
+        TransfersChanged?.Invoke();
+    }
+
     /// <summary>A cluster:// link for the web screens to open.</summary>
     public event Action<string>? LinkOpened;
     /// <summary>A shortcut's command for the web screens: "command-palette" or "quick-create".</summary>
@@ -259,6 +278,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         BrokerEpoch = Guid.NewGuid().ToString("N");
         Server = client;
         client.SignedOut += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { Ready = false; NeedsSignIn = true; });
+        await UseTransfersAsync(client);
         await EnterAsync(user, client.BaseUrl.Host);
         await ApplyStudioToolsAsync(client);
         await SignInGitAsync(client);
@@ -479,6 +499,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 try { await _engine.SetCredentialsAsync(Server.BaseUrl, "", null); } catch (WorkstationException) { }
             }
             await StopLibraryAsync();
+            await UseTransfersAsync(null);
             await Server.SignOutAsync();
             _store.SetSession(url, null);
         }
@@ -496,6 +517,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        Transfers?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
         _engine?.Dispose();
         Server?.Dispose();
     }

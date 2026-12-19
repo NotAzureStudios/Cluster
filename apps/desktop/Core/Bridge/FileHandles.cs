@@ -36,7 +36,7 @@ public sealed class FileHandles
         if (!directory && !writable && File.Exists(path))
         {
             result["sizeBytes"] = new FileInfo(path).Length;
-            result["mimeType"] = Mime.For(path);
+            result["mimeType"] = MimeTypes.For(path);
         }
         if (writable) result["writableDestination"] = true;
         return result;
@@ -60,18 +60,4 @@ public sealed class FileHandles
         var now = _now();
         foreach (var expired in _items.Where(i => i.Value.Expires <= now).Select(i => i.Key).ToList()) _items.Remove(expired);
     }
-}
-
-public static class Mime
-{
-    static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".gif"] = "image/gif", [".webp"] = "image/webp", [".svg"] = "image/svg+xml",
-        [".mp4"] = "video/mp4", [".mov"] = "video/quicktime", [".webm"] = "video/webm", [".mkv"] = "video/x-matroska",
-        [".mp3"] = "audio/mpeg", [".wav"] = "audio/wav", [".ogg"] = "audio/ogg", [".flac"] = "audio/flac",
-        [".pdf"] = "application/pdf", [".zip"] = "application/zip", [".json"] = "application/json", [".txt"] = "text/plain", [".md"] = "text/markdown",
-        [".csv"] = "text/csv", [".glb"] = "model/gltf-binary", [".gltf"] = "model/gltf+json", [".fbx"] = "application/octet-stream",
-    };
-
-    public static string For(string path) => Types.TryGetValue(Path.GetExtension(path), out var type) ? type : "application/octet-stream";
 }

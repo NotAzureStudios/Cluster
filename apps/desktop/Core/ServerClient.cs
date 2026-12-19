@@ -5,10 +5,14 @@ using System.Text.Json.Nodes;
 
 namespace Cluster.Desktop.Core;
 
-public sealed class ApiException(int status, string code, string message) : Exception(message)
+public sealed class ApiException(int status, string code, string message, JsonNode? details = null) : Exception(message)
 {
     public int Status { get; } = status;
     public string Code { get; } = code;
+    /// <summary>The refusal's JSON body, for fields beyond code and message.</summary>
+    public JsonNode? Details { get; } = details;
+    /// <summary>Worth trying again later: offline, timed out, throttled or a server fault.</summary>
+    public bool Retryable => Status is 0 or 408 or 429 or >= 500;
 }
 
 public sealed record User(string Id, string Username, string? DisplayName, string? PreferredName, string? AvatarUrl, bool? IsAdmin)
@@ -129,7 +133,10 @@ public sealed class ServerClient : IDisposable
     {
         var request = await BuildAsync(method, path, content, ct);
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        {
+            request.Headers.Remove(name);
             if (!request.Headers.TryAddWithoutValidation(name, value)) request.Content?.Headers.TryAddWithoutValidation(name, value);
+        }
         var response = await TransmitAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.IsSuccessStatusCode) return response;
         using (response) throw await ErrorAsync(response, path.Split('?', 2)[0], ct);
@@ -173,7 +180,7 @@ public sealed class ServerClient : IDisposable
         try { var text = await response.Content.ReadAsStringAsync(ct); json = text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { }
         if (status == 401 && !route.StartsWith("/api/auth/", StringComparison.Ordinal)) { _csrf = null; SignedOut?.Invoke(); }
         return new ApiException(status, json?["code"]?.GetValue<string>() ?? $"HTTP_{status}",
-            json?["error"]?.GetValue<string>() ?? json?["message"]?.GetValue<string>() ?? $"The server answered {status}.");
+            json?["error"]?.GetValue<string>() ?? json?["message"]?.GetValue<string>() ?? $"The server answered {status}.", json);
     }
 
     async Task<JsonNode?> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct, bool retried = false)

@@ -9,6 +9,7 @@ public static class Program
     internal static SingleInstance? Instance { get; private set; }
     /// <summary>The cluster:// link Cluster was opened with, if any.</summary>
     internal static string? StartupLink { get; private set; }
+    internal static CrashReports? Crashes { get; private set; }
 
     [STAThread]
     public static int Main(string[] args)
@@ -16,7 +17,18 @@ public static class Program
         Instance = SingleInstance.Claim(args);
         if (Instance is null) return 0;
         StartupLink = DeepLink.Find(args);
-        try { return BuildApp().StartWithClassicDesktopLifetime(args); }
+        Crashes = CrashReports.Start(Path.Combine(AppStore.Folder, "Crashes"));
+        try
+        {
+            var code = BuildApp().StartWithClassicDesktopLifetime(args);
+            Crashes.CleanExit();
+            return code;
+        }
+        catch (Exception e)
+        {
+            Crashes.Write(e, "fatal");
+            throw;
+        }
         finally { Instance.Dispose(); }
     }
 

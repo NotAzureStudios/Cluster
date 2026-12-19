@@ -43,6 +43,7 @@ Check("mirror state round-trips", loaded.Items.Count == 2 && loaded.At("art/hero
 File.Delete(file);
 
 await BridgeChecks.RunAsync(Check);
+await TransferChecks.RunAsync(Check);
 
 #if WINDOWS
 if (args.Contains("--explorer")) failures += await ExplorerCheck.RunAsync(Check);

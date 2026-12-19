@@ -23,7 +23,9 @@ public partial class App : Application
             // Closing the window keeps Cluster in the tray; Quit in the tray ends it.
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var store = AppStore.Open();
-            var app = new DesktopApp(store, OsIntegration.CreateShortcuts());
+            var app = new DesktopApp(store, OsIntegration.CreateShortcuts(), Program.Crashes);
+            // A crash on the UI thread is written down before Cluster closes.
+            Dispatcher.UIThread.UnhandledException += (_, e) => Program.Crashes?.Write(e.Exception, "ui");
             OsIntegration.Register(SaveIcon());
             var shell = new ShellViewModel(app, WorkstationHost.ForCurrentInstall());
             var window = new MainWindow { DataContext = shell };

@@ -34,12 +34,14 @@ public partial class WebPane : UserControl, IWebHost
                 _shell.PropertyChanged -= OnShellChanged;
                 _shell.LinkOpened -= OnLink;
                 _shell.CommandRequested -= OnCommand;
+                _shell.TransfersChanged -= OnTransfers;
             }
             _shell = DataContext as ShellViewModel;
             _bridge = _shell is null ? null : new NativeBridge(_shell.App, _shell, this);
             if (_shell is not null)
             {
                 _shell.PropertyChanged += OnShellChanged;
+                _shell.TransfersChanged += OnTransfers;
                 if (FixedRoute is null)
                 {
                     _shell.LinkOpened += OnLink;
@@ -129,6 +131,13 @@ public partial class WebPane : UserControl, IWebHost
     /// <summary>Hands a link to the web app, or holds it until the app is listening.</summary>
     void OnLink(string link) => _ = _web?.InvokeScript(
         $"(function(u){{if(window.__clusterDeepLinkReady)window.dispatchEvent(new CustomEvent('cluster:desktop-deep-link',{{detail:u}}));else(window.__clusterPendingDeepLinks=window.__clusterPendingDeepLinks||[]).push(u)}})({Js(link)})");
+
+    /// <summary>Transfers change on a background thread; the page hears about it on the UI thread.</summary>
+    void OnTransfers() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        if (_bridge is null || _loadedFor is null || !_onServer) return;
+        _ = _web?.InvokeScript($"window.__clusterNativeEventDeliver && window.__clusterNativeEventDeliver({_bridge.TransferEvent()})");
+    });
 
     void OnCommand(string command) => _ = _web?.InvokeScript($"window.dispatchEvent(new CustomEvent('cluster-native-command',{{detail:{{command:{Js(command)}}}}}))");
 

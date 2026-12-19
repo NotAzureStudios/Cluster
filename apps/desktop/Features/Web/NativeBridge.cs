@@ -4,6 +4,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Cluster.Desktop.Core;
 using Cluster.Desktop.Core.Bridge;
+using Cluster.Desktop.Core.Transfers;
 using Cluster.Desktop.Features.Shell;
 
 namespace Cluster.Desktop.Features.Web;
@@ -39,10 +40,26 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         "runtime.info", "session.status", "session.clear", "notification.status", "notification.show", "clipboard.status", "clipboard.readText",
         "clipboard.writeText", "dialog.pickFiles", "dialog.pickDirectory", "dialog.saveFile", "file.open", "file.reveal", "navigation.back",
         "navigation.forward", "window.reload", "window.workspace.open", "window.serverProfiles", "window.kiosk.status", "shortcut.global.status",
-        "shortcut.global.setEnabled", "workspace.recent",
+        "shortcut.global.setEnabled", "workspace.recent", "transfer.list", "transfer.status", "transfer.claim", "transfer.download",
+        "transfer.uploadProjectFile", "transfer.pause", "transfer.resume", "transfer.retry", "transfer.cancel", "transfer.remove", "transfer.retryAll",
+        "transfer.open", "transfer.reveal", "diagnostics.startup", "diagnostics.preview", "diagnostics.export",
     ];
 
+    static readonly HashSet<string> AssetRoles = ["source", "derived", "proxy", "export", "reference", "deliverable"];
+    static readonly HashSet<string> AssetStatuses = ["active", "review", "approved", "superseded", "archived"];
+    static readonly HashSet<string> EvidenceKinds = ["card", "ticket", "build", "whiteboard", "qa_plan", "qa_session"];
+    static readonly HashSet<string> EvidenceRelationships = ["evidence_for", "references", "informs", "supports"];
+    static readonly System.Text.RegularExpressions.Regex SafeId = new("^[A-Za-z0-9_-]{1,200}$");
+
     readonly FileHandles _handles = new();
+    readonly Dictionary<string, (string Text, string Sha256, DateTimeOffset Expires)> _previews = [];
+
+    /// <summary>The transfer list as an event for the web app.</summary>
+    public string TransferEvent() => new JsonObject
+    {
+        ["schema"] = 1, ["event"] = "transfer.changed", ["profileId"] = shell.ProfileId,
+        ["items"] = shell.Transfers?.Project() ?? new JsonArray(), ["queueStatus"] = QueueStatus(),
+    }.ToJsonString();
 
     /// <summary>The reply to send back, or null when the message wasn't a request.</summary>
     public async Task<string?> HandleAsync(string? body)
@@ -59,6 +76,7 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         }
         catch (BridgeException e) { return request.Refuse(e.Code, e.Message); }
         catch (WorkstationException e) { return request.Refuse(e.Code, e.Message); }
+        catch (TransferFailure e) { return request.Refuse(e.Code, e.Message); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return request.Refuse("NATIVE_FAILED", e.Message); }
     }
 
@@ -110,6 +128,54 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
                 app.ShortcutsOn = r.Flag("enabled") ?? true;
                 return Shortcuts();
             case "workspace.recent": return new JsonArray();
+            case "transfer.status":
+            case "transfer.claim": return QueueStatus();
+            case "transfer.list": return Queue().Project();
+            case "transfer.download":
+                return Accepted(Queue().Download(r.Get("url", 2048) ?? "", r.Get("fileName", 180) ?? "download", r.Get("checksumSha256", 64)));
+            case "transfer.uploadProjectFile": return Accepted(UploadProjectFile(r));
+            case "transfer.pause": Queue().Pause(TransferId(r)); return Ok();
+            case "transfer.resume": Queue().Resume(TransferId(r)); return Ok();
+            case "transfer.retry": Queue().Retry(TransferId(r)); return Ok();
+            case "transfer.cancel": Queue().Cancel(TransferId(r)); return Ok();
+            case "transfer.remove": Queue().Remove(TransferId(r)); return Ok();
+            case "transfer.retryAll": Queue().RetryAll(); return Ok();
+            case "transfer.open":
+            case "transfer.reveal":
+                Launch(Queue().Downloaded(TransferId(r)) ?? throw new BridgeException("TRANSFER_NOT_READY", "That download isn't finished."), r.Capability == "transfer.reveal");
+                return Ok();
+            case "diagnostics.startup":
+            {
+                var crashes = Crashes();
+                return new JsonObject
+                {
+                    ["sessionId"] = crashes.SessionId, ["crashStreak"] = crashes.CrashStreak, ["safeModeRecommended"] = crashes.CrashStreak >= 3,
+                    ["version"] = CrashReports.Version, ["platform"] = CrashReports.Platform,
+                    ["cpuArchitecture"] = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
+                };
+            }
+            case "diagnostics.preview":
+            {
+                var (text, sha) = Crashes().Summary();
+                var id = "dp-" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12));
+                var expires = DateTimeOffset.UtcNow.AddMinutes(10);
+                foreach (var old in _previews.Where(p => p.Value.Expires < DateTimeOffset.UtcNow).Select(p => p.Key).ToList()) _previews.Remove(old);
+                _previews[id] = (text, sha, expires);
+                return new JsonObject
+                {
+                    ["previewId"] = id, ["sha256"] = sha, ["generatedAt"] = DateTimeOffset.UtcNow.ToString("O"), ["expiresAt"] = expires.ToString("O"),
+                    ["sizeBytes"] = System.Text.Encoding.UTF8.GetByteCount(text), ["mimeType"] = "application/json", ["text"] = text,
+                };
+            }
+            case "diagnostics.export":
+            {
+                if (r.Get("previewId", 64) is not { } previewId || !_previews.TryGetValue(previewId, out var preview) || preview.Expires < DateTimeOffset.UtcNow || preview.Sha256 != r.Get("sha256", 64))
+                    throw new BridgeException("DIAGNOSTICS_PREVIEW_EXPIRED", "Prepare the report again.");
+                var destination = _handles.Resolve(r.Get("destinationHandle"), directory: false);
+                if (!destination.Writable) throw new BridgeException("HANDLE_NOT_WRITABLE", "Choose where to save the report.");
+                await File.WriteAllTextAsync(destination.Path, preview.Text);
+                return new JsonObject { ["written"] = true, ["sha256"] = preview.Sha256, ["sizeBytes"] = System.Text.Encoding.UTF8.GetByteCount(preview.Text) };
+            }
             default: throw new BridgeException("NOT_AVAILABLE", "The desktop app doesn't do that yet.");
         }
     }
@@ -126,9 +192,62 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
             ["capabilities"] = capabilities, ["opaqueFileHandles"] = true, ["rawFilesystemPathsExposed"] = false, ["profileIsolation"] = true,
             ["nativeFileWatching"] = false, ["nativeNavigation"] = true, ["nativeRecentWorkspaces"] = false,
             ["workstationService"] = shell.Engine is not null, ["workstationServiceProtocol"] = 1, ["workstationOperationEvents"] = false,
-            ["nativeTransfers"] = false, ["nativeStartupDiagnostics"] = false, ["nativeSaveDialogs"] = true, ["nativeFilesystemDrop"] = false,
+            ["nativeTransfers"] = shell.Transfers is not null, ["nativeStartupDiagnostics"] = app.Crashes is not null, ["nativeSaveDialogs"] = true, ["nativeFilesystemDrop"] = false,
             ["sharedRendererParity"] = true, ["requestProfileBinding"] = true, ["strictPayloadSchemas"] = true,
         };
+    }
+
+    TransferQueue Queue() => shell.Transfers ?? throw new BridgeException("TRANSFER_SESSION_REQUIRED", "Sign in before transferring files.");
+    CrashReports Crashes() => app.Crashes ?? throw new BridgeException("NOT_AVAILABLE", "Crash reports are off in this build.");
+    JsonObject QueueStatus() => new() { ["writable"] = shell.Transfers is not null, ["blockedReason"] = shell.Transfers is null ? "unavailable" : "" };
+    static JsonObject Ok() => new() { ["ok"] = true };
+    static JsonObject Accepted(string transferId) => new() { ["accepted"] = true, ["transferId"] = transferId };
+    static string TransferId(NativeRequest r) => r.Get("transferId", 64) ?? throw new BridgeException("TRANSFER_NOT_FOUND", "Which transfer?");
+
+    /// <summary>A picked file uploaded as a project file, checked the way the server will check it.</summary>
+    string UploadProjectFile(NativeRequest r)
+    {
+        var file = _handles.Resolve(r.Get("handle"), directory: false);
+        var projectId = r.Get("projectId", 80);
+        if (projectId is null || !SafeId.IsMatch(projectId)) throw new BridgeException("TRANSFER_PROJECT_INVALID", "Choose a project.");
+        var title = r.Get("title", 180);
+        var originalName = r.Get("originalName", 180);
+        if (title is null || originalName is null) throw new BridgeException("TRANSFER_METADATA_INVALID", "A file needs a title and a name.");
+        var role = r.Get("assetRole", 32) ?? "source";
+        var status = r.Get("status", 32) ?? "active";
+        if (!AssetRoles.Contains(role) || !AssetStatuses.Contains(status)) throw new BridgeException("TRANSFER_METADATA_INVALID", "That role or status isn't one Cluster knows.");
+        var tags = new JsonArray();
+        if (r.Payload["tags"] is { } tagNode)
+        {
+            if (tagNode is not JsonArray list || list.Count > 40) throw new BridgeException("TRANSFER_METADATA_INVALID", "Too many tags.");
+            foreach (var tag in list)
+            {
+                if (tag is not JsonValue v || !v.TryGetValue<string>(out var text) || text.Trim().Length is 0 or > 60) throw new BridgeException("TRANSFER_METADATA_INVALID", "A tag is empty or too long.");
+                tags.Add(text.Trim());
+            }
+        }
+        var body = new JsonObject
+        {
+            ["title"] = title, ["originalName"] = originalName, ["sizeBytes"] = new FileInfo(file.Path).Length,
+            ["mimeType"] = r.Get("mimeType", 128) ?? "application/octet-stream", ["category"] = r.Get("category", 80) ?? "shared",
+            ["assetRole"] = role, ["status"] = status, ["tags"] = tags,
+        };
+        foreach (var field in new[] { "versionGroupId", "versionLabel", "derivedFromId", "proxyOfId", "exportOfId" })
+            if (r.Get(field, 100) is { } value) body[field] = value;
+        if (r.Payload["versionNumber"] is JsonValue number && number.TryGetValue<double>(out var version) && version is >= 1 and <= 100_000 && version == Math.Floor(version))
+            body["versionNumber"] = (int)version;
+
+        JsonObject? evidence = null;
+        var kind = r.Get("evidenceForKind", 40);
+        var target = r.Get("evidenceForId", 200);
+        var relationship = r.Get("evidenceRelationship", 40);
+        if (kind is not null || target is not null || relationship is not null)
+        {
+            if (kind is null || !EvidenceKinds.Contains(kind) || target is null || !SafeId.IsMatch(target) || relationship is null || !EvidenceRelationships.Contains(relationship))
+                throw new BridgeException("TRANSFER_EVIDENCE_INTENT_INVALID", "That related work isn't valid.");
+            evidence = new JsonObject { ["targetKind"] = kind, ["targetId"] = target, ["relationship"] = relationship };
+        }
+        return Queue().Upload(file.Path, projectId, body, evidence);
     }
 
     JsonObject Notify(NativeRequest r)

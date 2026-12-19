@@ -49,5 +49,17 @@ static class BridgeChecks
             var arrived = await Task.WhenAny(got.Task, Task.Delay(5000)) == got.Task;
             Check("a second launch hands over and steps aside", second is null && arrived && got.Task.Result is ["cluster://open/projects"]);
         }
+
+        // A run that never closes cleanly counts toward the crash streak; a clean exit resets it.
+        var crashFolder = Path.Combine(Path.GetTempPath(), $"crashes-{Guid.NewGuid():N}");
+        var firstRun = CrashReports.Start(crashFolder);
+        var secondRun = CrashReports.Start(crashFolder);
+        Check("an unclean exit starts a crash streak", firstRun.CrashStreak == 0 && secondRun.CrashStreak == 1);
+        secondRun.Write(new InvalidOperationException("boom"), "test");
+        var (summary, sha) = secondRun.Summary();
+        Check("the crash summary holds the crash", summary.Contains("boom") && sha.Length == 64 && System.Text.Json.Nodes.JsonNode.Parse(summary)?["crashStreak"]?.GetValue<int>() == 1);
+        secondRun.CleanExit();
+        Check("a clean exit resets the streak", CrashReports.Start(crashFolder).CrashStreak == 0);
+        Directory.Delete(crashFolder, recursive: true);
     }
 }

@@ -91,54 +91,12 @@ public sealed class LibraryApi(ServerClient server)
     async Task<string> UploadAsync(string path, string name, string mime, CancellationToken ct)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, useAsync: true);
-        var size = file.Length;
-        var session = await Server.PostAsync("/api/uploads", new JsonObject { ["fileName"] = name, ["totalBytes"] = size, ["contentType"] = mime }, ct);
-        var uploadId = session?["uploadId"]?.GetValue<string>() ?? throw new ApiException(0, "UPLOAD", "The server didn't start the upload.");
-        if (session["transferMode"]?.GetValue<string>() == "direct") await UploadDirectAsync(file, uploadId, size, session, ct);
-        else await UploadChunksAsync(file, uploadId, size, session, ct);
-        await Server.PostAsync($"/api/uploads/{uploadId}/complete", new JsonObject(), ct);
+        var uploads = new Uploads(Server);
+        var session = await uploads.StartAsync(name, file.Length, mime, null, ct);
+        var uploadId = Uploads.IdOf(session);
+        await uploads.SendAsync(file, uploadId, session, _ => { }, ct);
+        await uploads.CompleteAsync(uploadId, null, ct);
         return uploadId;
-    }
-
-    async Task UploadChunksAsync(FileStream file, string uploadId, long size, JsonNode? session, CancellationToken ct)
-    {
-        var chunkSize = Math.Clamp(session?["chunkSize"]?.GetValue<int>() ?? 4 << 20, 256 << 10, 8 << 20);
-        var offset = session?["receivedBytes"]?.GetValue<long>() ?? 0;
-        var buffer = new byte[chunkSize];
-        while (offset < size)
-        {
-            file.Position = offset;
-            var read = await file.ReadAtLeastAsync(buffer, (int)Math.Min(chunkSize, size - offset), throwOnEndOfStream: false, ct);
-            if (read == 0) break;
-            var content = new ByteArrayContent(buffer, 0, read);
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            content.Headers.ContentRange = new ContentRangeHeaderValue(offset, offset + read - 1, size);
-            using var response = await Server.SendRawAsync(HttpMethod.Put, $"/api/uploads/{uploadId}/chunks", content, ct: ct);
-            var received = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))?["receivedBytes"]?.GetValue<long>() ?? 0;
-            if (received <= offset) throw new ApiException(0, "UPLOAD_OFFSET", "The upload stalled.");
-            offset = received;
-        }
-    }
-
-    /// <summary>Object storage: each part goes straight to a URL the server signs.</summary>
-    async Task UploadDirectAsync(FileStream file, string uploadId, long size, JsonNode? session, CancellationToken ct)
-    {
-        var part = Math.Max(5L << 20, session?["chunkSize"]?.GetValue<long>() ?? 16L << 20);
-        var parts = Math.Max(1, session?["totalParts"]?.GetValue<int>() ?? (int)((size + part - 1) / part));
-        using var storage = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        for (var number = 1; number <= parts; number++)
-        {
-            var signed = await Server.GetAsync($"/api/uploads/{uploadId}/parts/{number}/url", ct);
-            if (signed?["completed"]?.GetValue<bool>() == true) continue;
-            var start = (number - 1) * part;
-            var length = (int)Math.Min(signed?["sizeBytes"]?.GetValue<long>() ?? part, size - start);
-            var buffer = new byte[length];
-            file.Position = start;
-            await file.ReadExactlyAsync(buffer, ct);
-            using var put = await storage.PutAsync(signed?["url"]?.GetValue<string>() ?? throw new ApiException(0, "UPLOAD_DIRECT_URL_MISSING", "The server didn't return an upload address."), new ByteArrayContent(buffer), ct);
-            if (!put.IsSuccessStatusCode || put.Headers.ETag?.Tag is not { } etag) throw new ApiException((int)put.StatusCode, "UPLOAD_DIRECT_PART_FAILED", $"Storage rejected part {number} of the upload.");
-            await Server.PostAsync($"/api/uploads/{uploadId}/parts/{number}/complete", new JsonObject { ["etag"] = etag, ["sizeBytes"] = length }, ct);
-        }
     }
 
     /// <summary>A response body that also releases its response.</summary>
@@ -161,17 +119,4 @@ public sealed class LibraryApi(ServerClient server)
             base.Dispose(disposing);
         }
     }
-}
-
-static class MimeTypes
-{
-    static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".gif"] = "image/gif", [".webp"] = "image/webp",
-        [".mp4"] = "video/mp4", [".mov"] = "video/quicktime", [".mp3"] = "audio/mpeg", [".wav"] = "audio/wav", [".pdf"] = "application/pdf",
-        [".txt"] = "text/plain", [".md"] = "text/markdown", [".json"] = "application/json", [".zip"] = "application/zip",
-        [".psd"] = "image/vnd.adobe.photoshop", [".blend"] = "application/x-blender", [".fbx"] = "application/octet-stream",
-    };
-
-    public static string For(string name) => Known.GetValueOrDefault(Path.GetExtension(name), "application/octet-stream");
 }

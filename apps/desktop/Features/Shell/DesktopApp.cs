@@ -3,7 +3,7 @@ using Cluster.Desktop.Core;
 namespace Cluster.Desktop.Features.Shell;
 
 /// <summary>What the whole app shares: saved settings, notifications, shortcuts and its windows.</summary>
-public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts)
+public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts, CrashReports? crashes = null)
 {
     const int MaxSeenTags = 256;
     readonly HashSet<string> _seenTags = new(StringComparer.Ordinal);
@@ -11,6 +11,7 @@ public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts)
 
     public AppStore Store { get; } = store;
     public IGlobalShortcuts? Shortcuts { get; } = shortcuts;
+    public CrashReports? Crashes { get; } = crashes;
 
     /// <summary>Supplied by the app once its window exists.</summary>
     public Func<bool> WindowActive { get; set; } = () => false;
