@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, API_URL, apiErrorPresentation } from "../../core/api";
+import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterSelect } from "../../components/ClusterSelect";
-import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
-import { confirmCluster } from "../../components/cluster-dialog-service";
 import { OutlierBadge, VideoAnalytics } from "./YouTubeInsights";
 import { CommentsInbox, UploadPlanner } from "./YouTubeWorkTabs";
 import { CHANNEL_VIDEO_OPEN_EVENT, takePendingChannelVideo } from "./youtube-navigation";
 import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
+import { YouTubeErrorText } from "./youtube-errors";
+import { YouTubeSetup } from "./YouTubeSetup";
 import "./youtube.css";
 
 type Channel = { id: string; channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null };
@@ -81,12 +81,6 @@ export function YouTubeWorkspacePage() {
     finally { setBusy(false); }
   }
 
-  async function disconnect(channel: Channel) {
-    if (!(await confirmCluster({ title: `Disconnect ${channel.title}?`, message: "Its videos and analytics are removed from Cluster. Nothing changes on YouTube.", confirmLabel: "Disconnect", tone: "danger" }))) return;
-    await api(`/api/youtube/channels/${channel.id}`, { method: "DELETE" }).catch((cause) => setNotice({ tone: "error", text: apiErrorPresentation(cause).message }));
-    await loadOverview();
-  }
-
   async function linkProject(video: Video, projectId: string) {
     setAnalytics((current) => current ? { ...current, videos: current.videos.map((row) => row.videoId === video.videoId ? { ...row, projectId: projectId || null } : row) } : current);
     await api(`/api/youtube/videos/${video.videoId}`, { method: "PATCH", body: JSON.stringify({ projectId: projectId || null }) }).catch((cause) => setNotice({ tone: "error", text: apiErrorPresentation(cause).message }));
@@ -104,7 +98,7 @@ export function YouTubeWorkspacePage() {
       </> : null}
     </div> : null} />
     <section className="yt__body">
-      {notice ? <p className={`yt__notice yt__notice--${notice.tone}`} role="status">{notice.text}<button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><ClusterIcon name="close" /></button></p> : null}
+      {notice ? <p className={`yt__notice yt__notice--${notice.tone}`} role="status"><span><YouTubeErrorText text={notice.text} /></span><button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><ClusterIcon name="close" /></button></p> : null}
       {!overview ? null
         : !overview.configured ? overview.canManage ? <YouTubeSetup initial={overview.setup} onSaved={() => void loadOverview()} /> : <p className="yt__empty">YouTube isn't set up yet. An admin can connect the studio's channel.</p>
         : !overview.channels.length ? <div className="yt__empty">
@@ -112,14 +106,14 @@ export function YouTubeWorkspacePage() {
           {overview.canManage ? <ClusterButton variant="primary" disabled={busy} onClick={() => void connect()}>Connect a channel</ClusterButton> : null}
         </div>
         : channel ? <>
-          <ChannelHeader channel={channel} canManage={overview.canManage} onReconnect={() => void connect()} onDisconnect={() => void disconnect(channel)} />
+          <ChannelHeader channel={channel} canManage={overview.canManage} onReconnect={() => void connect()} />
           {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} canEdit={overview.canEdit} report={report?.key === `${channel.id}:${range}` ? report : null} projects={projects} onLinkProject={linkProject} /> : null}
         </> : null}
     </section>
   </main>;
 }
 
-function ChannelHeader({ channel, canManage, onReconnect, onDisconnect }: { channel: Channel; canManage: boolean; onReconnect: () => void; onDisconnect: () => void }) {
+function ChannelHeader({ channel, canManage, onReconnect }: { channel: Channel; canManage: boolean; onReconnect: () => void }) {
   return <div className="yt__channel">
     {channel.thumbnailUrl ? <img src={channel.thumbnailUrl} alt="" referrerPolicy="no-referrer" /> : <span className="yt__avatar"><ClusterIcon name="video" /></span>}
     <div>
@@ -127,9 +121,8 @@ function ChannelHeader({ channel, canManage, onReconnect, onDisconnect }: { chan
       <span>{[channel.handle, channel.subscriberCount != null ? `${compact(channel.subscriberCount)} subscribers` : null, channel.videoCount != null ? `${compact(channel.videoCount)} videos` : null].filter(Boolean).join(" · ")}</span>
     </div>
     <span className="yt__sync">{channel.status === "reauth" ? <><span className="yt__bad">Needs reconnecting</span>{canManage ? <ClusterButton size="compact" variant="primary" onClick={onReconnect}>Reconnect</ClusterButton> : null}</>
-      : channel.status === "error" ? <span className="yt__bad" title={channel.lastError || ""}>{channel.lastError || "Last sync failed"}</span>
+      : channel.status === "error" ? <span className="yt__bad" title={channel.lastError || ""}>{channel.lastError ? <YouTubeErrorText text={channel.lastError} /> : "Last sync failed"}</span>
       : channel.lastSyncedAt ? `Synced ${new Date(channel.lastSyncedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Syncing…"}</span>
-    {canManage ? <ClusterButton size="compact" variant="quiet" onClick={onDisconnect}>Disconnect</ClusterButton> : null}
   </div>;
 }
 
@@ -208,31 +201,3 @@ function ChannelAnalytics({ analytics, canEdit, report, projects, onLinkProject 
   </>;
 }
 
-function YouTubeSetup({ initial, onSaved }: { initial: { clientId: string; redirectUri: string } | null; onSaved: () => void }) {
-  const defaultRedirect = `${(API_URL || window.location.origin).replace(/\/$/, "")}/api/youtube/oauth/callback`;
-  const [clientId, setClientId] = useState(initial?.clientId || "");
-  const [clientSecret, setClientSecret] = useState("");
-  const [redirectUri, setRedirectUri] = useState(initial?.redirectUri || defaultRedirect);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  async function save() {
-    setSaving(true); setError("");
-    try { await api("/api/youtube/config", { method: "PUT", body: JSON.stringify({ clientId: clientId.trim(), clientSecret: clientSecret.trim() || null, redirectUri: redirectUri.trim() }) }); onSaved(); }
-    catch (cause) { setError(apiErrorPresentation(cause).message); }
-    finally { setSaving(false); }
-  }
-
-  return <section className="yt__setup">
-    <h2>Connect YouTube</h2>
-    <ol>
-      <li>In Google Cloud, turn on the <b>YouTube Data API v3</b> and <b>YouTube Analytics API</b>.</li>
-      <li>Create an OAuth client of type <b>Web application</b> and add this redirect URI:</li>
-    </ol>
-    <label><span>Redirect URI</span><div className="yt__copy"><ClusterTextInput value={redirectUri} onChange={(event) => setRedirectUri(event.target.value)} /><ClusterButton size="compact" variant="quiet" onClick={() => void navigator.clipboard.writeText(redirectUri)}>Copy</ClusterButton></div></label>
-    <label><span>Client ID</span><ClusterTextInput value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="…apps.googleusercontent.com" /></label>
-    <label><span>Client secret</span><ClusterTextInput type="password" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} placeholder={initial?.clientId ? "Saved" : ""} autoComplete="off" /></label>
-    {error ? <p className="yt__bad" role="alert">{error}</p> : null}
-    <ClusterButton variant="primary" disabled={saving || !clientId.trim() || (!clientSecret.trim() && !initial?.clientId)} onClick={() => void save()}>Save</ClusterButton>
-  </section>;
-}

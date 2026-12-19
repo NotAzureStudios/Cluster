@@ -10,6 +10,7 @@ import { api } from "../../core/api";
 import { getToolLevel, type ToolPermissionKey, type ToolPermissionLevel, type ToolPermissions } from "../../core/permissions";
 import { WORKING_DAY_OPTIONS, optionsWithCurrent } from "../../core/options";
 import "./admin-workflows.css";
+import { YouTubeConnectionAdmin } from "../youtube/YouTubeConnectionAdmin";
 import { ClusterInput } from "../../components/ClusterNativeControls";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { confirmCluster } from "../../components/cluster-dialog-service";
@@ -474,6 +475,7 @@ export function AdminToolControls({ tool, settings, projects, users = [], onUser
         {tool === "youtube" && <div className="admin-tool-field-grid-v232">
           <label><span>Default range</span><ClusterSelect ariaLabel="YouTube default range" value={String(draft.defaultDays)} onChange={(value) => patch("defaultDays", value)} options={[{ value: "7", label: "7 days" }, { value: "28", label: "28 days" }, { value: "90", label: "90 days" }]} /></label>
         </div>}
+        {tool === "youtube" && <YouTubeConnectionAdmin />}
       </main>}
 
       {mode === "access" && <main className="admin-tool-mode-panel-v235">

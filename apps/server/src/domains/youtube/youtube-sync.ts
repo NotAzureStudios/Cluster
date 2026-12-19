@@ -4,7 +4,7 @@ import { deliverAlerts, digestDue, isoWeek, milestoneAlert, topVideosLastWeek, v
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
   channelComments, channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
-  videoReachReport, videoRetention, report, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, type Fetcher, type ReportRow,
+  videoReachReport, videoRetention, report, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, YouTubeScopeError, type Fetcher, type ReportRow,
 } from "./youtube-api.js";
 
 /** The studio's own Google OAuth client. The secret is encrypted at rest. */
@@ -116,7 +116,7 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
     return { videos: ids.length };
   } catch (error) {
     const lastError = (error instanceof Error ? error.message : String(error)).slice(0, 300);
-    if (error instanceof YouTubeReauthError) {
+    if (error instanceof YouTubeReauthError || error instanceof YouTubeScopeError) {
       // Only the change into "needs reconnecting" notifies, not every failed sync after it.
       const changed = await prisma.youTubeChannel.updateMany({ where: { id: channel.id, status: { not: "reauth" } }, data: { status: "reauth", lastError } }).catch(() => ({ count: 0 }));
       if (changed.count) await notifyReconnectNeeded(prisma, channel.id).then((ids) => options.onNotified?.(ids)).catch(() => undefined);

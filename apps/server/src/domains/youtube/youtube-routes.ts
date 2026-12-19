@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
-import { authorizeUrl, exchangeCode, isoDay, median, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
+import { authorizeUrl, exchangeCode, googleProjectNumber, isoDay, median, myChannel, periodTotals, revokeToken, YouTubeApiError, YouTubeReauthError, type DailyRow, type Fetcher } from "./youtube-api.js";
 import { channelInsights, channelTokenPurpose, INSIGHT_RANGES, clearReconnectNotices, describeYouTubeConfig, googleFetch, readYouTubeConfig, syncYouTubeChannel, videoInsights, writeYouTubeConfig } from "./youtube-sync.js";
 import { prePublishChecklist, repeatedPhrases } from "./youtube-rules.js";
 
@@ -84,7 +84,8 @@ export function registerYouTubeRoutes(deps: Deps) {
     const config = await describeYouTubeConfig(prisma);
     const channels = await prisma.youTubeChannel.findMany({ orderBy: { createdAt: "asc" } });
     const editor = manager || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "edit"));
-    return { ok: true, configured: config.configured, canManage: manager, canEdit: editor, setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri } : null, channels: channels.map(serializeChannel) };
+    return { ok: true, configured: config.configured, canManage: manager, canEdit: editor, canDisconnect: Boolean(user.isAdmin),
+      setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri, googleProject: googleProjectNumber(config.clientId) } : null, channels: channels.map(serializeChannel) };
   });
 
   app.put("/api/youtube/config", async (request: any, reply: any) => {
@@ -139,8 +140,10 @@ export function registerYouTubeRoutes(deps: Deps) {
     }
   });
 
+  // Disconnecting the studio's channel is an admin action.
   app.delete("/api/youtube/channels/:id", async (request: any, reply: any) => {
-    if (!(await tool(request, reply, "manage"))) return;
+    const user = await tool(request, reply, "manage"); if (!user) return;
+    if (!user.isAdmin) return reply.code(403).send({ ok: false, code: "ADMIN_REQUIRED", error: "Only admins can disconnect a channel." });
     const { id } = idParam.parse(request.params);
     const channel = await prisma.youTubeChannel.findUnique({ where: { id } });
     if (!channel) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });

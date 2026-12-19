@@ -167,3 +167,17 @@
 .yt__terms li > b { flex: none; }
 .yt__grid > * { min-width: 0; }
 .yt__terms { grid-template-columns: minmax(0, 1fr); }
+
+/* Admin → Tools → YouTube */
+.yt-admin { display: grid; gap: var(--space-2); }
+.yt-admin__project { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--muted); font-size: var(--cluster-font-size-sm); }
+.yt-admin__project b { color: var(--text); font-weight: 600; }
+.yt-admin__project a { color: var(--accent); }
+.yt-admin__project > .cluster-button-v425 { margin-left: auto; }
+.yt-admin__channels { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.yt-admin__channels > li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); min-height: 44px; }
+.yt-admin__channels img, .yt-admin__mark { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--cluster-workbench-panel); }
+.yt-admin__channels div { display: grid; min-width: 0; }
+.yt-admin__channels div > span { overflow: hidden; color: var(--muted); font-size: var(--cluster-font-size-xs); text-overflow: ellipsis; }
+.yt-admin__channels a, .yt__notice a, .yt__sync a { color: var(--accent); }
+.yt-admin > .cluster-button-v425 { justify-self: start; }

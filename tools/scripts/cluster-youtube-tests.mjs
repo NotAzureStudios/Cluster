@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   authorizeUrl, channelDailyReport, exchangeCode, myChannel, parseIsoDuration, periodTotals, refreshAccessToken,
-  uploadedVideoIds, videoDetails, videoPeriodReport, YOUTUBE_SCOPES, YouTubeApiError, YouTubeReauthError,
+  googleProjectNumber, uploadedVideoIds, videoDetails, videoPeriodReport, YOUTUBE_SCOPES, YouTubeApiError, YouTubeReauthError, YouTubeScopeError,
 } from "../../apps/server/src/domains/youtube/youtube-api.ts";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -62,7 +62,22 @@ assert.equal((await videoPeriodReport(google, "at", "a", "b"))[0].avgViewPercent
 
 // A Google Cloud project without the Analytics API turned on gets a plain instruction.
 const off = async () => json(403, { error: { code: 403, message: "raw", errors: [{ reason: "accessNotConfigured" }] } });
-await assert.rejects(channelDailyReport(off, "at", "a", "b"), (error) => error instanceof YouTubeApiError && /Turn on the YouTube Data API v3/.test(error.message));
+await assert.rejects(channelDailyReport(off, "at", "a", "b"), (error) => error instanceof YouTubeApiError && /^YouTube Analytics API is off in the Google Cloud project Cluster signs in with\. Turn it on \(https:\/\/console\.cloud\.google\.com\/apis\/library\/youtubeanalytics\.googleapis\.com\), wait a few minutes, then Refresh\.$/.test(error.message));
+// Google's refusal names the project it checked: Cluster says which project and links straight to the switch.
+const disabled = async () => json(403, { error: { code: 403, status: "PERMISSION_DENIED", message: "YouTube Analytics API has not been used in project 123456789012 before or it is disabled.",
+  errors: [{ reason: "accessNotConfigured" }], details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "SERVICE_DISABLED", metadata: { service: "youtubeanalytics.googleapis.com", consumer: "projects/123456789012" } }] } });
+await assert.rejects(channelDailyReport(disabled, "at", "a", "b"), (error) => error instanceof YouTubeApiError
+  && error.message.includes("YouTube Analytics API is off in Google Cloud project 123456789012")
+  && error.message.includes("Turn it on (https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com?project=123456789012)"));
+const dataOff = async () => json(403, { error: { code: 403, message: "YouTube Data API v3 has not been used in project 42424242 before or it is disabled.", errors: [{ reason: "accessNotConfigured" }] } });
+await assert.rejects(myChannel(dataOff, "at"), (error) => error.message.startsWith("YouTube Data API v3 is off in Google Cloud project 42424242."));
+// Permissions left unticked on Google's screen: reconnect, not "turn the API on".
+const unticked = async () => json(403, { error: { code: 403, status: "PERMISSION_DENIED", message: "Request had insufficient authentication scopes.", details: [{ reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }] } });
+await assert.rejects(channelDailyReport(unticked, "at", "a", "b"), (error) => error instanceof YouTubeScopeError && /Reconnect and leave every box ticked/.test(error.message));
+await assert.rejects(exchangeCode(async () => json(200, { access_token: "a", refresh_token: "r", expires_in: 3600, scope: "https://www.googleapis.com/auth/youtube.readonly" }), { clientId: "c", clientSecret: "s", redirectUri: "https://x/api/youtube/oauth/callback", code: "k" }),
+  (error) => error instanceof YouTubeApiError && error.message === "Google didn't give Cluster access to your channel's analytics. Connect again and leave every box ticked.");
+assert.equal(googleProjectNumber("123456789012-abc.apps.googleusercontent.com"), "123456789012");
+assert.equal(googleProjectNumber("not-a-client"), null);
 await assert.rejects(myChannel(async () => json(401, { error: { code: 401 } }), "at"), YouTubeReauthError);
 
 // Totals compare the window with the same-length window before it.
@@ -93,4 +108,16 @@ assert.match(sync, /updateMany\(\{ where: \{ id: channel\.id, status: \{ not: "r
 assert.match(sync, /role: \{ in: \["owner", "admin"\] \}[\s\S]*?channel\.connectedById/);
 assert.match(routes, /clearReconnectNotices\(prisma, channel\.id\)/);
 assert.match(routes, /#channels`/);
+// Disconnecting the studio's channel is an admin action: in Admin, and enforced by the server.
+{
+  const routes = readFileSync(new URL("../../apps/server/src/domains/youtube/youtube-routes.ts", import.meta.url), "utf8");
+  const remove = routes.slice(routes.indexOf('app.delete("/api/youtube/channels/:id"'), routes.indexOf("app.delete(\"/api/youtube/channels/:id\"") + 600);
+  assert.match(remove, /if \(!user\.isAdmin\) return reply\.code\(403\)/);
+  const page = readFileSync(new URL("../../packages/renderer/src/features/youtube/YouTubeWorkspacePage.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /Disconnect/);
+  const admin = readFileSync(new URL("../../packages/renderer/src/features/youtube/YouTubeConnectionAdmin.tsx", import.meta.url), "utf8");
+  assert.match(admin, /overview\.canDisconnect \? <ClusterButton[^>]*onClick=\{\(\) => void disconnect\(channel\)\}>Disconnect<\/ClusterButton>/);
+  assert.match(readFileSync(new URL("../../packages/renderer/src/features/admin/AdminToolControls.tsx", import.meta.url), "utf8"), /\{tool === "youtube" && <YouTubeConnectionAdmin \/>\}/);
+}
+
 console.log("YouTube connection tests: PASS");

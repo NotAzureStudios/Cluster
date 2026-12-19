@@ -20,11 +20,42 @@ export class YouTubeApiError extends Error {
   constructor(message: string, status: number, reason: string | null) { super(message); this.status = status; this.reason = reason; }
 }
 
+/** The grant lacks a permission a report needs. Fatal for the channel's core reports, not for optional ones like revenue. */
+export class YouTubeScopeError extends YouTubeApiError {}
+
 const FRIENDLY: Record<string, string> = {
-  accessNotConfigured: "Turn on the YouTube Data API v3 and YouTube Analytics API for this Google Cloud project.",
   quotaExceeded: "The Google Cloud project is out of YouTube API quota for today.",
   forbidden: "Google refused access to this channel's data.",
 };
+
+const API_NAMES: Record<string, string> = { "youtube.googleapis.com": "YouTube Data API v3", "youtubeanalytics.googleapis.com": "YouTube Analytics API" };
+
+/** The Google Cloud project an OAuth client belongs to: its client ID starts with the project number. */
+export function googleProjectNumber(clientId: string) {
+  return /^(\d{6,})-/.exec(clientId.trim())?.[1] || null;
+}
+
+export function enableApiUrl(service: string, project: string | null) {
+  return `https://console.cloud.google.com/apis/library/${service}${project ? `?project=${project}` : ""}`;
+}
+
+/* An API switched off for the project Cluster signs in with: say which one, in which
+   project, and link straight to turning it on. Google names both in the refusal. */
+function serviceDisabled(url: string, body: any) {
+  const errors = body?.error?.errors || [];
+  const info = (body?.error?.details || []).find((detail: any) => detail?.reason === "SERVICE_DISABLED")?.metadata;
+  if (!info && errors[0]?.reason !== "accessNotConfigured") return null;
+  const service = info?.service || (new URL(url).hostname === "youtubeanalytics.googleapis.com" ? "youtubeanalytics.googleapis.com" : "youtube.googleapis.com");
+  const project = String(info?.consumer || "").replace(/^projects\//, "") || /project (\d+)/.exec(String(body?.error?.message || ""))?.[1] || null;
+  const name = API_NAMES[service] || service;
+  return `${name} is off in ${project ? `Google Cloud project ${project}` : "the Google Cloud project Cluster signs in with"}. Turn it on (${enableApiUrl(service, project)}), wait a few minutes, then Refresh.`;
+}
+
+/* The person didn't allow everything on Google's consent screen (it lets them untick boxes). */
+function scopeMissing(body: any) {
+  const reasons = [body?.error?.errors?.[0]?.reason, ...(body?.error?.details || []).map((detail: any) => detail?.reason)];
+  return reasons.includes("ACCESS_TOKEN_SCOPE_INSUFFICIENT") || reasons.includes("insufficientPermissions") || /insufficient authentication scopes/i.test(String(body?.error?.message || ""));
+}
 
 async function readJson(response: Response) {
   const text = await response.text();
@@ -38,7 +69,8 @@ async function googleJson(fetcher: Fetcher, url: string, init?: RequestInit) {
   if (body?.error === "invalid_grant") throw new YouTubeReauthError("Google no longer accepts this connection. Connect the channel again.");
   const reason = body?.error?.errors?.[0]?.reason || body?.error?.status || (typeof body?.error === "string" ? body.error : null);
   if (response.status === 401) throw new YouTubeReauthError("Google no longer accepts this connection. Connect the channel again.");
-  const message = (reason && FRIENDLY[reason]) || body?.error?.message || body?.error_description || `Google returned ${response.status}.`;
+  if (response.status === 403 && scopeMissing(body)) throw new YouTubeScopeError("Cluster wasn't allowed to read this channel's analytics. Reconnect and leave every box ticked on Google's screen.", 403, "scope_missing");
+  const message = (response.status === 403 && serviceDisabled(url, body)) || (reason && FRIENDLY[reason]) || body?.error?.message || body?.error_description || `Google returned ${response.status}.`;
   throw new YouTubeApiError(String(message).slice(0, 300), response.status, reason);
 }
 
@@ -55,6 +87,10 @@ const form = (values: Record<string, string>) => ({ method: "POST", headers: { "
 export async function exchangeCode(fetcher: Fetcher, input: { clientId: string; clientSecret: string; redirectUri: string; code: string }) {
   const body = await googleJson(fetcher, "https://oauth2.googleapis.com/token", form({ client_id: input.clientId, client_secret: input.clientSecret, redirect_uri: input.redirectUri, code: input.code, grant_type: "authorization_code" }));
   if (!body.refresh_token) throw new YouTubeApiError("Google didn't return a long-lived grant. Remove Cluster from your Google account's third-party access and connect again.", 400, "no_refresh_token");
+  // Google's consent screen lets people untick permissions; without these Cluster can't work.
+  const granted = new Set(String(body.scope || YOUTUBE_SCOPES.join(" ")).split(/\s+/));
+  const missing = [["https://www.googleapis.com/auth/youtube.readonly", "your channel and videos"], ["https://www.googleapis.com/auth/yt-analytics.readonly", "your channel's analytics"]].filter(([scope]) => !granted.has(scope)).map(([, label]) => label);
+  if (missing.length) throw new YouTubeApiError(`Google didn't give Cluster access to ${missing.join(" or ")}. Connect again and leave every box ticked.`, 403, "scope_missing");
   return { accessToken: String(body.access_token), refreshToken: String(body.refresh_token), expiresIn: Number(body.expires_in) || 3600 };
 }
 
