@@ -8,9 +8,6 @@ const json = (rel) => JSON.parse(read(rel));
 
 const workstation = read("apps/workstation-go/main.go");
 const workstationTests = read("apps/workstation-go/main_test.go");
-const qtHeader = read("apps/desktop-qt/src/WorkstationServiceManager.h");
-const qt = read("apps/desktop-qt/src/WorkstationServiceManager.cpp");
-const broker = read("apps/desktop-qt/src/NativeCapabilityBroker.cpp");
 const desktopCore = read("packages/renderer/src/core/desktop.ts");
 const desktopPanel = read("packages/renderer/src/features/desktop/DesktopWorkstationPanel.tsx");
 const discordRuntime = read("apps/server/src/app/server-discord-runtime.ts");
@@ -27,13 +24,6 @@ const checks = [
   ["Git sync operations report meaningful action stages", workstation.includes('report("syncing", syncStageMessage(') && workstation.includes('"Fetching remote refs"') && workstation.includes('"Fast-forwarding from upstream"') && workstation.includes('"Publishing local commits"')],
   ["Commit operation reports staging/commit/push stages", workstation.includes('report("staging", "Staging selected files"') && workstation.includes('report("committing", "Creating commit"') && workstation.includes('report("pushing", "Publishing to the remote"')],
   ["Workstation unit test covers intermediate progress snapshots", workstationTests.includes("TestOperationProgressReporterPublishesMeaningfulStage")],
-  ["Qt Workstation manager owns active-operation event monitoring", qtHeader.includes("operationSnapshotChanged") && qtHeader.includes("m_operationPollTimer")],
-  ["Qt operation monitor is single-shot and idle-quiescent", qt.includes("setSingleShot(true)") && qt.includes("m_operationMonitorActive = false") && qt.includes("m_operationPollTimer->stop()")],
-  ["Qt operation monitor uses short active cadence only", qt.includes("OperationPollIntervalMs = 750") && qt.includes("OperationPollFailureLimit = 3")],
-  ["Qt operation polling is asynchronous rather than nested request loop", qt.includes("void WorkstationServiceManager::pollOperationSnapshots()") && qt.includes("connect(reply, &QNetworkReply::finished")],
-  ["Qt monitor only starts around operation activity/list state", qt.includes('capability == QStringLiteral("git.local.operation.start")') && qt.includes('capability == QStringLiteral("git.local.operation.list")')],
-  ["Native broker emits Workstation operation change events", broker.includes('QStringLiteral("workstation.operations.changed")') && broker.includes("operationSnapshotChanged")],
-  ["Runtime advertises native Workstation operation events", broker.includes('QStringLiteral("workstationOperationEvents"), true')],
   ["Renderer native contract models Workstation operation events", desktopCore.includes('event: "workstation.operations.changed"') && desktopCore.includes("ClusterDesktopWorkstationOperationsEvent")],
   ["Renderer dispatches Workstation operation events to subscribers", desktopCore.includes("nativeWorkstationOperationListeners") && desktopCore.includes("subscribeNativeLocalGitOperations")],
   ["Desktop Workstation panel subscribes to native operation updates", desktopPanel.includes("subscribeNativeLocalGitOperations") && desktopPanel.includes("setOperations(event.operations")],

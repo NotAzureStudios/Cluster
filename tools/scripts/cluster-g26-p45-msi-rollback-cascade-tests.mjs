@@ -49,11 +49,10 @@ const blocked=clone();blocked.state='blocked';blocked.steps[1].state='blocked';b
 assert.equal(valid(blocked,'studio-core'),true);n++;
 const single=clone();single.recoveryOrder=['studio-core'];single.steps=[{...single.steps[2],index:0,state:'independent_operator_review_required',recoveryAction:'request_independent_authorization',waitingFor:[]}];single.nextReviewablePackageKey='studio-core';
 assert.equal(valid(single,'studio-core'),true);n++;
-const root={native:read('tools/native/package-stager-go/msi_rollback_cascade.go'),cli:read('tools/native/package-stager-go/main.go'),qt:read('apps/desktop-qt/src/NativeCapabilityBroker.cpp'),ui:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),transport:read('packages/renderer/src/core/desktop.ts'),pkg:read('package.json')};
+const root={native:read('tools/native/package-stager-go/msi_rollback_cascade.go'),cli:read('tools/native/package-stager-go/main.go'),ui:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),transport:read('packages/renderer/src/core/desktop.ts'),pkg:read('package.json')};
 for(const [which,tokens] of Object.entries({
  native:['planMSIRollbackCascadeWithProfile','reviewMSIRollbackWithProfile','planMSILifecycle','SeparateAuthorizationRequired','MutationAuthorized','verifyRegularDigest','inspectMSIProfile'],
  cli:['case "msi-rollback-cascade":','CLUSTER_MSI_ROLLBACK_CASCADE','result, err := inspectMSIRollbackCascade'],
- qt:['package.msiRollbackCascade','msi-rollback-cascade','CLUSTER_MSI_ROLLBACK_CASCADE','step.value(QStringLiteral("mutationAuthorized"))','waits.at(j).toString() != order.at(j).toString()'],
  ui:['validMSIRollbackCascade','inspectNativeMSIRollbackCascade','Review dependency-ordered MSI recovery','Each entry requires its own supervised authorization'],
  transport:['ClusterNativeMSIRollbackCascade','package.msiRollbackCascade'],pkg:['cluster:g26:p45:msi-rollback-cascade']
 }))for(const token of tokens){assert.ok(root[which].includes(token),`${which}: missing ${token}`);n++}

@@ -8,7 +8,7 @@ Cluster's source repository is a **single private monorepo**. Its primary units 
 | --- | --- | --- |
 | `apps/server/` | Fastify application, Prisma/PostgreSQL, API and workers | API, persistence, auth, server-side coordination |
 | `apps/web/` | Vite web entry point and build | Browser host and web-specific wiring |
-| `apps/desktop-qt/` | C++/Qt desktop host and platform adapters | Desktop-native integration |
+| `apps/desktop/` | C#/Avalonia Windows app with a WebView2 pane for web screens | Desktop-native integration |
 | `apps/*-go/` | Native Windows server and workstation tooling | Native helper/launcher executables |
 | `packages/shared/` | Shared types and contracts | Cross-application contracts |
 | `packages/api-client/` | Shared client API interface | Client transport and API consumption |
@@ -19,7 +19,7 @@ Cluster's source repository is a **single private monorepo**. Its primary units 
 | `config/` | Source toolchain and release metadata | Versioning and release metadata |
 | `docs/` | Active installation, architecture, development and release documentation | Project documentation |
 
-npm workspaces are explicitly declared at the root `package.json`. Go modules and Qt/CMake build targets are also represented in the tree but do not belong in npm workspace declarations simply because they are in `apps/`.
+npm workspaces are explicitly declared at the root `package.json`. Go modules and the .NET Desktop project are also represented in the tree but do not belong in npm workspace declarations simply because they are in `apps/`.
 
 ## Working rules
 

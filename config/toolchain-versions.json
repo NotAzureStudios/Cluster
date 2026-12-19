@@ -12,25 +12,12 @@
   "prisma": {
     "version": "7.10.1"
   },
-  "qt": {
-    "majorMinor": "6.11",
-    "version": "6.11.2"
-  },
   "go": {
     "minimum": "1.27.1",
     "recommended": "1.27.1"
   },
-  "cmake": {
-    "minimum": "3.31.0",
-    "policyMaximum": "4.4",
-    "recommended": "4.4.4"
-  },
   "three": {
     "version": "0.185.1"
-  },
-  "desktop": {
-    "parityVersionHold": "1.2.2",
-    "versionHoldReason": "Desktop 1.2.2 is the last published native Qt Windows build; Server builds do not automatically rebuild the independent Desktop product."
   },
   "updatePolicy": {
     "security": "immediate-reviewed",

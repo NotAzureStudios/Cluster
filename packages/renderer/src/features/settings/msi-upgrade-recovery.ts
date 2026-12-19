@@ -1,4 +1,4 @@
-// Independent browser-side coherence check for the Go/Qt read-only report.
+// Independent browser-side coherence check for the Go read-only report.
 // A valid observation does NOT authorize retry, rollback or app-health claims.
 export function validUpgradeRecoveryEvidence(status: unknown): boolean {
   if (!status || typeof status !== "object") return false;

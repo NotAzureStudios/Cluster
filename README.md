@@ -6,13 +6,13 @@
 
 ## Download
 
-Server and native Qt Desktop are **independently versioned**. The [latest stable release](https://github.com/NotAzureStudios/Cluster/releases/latest) and its build receipts are the authority for currently published component versions.
+Server and Desktop ship together under one release version. The [latest stable release](https://github.com/NotAzureStudios/Cluster/releases/latest) and its build receipts list what was published.
 
 | Download | Purpose |
 | --- | --- |
 | **[Latest Cluster Server installer](https://github.com/NotAzureStudios/Cluster/releases/latest/download/Cluster-Installer.exe)** | Windows Server, hosted Web, API and native Server Manager |
-| [Latest native Desktop installer](https://github.com/NotAzureStudios/Cluster/releases/latest/download/Cluster-Desktop-Installer.exe) | Independently versioned Windows Qt Desktop |
-| [Latest portable Desktop ZIP](https://github.com/NotAzureStudios/Cluster/releases/latest/download/Cluster-Desktop-Portable.zip) | Portable Qt Desktop |
+| [Latest native Desktop installer](https://github.com/NotAzureStudios/Cluster/releases/latest/download/Cluster-Desktop-Installer.exe) | Windows Desktop, per-user install, updates itself |
+| [Latest portable Desktop ZIP](https://github.com/NotAzureStudios/Cluster/releases/latest/download/Cluster-Desktop-Portable.zip) | Portable Desktop |
 | [Release notes and build receipts](https://github.com/NotAzureStudios/Cluster/releases/latest) | Published versions, SHA-256 hashes, signing and upgrade limitations |
 
 **Verify downloads and data safety:** Match SHA-256 against the *same release's* `Cluster-server-build-receipt.json` or `Cluster-desktop-build-receipt.json`. Unsigned installers and successful clean-install builds do not prove upgrade/rollback safety with populated studio data. Back up PostgreSQL, Library, settings and account credentials before any existing-Server upgrade.
@@ -37,14 +37,14 @@ Use the [complete Windows installation and in-place upgrade guide](docs/INSTALLA
 | --- | --- |
 | **Cluster Server** | Fastify API, PostgreSQL/Prisma data, background tasks, Library file services, hosted Web and native Windows Server Manager |
 | **Cluster Web** | Browser interface for authorized studio users |
-| **Cluster Desktop** | Native C++/Qt client with isolated Server profiles, tray and desktop integration, native notifications and workstation/file capabilities |
+| **Cluster Desktop** | Windows app (C#/Avalonia) with native source control, Library as a drive, server profiles, transfers, tray, notifications and global shortcuts |
 | **Integrations** | Studio integrations including Discord, configured independently |
 
-**Versioning:** Server and Qt Desktop have independent component versions. Consult the [latest release](https://github.com/NotAzureStudios/Cluster/releases/latest) and its matching build receipts for their actual published identities and hashes.
+**Versioning:** Server and Desktop share the release version. The [latest release](https://github.com/NotAzureStudios/Cluster/releases/latest) and its build receipts hold the published hashes.
 
 ## Develop from source
 
-This is proprietary internal-use source hosted in a publicly visible repository. Use the pinned toolchain versions in [`config/toolchain-versions.json`](config/toolchain-versions.json), including Node.js **24.20.0**, Prisma **7.9.1**, PostgreSQL **18.6**, Go **1.27.1**, and Qt **6.11.2** for native Desktop builds.
+This is proprietary internal-use source hosted in a publicly visible repository. Use the pinned toolchain versions in [`config/toolchain-versions.json`](config/toolchain-versions.json), including Node.js **24.20.0**, Prisma **7.9.1**, PostgreSQL **18.6**, Go **1.27.1**, and the .NET 10 SDK for Desktop builds.
 
 ```sh
 git clone https://github.com/NotAzureStudios/Cluster.git
@@ -65,7 +65,7 @@ For a Windows Server release build, use the pinned toolchain and [distribution p
 | Path | Contents |
 | --- | --- |
 | `apps/server/`, `apps/web/` | API and browser app |
-| `apps/desktop-qt/` | Native Qt Desktop |
+| `apps/desktop/` | Windows Desktop app (C#) |
 | `apps/*-go/` | Windows-native Server/workstation components |
 | `packages/` | Shared contracts, API client and React renderer |
 | `integrations/` | Optional studio integrations |

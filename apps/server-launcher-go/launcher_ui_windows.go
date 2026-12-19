@@ -3180,7 +3180,7 @@ func loadClusterServerIcon(root string) uintptr {
 	for _, path := range []string{
 		filepath.Join(root, "cluster-icon.ico"),
 		filepath.Join(root, "assets", "cluster-icon.ico"),
-		filepath.Join(root, "apps", "desktop-qt", "assets", "cluster-icon.ico"),
+		filepath.Join(root, "apps", "desktop", "Assets", "cluster.ico"),
 	} {
 		if !fileExists(path) {
 			continue

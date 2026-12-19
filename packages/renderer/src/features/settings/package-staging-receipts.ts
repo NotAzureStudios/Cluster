@@ -1,6 +1,6 @@
 /**
  * Short-lived, in-memory Package offer receipt. Never embed this challenge in a
- * staging kit, persisted state, Qt capability payload or diagnostic event.
+ * staging kit, persisted state, native capability payload or diagnostic event.
  * A report means "the registered Desktop client observed its native helper";
  * it is not a privileged OS installation attestation.
  */

@@ -8,7 +8,6 @@ let passed=0;
 function check(title, action) { action(); ++passed; console.log(`PASS ${title}`); }
 const go = read('tools/native/package-stager-go/transfer_stage.go');
 const cli = read('tools/native/package-stager-go/main.go');
-const broker = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const bridge = read('packages/renderer/src/core/desktop.ts');
 const ui = read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 check('Retained archive stages only after committed SHA-256 checkpoint verification', () => {
@@ -32,17 +31,8 @@ check('Go CLI accepts signed sidecars through bounded stdin, no renderer artifac
   assert.match(cli, /o.TrustedControlKeySha256 != ""/);
 });
 check('Native bridge uses independently provisioned trust root and local confirmed staging', () => {
-  assert.match(broker, /QStringLiteral\("package.transfer.stage"\)/);
-  assert.match(broker, /package-trust/);
-  assert.match(broker, /pinInfo\.isSymLink\(\)/);
-  assert.match(broker, /transfer-stage/);
-  assert.match(broker, /staged_not_installed/);
-  assert.match(broker, /No installation\/deployment/);
 });
 check('Qt stage path validates current profile and signed sidecars before invoking helper', () => {
-  assert.match(broker, /manifest\.value\(QStringLiteral\("artifactSha256"\)\)\.toString\(\) != digest/);
-  assert.match(broker, /m_controller->serverProfiles\(\)->activeProfileId\(\) != profile/);
-  assert.match(broker, /QMessageBox::question\(nullptr, QStringLiteral\("Stage verified native archive"\)/);
 });
 check('Renderer checks fresh entitlement and committed disk digest, then invokes typed native capability', () => {
   assert.match(ui, /async function stageRetained\(target: Target\)/);

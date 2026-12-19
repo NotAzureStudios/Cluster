@@ -278,7 +278,7 @@ export function resolveVisualContext(
   };
 }
 
-/** A single semantic source feeds renderer CSS variables and generated Qt chrome tokens. */
+/** A single semantic source feeds the renderer's CSS variables. */
 export type SemanticPaletteMode = "dark" | "light";
 export type SemanticPalette = typeof semanticPalette.dark;
 

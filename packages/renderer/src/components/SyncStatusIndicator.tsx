@@ -117,7 +117,7 @@ function SyncStatusWorkspace({ embedded = false }: { embedded?: boolean }) {
     void refreshDesktop();
     const unsubscribeCache = window.clusterDesktop?.onOfflineCacheChanged?.(() => void refreshDesktop());
     const unsubscribeTransfers = subscribeNativeTransfers((event) => {
-      // Native emits the data directly; don't bridge back to Qt for every
+      // Native emits the data directly; don't bridge back to Desktop for every
       // incremental progress notification.
       if (active) setNativeTransfers(event.items || []);
     });

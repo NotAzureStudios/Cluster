@@ -63,14 +63,12 @@ for(const [name,fn] of Object.entries({
 const native=read('tools/native/package-stager-go/msi_incident_worklist.go');
 const goTests=read('tools/native/package-stager-go/msi_incident_worklist_test.go');
 const cli=read('tools/native/package-stager-go/main.go');
-const qt=read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const ui=read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 const transport=read('packages/renderer/src/core/desktop.ts');
 for(const [content,needles,label] of [
  [native,['planMSIIncidentWorklist','inspectMSIProfile(abs)','PredecessorMatches','investigate_missing_or_changed_predecessor','ManualRecoveryCount','sort.Slice','!profile.Complete'], 'native'],
  [goTests,['TestMSIIncidentWorklistRetainsEveryAttemptAndLifecycleJournal','TestMSIIncidentWorklistOrphansRemainVisibleAndBlockable','TestMSIIncidentWorklistRefusesForgedCustody','TestMSIIncidentWorklistEmptyProfileAndUnlaunchedAttempt'], 'native tests'],
  [cli,['case "msi-incident-worklist"','CLUSTER_MSI_INCIDENT_WORKLIST','128*1024','*statusKey != ""','o.Grant != ""'], 'CLI'],
- [qt,['package.msiIncidentWorklist','msi-incident-worklist','CLUSTER_MSI_INCIDENT_WORKLIST','expected','predecessorMatches','manualRecoveryCount'], 'Qt'],
  [ui,['validMSIIncidentWorklist','inspectNativeMSIIncidentWorklist','MSI incident worklist','No receipt','manual-recovery cases','writeNativeClipboardText','Original installation registration','No mutation, retry or OS-health authority'], 'Desktop'],
  [transport,['ClusterNativeMSIIncidentWorklist','package.msiIncidentWorklist','predecessorMatches: boolean'], 'transport']])
  for(const needle of needles)check(content.includes(needle),`${label} retains ${needle}`);

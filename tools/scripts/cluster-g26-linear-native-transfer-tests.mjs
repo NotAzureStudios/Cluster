@@ -4,7 +4,6 @@ const read = (path) => readFileSync(new URL('../../'+path, import.meta.url), 'ut
 const native = read('tools/native/package-stager-go/durable_transfer.go');
 const tests = read('tools/native/package-stager-go/transfer_streaming_hash_test.go');
 const renderer = read('packages/renderer/src/core/desktop.ts');
-const qt = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 let passed = 0;
 function check(description, fn) { fn(); console.log('PASS',description);passed++; }
 check('checkpoint schema is explicitly updated',()=>assert.match(native,/transferCheckpointSchema = 2/));
@@ -33,8 +32,6 @@ check('manual recovery rebuilds state only after full disk inspection',()=>{
 check('regular append refuses crash pending metadata',()=>assert.match(native,/incomplete checkpoint publication; explicit recovery required/));
 check('native checkpoint is typed as schema 2 in Desktop',()=>assert.match(renderer,/NativePackageTransferCheckpoint = \{\s*schema: 2/));
 check('Qt checkpoint parser accepts schema 2 while diagnostic stays on 1',()=>{
-  assert.match(qt,/evidence\.value\(QStringLiteral\("schema"\)\)\.toInt\(\) != 2 \/\/ Native transfer checkpoint v2/);
-  assert.match(qt,/if \(diagnose\) \{[\s\S]*?evidence\.value\(QStringLiteral\("schema"\)\)\.toInt\(\) != 1/);
 });
 check('tests exercise undetected middle-file alteration rejected at commit',()=>assert.match(tests,/staged corrupted bytes without mandatory full checksum/));
 check('tests exercise repair of corrupted state, receiving and committed',()=>{

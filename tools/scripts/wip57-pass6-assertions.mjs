@@ -19,8 +19,6 @@ const state = read("integrations/unreal/ClusterSourceControl/Source/ClusterSourc
 const revisionHeader = read("integrations/unreal/ClusterSourceControl/Source/ClusterSourceControl/Public/ClusterSourceControlRevision.h");
 const revision = read("integrations/unreal/ClusterSourceControl/Source/ClusterSourceControl/Private/ClusterSourceControlRevision.cpp");
 const plugin = json("integrations/unreal/ClusterSourceControl/ClusterSourceControl.uplugin");
-const desktopHeader = read("apps/desktop-qt/src/WorkstationServiceManager.h");
-const desktop = read("apps/desktop-qt/src/WorkstationServiceManager.cpp");
 const pkg = json("package.json");
 
 const checks = [
@@ -57,9 +55,6 @@ const checks = [
   ["Provider exposes operation cancellation", provider.includes("CanCancelOperation") && provider.includes("CancelOperation") && provider.includes("bCancelRequested")],
   ["Async source-control worker never spawns Git", !provider.includes("CreateProc") && !provider.includes("FPlatformProcess::ExecProcess")],
   ["Plugin source version advanced for Pass 6", plugin.Version >= 3 && plugin.VersionName === "0.3.0"],
-  ["Qt Workstation manager exposes canonical source-control action bridge", desktopHeader.includes("requestSourceControlAction") && desktop.includes("/v1/source-control/actions")],
-  ["Qt source-control bridge uses the same protocol envelope", desktop.includes('QStringLiteral("protocol"), protocol()') && desktop.includes('QStringLiteral("requestId")')],
-  ["Qt source-control bridge keeps bearer authentication", desktop.includes('QByteArray("Bearer ") + discovery.token.toUtf8()')],
   ["Pass 6 source-foundation gate is wired", pkg.scripts?.["verify:source-foundation"]?.includes("wip57:pass6:assertions")],
 ];
 

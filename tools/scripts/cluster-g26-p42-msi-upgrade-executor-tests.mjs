@@ -45,7 +45,6 @@ const paths={
  windows:read('tools/native/package-stager-go/msi_windows.go'),
  cli:read('tools/native/package-stager-go/main.go'),
  server:read('apps/server/src/domains/inventory/managed-package-routes.ts'),
- qt:read('apps/desktop-qt/src/NativeCapabilityBroker.cpp'),
  renderer:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),
  transport:read('packages/renderer/src/core/desktop.ts'),
 };
@@ -55,7 +54,6 @@ const required={
  windows:['func runWindowsUserMSIUpgrade','predecessor.verify()','requireCommittedMSIUpgradeJournal','msiResumeThread.Call'],
  cli:['case "upgrade-msi":','case "msi-upgrade-status":','CLUSTER_MSI_UPGRADE_RESULT','CLUSTER_MSI_UPGRADE_STATUS'],
  server:['CLUSTER_ALLOW_SUPERVISED_MSI_UPGRADE_GRANTS','supervised_user_msi_upgrade','nativeUpgradeAvailable','CLUSTER_ALLOW_SUPERVISED_MSI_UPGRADE_EXECUTION','priorMsiSha256'],
- qt:['package.upgradeMsi','package.msiUpgradeStatus','installerUpgrade','CLUSTER_MSI_UPGRADE_RESULT','validNativeMSIUpgradeRecovery','UPGRADE existing signed per-user MSI'],
  renderer:['runMSIUpgrade(target)','inspectMSIUpgradeJournal(target)','validUpgradeRecoveryEvidence','priorMsiSha256: snapshot.priorMsiSha256','msiGrantPending.current = true'],
  transport:['runNativeSupervisedMSIUpgrade','inspectNativeMSIUpgrade','msi_upgrade_process_exited','rollbackAuthorized: false'],
 };

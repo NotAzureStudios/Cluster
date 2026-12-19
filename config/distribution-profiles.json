@@ -40,20 +40,20 @@
         "beta"
       ],
       "sourcePaths": [
-        "apps/desktop-qt",
+        "apps/desktop",
+        "apps/workstation-go",
+        "apps/update-helper-go",
         "packages/renderer",
         "packages/shared",
-        "packages/api-client",
-        "apps/update-helper-go"
+        "packages/api-client"
       ],
-      "buildCommand": "desktop:reconstruction:package",
+      "buildCommand": "desktop:package",
       "artifacts": [
-        "apps/desktop-qt/release/Cluster-Desktop-Installer-{desktopVersion}-windows-x64.exe",
-        "apps/desktop-qt/release/Cluster-Desktop-{desktopVersion}-windows-x64.zip"
+        "apps/desktop/release/Cluster-Desktop-Installer-{version}-windows-x64.exe",
+        "apps/desktop/release/Cluster-Desktop-{version}-windows-x64.zip"
       ],
       "requiresDatabase": false,
-      "includesServerRuntime": false,
-      "desktopNativeVersion": "1.2.2"
+      "includesServerRuntime": false
     },
     "web-responsive": {
       "product": "cluster-web",

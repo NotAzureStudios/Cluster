@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const go = read('tools/native/package-stager-go/transfer_diagnostic.go');
 const cli = read('tools/native/package-stager-go/main.go');
-const qt = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const desktop = read('packages/renderer/src/core/desktop.ts');
 const ui = read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 let n=0;
@@ -18,10 +17,6 @@ test('diagnostic labels uncheckpointed bytes unverified',()=>assert.match(go,/ap
 test('diagnostic refuses to call corrupt committed archive valid',()=>assert.match(go,/committed_payload_invalid/));
 test('diagnostic verifies healthy committed bytes',()=>assert.match(go,/readTransferCheckpoint\(meta, part, archive\)/));
 test('Go CLI exposes read-only diagnostic prefix',()=>assert.match(cli,/CLUSTER_TRANSFER_DIAGNOSTIC /));
-test('Qt diagnostic capability is allowlisted',()=>assert.match(qt,/QStringLiteral\("package.transfer.diagnose"\)/));
-test('Qt limits diagnostic request identity to digest',()=>assert.match(qt,/\{QStringLiteral\("package.transfer.diagnose"\), \{QStringLiteral\("artifactSha256"\)\}\}/));
-test('Qt independently parses bounded evidence',()=>assert.match(qt,/if \(diagnose\) \{[\s\S]*?output.size\(\) < 8192/));
-test('Qt requires diagnostic readOnly true',()=>assert.match(qt,/evidence.value\(QStringLiteral\("readOnly"\)\).toBool\(false\)/));
 test('renderer diagnostic never auto-runs recovery',()=>{
  const fn=desktop.slice(desktop.indexOf('export async function diagnoseNativePackageArchive('),desktop.indexOf('/** Operator-confirmed native crash reconciliation.'));
  assert.doesNotMatch(fn,/recoverNativePackageArchive/);

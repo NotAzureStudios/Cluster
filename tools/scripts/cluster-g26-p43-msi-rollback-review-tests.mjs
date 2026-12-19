@@ -43,14 +43,13 @@ for(const [name,mutate] of Object.entries({
  'oversized order':x=>{x.recoveryOrder=Array.from({length:65},(_,i)=>`key-${i}`);x.recoveryOrder[64]='studio-core';x.knownDependents=x.recoveryOrder.slice(0,64)}
 })) {const x=clone();mutate(x);assert.equal(verify(x,'studio-core'),false,name);count++}
 const files={go:read('tools/native/package-stager-go/msi_rollback_review.go'),cli:read('tools/native/package-stager-go/main.go'),
- executable:read('tools/native/package-stager-go/msi_upgrade_execution.go'),qt:read('apps/desktop-qt/src/NativeCapabilityBroker.cpp'),
+ executable:read('tools/native/package-stager-go/msi_upgrade_execution.go'),
  desktop:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),bridge:read('packages/renderer/src/core/desktop.ts'),
  journal:read('tools/native/package-stager-go/msi_repair.go'),reader:read('tools/native/package-stager-go/msi_repair_status.go')};
 const checks={
  go:['rollbackDependencyOrder','knownMSIDependencyEdges','reviewMSIRollbackWithProfile','predecessor_installer_integrity_missing','successor_installer_integrity_missing','dependent_packages_require_separate_ordered_disposition','MutationAuthorized: false','RollbackAuthorized: false'],
  cli:['case "msi-rollback-review":','CLUSTER_MSI_ROLLBACK_REVIEW','inspectMSIRollbackReview'],
  executable:['MSIPath:','status.Receipt.MSIPath != m.Installer.Path'],
- qt:['package.msiRollbackReview','CLUSTER_MSI_ROLLBACK_REVIEW','mutationAuthorized','rollbackAuthorized','recoveryOrder'],
  desktop:['validMSIRollbackReview(report, target.package.key)','Review MSI rollback readiness…','inspectNativeMSIRollbackReview'],
  bridge:['package.msiRollbackReview','ClusterNativeMSIRollbackReview','inspectNativeMSIRollbackReview'],
  journal:['MSIPath','msiPath,omitempty'],reader:['receipt.MSIPath != ""']};

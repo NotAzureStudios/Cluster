@@ -31,8 +31,6 @@ const prisma = present('apps/server/src/generated/prisma/client.ts') || present(
 record('prisma-client', prisma ? 'ready' : 'blocked', { generated: prisma });
 const pg = capture('pg_config', ['--version']) || capture('psql', ['--version']);
 record('postgresql-tools', pg ? 'available-unverified' : 'blocked', { observed: pg });
-const qt = capture('qmake6', ['-query', 'QT_VERSION']);
-record('qt', qt && qt.startsWith(contract.qt.majorMinor) ? 'available-unverified' : 'blocked', { expected: contract.qt.version, observed: qt });
 const windows = process.platform === 'win32';
 record('windows-native', windows ? 'available-unverified' : 'blocked', { platform: process.platform });
 // There is deliberately no lockfile in the lean source package: this is a

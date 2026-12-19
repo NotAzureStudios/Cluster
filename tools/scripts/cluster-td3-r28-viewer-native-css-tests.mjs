@@ -10,10 +10,6 @@ function test(name, check){checks.push([name,check]);}
 const shell=read('packages/renderer/src/features/viewer/ViewerShell.tsx');
 const pdf=read('packages/renderer/src/features/viewer/UnifiedPdfViewer.tsx');
 const bar=read('packages/renderer/src/features/viewer/ViewerCommandBar.tsx');
-const qml=read('apps/desktop-qt/qml/pages/AppSettingsWindow.qml');
-const profiles=read('apps/desktop-qt/qml/pages/ServerProfilesWindow.qml');
-const header=read('apps/desktop-qt/src/DesktopPreferences.h');
-const cpp=read('apps/desktop-qt/src/DesktopPreferences.cpp');
 const sidebar=read('packages/renderer/src/features/shell/shell-frame.css');
 const shellCss=read('packages/renderer/src/features/shell/shell.css');
 test('System action errors propagate after user-facing status is updated',()=>{
@@ -43,24 +39,6 @@ test('PDF print/download reject missing or denied source rather than closing as 
   assert.match(pdf, /if \(!source.url\) throw new Error\("The PDF source is not available for download\."\)/);
   assert.match(pdf, /if \(!source.url\) throw new Error\("The PDF source is not available for printing\."\)/);
   assert.match(pdf, /if \(!response.ok\) throw new Error\(`PDF printing could not start/);
-});
-test('Native preferences expose results from the C++ authority',()=>{
-  for(const name of ['openLogsFolder','openApplicationData']) {
-    assert.ok(header.includes(`Q_INVOKABLE bool ${name}();`),name);
-    assert.ok(cpp.includes(`bool DesktopPreferences::${name}()`),name);
-  }
-  assert.equal((cpp.match(/return QDesktopServices::openUrl\(QUrl::fromLocalFile\(path\)\);/g)||[]).length,2);
-});
-test('Native settings display failed opens and responsive diagnostic actions',()=>{
-  for(const name of ['openLogsFolder','openApplicationData','openProfilesFolder']) assert.ok(qml.includes(`root.reportDiagnosticsAction(clusterApp.${name==='openProfilesFolder'?'serverProfiles':'desktopPreferences'}.${name}()`),name);
-  assert.match(qml,/columns: root\.width < 480 \? 1 : 3/);
-  assert.match(qml,/root\.diagnosticsActionFailed \? Theme\.danger/);
-  assert.match(qml,/root\.updateActionFailed \? Theme\.danger/);
-  assert.match(qml,/const registered = clusterApp\.desktopPreferences\.registerShellIntegration\(\)/);
-});
-test('Native server profile controls report action failure rather than swallowing bools',()=>{
-  for (const name of ['renameProfile','switchProfile','openProfileFolder','requestSignOut']) assert.ok(profiles.includes('!clusterApp.serverProfiles.'+name+'('),name);
-  assert.match(profiles,/root\.formError = clusterApp\.serverProfiles\.lastOperationError \|\|/);
 });
 test('Sidebar row height has one owner and retains mobile target',()=>{
   // The sidebar is the cl-sb frame; shell-frame.css is its only stylesheet.

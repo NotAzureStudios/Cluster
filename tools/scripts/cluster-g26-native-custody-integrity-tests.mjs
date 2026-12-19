@@ -4,7 +4,6 @@ const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), '
 const transfer = read('tools/native/package-stager-go/durable_transfer.go');
 const msi = read('tools/native/package-stager-go/msi_installer.go');
 const cli = read('tools/native/package-stager-go/main.go');
-const qt = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const desktop = read('packages/renderer/src/core/desktop.ts');
 let n=0;
 function check(label, fn) { fn(); n++; console.log('PASS',label); }
@@ -35,6 +34,5 @@ check('MSI operation uses custody-checked lock',()=>assert.match(msi,/unlock, er
 check('MSI lock refuses foreign replacement before removal',()=>assert.match(msi,/os\.SameFile\(original, current\)/));
 check('MSI installation continues to refuse replay',()=>assert.match(msi,/prior MSI attempt needs operator review/));
 check('helper still exposes a read-only transfer-inspect route',()=>assert.match(cli,/case "transfer-inspect":\s*checkpoint, err = inspectTransfer/));
-check('Qt continues to expose inspect through authenticated capability',()=>assert.match(qt,/QStringLiteral\("package\.transfer\.inspect"\)/));
 check('renderer uses authenticated native bridge for inspect',()=>assert.match(desktop,/requestNativeCapability<NativePackageTransferCheckpoint>\("package.transfer.inspect"/));
 console.log(`${n}/${n} native custody integrity source assertions passed`);

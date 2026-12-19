@@ -50,10 +50,7 @@ assert(id && Object.hasOwn(catalog.profiles, id), "Select --profile from: " + Ob
 const profile = catalog.profiles[id];
 const channel = option("--channel", profile.updateChannels[0]);
 assert(profile.updateChannels.includes(channel), `Channel ${channel} is not valid for ${profile.product}`);
-if (profile.product === "cluster-desktop") {
-  assert(profile.desktopNativeVersion === toolchains.desktop?.parityVersionHold, "Qt Desktop native version is not aligned with its parity hold");
-}
-const artifactPaths = profile.artifacts.map(p => p.replaceAll("{version}", meta.sourceVersion).replaceAll("{desktopVersion}", profile.desktopNativeVersion || ""));
+const artifactPaths = profile.artifacts.map(p => p.replaceAll("{version}", meta.sourceVersion));
 const checkInputs = profile.sourcePaths.map(p => ({ path:p, exists:fs.existsSync(path.join(root, p)) }));
 assert(checkInputs.every(x => x.exists), "Missing source paths: " + checkInputs.filter(x => !x.exists).map(x => x.path).join(", "));
 const plan = {
@@ -84,7 +81,7 @@ const ref = git.stdout.trim();
 assert(ref && !["HEAD"].includes(ref), "Release build requires a named Git branch");
 if (channel === "main") assert(ref === "main", "Main-channel distribution must be built from reviewed main");
 if (channel === "development" && profile.product === "cluster-server") assert(["development", "server/windows"].includes(ref), "Development server must be built from development/server/windows");
-if (profile.product === "cluster-desktop") assert(["development", "client/desktop-qt", "main"].includes(ref), "Desktop build must come from its designated client branch or integrated source");
+if (profile.product === "cluster-desktop") assert(["development", "main"].includes(ref), "Desktop build must come from development or main");
 const gitsha = spawnSync("git", ["rev-parse", "HEAD"], { cwd:root, encoding:"utf8" });
 assert(gitsha.status === 0 && /^[a-f0-9]{40}$/.test(gitsha.stdout.trim()), "Cannot identify immutable source commit");
 // Execute the npm JavaScript CLI through the pinned Node runtime. Windows cannot

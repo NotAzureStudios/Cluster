@@ -201,16 +201,11 @@ func TestOfficialServerMainFeedAndRedirectBoundaries(t *testing.T) {
 	}
 }
 
-func TestEmbeddedServerPublisherKeyIsDedicatedAndPinned(t *testing.T) {
+func TestEmbeddedServerPublisherKeyIsPinned(t *testing.T) {
 	serverPEM, err := os.ReadFile(filepath.Join("assets", "server-update-public-key.pem"))
 	if err != nil { t.Fatal(err) }
 	if strings.TrimSpace(string(serverPEM)) != strings.TrimSpace(serverUpdatePublicKeyPEM) {
 		t.Fatal("Server manifest verification and signer must use exactly the same embedded public key")
-	}
-	desktopPEM, err := os.ReadFile(filepath.Join("..", "desktop-qt", "assets", "update-public-key.pem"))
-	if err != nil { t.Fatal(err) }
-	if strings.TrimSpace(string(serverPEM)) == strings.TrimSpace(string(desktopPEM)) {
-		t.Fatal("Server update publisher trust must not use the Desktop publisher key")
 	}
 	block, rest := pem.Decode(serverPEM)
 	if block == nil || block.Type != "PUBLIC KEY" || len(strings.TrimSpace(string(rest))) != 0 {

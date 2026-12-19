@@ -33,14 +33,6 @@ jobs:
         run: node tools/scripts/cluster-repo-hygiene-check.mjs
       - name: Check maintained documentation links
         run: node tools/scripts/cluster-repository-docs-check.mjs
-      - name: Native Desktop direct download admission policy
-        run: |
-          c++ -std=c++20 -Wall -Wextra -Werror -pedantic apps/desktop-qt/tests/direct_download_policy_test.cpp -o "${RUNNER_TEMP}/cluster-direct-download-policy-test"
-          "${RUNNER_TEMP}/cluster-direct-download-policy-test"
-      - name: Enforce bounded, origin-bound Qt download implementation
-        run: node tools/scripts/cluster-desktop-direct-download-source-tests.mjs
-      - name: Guard native Desktop profile switch rollback
-        run: node tools/scripts/cluster-desktop-profile-switch-source-tests.mjs
       - name: Ensure README always downloads latest release
         run: node tools/scripts/cluster-evergreen-release-links-tests.mjs
       - name: RC73 PDF and 3D viewer hardening regression
@@ -49,7 +41,7 @@ jobs:
         run: node tools/scripts/cluster-pdf-print-lifecycle-tests.mjs
       - name: Check source inventory for Windows case collisions
         run: node tools/scripts/cluster-repository-inventory.mjs
-      - name: Canonical Qt journal and deprecated-path gate
+      - name: Transfer and deprecated-path gate
         run: |
           node tools/scripts/cluster-compatibility-fossil-tests.mjs
           node --check tools/scripts/database-command.mjs

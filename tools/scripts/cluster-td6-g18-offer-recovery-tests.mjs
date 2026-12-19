@@ -70,14 +70,11 @@ await check('manual pause aborts with verified prior segments retained',async()=
  assert.equal(writes,1);assert.equal(mock.requests.length,2);
 });
 await check('Qt native binding uses scoped digest and no auth bearer',async()=>{
- const qt=rel('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
  const bridge=rel('packages/renderer/src/core/desktop.ts');
  const panel=rel('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
  const server=rel('apps/server/src/domains/inventory/managed-package-routes.ts');
  const cli=rel('tools/native/package-stager-go/main.go');
  const file=rel('tools/native/package-stager-go/durable_transfer.go');
- for(const src of [qt,bridge])assert.match(src,/package\.transfer\.bindOffer/);
- assert.match(qt,/--transfer-offer-id/);assert.match(qt,/activeProfileId\(\)/);
  assert.match(file,/Offer\s+\*transferOffer/);assert.match(file,/checkpoint already bound to another offer/);
  assert.match(cli,/case "transfer-bind"/);
  assert.match(panel,/bindNativePackageArchiveOffer/);

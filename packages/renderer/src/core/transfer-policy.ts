@@ -1,6 +1,6 @@
 import { getOfflineScopeIdentity } from "./offline-storage";
 
-/** Per-account browser transfer tuning. Native Qt queues keep their own durable admission policy. */
+/** Per-account browser transfer tuning. Cluster Desktop's queue keeps its own admission policy. */
 export type TransferPolicy = Readonly<{
   concurrentDiskDownloads: number;
   maxDownloadMiBPerSecond: number;

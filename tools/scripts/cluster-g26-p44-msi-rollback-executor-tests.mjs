@@ -53,7 +53,7 @@ assert.equal(valid(absent,'studio-core'),true);n++;
 const sources={native:read('tools/native/package-stager-go/msi_rollback_execution.go'),win:read('tools/native/package-stager-go/msi_windows.go'),
  cli:read('tools/native/package-stager-go/main.go'),inventory:read('tools/native/package-stager-go/msi_lifecycle_inventory.go'),
  reader:read('tools/native/package-stager-go/msi_repair_status.go'),server:read('apps/server/src/domains/inventory/managed-package-routes.ts'),
- qt:read('apps/desktop-qt/src/NativeCapabilityBroker.cpp'),renderer:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),
+renderer:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),
  transport:read('packages/renderer/src/core/desktop.ts'),package:read('package.json')};
 const required={native:['rollbackSupervisedMSI','CLUSTER_ALLOW_SUPERVISED_MSI_ROLLBACK_EXECUTION','verifyDeploymentGrant(o, m, signing, "msi-rollback", now)',
   'rollback_'+"\"",'writeFirstMSIRepairReceipt(journalPath, out)','consumeGrant(root, grant)','requireCommittedMSIRollbackJournal','reviewRollbackWithOwnedLocks','acquireMSIFrozenSource','runWindowsUserMSIRollback'],
@@ -62,12 +62,10 @@ const required={native:['rollbackSupervisedMSI','CLUSTER_ALLOW_SUPERVISED_MSI_RO
  inventory:['inspectMSILifecycle','"rollback_"','header.Operation == "msi-rollback"'],
  reader:['inspectMSIRollback','classifyMSIRollbackRecovery','receipt.SuccessorMSISha256 == receipt.MSISha256','receipt.MSISha256 != receipt.PriorMSISha256'],
  server:['CLUSTER_ALLOW_SUPERVISED_MSI_ROLLBACK_GRANTS','CLUSTER_ALLOW_SUPERVISED_MSI_ROLLBACK_EXECUTION','supervised_user_msi_rollback','priorReceiptSha256','successorMsiSha256'],
- qt:['package.rollbackMsi','package.msiRollbackStatus','validNativeMSIRollbackRecovery','ROLLBACK ','upgradeJournalSha256','pendingRollback'],
  renderer:['runMSIRollback(target)','inspectMSIRollbackJournal(target)','validMSIRollbackJournal(item, item.packageKey)','pendingRollback','runNativeSupervisedMSIRollback'],
  transport:['runNativeSupervisedMSIRollback','inspectNativeMSIRollbackStatus','msi_rollback_process_exited','ClusterNativeMSIRollbackStatus'],
  package:['cluster:g26:p44:msi-rollback-executor']};
 for(const [name,tokens] of Object.entries(required))for(const token of tokens){assert.ok(sources[name].includes(token),`${name} missing ${token}`);n++;}
 assert.ok(!sources.native.includes('runWindowsUserMSIUninstall('),'Rollback executor must not force uninstall');n++;
 assert.ok(sources.native.includes('len(late.OutstandingDependents) != 0') && sources.native.includes('len(review.SettledDependents) != len(review.KnownDependents)'), 'Rollback requires each separately disposed dependent; no automatic traversal');n++;
-assert.ok(sources.qt.includes('QInputDialog::getText') && sources.renderer.includes('nativeRollbackAvailable !== true'));n+=2;
 console.log(`${n}/${n} Pass44 executable rollback journal validator and source custody checks passed`);

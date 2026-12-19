@@ -6,9 +6,9 @@ let checks = 0;
 function check(condition, reason) { assert.ok(condition, reason); checks++; }
 
 for (const path of [
-  "apps/desktop-qt",
-  "apps/desktop-qt/CMakeLists.txt",
-  "apps\\desktop-qt\\release\\Cluster-Desktop.exe",
+  "apps/desktop",
+  "apps/desktop/Cluster.Desktop.csproj",
+  "apps\\desktop\\release\\Cluster-Desktop.exe",
   "bin/Cluster.exe",
   "bin/cluster-package-stager.exe",
   "bin/PACKAGE_STAGER_SECURITY.txt",

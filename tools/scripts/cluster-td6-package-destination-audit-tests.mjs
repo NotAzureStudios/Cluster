@@ -5,7 +5,6 @@ const root = path.resolve(import.meta.dirname, '../..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
 const audit = read('tools/native/package-stager-go/file_update_audit.go');
 const go = read('tools/native/package-stager-go/main.go');
-const qt = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const bridge = read('packages/renderer/src/core/desktop.ts');
 const ui = read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 const tests = read('tools/native/package-stager-go/file_update_audit_test.go');
@@ -20,10 +19,6 @@ const checks = [
  ['bounded historical scan', audit.includes('maxDestinationAuditTracked') && audit.includes('maxDestinationAuditBytes')],
  ['ledger and managed generation race checks', audit.includes('reflect.DeepEqual(after, prior)') && audit.includes('final.Generation != initial.Generation')],
  ['CLI audit command wired', go.includes('case "audit-files":') && go.includes('CLUSTER_FILE_AUDIT_RESULT ')],
- ['Qt registers separate capability', qt.includes('QStringLiteral("package.auditFiles")')],
- ['Qt preserves local path authority', qt.includes('savedDestinationIsSafe(fileDestination)') && !bridge.includes('destinationPath:')],
- ['Qt parses bounded audit evidence', qt.includes('CLUSTER_FILE_AUDIT_RESULT ') && qt.includes('previewConflicts.size() >= 20')],
- ['read-only operations cannot update advisory installation history', qt.includes('if (success && fileOperation && !fileReadOnly)')],
  ['typed renderer bridge', bridge.includes('"file_update_audit"') && bridge.includes('retiredMissing: number')],
  ['Desktop audit button and display', ui.includes('Audit tracked destination files…') && ui.includes('Tracked destination integrity audit')],
  ['no OS installation attestation represented', ui.includes('Not proof of software installation or machine health.')],

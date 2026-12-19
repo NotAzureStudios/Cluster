@@ -34,8 +34,6 @@ for(const workspace of workspaces){
  assert.equal(pinned?.version,version,workspace+' lockfile version');
  assert.equal(pinned?.name,source.name,workspace+' identity');
 }
-assert.equal(distribution.profiles['desktop-windows-x64'].desktopNativeVersion,toolchain.desktop.parityVersionHold,
- 'Native Qt Desktop parity version remains independently pinned');
 // The suite version must be present in active runtime code, not just metadata.
 // Old RC50 fixture strings may remain in historical regression tests.
 for (const rel of [
@@ -61,4 +59,4 @@ const builder=fs.readFileSync(path.join(root,'tools/scripts/build-cluster-instal
 assert.match(builder,/const stableRelease=/,'Prebuilt packager must admit stable 1.0.x identities');
 const preflight=fs.readFileSync(path.join(root,'tools/scripts/cluster-rc-preflight.mjs'),'utf8');
 assert.match(preflight,/validStableServerRelease\(metadata\)/,'Preflight must enforce canonical stable release sequence');
-console.log('Cluster '+version+' source and six locked workspaces are aligned; Qt Desktop retains independent version '+toolchain.desktop.parityVersionHold);
+console.log('Cluster '+version+' source and six locked workspaces are aligned');

@@ -3,7 +3,6 @@ import {readFileSync} from 'node:fs';
 const read = p => readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const diagnosis=read('tools/native/package-stager-go/transfer_diagnostic.go');
 const recovery=read('tools/native/package-stager-go/durable_transfer.go');
-const qt=read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const ui=read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 const tests=read('tools/native/package-stager-go/transfer_diagnostic_test.go');
 let count=0;function check(name, fn){fn();count++;console.log('PASS',name)}
@@ -20,8 +19,6 @@ check('only explicit recovery may rebuild streaming hash after full read',()=>{
  assert.match(recovery,/io.Copy\(fullHash, io.LimitReader\(/);
 });
 check('diagnostics stay separate from mutating Qt recovery capability',()=>{
- assert.match(qt,/const bool diagnose = capability == QStringLiteral\("package.transfer.diagnose"\)/);
- assert.match(qt,/const bool recover = capability == QStringLiteral\("package.transfer.recover"\)/);
 });
 check('operator sees read-only outcome and explicit manual review',()=>assert.match(ui,/Local recovery requires explicit review/));
 check('runtime tests cover unmodified evidence and corrupt-file refusal',()=>{

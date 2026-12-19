@@ -6,7 +6,7 @@ const desktopFiles = new Set([
   "bin/PACKAGE_STAGER_SECURITY.txt",
 ]);
 const desktopDirectories = [
-  "apps/desktop-qt",
+  "apps/desktop",
   "tools/native/package-stager-go",
 ];
 export function isDesktopOnlyDistributionPath(relativePath) {

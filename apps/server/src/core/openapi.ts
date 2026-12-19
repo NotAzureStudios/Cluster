@@ -40,7 +40,7 @@ export function createClusterOpenApiSpec(clusterVersion: string) {
     info: {
       title: "Cluster Local API",
       version: API_CONTRACT.version,
-      description: "Versioned API for the native Qt and web clients. Requests and errors use the current stable contract envelope.",
+      description: "Versioned API for the desktop and web clients. Requests and errors use the current stable contract envelope.",
       "x-cluster-version": clusterVersion,
       "x-cluster-compatibility": API_CONTRACT.compatibility,
       "x-minimum-client-version": API_CONTRACT.minimumClientVersion,

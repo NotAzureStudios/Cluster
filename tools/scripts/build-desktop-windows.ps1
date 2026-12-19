@@ -3,12 +3,13 @@
 # portable ZIP and a receipt of their SHA-256 hashes.
 param(
   [Parameter(Mandatory = $true)] [string] $Out,
-  [string] $Version = '0.0.0',
+  [string] $Version = '',
   [string] $Packages = ''
 )
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Version must be major.minor.patch, not '$Version'" }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+if (-not $Version) { $Version = (Get-Content -Raw (Join-Path $root 'config/release-candidate.json') | ConvertFrom-Json).release }
+if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Version must be major.minor.patch, not '$Version'" }
 $app = Join-Path $Out 'Cluster'
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
 New-Item -ItemType Directory -Force -Path $app | Out-Null

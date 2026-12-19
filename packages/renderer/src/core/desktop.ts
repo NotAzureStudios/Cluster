@@ -75,7 +75,6 @@ declare global {
   interface Window {
     clusterDesktop?: ClusterDesktopBridge;
     __clusterDesktopState?: ClusterDesktopRendererState;
-    __clusterNativeRequests?: ClusterNativeCapabilityRequest[];
     __clusterNativeDeliver?: (response: ClusterNativeCapabilityResponse) => void;
     __clusterNativeEventDeliver?: (event: ClusterNativeCapabilityEvent) => void;
     /** Set once deep links are handled; until then the desktop app queues them below. */
@@ -557,7 +556,6 @@ function handleFromOpaqueToken(token: string) {
 export function installNativeCapabilityTransport() {
   if (!desktopHintActive() || nativeTransportInstalled) return;
   nativeTransportInstalled = true;
-  window.__clusterNativeRequests = [];
   window.__clusterNativeDeliver = (response) => {
     if (!response || response.schema !== 1 || typeof response.id !== "string") return;
     const pending = nativePending.get(response.id);
@@ -667,8 +665,9 @@ export async function requestNativeCapability<T = unknown>(capability: ClusterNa
     const cleared = await retryPendingNativeAuthenticationClear();
     if (!cleared) throw new Error("Native session cleanup is pending. Restart Cluster Desktop or sign out again before native capabilities are reused.");
   }
-  if (!window.__clusterNativeRequests || window.__clusterNativeRequests.length >= 32 || nativePending.size >= 64)
-    throw new Error("Native capability queue is busy. Try again shortly.");
+  const post = window.invokeCSharpAction ?? window.chrome?.webview?.postMessage.bind(window.chrome.webview);
+  if (!post) throw new Error("Cluster Desktop is not available.");
+  if (nativePending.size >= 64) throw new Error("Native capability queue is busy. Try again shortly.");
 
   const id = nativeRequestId();
   const request: ClusterNativeCapabilityRequest = { schema: 1, id, capability, payload };
@@ -683,10 +682,7 @@ export async function requestNativeCapability<T = unknown>(capability: ClusterNa
       reject(new Error("Native capability request timed out."));
     }, timeoutMs);
     nativePending.set(id, { resolve: (value) => resolve(value as T), reject, timeout });
-    // The desktop app takes each request as a message; hosts that poll read the queue.
-    const post = window.invokeCSharpAction ?? window.chrome?.webview?.postMessage.bind(window.chrome.webview);
-    if (post) post(JSON.stringify(request));
-    else window.__clusterNativeRequests!.push(request);
+    post(JSON.stringify(request));
   });
 }
 
@@ -863,7 +859,7 @@ export async function stageNativePackageKit(target: ClusterPackageNativeTarget, 
   return requestNativeCapability<{ accepted: boolean; operationId?: string }>("package.stageKit", { ...target, preparedKit });
 }
 /** Transports downloaded ZIP bytes, NOT a signing key or filesystem location.
- * Native Qt checks a full-kit SHA-256 before the independently pinned Go verifier
+ * Cluster Desktop checks a full-kit SHA-256 before the independently pinned Go verifier
  * can inspect this temporary file. No background installation or auto execution.
  */
 export type NativePackageTransferCheckpoint = {
@@ -944,9 +940,9 @@ export async function prepareNativePackageArchive(artifactSha256: string, artifa
     throw new Error("Native archive checkpoint does not match the selected signed release.");
   return record;
 }
-// Native Qt accepts up to 512 KiB canonical archive chunks. The payload
+// Cluster Desktop accepts up to 512 KiB canonical archive chunks. The payload
 // envelope remains capped independently, avoiding excess process spawns while
-// keeping fixed browser-to-Qt allocation and per-request authorization bounds.
+// keeping fixed browser-to-Desktop allocation and per-request authorization bounds.
 const NATIVE_PACKAGE_ARCHIVE_SEGMENT_BYTES = 512 * 1024;
 export async function appendNativePackageArchiveSegment(artifactSha256: string, offset: number, chunk: Uint8Array) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid native archive offset.");
@@ -1037,7 +1033,7 @@ export async function transferDownloadedPackageKitToNative(kit: Blob, target: Cl
     const chunkSize = 48 * 1024;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const chunk = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
-      // Bound each WebChannel request below Qt's transfer-only 80 KiB limit.
+      // Bound each bridge request below Desktop's transfer-only 80 KiB limit.
       const chunkBase64 = btoa(String.fromCharCode(...chunk));
       const result = await requestNativeCapability<{ receivedBytes: number }>("package.kit.chunk", {
         transferId: started.transferId, offset, chunkBase64,
@@ -1067,7 +1063,7 @@ export async function auditNativePackageKit(target: { expectedArtifactSha256: st
 export async function auditNativeManagedPackage(target: { expectedArtifactSha256: string; expectedPackageKey: string; expectedVersion: string }) {
   return requestNativeCapability<{ accepted: boolean; operationId?: string }>("package.auditManaged", target);
 }
-// Native Qt alone selects and persists destination paths, scoped to the active
+// Cluster Desktop alone selects and persists destination paths, scoped to the active
 // server profile. Web code passes Package keys, never arbitrary local paths.
 export type ClusterNativePackageDestination = { packageKey: string; path: string; available: boolean;
   reportedArtifactSha256?: string; reportedVersion?: string; lastUpdateAt?: string };
@@ -1080,7 +1076,7 @@ export async function chooseNativePackageDestination(packageKey: string) {
 export async function forgetNativePackageDestination(packageKey: string) {
   return requestNativeCapability<{ accepted: boolean; removed?: boolean }>("package.destination.remove", { packageKey });
 }
-// Native Qt uses a saved mapping where available; otherwise it opens a native
+// Cluster Desktop uses a saved mapping where available; otherwise it opens a native
 // directory picker. Never accept destination paths or overwrite permissions from renderer input.
 export async function runNativePackageFileUpdate(target: { expectedArtifactSha256: string; expectedPackageKey: string; expectedVersion: string }, operation: "preview" | "audit" | "sync" | "replace" | "rollback", preparedKit = false) {
   const capability = operation === "preview" ? "package.previewFiles" : operation === "audit" ? "package.auditFiles" : operation === "rollback" ? "package.rollbackFiles" : operation === "replace" ? "package.replaceFiles" : "package.syncFiles";

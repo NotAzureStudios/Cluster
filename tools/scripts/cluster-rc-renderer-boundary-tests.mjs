@@ -9,11 +9,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (file) => fs.readFileSync(path.join(root, 'packages/renderer/src', file), 'utf8');
 const checks = [
   ['analytical view imports the canonical input and toolbar', () => /import \{ ClusterTextInput \} from "\.\/ClusterTextInput"/.test(read('components/DataView.tsx')) && /import \{ ClusterToolbar \} from "\.\/ClusterToolbar"/.test(read('components/DataView.tsx'))],
-  ['native Qt and Desktop renderer agree on added capabilities', () => {
-    const broker = fs.readFileSync(path.join(root, 'apps/desktop-qt/src/NativeCapabilityBroker.cpp'), 'utf8');
-    const renderer = read('core/desktop.ts');
-    return ['package.auditFiles', 'package.transfer.stage', 'package.msiIncidentWorklist', 'package.msiRollbackCascade'].every((value) => broker.includes(`QStringLiteral("${value}")`) && renderer.includes(`| "${value}"`));
-  }],
   ['Desktop event profile context is discriminated before access', () => read('core/desktop.ts').includes('"profileId" in event && event.profileId')],
   ['Desktop transfer recovery checks refused union separately', () => read('core/desktop.ts').includes('if ("accepted" in result) return result;')],
   ['SHA-256 browser digest accepts owned ArrayBuffer-backed bytes', () => read('core/desktop.ts').includes('new Uint8Array(prefix)') && read('core/desktop.ts').includes('new Uint8Array(bytes)')],

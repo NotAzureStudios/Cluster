@@ -6,8 +6,6 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const read = name => fs.readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
 const server = read('apps/server/src/domains/projects/project-control-routes.ts');
-const native = read('apps/desktop-qt/src/TransferManager.cpp');
-const broker = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const center = ['packages/renderer/src/features/shell/TaskbarTransferCenter.tsx','packages/renderer/src/features/transfers/TransfersPage.tsx','packages/renderer/src/features/transfers/TransferParts.tsx','packages/renderer/src/features/transfers/transfer-activity.ts','packages/renderer/src/features/transfers/transfer-rows.ts'].map(read).join('\n');
 const sync = read('packages/renderer/src/components/SyncStatusIndicator.tsx');
 const types = read('packages/renderer/src/core/desktop.ts');
@@ -22,20 +20,10 @@ const names = ['getCurrentUser', 'z', 'workflowLinkInputSchema', 'ensureProject'
   'deps', 'prisma', 'syncWorkflowLibraryBacklinks', 'logActivity', 'serializeProjectRelationship'];
 const factory = Function(...names, `"use strict"; ${compiled}\nreturn routeHandler;`);
 const staticChecks = [
-  ['journal checks relation/target kind before replay', native.includes('const QJsonObject intent = evidence.toObject()') && native.includes('safeId.match(targetId)')],
-  ['journal checks bound file identity and checksum', native.includes('savedFile.value(QStringLiteral("checksumSha256"))') && native.includes('savedFile.value(QStringLiteral("sizeBytes"))')],
-  ['journal rejects complete evidence without link receipt', native.includes('state == QStringLiteral("complete") && linked.isEmpty()')],
-  ['journal checks link receipt against source file/target', native.includes('linked.value(QStringLiteral("sourceId"))') && native.includes('linked.value(QStringLiteral("targetId"))')],
   ['server retry preserves original creator', server.includes('if (created) {') && !body.includes('projectRelationship.upsert')],
-  ['native projection distinguishes file creation and linking', broker.includes('QStringLiteral("fileSaved")') && broker.includes('QStringLiteral("evidenceStatus")')],
-  ['native projection exposes pending linking stage', broker.includes('QStringLiteral("linking-evidence")')],
-  ['native committing can be paused', broker.includes('state == QStringLiteral("committing")));')],
   ['renderer types expose stage and saved-file proof', types.includes('fileSaved?: boolean;') && types.includes('evidenceStatus?:')],
-  ['native pushes queue state along with transfer items', broker.includes('QStringLiteral("queueStatus")') && types.includes('queueStatus?: ClusterNativeTransferQueueStatus')],
   ['native push replaces redundant list/status polling', center.includes('nativeRefreshGeneration.invalidate();') && center.includes('native: event.items || []') && sync.includes('setNativeTransfers(event.items || [])')],
-  ['native profile changes fence stale push events', types.includes('event.profileId !== nativeBrokerContext.profileId')],
   ['Transfer Center reports independent completion stages', center.includes('File saved · linking evidence') && center.includes('Retry link')],
-  ['stopped linking remains visible until explicitly dismissed', center.includes('transfer.state === "cancelled" && transfer.fileSaved') && center.includes('removeNativeTransfer(id)') && broker.includes('evidence-link-cancelled')],
   ['Sync Center does not pretend evidence failure is upload failure', sync.includes('The Project file is retained. Only relationship linking remains.')],
 ];
 let assertions = 0;

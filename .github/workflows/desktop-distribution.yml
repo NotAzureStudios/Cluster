@@ -29,11 +29,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24.20.0'
-      - name: Check Qt CPack installer build script
-        run: node --check tools/scripts/package-qt-desktop.mjs
-      - name: Verify independent Qt portable/NSIS contents contract
-        run: node tools/scripts/cluster-desktop-packaging-contract-tests.mjs
-      - name: Require native Desktop version, current workstation helper, and real Windows build gate
-        run: node tools/scripts/cluster-desktop-full-release-contract-tests.mjs
-# Actual Qt 6.11.2 Windows builds, NSIS setup and installer launch/rollback
-# remain separate release gates and are NOT certified by this source test.
+      - name: Desktop installer, updater and release contract
+        run: node tools/scripts/cluster-desktop-csharp-release-tests.mjs
+      - name: Desktop distribution profile stays apart from the Server
+        run: node tools/scripts/cluster-distribution-scope-tests.mjs

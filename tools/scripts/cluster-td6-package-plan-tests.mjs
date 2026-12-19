@@ -5,7 +5,6 @@ const root = path.resolve(import.meta.dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const preview = read('tools/native/package-stager-go/file_update_preview.go');
 const sync = read('tools/native/package-stager-go/file_update_sync.go');
-const native = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const ui = read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 const bridge = read('packages/renderer/src/core/desktop.ts');
 const checks = [
@@ -18,8 +17,6 @@ const checks = [
  ['blocked conflicts before journal', sync.indexOf('no update journal created') < sync.indexOf('os.MkdirAll(filepath.Join(opDir, "backups")')],
  ['state file symlinks blocked', sync.includes('unsafe destination tracking file')],
  ['journal symlinks blocked', sync.includes('unsafe destination journal file')],
- ['native Qt forwards plan', native.includes('QStringLiteral("filePlan")')],
- ['native Qt bounded examples', native.includes('previewConflicts.size() >= 20')],
  ['renderer bridge typed', bridge.includes('conflictExamples: Array<')],
  ['Desktop summary mounted', ui.includes('Verified destination update plan')],
  ['Desktop names conflict categories', ui.includes('Locally modified') && ui.includes('Untracked file')],

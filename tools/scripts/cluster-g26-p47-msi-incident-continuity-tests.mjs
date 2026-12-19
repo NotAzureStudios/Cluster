@@ -71,12 +71,11 @@ for(const [label, mutate] of Object.entries({
  'unrecorded SHA':x=>x.steps[1].lifecycleJournalSha256=hash('0'),
  'action says manual without journal':x=>x.steps[0].recoveryAction='manual_recovery_no_replay',
 })) {const forged=clone(base);mutate(forged);check(!valid(forged,'studio-core'),`reject ${label}`);}
-const sources={native:read('tools/native/package-stager-go/msi_rollback_cascade.go'),review:read('tools/native/package-stager-go/msi_rollback_review.go'),goTests:read('tools/native/package-stager-go/msi_rollback_incident_test.go'),qt:read('apps/desktop-qt/src/NativeCapabilityBroker.cpp'),ui:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),transport:read('packages/renderer/src/core/desktop.ts')};
+const sources={native:read('tools/native/package-stager-go/msi_rollback_cascade.go'),review:read('tools/native/package-stager-go/msi_rollback_review.go'),goTests:read('tools/native/package-stager-go/msi_rollback_incident_test.go'),ui:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),transport:read('packages/renderer/src/core/desktop.ts')};
 for(const [where,tokens] of Object.entries({
  native:['ManualRecoveryRequired','ManualReviewPackages','NextReviewablePackageKey','LifecycleJournalSha256','LifecycleJournalState','RecoveryAction','manual_recovery_no_replay','duplicate lifecycle journal'],
  review:['observedSettledMSIUninstall','SettledDependents','OutstandingDependents'],
  goTests:['TestCascadeIncidentCustodyAndSingleNextAction','TestCascadeIncidentForgeriesAreRefused','uninstall_started_outcome_unknown'],
- qt:['manualRecoveryRequired','manualReviewPackages','nextReviewablePackageKey','lifecycleJournalSha256','recoveryAction','expectedManualPackages','expectedNextReviewable'],
  ui:['manualRecoveryRequired','nextReviewablePackageKey','lifecycleJournalSha256','manual recovery'],
  transport:['manualReviewPackages: string[]','nextReviewablePackageKey: string','lifecycleJournalState: string','manual_recovery_no_replay']
 })) for(const token of tokens) check(sources[where].toLowerCase().includes(token.toLowerCase()),`${where} implements ${token}`);

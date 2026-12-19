@@ -54,16 +54,12 @@ test('server publishing has expanded bounded JSON contract',()=>{
  assert.match(admission,/46 \* MIB/);
 });
 test('Qt and web recipient enforce signed MSI cap independently',()=>{
- const qt=readFileSync(join(root,'apps/desktop-qt/src/NativeCapabilityBroker.cpp'),'utf8');
  const web=readFileSync(join(root,'packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),'utf8');
- assert.match(qt,/MaxPackageKitBytes = 32 \* 1024 \* 1024/);
  assert.match(web,/manifest\.installer \? 32 : 4/); assert.match(web,/downloadPackageSegments/);
 });
 test('MSI evidence is read-only in native, Qt and renderer',()=>{
  const cli=readFileSync(join(root,'tools/native/package-stager-go/msi_attempt_status.go'),'utf8');
- const broker=readFileSync(join(root,'apps/desktop-qt/src/NativeCapabilityBroker.cpp'),'utf8');
  const panel=readFileSync(join(root,'packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),'utf8');
  assert.match(cli,/RetryAuthorized: false/);assert.match(cli,/directoryNoLinks/);
- assert.match(broker,/package\.msiAttemptStatus/);assert.match(panel,/inspectNativeMSIAttempt/);
 });
 console.log(`${checked}/${checked} G12 installer size and recovery contract checks passed`);

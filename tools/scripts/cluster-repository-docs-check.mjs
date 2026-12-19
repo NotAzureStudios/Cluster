@@ -17,7 +17,7 @@ const documents = [
   'docs/development/NATIVE_WINDOWS_SERVER_RECOVERY.md',
   'docs/development/REPRODUCIBLE_BUILD_1_0.md',
   'docs/architecture/REPOSITORY_LAYOUT.md',
-  'docs/development/RELEASE_CHECKLIST.md', 'apps/desktop-qt/README.md'
+  'docs/development/RELEASE_CHECKLIST.md', 'apps/desktop/README.md'
 ];
 const failures = [];
 let links = 0;

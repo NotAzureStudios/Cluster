@@ -27,7 +27,7 @@ const prisma = read("apps/server/prisma/schema.prisma");
 
 const checks = [
   ["Pass 3 identity migration remains present", exists("apps/server/prisma/migrations/20261006190000_rc17_wip57_project_identity/migration.sql") && prisma.includes("externalName  String?") && prisma.includes("codename      String?")],
-  ["Modern source toolchain contract is retained", toolchain.cluster === json("package.json").version && String(toolchain.go?.minimum).startsWith("1.27") && toolchain.qt?.version === "6.11.2"],
+  ["Modern source toolchain contract is retained", toolchain.cluster === json("package.json").version && String(toolchain.go?.minimum).startsWith("1.27")],
   ["Workstation contract exposes repository.resolve", contract.includes('"repository.resolve"')],
   ["Workstation file-state contract exposes tracked and ignored state", contract.includes("tracked: boolean") && contract.includes("ignored: boolean")],
   ["Workstation resolves a repository from project path", workstation.includes("resolveSourceRepository") && workstation.includes('projectPath')],

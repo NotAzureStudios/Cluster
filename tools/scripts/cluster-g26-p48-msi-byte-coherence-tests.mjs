@@ -5,7 +5,6 @@ const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
 const code=read('tools/native/package-stager-go/msi_profile_status.go');
 const tests=read('tools/native/package-stager-go/msi_profile_byte_fence_test.go');
 const registry=read('tools/native/package-stager-go/msi_lifecycle_inventory.go');
-const qt=read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 let checks=0;function check(value,label){assert.ok(value,label);checks++;}
 const run=spawnSync('go',['test','-run','^(TestMSIProfileRefusesAttemptByteRewriteDespiteUnchangedMetadata|TestMSIProfileRefusesLifecycleJournalByteRewriteDespiteUnchangedMetadata|TestMSIProfileReceiptHashSeparatesNamespacesAndRejectsSourceDrift)$','-count=1','./...'],{cwd:new URL('../../tools/native/package-stager-go/',import.meta.url),encoding:'utf8',timeout:60000});
 check(run.status===0,`real native byte-coherence Go tests: ${run.stdout} ${run.stderr}`);
@@ -16,5 +15,4 @@ check(code.indexOf('sameMSIProfileReceiptDigests(baselineReceipts, terminalRecei
 for(const test of ['TestMSIProfileRefusesAttemptByteRewriteDespiteUnchangedMetadata','TestMSIProfileRefusesLifecycleJournalByteRewriteDespiteUnchangedMetadata','TestMSIProfileReceiptHashSeparatesNamespacesAndRejectsSourceDrift','os.Chtimes(path','os.SameFile(info, now)','unchangedMetadata','sameMSIProfileReceiptDigests'])check(tests.includes(test) || (test==='unchangedMetadata'&&tests.includes('UnchangedMetadata')),`missing actual native fault test ${test}`);
 check(!code.includes('consumeGrant('),'profile observation cannot consume a grant');
 check(!code.includes('runWindowsUserMSI'),'profile observation cannot launch Windows Installer');
-check(registry.includes('readStableMSIAttemptReceipt')&&qt.includes('package.msiProfileStatus'),'existing lifecycle/Qt contracts retained');
 console.log(`${checks}/${checks} Pass48 executable native same-metadata byte-tamper and source-boundary checks passed`);

@@ -39,9 +39,6 @@ test('Native details focus and disabled semantics preserved',()=>{assert.match(d
 const disclosureCss=read('packages/renderer/src/components/cluster-disclosure.css');
 test('Shared chevron exists without overriding domain surfaces',()=>{assert.match(disclosure,/name="chevron-right" className="cl-disc__chevron"/);assert.match(disclosureCss,/\.cl-disc\[open\] > summary \.cl-disc__chevron \{ transform: rotate\(90deg\); \}/)});
 test('Shared chevron respects reduced motion',()=>assert.match(disclosureCss,/prefers-reduced-motion: reduce\) \{ \.cl-disc__chevron[^{]*\{ transition: none; \}/));
-const combo=read('apps/desktop-qt/qml/components/ClusterComboBox.qml');
-test('Qt ComboBox resolves textRole through ComboBox API',()=>{assert.match(combo,/text: control\.textAt\(index\)/);assert.doesNotMatch(combo,/text: modelData/)});
-test('Qt ComboBox options have accessible names',()=>assert.match(combo,/Accessible\.name: control\.textAt\(index\)/));
 const shell=read('packages/renderer/src/features/shell/TaskbarProjectTabs.tsx');
 const taskbar=read('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx');
 test('Taskbar search still has one project tab slot',()=>assert.match(shell,/TaskbarProjectTabs/));

@@ -7,7 +7,7 @@ This guide describes the **source checkout**, not how to install the published a
 - **Node.js 24.20.0**, committed root `package-lock.json`, npm compatible with the pinned Node version.
 - **PostgreSQL 18.6** for a running API and development data. **Prisma 7.9.1** is locked in the npm workspace dependencies.
 - **Go 1.27.1** for the Windows Server Manager and native helper builds.
-- **Qt 6.11.2**, CMake 3.31+ (4.4.4 recommended), a compatible MSVC compiler and NSIS for Windows Desktop packaging.
+- **.NET 10 SDK** and NSIS for Windows Desktop packaging.
 - Windows x64 for **real Windows native installers**; shared Server/Web TypeScript compilation also runs on Ubuntu.
 
 Check [toolchain configuration](../../config/toolchain-versions.json) for the exact versions before rebuilding.
@@ -45,7 +45,7 @@ Do not point development or tests at a running studio Server's database or Libra
 
 ## Native builds
 
-For a real Windows Server prebuilt candidate on a provisioned Windows toolchain, use the release-profile instructions in [distribution profiles](DISTRIBUTION_PROFILES.md). Qt Desktop is compiled and packaged separately; see [the Desktop README](../../apps/desktop-qt/README.md). Reproducing a build is not the same as completing installation or rollback acceptance.
+For a real Windows Server prebuilt candidate on a provisioned Windows toolchain, use the release-profile instructions in [distribution profiles](DISTRIBUTION_PROFILES.md). Desktop builds with `npm run desktop:package`; see [the Desktop README](../../apps/desktop/README.md). Reproducing a build is not the same as completing installation or rollback acceptance.
 
 ## Code changes
 

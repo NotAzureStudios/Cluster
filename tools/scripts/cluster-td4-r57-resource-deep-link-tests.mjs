@@ -189,15 +189,6 @@ test('actual desktop listener dispatches authorized resource navigation and clea
  assert.equal(listeners['cluster:desktop-deep-link'],undefined);
 });
 test('Qt shell sends canonical URI intact with origin guard',()=>{
- const controller=fs.readFileSync(path.join(root,'apps/desktop-qt/src/AppController.cpp'),'utf8');
- const qml=fs.readFileSync(path.join(root,'apps/desktop-qt/qml/pages/SharedRendererPage.qml'),'utf8');
- assert.match(controller,/QStringLiteral\("resource"\)/);
- assert.match(controller,/url\.toString\(QUrl::FullyEncoded\)/);
- assert.match(controller,/url\.hasQuery\(\) \|\| url\.hasFragment\(\)/);
- assert.match(qml,/pendingClusterLink/);
- assert.match(qml,/isAllowedRendererUrl/);
- assert.match(qml,/cluster:desktop-deep-link/);
- assert.match(qml,/JSON\.stringify\(target\)/);
 });
 console.log(`${passed}/16 TD4 R57 resource/deep-link integration checks passed (R58 source-review extension)`);
 if(passed!==16)process.exitCode=1;

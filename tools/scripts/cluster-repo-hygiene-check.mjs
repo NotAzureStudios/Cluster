@@ -13,7 +13,6 @@ const forbidden = /(^|\/)(?:node_modules|\.git|dist|build|coverage|\.cache|\.nex
 // Only these audited, non-secret Ed25519 trust roots are allowed in source.
 // Never whitelist a whole directory or arbitrary .pem files.
 const trustedPublicKeys = new Set([
-  'apps/desktop-qt/assets/update-public-key.pem',
   'apps/server-launcher-go/assets/server-update-public-key.pem',
 ]);
 for (const p of tracked) {

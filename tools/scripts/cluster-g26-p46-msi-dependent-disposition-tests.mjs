@@ -74,7 +74,7 @@ for(const [label,mutate] of Object.entries({
 })) {const forged=structuredClone(r);mutate(forged);check(!validRollback(forged,'studio-core'),label);}
 const sources={go:read('tools/native/package-stager-go/msi_dependent_disposition.go'),rollback:read('tools/native/package-stager-go/msi_rollback_review.go'),
  cascade:read('tools/native/package-stager-go/msi_rollback_cascade.go'),uninstall:read('tools/native/package-stager-go/msi_uninstall.go'),
- executor:read('tools/native/package-stager-go/msi_rollback_execution.go'),qt:read('apps/desktop-qt/src/NativeCapabilityBroker.cpp'),
+ executor:read('tools/native/package-stager-go/msi_rollback_execution.go'),
  ui:read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),transport:read('packages/renderer/src/core/desktop.ts')};
 for(const [owner,tokens] of Object.entries({
  go:['observedSettledMSIUninstall','not_registered_for_user','current_user_and_machine','ProbeComplete','uninstall_exit_zero_not_os_attested','PriorReceiptSha256 == original.ReceiptSha256'],
@@ -82,7 +82,6 @@ for(const [owner,tokens] of Object.entries({
  cascade:['DispositionObserved','observed_uninstall_registration_absent','allPriorSettled','SeparateAuthorizationRequired'],
  uninstall:['requireUninstallOfExactKnownMSI','acquireMSIInstallLock'],
  executor:['len(review.OutstandingDependents) != 0','len(review.SettledDependents) != len(review.KnownDependents)','reviewRollbackWithOwnedLocks','consumeGrant'],
- qt:['settledDependents','outstandingDependents','dispositionObserved','allPriorSettled','observed_uninstall_registration_absent'],
  ui:['cascadeEligible','inspectNativeMSIRollbackCascade(saved.packageKey)','fresh.settledDependents','fresh.outstandingDependents','step.dispositionObserved'],
  transport:['outstandingDependents: string[]','settledDependents: string[]','dispositionObserved: boolean']
 }))for(const token of tokens)check(sources[owner].includes(token),`${owner}: missing ${token}`);

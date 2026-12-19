@@ -66,15 +66,10 @@ await check('invalid ranges and offsets fail closed before writing resumed conte
   await assert.rejects(()=>downloadPackageSegmentsToSink(opts(m.fetcher,async()=>{}, {resumeFrom:value})),/PACKAGE_SEGMENT_RESUME_OFFSET_INVALID/);
 });
 await check('WebChannel only exposes four bounded transport verbs and no filesystem path',async()=>{
- const qt=readFileSync(join(root,'apps/desktop-qt/src/NativeCapabilityBroker.cpp'),'utf8');
  const tsBridge=readFileSync(join(root,'packages/renderer/src/core/desktop.ts'),'utf8');
  const ui=readFileSync(join(root,'packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx'),'utf8');
  for(const name of ['begin','inspect','append','commit']) {
-  assert.match(qt,new RegExp(`package\\.transfer\\.${name}`));assert.match(tsBridge,new RegExp(`package\\.transfer\\.${name}`));
  }
- assert.match(qt,/MaxArchiveChunkRequestBytes/);assert.match(qt,/m_controller->nativeSessionReady\(\)/);
- assert.match(qt,/activeProfileId\(\)/);assert.match(qt,/QStandardPaths::AppLocalDataLocation/);
- assert.match(qt,/PACKAGE_TRANSFER_NOT_FOUND/);assert.match(ui,/downloadPackageSegmentsToSink\(/);
  assert.match(ui,/commitNativePackageArchive\(/);assert.match(ui,/locally retained archive is no longer an authorized device target/);assert.doesNotMatch(tsBridge.slice(tsBridge.indexOf('export async function prepareNativePackageArchive'),tsBridge.indexOf('export async function transferDownloadedPackageKitToNative')),/receiptChallenge|deploymentGrant|localPath:/);
 });
 console.log(`${checks}/${checks} G17 native stream assertions passed`);

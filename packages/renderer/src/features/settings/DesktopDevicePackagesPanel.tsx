@@ -208,8 +208,8 @@ export function DesktopDevicePackagesPanel({ available, runtimePlatform }: { ava
     if (!available || !trust?.configured || busy || !!downloadId || nativeStage.state === "verifying") return;
     setError(""); setNotice("");
     try {
-      // Recheck current device-authorized rollout before asking Qt to import a
-      // downloaded file. Qt still verifies the kit against a separate local pin;
+      // Recheck current device-authorized rollout before asking Desktop to import a
+      // downloaded file. Desktop still verifies the kit against a separate local pin;
       // this is NOT a cryptographic attestation of the selected file's entitlement.
       const fresh = await api<{ targets: Target[] }>(`/api/me/packages/targets?${new URLSearchParams({ channel, platform })}`);
       if (!fresh.targets.some((entry) => entry.package.id === target.package.id
@@ -1191,7 +1191,7 @@ export function DesktopDevicePackagesPanel({ available, runtimePlatform }: { ava
     const request = generation.current;
     try {
       // Local recovery is not a new entitlement. Verify current server-side
-      // target access before asking Qt to offer the explicit OS confirmation.
+      // target access before asking Desktop to offer the explicit OS confirmation.
       const fresh = await api<{ targets: Target[] }>(`/api/me/packages/targets?${new URLSearchParams({ channel, platform })}`);
       if (!fresh.targets.some((entry) => entry.package.id === target.package.id && entry.release.id === target.release.id
         && entry.release.artifactSha256 === target.release.artifactSha256))
@@ -1416,7 +1416,7 @@ export function DesktopDevicePackagesPanel({ available, runtimePlatform }: { ava
     <p className="muted tight"><strong>Saved destinations:</strong> Set a destination once for each Package and server profile. Later updates reuse that local mapping with explicit native confirmation. If none is saved, the native folder picker still opens. Saving or forgetting a mapping never changes existing files.</p>
     <p className="muted tight"><strong>Destination file updates:</strong> Choose a signed kit and an existing destination folder in native dialogs. Preview differences, copy new files, or replace previously tracked versions. Cluster refuses untracked file collisions and locally modified content by default. A separate, double-confirmed replacement mode backs up originals before adopting an existing folder, and offers a guarded rollback of the last update. Files tracked by a different Package are never adopted, even in replacement mode. No application installation or launch.</p>
     <p className="muted tight"><strong>Durable archive checkpoint:</strong> Retaining the downloaded release stores its verified bytes in the active Desktop server profile's native checkpoint store. It never stores a server challenge or authorizes staging. Each authorized HTTP segment streams into the native disk checkpoint rather than building a second browser ZIP. An interrupted local checkpoint can be explicitly reconciled after hashing retained bytes, with a native confirmation and renewed server authorization before any further download. The original offer is never restored automatically; stale process locks require manual investigation.</p>
-    <p className="muted tight"><strong>Native verification:</strong> Use Download & verify to hand the signed kit straight to Qt without saving it to Downloads, or save a staging kit and select it manually. A per-server-profile signing pin must be provisioned locally from an independent administrator channel. Qt verifies signed staging bytes with your confirmation. Managed content deployment requires its own grant. Windows x64 MSI execution is separately opt-in and administrator-authorized; the native preflight must confirm the staged MSI Property-table identity matches the signed release. Successful execution or OS registration never proves software health.</p>
+    <p className="muted tight"><strong>Native verification:</strong> Use Download & verify to hand the signed kit straight to Cluster Desktop without saving it to Downloads, or save a staging kit and select it manually. A per-server-profile signing pin must be provisioned locally from an independent administrator channel. Cluster Desktop verifies signed staging bytes with your confirmation. Managed content deployment requires its own grant. Windows x64 MSI execution is separately opt-in and administrator-authorized; the native preflight must confirm the staged MSI Property-table identity matches the signed release. Successful execution or OS registration never proves software health.</p>
     {nativeStage.state !== "idle" && <p role="status" className="muted tight">Native verification: {nativeStage.message || nativeStage.note || nativeStage.state.replaceAll("_", " ")}</p>}
     {nativeStage.state === "msi_upgrade_reviewable_not_authorized" && nativeStage.msiUpgrade && <p role="status" className="muted tight">
       Read-only MSI upgrade review: {nativeStage.msiUpgrade.priorProductVersion} → {nativeStage.msiUpgrade.targetProductVersion}.

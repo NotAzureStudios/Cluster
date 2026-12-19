@@ -70,26 +70,16 @@ for (const relative of ["integrations/discord-bot/src/index.mjs", "integrations/
 // Distribution profiles describe builds of this source version.
 await jsonFile("config/distribution-profiles.json", (profiles) => { profiles.sourceVersion = versions.cluster; });
 
-await textFile("apps/desktop-qt/CMakeLists.txt", (text) => text
-  .replace(/cmake_minimum_required\(VERSION [^)]+\)/, `cmake_minimum_required(VERSION ${versions.cmake.minimum}...${versions.cmake.policyMaximum})`)
-  .replace(/find_package\(Qt6 [^ ]+ REQUIRED/, `find_package(Qt6 ${versions.qt.majorMinor} REQUIRED`)
-  .replace(/qt_standard_project_setup\(REQUIRES [^)]+\)/, `qt_standard_project_setup(REQUIRES ${versions.qt.majorMinor})`)
-  .replace(/set\(CLUSTER_RUNTIME_VERSION "[^"]+" CACHE STRING/, `set(CLUSTER_RUNTIME_VERSION "${versions.cluster}" CACHE STRING`));
-
 for (const relative of ["apps/host-go/go.mod", "apps/server-launcher-go/go.mod", "apps/native-alerts-go/go.mod", "apps/native-process-job-go/go.mod", "apps/update-helper-go/go.mod", "apps/workstation-go/go.mod"]) {
   await textFile(relative, (text) => text.replace(/^go\s+\S+/m, `go ${versions.go.minimum}`));
 }
 
-const desktopCmake = await readFile(path.join(root, "apps/desktop-qt/CMakeLists.txt"), "utf8");
-const desktopVersion = desktopCmake.match(/project\(ClusterDesktop VERSION ([0-9.]+)/)?.[1];
-if (desktopVersion !== versions.desktop.parityVersionHold) failures.push(`apps/desktop-qt/CMakeLists.txt (expected certified-version hold ${versions.desktop.parityVersionHold}, found ${desktopVersion || "missing"})`);
-
 if (write) {
-  console.log(`Cluster toolchain contracts synchronized from ${path.relative(root, manifestPath)}. Desktop parity version hold preserved at ${versions.desktop.parityVersionHold}.`);
+  console.log(`Cluster toolchain contracts synchronized from ${path.relative(root, manifestPath)}.`);
 } else if (failures.length) {
   console.error("Toolchain version drift detected:");
   for (const file of [...new Set(failures)].sort()) console.error(`- ${file}`);
   process.exit(1);
 } else {
-  console.log(`Cluster toolchain contract is synchronized (${versions.cluster}); Desktop parity hold remains ${versions.desktop.parityVersionHold}.`);
+  console.log(`Cluster toolchain contract is synchronized (${versions.cluster}).`);
 }

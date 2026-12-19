@@ -55,11 +55,10 @@ assert.match(auth,/DESKTOP_SOURCE_SESSION_REVOKED/);
 
 const profiles = JSON.parse(file("config/distribution-profiles.json")).profiles;
 const desktop = profiles["desktop-windows-x64"];
-assert.ok(desktop.artifacts.every(x => !x.includes("{version}")), "Desktop distribution artifact cannot be named with Server source version");
-assert.ok(desktop.artifacts.every(x => x.includes("{desktopVersion}")), "Desktop artifact names must track Qt native version");
-const script = file("tools/scripts/package-qt-desktop.mjs");
-assert.match(script,/Cluster-Desktop-\$\{nativeVersion\}-\$\{platform\}-\$\{architecture\}\.zip/);
-assert.doesNotMatch(script,/Cluster-Desktop-\$\{manifest\.version\}/);
+const build = file("tools/scripts/build-desktop-windows.ps1");
+assert.deepEqual(desktop.artifacts.map(x => x.split("/").pop()), ["Cluster-Desktop-Installer-{version}-windows-x64.exe", "Cluster-Desktop-{version}-windows-x64.zip"], "Desktop artifacts carry the release version");
+assert.match(build, /Cluster-Desktop-Installer-\$Version-windows-x64\.exe/);
+assert.match(build, /Cluster-Desktop-\$Version-windows-x64\.zip/);
 const restore = file("apps/server/src/core/database-recovery.ts");
 assert.match(restore,/runDatabaseRestoreDrill\(\{ databaseUrl: input\.databaseUrl, dumpPath: input\.dumpPath \}\)/);
 assert.match(restore,/safety backup path already exists|Safety backup path already exists/);

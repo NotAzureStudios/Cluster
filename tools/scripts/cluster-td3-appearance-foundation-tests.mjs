@@ -68,28 +68,12 @@ check('semantic muted text contrast passes WCAG AA against background',()=>{for(
 check('semantic high contrast border and muted text honor mode',()=>{assert.equal(visual.resolveSemanticPalette('dark',true).border,'#FFFFFF');assert.equal(visual.resolveSemanticPalette('light',true).borderStrong,'#000000');assert.equal(visual.resolveSemanticPalette('light',true).textMuted,palette.light.text)});
 check('semantic CSS variables match chosen theme exactly',()=>{for(const mode of ['dark','light']){const root=createRoot(mode);visual.applySemanticPalette(root,mode);assert.equal(root.values.get('--cluster-semantic-background'),palette[mode].background);assert.equal(root.values.get('--cluster-semantic-surface-strong'),palette[mode].surfaceStrong);assert.equal(root.values.get('--cluster-semantic-text-muted'),palette[mode].textMuted)}});
 check('visual application publishes semantically resolved CSS and datasets',()=>{const root=createRoot('light');const ctx=visual.resolveVisualContext({fontFamily:'inter',userContrastPreference:'high'},null,system);visual.applyVisualContext(root,ctx);assert.equal(root.values.get('--cluster-semantic-border'),'#111827');assert.equal(root.dataset.font,'inter');assert.equal(root.dataset.highContrast,'true');assert.equal(root.values.get('--studio-primary'),ctx.studioPrimary)});
-check('generated Qt singleton is registered in native module',()=>{const cm=read('apps/desktop-qt/CMakeLists.txt');assert.match(cm,/qml\/ThemeTokens\.qml/);assert.match(read('apps/desktop-qt/qml/ThemeTokens.qml'),/pragma Singleton/)});
-check('every native color consumes generated semantic tokens',()=>{const qml=read('apps/desktop-qt/qml/Theme.qml');for(const key of Object.keys(palette.dark))assert.match(qml,new RegExp(`ThemeTokens\\.${key}Dark`),`Qt missing ${key}`)});
 check('native and Web do not diverge on text, surface and background names',()=>{assert.match(read('packages/renderer/src/core/visual-system.ts'),/applySemanticPalette\(root/);assert.match(read('packages/renderer/src/features/application/modules/application-shell-runtime.ts'),/applySemanticPalette\(document\.documentElement, resolved/)});
 check('CSS provides focus and reduced motion behavior to the appearance preview',()=>{const css=read('packages/renderer/src/styles/visual-system.css');assert.match(css,/--cluster-focus-outline-width/);assert.match(css,/:focus-visible/);assert.match(css,/prefers-reduced-motion: reduce/);assert.match(css, /data-motion="none"/)});
 check('focus ring meets non-text 3:1 contrast against both backgrounds',()=>{
  for(const mode of ['dark','light']) {
   assert.ok(contrast(palette[mode].focusRing,palette[mode].background)>=3,`${mode} background`);
   assert.ok(contrast(palette[mode].focusRing,palette[mode].backgroundDeep)>=3,`${mode} background deep`);
- }
-});
-check('generated Qt colors exactly match Web palette including ARGB alpha conversion',()=>{
- const qml=read('apps/desktop-qt/qml/ThemeTokens.qml');
- for(const mode of ['dark','light'])for(const [key,css] of Object.entries(palette[mode])){
-  const qt=css.length===9?`#${css.slice(7)}${css.slice(1,7)}`:css;
-  assert.ok(qml.includes(`readonly property color ${key}${mode==='dark'?'Dark':'Light'}: "${qt.toUpperCase()}"`),`${mode}.${key}`);
- }
-});
-check('Qt focus colors use shared accessible focus token, including high-contrast handling',()=>{
- const theme=read('apps/desktop-qt/qml/Theme.qml');assert.match(theme,/property color focusRing: highContrast/);
- for(const name of ['ClusterButton','ClusterComboBox','ClusterTextField']){
-  const qml=read(`apps/desktop-qt/qml/components/${name}.qml`);
-  assert.match(qml,/control\.activeFocus \? Theme\.focusRing/);
  }
 });
 check('Web toggle focus consumes the same semantic outline contract',()=>{

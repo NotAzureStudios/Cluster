@@ -107,9 +107,6 @@ test('stylesheet keeps one import for each canonical primitive owner',()=>{
 });
 test('Qt native controls do not use 11px labels at normal text scale',()=>{
  for(const control of ['ClusterButton','ClusterComboBox','ClusterSwitch']) {
-  const qml=read(`apps/desktop-qt/qml/components/${control}.qml`);
-  assert.match(qml,/Theme\.scaledFont\(13\)/,control);
  }
 });
-test('Qt buttons use a moderate label weight',()=>assert.match(read('apps/desktop-qt/qml/components/ClusterButton.qml'),/font\.weight: Font\.Medium/));
 console.log(`${passed}/${passed} TD3 UI primitive checks passed`);

@@ -5,7 +5,6 @@ import { resolve } from 'node:path';
 import { requireNativeActionConfirmed, requireNativeOpenConfirmed } from '../../packages/renderer/src/features/desktop/desktop-native-outcomes.ts';
 const root = resolve(import.meta.dirname, '../..');
 const source = readFileSync(resolve(root, 'packages/renderer/src/features/desktop/DesktopNativeServicesPanel.tsx'), 'utf8');
-const native = readFileSync(resolve(root, 'apps/desktop-qt/src/NativeCapabilityBroker.cpp'), 'utf8');
 const git = readFileSync(resolve(root, 'packages/renderer/src/features/desktop/DesktopWorkstationPanel.tsx'), 'utf8');
 const tests = [];
 const test = (name, callback) => tests.push([name, callback]);
@@ -14,10 +13,6 @@ test('false operation is not successful', () => assert.throws(()=>requireNativeA
 test('native open requires explicit opened true',()=>{
  assert.equal(requireNativeOpenConfirmed({opened:true},'denied'),undefined);
  for (const result of [false,undefined,null,{},[],{opened:false},{opened:'true'},{requested:true}]) assert.throws(()=>requireNativeOpenConfirmed(result,'denied'),/denied/);
-});
-test('native broker returns confirmed open and clipboard contracts',()=>{
- assert.match(native, /"written"\), true/);
- assert.match(native, /"opened"\), true/);
 });
 test('all three clipboard/file/folder APIs have false-result handling',()=>{
  assert.match(source,/requireNativeActionConfirmed\(completed, `Could not \$\{action\} \$\{item\.name\}\.`/);

@@ -8,7 +8,6 @@ const path = new URL('../../', import.meta.url);
 const read = (f) => fs.readFileSync(new URL(f, path), 'utf8');
 const ui = read('packages/renderer/src/features/settings/DesktopDevicePackagesPanel.tsx');
 const core = read('packages/renderer/src/core/desktop.ts');
-const qt = read('apps/desktop-qt/src/NativeCapabilityBroker.cpp');
 const go = read('tools/native/package-stager-go/msi_upgrade_readiness.go');
 const goInstaller = read('tools/native/package-stager-go/msi_installer.go');
 const goStatus = read('tools/native/package-stager-go/msi_attempt_status.go');
@@ -85,7 +84,6 @@ await rejected('invalid native profile',{verifyReadOnlyMSIProfile:()=>{throw new
  await f.run(selected);assert(!f.seen.some(e=>e[0]==='stage'));checks++;
 }
 for(const [file,text,required] of [
- ['Qt',qt,['package.previewUpgrade','installerUpgradePreview','CLUSTER_MSI_UPGRADE_READINESS ','priorReceiptSha256','priorMsiSha256','msi_upgrade_reviewable_not_authorized','retainedMSIPath','mutationAuthorized','!evidence.value(QStringLiteral("osAttested")).toBool(true)']],
  ['Native',go,['reviewable_not_authorized','MutationAuthorized: false','PriorMSIPath','compareMSIVersions','reviewMSIUpgradeWithProfile','verifyRegularDigest','len(profile.LifecycleRecords) > 0','profile.DependencyEdges','m.Installer == nil']],
  ['Receipt',goInstaller,['MSIPath','m.Installer.Path']],
  ['Status',goStatus,['receipt.MSIPath','msiPathPattern','secureName']],

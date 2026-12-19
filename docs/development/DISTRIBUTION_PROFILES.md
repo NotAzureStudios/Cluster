@@ -1,11 +1,11 @@
 # Cluster 1.0 distribution profiles
 
-**Published suite:** [v1.0.0](https://github.com/NotAzureStudios/Cluster/releases/tag/v1.0.0). Cluster uses a single private source repository, but Server and Qt Desktop are **different installed products** with different package identities and update channels.
+**Published suite:** [v1.0.0](https://github.com/NotAzureStudios/Cluster/releases/tag/v1.0.0). Server and Desktop come from one repository and share a release version, but they are **different installed products** with separate packages and update feeds.
 
 | Profile | Shipped product | Distribution |
 | --- | --- | --- |
 | `server-windows-x64` | Server Manager, API/Web bundle, native Server runtime and managed PostgreSQL | `Cluster-Installer.exe` |
-| `desktop-windows-x64` | Qt Desktop, workstation helper, private Git/LFS runtime and native integration | `Cluster-Desktop-Installer-0.482.0-windows-x64.exe` or portable ZIP |
+| `desktop-windows-x64` | Desktop app, Git engine, update helper and private Git/LFS runtime | `Cluster-Desktop-Installer-{version}-windows-x64.exe` or portable ZIP |
 | `web-responsive` | Browser UI hosted by the Server | Included with Server; no client installer |
 | `portal-web` | Server-authorized restricted routes in the Web UI | Included with Server; no separate installer |
 
@@ -21,7 +21,7 @@ node tools/scripts/cluster-platform-release.mjs --list
 node tools/scripts/cluster-platform-release.mjs --profile server-windows-x64 --channel development --build
 ```
 
-A Qt 6.11.2/MSVC/NSIS Desktop build is **separate**, and its native release identity remains `0.482.0`:
+The Desktop build (.NET 10, Go, NSIS) is separate:
 
 ```powershell
 node tools/scripts/cluster-platform-release.mjs --profile desktop-windows-x64 --channel beta --build

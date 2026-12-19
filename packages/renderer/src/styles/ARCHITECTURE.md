@@ -176,7 +176,7 @@ Account Settings `v267` owns the current content/context geometry in one rule fa
 
 Timeline may have one sticky command owner only. Because `timeline-header-filters-v254` is nested inside `timeline-commandbar-v254`, the filter strip is static; when filters stack for tablet widths the parent command bar also returns to normal flow. This prevents nested sticky ownership and keeps actions reachable. Board phone saved-view controls remain feature-owned and horizontally scrollable rather than wrapping into a tall control stack.
 
-Native Qt windows consume the same renderer through `SharedRendererPage`, so renderer presentation is the native desktop presentation SSOT. The maintained Block 18 gate verifies these ownership boundaries, current debt ratchets, desktop parity, persistent SSOT registration, and staged source packaging.
+Cluster Desktop shows web screens through the same renderer in a WebView2 pane, so renderer presentation is the desktop presentation SSOT. The maintained Block 18 gate verifies these ownership boundaries, current debt ratchets, desktop parity, persistent SSOT registration, and staged source packaging.
 
 
 ## Dense workspace runtime certification — Block 19
@@ -187,7 +187,7 @@ Tickets and Builds must not republish `ClusterMasterDetail` column templates. Th
 
 Calendar owns one month horizontal-scroll viewport around both weekday labels and day cells. Packets owns its catalog-or-reader presentation, with one resource-list vertical scroll owner in fullscreen and a final one-column phone reader override after desktop geometry. QA triage stays on `ClusterMasterDetail`; QA run inspection stays on the shared modal/dialog contract, with feature-owned phone stacking and coarse-pointer targets only.
 
-`SharedRendererPage` remains the native Qt presentation boundary, so desktop windows exercise the same renderer CSS rather than maintaining a native visual fork. The Block 19 certification gate freezes these ownership rules, verifies the 2,809 / 179 / 72 / 806 debt ratchets and 1,542,801-byte CSS ceiling, and remains part of the source packager's working-tree and stripped-stage audit path before exact-ZIP validation.
+Desktop web screens use the same renderer CSS rather than a native visual fork. The Block 19 certification gate freezes these ownership rules, verifies the 2,809 / 179 / 72 / 806 debt ratchets and 1,542,801-byte CSS ceiling, and remains part of the source packager's working-tree and stripped-stage audit path before exact-ZIP validation.
 
 ## Operational workspace runtime certification — Block 20
 
