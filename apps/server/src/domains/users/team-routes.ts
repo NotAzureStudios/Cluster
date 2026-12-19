@@ -1,3 +1,5 @@
+import { ensureTeamPresets } from "../projects/project-crew.js";
+import { applyCrewAccess } from "../projects/project-membership.js";
 import { z } from "zod";
 import { CLUSTER_WORKFLOW_RELATIONSHIP_META, validateClusterPermissionBundles, validateClusterBundleAssignments, type ClusterWorkflowRelationship, type ClusterWorkflowRelationshipSummary, patchOf } from "@cluster/shared";
 import { createUserService } from "./user-service.js";
@@ -44,7 +46,10 @@ function publicTeam(team: any, serializeUserPublicProfile: (user: any) => any) {
     permissionBundleIds: JSON.parse(String(team.permissionBundleIds || "[]")),
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
-    roles: (team.roles || []).filter((role: any) => !role.archived).map((role: any) => ({ id: role.id, name: role.name, description: role.description || null })),
+    key: team.key || null,
+    projectId: team.projectId || null,
+    roles: (team.roles || []).filter((role: any) => !role.archived).sort((a: any, b: any) => (a.position || 0) - (b.position || 0) || a.name.localeCompare(b.name))
+      .map((role: any) => ({ id: role.id, key: role.key || null, name: role.name, description: role.description || null, accessLevel: role.accessLevel || "contribute" })),
     members: (team.members || []).filter((member: any) => !member.archived).map((member: any) => ({
       userId: member.userId,
       user: member.user ? serializeUserPublicProfile(member.user) : null,
@@ -219,6 +224,8 @@ export function registerTeamRoutes(deps: any) {
 
   app.get("/api/team/teams", async (request: any, reply: any) => {
     if (!(await authorization.requireTool(request, reply, "people", "view"))) return;
+    const workspace = await prisma.workspace.findFirst({ select: { id: true } });
+    if (workspace) await ensureTeamPresets(prisma, workspace.id);
     const query = z.object({ includeArchived: z.coerce.boolean().optional().default(false) }).parse(request.query || {});
     return (await loadTeams(prisma, query.includeArchived)).map((team: any) => publicTeam(team, serializeUserPublicProfile));
   });
@@ -238,6 +245,34 @@ export function registerTeamRoutes(deps: any) {
     if (!team) return reply.code(409).send({ ok: false, error: "A team with that name already exists." });
     await logActivity({ userId: actor?.id, type: "created", entityType: "team", entityId: team.id, title: "Team created", message: team.name });
     return publicTeam(team, serializeUserPublicProfile);
+  });
+
+  // A team's roles: what people hold on projects, and the project access each gives.
+  const roleWrite = z.object({ name: z.string().trim().min(1).max(80), accessLevel: z.enum(["view", "contribute", "manage"]).default("contribute") }).strict();
+  app.post("/api/team/teams/:teamId/roles", async (request: any, reply: any) => {
+    if (!(await authorization.requireTool(request, reply, "people", "manage"))) return;
+    const { teamId } = z.object({ teamId: z.string() }).parse(request.params);
+    const body = roleWrite.parse(request.body || {});
+    const team = await prisma.studioTeam.findUnique({ where: { id: teamId }, select: { id: true, workspaceId: true, projectId: true, roles: { select: { position: true } } } });
+    if (!team || team.projectId) return reply.code(404).send({ ok: false, error: "Team not found." });
+    const position = Math.max(-1, ...team.roles.map((role: any) => role.position)) + 1;
+    const role = await prisma.teamRole.upsert({ where: { teamId_name: { teamId, name: body.name } }, update: { archived: false, accessLevel: body.accessLevel },
+      create: { workspaceId: team.workspaceId, teamId, name: body.name, accessLevel: body.accessLevel, position } });
+    return { ok: true, role: { id: role.id, key: role.key || null, name: role.name, accessLevel: role.accessLevel } };
+  });
+  app.patch("/api/team/roles/:roleId", async (request: any, reply: any) => {
+    if (!(await authorization.requireTool(request, reply, "people", "manage"))) return;
+    const { roleId } = z.object({ roleId: z.string() }).parse(request.params);
+    const body = roleWrite.partial().extend({ archived: z.boolean().optional() }).strict().parse(request.body || {});
+    const role = await prisma.teamRole.update({ where: { id: roleId }, data: body }).catch(() => null);
+    if (!role) return reply.code(404).send({ ok: false, error: "Role not found." });
+    // Access follows roles: update everyone holding this one.
+    const projects = await prisma.projectCrewRole.findMany({ where: { teamRoleId: roleId }, select: { projectId: true }, distinct: ["projectId"] });
+    for (const { projectId } of projects) {
+      if (body.archived) await prisma.projectCrewRole.deleteMany({ where: { projectId, teamRoleId: roleId } });
+      await prisma.$transaction((tx: any) => applyCrewAccess(tx, projectId));
+    }
+    return { ok: true, role: { id: role.id, key: role.key || null, name: role.name, accessLevel: role.accessLevel } };
   });
 
   app.patch("/api/team/teams/:teamId", async (request: any, reply: any) => {

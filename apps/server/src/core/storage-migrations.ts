@@ -29,11 +29,11 @@ type VerificationLogger = {
   warn?: (payload: unknown, message?: string) => void;
 };
 
-const REQUIRED_LATEST_MIGRATION = "20261216090000_library_status_single_source";
+const REQUIRED_LATEST_MIGRATION = "20261219090000_project_crew_teams";
 
 const REQUIRED_TABLES = [
   "User", "AvatarAudit", "Session", "DiscordLinkChallenge", "DiscordRoleProjection", "SecurityAuditEvent",
-  "Workspace", "WorkspaceMember", "StudioTeam", "StudioTeamMember", "Project", "ProjectControlRecord", "ProjectRelationship", "ReviewAsset", "AssetArtifact", "MediaWorkerHeartbeat", "MediaProcessingPolicy",
+  "Workspace", "WorkspaceMember", "StudioTeam", "StudioTeamMember", "ProjectCrewTeam", "ProjectCrewRole", "Project", "ProjectControlRecord", "ProjectRelationship", "ReviewAsset", "AssetArtifact", "MediaWorkerHeartbeat", "MediaProcessingPolicy",
   "ReviewComment", "ProjectFile", "Board", "BoardList", "Card", "ChecklistItem", "CardComment", "EntityComment",
   "CardActivity", "Whiteboard", "CalendarEvent", "ActivityEvent", "TimelineItem", "LibraryItem", "FolderPermission",
   "ContextPack", "TimeEntry", "TimeBreak", "ScheduleBlock", "ScheduleResource", "ScheduleBlockResource", "ProjectShareLink", "AccessRule",

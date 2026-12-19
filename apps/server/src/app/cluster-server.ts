@@ -76,6 +76,8 @@ import { registerProjectIntelligenceOperationsRoutes } from "../domains/projects
 import { registerProjectDeliveryLifecycleRoutes } from "../domains/projects/project-delivery-lifecycle-routes.js";
 import { registerProjectDeliveryRoutes } from "../domains/projects/project-delivery-routes.js";
 import { registerProjectTypeWorkspaceRoutes } from "../domains/projects/project-type-workspace-routes.js";
+import { registerProjectCrewRoutes } from "../domains/projects/project-crew.js";
+import { createProjectRepository } from "../domains/projects/project-repository.js";
 import { registerProjectAssetRoutes } from "../domains/projects/project-asset-routes.js";
 import { registerCustomFieldRoutes } from "../domains/custom-fields/custom-field-routes.js";
 import { registerStudioAutomationRoutes } from "../domains/automation/studio-automation-routes.js";
@@ -915,6 +917,14 @@ registerProjectIntelligenceOperationsRoutes({ app, prisma, getCurrentUser, enfor
 registerProjectDeliveryLifecycleRoutes({ app, prisma, enforceTargetAccess, getCurrentUser, buildPersistenceStorageData, logActivity, projectReadModels });
 registerProjectDeliveryRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, logActivity, studioAutomation, projectReadModels });
 registerProjectTypeWorkspaceRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, logActivity, readSettings });
+const crewProjects = createProjectRepository(prisma);
+registerProjectCrewRoutes({ app, prisma, enforceTargetAccess, canManageProject: async (request, project) => {
+  const user = await getCurrentUser(request);
+  if (!user) return false;
+  const decorated = await decorateUserForClient(user);
+  if (decorated?.isAdmin) return true;
+  return Boolean(hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, await crewProjects.listActiveAccessRulesForProject(project.id), "manage"));
+} });
 registerProjectWorkflowRoutes({
   app,
   prisma,

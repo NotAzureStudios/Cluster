@@ -50,12 +50,12 @@ import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell"
    Plan (the control center) is work and has its own tab; Closeout is a
    lifecycle step opened from the header menu. */
 // Settings holds project details, crew, integrations and access.
-const PROJECT_SETTINGS_SECTION_IDS: readonly string[] = ["plan", "people", "links", "access"];
+const PROJECT_SETTINGS_SECTION_IDS: readonly string[] = ["plan", "links", "access"];
 // Parked: the planning console, intelligence, production entities, assets,
 // closeout and whiteboards stay built but leave the tab bar for now. QA is
 // reached from Builds rather than its own tab.
 // Media (with its Notes and References folders) is every project's, not an opt-in tool.
-const PROJECT_SHELF_TABS: readonly string[] = ["media"];
+const PROJECT_SHELF_TABS: readonly string[] = ["media", "people"];
 const PARKED_PROJECT_TABS: readonly string[] = ["intelligence", "control", "production", "assets", "closeout", "whiteboards"];
 const SECONDARY_PROJECT_TABS: readonly string[] = ["qa"];
 import { ProjectIntelligencePanel } from "./ProjectIntelligencePanel";
@@ -414,7 +414,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
       group: item.mode,
     }));
   const settingsSections = allTabs.filter((item) => PROJECT_SETTINGS_SECTION_IDS.includes(item.id));
-  const settingsLabels: Partial<Record<ProjectWorkspaceTabId, string>> = { plan: "Details", people: "Crew", links: "Integrations", access: "Access & sharing" };
+  const settingsLabels: Partial<Record<ProjectWorkspaceTabId, string>> = { plan: "Details", links: "Integrations", access: "Access & sharing" };
   // QA stays reachable (Builds links to it) but only shows as a tab while open.
   const tabs = allTabs.filter((item) => !PROJECT_SETTINGS_SECTION_IDS.includes(item.id) && (item.id !== "settings" || settingsSections.length > 0) && (!SECONDARY_PROJECT_TABS.includes(item.id) || tab === item.id));
   const settingsSection = (settingsSections.some((item) => item.id === tab) ? tab : settingsSections[0]?.id) as ProjectWorkspaceTabId | undefined;
@@ -550,22 +550,13 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
             </>
           )}
 
-          {view === "people" && (
-            <ProjectTeamPanel
-              project={project}
-              users={projectUsers}
-              teams={projectFocus?.teams || []}
-              canManage={capabilities.canManageTeam}
-              busy={projectSaveBusy}
-              status={projectSaveStatus}
-              onSave={saveProjectTeam}
-            />
-          )}
           {view === "links" && (
             <ProjectConnectionsPanel project={project} onChanged={onReloadProjects} canManage={capabilities.canManageConnections} permissionReason={capabilities.reason} busy={projectSaveBusy} status={projectSaveStatus} onSave={saveProjectConnections} />
           )}
           {view === "access" && <ProjectAccessPanel project={project} media={{ reviewAssets: visibleVideos, files: visibleFiles }} currentUser={currentUser} />}
           </SettingsWorkspaceShell> : null}
+
+          {activeTab === "people" && <ProjectTeamPanel project={project} users={projectUsers} onSaved={() => void onReloadProjects()} />}
 
           {activeTab === "control" && <ProjectControlCenterPanel project={project} projects={projects} users={projectUsers} currentUser={currentUser} canManage={capabilities.canManage} permissionReason={capabilities.reason} data={controlCenter} loading={controlLoading} onReload={loadProjectControlCenter} onReloadProjectResources={async () => { await Promise.all([onReloadProjects(), onReloadWhiteboards(), loadProjectControlCenter()]); }} />}
 

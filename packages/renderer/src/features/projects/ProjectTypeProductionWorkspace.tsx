@@ -12,6 +12,8 @@ import type { Project, User } from "../application/application-models";
 import { displayUserName } from "../people/people-utils";
 import { ProjectEmptyState, ProjectSectionHeader, ProjectSectionStatus, ProjectSurface } from "./ProjectWorkspacePrimitives";
 import { projectMemberIds, projectMemberRoles } from "./projects-utils";
+import { PersonPicture } from "../../components/PersonAvatar";
+import "./project-crew.css";
 import { deriveProjectTypeOperatingLens } from "./project-type-operating-lens";
 import { deriveProjectTypeDailyOperations } from "./project-type-daily-operations";
 import { mergeTypeWorkspaceRecords, upsertTypeWorkspaceRecord, type TypeWorkspacePayload, type TypeWorkspaceRecord } from "./project-type-workspace-state";
@@ -52,11 +54,18 @@ function workspaceDescription(type: ClusterProjectTypeDefinition) {
   return type.note;
 }
 
-function crewMatchesOwnership(user: User, project: Project, ownership: string[]) {
-  if (!ownership.length) return false;
-  const role = projectMemberRoles(project)[user.id] || "";
-  const searchable = [user.department, user.teamName, user.title, role, ...(user.skills || [])].filter(Boolean).join(" ").toLowerCase();
-  return ownership.some((token) => searchable.includes(token.toLowerCase().replaceAll("_", " ")) || searchable.includes(token.toLowerCase()));
+type CrewPayload = { teams: Array<{ key: string | null; roles: Array<{ key: string | null; userIds?: string[] }> }> };
+
+/** Each person's crew keys: the roles they hold and those roles' teams. Stage owners name these keys. */
+function crewKeysByPerson(crew: CrewPayload | null) {
+  const keys = new Map<string, Set<string>>();
+  for (const team of crew?.teams || []) for (const role of team.roles) for (const userId of role.userIds || []) {
+    const mine = keys.get(userId) || new Set<string>();
+    if (role.key) mine.add(role.key);
+    if (team.key) mine.add(team.key);
+    keys.set(userId, mine);
+  }
+  return keys;
 }
 
 export function ProjectTypeProductionWorkspace({ project, type, users, canContribute, canManage, isAdmin, onReloadProjects }: { project: Project; type: ClusterProjectTypeDefinition; users: User[]; canContribute: boolean; canManage: boolean; isAdmin: boolean; onReloadProjects: () => Promise<unknown> }) {
@@ -93,12 +102,15 @@ export function ProjectTypeProductionWorkspace({ project, type, users, canContri
   const entityMap = useMemo(() => new Map(entities.map((entity) => [entity.id, entity])), [entities]);
   const assignedIds = new Set(projectMemberIds(project));
   const crew = users.filter((user) => assignedIds.has(user.id) && !user.archived);
+  const [crewRoles, setCrewRoles] = useState<CrewPayload | null>(null);
+  useEffect(() => { let live = true; void api<CrewPayload>(`/api/projects/${project.id}/crew`).then((result) => { if (live) setCrewRoles(result); }).catch(() => undefined); return () => { live = false; }; }, [project.id, project.revision]);
+  const crewKeys = useMemo(() => crewKeysByPerson(crewRoles), [crewRoles]);
   const visibleRecords = (data?.records || []).filter((record) => filterKind === "all" || record.entityKind === filterKind);
   const activeEntity = entityMap.get(entityKind) || entities[0];
   const stages = effectiveType.deliveryStages || [];
   const stageCoverage = stages.map((stageName) => {
     const ownership = effectiveType.stageOwnership?.[stageName] || [];
-    const matchingCrew = crew.filter((user) => crewMatchesOwnership(user, project, ownership));
+    const matchingCrew = crew.filter((user) => ownership.some((key) => crewKeys.get(user.id)?.has(key)));
     const records = (data?.records || []).filter((record) => record.stage === stageName);
     return { stage: stageName, ownership, matchingCrew, records, open: records.filter((record) => !closed(record.status)).length };
   });
@@ -233,7 +245,7 @@ export function ProjectTypeProductionWorkspace({ project, type, users, canContri
       </ProjectSurface>
 
       <div className="project-type-side-stack-v495">
-        <ProjectSurface title="Stage ownership" description="Configured department/role ownership matched against the actual Project crew."><div className="project-stage-coverage-v495">{stageCoverage.map((item) => <article key={item.stage} className={item.ownership.length && !item.matchingCrew.length ? "missing" : "covered"}><div><strong>{pretty(item.stage)}</strong><span>{item.ownership.length ? item.ownership.join(" · ") : "No ownership requirement"}</span></div><small>{item.matchingCrew.length ? item.matchingCrew.map(displayUserName).join(", ") : item.ownership.length ? "No matching project crew" : `${item.open} open record${item.open === 1 ? "" : "s"}`}</small>{canManage ? <ClusterButton size="compact" variant="quiet" onClick={() => void createStageAutomation(item.stage)}>Handoff automation</ClusterButton> : null}</article>)}</div></ProjectSurface>
+        <ProjectSurface title="Stage ownership" description="Who owns each stage, from the roles people hold in the crew."><div className="project-stage-coverage-v495">{stageCoverage.map((item) => <article key={item.stage} className={item.ownership.length && !item.matchingCrew.length ? "missing" : "covered"}><div><strong>{pretty(item.stage)}</strong><span>{item.ownership.length ? item.ownership.join(" · ") : "No ownership requirement"}</span></div><small>{item.matchingCrew.length ? <span className="stage-owners">{item.matchingCrew.map((user) => <span key={user.id} title={displayUserName(user)}><PersonPicture userId={user.id} name={displayUserName(user)} imageUrl={user.avatarUrl} /></span>)}</span> : item.ownership.length ? "No one in the crew holds this" : `${item.open} open record${item.open === 1 ? "" : "s"}`}</small>{canManage ? <ClusterButton size="compact" variant="quiet" onClick={() => void createStageAutomation(item.stage)}>Handoff automation</ClusterButton> : null}</article>)}</div></ProjectSurface>
 
         <ProjectSurface title="Resource planning" description="Schedule stage work in the shared Scheduler. Scheduler permissions still apply."><div className="project-stage-scheduler-v495"><ClusterField label="Stage"><ClusterSelect ariaLabel="Stage scheduling target" value={scheduleStage} onChange={setScheduleStage} options={stages.map((item) => ({ value: item, label: pretty(item) }))} /></ClusterField><ClusterField label="Owner"><ClusterSelect ariaLabel="Stage schedule owner" value={scheduleOwnerId} onChange={setScheduleOwnerId} options={[{ value: "", label: "Use matched owner" }, ...crew.map((user) => ({ value: user.id, label: displayUserName(user), meta: user.department || "Project member" }))]} /></ClusterField><ClusterField label="Starts"><ClusterTextInput type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} /></ClusterField><ClusterField label="Hours"><ClusterTextInput type="number" min={0.5} max={24} step={0.5} value={scheduleHours} onChange={(event) => setScheduleHours(event.target.value)} /></ClusterField><ClusterButton variant="secondary" busy={busy} disabled={!canManage || !scheduleAt || !scheduleStage} onClick={() => void scheduleStageWork()}>Add to Scheduler</ClusterButton></div></ProjectSurface>
       </div>

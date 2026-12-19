@@ -1,4 +1,4 @@
-import { requireClusterProjectRole } from "@cluster/shared";
+import { clusterCrewAccessLevel, requireClusterProjectRole, resolveClusterProjectRole } from "@cluster/shared";
 
 export type ProjectMembershipShape = {
   userId: string;
@@ -62,7 +62,33 @@ export async function writeProjectMembershipsInTransaction(tx: any, input: Repla
       create: { projectId: input.projectId, userId, roleKey: role.key, roleLabel: role.label, isLead, accessLevel: role.accessLevel, allocationPercent: input.defaultAllocationPercent ?? 100, status: "active" },
     });
   }
+  await applyCrewAccess(tx, input.projectId);
 }
+
+/**
+ * Members' access and role label follow their crew roles: the highest access of their
+ * roles (the lead always manages); people without crew roles keep their project role's.
+ */
+export async function applyCrewAccess(tx: any, projectId: string) {
+  const [memberships, held] = await Promise.all([
+    tx.projectMembership.findMany({ where: { projectId, status: "active" }, select: { id: true, userId: true, isLead: true, roleKey: true } }),
+    tx.projectCrewRole.findMany({ where: { projectId }, select: { userId: true, teamRole: { select: { name: true, accessLevel: true, position: true, team: { select: { name: true } } } } } }),
+  ]);
+  for (const membership of memberships) {
+    const mine = held.filter((row: any) => row.userId === membership.userId).map((row: any) => row.teamRole);
+    if (membership.isLead) {
+      await tx.projectMembership.update({ where: { id: membership.id }, data: { accessLevel: "manage", roleLabel: ["Project Lead", ...mine.map((role: any) => role.name)].join(", ").slice(0, 190) } });
+    } else if (mine.length) {
+      const fixed = resolveClusterProjectRole(membership.roleKey);
+      const levels = [...mine.map((role: any) => role.accessLevel), ...(fixed && fixed.key !== "contributor" ? [fixed.accessLevel] : [])];
+      await tx.projectMembership.update({ where: { id: membership.id }, data: { accessLevel: clusterCrewAccessLevel(levels), roleLabel: mine.map((role: any) => role.name).join(", ").slice(0, 190) } });
+    } else if (membership.roleKey === "member") {
+      await tx.projectMembership.update({ where: { id: membership.id }, data: { accessLevel: "contribute", roleLabel: "Contributor" } });
+    }
+  }
+  await tx.projectCrewRole.deleteMany({ where: { projectId, userId: { notIn: memberships.map((row: any) => row.userId) } } });
+}
+
 
 /** Standalone crew replacement for callers without a Project header update. */
 export async function replaceProjectMemberships(prisma: any, input: ReplaceProjectMembershipsInput) {

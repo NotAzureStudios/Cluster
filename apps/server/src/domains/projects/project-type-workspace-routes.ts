@@ -4,6 +4,7 @@ import { resolveClusterProjectType, type ClusterProjectTypeDefinition, type Clus
 import { createHttpError } from "../../core/http-errors.js";
 import type { ActivityRecordInput } from "../activity/activity-service.js";
 import { serializeProjectControlRecord } from "./project-control-service.js";
+import { crewOwners, soleCrewOwner } from "./project-crew.js";
 
 type Dependencies = {
   app: FastifyInstance;
@@ -227,7 +228,9 @@ export function registerProjectTypeWorkspaceRoutes({ app, prisma, getCurrentUser
         complete: items.filter((record: any) => isClosedStatus(record.status)).length,
         unsupported: items.filter((record: any) => !supported.has(String(record.entityKind))).length,
         unowned: items.filter((record: any) => !record.ownerId && !isClosedStatus(record.status)).length,
-        stages: stages.map((stage) => ({ stage, count: items.filter((record: any) => String(record.stage || "") === stage).length, owners: definition.stageOwnership?.[stage] || [] })),
+        // Owners are the roles project types name, and the people holding them on this project.
+        stages: await Promise.all(stages.map(async (stage) => ({ stage, count: items.filter((record: any) => String(record.stage || "") === stage).length, owners: definition.stageOwnership?.[stage] || [],
+          ownerUserIds: await crewOwners(prisma, project.id, definition.stageOwnership?.[stage] || [], stage) }))),
       },
     };
   });
@@ -246,7 +249,9 @@ export function registerProjectTypeWorkspaceRoutes({ app, prisma, getCurrentUser
     if (stage && definition.deliveryStages?.length && !definition.deliveryStages.includes(stage)) throw createHttpError("VALIDATION_FAILED", "Selected stage is not part of this project type.", 400);
     if (body.startDate && body.dueDate && body.dueDate.getTime() < body.startDate.getTime()) throw createHttpError("VALIDATION_FAILED", "Due date must be on or after the start date.", 400);
     const payload = { ...(body.payload || {}), projectTypeId: definition.id, projectTypeEntityKind: entity.id, projectTypeEntityLabel: entity.label, projectTypeStage: stage };
-    const record = await prisma.projectControlRecord.create({ data: { projectId: project.id, kind: entity.baseKind, title: body.title, description: body.description || null, status, priority: body.priority, ownerId: body.ownerId || null, parentId: body.parentId || null, category: categoryFor(definition.id, entity.id), startDate: body.startDate || null, dueDate: body.dueDate || null, completedAt: isClosedStatus(status) ? new Date() : null, progress: isClosedStatus(status) ? 100 : body.progress, sortOrder: 0, payload: safePayload(payload) } });
+    // New work goes to whoever owns its stage or kind of work, when that's one person.
+    const ownerId = body.ownerId !== undefined ? body.ownerId : await soleCrewOwner(prisma, project.id, stage ? definition.stageOwnership?.[stage] || [] : [], entity.id);
+    const record = await prisma.projectControlRecord.create({ data: { projectId: project.id, kind: entity.baseKind, title: body.title, description: body.description || null, status, priority: body.priority, ownerId: ownerId || null, parentId: body.parentId || null, category: categoryFor(definition.id, entity.id), startDate: body.startDate || null, dueDate: body.dueDate || null, completedAt: isClosedStatus(status) ? new Date() : null, progress: isClosedStatus(status) ? 100 : body.progress, sortOrder: 0, payload: safePayload(payload) } });
     await logActivity({ userId: user?.id, projectId: project.id, type: "created", entityType: `project_${entity.baseKind}`, entityId: record.id, title: `${entity.label} created`, message: record.title, metadata: { projectTypeId: definition.id, projectTypeEntityKind: entity.id, projectTypeStage: stage } });
     return serializeTypeRecord(record);
   });
@@ -307,6 +312,7 @@ export function registerProjectTypeWorkspaceRoutes({ app, prisma, getCurrentUser
     const { project, definition } = await loadProjectType(prisma, readSettings, params.projectId);
     if (!(await enforceTargetAccess(request, reply, "project", project.id, project, "manage"))) return;
     if (!(definition.deliveryStages || []).includes(body.stage)) throw createHttpError("VALIDATION_FAILED", "Stage is not part of this project type.", 400);
+    if (body.ownerId === undefined) body.ownerId = await soleCrewOwner(prisma, project.id, definition.stageOwnership?.[body.stage] || [], body.stage);
     await validateOwner(prisma, project, body.ownerId);
     const sourceKey = `type-stage:${definition.id}:${body.stage}`;
     const existing = await prisma.projectControlRecord.findFirst({ where: { projectId: project.id, kind: "automation", category: sourceKey, archived: false } });

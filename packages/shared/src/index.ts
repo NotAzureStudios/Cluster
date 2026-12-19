@@ -217,6 +217,7 @@ export * from "./project-snapshot-contracts.js";
 export * from "./permission-bundle-contracts.js";
 
 export * from "./project-role-policy.js";
+export * from "./team-presets.js";
 
 export * from "./studio-form-visibility.js";
 

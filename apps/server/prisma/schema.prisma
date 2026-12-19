@@ -164,6 +164,7 @@ model User {
   teamRolesCreated TeamRole[] @relation("TeamRoleCreator")
   departmentLeadership Department[] @relation("DepartmentLead")
   projectMemberships ProjectMembership[] @relation("ProjectMembershipUser")
+  projectCrewRoles ProjectCrewRole[] @relation("ProjectCrewRoleUser")
   personnelRecordTemplatesCreated PersonnelRecordTemplate[] @relation("PersonnelRecordTemplateCreator")
   personnelRecordsAsSubject PersonnelRecord[] @relation("PersonnelRecordSubject")
   personnelRecordsAsCustodian PersonnelRecord[] @relation("PersonnelRecordCustodian")
@@ -573,6 +574,10 @@ model StudioTeam {
   permissionBundleIds String @default("[]")
   // Set on a project's own team; members follow the project's crew.
   projectId   String?  @unique
+  /// Team presets: the key matches project types' stage owners (editorial, qa…); areas are
+  /// the stages, list titles and kinds of work the team picks up.
+  key         String?
+  areas       String   @default("[]")
   archived    Boolean  @default(false)
   revision    Int      @default(1)
   createdAt   DateTime @default(now())
@@ -584,8 +589,10 @@ model StudioTeam {
   members   StudioTeamMember[]
   roles     TeamRole[]
   folderPermissions FolderPermission[]
+  projectCrews ProjectCrewTeam[]
 
   @@unique([workspaceId, name])
+  @@unique([workspaceId, key])
   @@index([workspaceId, archived, updatedAt])
   @@index([leadUserId, archived])
   @@index([departmentId, archived])
@@ -822,6 +829,11 @@ model TeamRole {
   teamId      String
   name        String
   description String?
+  /// Matches project types' stage owners (director, producer…).
+  key         String?
+  /// What holding the role on a project allows: view, contribute or manage. Access adds up across roles.
+  accessLevel String   @default("contribute")
+  position    Int      @default(0)
   createdById String?
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
@@ -831,9 +843,43 @@ model TeamRole {
   team StudioTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
   createdBy User? @relation("TeamRoleCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members StudioTeamMember[]
+  projectAssignments ProjectCrewRole[]
 
   @@unique([teamId, name])
   @@index([workspaceId, archived, name])
+}
+
+/// A team preset added to a project's crew, even before anyone is in it.
+model ProjectCrewTeam {
+  id        String   @id @default(cuid())
+  projectId String
+  teamId    String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  project Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  team    StudioTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, teamId])
+  @@index([teamId])
+}
+
+/// Someone holding a team role on a project. A person can hold several.
+model ProjectCrewRole {
+  id         String   @id @default(cuid())
+  projectId  String
+  userId     String
+  teamRoleId String
+  createdAt  DateTime @default(now())
+
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user     User     @relation("ProjectCrewRoleUser", fields: [userId], references: [id], onDelete: Cascade)
+  teamRole TeamRole @relation(fields: [teamRoleId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId, teamRoleId])
+  @@index([projectId])
+  @@index([userId])
+  @@index([teamRoleId])
 }
 
 model ProjectMembership {
@@ -919,6 +965,8 @@ model Project {
   deliveryQaPlans DeliveryQaPlan[]
   deliveryQaSessions DeliveryQaSession[]
   deliveryReleases DeliveryRelease[]
+  crewTeams ProjectCrewTeam[]
+  crewRoles ProjectCrewRole[]
   memberships ProjectMembership[]
   toolSettingOverrides ProjectToolSettingOverride[]
   libraryFolderId String? @unique

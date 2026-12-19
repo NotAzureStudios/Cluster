@@ -63,6 +63,7 @@ import { PersonAddedToPanel } from "./PersonAddedToPanel";
 import { PeopleUserEditor } from "./PeopleUserEditor";
 import { AccountCredentialHandoff } from "./AccountCredentialHandoff";
 import { AccountInvitationHandoff } from "./AccountInvitationHandoff";
+import { TeamPresetsPanel } from "./TeamPresetsPanel";
 
 const DEFAULT_PEOPLE_PROJECTIONS: ClusterDataProjection[] = [
   { id: "people_department", kind: "grouped", dimensions: ["department"], measures: [{ id: "count", kind: "count", label: "People" }], limit: 20, drilldown: { mode: "filter", presentation: "table" } },
@@ -311,6 +312,13 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
 
   async function loadProfiles(targetUserId = activeProfileIdRef.current, force = false, activateTarget = false, contextOnly = false) {
     const sequence = ++peopleLoadSequenceRef.current;
+    // Studio-wide data does not depend on the selected person, so selecting or
+    // clearing a person must not cancel it.
+    const studioWide = Promise.all([
+      queryApi<TeamAssignment[]>("/api/team/assignments", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work", "people"] }),
+      queryApi<WorkforceContext>("/api/workforce/context", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["users", "people", "workforce"] }),
+    ]).then(([assignmentResult, workforceResult]) => { setAssignments(assignmentResult); setWorkforceContext(workforceResult); });
+    studioWide.catch(() => undefined); // Reported by the await below; a cancelled load still settles it.
     if (activateTarget) {
       const nextId = targetUserId || currentUser.id;
       activeProfileIdRef.current = nextId;
@@ -325,15 +333,12 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
       });
       if (sequence !== peopleLoadSequenceRef.current) return;
     }
-    const [assignmentResult, contextResult, workforceResult] = await Promise.all([
-      queryApi<TeamAssignment[]>("/api/team/assignments", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work", "people"] }),
+    const [contextResult] = await Promise.all([
       queryApi<PeopleContext>(`/api/team/context?limit=1000&historyUserId=${encodeURIComponent(targetUserId || currentUser.id)}`, { force, staleMs: 20_000, maxAgeMs: 3 * 60_000, tags: ["users", "people", "teams"] }),
-      queryApi<WorkforceContext>("/api/workforce/context", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["users", "people", "workforce"] }),
+      studioWide,
     ]);
     if (sequence !== peopleLoadSequenceRef.current) return;
-    setAssignments(assignmentResult);
     setPeopleContext(contextResult);
-    setWorkforceContext(workforceResult);
     if (!activateTarget && !contextOnly && activeProfileIdRef.current === targetUserId && targetUserId) {
       await loadProfile(targetUserId, force);
     }
@@ -872,8 +877,8 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
 <CompanyGraphPanel departments={workforceContext.departments} teams={workforceContext.teams} people={workforceContext.people} workspaceId={workforceContext.workspaceId || ""} canEdit={Boolean(currentUser.isAdmin)} onChanged={async () => { const refreshed = await queryApi<WorkforceContext>("/api/workforce/context", { force: true, staleMs: 0, tags: ["users", "people", "workforce"] }); setWorkforceContext(refreshed); }} onOpenPerson={openFullProfile} />
           </>}
           {workforceMode === "teams" && <>
-            <header><h2 className="sr-only">Teams</h2><strong>{workforceContext.teams.length} teams</strong></header>
-            <div className="people-workforce-card-grid-v504">{workforceContext.teams.map((team) => <article key={team.id}><div><strong>{team.name}</strong><span>{team.department?.name || "Cross-studio"}{team.description ? ` · ${team.description}` : ""}</span></div><small>{team.members.length} members · {team.members.reduce((sum, member) => sum + member.allocationPercent, 0)}% team allocation</small><div className="chip-row">{team.roles.slice(0, 8).map((role) => <span className="tag-chip" key={role.id}>{role.name}</span>)}</div></article>)}{!workforceContext.teams.length && <ClusterEmptyState compact kind="empty" icon="users" title="No teams yet" description="Teams can span departments without becoming another department field." />}</div>
+            <header><h2 className="sr-only">Teams</h2><strong>Teams and their roles</strong></header>
+            <TeamPresetsPanel canManage={Boolean(currentUser.isAdmin)} />
           </>}
           {workforceMode === "capacity" && <>
             <header><h2 className="sr-only">Capacity</h2><strong>{Math.round(workforceAllocatedHours * 10) / 10}h allocated</strong></header>

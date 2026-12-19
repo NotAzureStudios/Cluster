@@ -92,7 +92,9 @@ const transact = async (callback, failOnUser) => {
   let shadow = structuredClone(original), shadowHeader = header;
   const tx = {
     project:{async updateMany({where}) {if(where.revision!==shadowHeader) return {count:0};shadowHeader++;return {count:1};}},
+    projectCrewRole:{async findMany() {return [];}, async deleteMany() {return {count:0};}},
     projectMembership:{
+      async findMany() {return [];},
       async updateMany({where}) {shadow = shadow.map(item=>where.userId.notIn.includes(item.userId) ? item : {...item,status:'inactive'});},
       async upsert({create,update,where}) {if(where.projectId_userId.userId===failOnUser) throw new Error('crew disk interrupted');
         const at = shadow.findIndex(item=>item.userId===create.userId);

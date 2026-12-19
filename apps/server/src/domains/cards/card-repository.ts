@@ -1,3 +1,4 @@
+import { soleCrewOwner } from "../projects/project-crew.js";
 import { commitSavedCardUpdate } from "./card-saved-history.js";
 import type { CreateCardInput, UpdateCardInput } from "./card-schemas.js";
 
@@ -22,8 +23,10 @@ export function createCardRepository(prisma: any) {
       });
     },
     async createCard(body: CreateCardInput, position: number) {
-      const targetList = await prisma.boardList.findUnique({ where: { id: body.listId }, select: { isDone: true, archived: true, board: { select: { archived: true } } } });
+      const targetList = await prisma.boardList.findUnique({ where: { id: body.listId }, select: { title: true, isDone: true, archived: true, board: { select: { archived: true, projectId: true } } } });
       if (!targetList || targetList.archived || targetList.board?.archived) throw new Error("LIST_ARCHIVED: Restore the destination column before adding work.");
+      // Work added to a column a project team picks up ("QA", "Edit") goes to that team's one person.
+      const assigneeId = body.assigneeId !== undefined || !targetList.board?.projectId ? body.assigneeId : await soleCrewOwner(prisma, targetList.board.projectId, [], targetList.title);
       return prisma.card.create({
         data: {
           listId: body.listId,
@@ -42,7 +45,7 @@ export function createCardRepository(prisma: any) {
           estimatePoints: body.estimatePoints ?? null,
           memberIds: JSON.stringify(body.memberIds || []),
           watcherIds: JSON.stringify(body.watcherIds || []),
-          assigneeId: body.assigneeId || null,
+          assigneeId: assigneeId || null,
           externalUrl: body.externalUrl || null,
           completedAt: targetList?.isDone ? new Date() : null,
           stateEnteredAt: new Date(),

@@ -1,41 +1,120 @@
-import { CLUSTER_PROJECT_ROLES, resolveClusterProjectRole } from "@cluster/shared";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, apiErrorPresentation } from "../../core/api";
+import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
+import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterNativeSelect } from "../../components/ClusterNativeControls";
-import { ClusterButton } from "../../components/ClusterButton";
-import { useEffect, useMemo, useState } from "react";
+import { PersonPicture } from "../../components/PersonAvatar";
 import { displayUserName } from "../people/people-utils";
 import type { Project, User } from "../application/application-models";
-import { projectMemberIds, projectMemberRoles } from "./projects-utils";
+import { ProjectSectionHeader, ProjectSectionStatus } from "./ProjectWorkspacePrimitives";
 import "./project-settings.css";
-import { ProjectEmptyState, ProjectSectionHeader, ProjectSectionStatus, ProjectSurface } from "./ProjectWorkspacePrimitives";
-import { ClusterSearchField } from "../../components/ClusterSearchField";
+import "./project-crew.css";
 
-export function ProjectTeamPanel({ project, users, teams = [], canManage, busy, status, onSave }: { project: Project; users: User[]; teams?: Array<{ id: string; name: string; memberIds: string[] }>; canManage: boolean; busy: boolean; status: string; onSave: (memberIds: string[], roles: Record<string, string>) => Promise<void> }) {
-  const [memberIds, setMemberIds] = useState<string[]>(projectMemberIds(project));
-  const [roles, setRoles] = useState<Record<string, string>>(projectMemberRoles(project));
-  const [candidateId, setCandidateId] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => { setMemberIds(projectMemberIds(project)); setRoles(projectMemberRoles(project)); }, [project.id, project.revision]);
-  const memberMap = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
-  const members = memberIds.map((id) => memberMap.get(id)).filter(Boolean) as User[];
-  const available = users.filter((user) => !user.archived && !memberIds.includes(user.id));
-  const visibleMembers = members.filter((user) => `${displayUserName(user)} ${user.title || ""} ${user.department || ""} ${user.teamName || ""} ${(user.skills || []).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const totalCapacity = members.reduce((sum, user) => sum + (user.capacityHours || 0), 0);
-  const availableNow = members.filter((user) => ["available", "online", "active"].includes(String(user.status || "").toLowerCase())).length;
-  const dirty = JSON.stringify(memberIds) !== JSON.stringify(projectMemberIds(project)) || JSON.stringify(roles) !== JSON.stringify(projectMemberRoles(project));
-  const leadCount = memberIds.filter((id) => resolveClusterProjectRole(roles[id])?.key === "lead").length;
-  const invalidRoles = memberIds.some((id) => !resolveClusterProjectRole(roles[id]));
-  const roleError = leadCount !== 1 ? "Choose exactly one Project Lead. Additional managers can be Producers." : invalidRoles ? "Choose a supported Project role." : "";
-  function addMember() { if (!candidateId) return; setMemberIds((current) => [...current, candidateId]); setRoles((current) => ({ ...current, [candidateId]: current[candidateId] || "Contributor" })); setCandidateId(""); }
-  function removeMember(id: string) { setMemberIds((current) => current.filter((value) => value !== id)); setRoles((current) => { const next = { ...current }; delete next[id]; return next; }); }
-  return (
-    <section className="project-subpage-v312 project-team-v312">
-      <ProjectSectionHeader eyebrow="People" title="Project crew" description="Ownership, project roles, skills, capacity, and availability in one useful view." metrics={[{ label: "Members", value: members.length, tone: members.length ? "accent" : "warning" }, { label: "Available", value: availableNow, tone: availableNow ? "good" : "neutral" }, { label: "Capacity", value: totalCapacity ? `${totalCapacity}h` : "Not set" }]} actions={canManage ? <><span className={`project-unsaved-v312 ${dirty ? "dirty" : ""}`}>{dirty ? "Unsaved changes" : "Up to date"}</span><ClusterButton type="button" className="" disabled={busy || !dirty || Boolean(roleError)} onClick={() => onSave(memberIds, roles)} variant="primary">{busy ? "Saving…" : "Save crew"}</ClusterButton></> : null} />
-      <ProjectSectionStatus tone={roleError || status.toLowerCase().includes("failed") ? "danger" : "good"}>{roleError || status}</ProjectSectionStatus>
-      <ProjectSurface title="Project crew" description="Search the current crew or add another workspace member." action={<ClusterSearchField className="project-section-search-v312" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search crew…" />}>
-        {canManage ? <div className="project-team-add-v312"><ClusterNativeSelect value={candidateId} onChange={(event) => setCandidateId(event.target.value)}><option value="">Add project member…</option>{available.map((user) => <option key={user.id} value={user.id}>{displayUserName(user)} · {user.department || user.title || "Project member"}</option>)}</ClusterNativeSelect><ClusterButton type="button" className="" disabled={!candidateId} onClick={addMember} variant="secondary">Add member</ClusterButton></div> : null}
-        {teams.length ? <p className="project-team-via">{teams.map((team) => `${team.name} (${team.memberIds.length})`).join(" · ")} <small>also work on this project through their team.</small></p> : null}
-        {visibleMembers.length ? <div className="project-team-grid-v312">{visibleMembers.map((user) => <article className="project-member-v312" key={user.id}><header>{user.avatarUrl ? <img loading="lazy" decoding="async" src={user.avatarUrl} alt="" /> : <span>{displayUserName(user).slice(0, 2).toUpperCase()}</span>}<div><strong>{displayUserName(user)}</strong><small>{user.title || user.department || "Project member"}</small></div><em className={`presence-v307 ${user.status || "offline"}`}>{user.status || "offline"}</em></header><label className="field"><span>Project role</span><ClusterNativeSelect disabled={!canManage} value={roles[user.id] || "Contributor"} onChange={(event) => setRoles((current) => ({ ...current, [user.id]: event.target.value }))}>{CLUSTER_PROJECT_ROLES.map((role) => <option key={role.key} value={role.label}>{role.label} · {role.accessLevel}</option>)}</ClusterNativeSelect></label><div className="project-member-meta-v312"><span>{user.department || "No department"}</span><span>{user.teamName || "No team"}</span><span>{user.capacityHours ? `${user.capacityHours}h capacity` : "Capacity not set"}</span></div>{(user.skills || []).length ? <div className="project-member-skills-v312">{(user.skills || []).slice(0, 8).map((skill) => <span key={skill}>{skill}</span>)}</div> : null}{canManage ? <ClusterButton type="button" className="" onClick={() => removeMember(user.id)} variant="danger" size="compact">Remove</ClusterButton> : null}</article>)}</div> : <ProjectEmptyState title={members.length ? "No matching crew" : "No project crew"} description={members.length ? "Clear the search to see the full project crew." : "Add accountable owners and contributors before work starts drifting between people."} />}
-      </ProjectSurface>
-    </section>
-  );
+/* A project's crew: teams from the studio's presets, their roles, and who holds them.
+   A person can hold several roles; their access is the highest of them. */
+
+type CrewRole = { id: string; key: string | null; name: string; accessLevel: string; userIds?: string[] };
+type CrewTeam = { id: string; key: string | null; name: string; color: string | null; roles: CrewRole[]; suggested?: boolean };
+type Crew = { canManage: boolean; leadUserId: string | null; memberIds: string[]; teams: CrewTeam[]; presets: CrewTeam[] };
+type Draft = { leadUserId: string; memberIds: string[]; teamIds: string[]; assignments: Array<{ userId: string; roleId: string }> };
+
+const draftOf = (crew: Crew): Draft => ({
+  leadUserId: crew.leadUserId || "",
+  memberIds: crew.memberIds,
+  teamIds: crew.teams.map((team) => team.id),
+  assignments: crew.teams.flatMap((team) => team.roles.flatMap((role) => (role.userIds || []).map((userId) => ({ userId, roleId: role.id })))),
+});
+const same = (a: Draft, b: Draft) => JSON.stringify({ ...a, memberIds: [...a.memberIds].sort(), assignments: [...a.assignments].map((x) => `${x.roleId}:${x.userId}`).sort() })
+  === JSON.stringify({ ...b, memberIds: [...b.memberIds].sort(), assignments: [...b.assignments].map((x) => `${x.roleId}:${x.userId}`).sort() });
+
+export function ProjectTeamPanel({ project, users, onSaved }: { project: Project; users: User[]; onSaved?: () => void }) {
+  const [crew, setCrew] = useState<Crew | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const load = useCallback(() => api<Crew>(`/api/projects/${project.id}/crew`).then((result) => { setCrew(result); setDraft(draftOf(result)); }).catch((cause) => setStatus(apiErrorPresentation(cause).message)), [project.id]);
+  useEffect(() => { void load(); }, [load, project.revision]);
+
+  const people = useMemo(() => new Map(users.filter((user) => !user.archived).map((user) => [user.id, user])), [users]);
+  const presets = useMemo(() => new Map((crew?.presets || []).map((team) => [team.id, team])), [crew]);
+  if (!crew || !draft) return <section className="project-subpage-v312"><ProjectSectionStatus tone="danger">{status}</ProjectSectionStatus></section>;
+
+  const canManage = crew.canManage;
+  const dirty = !same(draft, draftOf(crew));
+  const holders = (roleId: string) => draft.assignments.filter((row) => row.roleId === roleId).map((row) => row.userId);
+  const withRole = new Set(draft.assignments.map((row) => row.userId));
+  const unassigned = draft.memberIds.filter((id) => !withRole.has(id) && id !== draft.leadUserId);
+  const teams = draft.teamIds.map((id) => presets.get(id)).filter((team): team is CrewTeam => Boolean(team));
+  const addable = [...presets.values()].filter((team) => !draft.teamIds.includes(team.id));
+  const memberCount = new Set([draft.leadUserId, ...draft.memberIds, ...withRole]).size;
+
+  const change = (next: Partial<Draft>) => setDraft({ ...draft, ...next });
+  const assign = (roleId: string, userId: string) => userId && change({ assignments: [...draft.assignments, { roleId, userId }] });
+  const unassign = (roleId: string, userId: string) => change({ assignments: draft.assignments.filter((row) => !(row.roleId === roleId && row.userId === userId)) });
+  const removeTeam = (team: CrewTeam) => change({ teamIds: draft.teamIds.filter((id) => id !== team.id), assignments: draft.assignments.filter((row) => !team.roles.some((role) => role.id === row.roleId)) });
+
+  async function save() {
+    if (!draft) return;
+    setBusy(true); setStatus("");
+    try {
+      const result = await api<Crew>(`/api/projects/${project.id}/crew`, { method: "PUT", body: JSON.stringify({ ...draft, memberIds: draft.memberIds.filter((id) => people.has(id)) }) });
+      setCrew(result); setDraft(draftOf(result)); setStatus("Saved"); onSaved?.();
+    } catch (cause) { setStatus(apiErrorPresentation(cause).message); }
+    finally { setBusy(false); }
+  }
+
+  const personChip = (userId: string, onRemove?: () => void) => {
+    const person = people.get(userId);
+    const name = person ? displayUserName(person) : "Former member";
+    return <span className="crew-person" key={userId}>
+      <i><PersonPicture userId={userId} name={name} imageUrl={person?.avatarUrl} /></i>{name}
+      {onRemove && canManage ? <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}><ClusterIcon name="close" /></button> : null}
+    </span>;
+  };
+  const picker = (label: string, exclude: string[], onPick: (userId: string) => void) => canManage
+    ? <span className="crew-add"><ClusterIcon name="plus" />
+        <select aria-label={label} title={label} value="" onChange={(event) => onPick(event.target.value)}>
+          <option value="" disabled>{label}</option>
+          {[...people.values()].filter((user) => !exclude.includes(user.id)).map((user) => <option key={user.id} value={user.id}>{displayUserName(user)}</option>)}
+        </select>
+      </span>
+    : null;
+
+  return <section className="project-subpage-v312 crew">
+    <ProjectSectionHeader eyebrow="People" title="Project crew"
+      metrics={[{ label: "People", value: memberCount, tone: memberCount ? "accent" : "warning" }, { label: "Teams", value: teams.length }, { label: "Roles filled", value: new Set(draft.assignments.map((row) => row.roleId)).size }]}
+      actions={canManage ? <ClusterButton variant="primary" disabled={busy || !dirty || !draft.leadUserId} onClick={() => void save()}>{dirty ? "Save crew" : "Saved"}</ClusterButton> : undefined} />
+    {status && status !== "Saved" ? <ProjectSectionStatus tone="danger">{status}</ProjectSectionStatus> : null}
+
+    <div className="crew-lead">
+      <span>Project Lead</span>
+      {canManage ? <ClusterNativeSelect aria-label="Project Lead" value={draft.leadUserId} onChange={(event) => change({ leadUserId: event.target.value })}>
+        {!draft.leadUserId ? <option value="">Choose…</option> : null}
+        {[...people.values()].map((user) => <option key={user.id} value={user.id}>{displayUserName(user)}</option>)}
+      </ClusterNativeSelect> : draft.leadUserId ? personChip(draft.leadUserId) : null}
+    </div>
+
+    <div className="crew-teams">
+      {teams.map((team) => <article className="crew-team" key={team.id} style={{ "--team-color": team.color || "var(--accent)" } as React.CSSProperties}>
+        <header><strong>{team.name}</strong>{canManage ? <ClusterIconButton label={`Remove ${team.name}`} onClick={() => removeTeam(team)}><ClusterIcon name="close" /></ClusterIconButton> : null}</header>
+        {team.roles.map((role) => <div className="crew-role" key={role.id}>
+          <span title={`${role.name} · ${role.accessLevel}`}>{role.name}{role.accessLevel !== "contribute" ? <em>{role.accessLevel === "manage" ? "Manages" : "Views"}</em> : null}</span>
+          <div>{holders(role.id).map((userId) => personChip(userId, () => unassign(role.id, userId)))}{picker(`Add to ${role.name}`, holders(role.id), (userId) => assign(role.id, userId))}</div>
+        </div>)}
+      </article>)}
+    </div>
+
+    {canManage && addable.length ? <div className="crew-presets">
+      {addable.filter((team) => team.suggested).map((team) => <ClusterButton key={team.id} size="compact" variant="secondary" onClick={() => change({ teamIds: [...draft.teamIds, team.id] })}><ClusterIcon name="plus" /> {team.name}</ClusterButton>)}
+      {addable.some((team) => !team.suggested) ? <ClusterNativeSelect aria-label="Add a team" value="" onChange={(event) => event.target.value && change({ teamIds: [...draft.teamIds, event.target.value] })}>
+        <option value="">Add a team…</option>
+        {addable.filter((team) => !team.suggested).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+      </ClusterNativeSelect> : null}
+    </div> : null}
+
+    <div className="crew-role crew-unassigned">
+      <span>No role</span>
+      <div>{unassigned.map((userId) => personChip(userId, () => change({ memberIds: draft.memberIds.filter((id) => id !== userId) })))}{picker("Add someone without a role", [...draft.memberIds, draft.leadUserId], (userId) => userId && change({ memberIds: [...draft.memberIds, userId] }))}</div>
+    </div>
+  </section>;
 }

@@ -29,7 +29,8 @@ check(() => assert.ok(source('apps/server/src/domains/access/access-routes.ts').
 const storedMemberships = [];
 const crewPrisma = {
   async $transaction(callback) {
-    return callback({ projectMembership: {
+    return callback({ projectCrewRole: {findMany: async()=>[], deleteMany: async()=>({count:0})}, projectMembership: {
+      findMany: async()=>[],
       updateMany: async () => ({count:0}),
       upsert: async ({create,update,where}) => {storedMemberships.push({create,update,where});return create;},
     }});

@@ -1,0 +1,30 @@
+/* Project crew: teams as cards, each role a row of people. */
+.crew { display: grid; gap: var(--space-3); }
+.crew-lead { display: flex; align-items: center; gap: var(--space-3); }
+.crew-lead > span, .crew-role > span { color: var(--muted); font-size: var(--cluster-font-size-sm); }
+.crew-lead select { max-width: 260px; }
+.crew-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-3); }
+.crew-team { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-3); border-radius: var(--cluster-radius-card, 12px); background: var(--cluster-workbench-panel); box-shadow: inset 0 2px 0 var(--team-color); }
+.crew-team > header { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.crew-team > header strong { font-size: var(--cluster-font-size-md); font-weight: 600; }
+.crew-role { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 32px; }
+.crew-role > span em { display: block; color: var(--accent); font-size: var(--cluster-font-size-2xs); font-style: normal; }
+.crew-role > div { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-1); }
+.crew-person { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 3px; border-radius: 13px; background: var(--cluster-workbench-panel-2, rgba(255, 255, 255, .06)); font-size: var(--cluster-font-size-sm); }
+.crew-person > i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-size: 10px; font-style: normal; font-weight: 700; }
+.crew-person > button { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.crew-person > button:hover { color: var(--text); }
+.crew-person > button svg { width: 12px; height: 12px; }
+.crew-add { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--cluster-workbench-panel-2, rgba(255, 255, 255, .06)); color: var(--accent); }
+.crew-add:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.crew-add svg { width: 14px; height: 14px; pointer-events: none; }
+.crew-add > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.crew-add:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.crew-presets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.crew-presets select { max-width: 200px; }
+.crew-unassigned { padding: 0 var(--space-3); }
+.crew-team > header small { color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.crew-role select { width: auto; min-width: 130px; height: 28px; }
+.crew-error { margin: 0; color: var(--danger); }
+.stage-owners { display: inline-flex; gap: 2px; }
+.stage-owners > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-size: 10px; font-weight: 700; }
