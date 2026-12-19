@@ -33,6 +33,12 @@ public sealed partial class Section(string id, string label, string icon, string
 
 public sealed record SectionGroup(string? Title, IReadOnlyList<Section> Sections);
 
+/// <summary>A server you've signed in to on this computer.</summary>
+public sealed record ServerItem(string Url, string Name, bool Current)
+{
+    public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var uri) ? uri.Host : Url;
+}
+
 public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
     readonly AppStore _store;
@@ -44,7 +50,93 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         App = app;
         _store = app.Store;
         _host = host;
-        SignIn = new SignInViewModel(_store, OnSignedInAsync);
+        SignIn = new SignInViewModel(_store, OnSignedInAsync, ReturnToServer);
+    }
+
+    /// <summary>Every server you've signed in to here; switching keeps each one signed in.</summary>
+    public ObservableCollection<ServerItem> Servers { get; } = [];
+
+    void RefreshServers()
+    {
+        Servers.Clear();
+        var current = Server?.BaseUrl.ToString();
+        foreach (var server in _store.Servers) Servers.Add(new ServerItem(server.Url, server.Name, server.Url == current));
+    }
+
+    /// <summary>Back from "Add server" to the server you were on.</summary>
+    void ReturnToServer()
+    {
+        if (Server is null || User is null) return;
+        NeedsSignIn = false;
+        Ready = true;
+    }
+
+    [RelayCommand]
+    async Task SwitchServer(ServerItem item)
+    {
+        if (item.Current || _store.Servers.FirstOrDefault(s => s.Url == item.Url) is not { } saved) return;
+        if (await ResumeAsync(saved)) return;
+        SignIn.Start(saved.Url, canCancel: Server is not null);
+        Ready = false;
+        NeedsSignIn = true;
+    }
+
+    [RelayCommand]
+    void AddServer()
+    {
+        SignIn.Start(null, canCancel: Server is not null);
+        Ready = false;
+        NeedsSignIn = true;
+    }
+
+    /// <summary>Signs out of a server and removes everything this computer kept for it.</summary>
+    [RelayCommand]
+    async Task RemoveServer(ServerItem item)
+    {
+        if (item.Current)
+        {
+            await SignOut();
+            _store.Forget(item.Url);
+            RefreshServers();
+            if (_store.LastServer is { } next && await ResumeAsync(next)) return;
+            SignIn.Start(null, canCancel: false);
+            return;
+        }
+        if (_store.Session(item.Url) is { } session && ServerClient.ParseAddress(item.Url) is { } url)
+        {
+            using var client = new ServerClient(url, _store.DeviceId);
+            client.ImportSession(session);
+            if (_store.GitToken(item.Url) is { } token) await client.RevokeGitTokenAsync(token.Id);
+            await client.SignOutAsync();
+            if (_engine is not null)
+            {
+                try { await _engine.SetCredentialsAsync(url, "", null); } catch (WorkstationException) { }
+            }
+        }
+        _store.Forget(item.Url);
+        try { Directory.Delete(AppStore.ProfileFolder(item.Url), recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        RefreshServers();
+    }
+
+    /// <summary>Picks up a saved session; false if the server wants you to sign in again.</summary>
+    async Task<bool> ResumeAsync(AppStore.Server server)
+    {
+        if (_store.Session(server.Url) is not { } session || ServerClient.ParseAddress(server.Url) is not { } url) return false;
+        var client = new ServerClient(url, _store.DeviceId);
+        client.ImportSession(session);
+        try
+        {
+            if (await client.CurrentUserAsync() is { } user)
+            {
+                _store.Remember(server);
+                await OnSignedInAsync(client, user);
+                return true;
+            }
+        }
+        catch (ApiException) { }
+        client.Dispose();
+        return false;
     }
 
     public DesktopApp App { get; }
@@ -155,24 +247,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public async Task StartAsync()
     {
-        var server = _store.LastServer;
-        var session = server is null ? null : _store.Session(server.Url);
-        if (server is not null && session is not null && ServerClient.ParseAddress(server.Url) is { } url)
-        {
-            var client = new ServerClient(url, _store.DeviceId);
-            client.ImportSession(session);
-            try
-            {
-                if (await client.CurrentUserAsync() is { } user) { await OnSignedInAsync(client, user); return; }
-            }
-            catch (ApiException) { }
-            client.Dispose();
-        }
+        if (_store.LastServer is { } server && await ResumeAsync(server)) return;
         NeedsSignIn = true;
     }
 
     async Task OnSignedInAsync(ServerClient client, User user)
     {
+        // Leaving one server for another: its Library stops syncing, its session stays saved.
+        if (Server is not null && Server != client) await StopLibraryAsync();
         Server?.Dispose();
         BrokerEpoch = Guid.NewGuid().ToString("N");
         Server = client;
@@ -296,6 +378,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         UserPicture = null;
         _ = LoadUserPictureAsync(user);
         ServerName = serverName;
+        RefreshServers();
         NeedsSignIn = false;
         Ready = true;
         AdminSection.Visible = user.IsAdmin == true;
@@ -400,6 +483,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _store.SetSession(url, null);
         }
         Ready = false;
+        SignIn.Start(Server?.BaseUrl.ToString(), canCancel: false);
         NeedsSignIn = true;
     }
 

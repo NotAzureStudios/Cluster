@@ -56,6 +56,20 @@ public sealed partial class AppStore
     public IReadOnlyList<Server> Servers => _state.Servers;
     public Server? LastServer => _state.Servers.FirstOrDefault(s => s.Url == _state.LastServer) ?? _state.Servers.FirstOrDefault();
 
+    /// <summary>This server's own folder: its web screens' data lives here, apart from other servers'.</summary>
+    public static string ProfileFolder(string serverUrl) => Path.Combine(Folder, "Profiles", ProfileId(serverUrl));
+
+    /// <summary>Forgets a server: its session, Git token and drive setting go with it.</summary>
+    public void Forget(string serverUrl)
+    {
+        _state.Servers.RemoveAll(s => s.Url == serverUrl);
+        _state.Sessions.Remove(serverUrl);
+        _state.GitTokens.Remove(serverUrl);
+        _state.LibraryDrives.Remove(serverUrl);
+        if (_state.LastServer == serverUrl) _state.LastServer = _state.Servers.FirstOrDefault()?.Url;
+        Save();
+    }
+
     public void Remember(Server server)
     {
         _state.Servers.RemoveAll(s => s.Url == server.Url);

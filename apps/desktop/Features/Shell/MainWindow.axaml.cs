@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Platform.Storage;
 
 namespace Cluster.Desktop.Features.Shell;
@@ -12,7 +13,16 @@ public partial class MainWindow : Window
         {
             if (DataContext is ShellViewModel shell) shell.PickFolder = PickFolderAsync;
         };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.S || e.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift)) return;
+            e.Handled = true;
+            ShowServers();
+        };
     }
+
+    /// <summary>Opens the server switcher.</summary>
+    public void ShowServers() => ServersButton.Flyout?.ShowAt(ServersButton);
 
     async Task<string?> PickFolderAsync()
     {

@@ -1,8 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Cluster.Desktop.Features.Web.WebPane">
-  <Panel>
-    <NativeWebView x:Name="Web" />
+  <Panel x:Name="Host">
     <TextBlock x:Name="Status" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
   </Panel>
 </UserControl>

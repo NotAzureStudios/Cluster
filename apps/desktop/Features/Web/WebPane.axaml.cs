@@ -17,6 +17,8 @@ public partial class WebPane : UserControl, IWebHost
 {
     ShellViewModel? _shell;
     NativeBridge? _bridge;
+    NativeWebView? _web;
+    string? _profile;
     Uri? _loadedFor;
     bool _ready;
     bool _onServer;
@@ -25,32 +27,6 @@ public partial class WebPane : UserControl, IWebHost
     public WebPane()
     {
         InitializeComponent();
-        Web.EnvironmentRequested += (_, e) =>
-        {
-            if (e is WindowsWebView2EnvironmentRequestedEventArgs webView2) webView2.UserDataFolder = Path.Combine(AppStore.Folder, "WebView");
-        };
-        Web.AdapterCreated += (_, _) => { _ready = true; _ = LoadAsync(); };
-        Web.NavigationStarted += (_, e) =>
-        {
-            _onServer = e.Request is { } url && OnServer(url);
-            if (_onServer || e.Request is null || e.Request.Scheme == "about") return;
-            e.Cancel = true;
-            OpenOutside(e.Request);
-        };
-        Web.NavigationCompleted += (_, _) => _navigation?.TrySetResult();
-        Web.NewWindowRequested += (_, e) =>
-        {
-            e.Handled = true;
-            if (e.Request is not { } url) return;
-            var route = url.Fragment.TrimStart('#');
-            if (OnServer(url) && DeepLink.SafeRoute(route)) _shell?.App.OpenWorkspace(route, "Cluster");
-            else OpenOutside(url);
-        };
-        Web.WebMessageReceived += async (_, e) =>
-        {
-            if (_bridge is null || !_onServer) return;
-            if (await _bridge.HandleAsync(e.Body) is { } reply) await Web.InvokeScript($"window.__clusterNativeDeliver && window.__clusterNativeDeliver({reply})");
-        };
         DataContextChanged += (_, _) =>
         {
             if (_shell is not null)
@@ -70,7 +46,59 @@ public partial class WebPane : UserControl, IWebHost
                     _shell.CommandRequested += OnCommand;
                 }
             }
-            _ = LoadAsync();
+            UseProfile();
+        };
+    }
+
+    NativeWebView Web => _web ?? throw new InvalidOperationException("No web view yet.");
+
+    /// <summary>
+    /// One web view per server, each with its own data folder, so sessions and site data
+    /// never mix between servers. Switching servers swaps the web view.
+    /// </summary>
+    void UseProfile()
+    {
+        var profile = _shell?.Server is { } server ? AppStore.ProfileFolder(server.BaseUrl.ToString()) : null;
+        if (profile == _profile && _web is not null) { _ = LoadAsync(); return; }
+        if (_web is not null) Host.Children.Remove(_web);
+        _web = null;
+        _ready = false;
+        _loadedFor = null;
+        _profile = profile;
+        if (profile is null) return;
+        var web = new NativeWebView();
+        Wire(web, Path.Combine(profile, "WebView"));
+        _web = web;
+        Host.Children.Insert(0, web);
+    }
+
+    void Wire(NativeWebView web, string dataFolder)
+    {
+        web.EnvironmentRequested += (_, e) =>
+        {
+            if (e is WindowsWebView2EnvironmentRequestedEventArgs webView2) webView2.UserDataFolder = dataFolder;
+        };
+        web.AdapterCreated += (_, _) => { if (_web == web) { _ready = true; _ = LoadAsync(); } };
+        web.NavigationStarted += (_, e) =>
+        {
+            _onServer = e.Request is { } url && OnServer(url);
+            if (_onServer || e.Request is null || e.Request.Scheme == "about") return;
+            e.Cancel = true;
+            OpenOutside(e.Request);
+        };
+        web.NavigationCompleted += (_, _) => { if (_web == web) _navigation?.TrySetResult(); };
+        web.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (e.Request is not { } url) return;
+            var route = url.Fragment.TrimStart('#');
+            if (OnServer(url) && DeepLink.SafeRoute(route)) _shell?.App.OpenWorkspace(route, "Cluster");
+            else OpenOutside(url);
+        };
+        web.WebMessageReceived += async (_, e) =>
+        {
+            if (_web != web || _bridge is null || !_onServer) return;
+            if (await _bridge.HandleAsync(e.Body) is { } reply) await web.InvokeScript($"window.__clusterNativeDeliver && window.__clusterNativeDeliver({reply})");
         };
     }
 
@@ -78,9 +106,9 @@ public partial class WebPane : UserControl, IWebHost
     public string? FixedRoute { get; init; }
 
     public TopLevel? Window => TopLevel.GetTopLevel(this);
-    public void Back() => Web.GoBack();
-    public void Forward() => Web.GoForward();
-    public void Reload() => Web.Refresh();
+    public void Back() => _web?.GoBack();
+    public void Forward() => _web?.GoForward();
+    public void Reload() => _web?.Refresh();
 
     bool OnServer(Uri url) =>
         _shell?.Server?.BaseUrl is { } server && Uri.Compare(url, server, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
@@ -93,21 +121,21 @@ public partial class WebPane : UserControl, IWebHost
 
     void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ShellViewModel.Server)) _ = LoadAsync();
+        if (e.PropertyName == nameof(ShellViewModel.Server)) UseProfile();
         else if (e.PropertyName == nameof(ShellViewModel.Current) && FixedRoute is null && _shell?.Current?.Route is { } route && _loadedFor is not null)
-            _ = Web.InvokeScript($"location.hash = {Js(route)}");
+            _ = _web?.InvokeScript($"location.hash = {Js(route)}");
     }
 
     /// <summary>Hands a link to the web app, or holds it until the app is listening.</summary>
-    void OnLink(string link) => _ = Web.InvokeScript(
+    void OnLink(string link) => _ = _web?.InvokeScript(
         $"(function(u){{if(window.__clusterDeepLinkReady)window.dispatchEvent(new CustomEvent('cluster:desktop-deep-link',{{detail:u}}));else(window.__clusterPendingDeepLinks=window.__clusterPendingDeepLinks||[]).push(u)}})({Js(link)})");
 
-    void OnCommand(string command) => _ = Web.InvokeScript($"window.dispatchEvent(new CustomEvent('cluster-native-command',{{detail:{{command:{Js(command)}}}}}))");
+    void OnCommand(string command) => _ = _web?.InvokeScript($"window.dispatchEvent(new CustomEvent('cluster-native-command',{{detail:{{command:{Js(command)}}}}}))");
 
     /// <summary>Hands the desktop session to the web view, then opens the web app.</summary>
     async Task LoadAsync()
     {
-        if (!_ready || _shell?.Server is not { } server || _loadedFor == server.BaseUrl) return;
+        if (!_ready || _web is null || _shell?.Server is not { } server || _loadedFor == server.BaseUrl) return;
         _loadedFor = server.BaseUrl;
         Status.Text = "";
         if (Web.TryGetCookieManager() is { } cookies)

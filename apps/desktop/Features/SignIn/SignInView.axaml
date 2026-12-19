@@ -26,7 +26,10 @@
         <TextBlock Classes="danger small" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
 
         <Grid ColumnDefinitions="Auto,*">
-          <Button Classes="quiet" Content="Back" Command="{Binding BackCommand}" IsVisible="{Binding AskingForCode}" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="quiet" Content="Back" Command="{Binding BackCommand}" IsVisible="{Binding AskingForCode}" />
+            <Button Classes="quiet" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}" />
+          </StackPanel>
           <Button Grid.Column="1" Classes="primary" HorizontalAlignment="Right" MinWidth="96" HorizontalContentAlignment="Center"
                   Content="Sign in" Command="{Binding SignInCommand}" IsDefault="True" />
         </Grid>

@@ -33,7 +33,7 @@ public partial class App : Application
             app.ShowWindow = () => Bring(window);
             app.OpenWorkspace = (route, title) =>
                 new Window { Title = title, Icon = window.Icon, Width = 1100, Height = 760, MinWidth = 640, MinHeight = 480, DataContext = shell, Content = new WebPane { FixedRoute = route } }.Show();
-            app.ShowServers = () => Bring(window);
+            app.ShowServers = () => { Bring(window); window.ShowServers(); };
 
             window.Closing += (_, e) =>
             {
@@ -78,6 +78,8 @@ public partial class App : Application
     {
         var open = new NativeMenuItem("Open Cluster");
         open.Click += (_, _) => Bring(window);
+        var servers = new NativeMenuItem("Servers…");
+        servers.Click += (_, _) => { Bring(window); ((MainWindow)window).ShowServers(); };
         var create = new NativeMenuItem("Quick create");
         create.Click += (_, _) => { Bring(window); shell.RunCommand("quick-create"); };
         var quit = new NativeMenuItem("Quit Cluster");
@@ -85,6 +87,7 @@ public partial class App : Application
         var menu = new NativeMenu();
         menu.Items.Add(open);
         menu.Items.Add(create);
+        menu.Items.Add(servers);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(quit);
         var tray = new TrayIcon { Icon = window.Icon, ToolTipText = "Cluster", Menu = menu };

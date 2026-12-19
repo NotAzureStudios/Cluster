@@ -11,11 +11,39 @@ public sealed partial class SignInViewModel : ObservableObject
     ServerClient? _client;
     string? _challenge;
 
-    public SignInViewModel(AppStore store, Func<ServerClient, User, Task> signedIn)
+    public SignInViewModel(AppStore store, Func<ServerClient, User, Task> signedIn, Action? cancel = null)
     {
         _store = store;
         _signedIn = signedIn;
+        _cancel = cancel;
         _address = store.LastServer?.Url.TrimEnd('/') ?? "";
+    }
+
+    readonly Action? _cancel;
+
+    /// <summary>Whether you can go back to the server you're already signed in to.</summary>
+    [ObservableProperty] bool _canCancel;
+
+    /// <summary>Starts over, for another server or for this one again.</summary>
+    public void Start(string? address, bool canCancel)
+    {
+        _client?.Dispose();
+        _client = null;
+        _challenge = null;
+        Address = address?.TrimEnd('/') ?? "";
+        Username = "";
+        Password = "";
+        Code = "";
+        Error = null;
+        AskingForCode = false;
+        CanCancel = canCancel;
+    }
+
+    [RelayCommand]
+    void Cancel()
+    {
+        Start(_store.LastServer?.Url, canCancel: false);
+        _cancel?.Invoke();
     }
 
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SignInCommand))] string _address;

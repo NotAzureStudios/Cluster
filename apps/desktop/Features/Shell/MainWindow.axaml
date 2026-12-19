@@ -97,13 +97,50 @@
       <!-- Sidebar: every Cluster tool, in the web app's order -->
       <Border Background="{StaticResource Brush.Panel}">
         <DockPanel Margin="10,14,10,10">
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="6,2,0,16" IsHitTestVisible="False">
-            <Image Source="avares://Cluster/Assets/cluster.png" Width="22" Height="22" />
-            <StackPanel>
-              <TextBlock Classes="heading" Text="Cluster" />
-              <TextBlock Classes="muted small" Text="{Binding ServerName}" />
-            </StackPanel>
-          </StackPanel>
+          <!-- Servers: switch between the servers you've signed in to (Ctrl+Shift+S) -->
+          <Button x:Name="ServersButton" DockPanel.Dock="Top" Classes="nav" Margin="0,0,0,14" ToolTip.Tip="Servers (Ctrl+Shift+S)">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Image Source="avares://Cluster/Assets/cluster.png" Width="22" Height="22" />
+              <StackPanel Grid.Column="1" Margin="8,0,6,0">
+                <TextBlock Classes="heading" Text="Cluster" />
+                <TextBlock Classes="muted small" Text="{Binding ServerName}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <ui:Icon Grid.Column="2" Kind="chevron-down" Foreground="{StaticResource Brush.Muted}" />
+            </Grid>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="260" Spacing="2" Margin="2">
+                  <ItemsControl x:Name="ServerList" ItemsSource="{Binding Servers}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="shell:ServerItem">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <Button Classes="nav" Command="{Binding $parent[ItemsControl].((shell:ShellViewModel)DataContext).SwitchServerCommand}" CommandParameter="{Binding}">
+                            <Grid ColumnDefinitions="18,*">
+                              <ui:Icon Kind="check" Foreground="{StaticResource Brush.Accent}" IsVisible="{Binding Current}" />
+                              <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="muted small" Text="{Binding Host}" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                            </Grid>
+                          </Button>
+                          <Button Grid.Column="1" Classes="icon" ToolTip.Tip="Sign out and remove"
+                                  Command="{Binding $parent[ItemsControl].((shell:ShellViewModel)DataContext).RemoveServerCommand}" CommandParameter="{Binding}">
+                            <ui:Icon Kind="x" Foreground="{StaticResource Brush.Muted}" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Classes="nav" Command="{Binding AddServerCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <ui:Icon Kind="plus" />
+                      <TextBlock Text="Add server" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
 
           <!-- The Library in File Explorer -->
           <Button DockPanel.Dock="Bottom" Classes="nav" IsVisible="{Binding LibrarySupported}" ToolTip.Tip="Library in File Explorer">
