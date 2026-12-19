@@ -34,6 +34,7 @@ export function registerProjectProvisioningRoutes(input: {
       select: {
         pinnedLinks: true, libraryFolderId: true,
         memberships: { where: { status: "active", user: { archived: false } }, select: { userId: true, roleLabel: true } },
+        crewTeams: { orderBy: { position: "asc" }, select: { teamId: true } },
         boards: { where: { archived: false }, orderBy: { createdAt: "asc" }, take: 1, select: { lists: { where: { archived: false }, orderBy: { position: "asc" }, select: { title: true, isDone: true } } } },
       },
     });
@@ -44,6 +45,7 @@ export function registerProjectProvisioningRoutes(input: {
     return {
       boardColumns: (source.boards[0]?.lists || []).map((list: any) => ({ title: String(list.title), isDone: Boolean(list.isDone) })),
       folderNames: folders.map((folder: any) => String(folder.title)),
+      teamIds: source.crewTeams.map((row: { teamId: string }) => row.teamId),
       pinnedLinks,
       members: source.memberships.map((member: any) => ({ userId: String(member.userId), roleLabel: String(member.roleLabel || "Member") })),
     };
@@ -63,6 +65,7 @@ export function registerProjectProvisioningRoutes(input: {
     body.copiedPinnedLinks = copied?.pinnedLinks;
     if (copied) {
       body.memberIds = [...body.memberIds, ...copied.members.map((member: { userId: string }) => member.userId)];
+      body.teamIds = Array.from(new Set([...body.teamIds, ...copied.teamIds]));
       const copiedLabels = copied.members.filter((member: { userId: string }) => member.userId !== body.leadId).map((member: { userId: string; roleLabel: string }) => [member.userId, member.roleLabel === "Project Lead" ? "Member" : member.roleLabel]);
       body.roleLabels = { ...Object.fromEntries(copiedLabels), ...body.roleLabels };
     }

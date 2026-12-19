@@ -1,4 +1,5 @@
-import { syncProjectTeam } from "./project-membership.js";
+import { applyCrewAccess, syncProjectTeam } from "./project-membership.js";
+import { userIdsInDepartment } from "../workforce/user-departments.js";
 import { z } from "zod";
 import {
   CLUSTER_PROJECT_STATUSES,
@@ -34,6 +35,10 @@ export const projectProvisioningRequestSchema = z.object({
   memberIds: z.array(z.string().trim().min(1)).min(1),
   leadId: z.string().trim().min(1),
   roleLabels: z.record(z.string(), z.string().trim().max(80)).default({}),
+  // Everyone in these departments joins the crew; the first becomes the project's department.
+  departmentIds: z.array(z.string().trim().min(1)).max(20).default([]),
+  // Preset teams the crew starts with.
+  teamIds: z.array(z.string().trim().min(1)).max(30).default([]),
   createDefaultBoard: z.boolean().default(true),
   boardName: z.string().trim().max(120).default("Main Board"),
   createWhiteboard: z.boolean().default(false),
@@ -77,7 +82,7 @@ export function buildProjectProvisioningPreview(input: ProjectProvisioningReques
   const sourcePlan = projectSourceControlPlan(definition, profile.id, input.sourceControl);
   return {
     project: { name: input.name, externalName: input.externalName || null, codename: input.codename || null, aliases: unique(input.aliases), projectType, productionProfile: profile.id, blueprintKey: input.blueprintKey || input.projectTypeTemplate || null, workspacePresetKey: input.workspacePresetKey },
-    membership: { leadId: input.leadId, members: unique([input.leadId, ...input.memberIds]).length },
+    membership: { leadId: input.leadId, members: unique([input.leadId, ...input.memberIds]).length, departments: input.departmentIds.length, teams: input.teamIds.length },
     sourceControl: { requested: input.sourceControl, capability: sourcePlan.capabilities.sourceControl, required: sourcePlan.required, shouldProvision: sourcePlan.shouldProvision, defaults: sourcePlan.defaults, selectedRepositoryId: input.sourceRepositoryId || null },
     steps: [
       { id: "project", label: "Project record", action: "create-or-resume", required: true },
@@ -102,7 +107,15 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
     const request = parsed.request;
     const projectType = normalizeClusterProjectTypeId(request.projectType);
     const profile = resolveClusterProductionProfile(request.productionProfile || "generic", parsed.typeDefinition);
-    const memberIds = unique([request.leadId, ...request.memberIds]);
+    const departments = request.departmentIds.length
+      ? await input.prisma.department.findMany({ where: { id: { in: request.departmentIds }, workspaceId: parsed.workspaceId, archived: false }, select: { id: true } })
+      : [];
+    const departmentIds = request.departmentIds.filter((id) => departments.some((department: { id: string }) => department.id === id));
+    const departmentPeople = (await Promise.all(departmentIds.map((id) => userIdsInDepartment(input.prisma, id)))).flat();
+    const activeDepartmentPeople = departmentPeople.length
+      ? (await input.prisma.workspaceMember.findMany({ where: { workspaceId: parsed.workspaceId, userId: { in: unique(departmentPeople) }, user: { archived: false } }, select: { userId: true } })).map((member: { userId: string }) => member.userId)
+      : [];
+    const memberIds = unique([request.leadId, ...request.memberIds, ...activeDepartmentPeople]);
     const roleLabels = { ...request.roleLabels, [request.leadId]: request.roleLabels[request.leadId] || "Project Lead" };
     const sourcePlan = projectSourceControlPlan(parsed.typeDefinition, profile.id, request.sourceControl);
     if (sourcePlan.required && request.sourceControl === "disabled" && !request.sourceRepositoryId) throw Object.assign(new Error(`${parsed.typeDefinition.label} projects require Cluster Source Control.`), { code: "PROJECT_SOURCE_REQUIRED" });
@@ -157,6 +170,7 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
           provisioningKey: request.provisioningKey,
           status: request.status,
           source: request.external ? "external" : "manual",
+          departmentId: departmentIds[0] || null,
           productionTracks: JSON.stringify(unique([...(parsed.typeDefinition.tracks || []), ...(profile.tracks || [])])),
           memberships: {
             create: memberIds.map((userId) => {
@@ -183,6 +197,12 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
       });
     }
     await input.prisma.projectMembership.updateMany({ where: { projectId: project.id, userId: { notIn: memberIds }, status: "active" }, data: { status: "inactive", endsAt: new Date() } });
+    if (request.teamIds.length) {
+      const teams = await input.prisma.studioTeam.findMany({ where: { id: { in: request.teamIds }, workspaceId: parsed.workspaceId, projectId: null, archived: false }, select: { id: true } });
+      const order = request.teamIds.filter((id) => teams.some((team: { id: string }) => team.id === id));
+      await input.prisma.projectCrewTeam.createMany({ data: order.map((teamId, position) => ({ projectId: project!.id, teamId, position })), skipDuplicates: true });
+    }
+    await applyCrewAccess(input.prisma, project.id);
     await syncProjectTeam(input.prisma, project.id);
     stepReceipts.push({ id: "membership", state: "ready", resourceId: project.id });
 

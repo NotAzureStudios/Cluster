@@ -1,4 +1,5 @@
-import { CLUSTER_CREATE_MODE_IDS, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, enabledClusterProductionProfiles, type StudioAudience } from "@cluster/shared";
+import { CLUSTER_CREATE_MODE_IDS, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, CLUSTER_PROJECT_TYPE_TEAMS, enabledClusterProductionProfiles, type StudioAudience } from "@cluster/shared";
+import { ClusterMultiSelect } from "../../components/ClusterMultiSelect";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import "./shared-create-drawer.css";
@@ -30,7 +31,8 @@ import { createReadinessIssues } from "./create-readiness";
 import { canOfferCreateMode as canOfferMode } from "./create-mode-access";
 import { BUILD_PLATFORM_PROFILES, defaultPlatformMeta } from "../projects/ProjectBuildsPanel";
 import type { ProjectBuildSourceOptions } from "../projects/ProjectBuildComposer";
-import { PROJECT_STATUS_OPTIONS } from "../projects/projects-utils";
+import { PROJECT_STATUS_OPTIONS, projectMemberIds } from "../projects/projects-utils";
+import { CrewScope } from "../people/crew-scope";
 import { displayUserName, profileWorkloadLabel, profileWorkloadTone } from "../people/people-utils";
 import { PeopleMultiPicker, PeoplePicker } from "../people/PeoplePicker";
 import { StudioAudiencePicker } from "../studio-systems/StudioAudiencePicker";
@@ -120,7 +122,11 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   // A drawer is remounted per authenticated identity. Abort old requests on
   // unmount so a delayed create cannot continue under a different account.
   const createSessionController = useRef(new AbortController());
-  useEffect(() => () => { createSessionController.current.abort(); }, []);
+  useEffect(() => {
+    // A fresh session per mount: React's development remount would otherwise leave it aborted.
+    createSessionController.current = new AbortController();
+    return () => { createSessionController.current.abort(); };
+  }, []);
   const initializedCreateRef = useRef(false);
   const [status, setStatus] = useState("Ready.");
   const [createError, setCreateError] = useState<ReturnType<typeof apiErrorPresentation> | null>(null);
@@ -140,6 +146,10 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const [projectExternal, setProjectExternal] = useState((settings?.defaultProjectSource || "internal") === "external");
   const [externalOwnerId, setExternalOwnerId] = useState("");
   const [projectLeadId, setProjectLeadId] = useState("");
+  const [projectDepartmentIds, setProjectDepartmentIds] = useState<string[]>([]);
+  const [projectTeamIds, setProjectTeamIds] = useState<string[] | null>(null); // null follows the project type's suggestions
+  const [projectCrewIds, setProjectCrewIds] = useState<string[]>([]);
+  const [crewChoices, setCrewChoices] = useState<{ departments: Array<{ id: string; name: string; members: number }>; teams: Array<{ id: string; key?: string | null; name: string; projectId?: string | null; roles?: unknown[] }> } | null>(null);
   const [copyFromProjectId, setCopyFromProjectId] = useState("");
   const [projectObjective, setProjectObjective] = useState("");
   const [projectClientName, setProjectClientName] = useState("");
@@ -337,6 +347,9 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setProjectExternal((settings?.defaultProjectSource || "internal") === "external");
     setExternalOwnerId("");
     setProjectLeadId(currentUser.id);
+    setProjectDepartmentIds([]);
+    setProjectTeamIds(null);
+    setProjectCrewIds([]);
     setCopyFromProjectId("");
     setProjectObjective("");
     setProjectClientName("");
@@ -520,6 +533,8 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const selectedProject = projects.find((project) => project.id === projectId) || projects[0];
   const projectTypePresets = useMemo(() => projectTypePresetsFromSettings(settings), [settings?.projectTypePresets]);
   const selectedProjectType = projectTypeMeta(projectType, projectTypePresets);
+  const suggestedTeamKeys = CLUSTER_PROJECT_TYPE_TEAMS[selectedProjectType.id] || CLUSTER_PROJECT_TYPE_TEAMS.general;
+  const chosenTeamIds = projectTeamIds ?? (crewChoices?.teams || []).filter((team) => team.key && suggestedTeamKeys.includes(team.key)).map((team) => team.id);
   const productionProfiles = useMemo(() => enabledClusterProductionProfiles(settings?.studioEnabledProductionProfileIds, selectedProjectType), [settings?.studioEnabledProductionProfileIds, selectedProjectType.id, selectedProjectType.category]);
   const selectedProductionProfile = productionProfiles.find((profile) => profile.id === productionProfile) || productionProfiles[0] || CLUSTER_PRODUCTION_PROFILE_DEFINITIONS[0];
   const selectedProjectTypeTemplates = selectedProjectType.productionTemplates || [];
@@ -547,6 +562,15 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setBuildPlatform(selectedBuildProfile.defaultPlatform);
     setBuildMeta(defaultPlatformMeta(selectedBuildProfile));
   }, [mode, selectedBuildProfile.key, selectedProject?.id]);
+  useEffect(() => {
+    if (mode !== "project" || crewChoices) return;
+    let cancelled = false;
+    void Promise.all([
+      queryApi<Array<{ id: string; name: string; members: number }>>("/api/departments", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["people"] }).catch(() => []),
+      queryApi<Array<{ id: string; key?: string | null; name: string; projectId?: string | null }>>("/api/team/teams", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["people", "teams"] }).catch(() => []),
+    ]).then(([departments, teams]) => { if (!cancelled) setCrewChoices({ departments, teams: teams.filter((team) => !team.projectId) }); });
+    return () => { cancelled = true; };
+  }, [mode, crewChoices]);
   useEffect(() => {
     if (mode !== "build" || !selectedProject?.id) { setBuildSourceOptions(null); setBuildSourceLoading(false); return; }
     let cancelled = false;
@@ -1048,14 +1072,14 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     try {
       let completionWarning = "";
       if (mode === "project") {
-        const memberIds = unique([projectLeadId, projectExternal ? externalOwnerId : ""].filter(Boolean));
+        const memberIds = unique([projectLeadId, projectExternal ? externalOwnerId : "", ...projectCrewIds].filter(Boolean));
         const roleLabels = Object.fromEntries(memberIds.map((id, index) => [id, index === 0 ? "Project Lead" : "Partner Owner"]));
         const provisioningRequest = {
           name: title.trim(), externalName: projectExternalName.trim() || null, isPublic: projectIsPublic, codename: projectCodename.trim() || null, aliases: projectAliases.split(",").map((alias) => alias.trim()).filter(Boolean), description: details || null, objective: projectObjective.trim() || null, clientName: projectClientName.trim() || null,
           startDate: projectStartDate || null, targetDate: projectTargetDate || null, priority: projectPriority,
           tags: projectTags.split(",").map((tag) => tag.trim()).filter(Boolean), color: projectColor, healthNote: null,
           projectType: selectedProjectType.id, productionProfile: selectedProductionProfile.id, blueprintKey: projectTypeTemplate || null, workspacePresetKey, projectTypeTemplate: projectTypeTemplate || null,
-          status: projectStatus, external: projectExternal, memberIds, leadId: projectLeadId, roleLabels, provisioningKey: projectProvisioningKey, sourceControl: "auto" as const, copyFromProjectId: copyFromProjectId || null,
+          status: projectStatus, external: projectExternal, memberIds, leadId: projectLeadId, roleLabels, departmentIds: projectDepartmentIds, teamIds: chosenTeamIds, provisioningKey: projectProvisioningKey, sourceControl: "auto" as const, copyFromProjectId: copyFromProjectId || null,
           createDefaultBoard: createStarterBoard, boardName: settings?.defaultProjectBoardNameMode === "project" ? `${title.trim()} Board` : selectedProjectType.starterBoardName || `${selectedProjectType.label} Board`,
           createWhiteboard: createStarterWhiteboard, whiteboardName: `${title.trim()} Whiteboard`, whiteboardDescription: details || selectedProjectType.note || null,
           createLibraryFolder: createStarterLibrary, libraryFolderName: `${title.trim()} Library`, libraryFolderDescription: details || selectedProjectType.note || null,
@@ -1596,6 +1620,15 @@ ${bugActual}`,
                       ]}
                     />
                   </div>
+                  {crewChoices?.departments.length ? <div className="field">
+                    <label>Departments</label>
+                    <ClusterMultiSelect values={projectDepartmentIds} onChange={setProjectDepartmentIds} ariaLabel="Departments" placeholder="Add a department" options={crewChoices.departments.map((department) => ({ value: department.id, label: department.name, meta: `${department.members} ${department.members === 1 ? "person" : "people"}` }))} />
+                  </div> : null}
+                  {crewChoices?.teams.length ? <div className="field span-2">
+                    <label>Teams</label>
+                    <ClusterMultiSelect values={chosenTeamIds} onChange={setProjectTeamIds} ariaLabel="Teams" placeholder="Add a team" options={crewChoices.teams.map((team) => ({ value: team.id, label: team.name, meta: Array.isArray(team.roles) ? `${team.roles.length} roles` : undefined }))} />
+                  </div> : null}
+                  <div className="span-2"><PeopleMultiPicker values={projectCrewIds.filter((id) => id !== projectLeadId)} onChange={setProjectCrewIds} people={createUsers.filter((person) => person.id !== projectLeadId)} label="People" emptyLabel="Add people" /></div>
                   <div className="field"><ClusterToggle checked={projectIsPublic} onCheckedChange={setProjectIsPublic} label="Public" description="Show on the player portal" /></div>
                   {showAdvanced && <SharedCreateProjectAdvancedOptions
                     projectExternalName={projectExternalName}
@@ -1673,7 +1706,7 @@ ${bugActual}`,
                     />
                   </div>
                   {showAdvanced && <>
-                  <PeoplePicker value={assigneeId} onChange={setAssigneeId} people={createPeople} label="Assignee" ariaLabel="Card assignee" />
+                  <CrewScope memberIds={selectedProject ? projectMemberIds(selectedProject) : null}><PeoplePicker value={assigneeId} onChange={setAssigneeId} people={createPeople} label="Assignee" ariaLabel="Card assignee" /></CrewScope>
                   <div className="field">
                     <label>Due date</label>
                     <ClusterTextInput type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
@@ -1721,7 +1754,7 @@ ${bugActual}`,
                     </ClusterNativeSelect>
                   </div>
                   {showAdvanced && <>
-                  <PeoplePicker value={assigneeId} onChange={setAssigneeId} people={createPeople} label="Assignee" ariaLabel="Ticket assignee" />
+                  <CrewScope memberIds={selectedProject ? projectMemberIds(selectedProject) : null}><PeoplePicker value={assigneeId} onChange={setAssigneeId} people={createPeople} label="Assignee" ariaLabel="Ticket assignee" /></CrewScope>
                   <div className="field">
                     <label>Due date</label>
                     <ClusterTextInput type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />

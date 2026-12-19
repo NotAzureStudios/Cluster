@@ -29,6 +29,7 @@
 .shared-create-scroll-v254 { min-width: 0; min-height: 0; overflow: auto; padding: 13px 15px 18px; }
 
 .create-form-v161 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; align-items:start; }
+.create-form-v161 > .span-2 { grid-column: span 2; }
 .create-form-v161 > .field { min-width:0; }
 .create-form-v161 :where(input, textarea, .cluster-select-v227) { width:100%; min-width:0; }
 .create-form-v161 :where(.field.full, .full) { grid-column:1 / -1; }

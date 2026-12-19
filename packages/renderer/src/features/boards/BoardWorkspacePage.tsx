@@ -1,3 +1,4 @@
+import { CrewScope } from "../people/crew-scope";
 import { boardHistoryShortcut, boardHistoryTargetContext } from "./board-history-shortcuts";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import type { BoardPlanningPayload } from "@cluster/shared";
@@ -41,7 +42,7 @@ import { BOARD_APPEARANCE_PRESETS, DEFAULT_BOARD_LABELS, boardThemeBackground } 
 import { EMPTY_BOARD_MOVE_HISTORY, recordBoardCardMove, completeBoardCardMove, discardConflictedBoardCard, canReplayBoardSavedMove, type BoardCardMoveHistory } from "./board-card-move-history";
 import { executeBoardBulk, describeBoardBulkOutcome, type BoardBulkResult } from "./board-bulk-runner";
 import { boardCardMatches, buildBoardCardSearchIndex, buildBoardUserIndex, collectBoardCategories, collectBoardLabels, flattenBoardCards, sortBoardCards, summarizeBoardCards, type BoardIssueFilter, type BoardSortMode, type BoardViewPreset } from "./board-workspace-model";
-import { projectStatusLabel, projectStatusMeta } from "../projects/projects-utils";
+import { projectMemberIds, projectStatusLabel, projectStatusMeta } from "../projects/projects-utils";
 import { CollaborationQueuePanel, CollaborationStrip, collaborationColor, useToolCollaboration, type CollaborationEntityRef, type CollaborationPresence } from "../collaboration";
 import type { Board, BoardLabelDefinition, BoardList, BoardSummary, Card, ChecklistItem, Priority, Project, Settings, User, UserActivitySummary } from "../application/application-models";
 import "./board-performance.css";
@@ -1139,7 +1140,11 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
       </div>
     </WorkspaceDirectory>;
   }
+  const boardCrew = projects.find((project) => project.id === board.project.id);
+  const boardCrewIds = boardCrew ? new Set(projectMemberIds(boardCrew)) : null;
+  const bulkAssignable = users.filter((user) => !user.archived && (!boardCrewIds || boardCrewIds.has(user.id)));
   return (
+    <CrewScope memberIds={boardCrew ? projectMemberIds(boardCrew) : null}>
     <ProjectWorkspaceShell
       style={boardAppearanceStyle}
       className={`cluster-specialist-workspace cluster-board-workspace board-page cohesive-page-v043 board-page-v194 board-inline-v28 board-workspace-v257 board-lanes-${laneWidth}-v299 board-theme-${board.backgroundStyle || "soft"}-v308`}
@@ -1375,7 +1380,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
           <ClusterButton size="compact" variant="quiet" selected={showSelectionDiscussion} onClick={() => setShowSelectionDiscussion((value) => !value)}>Discuss selection</ClusterButton>
           <ClusterSelect ariaLabel="Bulk priority" value={bulkPriority} placeholder="Set priority" onChange={(value) => setBulkPriority(value as Priority | "")} options={[{ value: "", label: "Set priority" }, { value: "urgent", label: "Urgent" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }]} />
           <ClusterButton size="compact" variant="secondary" busy={bulkBusy} busyLabel="Updating…" disabled={!bulkPriority} onClick={() => void bulkSetSelectedPriority()}>Apply priority</ClusterButton>
-          <ClusterSelect ariaLabel="Bulk assignee" value={bulkAssigneeId} placeholder="Set assignee" onChange={setBulkAssigneeId} options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: user.displayName || user.username }))]} />
+          <ClusterSelect ariaLabel="Bulk assignee" value={bulkAssigneeId} placeholder="Set assignee" onChange={setBulkAssigneeId} options={[{ value: "", label: "Unassigned" }, ...bulkAssignable.map((user) => ({ value: user.id, label: user.displayName || user.username }))]} />
           <ClusterButton size="compact" variant="secondary" busy={bulkBusy} busyLabel="Assigning…" onClick={() => void bulkAssignSelectedCards()}>{bulkAssigneeId ? "Assign" : "Clear assignee"}</ClusterButton>
           <label className="board-bulk-date-v494"><span className="sr-only">Bulk due date</span><ClusterTextInput type="date" value={bulkDueDate} onChange={(event) => setBulkDueDate(event.target.value)} aria-label="Bulk due date" /></label>
           <ClusterButton size="compact" variant="secondary" busy={bulkBusy} busyLabel="Dating…" onClick={() => void bulkSetSelectedDueDate()}>{bulkDueDate ? "Set due" : "Clear due"}</ClusterButton>
@@ -1629,5 +1634,6 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
         />
       )}
     </ProjectWorkspaceShell>
+    </CrewScope>
   );
 }

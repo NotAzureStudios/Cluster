@@ -116,4 +116,42 @@ await check("Summaries inside a navigation row hold no nested buttons or links",
   assert.match(summary, /profilePeek=\{avatarProfilePeek && profileAction\}/);
 });
 
+await check("Pickers inside a project offer only its crew, keeping whoever is already picked", () => {
+  const scope = read("packages/renderer/src/features/people/crew-scope.tsx");
+  assert.match(scope, /picked\.includes\(person\.id\) \|\| \(!person\.archived && \(!scope \|\| scope\.has\(person\.id\)\)\)/);
+  const picker = read("packages/renderer/src/features/people/PeoplePicker.tsx");
+  assert.match(picker, /useCrewPeople\(people, value \? \[value\] : \[\]\)/);
+  assert.match(picker, /useCrewPeople\(people, values\)/);
+  assert.match(read("packages/renderer/src/features/projects/ProjectDetailPage.tsx"), /<CrewScope memberIds=\{projectMemberIds\(project\)\}>/);
+  const board = read("packages/renderer/src/features/boards/BoardWorkspacePage.tsx");
+  assert.match(board, /<CrewScope memberIds=\{boardCrew \? projectMemberIds\(boardCrew\) : null\}>/);
+  assert.match(board, /\.\.\.bulkAssignable\.map/);
+  for (const [file, pattern] of [
+    ["packages/renderer/src/features/boards/BoardCardPlanningFields.tsx", /useCrewPeople\(props\.users, props\.memberIds\)/],
+    ["packages/renderer/src/features/boards/BoardWorkspaceDialogs.tsx", /useCrewPeople\(users, assignedUserIds\)/],
+    ["packages/renderer/src/features/projects/ProjectControlRecordEditor.tsx", /useCrewPeople\(users, notified\)/],
+    ["packages/renderer/src/features/projects/ProjectVideoWorkspace.tsx", /useCrewPeople\(users, commentAssigneeId/],
+  ]) assert.match(read(file), pattern, file);
+  const drawer = read("packages/renderer/src/features/create/SharedCreateDrawer.tsx");
+  assert.equal((drawer.match(/<CrewScope memberIds=\{selectedProject \? projectMemberIds\(selectedProject\) : null\}>/g) || []).length, 2);
+});
+
+await check("A new project can start with departments, teams and people", () => {
+  const drawer = read("packages/renderer/src/features/create/SharedCreateDrawer.tsx");
+  for (const label of ["Departments", "Teams"]) assert.match(drawer, new RegExp(`<label>${label}</label>`));
+  assert.match(drawer, /label="People" emptyLabel="Add people"/);
+  assert.match(drawer, /departmentIds: projectDepartmentIds, teamIds: chosenTeamIds/);
+  assert.match(drawer, /\.\.\.projectCrewIds\]/);
+  assert.match(drawer, /CLUSTER_PROJECT_TYPE_TEAMS\[selectedProjectType\.id\]/);
+  assert.match(drawer, /createSessionController\.current = new AbortController\(\);/);
+  const provisioning = read("apps/server/src/domains/projects/project-provisioning.ts");
+  assert.match(provisioning, /departmentIds: z\.array/);
+  assert.match(provisioning, /teamIds: z\.array/);
+  assert.match(provisioning, /userIdsInDepartment\(input\.prisma, id\)/);
+  assert.match(provisioning, /departmentId: departmentIds\[0\] \|\| null/);
+  assert.match(provisioning, /projectCrewTeam\.createMany/);
+  assert.match(provisioning, /projectId: null, archived: false/);
+  assert.match(read("apps/server/src/domains/projects/project-provisioning-routes.ts"), /body\.teamIds = Array\.from\(new Set\(\[\.\.\.body\.teamIds, \.\.\.copied\.teamIds\]\)\)/);
+});
+
 console.log(`cluster-project-crew-tests: ${count} checks passed`);

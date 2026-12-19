@@ -1,3 +1,4 @@
+import { useCrewPeople } from "../people/crew-scope";
 import { boardHistoryShortcut, boardHistoryTargetContext } from "./board-history-shortcuts";
 import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
@@ -81,6 +82,7 @@ export function ColumnSettingsModal({ list, users, onClose, onSave }: { list?: B
   const [isDone, setIsDone] = useState(Boolean(list?.isDone));
   const [collapsed, setCollapsed] = useState(Boolean(list?.collapsed));
   const [assignedUserIds, setAssignedUserIds] = useState<string[]>(list?.assignedUserIds || []);
+  const ownerChoices = useCrewPeople(users, assignedUserIds);
   const [status, setStatus] = useState("");
   const colorPresets = ["#3b82f6", "#22c55e", "#06b6d4", "#8b5cf6", "#f97316", "#ef4444", "#64748b"];
   async function submit() {
@@ -147,7 +149,7 @@ export function ColumnSettingsModal({ list, users, onClose, onSave }: { list?: B
             <div className="field span-2">
               <label>Column owners</label>
               <ClusterNativeSelect multiple value={assignedUserIds} onChange={(event) => setAssignedUserIds(Array.from(event.target.selectedOptions).map((option) => option.value))}>
-                {users.map((member) => (
+                {ownerChoices.map((member) => (
                   <option key={member.id} value={member.id}>
                     {member.displayName || member.username}
                   </option>

@@ -14,6 +14,7 @@ import { runtimeStyle } from "../../core/runtime-style";
 import { useVisibleRefresh } from "../../core/visible-refresh";
 import { displayUserName } from "../people/people-utils";
 import { PeopleMultiPicker } from "../people/PeoplePicker";
+import { useCrewPeople } from "../people/crew-scope";
 import type { BuildArtifactRecord, Project, ProjectMediaPayload, QASessionRecord, User, ReviewAsset, ReviewComment, VideoNoteCategory, VideoPool, VideoPriority, VideoProductionRecord, VideoProductionRecordKind, VideoStatus } from "../application/application-models";
 import { UnifiedVideoViewer, ViewerHostToolbarProvider, type UnifiedVideoViewerHandle } from "../viewer";
 import { ProjectSectionHeader, ProjectSectionStatus } from "./ProjectWorkspacePrimitives";
@@ -108,6 +109,7 @@ export function ProjectVideoWorkspace({ project, media, users, videoEnabled, bui
   const [commentTime, setCommentTime] = useState("0:00");
   const [commentEndTime, setCommentEndTime] = useState("");
   const [commentAssigneeId, setCommentAssigneeId] = useState("");
+  const assignable = useCrewPeople(users, commentAssigneeId ? [commentAssigneeId] : []);
   const [uploadPool, setUploadPool] = useState<VideoPool>("raw");
   const [uploadStatus, setUploadStatus] = useState<VideoStatus>("intake");
   const [uploadAssetKind, setUploadAssetKind] = useState("source");
@@ -440,7 +442,7 @@ export function ProjectVideoWorkspace({ project, media, users, videoEnabled, bui
           <div className="vr-composer__meta">
             <ClusterSelect ariaLabel="Category" value={noteCategory} onChange={(value) => setNoteCategory(value as VideoNoteCategory)} options={VIDEO_NOTE_CATEGORIES} />
             <ClusterSelect ariaLabel="Priority" value={notePriority} onChange={(value) => setNotePriority(value as VideoPriority)} options={VIDEO_PRIORITY_OPTIONS} />
-            <ClusterSelect ariaLabel="Assignee" value={commentAssigneeId} onChange={setCommentAssigneeId} options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: displayUserName(user) }))]} />
+            <ClusterSelect ariaLabel="Assignee" value={commentAssigneeId} onChange={setCommentAssigneeId} options={[{ value: "", label: "Unassigned" }, ...assignable.map((user) => ({ value: user.id, label: displayUserName(user) }))]} />
           </div>
           <ClusterButton variant="primary" size="compact" onClick={addComment} disabled={!commentBody.trim()}>Add note</ClusterButton>
         </div> : null}

@@ -1,3 +1,4 @@
+import { CrewScope } from "../people/crew-scope";
 import { ClusterButton } from "../../components/ClusterButton";
 import { CollaborationPanel } from "../../components/CollaborationPanel";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
@@ -450,6 +451,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
     : ["overview", "tickets", "boards", ...(supportsBuilds ? ["builds" as const] : []), ...(supportsQa && tab === "qa" ? ["qa" as const] : []), ...(supportsSource ? ["source" as const] : []), "media", "library", "settings"];
   const primaryTabIds = primaryTabCandidates.filter((id, index) => primaryTabCandidates.indexOf(id) === index && tabs.some((item: ProjectDetailTab) => item.id === id));
   return (
+    <CrewScope memberIds={projectMemberIds(project)}>
     <section className="page cluster-specialist-workspace cluster-project-detail-workspace project-page-v312" style={runtimeStyle({ "--project-accent": project.color || "#60a5fa" })}>
       <ProjectDetailHeader
         project={project}
@@ -619,5 +621,6 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
         </main>
       </div>
     </section>
+    </CrewScope>
   );
 }

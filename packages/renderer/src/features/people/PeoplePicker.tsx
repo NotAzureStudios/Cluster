@@ -7,6 +7,7 @@ import type { ClusterPersonSummary } from "@cluster/shared";
 import type { User, UserActivitySummary } from "../application/application-models";
 import { displayUserName } from "./people-utils";
 import { personMetaLabel } from "./person-summary";
+import { useCrewPeople, useInCrewScope } from "./crew-scope";
 
 type Person = User | UserActivitySummary | ClusterPersonSummary;
 
@@ -31,9 +32,10 @@ export function PeoplePicker({
   ariaLabel?: string;
   disabled?: boolean;
 }) {
+  const choices = useCrewPeople(people, value ? [value] : []);
   const options = [
     { value: "", label: emptyLabel, meta: undefined },
-    ...people.filter((person) => !person.archived).map((person) => ({
+    ...choices.map((person) => ({
       value: person.id,
       label: displayUserName(person),
       meta: personMeta(person) || undefined,
@@ -65,7 +67,8 @@ export function PeopleMultiPicker({
   disabled?: boolean;
 }) {
   const selected = values.map((id) => people.find((person) => person.id === id)).filter(Boolean) as Person[];
-  const activePeople = people.filter((person) => !person.archived);
+  const activePeople = useCrewPeople(people, values);
+  const inCrew = useInCrewScope();
   return (
     <div className="field people-multi-picker">
       <label>{label}</label>
@@ -73,7 +76,7 @@ export function PeopleMultiPicker({
         values={values}
         onChange={onChange}
         ariaLabel={label}
-        placeholder={activePeople.length ? emptyLabel : "No people available"}
+        placeholder={activePeople.length ? emptyLabel : inCrew ? "No one on the crew yet" : "No people available"}
         disabled={disabled || activePeople.length === 0}
         options={activePeople.map((person) => ({ value: person.id, label: displayUserName(person), meta: personMeta(person) || undefined }))}
       />

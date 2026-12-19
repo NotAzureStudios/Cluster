@@ -7,6 +7,7 @@ import { runtimeStyle } from "../../core/runtime-style";
 import { ColorField } from "../../components/ColorField";
 import { ClusterInput } from "../../components/ClusterNativeControls";
 import { PersonPicture } from "../../components/PersonAvatar";
+import { useCrewPeople } from "../people/crew-scope";
 
 const CARD_COVER_MAX_EDGE = 1400;
 const CARD_COVER_MAX_BYTES = 10 * 1024 * 1024;
@@ -54,6 +55,7 @@ export type BoardCardPlanningFieldsProps = {
 };
 
 export function BoardCardPlanningFields(props: BoardCardPlanningFieldsProps) {
+  const memberChoices = useCrewPeople(props.users, props.memberIds);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [coverError, setCoverError] = useState("");
   const toggleMember = (id: string) => props.onMemberIdsChange(props.memberIds.includes(id) ? props.memberIds.filter((memberId) => memberId !== id) : [...props.memberIds, id]);
@@ -117,11 +119,11 @@ export function BoardCardPlanningFields(props: BoardCardPlanningFieldsProps) {
       <div className="field card-member-picker-v300">
         <label>Members</label>
         <div className="card-member-grid-v300">
-          {props.users.map((member) => {
+          {memberChoices.map((member) => {
             const selected = props.memberIds.includes(member.id);
             return <ClusterButton unstyled type="button" key={member.id} className={selected ? "selected" : ""} onClick={() => toggleMember(member.id)} aria-pressed={selected}><span><PersonPicture userId={member.id} name={member.displayName || member.username || "?"} /></span>{member.displayName || member.username}</ClusterButton>;
           })}
-          {!props.users.length && <p className="muted tight">No active users are available.</p>}
+          {!memberChoices.length && <p className="muted tight">No active users are available.</p>}
         </div>
       </div>
     </section>

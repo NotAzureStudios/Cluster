@@ -10,7 +10,7 @@ let checks=0;
 function check(title,fn){fn();checks++;console.log('PASS',title)}
 check('Create component unmounts when account identity changes',()=>assert.match(route,/<LazySharedCreateDrawerFeature key=\{props\.currentUser\.id\}/));
 check('Create active session owns an abort controller',()=>assert.match(drawer,/const createSessionController = useRef\(new AbortController\(\)\)/));
-check('unmount invalidates in-flight session requests',()=>assert.match(drawer,/useEffect\(\(\) => \(\) => \{ createSessionController\.current\.abort\(\); \}, \[\]\)/));
+check('each mount starts a session and unmount invalidates its requests',()=>assert.match(drawer,/createSessionController\.current = new AbortController\(\);\s+return \(\) => \{ createSessionController\.current\.abort\(\); \};\s+\}, \[\]\)/));
 check('server mutations reject dead sessions',()=>assert.match(drawer,/if \(createSessionController\.current\.signal\.aborted\) return Promise\.reject/));
 check('idempotent mutations bind abort signal',()=>assert.match(drawer,/return api<T>\(path, \{ \.\.\.options, headers, signal: createSessionController\.current\.signal \}\)/));
 check('provision preview is bound to same Create session',()=>assert.match(drawer,/"\/api\/projects\/provision\/preview"[^\n]+signal: createSessionController\.current\.signal/));
