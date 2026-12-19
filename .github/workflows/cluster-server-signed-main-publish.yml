@@ -219,3 +219,54 @@ jobs:
           }
           if ($publishedDigest -ne $feedDigest) { throw 'Published signed update pointer differs from signed release manifest' }
           Write-Host "Published immutable signed Server $($metadata.release) and verified updated signed main pointer."
+      - name: Sign the Cluster Desktop update feed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The Desktop feed follows the Server: a Desktop build that failed or is late
+          # leaves its feed where it was and never holds back the Server update.
+          $version = (node tools/scripts/cluster-stamp-release.mjs).Trim()
+          $run = $null
+          for ($attempt = 1; $attempt -le 40 -and -not $run; $attempt++) {
+            $runs = gh api -X GET "repos/$env:GITHUB_REPOSITORY/actions/workflows/desktop-release.yml/runs?head_sha=$env:BUILT_SHA&per_page=5" | ConvertFrom-Json
+            $latest = @($runs.workflow_runs) | Select-Object -First 1
+            if ($latest -and $latest.status -eq 'completed') {
+              if ($latest.conclusion -ne 'success') { Write-Warning "The Cluster Desktop build $($latest.conclusion); its feed is unchanged."; exit 0 }
+              $run = $latest
+            } else { Start-Sleep -Seconds 30 }
+          }
+          if (-not $run) { Write-Warning 'The Cluster Desktop build did not finish in time; its feed is unchanged.'; exit 0 }
+          $dir = Join-Path $env:RUNNER_TEMP 'cluster-desktop'
+          gh run download $run.id --repo $env:GITHUB_REPOSITORY --name "cluster-desktop-windows-x64-$env:BUILT_SHA" --dir $dir
+          if ($LASTEXITCODE) { throw 'Could not download the Cluster Desktop build' }
+          $installer = Join-Path $dir "Cluster-Desktop-Installer-$version-windows-x64.exe"
+          if (-not (Test-Path -LiteralPath $installer)) { throw "The Cluster Desktop build has no installer for $version" }
+          $feedBranch = 'server-update-feed'
+          $feedFile = 'cluster-desktop-stable.json'
+          $previousSha = ''
+          $prior = gh api -X GET "repos/$env:GITHUB_REPOSITORY/contents/${feedFile}?ref=$feedBranch" 2>$null | ConvertFrom-Json
+          if ($LASTEXITCODE -eq 0 -and $null -ne $prior) {
+            $previousSha = [string]$prior.sha
+            $previous = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([string]$prior.content -replace '\s',''))) | ConvertFrom-Json
+            if ($previous.product -ne 'cluster-desktop') { throw 'The Cluster Desktop feed holds another product; refusing to replace it' }
+            if ([version]$previous.version -eq [version]$version) { Write-Host "The Cluster Desktop feed is already at $version."; exit 0 }
+            if ([version]$previous.version -gt [version]$version) { throw 'The Cluster Desktop feed is newer than this build; refusing rollback' }
+          }
+          $keyFile = Join-Path $env:RUNNER_TEMP 'cluster-desktop-signing-key.pem'
+          $manifestFile = Join-Path $env:RUNNER_TEMP 'cluster-desktop-stable.json'
+          try {
+            [IO.File]::WriteAllText($keyFile, $env:CLUSTER_SERVER_SIGNING_KEY_PEM, [Text.UTF8Encoding]::new($false))
+            $env:CLUSTER_SERVER_SIGNING_KEY_FILE = $keyFile
+            node tools/scripts/cluster-sign-desktop-release.mjs --version $version --commit $env:BUILT_SHA --installer $installer --output $manifestFile
+            if ($LASTEXITCODE) { throw 'Signing the Cluster Desktop manifest failed' }
+          } finally {
+            $env:CLUSTER_SERVER_SIGNING_KEY_FILE = ''
+            Remove-Item -Force -LiteralPath $keyFile -ErrorAction SilentlyContinue
+          }
+          $payload = @{ message = "publish: move signed Cluster Desktop pointer to $version ($env:BUILT_SHA)"; branch = $feedBranch; content = [Convert]::ToBase64String([IO.File]::ReadAllBytes($manifestFile)) }
+          if ($previousSha) { $payload.sha = $previousSha }
+          $jsonPath = Join-Path $env:RUNNER_TEMP 'cluster-desktop-pointer-commit.json'
+          [IO.File]::WriteAllText($jsonPath, ($payload | ConvertTo-Json -Depth 3), [Text.UTF8Encoding]::new($false))
+          gh api -X PUT "repos/$env:GITHUB_REPOSITORY/contents/$feedFile" --input "$jsonPath" | Out-Null
+          if ($LASTEXITCODE) { throw 'Could not advance the signed Cluster Desktop pointer' }
+          Write-Host "Published the signed Cluster Desktop $version feed."

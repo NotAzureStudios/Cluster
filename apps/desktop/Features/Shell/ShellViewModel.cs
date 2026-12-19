@@ -236,6 +236,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public Avatars? Avatars => _avatars;
     public People? People { get; private set; }
     [ObservableProperty] string? _engineError;
+    /// <summary>A newer Cluster, downloaded and checked; null when current.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(UpdateText), nameof(HasUpdate))] UpdateOffer? _update;
+    public bool HasUpdate => Update is not null;
+    public string UpdateText => Update is null ? "" : $"Cluster {Update.Version} is ready";
+
+    [RelayCommand]
+    void RestartToUpdate()
+    {
+        if (Update is { } offer) App.InstallUpdate(offer);
+    }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(JobRunning))] GitOperation? _job;
     [ObservableProperty] string _cloneUrl = "";
     [ObservableProperty] bool _adding;

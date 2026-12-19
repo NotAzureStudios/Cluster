@@ -172,6 +172,17 @@
             </Button.Flyout>
           </Button>
 
+          <!-- A newer Cluster, ready to install -->
+          <Button DockPanel.Dock="Bottom" Classes="nav" IsVisible="{Binding HasUpdate}" Command="{Binding RestartToUpdateCommand}" ToolTip.Tip="Restart to update">
+            <Grid ColumnDefinitions="Auto,*">
+              <ui:Icon Kind="cloud-download" Foreground="{StaticResource Brush.Accent}" />
+              <StackPanel Grid.Column="1" Margin="9,0,0,0">
+                <TextBlock Text="{Binding UpdateText}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted small" Text="Restart to update" />
+              </StackPanel>
+            </Grid>
+          </Button>
+
           <!-- You -->
           <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="4,8,0,0">
             <Border Width="26" Height="26" CornerRadius="13" ClipToBounds="True" Background="{StaticResource Brush.Accent}">

@@ -32,7 +32,9 @@ assert.ok(manual.includes('gh release create "v$VERSION"') && manual.includes('-
 assert.ok(manual.includes("assert metadata['sequence']==major*100000000+minor*100000+patch"),'manual release must pin canonical signed version order');
 assert.ok(publisher.includes('cluster-stamp-release.mjs') && publisher.includes('fetch-depth: 0'),'signed publisher must stamp the same derived version as the build');
 assert.ok(manual.includes('Cluster-server-build-receipt.json'),'manual release must include artifact provenance');
-assert.ok(manual.includes('Cluster-Desktop-1.2.2-windows-x64.zip') && manual.includes('Cluster-Desktop-Installer-1.2.2-windows-x64.exe'),'Desktop release must contain genuinely rebuilt 1.2.2 binaries');
-assert.ok(!manual.includes('Cluster-Desktop-0.482.0-windows-x64.zip'),'Full release must never recycle legacy Qt Desktop binaries');
-assert.ok(manual.includes('gh release download v1.2.2') && manual.includes('4e83e6b60f2abf51f2415da68f3f0e52e006d240a5064c4a0c035e533f8bc34d'),'Server-only '+metadata.release+' must preserve and hash-verify Desktop 1.2.2 downloads, not rebuild or relabel them');
-console.log('PASS: Cluster '+metadata.release+' signed channel immutability and pinned independent Desktop 1.2.2 release contracts');
+assert.ok(manual.includes('desktop-release.yml') && manual.includes("'Build Cluster Desktop'"),'Desktop release must wait for the Desktop build of this exact commit');
+assert.ok(manual.includes('"Cluster-Desktop-Installer-$VERSION-windows-x64.exe"') && manual.includes('"Cluster-Desktop-$VERSION-windows-x64.zip"') && manual.includes("receipt['commit']==os.environ['SERVER_SHA']"),'Desktop release files must be this version, checked against their build receipt');
+assert.ok(!manual.includes('gh release download v1.2.2') && !manual.includes('Cluster-Desktop-0.482.0-windows-x64.zip'),'Releases must never recycle earlier Desktop binaries');
+assert.ok(publisher.includes('cluster-sign-desktop-release.mjs') && publisher.includes("$feedFile = 'cluster-desktop-stable.json'") && publisher.includes('refusing rollback'),'Desktop feed must be signed and never roll back');
+assert.ok(publisher.indexOf('Published immutable signed Server') < publisher.indexOf('Sign the Cluster Desktop update feed'),'the Desktop feed never holds back the Server pointer');
+console.log('PASS: Cluster '+metadata.release+' signed channel immutability and Desktop built from the same commit');

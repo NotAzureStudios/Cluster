@@ -44,6 +44,7 @@ File.Delete(file);
 
 await BridgeChecks.RunAsync(Check);
 await TransferChecks.RunAsync(Check);
+await UpdateChecks.RunAsync(Check);
 
 #if WINDOWS
 if (args.Contains("--explorer")) failures += await ExplorerCheck.RunAsync(Check);

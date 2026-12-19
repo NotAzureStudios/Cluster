@@ -18,6 +18,8 @@ public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts, Cras
     public Action ShowWindow { get; set; } = () => { };
     public Action<string, string> OpenWorkspace { get; set; } = (_, _) => { };
     public Action ShowServers { get; set; } = () => { };
+    /// <summary>Installs a downloaded update: runs its installer and quits so it can replace Cluster.</summary>
+    public Action<UpdateOffer> InstallUpdate { get; set; } = _ => { };
 
     public bool ShortcutsOn
     {

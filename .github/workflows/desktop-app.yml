@@ -6,7 +6,9 @@ on:
     paths:
       - 'apps/desktop/**'
       - 'apps/workstation-go/**'
+      - 'apps/update-helper-go/**'
       - 'integrations/unreal/**'
+      - 'tools/scripts/build-desktop-windows.ps1'
       - '.github/workflows/desktop-app.yml'
   workflow_dispatch:
 
@@ -69,37 +71,15 @@ jobs:
         run: |
           dotnet run --project apps/desktop/tools/Checks -c Release -f net10.0-windows10.0.19041.0 -- --explorer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Build
+      - name: Build the app, installer and portable ZIP
         shell: pwsh
         run: |
-          $out = Join-Path $env:RUNNER_TEMP 'Cluster'
-          dotnet publish apps/desktop/Cluster.Desktop.csproj -c Release -f net10.0-windows10.0.19041.0 -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Push-Location apps/workstation-go
-          go build -ldflags "-H=windowsgui" -o (Join-Path $out 'cluster-workstation-service.exe') .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Pop-Location
-          # The Unreal plugin ships next to the engine, which installs and updates it.
-          New-Item -ItemType Directory -Force -Path (Join-Path $out 'unreal') | Out-Null
-          Copy-Item -Recurse integrations/unreal/ClusterSourceControl (Join-Path $out 'unreal/ClusterSourceControl')
-      - name: Add the private Git and Git LFS (same pinned, hash-checked builds as the Qt app)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $runtime = Join-Path $env:RUNNER_TEMP 'Cluster/runtime'
-          New-Item -ItemType Directory -Force -Path "$runtime/git", "$runtime/git-lfs" | Out-Null
-          Invoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/MinGit-2.56.0.4-64-bit.zip' -OutFile "$env:RUNNER_TEMP/mingit.zip"
-          Invoke-WebRequest -Uri 'https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-windows-amd64-v3.8.1.zip' -OutFile "$env:RUNNER_TEMP/git-lfs.zip"
-          if ((Get-FileHash "$env:RUNNER_TEMP/mingit.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e3bf78351fe777fba47ddee5950082f8a98bb0f02604fdc7ba3ee2cb68ffa877') { throw 'MinGit hash mismatch' }
-          if ((Get-FileHash "$env:RUNNER_TEMP/git-lfs.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -ne '5bb771c12b3dacc535e912d0270a010c209d4da2e63819c5918e3547c2defed9') { throw 'Git LFS hash mismatch' }
-          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/mingit.zip" -DestinationPath "$runtime/git"
-          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/git-lfs.zip" -DestinationPath "$env:RUNNER_TEMP/lfs-unpacked"
-          $lfs = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/lfs-unpacked" -Recurse -File -Filter git-lfs.exe | Select-Object -First 1
-          Copy-Item -LiteralPath $lfs.FullName -Destination "$runtime/git-lfs/git-lfs.exe"
-          & "$runtime/git/cmd/git.exe" --version
-          & "$runtime/git-lfs/git-lfs.exe" version
+          # Development builds are 0.0.0: they never update themselves.
+          & tools/scripts/build-desktop-windows.ps1 -Out $env:RUNNER_TEMP -Version 0.0.0 -Packages (Join-Path $env:RUNNER_TEMP 'packages')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cluster-desktop-preview-${{ github.sha }}
-          path: ${{ runner.temp }}/Cluster
+          path: |
+            ${{ runner.temp }}/Cluster
+            ${{ runner.temp }}/packages
           retention-days: 14

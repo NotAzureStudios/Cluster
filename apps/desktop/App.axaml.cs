@@ -36,6 +36,12 @@ public partial class App : Application
             app.OpenWorkspace = (route, title) =>
                 new Window { Title = title, Icon = window.Icon, Width = 1100, Height = 760, MinWidth = 640, MinHeight = 480, DataContext = shell, Content = new WebPane { FixedRoute = route } }.Show();
             app.ShowServers = () => { Bring(window); window.ShowServers(); };
+            app.InstallUpdate = offer =>
+            {
+                Updater.Install(offer);
+                _quitting = true;
+                desktop.Shutdown();
+            };
 
             window.Closing += (_, e) =>
             {
@@ -46,7 +52,9 @@ public partial class App : Application
                 store.TrayExplained = true;
                 OsIntegration.Notify("Cluster is still running", "It's in the tray. Quit from the tray menu.", "cluster://open/dashboard");
             };
-            AddTray(desktop, window, shell);
+            var updateItem = AddTray(desktop, window, shell);
+            if (Updater.ForCurrentInstall(Path.Combine(AppStore.Folder, "Updates")) is { } updater)
+                _ = KeepCurrentAsync(updater, shell, updateItem);
 
             if (Program.Instance is { } instance)
                 instance.Received += args => Dispatcher.UIThread.Post(() =>
@@ -76,8 +84,31 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    void AddTray(IClassicDesktopStyleApplicationLifetime desktop, Window window, ShellViewModel shell)
+    /// <summary>Checks for a newer Cluster a minute after start, then every six hours.</summary>
+    static async Task KeepCurrentAsync(Updater updater, ShellViewModel shell, NativeMenuItem trayItem)
     {
+        await Task.Delay(TimeSpan.FromMinutes(1));
+        while (true)
+        {
+            try
+            {
+                if (await updater.CheckAsync() is { } offer)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        shell.Update = offer;
+                        trayItem.Header = $"Restart to update to {offer.Version}";
+                        trayItem.IsVisible = true;
+                    });
+            }
+            catch (Exception e) when (e is UpdateException or HttpRequestException or IOException or TaskCanceledException) { }
+            await Task.Delay(TimeSpan.FromHours(6));
+        }
+    }
+
+    NativeMenuItem AddTray(IClassicDesktopStyleApplicationLifetime desktop, Window window, ShellViewModel shell)
+    {
+        var update = new NativeMenuItem("Restart to update") { IsVisible = false };
+        update.Click += (_, _) => shell.RestartToUpdateCommand.Execute(null);
         var open = new NativeMenuItem("Open Cluster");
         open.Click += (_, _) => Bring(window);
         var servers = new NativeMenuItem("Servers…");
@@ -90,11 +121,13 @@ public partial class App : Application
         menu.Items.Add(open);
         menu.Items.Add(create);
         menu.Items.Add(servers);
+        menu.Items.Add(update);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(quit);
         var tray = new TrayIcon { Icon = window.Icon, ToolTipText = "Cluster", Menu = menu };
         tray.Clicked += (_, _) => Bring(window);
         TrayIcon.SetIcons(this, new TrayIcons { tray });
+        return update;
     }
 
     static void Bring(Window window)

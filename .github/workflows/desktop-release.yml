@@ -1,0 +1,62 @@
+name: Build Cluster Desktop
+
+# Every main build gets the Cluster Desktop installer and portable ZIP for its release
+# version. The release workflow publishes them; the signed publisher signs the update feed.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cluster-desktop-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Build the Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The release version counts commits since its line started.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.20.0'
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v6.0.0
+        with:
+          go-version: '1.27.1'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test the Git engine and update helper
+        shell: pwsh
+        run: |
+          go -C apps/workstation-go test ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go -C apps/update-helper-go test ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check the app's logic
+        shell: pwsh
+        run: |
+          dotnet run --project apps/desktop/tools/Checks -c Release -f net10.0-windows10.0.19041.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the release
+        shell: pwsh
+        run: |
+          $version = (node tools/scripts/cluster-stamp-release.mjs).Trim()
+          if ($LASTEXITCODE -or $version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Could not work out the release version" }
+          & tools/scripts/build-desktop-windows.ps1 -Out $env:RUNNER_TEMP -Version $version -Packages (Join-Path $env:RUNNER_TEMP 'packages')
+          $receipt = Get-Content -Raw (Join-Path $env:RUNNER_TEMP 'packages/Cluster-desktop-build-receipt.json') | ConvertFrom-Json
+          if ($receipt.version -ne $version -or $receipt.commit -ne $env:GITHUB_SHA -or @($receipt.files).Count -ne 2) { throw 'The build receipt does not match this build' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cluster-desktop-windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          retention-days: 30
