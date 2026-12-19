@@ -133,7 +133,8 @@ static class ExplorerCheck
                 ("GET", "/api/desktop-libraries/mount-manifest") => Manifest(),
                 ("GET", "/files/hero") => null!,
                 ("GET", _) when path.StartsWith("/files/new") => null!,
-                ("POST", "/api/uploads") => new JsonObject { ["uploadId"] = "up1", ["transferMode"] = "chunked", ["chunkSize"] = 262144 },
+                // Each upload is a new session that starts empty.
+                ("POST", "/api/uploads") => new JsonObject { ["uploadId"] = "up1", ["transferMode"] = "chunked", ["chunkSize"] = 262144, ["receivedBytes"] = _received = 0 },
                 ("PUT", "/api/uploads/up1/chunks") => new JsonObject { ["receivedBytes"] = _received += Encoding.UTF8.GetByteCount(body) },
                 ("POST", "/api/uploads/up1/complete") => new JsonObject { ["ok"] = true },
                 ("POST", "/api/desktop-libraries/from-upload") => Saved(body),
