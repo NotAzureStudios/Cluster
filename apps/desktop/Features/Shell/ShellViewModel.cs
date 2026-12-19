@@ -39,14 +39,56 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     readonly WorkstationHost _host;
     WorkstationClient? _engine;
 
-    public ShellViewModel(AppStore store, WorkstationHost host)
+    public ShellViewModel(DesktopApp app, WorkstationHost host)
     {
-        _store = store;
+        App = app;
+        _store = app.Store;
         _host = host;
-        SignIn = new SignInViewModel(store, OnSignedInAsync);
+        SignIn = new SignInViewModel(_store, OnSignedInAsync);
     }
 
+    public DesktopApp App { get; }
     public SignInViewModel SignIn { get; }
+
+    /// <summary>The signed-in server's data name on this computer, for the web screens' requests.</summary>
+    public string ProfileId => Server is null ? "" : AppStore.ProfileId(Server.BaseUrl.ToString());
+    /// <summary>Changes on every sign-in, so requests from a page of the previous session are refused.</summary>
+    public string BrokerEpoch { get; private set; } = Guid.NewGuid().ToString("N");
+    public WorkstationClient? Engine => _engine;
+
+    /// <summary>A cluster:// link for the web screens to open.</summary>
+    public event Action<string>? LinkOpened;
+    /// <summary>A shortcut's command for the web screens: "command-palette" or "quick-create".</summary>
+    public event Action<string>? CommandRequested;
+    string? _pendingLink;
+
+    /// <summary>Opens a link in the web screens, once you're signed in.</summary>
+    public void OpenLink(string link)
+    {
+        if (!Ready || LinkOpened is null) { _pendingLink = link; return; }
+        ShowWebScreen();
+        LinkOpened.Invoke(link);
+    }
+
+    /// <summary>The link that arrived before the web screens were ready.</summary>
+    public string? TakePendingLink()
+    {
+        var link = _pendingLink;
+        _pendingLink = null;
+        return link;
+    }
+
+    public void RunCommand(string command)
+    {
+        if (!Ready) return;
+        ShowWebScreen();
+        CommandRequested?.Invoke(command);
+    }
+
+    void ShowWebScreen()
+    {
+        if (Current?.Route is null) Go(Groups[0].Sections[0]);
+    }
 
     /// <summary>The same tools, in the same order, as the web app's sidebar.</summary>
     public IReadOnlyList<SectionGroup> Groups { get; } =
@@ -132,6 +174,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     async Task OnSignedInAsync(ServerClient client, User user)
     {
         Server?.Dispose();
+        BrokerEpoch = Guid.NewGuid().ToString("N");
         Server = client;
         client.SignedOut += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { Ready = false; NeedsSignIn = true; });
         await EnterAsync(user, client.BaseUrl.Host);

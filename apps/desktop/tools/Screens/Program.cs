@@ -52,14 +52,14 @@ public static class Program
         var alex = new User("u1", "alex", "Alex", null, null, true);
 
         // Signed out.
-        var signedOut = new ShellViewModel(store, host) { NeedsSignIn = true };
+        var signedOut = new ShellViewModel(new DesktopApp(store, null), host) { NeedsSignIn = true };
         signedOut.SignIn.Address = "cluster.example.dev";
         await Shoot(output, "01-sign-in", signedOut);
 
         // A repository with work in progress.
         var engine = await host.ConnectAsync();
         await engine.AttachFoundRepositoriesAsync(await engine.AddWorkspaceAsync(repoFolder));
-        var shell = new ShellViewModel(store, host);
+        var shell = new ShellViewModel(new DesktopApp(store, null), host);
         await shell.EnterAsync(alex, "cluster.example.dev");
         shell.GoCommand.Execute(shell.Groups.SelectMany(g => g.Sections).First(s => s.Id == "source"));
         await shell.Repo!.RefreshAsync();

@@ -1,0 +1,60 @@
+namespace Cluster.Desktop.Core;
+
+/// <summary>
+/// What the operating system does for Cluster: open cluster:// links in it, show its
+/// notifications, and the system-wide shortcuts. Windows has all three; elsewhere
+/// (development builds) they're off.
+/// </summary>
+public static class OsIntegration
+{
+    public const string AppId = "NotAzureStudios.Cluster.Desktop";
+
+    public static bool NotificationsSupported =>
+#if WINDOWS
+        OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
+#else
+        false;
+#endif
+
+    /// <summary>Makes this copy of Cluster the one that opens cluster:// links and owns its notifications.</summary>
+    public static void Register(string iconPath)
+    {
+#if WINDOWS
+        try { Platform.Windows.WindowsIntegration.Register(iconPath); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException) { }
+#endif
+    }
+
+    /// <summary>Shows a notification; clicking it opens the link in Cluster.</summary>
+    public static bool Notify(string title, string? body, string link)
+    {
+#if WINDOWS
+        if (!NotificationsSupported) return false;
+        try { return Platform.Windows.WindowsIntegration.Notify(title, body, link); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException) { return false; }
+#else
+        return false;
+#endif
+    }
+
+    public static IGlobalShortcuts? CreateShortcuts() =>
+#if WINDOWS
+        new Platform.Windows.WindowsShortcuts();
+#else
+        null;
+#endif
+}
+
+/// <summary>System-wide shortcuts that work while another app is in front.</summary>
+public interface IGlobalShortcuts : IDisposable
+{
+    /// <summary>Command and keys, in the order people see them.</summary>
+    static readonly (string Command, string Keys)[] Bindings = [("show", "Ctrl+Alt+Space"), ("command-palette", "Ctrl+Alt+K"), ("quick-create", "Ctrl+Alt+N")];
+
+    bool Registered { get; }
+    /// <summary>Why some shortcuts aren't working, usually another app holding the same keys.</summary>
+    string? Error { get; }
+    event Action<string>? Pressed;
+    void Start();
+    void Stop();
+}

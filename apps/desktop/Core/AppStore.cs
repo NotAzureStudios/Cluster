@@ -20,6 +20,10 @@ public sealed partial class AppStore
         public Dictionary<string, string> GitTokens { get; set; } = [];
         /// <summary>Per server: whether the Library is on this PC, and its drive letter ("" for none).</summary>
         public Dictionary<string, string> LibraryDrives { get; set; } = [];
+        public bool NotificationsOff { get; set; }
+        public bool ShortcutsOff { get; set; }
+        /// <summary>Whether you've been told that closing the window keeps Cluster in the tray.</summary>
+        public bool TrayExplained { get; set; }
     }
 
     readonly string _path;
@@ -41,6 +45,14 @@ public sealed partial class AppStore
     }
 
     public string DeviceId => _state.DeviceId;
+
+    /// <summary>A stable, path-free name for one server's data on this computer.</summary>
+    public static string ProfileId(string serverUrl) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(serverUrl.TrimEnd('/').ToLowerInvariant())))[..16];
+
+    public bool NotificationsOn { get => !_state.NotificationsOff; set { _state.NotificationsOff = !value; Save(); } }
+    public bool ShortcutsOn { get => !_state.ShortcutsOff; set { _state.ShortcutsOff = !value; Save(); } }
+    public bool TrayExplained { get => _state.TrayExplained; set { _state.TrayExplained = value; Save(); } }
     public IReadOnlyList<Server> Servers => _state.Servers;
     public Server? LastServer => _state.Servers.FirstOrDefault(s => s.Url == _state.LastServer) ?? _state.Servers.FirstOrDefault();
 

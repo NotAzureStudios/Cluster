@@ -42,9 +42,11 @@ var loaded = MirrorState.Load(file);
 Check("mirror state round-trips", loaded.Items.Count == 2 && loaded.At("art/hero.png")?.Id == "f2");
 File.Delete(file);
 
+await BridgeChecks.RunAsync(Check);
+
 #if WINDOWS
 if (args.Contains("--explorer")) failures += await ExplorerCheck.RunAsync(Check);
 #endif
 
-Console.WriteLine(failures == 0 ? "All library checks passed" : $"{failures} library checks failed");
+Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks failed");
 return failures == 0 ? 0 : 1;

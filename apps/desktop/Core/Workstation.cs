@@ -241,6 +241,9 @@ public sealed class WorkstationClient : IDisposable
         return current;
     }
 
+    /// <summary>Any engine capability, as the web screens ask for it.</summary>
+    public Task<JsonNode?> CapabilityAsync(string capability, JsonObject payload, CancellationToken ct = default) => NativeAsync(capability, payload, ct);
+
     async Task<JsonNode?> NativeAsync(string capability, JsonObject payload, CancellationToken ct)
     {
         var reply = await PostAsync("v1/native/capability", new JsonObject { ["capability"] = capability, ["payload"] = payload }, ct);

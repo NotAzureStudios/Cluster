@@ -1,0 +1,53 @@
+using Cluster.Desktop.Core;
+
+namespace Cluster.Desktop.Features.Shell;
+
+/// <summary>What the whole app shares: saved settings, notifications, shortcuts and its windows.</summary>
+public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts)
+{
+    const int MaxSeenTags = 256;
+    readonly HashSet<string> _seenTags = new(StringComparer.Ordinal);
+    readonly Queue<string> _tagOrder = new();
+
+    public AppStore Store { get; } = store;
+    public IGlobalShortcuts? Shortcuts { get; } = shortcuts;
+
+    /// <summary>Supplied by the app once its window exists.</summary>
+    public Func<bool> WindowActive { get; set; } = () => false;
+    public Action ShowWindow { get; set; } = () => { };
+    public Action<string, string> OpenWorkspace { get; set; } = (_, _) => { };
+    public Action ShowServers { get; set; } = () => { };
+
+    public bool ShortcutsOn
+    {
+        get => Store.ShortcutsOn && Shortcuts is not null;
+        set
+        {
+            Store.ShortcutsOn = value;
+            if (Shortcuts is null) return;
+            if (value) Shortcuts.Start(); else Shortcuts.Stop();
+        }
+    }
+
+    /// <summary>
+    /// A notification for something that happened in Cluster. Skipped while Cluster is in
+    /// front (the inbox shows it) unless it's critical, and shown once per tag.
+    /// </summary>
+    public (bool Shown, string? Reason) Notify(string title, string? body, string? route, string? tag, string priority)
+    {
+        if (!OsIntegration.NotificationsSupported) return (false, "unavailable");
+        if (!Store.NotificationsOn) return (false, "disabled");
+        if (tag is not null && !FirstSeen(tag)) return (false, "duplicate");
+        if (priority != "critical" && WindowActive()) return (false, "foreground");
+        var link = route is not null && DeepLink.SafeRoute(route) ? DeepLink.ForRoute(route) : "cluster://open/dashboard";
+        return (OsIntegration.Notify(title, body, link), null);
+    }
+
+    bool FirstSeen(string tag)
+    {
+        if (!_seenTags.Add(tag)) return false;
+        _tagOrder.Enqueue(tag);
+        while (_tagOrder.Count > MaxSeenTags) _seenTags.Remove(_tagOrder.Dequeue());
+        return true;
+    }
+}

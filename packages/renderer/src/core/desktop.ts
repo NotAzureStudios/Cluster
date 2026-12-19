@@ -78,6 +78,12 @@ declare global {
     __clusterNativeRequests?: ClusterNativeCapabilityRequest[];
     __clusterNativeDeliver?: (response: ClusterNativeCapabilityResponse) => void;
     __clusterNativeEventDeliver?: (event: ClusterNativeCapabilityEvent) => void;
+    /** Set once deep links are handled; until then the desktop app queues them below. */
+    __clusterDeepLinkReady?: boolean;
+    __clusterPendingDeepLinks?: string[];
+    /** The desktop app's message channel to its native side (Avalonia web view). */
+    invokeCSharpAction?: (body: string) => void;
+    chrome?: { webview?: { postMessage: (message: unknown) => void } };
   }
 }
 
@@ -677,7 +683,10 @@ export async function requestNativeCapability<T = unknown>(capability: ClusterNa
       reject(new Error("Native capability request timed out."));
     }, timeoutMs);
     nativePending.set(id, { resolve: (value) => resolve(value as T), reject, timeout });
-    window.__clusterNativeRequests!.push(request);
+    // The desktop app takes each request as a message; hosts that poll read the queue.
+    const post = window.invokeCSharpAction ?? window.chrome?.webview?.postMessage.bind(window.chrome.webview);
+    if (post) post(JSON.stringify(request));
+    else window.__clusterNativeRequests!.push(request);
   });
 }
 
@@ -1634,7 +1643,11 @@ export function installDesktopDeepLinkRouting() {
   };
   window.addEventListener("cluster:desktop-deep-link", onNativeLink);
   const unsubscribe = bridge?.onDeepLink?.(onDeepLink);
+  // Links that arrived while the app was starting.
+  window.__clusterDeepLinkReady = true;
+  for (const pending of window.__clusterPendingDeepLinks?.splice(0) ?? []) onDeepLink(pending);
   return () => {
+    window.__clusterDeepLinkReady = false;
     window.removeEventListener("cluster:desktop-deep-link", onNativeLink);
     unsubscribe?.();
   };
