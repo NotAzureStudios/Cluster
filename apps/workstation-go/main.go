@@ -303,6 +303,9 @@ func (s *service) gitCommandEnv() []string {
 	}
 	env = setEnvironmentValue(env, "GIT_TERMINAL_PROMPT", "0")
 	env = setEnvironmentValue(env, "GIT_OPTIONAL_LOCKS", "0")
+	// No one can type into an editor here: continuing a merge or rebase keeps Git's message.
+	env = setEnvironmentValue(env, "GIT_EDITOR", ":")
+	env = setEnvironmentValue(env, "GIT_MERGE_AUTOEDIT", "no")
 	s.authMu.RLock()
 	origins := make([]string, 0, len(s.remoteAuth))
 	for origin := range s.remoteAuth {
@@ -659,6 +662,8 @@ func (s *service) dispatchNative(capability string, p map[string]any) (any, stri
 		return s.nativeLFSPolicy(p)
 	case "git.local.diff":
 		return s.nativeDiff(p)
+	case "git.local.open":
+		return s.nativeOpen(p)
 	case "git.local.mutate":
 		return s.nativeMutate(p)
 	case "git.local.clone":
@@ -987,6 +992,55 @@ func (s *service) nativeDiff(p map[string]any) (any, string, error) {
 	return map[string]any{"relativePath": path, "staged": staged, "patch": out, "truncated": truncated, "hunks": []any{}}, "", nil
 }
 
+// nativeOpen opens a repository file in its default program, or shows it in the file
+// manager, for the desktop app: the path never leaves the engine.
+func (s *service) nativeOpen(p map[string]any) (any, string, error) {
+	repo, _, err := s.repoFromPayload(p)
+	if err != nil {
+		return nil, "REPOSITORY_NOT_FOUND", err
+	}
+	rel, err := safeRel(stringFromInput(p, "relativePath"))
+	if err != nil || rel == "" {
+		return nil, "INVALID_PATH", errors.New("Choose a file in the repository.")
+	}
+	path := filepath.Join(repo.RootPath, filepath.FromSlash(rel))
+	if _, err := os.Stat(path); err != nil {
+		return nil, "FILE_MISSING", errors.New("That file isn't there anymore.")
+	}
+	if err := openInDesktop(path, boolFromInput(p, "reveal")); err != nil {
+		return nil, "OPEN_FAILED", err
+	}
+	return map[string]any{"ok": true}, "", nil
+}
+
+func openInDesktop(path string, reveal bool) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		if reveal {
+			cmd = exec.Command("explorer.exe", "/select,"+path)
+		} else {
+			cmd = exec.Command("explorer.exe", path)
+		}
+	case "darwin":
+		if reveal {
+			cmd = exec.Command("open", "-R", path)
+		} else {
+			cmd = exec.Command("open", path)
+		}
+	default:
+		if reveal {
+			path = filepath.Dir(path)
+		}
+		cmd = exec.Command("xdg-open", path)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }() // reap it; explorer.exe exits 1 even when it worked
+	return nil
+}
+
 func (s *service) nativeMutate(p map[string]any) (any, string, error) {
 	repo, _, err := s.repoFromPayload(p)
 	if err != nil {
@@ -1028,6 +1082,8 @@ func (s *service) nativeMutate(p map[string]any) (any, string, error) {
 		args = []string{"stash", "pop", stringFromInput(p, "stashRef")}
 	case "stash.drop":
 		args = []string{"stash", "drop", stringFromInput(p, "stashRef")}
+	case "conflict.mine", "conflict.theirs", "conflict.resolved":
+		return s.resolveConflict(repo, action, path)
 	case "merge.start":
 		args = []string{"merge", stringFromInput(p, "target")}
 	case "merge.continue":
@@ -1090,6 +1146,30 @@ func (s *service) nativeMutate(p map[string]any) (any, string, error) {
 	out, e := s.gitWrite(repo, gitLocalTimeout, args...)
 	if e != nil {
 		return nil, "GIT_MUTATION_FAILED", e
+	}
+	return s.nativeMutationResult(repo, action, out)
+}
+
+// resolveConflict settles one conflicted file: keep your version, take theirs, or mark the
+// file you edited as resolved. During a rebase Git calls the branch being replayed "theirs",
+// so "mine" is --theirs there and --ours everywhere else.
+func (s *service) resolveConflict(repo repository, action, path string) (any, string, error) {
+	if path == "" {
+		return nil, "INVALID_PATH", errors.New("Choose the conflicted file.")
+	}
+	if action != "conflict.resolved" {
+		side := "--ours"
+		rebasing := recoveryState(repo, 0)["operation"] == "rebase"
+		if (action == "conflict.mine") == rebasing {
+			side = "--theirs"
+		}
+		if _, err := s.gitWrite(repo, gitLocalTimeout, "checkout", side, "--", path); err != nil {
+			return nil, "GIT_CONFLICT_RESOLVE_FAILED", err
+		}
+	}
+	out, err := s.gitWrite(repo, gitLocalTimeout, "add", "--", path)
+	if err != nil {
+		return nil, "GIT_CONFLICT_RESOLVE_FAILED", err
 	}
 	return s.nativeMutationResult(repo, action, out)
 }
@@ -1797,7 +1877,7 @@ func (s *service) sourceHistory(repo repository, paths []string, limit int) (any
 	if limit > 100 {
 		limit = 100
 	}
-	args := []string{"log", fmt.Sprintf("-%d", limit), "--date=iso-strict", "--pretty=format:%H%x09%h%x09%an%x09%aI%x09%s"}
+	args := []string{"log", fmt.Sprintf("-%d", limit), "--date=iso-strict", "--pretty=format:%H%x09%h%x09%an%x09%ae%x09%aI%x09%s"}
 	safe := safePaths(paths)
 	if len(safe) == 1 {
 		args = append(args, "--follow", "--", safe[0])
@@ -1811,9 +1891,9 @@ func (s *service) sourceHistory(repo repository, paths []string, limit int) (any
 	}
 	entries := []map[string]any{}
 	for _, line := range nonEmptyLines(out) {
-		p := strings.SplitN(line, "\t", 5)
-		if len(p) == 5 {
-			entries = append(entries, map[string]any{"revision": p[0], "shortRevision": p[1], "author": p[2], "authoredAt": p[3], "summary": p[4]})
+		p := strings.SplitN(line, "\t", 6)
+		if len(p) == 6 {
+			entries = append(entries, map[string]any{"revision": p[0], "shortRevision": p[1], "author": p[2], "authorEmail": p[3], "authoredAt": p[4], "summary": p[5]})
 		}
 	}
 	return entries, "", nil

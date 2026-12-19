@@ -361,6 +361,7 @@
               <sc:ChangesView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowChanges}" />
               <sc:HistoryView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowHistory}" />
               <sc:LocksView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowLocks}" />
+              <sc:ReviewsView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowReviews}" />
             </Panel>
           </Grid>
         </Grid>

@@ -10,7 +10,7 @@
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="core:Commit">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" Height="40">
-            <ui:Icon Kind="git-commit" Foreground="{StaticResource Brush.Muted}" Margin="2,0,12,0" />
+            <ui:PersonBadge Who="{Binding Author}" Email="{Binding AuthorEmail}" Margin="2,0,12,0" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
               <TextBlock Classes="muted" FontSize="11" Text="{Binding Author}" />

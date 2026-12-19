@@ -35,7 +35,15 @@ public sealed record FileLock(string Id, string Path, string? Owner, string? Loc
 
 public sealed record Branch(string Name, bool Current, string? Upstream);
 
-public sealed record Commit(string Revision, string ShortRevision, string Author, string AuthoredAt, string Summary);
+/// <summary>A merge, rebase, cherry-pick or revert that stopped part way, usually on conflicts.</summary>
+public sealed record Recovery(string Operation, bool InProgress, int ConflictCount, bool CanContinue, bool CanAbort);
+
+public sealed record Remote(string Name, string Url);
+
+/// <summary>A repository's branches, remotes, and the merge or rebase in progress if any.</summary>
+public sealed record RepoDetails(List<Branch> Branches, List<Remote> Remotes, Recovery? Recovery);
+
+public sealed record Commit(string Revision, string ShortRevision, string Author, string AuthoredAt, string Summary, string? AuthorEmail = null);
 
 public sealed record UnrealEngineRef(string Association, bool Found, string? Version);
 public sealed record UnrealPlugin(string State, string Installed, string Bundled, bool Managed, bool AutoUpdate, bool Removed, string? AutoInstallError);
@@ -177,8 +185,23 @@ public sealed class WorkstationClient : IDisposable
     public async Task<List<Commit>> HistoryAsync(string repo, int limit = 50, CancellationToken ct = default)
         => Read<List<Commit>>(await SourceAsync("repository.history", repo, null, new JsonObject { ["limit"] = limit }, ct)) ?? [];
 
-    public async Task<List<Branch>> BranchesAsync(string repo, CancellationToken ct = default)
-        => Read<List<Branch>>((await NativeAsync("git.local.details", new JsonObject { ["repositoryId"] = repo }, ct))?["branches"]) ?? [];
+    public async Task<RepoDetails> DetailsAsync(string repo, CancellationToken ct = default)
+    {
+        var details = await NativeAsync("git.local.details", new JsonObject { ["repositoryId"] = repo }, ct);
+        return new RepoDetails(Read<List<Branch>>(details?["branches"]) ?? [], Read<List<Remote>>(details?["remotes"]) ?? [], Read<Recovery>(details?["recovery"]));
+    }
+
+    /// <summary>Settles a conflicted file: "conflict.mine", "conflict.theirs" or "conflict.resolved" (you edited it).</summary>
+    public Task ResolveConflictAsync(string repo, string path, string action, CancellationToken ct = default)
+        => NativeAsync("git.local.mutate", new JsonObject { ["repositoryId"] = repo, ["action"] = action, ["relativePath"] = path }, ct);
+
+    /// <summary>Continues or abandons the merge, rebase, cherry-pick or revert in progress.</summary>
+    public Task FinishOperationAsync(string repo, string operation, bool abort, CancellationToken ct = default)
+        => NativeAsync("git.local.mutate", new JsonObject { ["repositoryId"] = repo, ["action"] = $"{operation}.{(abort ? "abort" : "continue")}" }, ct);
+
+    /// <summary>Opens a repository file in its program, or shows it in File Explorer.</summary>
+    public Task OpenAsync(string repo, string path, bool reveal, CancellationToken ct = default)
+        => NativeAsync("git.local.open", new JsonObject { ["repositoryId"] = repo, ["relativePath"] = path, ["reveal"] = reveal }, ct);
 
     public async Task SwitchBranchAsync(string repo, string name, bool create, CancellationToken ct = default)
     {

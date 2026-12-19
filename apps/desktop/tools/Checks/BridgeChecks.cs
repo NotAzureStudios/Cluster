@@ -50,6 +50,19 @@ static class BridgeChecks
             Check("a second launch hands over and steps aside", second is null && arrived && got.Task.Result is ["cluster://open/projects"]);
         }
 
+        // Git authors and lock owners become studio members.
+        List<Person> studio = [new("1", "sam", "Sam Lee", null, "sam@studio.dev", null), new("2", "alex", null, "Alex", null, null)];
+        Check("authors match by email first", People.Match(studio, "Someone Else", "SAM@studio.dev")?.Id == "1");
+        Check("lock owners match by username", People.Match(studio, "alex", null)?.Id == "2");
+        Check("names and email usernames match too", People.Match(studio, "Sam Lee", null)?.Id == "1" && People.Match(studio, "x", "alex@elsewhere.dev")?.Id == "2");
+        Check("strangers stay strangers", People.Match(studio, "Nobody", "nobody@x.dev") is null);
+
+        // A clone's remote on this server names its repository; other hosts don't.
+        var studioServer = new Uri("https://cluster.studio.dev/");
+        Check("a Cluster remote names its repository", Reviews.RemoteKey("https://cluster.studio.dev/git/raft-test.git", studioServer) == "raft-test");
+        Check("remotes without .git work too", Reviews.RemoteKey("https://alex@cluster.studio.dev/git/raft", studioServer) == "raft");
+        Check("other hosts aren't Cluster repositories", Reviews.RemoteKey("https://github.com/git/raft.git", studioServer) is null && Reviews.RemoteKey("git@cluster.studio.dev:raft.git", studioServer) is null);
+
         // A run that never closes cleanly counts toward the crash streak; a clean exit resets it.
         var crashFolder = Path.Combine(Path.GetTempPath(), $"crashes-{Guid.NewGuid():N}");
         var firstRun = CrashReports.Start(crashFolder);

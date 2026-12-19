@@ -7,6 +7,7 @@ namespace Cluster.Desktop.Features.SourceControl;
 public partial class ChangesView : UserControl { public ChangesView() => InitializeComponent(); }
 public partial class HistoryView : UserControl { public HistoryView() => InitializeComponent(); }
 public partial class LocksView : UserControl { public LocksView() => InitializeComponent(); }
+public partial class ReviewsView : UserControl { public ReviewsView() => InitializeComponent(); }
 
 /// <summary>Picks the diff line style from its kind.</summary>
 public static class DiffKind

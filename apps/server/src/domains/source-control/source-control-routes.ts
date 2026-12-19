@@ -440,6 +440,45 @@ export function registerSourceControlRoutes(deps: Dependencies) {
     return sendPrivateRevalidated(request, reply, payload);
   });
 
+  // A desktop clone knows only its remote, /git/<slug or id>.git. Resolve it to the
+  // repository and the Projects you can see that link it, so reviews open in the right one.
+  deps.app.get("/api/source-control/resolve-repository", async (request, reply) => {
+    if (!(await deps.authorization.requireTool(request, reply, "sourceControl", "view"))) return;
+    const identity = await deps.authorization.identityForRequest(request);
+    if (!identity.user) throw createHttpError("AUTH_REQUIRED", "Sign in to open source reviews.", 401);
+    const { key } = z.object({ key: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/) }).parse(request.query || {});
+    const repository = await deps.prisma.sourceRepository.findFirst({
+      where: { archived: false, OR: [{ id: key }, { slug: key }] },
+      select: { id: true, name: true, defaultBranch: true },
+    });
+    if (!repository) throw createHttpError("SOURCE_REPOSITORY_NOT_FOUND", "This repository isn't in Cluster.", 404);
+    const bindings = await deps.prisma.projectSourceBinding.findMany({
+      where: { repositoryId: repository.id, archived: false, project: { is: { archived: false } } },
+      select: {
+        projectId: true, defaultBranch: true,
+        project: { select: { id: true, name: true, source: true, memberships: { where: { status: "active" }, select: { userId: true, roleKey: true, roleLabel: true, isLead: true, accessLevel: true, status: true, startsAt: true, endsAt: true } } } },
+      },
+      orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+      take: 50,
+    });
+    const projectIds = bindings.map((binding: any) => binding.projectId);
+    const rules = projectIds.length ? await deps.prisma.accessRule.findMany({
+      where: { status: "active", targetKind: "project", targetId: { in: projectIds } }, select: AUTHORIZATION_RULE_SELECT,
+    }) : [];
+    const projects: Array<{ projectId: string; projectName: string; defaultBranch: string }> = [];
+    for (const binding of bindings) {
+      const decision = await deps.authorization.authorize(
+        { user: identity.user, decorated: identity.decorated, role: identity.role },
+        "view", { kind: "project", project: binding.project },
+        { minimum: "view", rules: rules.filter((rule: any) => rule.targetId === binding.projectId), surface: "api", tool: "sourceControl" },
+      );
+      if (decision.allowed && !projects.some((project) => project.projectId === binding.projectId))
+        projects.push({ projectId: binding.projectId, projectName: binding.project?.name || "Project", defaultBranch: binding.defaultBranch || repository.defaultBranch || "main" });
+    }
+    if (!projects.length) throw createHttpError("SOURCE_REPOSITORY_NOT_FOUND", "This repository isn't linked to a project you can see.", 404);
+    return sendPrivateRevalidated(request, reply, { ok: true, repositoryId: repository.id, repositoryName: repository.name, projects });
+  });
+
   // The legacy cluster://repo/<repositoryId>/commit/<revision> protocol
   // intentionally contains no Project identity. Resolve through active linked
   // Projects, never by guessing a renderer route or trusting the URI as access.

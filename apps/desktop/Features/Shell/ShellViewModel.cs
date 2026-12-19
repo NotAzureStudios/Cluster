@@ -15,7 +15,7 @@ public sealed record RepoItem(Workspace Workspace, RepoRef Repo)
     public string Location => Workspace.RootName;
 }
 
-public enum Page { Changes, History, Locks }
+public enum Page { Changes, History, Locks, Reviews }
 
 /// <summary>A sidebar entry: a native screen, or a web screen shown by its route.</summary>
 public sealed partial class Section(string id, string label, string icon, string? route, string? flag = null, bool adminOnly = false) : ObservableObject
@@ -217,7 +217,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     IEnumerable<Section> AllSections => Groups.SelectMany(g => g.Sections).Append(AdminSection);
     public ObservableCollection<RepoItem> Repos { get; } = [];
-    public IReadOnlyList<Page> Pages { get; } = [Page.Changes, Page.History, Page.Locks];
+    public IReadOnlyList<Page> Pages { get; } = [Page.Changes, Page.History, Page.Locks, Page.Reviews];
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SignedIn), nameof(Loading))] bool _ready;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Loading))] bool _needsSignIn;
@@ -225,13 +225,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] string? _serverName;
     [ObservableProperty] RepoItem? _selectedRepo;
     [ObservableProperty] SourceControlViewModel? _repo;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChanges), nameof(ShowHistory), nameof(ShowLocks))] Page _page = Page.Changes;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChanges), nameof(ShowHistory), nameof(ShowLocks), nameof(ShowReviews))] Page _page = Page.Changes;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowWeb), nameof(ShowSourceControl), nameof(Title))] Section? _current;
     /// <summary>The signed-in server, for the web screens.</summary>
     [ObservableProperty] ServerClient? _server;
     /// <summary>Your picture for the sidebar; the initial shows until it loads, or if you have none.</summary>
     [ObservableProperty] Avalonia.Media.Imaging.Bitmap? _userPicture;
     Avatars? _avatars;
+    /// <summary>People's pictures and the studio's people, for this server.</summary>
+    public Avatars? Avatars => _avatars;
+    public People? People { get; private set; }
     [ObservableProperty] string? _engineError;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(JobRunning))] GitOperation? _job;
     [ObservableProperty] string _cloneUrl = "";
@@ -255,6 +258,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public bool ShowChanges => Page == Page.Changes;
     public bool ShowHistory => Page == Page.History;
     public bool ShowLocks => Page == Page.Locks;
+    public bool ShowReviews => Page == Page.Reviews;
     public bool JobRunning => Job is not null;
     public bool HasRepos => Repos.Count > 0;
     public bool LibrarySupported => LibraryDrive.Supported;
@@ -395,6 +399,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         User = user;
         _avatars = Server is { } server ? new Avatars(server) : null;
+        People = Server is { } studio ? new People(studio) : null;
         UserPicture = null;
         _ = LoadUserPictureAsync(user);
         ServerName = serverName;
@@ -431,7 +436,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedRepoChanged(RepoItem? value)
     {
-        Repo = value is null || _engine is null ? null : new SourceControlViewModel(_engine, value.Repo, job => Avalonia.Threading.Dispatcher.UIThread.Post(() => Job = job));
+        Repo = value is null || _engine is null ? null : new SourceControlViewModel(_engine, value.Repo, job => Avalonia.Threading.Dispatcher.UIThread.Post(() => Job = job), Server, OpenLink);
         _ = Repo?.RefreshAsync();
     }
 
