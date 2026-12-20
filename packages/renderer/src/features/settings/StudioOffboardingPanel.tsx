@@ -6,6 +6,7 @@ import { ClusterInput, ClusterNativeSelect, ClusterTextarea } from "../../compon
 import { DangerConfirmDialog } from "../../components/DangerConfirmDialog";
 import { RequestErrorState } from "../../components/RequestState";
 import { InvBlock, InvEmpty, InvFacts, InvField, InvFilter, InvForm, InvList, InvPanel, InvRow, InvToolbar, InvView, shortDate, type Tone } from "../inventory/inventory-ui";
+import { takeOffboardingRequest } from "./offboarding-intent";
 import "./people-lifecycle.css";
 
 type PersonOption = { id: string; username: string; displayName: string; employeeNumber?: string | null };
@@ -98,7 +99,8 @@ function countSummary(impact: OffboardingImpact | null) {
 export function StudioOffboardingPanel() {
   const [users, setUsers] = useState<PersonOption[]>([]);
   const [cases, setCases] = useState<OffboardingCase[]>([]);
-  const [subjectUserId, setSubjectUserId] = useState("");
+  const [requested] = useState(takeOffboardingRequest);
+  const [subjectUserId, setSubjectUserId] = useState(requested);
   const [handoffUserId, setHandoffUserId] = useState("");
   const [scheduledFor, setScheduledFor] = useState("");
   const [reason, setReason] = useState("");
@@ -126,7 +128,7 @@ export function StudioOffboardingPanel() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"open" | "closed" | "all">("open");
   const [selectedId, setSelectedId] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(Boolean(requested));
   const [expanded, setExpanded] = useState(false);
 
   async function load(force = false) {

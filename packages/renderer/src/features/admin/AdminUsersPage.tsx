@@ -16,6 +16,7 @@ import { PeopleAccountProvisioningWizard } from "../people/PeopleAccountProvisio
 import { useAccountProvisioning } from "../people/use-account-provisioning";
 import "./admin-users.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { requestOffboarding } from "../settings/offboarding-intent";
 import { PersonPicture } from "../../components/PersonAvatar";
 
 /* Admin → Users. Every account in one dense list; the status views
@@ -184,6 +185,7 @@ export function AdminUsersPage({ currentUser, onOpenPerson, startCreating = fals
         ...(["SUSPENDED", "DISABLED"].includes(state) ? [{ id: "reactivate", label: "Reactivate", icon: "refresh" as const, onSelect: () => void setAccountState(account, "ACTIVE") }] : []),
         ...(state !== "SUSPENDED" ? [{ id: "suspend", label: "Suspend", icon: "pause" as const, onSelect: () => void setAccountState(account, "SUSPENDED") }] : []),
         ...(state !== "DISABLED" ? [{ id: "disable", label: "Disable", icon: "close" as const, danger: true, onSelect: () => void setAccountState(account, "DISABLED") }] : []),
+        { id: "offboard", label: "Offboard…", icon: "archive" as const, danger: true, separatorBefore: true, onSelect: () => requestOffboarding(account.id) },
       ] : []),
     ];
   }

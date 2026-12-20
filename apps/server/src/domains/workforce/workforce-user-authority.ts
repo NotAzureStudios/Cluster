@@ -22,7 +22,7 @@ export const WORKFORCE_USER_AUTHORITY_INCLUDE = Object.freeze({
   },
   studioTeamMemberships: {
     where: { archived: false },
-    include: { team: true, teamRole: true },
+    include: { team: { include: { projectCrews: { select: { project: { select: { id: true, name: true, archived: true } } } } } }, teamRole: true },
     orderBy: [{ primaryMembership: "desc" }, { createdAt: "asc" }],
   },
 });
@@ -90,6 +90,9 @@ export function workforceAuthorityProjection(user: any) {
       roleLabel: membership.teamRole?.name || membership.roleLabel || null,
       allocationPercent: membership.allocationPercent ?? 100,
       primaryMembership: Boolean(membership.primaryMembership),
+      // A project's own team carries its id; studio teams list the projects they crew.
+      projectId: membership.team.projectId || null,
+      projects: (membership.team.projectCrews || []).map((crew: any) => crew.project).filter((project: any) => project && !project.archived).map((project: any) => ({ id: project.id, name: project.name })),
     })),
   };
 }

@@ -112,7 +112,8 @@ export type ClusterIconName =
   | "frame"
   | "mail"
   | "phone"
-  | "globe";
+  | "globe"
+  | "discord";
 
 
 export type ClusterIconTreatment = "duotone" | "navigation" | "action";

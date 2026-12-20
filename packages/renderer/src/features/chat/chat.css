@@ -212,3 +212,21 @@
 .chat__detect-menu svg { width: 16px; height: 16px; color: var(--muted); }
 .chat__bubble[data-mine] .chat__md a, .chat__bubble[data-mine] .chat__detect:is(:hover, [aria-expanded="true"]) { color: inherit; }
 .chat__bubble[data-mine] .chat__detect { text-decoration-color: currentColor; }
+
+/* Popped-out chats: windows along the bottom-right edge, newest on the right. */
+.chat-dock { position: fixed; right: 16px; bottom: 0; z-index: 900; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
+.chat-dock > * { pointer-events: auto; }
+.chat-dock__window { display: flex; width: 340px; height: min(480px, calc(100dvh - 96px)); border-radius: 14px 14px 0 0; box-shadow: 0 12px 40px rgb(0 0 0 / .45); overflow: hidden; }
+.chat-dock__window > .chat__room { flex: 1; min-width: 0; border-radius: 14px 14px 0 0; border: 1px solid var(--cluster-border, var(--border)); border-bottom: 0; }
+.chat-dock__window .chat__head { gap: 6px; }
+.chat-dock__window .chat__head h2 { font-size: .82rem; }
+.chat-dock__bar { display: flex; align-items: center; gap: 4px; width: 240px; height: 42px; padding: 0 4px 0 0; border: 1px solid var(--cluster-border, var(--border)); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--cluster-surface-1); box-shadow: 0 8px 28px rgb(0 0 0 / .4); }
+.chat-dock__restore { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.chat-dock__restore strong { flex: 1; min-width: 0; overflow: hidden; font-size: .78rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chat-dock__restore b { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: var(--cluster-black, #000); font-size: .66rem; text-align: center; }
+@media (max-width: 760px) {
+  .chat-dock { right: 0; left: 0; bottom: calc(env(safe-area-inset-bottom) + 72px); justify-content: flex-end; padding-inline: 8px; }
+  .chat-dock > :not(:last-child) { display: none; }
+  .chat-dock__window { width: 100%; height: min(70dvh, 520px); border-radius: 14px; }
+  .chat-dock__window > .chat__room { border-radius: 14px; border-bottom: 1px solid var(--cluster-border, var(--border)); }
+}

@@ -138,7 +138,7 @@ export type UserActivitySummary = {
   workingHours?: Record<string, Array<{ start: string; end: string }> | string | null>;
   customProfileFields?: Record<string, unknown>;
   managerUserId?: string | null;
-  studioTeams?: Array<{ id: string; name: string; department?: string | null; roleLabel?: string | null; allocationPercent?: number; primaryMembership?: boolean; leadUserId?: string | null }>;
+  studioTeams?: Array<{ id: string; name: string; department?: string | null; roleLabel?: string | null; allocationPercent?: number; primaryMembership?: boolean; leadUserId?: string | null; projectId?: string | null; projects?: Array<{ id: string; name: string }> }>;
   capacityHours?: number | null;
   minimumHours?: number | null;
   notes?: string | null;

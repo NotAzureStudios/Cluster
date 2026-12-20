@@ -10,6 +10,7 @@ import { type StudioAudience } from "@cluster/shared";
 import { AudienceField, describeAudience, useAudienceCatalog, type AudienceCatalog } from "./AudienceField";
 import { ChatPrivacy, ConversationMark, ConversationRoom, NewConversation, isMuted, type Conversation } from "./ChatConversation";
 import { CHAT_OPEN_EVENT, takePendingChatConversation } from "./chat-navigation";
+import { popOutChat } from "./chat-dock";
 import "./chat.css";
 
 type Announcement = {
@@ -100,7 +101,8 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
       </> : null}
     </nav>
     {room.kind === "new" ? <NewConversation onStarted={(id) => { void loadConversations(); setRoom({ kind: "conversation", id }); }} />
-      : room.kind === "conversation" ? <ConversationRoom key={room.id} id={room.id} conversation={open} me={me} onRead={() => { void loadConversations(); emitLive("chat-read", {}); }} onChanged={() => void loadConversations()} />
+      : room.kind === "conversation" ? <ConversationRoom key={room.id} id={room.id} conversation={open} me={me} onRead={() => { void loadConversations(); emitLive("chat-read", {}); }} onChanged={() => void loadConversations()}
+        actions={<button type="button" className="chat__head-btn" aria-label="Pop out" title="Pop out: keep this chat open while you work" onClick={() => { popOutChat(room.id); setRoom({ kind: "announcements" }); }}><ClusterIcon name="arrow" /></button>} />
       : <section className="chat__room">
         <header className="chat__head"><div><h2>Announcements</h2></div></header>
         <div className="chat__stream" ref={scroller}>

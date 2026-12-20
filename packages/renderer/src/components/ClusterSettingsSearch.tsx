@@ -67,7 +67,6 @@ export function ClusterSettingsSearch<Id extends string>({
         }}
         onKeyDown={onKeyDown}
         onChange={(event) => { setQuery(event.target.value); setExpanded(true); setActiveIndex(0); }} />
-      <span className="cluster-settings-search-symbol-v11" aria-hidden="true">⌕</span>
     </div>
     <span className="cluster-settings-search-announcement-v11" role="status" aria-live="polite">{announcement}</span>
     {visible && <div className="cluster-settings-search-results-v11">

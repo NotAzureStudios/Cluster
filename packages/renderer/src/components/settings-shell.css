@@ -68,12 +68,6 @@
 .st-nav__top .cluster-settings-search-v11 { position: relative; display: block; margin: 0; padding: 0; border: 0; background: transparent; }
 .st-nav__top .cluster-settings-search-v11 > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .st-nav__top .cluster-settings-search-field-v11 { position: relative; }
-.st-nav__top .cluster-settings-search-v11 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) {
-  width: 100%; height: 30px !important; min-height: 0 !important; padding: 0 var(--space-2) 0 28px !important;
-  border: 0 !important; border-radius: var(--cluster-radius-control) !important; background: var(--cluster-recess) !important;
-  box-shadow: none; font-size: var(--cluster-font-size-sm);
-}
-.st-nav__top .cluster-settings-search-symbol-v11 { position: absolute; top: 50%; left: 9px; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
 .st-nav__top .cluster-settings-search-results-v11 { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: 320px; max-height: 360px; overflow-y: auto; padding: var(--space-1); border-radius: 10px; background: color-mix(in srgb, var(--cluster-workbench-panel) 94%, var(--text)); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
 
 /* Containers: flat. */

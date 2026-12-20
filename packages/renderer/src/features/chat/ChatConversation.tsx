@@ -128,7 +128,7 @@ function Detail({ item, message }: { item: Exclude<Detected, { kind: "url" }>; m
 }
 
 /** One conversation: messages as they arrive, replies, reactions, pictures, receipts. */
-export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { id: string; conversation: Conversation | null; me: string; onRead: () => void; onChanged: () => void }) {
+export function ConversationRoom({ id, conversation, me, onRead, onChanged, actions }: { id: string; conversation: Conversation | null; me: string; onRead: () => void; onChanged: () => void; actions?: ReactNode }) {
   const [items, setItems] = useState<Message[] | null>(null);
   const [more, setMore] = useState(false);
   const [basic, setBasic] = useState(Boolean(conversation?.basic));
@@ -255,6 +255,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged }: { 
       {isMuted(conversation?.settings) ? <span className="chat__muted" title={`Muted until ${new Date(conversation!.settings.mutedUntil!).toLocaleString()}`}><ClusterIcon name="mute" /></span> : null}
       {conversation?.kind === "group" && !basic ? <button type="button" className="chat__head-btn" aria-label="Edit group" title="Name and icon" onClick={() => setEditingGroup(!editingGroup)}><ClusterIcon name="pen" /></button> : null}
       {conversation ? <button type="button" className="chat__head-btn" aria-label="Conversation settings" aria-pressed={settingsOpen} title="Mute, receipts, typing" onClick={() => setSettingsOpen(!settingsOpen)}><ClusterIcon name="more" /></button> : null}
+      {actions}
     </header>
     {settingsOpen && conversation ? <ConversationSettings conversation={conversation} basic={basic} onChanged={onChanged} /> : null}
     {editingGroup && conversation ? <GroupEditor conversation={conversation} onDone={() => { setEditingGroup(false); onChanged(); }} /> : null}

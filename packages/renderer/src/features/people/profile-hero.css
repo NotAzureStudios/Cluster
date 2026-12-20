@@ -41,3 +41,6 @@
 .ph-edit__link { display: grid; grid-template-columns: 140px 1fr; gap: 6px; }
 .ph-edit__error { margin: 0 16px 14px; color: var(--danger); font-size: .76rem; }
 @media (max-width: 560px) { .ph-edit__fields { grid-template-columns: 1fr; } .ph__banner { height: 110px; } }
+
+.ph__open { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.ph__open:hover { text-decoration:underline; text-underline-offset:3px; }

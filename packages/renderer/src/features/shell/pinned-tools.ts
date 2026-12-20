@@ -8,7 +8,7 @@ import { APP_SCREENS, routeDefinition, screenLabel, type AppScreen } from "../..
 
 export const MAX_PINNED_TOOLS = 9;
 /** Used when the preference was never saved or was left blank, as the old text box did. */
-export const DEFAULT_PINNED_TOOLS_CSV = "Home, My Work, Projects, Inbox";
+export const DEFAULT_PINNED_TOOLS_CSV = "Home, My Work, Projects";
 /** Stored when every pin is removed, so an empty taskbar doesn't fall back to the defaults. */
 const NONE = "none";
 
@@ -23,8 +23,9 @@ const ICONS: Partial<Record<AppScreen, ClusterIconName>> = {
   projects: "project", builds: "code", qa: "warning", people: "users", activity: "activity", settings: "settings", transfers: "download",
 };
 
-/* Pages that need a project open (a project, its boards, whiteboards) can't stand alone on the taskbar. */
-const NOT_PINNABLE = new Set<AppScreen>(["project", "board", "whiteboard"]);
+/* Pages that need a project open (a project, its boards, whiteboards) can't stand alone on the taskbar.
+   Inbox and Tickets already have their own taskbar buttons, so a pin would show the same button twice. */
+const NOT_PINNABLE = new Set<AppScreen>(["project", "board", "whiteboard", "inbox", "tickets"]);
 
 const LOOKUP: Map<string, AppScreen> = (() => {
   const map = new Map<string, AppScreen>();

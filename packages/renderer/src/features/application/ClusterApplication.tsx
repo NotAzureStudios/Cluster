@@ -83,7 +83,7 @@ import { canUseProject, getProjectPermission } from "../projects/project-access-
 import { MAX_PROJECT_TABS, THEME_STORAGE_KEY, applyCustomization, applyTheme, getStoredTheme, userPreferencesFromUser } from "./modules/application-shell-runtime";
 import { openSharedCreate } from "../create/shared-create-handoff";
 import { clearIncompatibleRouteContext, clearProjectSwitchRouteContext, nextOpenProjectTabs } from "./modules/project-tab-workspace";
-import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyMyRecordsPage, LazyDownloadsPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
+import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyMyRecordsPage, LazyDownloadsPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyChatDock, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
 import { toolConfigSettingsPatch } from "./modules/tool-config-settings";
 import { Sidebar } from "./modules/ApplicationSidebar";
 
@@ -91,6 +91,7 @@ import { ToolDisabledPage } from "./ToolDisabledPage";
 import { useResourceChangeInvalidation } from "./use-resource-change-invalidation";
 import { setPaletteProject } from "../palettes/palette-store";
 import { UploadSourceChooser } from "../../components/UploadSourceChooser";
+import { useChatDock } from "../chat/chat-dock";
 import { canUseTool } from "../../core/permissions";
 
 const WHITEBOARD_IMMEDIATE_SCREENS = new Set<AppScreen>(["projects", "project", "whiteboard", "admin", "people"]);
@@ -761,6 +762,7 @@ export default function App() {
     window.dispatchEvent(new CustomEvent("cluster:identity-changed", { detail: { userId: user?.id || null } }));
   }, [user?.id]);
   const activeUser = (previewUser || user) as User;
+  const chatDock = useChatDock();
   const visibleProjects = useMemo(() => (activeUser ? projects.filter((project) => (activeUser.isAdmin || !project!.archived) && canUseProject(activeUser, project)) : projects.filter((project) => !project!.archived)), [projects, activeUser, accessRulesVersion]);
   const currentProjectName = visibleProjects.find((project) => project.id === projectId)?.name || null;
   const currentWhiteboardName = whiteboards.find((item) => item.id === whiteboardId)?.name || null;
@@ -1786,6 +1788,7 @@ export default function App() {
         )}
         </Suspense>
       </main>
+      {!resourceWindow && activeUser && chatDock.length > 0 && <Suspense fallback={null}><LazyChatDock me={activeUser.id} /></Suspense>}
       {!resourceWindow && quickCreateOpen && <Suspense fallback={null}><LazyQuickCreateDrawer
         key={activeUser.id}
         open={quickCreateOpen}

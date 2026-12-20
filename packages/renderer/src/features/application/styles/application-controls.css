@@ -102,7 +102,6 @@ html,body,#root,.visual-overhaul-v139 { min-height: 100%; }
   .project-resource-panel-v044,
   .project-overview-panel-v147,
   .flat-panel-v159,
-  .people-section-v244,
   .people-private-v244,
   .people-layout-v244,
   .projects-intelligence-v30d,
@@ -119,7 +118,7 @@ html,body,#root,.visual-overhaul-v139 { min-height: 100%; }
   background-image: none;
 }
 /* Nested cells can remain flatter, but should inherit a readable parent rather than the grid canvas. */
-.visual-overhaul-v139 :where(.people-profile-grid-v244, .people-work-metrics-v244, .profile-summary-grid-v250, .profile-access-grid-v250) {
+.visual-overhaul-v139 :where(.people-profile-grid-v244, .profile-summary-grid-v250, .profile-access-grid-v250) {
   background-color: var(--cluster-readable-content-surface) !important;
 }
 
@@ -166,7 +165,6 @@ html,body,#root,.visual-overhaul-v139 { min-height: 100%; }
   .dashboard-card,
   .project-resource-panel-v044,
   .project-overview-panel-v147,
-  .people-section-v244,
   .people-private-v244,
   .operations-action-queue,
   .operations-system-health,
@@ -181,7 +179,6 @@ html,body,#root,.visual-overhaul-v139 { min-height: 100%; }
   .dashboard-card,
   .project-resource-panel-v044,
   .project-overview-panel-v147,
-  .people-section-v244,
   .people-private-v244,
   .operations-action-queue,
   .operations-system-health,

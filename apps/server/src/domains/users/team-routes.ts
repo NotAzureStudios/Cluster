@@ -171,7 +171,10 @@ export function registerTeamRoutes(deps: any) {
       const activeTeamMemberships = (user.studioTeamMemberships || []).filter((membership: any) => !membership.archived && membership.team && !membership.team.archived);
       const allocationPercent = activeTeamMemberships.reduce((sum: number, membership: any) => sum + Number(membership.allocationPercent || 0), 0);
       const allocatedCapacityHours = workforce.capacityHours == null ? null : Math.round((Number(workforce.capacityHours) * allocationPercent / 100) * 10) / 10;
-      const allocationState = !activeTeamMemberships.length ? "unallocated" : allocationPercent > 100 ? "overallocated" : allocationPercent < 100 ? "underallocated" : "balanced";
+      // Every membership starts at 100%. Until someone sets a split, a person on several
+      // teams has no real allocation to report, so the sum would wrongly read as overallocated.
+      const allocationUnset = activeTeamMemberships.length > 1 && activeTeamMemberships.every((membership: any) => Number(membership.allocationPercent) === 100);
+      const allocationState = !activeTeamMemberships.length ? "unallocated" : allocationUnset ? "unset" : allocationPercent > 100 ? "overallocated" : allocationPercent < 100 ? "underallocated" : "balanced";
       const activeIds = activeProjectIdsByUser.get(user.id) || new Set<string>();
       const history = historyByUser.get(user.id) || new Map();
       const projectIds = [...new Set([...activeIds, ...history.keys()])].slice(0, 50);

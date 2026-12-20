@@ -29,7 +29,7 @@ const OS = named({ IOS: "iOS", MACINTOSH: "macOS", ANDROID: "Android", WINDOWS: 
 const PLAYBACK = named({ WATCH: "Watch page", EMBEDDED: "Embedded on sites", CHANNEL: "Channel page", BROWSE: "Home and browse", SEARCH: "Search results", YT_OTHER: "Other YouTube pages", SHORTS: "Shorts feed", EXTERNAL_APP: "Other apps", MOBILE: "Mobile" });
 const SHARING = named({ WHATS_APP: "WhatsApp", COPY_PASTE: "Copied link", TWITTER: "X", FACEBOOK: "Facebook", REDDIT: "Reddit", DISCORD: "Discord", EMAIL: "Email", TEXT_MESSAGE: "Messages", GMAIL: "Gmail", TELEGRAM: "Telegram", LINKEDIN: "LinkedIn", INSTAGRAM: "Instagram", OTHER: "Other" });
 const CONTENT: Record<string, string> = { shorts: "Shorts", videoondemand: "Videos", livestream: "Live", story: "Stories", unspecified: "Other" };
-const contentName = (code: unknown) => CONTENT[String(code).toLowerCase().replace(/_/g, "")] || humanize(String(code));
+const contentName = (code: unknown) => CONTENT[String(code).toLowerCase().replace(/_/g, "").replace(/^creatorcontenttype/, "")] || humanize(String(code));
 const GENDER: Record<string, string> = { female: "Female", male: "Male", user_specified: "Other" };
 const ageName = (code: unknown) => String(code).replace(/^age/, "").replace(/-$/, "+").replace("-", "–");
 let regions: Intl.DisplayNames | null = null;

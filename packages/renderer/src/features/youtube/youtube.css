@@ -78,7 +78,8 @@
 .yt__open { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; text-decoration: none; }
 .yt__open svg { width: 12px; height: 12px; }
 .yt__stat { display: grid; gap: 1px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); }
-.yt__stat small, .yt__stat span { color: var(--muted); font-size: 11px; }
+.yt__stat { min-width: 0; }
+.yt__stat small, .yt__stat span { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .yt__stat b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .yt__retention { margin: 0; }
 .yt__retention svg { width: 100%; height: 140px; display: block; }

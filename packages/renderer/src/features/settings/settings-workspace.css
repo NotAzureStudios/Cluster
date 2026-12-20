@@ -1533,3 +1533,19 @@
 .account-password-form-v11 .field{margin:0;}
 .account-password-form-v11 > .error-box,.account-password-form-v11 > .button-row{grid-column:1/-1;}
 @media (max-width:720px){.account-password-form-v11{grid-template-columns:1fr;}}
+
+/* Sign-in factors: one row each, name over details, Remove on the right. */
+.st-factors { display:grid; margin:0; padding:0; list-style:none; }
+.st-factors > li { display:grid; grid-template-columns:16px minmax(0,1fr) auto; align-items:center; gap:10px; min-height:44px; padding:6px 0; border-top:1px solid var(--border); }
+.st-factors > li:first-child { border-top:0; }
+.st-factors > li > svg { width:15px; height:15px; color:var(--muted); }
+.st-factors > li > div { display:grid; gap:1px; min-width:0; }
+.st-factors strong { overflow:hidden; font-size:.78rem; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.st-factors span { overflow:hidden; color:var(--muted); font-size:.68rem; text-overflow:ellipsis; white-space:nowrap; }
+.st-factors > li[data-state="pending"] strong { color:var(--muted); }
+.st-factors > li > button { color:var(--danger); }
+.st-recovery { display:grid; grid-template-columns:minmax(0,1fr) 150px auto auto; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--border); }
+.st-recovery > div { display:grid; gap:1px; min-width:0; }
+.st-recovery strong { font-size:.78rem; font-weight:600; }
+.st-recovery span { color:var(--muted); font-size:.68rem; }
+@media (max-width:640px) { .st-recovery { grid-template-columns:1fr 1fr; } .st-recovery > div { grid-column:1 / -1; } }

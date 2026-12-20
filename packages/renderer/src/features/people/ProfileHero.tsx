@@ -20,8 +20,8 @@ const localTime = (zone?: string | null) => { try { return zone ? new Date().toL
 
 /** The top of a profile: banner, avatar, name, bio, a line of facts and
  *  counts. Your own profile gets Edit profile. */
-export function ProfileHero({ person, isSelf, subtitle, departmentIdentity, stats, actions, leading, onSaved }: {
-  person: ProfilePerson; isSelf: boolean; subtitle?: ReactNode; departmentIdentity?: DepartmentIdentity | null; stats: Stat[]; actions?: ReactNode; leading?: ReactNode; onSaved: () => void;
+export function ProfileHero({ person, isSelf, subtitle, departmentIdentity, stats, actions, leading, onOpen, onSaved }: {
+  person: ProfilePerson; isSelf: boolean; subtitle?: ReactNode; departmentIdentity?: DepartmentIdentity | null; stats: Stat[]; actions?: ReactNode; leading?: ReactNode; onOpen?: () => void; onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const accent = person.personalAccentColor || "var(--accent)";
@@ -41,7 +41,7 @@ export function ProfileHero({ person, isSelf, subtitle, departmentIdentity, stat
       </div>
     </div>
     <div className="ph__body">
-      <h2>{name}{person.pronouns ? <span className="ph__pronouns">{person.pronouns}</span> : null}</h2>
+      <h2>{onOpen ? <button type="button" className="ph__open" title="Open full page" onClick={onOpen}>{name}</button> : name}{person.pronouns ? <span className="ph__pronouns">{person.pronouns}</span> : null}</h2>
       <p className="ph__handle">@{person.username}{subtitle ? <> · {subtitle}</> : null}{departmentIdentity ? <> · <DepartmentIdentityMark department={departmentIdentity} label size={14} /></> : null}</p>
       {person.profileBio ? <p className="ph__bio">{person.profileBio}</p> : isSelf ? <button type="button" className="ph__bio ph__bio--empty" onClick={() => setEditing(true)}>Add a bio</button> : null}
       <ul className="ph__meta">

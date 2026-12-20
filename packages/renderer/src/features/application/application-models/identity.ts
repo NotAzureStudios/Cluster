@@ -80,7 +80,7 @@ export type User = {
   customProfileFields?: Record<string, unknown>;
   profileRevision?: number;
   managerUserId?: string | null;
-  studioTeams?: Array<{ id: string; name: string; department?: string | null; roleLabel?: string | null; allocationPercent?: number; primaryMembership?: boolean; leadUserId?: string | null }>;
+  studioTeams?: Array<{ id: string; name: string; department?: string | null; roleLabel?: string | null; allocationPercent?: number; primaryMembership?: boolean; leadUserId?: string | null; projectId?: string | null; projects?: Array<{ id: string; name: string }> }>;
   capacityHours?: number | null;
   minimumHours?: number | null;
   notes?: string | null;

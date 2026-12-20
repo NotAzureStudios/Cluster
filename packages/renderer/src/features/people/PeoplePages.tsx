@@ -63,6 +63,8 @@ import { PersonAddedToPanel } from "./PersonAddedToPanel";
 import { PeopleUserEditor } from "./PeopleUserEditor";
 import { AccountCredentialHandoff } from "./AccountCredentialHandoff";
 import { AccountInvitationHandoff } from "./AccountInvitationHandoff";
+import { popOutChat } from "../chat/chat-dock";
+import { showToast } from "../../core/toasts";
 import { TeamPresetsPanel } from "./TeamPresetsPanel";
 
 const DEFAULT_PEOPLE_PROJECTIONS: ClusterDataProjection[] = [
@@ -87,7 +89,7 @@ function ProfileContactList({ user }: { user: User }) {
   return <ul className="pp-contact">
     {user.email && <li><ClusterIcon name="mail" /><a href={`mailto:${user.email}`}>{user.email}</a></li>}
     {user.phoneNumber && <li><ClusterIcon name="phone" /><a href={`tel:${user.phoneNumber}`}>{user.phoneNumber}</a></li>}
-    {discord && <li><ClusterIcon name="comment" /><span>{discord}</span><ClusterCopyButton text={discord} variant="quiet" size="compact" copiedLabel="Copied">Copy</ClusterCopyButton></li>}
+    {discord && <li><ClusterIcon name="discord" /><span>{discord}</span><ClusterCopyButton text={discord} variant="quiet" size="compact" copiedLabel="Copied">Copy</ClusterCopyButton></li>}
     {website && <li><ClusterIcon name="globe" /><a href={website} target="_blank" rel="noreferrer">{new URL(website).host}</a></li>}
   </ul>;
 }
@@ -96,7 +98,7 @@ type PeopleTeam = {
   id: string; name: string; description?: string | null; department?: string | null; leadUserId?: string | null; lead?: User | null; color?: string | null; archived?: boolean; revision?: number; permissionBundleIds?: string[];
   members: Array<{ userId: string; user?: User | null; roleLabel?: string | null; allocationPercent: number; primaryMembership: boolean }>;
 };
-type PeopleContextPerson = User & { teamAllocationPercent?: number; allocatedCapacityHours?: number | null; allocationState?: "unallocated" | "underallocated" | "balanced" | "overallocated"; projectHistory?: Array<{ id: string; name: string; projectType?: string | null; status?: string | null; active: boolean; lastContributionAt?: string; contributions: number }> };
+type PeopleContextPerson = User & { teamAllocationPercent?: number; allocatedCapacityHours?: number | null; allocationState?: "unallocated" | "unset" | "underallocated" | "balanced" | "overallocated"; projectHistory?: Array<{ id: string; name: string; projectType?: string | null; status?: string | null; active: boolean; lastContributionAt?: string; contributions: number }> };
 type PeopleContext = { generatedAt: string; directory?: { limit: number; loaded: number; truncated: boolean; historyEvidenceRows: number }; teams: PeopleTeam[]; people: PeopleContextPerson[]; profileFieldDefinitions: Array<{ id: string; label: string; type: string; required?: boolean; visibility?: string; options?: string[] }>; expertise: Array<{ name: string; total: number; advanced: number; experts: number }>; capacity: { configuredPeople: number; totalHours: number; minimumHours: number; workingHoursConfigured: number; overallocatedPeople?: number; underallocatedPeople?: number; totalAllocatedHours?: number } };
 type PeopleProfilePayload = UserActivitySummary & { recentActivity?: ActivityEvent[]; manager?: Pick<User, "id" | "username" | "displayName" | "preferredName" | "avatarUrl"> | null; directReports?: Array<Pick<User, "id" | "username" | "displayName" | "preferredName" | "avatarUrl" | "title">>; profileFieldDefinitions?: PeopleContext["profileFieldDefinitions"] };
 type ProfileCalendarEvent = { id: string; title: string; startsAt: string; endsAt?: string | null; allDay?: boolean; eventType?: string | null; status?: string | null; visibility?: "studio" | "project" | "participants" | "private"; projectId?: string | null; project?: { id: string; name: string } | null; notes?: string | null; attachmentIds?: string[]; ownerId?: string | null; attendeeIds?: string[] };
@@ -613,7 +615,6 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
   });
   const assignmentByUserId = useMemo(() => new Map(assignments.map((item) => [item.user.id, item])), [assignments]);
   const profileAssignment = profile ? assignmentByUserId.get(profile.id) || null : null;
-  const profileProjects = profileAssignment?.projects || [];
   const profileCards = profileAssignment?.cards || [];
   const profileShowcaseProjects = profile ? (profile.profilePinnedProjectIds || []).map((id) => projects.find((project) => project.id === id)).filter((project): project is Project => Boolean(project)) : [];
   const profileRecentContributions = profile?.recentActivity?.filter((event) => ["project", "card", "board", "build", "qa", "timeline"].includes(String(event.entityType || "").toLowerCase())).slice(0, 10) || [];
@@ -691,13 +692,29 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
   const directReports = profile ? users.filter((person) => person.managerUserId === profile.id || (person.managerName && [profile.displayName, profile.preferredName, profile.username].filter(Boolean).some((name) => person.managerName === name))) : [];
   const profileContext = profile ? peopleContext?.people.find((person) => person.id === profile.id) || null : null;
   const profileTeams = profileContext?.studioTeams || profile?.studioTeams || [];
-  const profileHistory = profileContext?.projectHistory || [];
-  const profileHistoryProgress = useProgressiveList(profileHistory, {
-    initial: 20,
-    step: 20,
-    resetKey: profile?.id || "",
-  });
+  // A person's projects: the crews they're on, then the projects they've worked in.
+  const profileProjects = useMemo(() => {
+    const rows = new Map<string, { id: string; name: string; detail: string }>();
+    for (const project of profileAssignment?.projects || []) rows.set(project.id, { id: project.id, name: project.name, detail: "Crew" });
+    for (const project of profileContext?.projectHistory || []) {
+      const contributed = project.contributions ? `${project.contributions} recent contribution${project.contributions === 1 ? "" : "s"}` : "";
+      const existing = rows.get(project.id);
+      if (existing) existing.detail = [existing.detail, contributed].filter(Boolean).join(" · ");
+      else rows.set(project.id, { id: project.id, name: project.name, detail: contributed || "Contributor" });
+    }
+    return [...rows.values()];
+  }, [profileAssignment, profileContext]);
+  const profileProjectsProgress = useProgressiveList(profileProjects, { initial: 20, step: 20, resetKey: profile?.id || "" });
   const profileAllocation = profileContext?.teamAllocationPercent ?? 0;
+  // Messages open in a popped-out chat so the profile stays where it is.
+  async function messagePerson(userId: string) {
+    try {
+      const result = await api<{ id: string }>("/api/chat/conversations", { method: "POST", body: JSON.stringify({ userIds: [userId] }) });
+      popOutChat(result.id);
+    } catch (error) {
+      showToast({ tone: "danger", title: error instanceof Error ? error.message : "Chat couldn't be opened." });
+    }
+  }
   const profileAllocationState = profileContext?.allocationState || "unallocated";
   const canOpenScheduler = getToolLevel(currentUser, "scheduler") !== "none";
   const canManageTeams = getToolLevel(currentUser, "people") === "manage";
@@ -1009,6 +1026,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                 person={profile as any}
                 isSelf={profile.id === currentUser.id}
                 onSaved={() => void selectProfile(profile.id)}
+                onOpen={!profileExpanded && !(adminMode && onBack) ? () => setProfileExpanded(true) : undefined}
                 leading={profileExpanded && <ClusterIconButton size="compact" className="pp-back" label={adminMode && onBack ? "Back to users" : "Back to directory"} onClick={() => { if (adminMode && onBack) onBack(); else setProfileExpanded(false); }}><ClusterIcon name="chevron-left" /></ClusterIconButton>}
                 subtitle={profile.title || (!departmentForPerson(profile) ? profile.department : null) || undefined}
                 departmentIdentity={departmentForPerson(profile)}
@@ -1019,8 +1037,11 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                   ...(directReports.length ? [{ label: "Reports", value: directReports.length }] : []),
                 ]}
                 actions={<>
+                  {profile.id !== currentUser.id && !profile.archived && <ClusterButton size="compact" variant="secondary" onClick={() => void messagePerson(profile.id)}><ClusterIcon name="comment" />Message</ClusterButton>}
                   {effectiveAdminMode && !profile.archived && <ClusterButton size="compact" variant={profileView === "edit" ? "primary" : "secondary"} onClick={() => setProfileView("edit")}>Edit</ClusterButton>}
-                  {!(adminMode && onBack) && <ClusterIconButton size="compact" label={profileExpanded ? "Show in directory" : "Open full page"} onClick={() => setProfileExpanded((current) => !current)}><ClusterIcon name={profileExpanded ? "minimize" : "fullscreen"} /></ClusterIconButton>}
+                  {!(adminMode && onBack) && (profileExpanded
+                    ? <ClusterIconButton size="compact" label="Show in directory" onClick={() => setProfileExpanded(false)}><ClusterIcon name="minimize" /></ClusterIconButton>
+                    : <ClusterButton size="compact" variant="secondary" onClick={() => setProfileExpanded(true)}><ClusterIcon name="fullscreen" />Full page</ClusterButton>)}
                   <ClusterActionMenu iconOnly label={`${displayUserName(profile)} actions`} items={resolveClusterResourceActions({ kind: "user", id: profile.id }, [
                     { id: "copy-profile-link", resourceKinds: ["user"] as const, allowed: () => true, label: "Copy profile link", icon: "link", onSelect: () => copyProfileLink(profile) },
                     { id: "mention-person", resourceKinds: ["user"] as const, allowed: () => true, label: "Copy mention", icon: "comment", onSelect: () => copyProfileMention(profile) },
@@ -1031,16 +1052,14 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                 </>}
               />
 
-              <nav className="pp-tabs" aria-label="Profile views">
-                {([
-                  ["overview", "Overview"],
-                  ["work", "Work"],
-                  ["calendar", "Calendar"],
-                  ["activity", "Activity"],
-                  ...((currentUser.isAdmin || getToolLevel(currentUser, "people") === "edit") ? [["records", "Records"]] : []),
-                  ["access", "Access"],
-                ] as Array<[ProfileView, string]>).map(([id, label]) => <ClusterButton unstyled type="button" key={id} className={profileView === id ? "active" : ""} aria-current={profileView === id ? "page" : undefined} onClick={() => setProfileView(id)}>{label}</ClusterButton>)}
-              </nav>
+              <div className="pp-tabs"><ClusterSegmentedControl label="Profile views" value={profileView} onChange={setProfileView} options={([
+                ["overview", "Overview"],
+                ["work", "Work"],
+                ["calendar", "Calendar"],
+                ["activity", "Activity"],
+                ...((currentUser.isAdmin || getToolLevel(currentUser, "people") === "edit") ? [["records", "Records"]] : []),
+                ["access", "Access"],
+              ] as Array<[ProfileView, string]>).map(([value, label]) => ({ value, label }))} /></div>
 
               <div className="people-detail-scroll-v244">
                 {profileView === "overview" && (() => {
@@ -1049,13 +1068,13 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                   const push = (label: string, value: React.ReactNode) => { if (value !== null && value !== undefined && value !== "" && value !== false) facts.push([label, value]); };
                   push("Role", profile.title);
                   push("Department", department ? <DepartmentIdentityMark department={department} label size={16} /> : profile.department);
-                  push("Team", profileTeams.length ? profileTeams.map((team) => team.name).join(", ") : profile.teamName);
+                  if (!profileTeams.length) push("Team", profile.teamName);
                   push("Manager", profile.manager ? displayUserName(profile.manager as User) : profile.managerName);
                   push("Local time", profile.timezone ? <span title={profile.timezone}>{profileLocalTime(profile.timezone)}</span> : null);
                   push("Location", profile.hideLocation ? null : profile.workLocation);
                   push("Hours", profile.workingHours && Object.keys(profile.workingHours).length ? workingHoursSummary(profile.workingHours) : null);
                   push("Capacity", profile.capacityHours != null ? `${profile.capacityHours}h / week` : null);
-                  push("Allocation", profileAllocation ? `${profileAllocation}% · ${profileAllocationState}` : null);
+                  push("Allocation", profileAllocationState === "unallocated" || profileAllocationState === "unset" ? null : `${profileAllocation}% · ${profileAllocationState}`);
                   push("Pronouns", profile.pronouns);
                   push("Username", `@${profile.username}`);
                   push("Access", profile.workspaceRole || (profile.isAdmin ? "admin" : null));
@@ -1065,20 +1084,40 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                   for (const field of profile.profileFieldDefinitions || []) { const value = profile.customProfileFields?.[field.id]; push(field.label, Array.isArray(value) ? value.join(", ") : value == null ? null : String(value)); }
                   const expertise = profile.expertise?.length ? profile.expertise : (profile.skills || []).map((name) => ({ name, level: "", years: null as number | null }));
                   const hasContact = Boolean(profile.email || profile.phoneNumber || profile.profileDiscordUsername || profile.discordUsername || profile.profileWebsite);
+                  const hasPrivate = Boolean(canSeeSensitiveProfile && ((!profile.hideLegalName && profile.legalName) || profile.employeeNumber || profile.notes));
                   return <div className="pp-overview">
                     <div className="pp-main">
-                      {facts.length ? <dl className="pp-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null}
-                      {expertise.length ? <section className="pp-section"><h3>Skills</h3><div className="pp-chips">{expertise.map((item) => <span key={item.name}>{item.name}{item.level ? <small>{item.level}{item.years != null ? ` · ${item.years}y` : ""}</small> : null}</span>)}</div></section> : null}
-                      {profileShowcaseProjects.length > 0 && <section className="pp-section"><h3>Showcase</h3><div className="profile-showcase-grid-v473">{profileShowcaseProjects.map((project) => <ClusterButton unstyled type="button" key={project.id} onClick={() => onOpenProject(project.id)}><strong>{project.name}</strong><span>{project.projectType || project.status || "Project"}</span></ClusterButton>)}</div></section>}
-                      {directReports.length > 0 && <section className="pp-section"><h3>Reports</h3><div className="pp-chips">{directReports.map((person) => <ClusterButton unstyled type="button" key={person.id} onClick={() => inspectProfile(person.id)}>{displayUserName(person)}</ClusterButton>)}</div></section>}
-                      <section className="pp-section people-profile-feed-rc46" aria-label="Recent work activity">
+                      {facts.length ? <section className="pp-card"><h3>Details</h3><dl className="pp-rows">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section> : null}
+                      {profileTeams.length ? (() => {
+                        const showAllocation = profileTeams.length === 1 || profileTeams.some((team) => (team.allocationPercent ?? 100) !== 100);
+                        return <section className="pp-card">
+                          <header><h3>Teams</h3><span>{profileTeams.length}</span></header>
+                          <table className="pp-table">
+                            <thead><tr><th>Team</th><th>Role</th><th>Projects</th>{showAllocation ? <th className="num">Time</th> : null}</tr></thead>
+                            <tbody>{profileTeams.map((team) => {
+                              const own = team.projectId ? projects.find((project) => project.id === team.projectId) : null;
+                              const teamProjects = [...(own ? [{ id: own.id, name: own.name }] : []), ...(team.projects || []).filter((project) => project.id !== own?.id)];
+                              return <tr key={team.id}>
+                              <td><strong>{team.name}</strong>{team.primaryMembership ? <small>Primary</small> : null}{team.department ? <span>{team.department}</span> : null}</td>
+                              <td>{team.leadUserId === profile.id ? "Lead" : team.roleLabel || <span>Member</span>}</td>
+                              <td>{teamProjects.length ? teamProjects.map((project, index) => <span key={project.id}>{index ? ", " : ""}<ClusterButton unstyled type="button" className="pp-link" onClick={() => onOpenProject(project.id)}>{project.name}</ClusterButton></span>) : <span>Studio-wide</span>}</td>
+                              {showAllocation ? <td className="num">{team.allocationPercent ?? 100}%</td> : null}
+                            </tr>;
+                            })}</tbody>
+                          </table>
+                        </section>;
+                      })() : null}
+                      {expertise.length ? <section className="pp-card"><h3>Skills</h3><div className="pp-chips">{expertise.map((item) => <span key={item.name}>{item.name}{item.level ? <small>{item.level}{item.years != null ? ` · ${item.years}y` : ""}</small> : null}</span>)}</div></section> : null}
+                      {profileShowcaseProjects.length > 0 && <section className="pp-card"><h3>Showcase</h3><div className="profile-showcase-grid-v473">{profileShowcaseProjects.map((project) => <ClusterButton unstyled type="button" key={project.id} onClick={() => onOpenProject(project.id)}><strong>{project.name}</strong><span>{project.projectType || project.status || "Project"}</span></ClusterButton>)}</div></section>}
+                      {directReports.length > 0 && <section className="pp-card"><h3>Reports</h3><div className="pp-chips">{directReports.map((person) => <ClusterButton unstyled type="button" key={person.id} onClick={() => inspectProfile(person.id)}>{displayUserName(person)}</ClusterButton>)}</div></section>}
+                      <section className="pp-card people-profile-feed-rc46" aria-label="Recent work activity">
                         <h3>Activity{profile.recentActivity?.length ? <ClusterButton size="compact" variant="quiet" onClick={() => setProfileView("activity")}>All</ClusterButton> : null}</h3>
                         {profile.recentActivity?.length ? <ol>{profile.recentActivity.slice(0, 5).map((event) => <li key={event.id}><span className="people-profile-feed-dot-rc46" aria-hidden="true" /><div><strong>{event.title}</strong>{event.message && <p>{event.message}</p>}<time dateTime={event.createdAt}>{formatRelativeTime(event.createdAt)}</time></div></li>)}</ol> : <p className="muted">Nothing recent.</p>}
                       </section>
                     </div>
-                    {(hasContact || canSeeSensitiveProfile) && <aside className="pp-aside">
+                    {(hasContact || hasPrivate) && <aside className="pp-aside">
                       {hasContact && <section className="pp-card"><h3>Contact</h3><ProfileContactList user={profile as User} /></section>}
-                      {canSeeSensitiveProfile && (!profile.hideLegalName && profile.legalName || profile.employeeNumber || profile.notes) ? <section className="pp-card" aria-label={sensitiveProfileMessage}>
+                      {hasPrivate ? <section className="pp-card" aria-label={sensitiveProfileMessage}>
                         <h3><ClusterIcon name="lock" /> Private</h3>
                         <dl className="pp-rows">
                           {!profile.hideLegalName && profile.legalName ? <div><dt>Legal name</dt><dd>{profile.legalName}</dd></div> : null}
@@ -1090,107 +1129,46 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                   </div>;
                 })()}
 
-                {profileView === "work" && (
-                  <>
-                    <div className="people-work-metrics-v244">
-                      <div>
-                        <span>Projects</span>
-                        <strong>{profileProjects.length}</strong>
-                      </div>
-                      <div>
-                        <span>Assigned cards</span>
-                        <strong>{profileCards.length}</strong>
-                      </div>
-                      {profile.capacityHours != null ? <><div>
-                        <span>Capacity</span>
-                        <strong>{profile.capacityHours}h</strong>
-                      </div>
-                      <div>
-                        <span>Workload</span>
-                        <strong>{profileWorkloadLabel(profileCards.length, profile.capacityHours)}</strong>
-                      </div></> : null}
-                      <div>
-                        <span>Overdue</span>
-                        <strong>{profileWork?.overdue || 0}</strong>
-                      </div>
-                      <div>
-                        <span>High priority</span>
-                        <strong>{profileWork?.highPriority || 0}</strong>
-                      </div>
-                    </div>
-                    <div className="people-work-columns-v244">
-                      <section>
-                        <h3>Projects</h3>
-                        <div className="mini-list">
-                          {profileProjects.length ? (
-                            profileProjects.map((project) => (
-                              <ClusterButton unstyled type="button" key={project.id} className="mini-list-row clickable" onClick={() => onOpenProject(project.id)}>
-                                <strong>{project.name}</strong>
-                                <span>Open project</span>
-                              </ClusterButton>
-                            ))
-                          ) : (
-                            <p className="muted">No project assignments.</p>
-                          )}
-                        </div>
-                      </section>
-                      <section>
-                        <h3>Assigned cards</h3>
-                        <div className="mini-list">
-                          {profileCards.length ? (
-                            profileCards.slice(0, 16).map((card) => (
-                              <div className="mini-list-row" key={card.id}>
-                                <strong>{card.title}</strong>
-                                <span>
-                                  {card.projectName} · {card.boardName}
-                                  {card.dueDate ? ` · due ${formatDueDate(card.dueDate)}` : ""}
-                                </span>
-                              </div>
-                            ))
-                          ) : (
-                            <p className="muted">No assigned cards.</p>
-                          )}
-                        </div>
-                      </section>
-                    </div>
-                    <section className="people-section-v244 profile-contributions-v473">
-                      <header className="people-section-heading-v417"><div><h3>Recent contributions</h3><span>Project and production activity</span></div><strong>{profileRecentContributions.length}</strong></header>
-                      <div className="mini-list">
-                        {profileRecentContributions.map((event) => <div className="mini-list-row" key={event.id}><strong>{event.title}</strong><span>{event.message || event.type} · {formatRelativeTime(event.createdAt)}</span></div>)}
-                        {!profileRecentContributions.length && <p className="muted">No recent project contributions are available.</p>}
-                      </div>
+                {profileView === "work" && <div className="pp-main">
+                  <dl className="pp-stats">
+                    <div><dt>Projects</dt><dd>{profileProjects.length}</dd></div>
+                    <div><dt>Assigned cards</dt><dd>{profileCards.length}</dd></div>
+                    <div><dt>Overdue</dt><dd className={profileWork?.overdue ? "warn" : undefined}>{profileWork?.overdue || 0}</dd></div>
+                    <div><dt>High priority</dt><dd>{profileWork?.highPriority || 0}</dd></div>
+                    {profile.capacityHours != null ? <div><dt>Workload</dt><dd>{profileWorkloadLabel(profileCards.length, profile.capacityHours)}<small> · {profile.capacityHours}h</small></dd></div> : null}
+                  </dl>
+                  <div className="pp-columns">
+                    <section className="pp-card">
+                      <header><h3>Projects</h3><span>{profileProjects.length}</span></header>
+                      {profileProjects.length ? <ul className="pp-list">{profileProjectsProgress.visibleItems.map((project) => <li key={project.id}><ClusterButton unstyled type="button" onClick={() => onOpenProject(project.id)}><strong>{project.name}</strong><span>{project.detail}</span><ClusterIcon name="chevron-right" aria-hidden="true" /></ClusterButton></li>)}</ul> : <p className="pp-empty">No projects</p>}
+                      {profileProjectsProgress.hasMore ? <ClusterButton variant="quiet" size="compact" onClick={profileProjectsProgress.showMore}>Show {Math.min(20, profileProjectsProgress.remaining)} more</ClusterButton> : null}
                     </section>
-                  </>
-                )}
-
-                {profileView === "work" && profileHistory.length > 0 && <section className="people-section-v244 people-project-history-v495"><header className="people-section-heading-v417"><div><h3>Project history</h3><span>Recent contribution context</span></div><strong>{profileHistoryProgress.visibleCount}/{profileHistory.length}</strong></header><div className="mini-list">{profileHistoryProgress.visibleItems.map((project) => <ClusterButton unstyled type="button" className="mini-list-row" key={project.id} onClick={() => onOpenProject(project.id)}><strong>{project.name}</strong><span>{project.active ? "Active" : "Previous"} · {project.projectType || project.status || "Project"}{project.contributions ? ` · ${project.contributions} recent contributions` : ""}</span></ClusterButton>)}</div>{profileHistoryProgress.hasMore ? <ClusterButton variant="quiet" size="compact" onClick={profileHistoryProgress.showMore}>Show {Math.min(20, profileHistoryProgress.remaining)} more projects · {profileHistoryProgress.remaining} remaining</ClusterButton> : null}</section>}
-
-                {profileView === "calendar" && (
-                  <section className="people-section-v244">
-                    <header className="people-section-heading-v417"><div><h3>Calendar</h3><span>Authorized events involving {displayUserName(profile)}</span></div><ClusterButton variant="quiet" size="compact" onClick={() => openClusterWorkNavigation({ screen: "calendar" })}>Open Calendar</ClusterButton></header>
-                    {profileCalendarLoading ? <InspectorLoadingState label="Loading profile Calendar" compact /> : <div className="mini-list">
-                      {profileCalendar.map((event) => <div className="mini-list-row" key={event.id}><strong>{event.title}</strong><span>{new Date(event.startsAt).toLocaleDateString([], { month: "short", day: "numeric" })}{event.allDay ? " · All day" : ` · ${new Date(event.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`} · {levelLabel(event.eventType || "event")} · {levelLabel(event.visibility || "studio")}{event.project?.name ? ` · ${event.project.name}` : ""}{event.notes ? " · Notes" : ""}{event.attachmentIds?.length ? ` · ${event.attachmentIds.length} attachment${event.attachmentIds.length === 1 ? "" : "s"}` : ""}</span></div>)}
-                      {!profileCalendar.length && <p className="muted">No upcoming Calendar objects are visible for this profile.</p>}
-                    </div>}
+                    <section className="pp-card">
+                      <header><h3>Assigned cards</h3><span>{profileCards.length}</span></header>
+                      {profileCards.length ? <ul className="pp-list">{profileCards.slice(0, 16).map((card) => <li key={card.id}><div><strong>{card.title}</strong><span>{card.projectName} · {card.boardName}</span>{card.dueDate ? <time>{formatDueDate(card.dueDate)}</time> : null}</div></li>)}</ul> : <p className="pp-empty">No assigned cards</p>}
+                    </section>
+                  </div>
+                  <section className="pp-card">
+                    <header><h3>Recent contributions</h3><span>{profileRecentContributions.length}</span></header>
+                    {profileRecentContributions.length ? <ul className="pp-list">{profileRecentContributions.map((event) => <li key={event.id}><div><strong>{event.title}</strong><span>{event.message || event.type}</span><time dateTime={event.createdAt}>{formatRelativeTime(event.createdAt)}</time></div></li>)}</ul> : <p className="pp-empty">Nothing recent</p>}
                   </section>
-                )}
+                </div>}
 
-                {profileView === "activity" && (
-                  <section className="people-section-v244">
-                    <h3>Recent activity</h3>
-                    <div className="mini-list">
-                      {profile.recentActivity?.slice(0, 30).map((event) => (
-                        <div className="mini-list-row" key={event.id}>
-                          <strong>{event.title}</strong>
-                          <span>
-                            {event.message || event.type} · {new Date(event.createdAt).toLocaleString()}
-                          </span>
-                        </div>
-                      ))}
-                      {!profile.recentActivity?.length && <p className="muted">No recent activity.</p>}
-                    </div>
-                  </section>
-                )}
+                {profileView === "calendar" && <section className="pp-card">
+                  <header><h3>Upcoming</h3><ClusterButton variant="quiet" size="compact" onClick={() => openClusterWorkNavigation({ screen: "calendar" })}>Open Calendar</ClusterButton></header>
+                  {profileCalendarLoading ? <InspectorLoadingState label="Loading profile Calendar" compact /> : profileCalendar.length ? <ul className="pp-list pp-list--dated">
+                    {profileCalendar.map((event) => <li key={event.id}><div>
+                      <b className="pp-date"><small>{new Date(event.startsAt).toLocaleDateString([], { month: "short" })}</small>{new Date(event.startsAt).getDate()}</b>
+                      <strong>{event.title}</strong>
+                      <span>{event.allDay ? "All day" : new Date(event.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · {levelLabel(event.eventType || "event")}{event.project?.name ? ` · ${event.project.name}` : ""}</span>
+                    </div></li>)}
+                  </ul> : <p className="pp-empty">Nothing scheduled</p>}
+                </section>}
+
+                {profileView === "activity" && <section className="pp-card people-profile-feed-rc46">
+                  <header><h3>Activity</h3><span>{profile.recentActivity?.length || 0}</span></header>
+                  {profile.recentActivity?.length ? <ol>{profile.recentActivity.slice(0, 30).map((event) => <li key={event.id}><span className="people-profile-feed-dot-rc46" aria-hidden="true" /><div><strong>{event.title}</strong>{event.message && <p>{event.message}</p>}<time dateTime={event.createdAt}>{formatRelativeTime(event.createdAt)}</time></div></li>)}</ol> : <p className="pp-empty">No recent activity</p>}
+                </section>}
 
                 {profileView === "records" && (currentUser.isAdmin || getToolLevel(currentUser, "people") === "edit") && (
                   <PersonnelRecordsPanel subjectUserId={profile.id} canManage compact />
