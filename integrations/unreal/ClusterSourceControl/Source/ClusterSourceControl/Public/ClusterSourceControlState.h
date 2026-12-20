@@ -24,11 +24,9 @@ public:
     virtual TSharedPtr<ISourceControlRevision, ESPMode::ThreadSafe> FindHistoryRevision(int32 RevisionNumber) const override;
     virtual TSharedPtr<ISourceControlRevision, ESPMode::ThreadSafe> FindHistoryRevision(const FString& Revision) const override;
     virtual TSharedPtr<ISourceControlRevision, ESPMode::ThreadSafe> GetCurrentRevision() const override;
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
     virtual FResolveInfo GetResolveInfo() const override { return FResolveInfo(); }
-#endif
 #if SOURCE_CONTROL_WITH_SLATE
-    virtual FSlateIcon GetIcon() const override { return FSlateIcon(); }
+    virtual FSlateIcon GetIcon() const override;
 #endif
     virtual FText GetDisplayName() const override;
     virtual FText GetDisplayTooltip() const override;

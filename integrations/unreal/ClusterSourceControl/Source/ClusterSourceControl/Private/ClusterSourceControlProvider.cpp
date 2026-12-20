@@ -3,11 +3,17 @@
 #include "Async/Async.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Framework/Notifications/NotificationManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
+#include "Misc/ScopedSlowTask.h"
 #include "SourceControlOperations.h"
+#include "Widgets/Notifications/SNotificationList.h"
 #if SOURCE_CONTROL_WITH_SLATE
+#include "Widgets/Input/SButton.h"
+#include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #endif
 
@@ -22,107 +28,126 @@ bool OperationIs(const FSourceControlOperationRef& Operation, const TCHAR* Name)
     return Operation->GetName() == FName(Name);
 }
 
-bool IsTerminalOperationState(const FString& State)
+bool IsEngineOperation(const FSourceControlOperationRef& Operation)
+{
+    return OperationIs(Operation, TEXT("CheckIn")) || OperationIs(Operation, TEXT("Sync"));
+}
+
+// How long the editor waits on a blocking request to the Git engine. Sized for
+// Unreal content: a status over a large Content tree, the LFS clean filter
+// while staging. Check In and Sync have no editor deadline (see RunEngineOperation).
+constexpr float StatusTimeoutSeconds = 120.0f;
+constexpr float LocalWriteTimeoutSeconds = 600.0f;
+constexpr float NetworkShortTimeoutSeconds = 120.0f;
+
+/** Asks the Git engine for the state of some repository paths. Safe on any thread. */
+bool FetchStatuses(const FClusterWorkstationClient& Client, const FString& RepositoryId, const TArray<FString>& RepoPaths, TArray<FClusterFileStatus>& OutStatuses, FString& OutError)
+{
+    OutStatuses.Reset();
+    if (RepoPaths.IsEmpty()) return true;
+
+    FClusterWorkstationActionResponse Response;
+    if (!Client.RequestActionBlocking(TEXT("files.status"), RepositoryId, RepoPaths, MakeShared<FJsonObject>(), Response, StatusTimeoutSeconds) || !Response.Result.IsValid())
+    {
+        OutError = Response.ErrorMessage;
+        return false;
+    }
+    const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+    if (!Response.Result->TryGetArray(Values) || Values == nullptr)
+    {
+        OutError = TEXT("Cluster Desktop returned file states it couldn't read.");
+        return false;
+    }
+    for (const TSharedPtr<FJsonValue>& Value : *Values)
+    {
+        const TSharedPtr<FJsonObject>* Object = nullptr;
+        if (!Value.IsValid() || !Value->TryGetObject(Object) || Object == nullptr || !Object->IsValid()) continue;
+        FClusterFileStatus& Status = OutStatuses.AddDefaulted_GetRef();
+        (*Object)->TryGetStringField(TEXT("path"), Status.Path);
+        (*Object)->TryGetStringField(TEXT("state"), Status.State);
+        (*Object)->TryGetBoolField(TEXT("tracked"), Status.bTracked);
+        (*Object)->TryGetBoolField(TEXT("ignored"), Status.bIgnored);
+        (*Object)->TryGetBoolField(TEXT("binary"), Status.bBinary);
+        (*Object)->TryGetBoolField(TEXT("lockable"), Status.bLockable);
+        const TSharedPtr<FJsonObject>* Lock = nullptr;
+        if ((*Object)->TryGetObjectField(TEXT("lock"), Lock) && Lock && Lock->IsValid())
+        {
+            (*Lock)->TryGetStringField(TEXT("ownership"), Status.LockOwnership);
+            (*Lock)->TryGetStringField(TEXT("owner"), Status.LockOwner);
+        }
+    }
+    return true;
+}
+
+bool IsTerminal(const FString& State)
 {
     return State == TEXT("succeeded") || State == TEXT("failed") || State == TEXT("cancelled");
 }
 
-// How long the editor waits on a blocking Workstation call. Sized for Unreal
-// content: a status over a large Content tree, the LFS clean filter while
-// staging, a push of new assets. Async operations have no editor deadline.
-constexpr float StatusTimeoutSeconds = 120.0f;
-constexpr float LocalWriteTimeoutSeconds = 600.0f;
-constexpr float NetworkShortTimeoutSeconds = 120.0f;
-constexpr float NetworkLongTimeoutSeconds = 3600.0f;
-
-void FinishAsyncCommand(
-    const TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe>& Command,
-    ECommandResult::Type Result,
-    FString Error)
-{
-    FScopeLock Lock(&Command->Mutex);
-    Command->Result = Result;
-    Command->Error = MoveTemp(Error);
-    Command->bFinished = true;
-}
-
-void RunAsyncWorkstationCommand(const TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe>& Command)
+/**
+ * Runs a Check In or Sync in the Git engine and waits for it to finish. There is
+ * no editor deadline: a check-in can push gigabytes of LFS content. The engine
+ * enforces its own ceiling, the user can cancel, and only an engine that stops
+ * answering ends the wait. Safe on any thread.
+ */
+ECommandResult::Type RunEngineOperation(
+    const FClusterWorkstationClient& Client,
+    const FString& RepositoryId,
+    const TArray<FString>& RepoPaths,
+    const TSharedPtr<FJsonObject>& Input,
+    float PollSeconds,
+    TFunctionRef<void(const FClusterWorkstationOperationSnapshot&)> OnProgress,
+    TFunctionRef<bool()> ShouldCancel,
+    FString& OutError)
 {
     FClusterWorkstationOperationSnapshot Snapshot;
-    FString Error;
-    if (!Command->Client.StartOperationBlocking(Command->RepositoryId, Command->RepositoryPaths, Command->Input, Snapshot, Error))
-    {
-        FinishAsyncCommand(Command, ECommandResult::Failed, Error);
-        return;
-    }
+    if (!Client.StartOperationBlocking(RepositoryId, RepoPaths, Input, Snapshot, OutError)) return ECommandResult::Failed;
 
-    {
-        FScopeLock Lock(&Command->Mutex);
-        Command->WorkstationOperationId = Snapshot.Id;
-    }
-
-    // No editor-side deadline: a check-in can push gigabytes of LFS content
-    // and must not be cancelled for being slow. The Workstation enforces its
-    // own ceiling and the user can cancel. Only a Workstation that stops
-    // answering ends the wait.
     constexpr int32 MaxConsecutiveStatusFailures = 20;
     int32 StatusFailures = 0;
+    bool bCancelSent = false;
     for (;;)
     {
-        bool bCancelRequested = false;
-        bool bCancelSent = false;
+        OnProgress(Snapshot);
+        if (IsTerminal(Snapshot.State))
         {
-            FScopeLock Lock(&Command->Mutex);
-            bCancelRequested = Command->bCancelRequested;
-            bCancelSent = Command->bCancelSent;
+            if (Snapshot.State == TEXT("succeeded")) return ECommandResult::Succeeded;
+            OutError = Snapshot.LastError;
+            if (Snapshot.State == TEXT("cancelled")) return ECommandResult::Cancelled;
+            if (OutError.IsEmpty()) OutError = TEXT("Cluster Desktop couldn't finish this.");
+            return ECommandResult::Failed;
         }
-
-        if (bCancelRequested && !bCancelSent)
+        if (!bCancelSent && ShouldCancel())
         {
-            FClusterWorkstationOperationSnapshot CancelSnapshot;
+            FClusterWorkstationOperationSnapshot Cancelled;
             FString CancelError;
-            const bool bCancelAccepted = Command->Client.CancelOperationBlocking(Command->RepositoryId, Snapshot.Id, CancelSnapshot, CancelError);
-            {
-                FScopeLock Lock(&Command->Mutex);
-                Command->bCancelSent = bCancelAccepted;
-            }
-            if (!bCancelAccepted && !CancelError.IsEmpty())
-            {
-                FinishAsyncCommand(Command, ECommandResult::Failed, CancelError);
-                return;
-            }
+            bCancelSent = Client.CancelOperationBlocking(RepositoryId, Snapshot.Id, Cancelled, CancelError);
         }
-
-        if (IsTerminalOperationState(Snapshot.State))
-        {
-            if (Snapshot.State == TEXT("succeeded"))
-            {
-                FinishAsyncCommand(Command, ECommandResult::Succeeded, FString());
-            }
-            else if (Snapshot.State == TEXT("cancelled"))
-            {
-                FinishAsyncCommand(Command, ECommandResult::Cancelled, Snapshot.LastError);
-            }
-            else
-            {
-                FinishAsyncCommand(Command, ECommandResult::Failed, Snapshot.LastError.IsEmpty() ? TEXT("Cluster Workstation source-control operation failed.") : Snapshot.LastError);
-            }
-            return;
-        }
-
-        FPlatformProcess::Sleep(0.25f);
+        FPlatformProcess::Sleep(PollSeconds);
         FClusterWorkstationOperationSnapshot Next;
-        if (Command->Client.GetOperationStatusBlocking(Command->RepositoryId, Snapshot.Id, Next, Error))
+        if (Client.GetOperationStatusBlocking(RepositoryId, Snapshot.Id, Next, OutError))
         {
             Snapshot = Next;
             StatusFailures = 0;
         }
         else if (++StatusFailures >= MaxConsecutiveStatusFailures)
         {
-            FinishAsyncCommand(Command, ECommandResult::Failed, Error.IsEmpty() ? TEXT("Cluster Workstation stopped responding.") : Error);
-            return;
+            if (OutError.IsEmpty()) OutError = TEXT("Cluster Desktop stopped responding.");
+            return ECommandResult::Failed;
         }
     }
+}
+
+FText ProgressText(const FText& Title, const FClusterWorkstationOperationSnapshot& Snapshot)
+{
+    if (Snapshot.ProgressMessage.IsEmpty()) return Title;
+    return FText::Format(LOCTEXT("ProgressFormat", "{0} · {1} ({2}%)"), Title, FText::FromString(Snapshot.ProgressMessage), FText::AsNumber(FMath::Clamp(Snapshot.Progress, 0, 100)));
+}
+
+FString PluginVersion()
+{
+    const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("ClusterSourceControl"));
+    return Plugin.IsValid() ? Plugin->GetDescriptor().VersionName : FString();
 }
 }
 
@@ -137,37 +162,32 @@ void FClusterSourceControlProvider::Init(bool bForceConnection)
 {
     bEnabled = true;
     Client.RefreshDiscovery();
-    if (bForceConnection)
-    {
-        bAvailable = ResolveRepository();
-    }
-    else
-    {
-        bAvailable = !RepositoryId.IsEmpty();
-    }
+    bAvailable = bForceConnection ? ResolveRepository() : !RepositoryId.IsEmpty();
 }
 
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+#if ENGINE_MINOR_VERSION >= 8
 ISourceControlProvider::FInitResult FClusterSourceControlProvider::Init(EInitFlags Flags)
 {
-    const bool bAttemptConnection = (Flags & EInitFlags::AttemptConnection) != 0;
-    Init(bAttemptConnection);
-
+    Init(EnumHasAnyFlags(Flags, EInitFlags::AttemptConnection));
     FInitResult Result;
     Result.bIsAvailable = bAvailable;
     Result.ConnectionSettings = GetStatus();
+    if (!bAvailable) Result.Errors.ErrorMessage = GetStatusText();
     return Result;
 }
 #endif
 
 void FClusterSourceControlProvider::Close()
 {
-    for (const TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe>& Command : PendingCommands)
+    for (const FClusterBackgroundCommandRef& Command : Background)
     {
-        FScopeLock Lock(&Command->Mutex);
-        Command->bCancelRequested = true;
+        {
+            FScopeLock Lock(&Command->Mutex);
+            Command->bCancelRequested = true;
+        }
+        if (Command->Notification.IsValid()) Command->Notification->ExpireAndFadeout();
     }
-    PendingCommands.Reset();
+    Background.Reset();
     StateCache.Reset();
     RepositoryId.Reset();
     RepositoryName.Reset();
@@ -198,35 +218,32 @@ FText FClusterSourceControlProvider::GetStatusText() const
 {
     if (!bAvailable)
     {
-        return LastError.IsEmpty() ? LOCTEXT("Unavailable", "Cluster Desktop Workstation is unavailable.") : FText::FromString(LastError);
+        return LastError.IsEmpty() ? LOCTEXT("Unavailable", "Cluster Desktop isn't connected.") : FText::FromString(LastError);
     }
     return FText::Format(LOCTEXT("Connected", "Cluster Desktop · {0}"), FText::FromString(RepositoryName));
 }
 
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
 TMap<ISourceControlProvider::EStatus, FString> FClusterSourceControlProvider::GetStatus() const
 {
     TMap<EStatus, FString> Status;
     Status.Add(EStatus::Enabled, bEnabled ? TEXT("Yes") : TEXT("No"));
     Status.Add(EStatus::Connected, bAvailable ? TEXT("Yes") : TEXT("No"));
     Status.Add(EStatus::Repository, RepositoryName);
-    Status.Add(EStatus::PluginVersion, TEXT("0.3.0"));
-    Status.Add(EStatus::ScmVersion, TEXT("Cluster Workstation SCM protocol 1"));
+    Status.Add(EStatus::PluginVersion, PluginVersion());
+    Status.Add(EStatus::ScmVersion, FString::Printf(TEXT("Cluster Desktop, protocol %d"), CLUSTER_WORKSTATION_SOURCE_CONTROL_PROTOCOL));
     return Status;
 }
-#endif
 
 FString FClusterSourceControlProvider::ToRepositoryRelativePath(const FString& Filename) const
 {
-    FString Full = FPaths::ConvertRelativePathToFull(Filename);
-    FString ProjectRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+    const FString Full = FPaths::ConvertRelativePathToFull(Filename);
+    const FString ProjectRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
     FString Relative = Full;
-    if (!FPaths::MakePathRelativeTo(Relative, *ProjectRoot))
-    {
-        return FString();
-    }
+    if (!FPaths::MakePathRelativeTo(Relative, *ProjectRoot)) return FString();
     Relative.ReplaceInline(TEXT("\\"), TEXT("/"));
     while (Relative.StartsWith(TEXT("./"))) Relative.RightChopInline(2);
+    // Engine and plugin content lies outside the project; the engine would refuse a path that climbs out.
+    if (Relative.IsEmpty() || Relative == TEXT("..") || Relative.StartsWith(TEXT("../"))) return FString();
     if (!ProjectRelativePrefix.IsEmpty())
     {
         Relative = FPaths::Combine(ProjectRelativePrefix, Relative);
@@ -238,122 +255,82 @@ FString FClusterSourceControlProvider::ToRepositoryRelativePath(const FString& F
 FClusterSourceControlStateRef FClusterSourceControlProvider::StateForFile(const FString& Filename)
 {
     const FString Full = FPaths::ConvertRelativePathToFull(Filename);
-    if (const FClusterSourceControlStateRef* Existing = StateCache.Find(Full))
-    {
-        return *Existing;
-    }
+    if (const FClusterSourceControlStateRef* Existing = StateCache.Find(Full)) return *Existing;
     FClusterSourceControlStateRef State = MakeShared<FClusterSourceControlState, ESPMode::ThreadSafe>(Full);
     StateCache.Add(Full, State);
     return State;
 }
 
-bool FClusterSourceControlProvider::RefreshStatesBlocking(const TArray<FString>& Files)
+TMap<FString, FString> FClusterSourceControlProvider::RepositoryPathsFor(const TArray<FString>& Files)
 {
-    if (!bAvailable && !ResolveRepository()) return false;
-
-    TArray<FString> RepoPaths;
     TMap<FString, FString> FullByRepoPath;
     for (const FString& File : Files)
     {
         const FString Full = FPaths::ConvertRelativePathToFull(File);
-        const FString RepoPath = ToRepositoryRelativePath(Full);
-        if (RepoPath.IsEmpty()) continue;
-        RepoPaths.Add(RepoPath);
-        FullByRepoPath.Add(RepoPath, Full);
         StateForFile(Full);
+        const FString RepoPath = ToRepositoryRelativePath(Full);
+        if (!RepoPath.IsEmpty()) FullByRepoPath.Add(RepoPath, Full);
     }
-    if (RepoPaths.IsEmpty()) return true;
+    return FullByRepoPath;
+}
 
-    FClusterWorkstationActionResponse Response;
-    if (!Client.RequestActionBlocking(TEXT("files.status"), RepositoryId, RepoPaths, MakeShared<FJsonObject>(), Response, StatusTimeoutSeconds) || !Response.Result.IsValid())
+void FClusterSourceControlProvider::ApplyStatuses(const TArray<FClusterFileStatus>& Statuses, const TMap<FString, FString>& FullByRepoPath)
+{
+    for (const FClusterFileStatus& Status : Statuses)
     {
-        LastError = Response.ErrorMessage;
-        return false;
-    }
-
-    const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
-    if (!Response.Result->TryGetArray(Values) || Values == nullptr)
-    {
-        LastError = TEXT("Cluster Workstation returned an invalid file-state payload.");
-        return false;
-    }
-
-    for (const TSharedPtr<FJsonValue>& Value : *Values)
-    {
-        const TSharedPtr<FJsonObject>* Object = nullptr;
-        if (!Value.IsValid() || !Value->TryGetObject(Object) || Object == nullptr || !Object->IsValid()) continue;
-        FString Path;
-        FString StateKind;
-        (*Object)->TryGetStringField(TEXT("path"), Path);
-        (*Object)->TryGetStringField(TEXT("state"), StateKind);
-        const FString* Full = FullByRepoPath.Find(Path);
-        if (!Full) continue;
-
-        FString LockOwnership;
-        FString LockOwner;
-        const TSharedPtr<FJsonObject>* Lock = nullptr;
-        if ((*Object)->TryGetObjectField(TEXT("lock"), Lock) && Lock && Lock->IsValid())
+        if (const FString* Full = FullByRepoPath.Find(Status.Path))
         {
-            (*Lock)->TryGetStringField(TEXT("ownership"), LockOwnership);
-            (*Lock)->TryGetStringField(TEXT("owner"), LockOwner);
+            StateForFile(*Full)->UpdateFromWorkstation(Status.State, Status.bTracked, Status.bIgnored, Status.bBinary, Status.bLockable, Status.LockOwnership, Status.LockOwner);
         }
-        StateForFile(*Full)->UpdateFromWorkstation(
-            StateKind,
-            (*Object)->GetBoolField(TEXT("tracked")),
-            (*Object)->GetBoolField(TEXT("ignored")),
-            (*Object)->GetBoolField(TEXT("binary")),
-            (*Object)->GetBoolField(TEXT("lockable")),
-            LockOwnership,
-            LockOwner);
     }
-    LastError.Reset();
     OnSourceControlStateChanged.Broadcast();
+}
+
+void FClusterSourceControlProvider::ApplyHistory(const FString& Full, const FString& RepoPath, const TArray<FClusterWorkstationHistoryEntry>& Entries)
+{
+    TArray<TSharedRef<FClusterSourceControlRevision, ESPMode::ThreadSafe>> History;
+    History.Reserve(Entries.Num());
+    for (int32 Index = 0; Index < Entries.Num(); ++Index)
+    {
+        const FClusterWorkstationHistoryEntry& Entry = Entries[Index];
+        FDateTime Date(0);
+        if (!Entry.AuthoredAt.IsEmpty()) FDateTime::ParseIso8601(*Entry.AuthoredAt, Date);
+        History.Add(MakeShared<FClusterSourceControlRevision, ESPMode::ThreadSafe>(
+            Client, RepositoryId, RepoPath, Full, Entry.Revision,
+            Entry.ShortRevision.IsEmpty() ? Entry.Revision.Left(12) : Entry.ShortRevision,
+            Entry.Summary, Entry.Author, Date, Entries.Num() - Index));
+    }
+    StateForFile(Full)->ReplaceHistory(MoveTemp(History));
+}
+
+bool FClusterSourceControlProvider::RefreshStatesBlocking(const TArray<FString>& Files)
+{
+    if (!bAvailable && !ResolveRepository()) return false;
+    const TMap<FString, FString> FullByRepoPath = RepositoryPathsFor(Files);
+    TArray<FString> RepoPaths;
+    FullByRepoPath.GetKeys(RepoPaths);
+    TArray<FClusterFileStatus> Statuses;
+    if (!FetchStatuses(Client, RepositoryId, RepoPaths, Statuses, LastError)) return false;
+    LastError.Reset();
+    ApplyStatuses(Statuses, FullByRepoPath);
     return true;
 }
 
-bool FClusterSourceControlProvider::HydrateHistoryBlocking(const TArray<FString>& Files, int32 Limit)
+bool FClusterSourceControlProvider::HydrateHistoryBlocking(const TArray<FString>& Files)
 {
     if (!bAvailable && !ResolveRepository()) return false;
     bool bSucceeded = true;
-    for (const FString& File : Files)
+    for (const TPair<FString, FString>& Pair : RepositoryPathsFor(Files))
     {
-        const FString Full = FPaths::ConvertRelativePathToFull(File);
-        const FString RepoPath = ToRepositoryRelativePath(Full);
-        if (RepoPath.IsEmpty()) continue;
-
         TArray<FClusterWorkstationHistoryEntry> Entries;
         FString Error;
-        if (!Client.RequestHistoryBlocking(RepositoryId, RepoPath, Limit, Entries, Error))
+        if (!Client.RequestHistoryBlocking(RepositoryId, Pair.Key, 50, Entries, Error))
         {
             LastError = Error;
             bSucceeded = false;
             continue;
         }
-
-        TArray<TSharedRef<FClusterSourceControlRevision, ESPMode::ThreadSafe>> History;
-        History.Reserve(Entries.Num());
-        for (int32 Index = 0; Index < Entries.Num(); ++Index)
-        {
-            const FClusterWorkstationHistoryEntry& Entry = Entries[Index];
-            FDateTime ParsedDate(0);
-            if (!Entry.AuthoredAt.IsEmpty())
-            {
-                FDateTime::ParseIso8601(*Entry.AuthoredAt, ParsedDate);
-            }
-            const int32 RevisionNumber = Entries.Num() - Index;
-            History.Add(MakeShared<FClusterSourceControlRevision, ESPMode::ThreadSafe>(
-                Client,
-                RepositoryId,
-                RepoPath,
-                Full,
-                Entry.Revision,
-                Entry.ShortRevision.IsEmpty() ? Entry.Revision.Left(12) : Entry.ShortRevision,
-                Entry.Summary,
-                Entry.Author,
-                ParsedDate,
-                RevisionNumber));
-        }
-        StateForFile(Full)->ReplaceHistory(MoveTemp(History));
+        ApplyHistory(Pair.Value, Pair.Key, Entries);
     }
     if (bSucceeded) LastError.Reset();
     return bSucceeded;
@@ -367,10 +344,7 @@ ECommandResult::Type FClusterSourceControlProvider::GetState(const TArray<FStrin
         return ECommandResult::Failed;
     }
     OutState.Reset(InFiles.Num());
-    for (const FString& File : InFiles)
-    {
-        OutState.Add(StateForFile(File));
-    }
+    for (const FString& File : InFiles) OutState.Add(StateForFile(File));
     return ECommandResult::Succeeded;
 }
 
@@ -388,11 +362,7 @@ bool FClusterSourceControlProvider::ExecuteWorkstationAction(const FString& Acti
 {
     if (!bAvailable && !ResolveRepository()) return false;
     TArray<FString> RepoPaths;
-    for (const FString& File : Files)
-    {
-        const FString Relative = ToRepositoryRelativePath(File);
-        if (!Relative.IsEmpty()) RepoPaths.Add(Relative);
-    }
+    RepositoryPathsFor(Files).GetKeys(RepoPaths);
     FClusterWorkstationActionResponse Response;
     const bool bSucceeded = Client.RequestActionBlocking(Action, RepositoryId, RepoPaths, Input, Response, TimeoutSeconds);
     LastError = bSucceeded ? FString() : Response.ErrorMessage;
@@ -402,14 +372,11 @@ bool FClusterSourceControlProvider::ExecuteWorkstationAction(const FString& Acti
 void FClusterSourceControlProvider::ReleaseOwnedLocks(const TArray<FString>& Files)
 {
     RefreshStatesBlocking(Files);
-    for (const FString& File : Files)
+    for (const TPair<FString, FString>& Pair : RepositoryPathsFor(Files))
     {
-        const FClusterSourceControlStateRef State = StateForFile(File);
-        if (!State->IsCheckedOut()) continue;
-        const FString Relative = ToRepositoryRelativePath(File);
-        if (Relative.IsEmpty()) continue;
+        if (!StateForFile(Pair.Value)->IsCheckedOut()) continue;
         FClusterWorkstationActionResponse Response;
-        Client.RequestActionBlocking(TEXT("locks.release"), RepositoryId, {Relative}, MakeShared<FJsonObject>(), Response, NetworkShortTimeoutSeconds);
+        Client.RequestActionBlocking(TEXT("locks.release"), RepositoryId, {Pair.Key}, MakeShared<FJsonObject>(), Response, NetworkShortTimeoutSeconds);
     }
 }
 
@@ -421,131 +388,211 @@ bool FClusterSourceControlProvider::CanExecuteOperation(const FSourceControlOper
            Name == FName(TEXT("CheckIn")) || Name == FName(TEXT("Sync"));
 }
 
-ECommandResult::Type FClusterSourceControlProvider::ExecuteSynchronously(
-    const FSourceControlOperationRef& InOperation,
-    const TArray<FString>& InFiles,
-    const FSourceControlOperationComplete& InOperationCompleteDelegate)
+TSharedPtr<FJsonObject> FClusterSourceControlProvider::EngineOperationInput(const FSourceControlOperationRef& InOperation, bool& bOutReleaseLocks) const
 {
-    bool bSuccess = false;
-    if (OperationIs(InOperation, TEXT("Connect")))
-    {
-        bSuccess = ResolveRepository();
-    }
-    else if (OperationIs(InOperation, TEXT("UpdateStatus")))
-    {
-        bSuccess = RefreshStatesBlocking(InFiles);
-        const TSharedRef<FUpdateStatus, ESPMode::ThreadSafe> Update = StaticCastSharedRef<FUpdateStatus>(InOperation);
-        if (bSuccess && Update->ShouldUpdateHistory())
-        {
-            bSuccess = HydrateHistoryBlocking(InFiles);
-        }
-    }
-    else if (OperationIs(InOperation, TEXT("MarkForAdd")))
-    {
-        bSuccess = ExecuteWorkstationAction(TEXT("files.add"), InFiles, MakeShared<FJsonObject>(), LocalWriteTimeoutSeconds);
-    }
-    else if (OperationIs(InOperation, TEXT("Delete")))
-    {
-        bSuccess = ExecuteWorkstationAction(TEXT("files.delete"), InFiles, MakeShared<FJsonObject>(), LocalWriteTimeoutSeconds);
-    }
-    else if (OperationIs(InOperation, TEXT("Revert")))
-    {
-        bSuccess = ExecuteWorkstationAction(TEXT("files.revert"), InFiles, MakeShared<FJsonObject>(), LocalWriteTimeoutSeconds);
-        if (bSuccess) ReleaseOwnedLocks(InFiles);
-    }
-    else if (OperationIs(InOperation, TEXT("CheckOut")))
-    {
-        bSuccess = RefreshStatesBlocking(InFiles);
-        if (bSuccess)
-        {
-            for (const FString& File : InFiles)
-            {
-                const FClusterSourceControlStateRef State = StateForFile(File);
-                if (!State->IsLockable() || State->IsCheckedOut()) continue;
-                TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
-                Input->SetBoolField(TEXT("lock"), true);
-                if (!ExecuteWorkstationAction(TEXT("files.checkout"), {File}, Input, NetworkShortTimeoutSeconds))
-                {
-                    bSuccess = false;
-                    break;
-                }
-            }
-        }
-    }
-    else if (OperationIs(InOperation, TEXT("CheckIn")))
+    TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
+    bOutReleaseLocks = false;
+    if (OperationIs(InOperation, TEXT("CheckIn")))
     {
         const TSharedRef<FCheckIn, ESPMode::ThreadSafe> CheckIn = StaticCastSharedRef<FCheckIn>(InOperation);
-        TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
+        Input->SetStringField(TEXT("action"), TEXT("changes.commit"));
         Input->SetStringField(TEXT("message"), CheckIn->GetDescription().ToString());
         // Check In publishes. Locks are released only after the push lands, so
         // nobody can lock and edit an asset whose new version isn't on the
         // server yet. A failed push keeps the locks; checking in again retries.
         Input->SetBoolField(TEXT("push"), true);
-        bSuccess = ExecuteWorkstationAction(TEXT("changes.commit"), InFiles, Input, NetworkLongTimeoutSeconds);
-        if (bSuccess && !CheckIn->GetKeepCheckedOut()) ReleaseOwnedLocks(InFiles);
+        bOutReleaseLocks = !CheckIn->GetKeepCheckedOut();
     }
-    else if (OperationIs(InOperation, TEXT("Sync")))
+    else
     {
-        TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
+        Input->SetStringField(TEXT("action"), TEXT("repository.sync"));
         Input->SetStringField(TEXT("mode"), TEXT("rebase"));
-        bSuccess = ExecuteWorkstationAction(TEXT("repository.sync"), {}, Input, NetworkLongTimeoutSeconds);
     }
+    return Input;
+}
 
-    if (bSuccess && InFiles.Num() > 0) RefreshStatesBlocking(InFiles);
-    const ECommandResult::Type Result = bSuccess ? ECommandResult::Succeeded : ECommandResult::Failed;
-    if (InOperationCompleteDelegate.IsBound()) InOperationCompleteDelegate.Execute(InOperation, Result);
+void FClusterSourceControlProvider::FinishCheckIn(const FSourceControlOperationRef& InOperation, ECommandResult::Type Result) const
+{
+    if (Result != ECommandResult::Succeeded || !OperationIs(InOperation, TEXT("CheckIn"))) return;
+    StaticCastSharedRef<FCheckIn>(InOperation)->SetSuccessMessage(FText::Format(LOCTEXT("CheckedIn", "Checked in and pushed to {0}."), FText::FromString(RepositoryName)));
+}
+
+ECommandResult::Type FClusterSourceControlProvider::RunEngineOperationWithDialog(const FSourceControlOperationRef& InOperation, const TArray<FString>& InFiles)
+{
+    if (!bAvailable && !ResolveRepository()) return ECommandResult::Failed;
+    bool bReleaseLocks = false;
+    const TSharedPtr<FJsonObject> Input = EngineOperationInput(InOperation, bReleaseLocks);
+    TArray<FString> RepoPaths;
+    RepositoryPathsFor(InFiles).GetKeys(RepoPaths);
+
+    // The editor asked to wait: show Cluster Desktop's progress, with Cancel.
+    const FText Title = OperationIs(InOperation, TEXT("CheckIn")) ? LOCTEXT("CheckingIn", "Checking in") : LOCTEXT("Syncing", "Getting latest");
+    FScopedSlowTask Task(100.0f, Title);
+    Task.MakeDialog(/*bShowCancelButton=*/true);
+    float Shown = 0.0f;
+    FString Error;
+    const ECommandResult::Type Result = RunEngineOperation(Client, RepositoryId, RepoPaths, Input, 0.1f,
+        [&](const FClusterWorkstationOperationSnapshot& Snapshot)
+        {
+            const float Target = static_cast<float>(FMath::Clamp(Snapshot.Progress, 0, 100));
+            Task.EnterProgressFrame(FMath::Max(0.0f, Target - Shown), ProgressText(Title, Snapshot));
+            Shown = FMath::Max(Shown, Target);
+        },
+        [&]() { return Task.ShouldCancel(); },
+        Error);
+    LastError = Result == ECommandResult::Succeeded ? FString() : Error;
+    if (Result == ECommandResult::Succeeded)
+    {
+        if (InFiles.Num() > 0) RefreshStatesBlocking(InFiles);
+        if (bReleaseLocks) ReleaseOwnedLocks(InFiles);
+    }
+    FinishCheckIn(InOperation, Result);
     return Result;
 }
 
-ECommandResult::Type FClusterSourceControlProvider::QueueAsyncWorkstationOperation(
+ECommandResult::Type FClusterSourceControlProvider::ExecuteSynchronously(
+    const FSourceControlOperationRef& InOperation,
+    const TArray<FString>& InFiles,
+    const FSourceControlOperationComplete& InOperationCompleteDelegate)
+{
+    ECommandResult::Type Result = ECommandResult::Failed;
+    if (IsEngineOperation(InOperation))
+    {
+        Result = RunEngineOperationWithDialog(InOperation, InFiles);
+    }
+    else
+    {
+        bool bSuccess = false;
+        if (OperationIs(InOperation, TEXT("Connect")))
+        {
+            bSuccess = ResolveRepository();
+            bAvailable = bSuccess;
+        }
+        else if (OperationIs(InOperation, TEXT("UpdateStatus")))
+        {
+            bSuccess = RefreshStatesBlocking(InFiles);
+            if (bSuccess && StaticCastSharedRef<FUpdateStatus>(InOperation)->ShouldUpdateHistory()) bSuccess = HydrateHistoryBlocking(InFiles);
+        }
+        else if (OperationIs(InOperation, TEXT("MarkForAdd")))
+        {
+            bSuccess = ExecuteWorkstationAction(TEXT("files.add"), InFiles, MakeShared<FJsonObject>(), LocalWriteTimeoutSeconds);
+        }
+        else if (OperationIs(InOperation, TEXT("Delete")))
+        {
+            bSuccess = ExecuteWorkstationAction(TEXT("files.delete"), InFiles, MakeShared<FJsonObject>(), LocalWriteTimeoutSeconds);
+        }
+        else if (OperationIs(InOperation, TEXT("Revert")))
+        {
+            bSuccess = ExecuteWorkstationAction(TEXT("files.revert"), InFiles, MakeShared<FJsonObject>(), LocalWriteTimeoutSeconds);
+            if (bSuccess) ReleaseOwnedLocks(InFiles);
+        }
+        else if (OperationIs(InOperation, TEXT("CheckOut")))
+        {
+            bSuccess = RefreshStatesBlocking(InFiles);
+            for (const FString& File : InFiles)
+            {
+                if (!bSuccess) break;
+                const FClusterSourceControlStateRef State = StateForFile(File);
+                if (!State->IsLockable() || State->IsCheckedOut()) continue;
+                TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
+                Input->SetBoolField(TEXT("lock"), true);
+                bSuccess = ExecuteWorkstationAction(TEXT("files.checkout"), {File}, Input, NetworkShortTimeoutSeconds);
+            }
+        }
+        if (bSuccess && InFiles.Num() > 0 && !OperationIs(InOperation, TEXT("UpdateStatus"))) RefreshStatesBlocking(InFiles);
+        Result = bSuccess ? ECommandResult::Succeeded : ECommandResult::Failed;
+    }
+    InOperationCompleteDelegate.ExecuteIfBound(InOperation, Result);
+    return Result;
+}
+
+ECommandResult::Type FClusterSourceControlProvider::QueueBackground(
+    FClusterBackgroundCommand::EKind Kind,
     const FSourceControlOperationRef& InOperation,
     const TArray<FString>& InFiles,
     const FSourceControlOperationComplete& InOperationCompleteDelegate)
 {
     if (!bAvailable && !ResolveRepository())
     {
-        if (InOperationCompleteDelegate.IsBound()) InOperationCompleteDelegate.Execute(InOperation, ECommandResult::Failed);
+        InOperationCompleteDelegate.ExecuteIfBound(InOperation, ECommandResult::Failed);
         return ECommandResult::Failed;
     }
 
-    TSharedPtr<FJsonObject> Input = MakeShared<FJsonObject>();
-    bool bReleaseLocks = false;
-    if (OperationIs(InOperation, TEXT("CheckIn")))
+    FClusterBackgroundCommandRef Command = MakeShared<FClusterBackgroundCommand, ESPMode::ThreadSafe>(Kind, InOperation, InOperationCompleteDelegate);
+    Command->Client = Client;
+    Command->RepositoryId = RepositoryId;
+    Command->FullByRepoPath = RepositoryPathsFor(InFiles);
+    for (const FString& File : InFiles) Command->Files.Add(FPaths::ConvertRelativePathToFull(File));
+
+    if (Kind == FClusterBackgroundCommand::EKind::Status)
     {
-        const TSharedRef<FCheckIn, ESPMode::ThreadSafe> CheckIn = StaticCastSharedRef<FCheckIn>(InOperation);
-        Input->SetStringField(TEXT("action"), TEXT("changes.commit"));
-        Input->SetStringField(TEXT("message"), CheckIn->GetDescription().ToString());
-        Input->SetBoolField(TEXT("push"), true);
-        bReleaseLocks = !CheckIn->GetKeepCheckedOut();
-    }
-    else if (OperationIs(InOperation, TEXT("Sync")))
-    {
-        Input->SetStringField(TEXT("action"), TEXT("repository.sync"));
-        Input->SetStringField(TEXT("mode"), TEXT("rebase"));
+        Command->bWithHistory = StaticCastSharedRef<FUpdateStatus>(InOperation)->ShouldUpdateHistory();
     }
     else
     {
-        return ExecuteSynchronously(InOperation, InFiles, InOperationCompleteDelegate);
+        Command->Input = EngineOperationInput(InOperation, Command->bReleaseLocks);
+        Command->Title = OperationIs(InOperation, TEXT("CheckIn")) ? LOCTEXT("CheckingIn", "Checking in") : LOCTEXT("Syncing", "Getting latest");
+        FNotificationInfo Info(Command->Title);
+        Info.bFireAndForget = false;
+        Info.ExpireDuration = 4.0f;
+        const TWeakPtr<FClusterBackgroundCommand, ESPMode::ThreadSafe> Weak = Command;
+        Info.ButtonDetails.Add(FNotificationButtonInfo(
+            LOCTEXT("Cancel", "Cancel"),
+            LOCTEXT("CancelTooltip", "Stop this in Cluster Desktop."),
+            FSimpleDelegate::CreateLambda([Weak]()
+            {
+                if (const TSharedPtr<FClusterBackgroundCommand, ESPMode::ThreadSafe> Pinned = Weak.Pin())
+                {
+                    FScopeLock Lock(&Pinned->Mutex);
+                    Pinned->bCancelRequested = true;
+                }
+            })));
+        Command->Notification = FSlateNotificationManager::Get().AddNotification(Info);
+        if (Command->Notification.IsValid()) Command->Notification->SetCompletionState(SNotificationItem::CS_Pending);
     }
 
-    TArray<FString> RepositoryPaths;
-    for (const FString& File : InFiles)
+    Background.Add(Command);
+    Async(EAsyncExecution::ThreadPool, [Command]()
     {
-        const FString Relative = ToRepositoryRelativePath(File);
-        if (!Relative.IsEmpty()) RepositoryPaths.Add(Relative);
-    }
-
-    TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe> Command = MakeShared<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe>(
-        InOperation,
-        InOperationCompleteDelegate,
-        InFiles,
-        RepositoryId,
-        Client,
-        MoveTemp(RepositoryPaths),
-        Input,
-        bReleaseLocks);
-    PendingCommands.Add(Command);
-    Async(EAsyncExecution::ThreadPool, [Command]() { RunAsyncWorkstationCommand(Command); });
+        TArray<FString> RepoPaths;
+        Command->FullByRepoPath.GetKeys(RepoPaths);
+        FString Error;
+        ECommandResult::Type Result = ECommandResult::Failed;
+        if (Command->Kind == FClusterBackgroundCommand::EKind::Status)
+        {
+            TArray<FClusterFileStatus> Statuses;
+            TMap<FString, TArray<FClusterWorkstationHistoryEntry>> Histories;
+            bool bOk = FetchStatuses(Command->Client, Command->RepositoryId, RepoPaths, Statuses, Error);
+            for (const FString& RepoPath : RepoPaths)
+            {
+                if (!bOk || !Command->bWithHistory) break;
+                bOk = Command->Client.RequestHistoryBlocking(Command->RepositoryId, RepoPath, 50, Histories.Add(RepoPath), Error);
+            }
+            Result = bOk ? ECommandResult::Succeeded : ECommandResult::Failed;
+            FScopeLock Lock(&Command->Mutex);
+            Command->Statuses = MoveTemp(Statuses);
+            Command->Histories = MoveTemp(Histories);
+        }
+        else
+        {
+            Result = RunEngineOperation(Command->Client, Command->RepositoryId, RepoPaths, Command->Input, 0.25f,
+                [&Command](const FClusterWorkstationOperationSnapshot& Snapshot)
+                {
+                    FScopeLock Lock(&Command->Mutex);
+                    Command->Progress = Snapshot;
+                },
+                [&Command]()
+                {
+                    FScopeLock Lock(&Command->Mutex);
+                    return Command->bCancelRequested;
+                },
+                Error);
+        }
+        FScopeLock Lock(&Command->Mutex);
+        Command->Result = Result;
+        Command->Error = MoveTemp(Error);
+        Command->bFinished = true;
+    });
     return ECommandResult::Succeeded;
 }
 
@@ -558,30 +605,32 @@ ECommandResult::Type FClusterSourceControlProvider::Execute(
 {
     if (!CanExecuteOperation(InOperation))
     {
-        if (InOperationCompleteDelegate.IsBound()) InOperationCompleteDelegate.Execute(InOperation, ECommandResult::Failed);
+        InOperationCompleteDelegate.ExecuteIfBound(InOperation, ECommandResult::Failed);
         return ECommandResult::Failed;
     }
-    if (InConcurrency == EConcurrency::Asynchronous && (OperationIs(InOperation, TEXT("CheckIn")) || OperationIs(InOperation, TEXT("Sync"))))
+    if (InConcurrency == EConcurrency::Asynchronous)
     {
-        return QueueAsyncWorkstationOperation(InOperation, InFiles, InOperationCompleteDelegate);
+        // Status checks happen constantly (the Content Browser asks for every visible asset); never make the editor wait on them.
+        if (OperationIs(InOperation, TEXT("UpdateStatus"))) return QueueBackground(FClusterBackgroundCommand::EKind::Status, InOperation, InFiles, InOperationCompleteDelegate);
+        if (IsEngineOperation(InOperation)) return QueueBackground(FClusterBackgroundCommand::EKind::Operation, InOperation, InFiles, InOperationCompleteDelegate);
     }
     return ExecuteSynchronously(InOperation, InFiles, InOperationCompleteDelegate);
 }
 
 bool FClusterSourceControlProvider::CanCancelOperation(const FSourceControlOperationRef& InOperation) const
 {
-    for (const TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe>& Command : PendingCommands)
+    for (const FClusterBackgroundCommandRef& Command : Background)
     {
         if (&Command->Operation.Get() != &InOperation.Get()) continue;
         FScopeLock Lock(&Command->Mutex);
-        return !Command->bFinished;
+        return Command->Kind == FClusterBackgroundCommand::EKind::Operation && !Command->bFinished;
     }
     return false;
 }
 
 void FClusterSourceControlProvider::CancelOperation(const FSourceControlOperationRef& InOperation)
 {
-    for (const TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe>& Command : PendingCommands)
+    for (const FClusterBackgroundCommandRef& Command : Background)
     {
         if (&Command->Operation.Get() != &InOperation.Get()) continue;
         FScopeLock Lock(&Command->Mutex);
@@ -590,59 +639,122 @@ void FClusterSourceControlProvider::CancelOperation(const FSourceControlOperatio
     }
 }
 
+void FClusterSourceControlProvider::FinishBackground(const FClusterBackgroundCommandRef& Command, ECommandResult::Type Result, const FString& Error)
+{
+    if (Command->Kind == FClusterBackgroundCommand::EKind::Status)
+    {
+        if (Result == ECommandResult::Succeeded)
+        {
+            TArray<FClusterFileStatus> Statuses;
+            TMap<FString, TArray<FClusterWorkstationHistoryEntry>> Histories;
+            {
+                FScopeLock Lock(&Command->Mutex);
+                Statuses = MoveTemp(Command->Statuses);
+                Histories = MoveTemp(Command->Histories);
+            }
+            ApplyStatuses(Statuses, Command->FullByRepoPath);
+            for (const TPair<FString, TArray<FClusterWorkstationHistoryEntry>>& Pair : Histories)
+            {
+                if (const FString* Full = Command->FullByRepoPath.Find(Pair.Key)) ApplyHistory(*Full, Pair.Key, Pair.Value);
+            }
+        }
+    }
+    else
+    {
+        if (Result == ECommandResult::Succeeded)
+        {
+            if (Command->Files.Num() > 0) RefreshStatesBlocking(Command->Files);
+            if (Command->bReleaseLocks) ReleaseOwnedLocks(Command->Files);
+        }
+        FinishCheckIn(Command->Operation, Result);
+        if (Command->Notification.IsValid())
+        {
+            const FText Done = Result == ECommandResult::Succeeded
+                ? (OperationIs(Command->Operation, TEXT("CheckIn")) ? LOCTEXT("CheckInDone", "Checked in") : LOCTEXT("SyncDone", "Up to date"))
+                : Result == ECommandResult::Cancelled ? LOCTEXT("OperationCancelled", "Cancelled")
+                : FText::Format(LOCTEXT("OperationFailed", "{0} failed: {1}"), Command->Title, FText::FromString(Error));
+            Command->Notification->SetText(Done);
+            Command->Notification->SetCompletionState(Result == ECommandResult::Succeeded ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
+            Command->Notification->ExpireAndFadeout();
+        }
+    }
+    LastError = Result == ECommandResult::Succeeded ? FString() : Error;
+    Command->Completion.ExecuteIfBound(Command->Operation, Result);
+}
+
 void FClusterSourceControlProvider::Tick()
 {
-    for (int32 Index = PendingCommands.Num() - 1; Index >= 0; --Index)
+    for (int32 Index = Background.Num() - 1; Index >= 0; --Index)
     {
-        const TSharedRef<FClusterAsyncSourceControlCommand, ESPMode::ThreadSafe> Command = PendingCommands[Index];
+        const FClusterBackgroundCommandRef Command = Background[Index];
         bool bFinished = false;
         ECommandResult::Type Result = ECommandResult::Failed;
         FString Error;
+        FClusterWorkstationOperationSnapshot Progress;
         {
             FScopeLock Lock(&Command->Mutex);
             bFinished = Command->bFinished;
             Result = Command->Result;
             Error = Command->Error;
+            Progress = Command->Progress;
         }
-        if (!bFinished) continue;
-
-        if (Result == ECommandResult::Succeeded)
+        if (!bFinished)
         {
-            if (Command->Files.Num() > 0) RefreshStatesBlocking(Command->Files);
-            if (Command->bReleaseLocks) ReleaseOwnedLocks(Command->Files);
-            LastError.Reset();
+            if (Command->Notification.IsValid()) Command->Notification->SetText(ProgressText(Command->Title, Progress));
+            continue;
         }
-        else if (!Error.IsEmpty())
-        {
-            LastError = Error;
-        }
-
-        if (Command->Completion.IsBound()) Command->Completion.Execute(Command->Operation, Result);
-        PendingCommands.RemoveAt(Index);
+        Background.RemoveAt(Index);
+        FinishBackground(Command, Result, Error);
     }
 }
 
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 1 && ENGINE_MINOR_VERSION < 8
+#if ENGINE_MINOR_VERSION >= 8
+TOptional<bool> FClusterSourceControlProvider::HasChangesToCheckIn() const
+{
+    for (const auto& Pair : StateCache)
+    {
+        if (Pair.Value->CanCheckIn()) return true;
+    }
+    return false;
+}
+#else
 TOptional<int> FClusterSourceControlProvider::GetNumLocalChanges() const
 {
     int32 Count = 0;
-    for (const auto& Pair : StateCache) if (Pair.Value->IsModified()) ++Count;
+    for (const auto& Pair : StateCache)
+    {
+        if (Pair.Value->IsModified()) ++Count;
+    }
     return Count;
-}
-#endif
-
-#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
-TOptional<bool> FClusterSourceControlProvider::HasChangesToCheckIn() const
-{
-    for (const auto& Pair : StateCache) if (Pair.Value->CanCheckIn()) return true;
-    return false;
 }
 #endif
 
 #if SOURCE_CONTROL_WITH_SLATE
 TSharedRef<SWidget> FClusterSourceControlProvider::MakeSettingsWidget() const
 {
-    return SNew(STextBlock).Text(GetStatusText());
+    // Cluster Desktop owns the repository, sign-in and Git; there is nothing to configure here.
+    return SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().Padding(2.0f)
+        [
+            SNew(STextBlock).Text(GetStatusText()).AutoWrapText(true)
+        ]
+        + SVerticalBox::Slot().AutoHeight().Padding(2.0f)
+        [
+            SNew(STextBlock)
+                .Text(LOCTEXT("SettingsHint", "Sign in and add this project's repository in Cluster Desktop, then choose Accept Settings."))
+                .AutoWrapText(true)
+                .ColorAndOpacity(FSlateColor::UseSubduedForeground())
+        ]
+        + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(2.0f, 6.0f)
+        [
+            SNew(SButton)
+                .Text(LOCTEXT("OpenDesktop", "Open Cluster Desktop"))
+                .OnClicked_Lambda([]()
+                {
+                    FPlatformProcess::LaunchURL(TEXT("cluster://open/dashboard"), nullptr, nullptr);
+                    return FReply::Handled();
+                })
+        ];
 }
 #endif
 

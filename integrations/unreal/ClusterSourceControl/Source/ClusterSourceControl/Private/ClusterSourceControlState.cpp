@@ -1,5 +1,10 @@
 #include "ClusterSourceControlState.h"
 
+#if SOURCE_CONTROL_WITH_SLATE
+#include "RevisionControlStyle/RevisionControlStyle.h"
+#include "Textures/SlateIcon.h"
+#endif
+
 #define LOCTEXT_NAMESPACE "ClusterSourceControlState"
 
 FClusterSourceControlState::FClusterSourceControlState(FString InFilename)
@@ -28,7 +33,7 @@ void FClusterSourceControlState::UpdateFromWorkstation(
 
 FText FClusterSourceControlState::GetDisplayName() const
 {
-    if (IsCheckedOutOther()) return LOCTEXT("LockedOther", "Locked by another user");
+    if (IsCheckedOutOther()) return LockOwner.IsEmpty() ? LOCTEXT("LockedOther", "Locked by someone else") : FText::Format(LOCTEXT("LockedBy", "Locked by {0}"), FText::FromString(LockOwner));
     if (IsCheckedOut()) return LOCTEXT("LockedOurs", "Locked by you");
     if (State == TEXT("clean")) return LOCTEXT("Clean", "Clean");
     if (State == TEXT("untracked")) return LOCTEXT("Untracked", "Untracked");
@@ -51,6 +56,21 @@ FText FClusterSourceControlState::GetDisplayTooltip() const
     if (bLockable) return FText::Format(LOCTEXT("LockableTooltip", "{0}. This binary asset uses Cluster Desktop Git LFS locking."), GetDisplayName());
     return GetDisplayName();
 }
+
+#if SOURCE_CONTROL_WITH_SLATE
+FSlateIcon FClusterSourceControlState::GetIcon() const
+{
+    // The editor's own revision-control badges, as the Perforce and Git providers use them.
+    const auto Badge = [](const TCHAR* Name) { return FSlateIcon(FRevisionControlStyleManager::GetStyleSetName(), FName(*(FString(TEXT("RevisionControl.")) + Name))); };
+    if (IsCheckedOutOther()) return Badge(TEXT("CheckedOutByOtherUser"));
+    if (IsConflicted()) return Badge(TEXT("Branched"));
+    if (IsAdded()) return Badge(TEXT("OpenForAdd"));
+    if (IsDeleted()) return Badge(TEXT("MarkedForDelete"));
+    if (IsCheckedOut() || IsModified()) return Badge(TEXT("CheckedOut"));
+    if (!bTracked && !IsIgnored() && State == TEXT("untracked")) return Badge(TEXT("NotInDepot"));
+    return FSlateIcon();
+}
+#endif
 
 bool FClusterSourceControlState::CanCheckIn() const
 {

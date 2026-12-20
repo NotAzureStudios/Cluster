@@ -53,14 +53,14 @@ FClusterWorkstationDiscovery FClusterWorkstationClient::ReadDiscovery()
     FString Contents;
     if (!FFileHelper::LoadFileToString(Contents, *DiscoveryFilePath()))
     {
-        Discovery.Error = TEXT("Cluster Desktop Workstation discovery file is unavailable.");
+        Discovery.Error = TEXT("Cluster Desktop isn't running. Open it and sign in.");
         return Discovery;
     }
 
     TSharedPtr<FJsonObject> Json;
     if (!ParseJsonObject(Contents, Json))
     {
-        Discovery.Error = TEXT("Cluster Desktop Workstation discovery file is invalid JSON.");
+        Discovery.Error = TEXT("Cluster Desktop isn't running properly. Restart it.");
         return Discovery;
     }
 
@@ -80,17 +80,17 @@ FClusterWorkstationDiscovery FClusterWorkstationClient::ReadDiscovery()
 
     if (Discovery.Schema != CLUSTER_WORKSTATION_DISCOVERY_SCHEMA || Discovery.Protocol != CLUSTER_WORKSTATION_SOURCE_CONTROL_PROTOCOL)
     {
-        Discovery.Error = TEXT("Cluster Desktop Workstation protocol is incompatible with this Unreal plugin.");
+        Discovery.Error = TEXT("This plugin doesn't match your Cluster Desktop. Update the plugin from Library > Downloads in Cluster Desktop.");
         return Discovery;
     }
     if (!IsLoopbackEndpoint(Discovery.Endpoint))
     {
-        Discovery.Error = TEXT("Cluster Workstation discovery rejected a non-loopback endpoint.");
+        Discovery.Error = TEXT("Cluster Desktop discovery rejected a non-loopback endpoint.");
         return Discovery;
     }
     if (Discovery.Token.Len() < 32)
     {
-        Discovery.Error = TEXT("Cluster Workstation discovery token is missing or invalid.");
+        Discovery.Error = TEXT("Cluster Desktop discovery token is missing or invalid.");
         return Discovery;
     }
 
@@ -118,7 +118,7 @@ void FClusterWorkstationClient::ProbeRuntime(TFunction<void(FClusterWorkstationR
     if (!HasAuthenticatedEndpoint())
     {
         FClusterWorkstationRuntimeStatus Status;
-        Status.Error = DiscoveryError.IsEmpty() ? TEXT("Cluster Desktop Workstation service is unavailable.") : DiscoveryError;
+        Status.Error = DiscoveryError.IsEmpty() ? TEXT("Cluster Desktop isn't running. Open it and sign in.") : DiscoveryError;
         Completion(MoveTemp(Status));
         return;
     }
@@ -136,14 +136,14 @@ void FClusterWorkstationClient::ProbeRuntime(TFunction<void(FClusterWorkstationR
             FClusterWorkstationRuntimeStatus Status;
             if (!bConnectedSuccessfully || !Response.IsValid())
             {
-                Status.Error = TEXT("Cluster Desktop Workstation service is unavailable.");
+                Status.Error = TEXT("Cluster Desktop isn't running. Open it and sign in.");
                 Completion(MoveTemp(Status));
                 return;
             }
 
             if (Response->GetResponseCode() < 200 || Response->GetResponseCode() >= 300)
             {
-                Status.Error = FString::Printf(TEXT("Cluster Workstation returned HTTP %d."), Response->GetResponseCode());
+                Status.Error = FString::Printf(TEXT("Cluster Desktop returned HTTP %d."), Response->GetResponseCode());
                 Completion(MoveTemp(Status));
                 return;
             }
@@ -151,7 +151,7 @@ void FClusterWorkstationClient::ProbeRuntime(TFunction<void(FClusterWorkstationR
             TSharedPtr<FJsonObject> Json;
             if (!ParseJsonObject(Response->GetContentAsString(), Json))
             {
-                Status.Error = TEXT("Cluster Workstation returned invalid JSON.");
+                Status.Error = TEXT("Cluster Desktop returned invalid JSON.");
                 Completion(MoveTemp(Status));
                 return;
             }
@@ -162,7 +162,7 @@ void FClusterWorkstationClient::ProbeRuntime(TFunction<void(FClusterWorkstationR
             if (Status.Protocol != CLUSTER_WORKSTATION_SOURCE_CONTROL_PROTOCOL)
             {
                 Status.bAvailable = false;
-                Status.Error = TEXT("Cluster Workstation protocol is incompatible with this Unreal plugin.");
+                Status.Error = TEXT("This plugin doesn't match your Cluster Desktop. Update the plugin from Library > Downloads in Cluster Desktop.");
             }
             Completion(MoveTemp(Status));
         });
@@ -170,7 +170,7 @@ void FClusterWorkstationClient::ProbeRuntime(TFunction<void(FClusterWorkstationR
     if (!Request->ProcessRequest())
     {
         FClusterWorkstationRuntimeStatus Status;
-        Status.Error = TEXT("Cluster Workstation request could not be started.");
+        Status.Error = TEXT("Cluster Desktop request could not be started.");
         Completion(MoveTemp(Status));
     }
 }
@@ -187,7 +187,7 @@ bool FClusterWorkstationClient::RequestActionBlocking(
     if (!HasAuthenticatedEndpoint())
     {
         OutResponse.ErrorCode = TEXT("WORKSTATION_UNAVAILABLE");
-        OutResponse.ErrorMessage = DiscoveryError.IsEmpty() ? TEXT("Cluster Desktop Workstation service is unavailable.") : DiscoveryError;
+        OutResponse.ErrorMessage = DiscoveryError.IsEmpty() ? TEXT("Cluster Desktop isn't running. Open it and sign in.") : DiscoveryError;
         return false;
     }
 
@@ -227,13 +227,13 @@ bool FClusterWorkstationClient::RequestActionBlocking(
     if (!Response.IsValid())
     {
         OutResponse.ErrorCode = TEXT("WORKSTATION_UNAVAILABLE");
-        OutResponse.ErrorMessage = TEXT("Cluster Workstation returned no response.");
+        OutResponse.ErrorMessage = TEXT("Cluster Desktop didn't answer. Is it still running?");
         return false;
     }
     if (Response->GetResponseCode() < 200 || Response->GetResponseCode() >= 300)
     {
         OutResponse.ErrorCode = TEXT("WORKSTATION_HTTP_ERROR");
-        OutResponse.ErrorMessage = FString::Printf(TEXT("Cluster Workstation returned HTTP %d."), Response->GetResponseCode());
+        OutResponse.ErrorMessage = FString::Printf(TEXT("Cluster Desktop returned HTTP %d."), Response->GetResponseCode());
         return false;
     }
 
@@ -241,7 +241,7 @@ bool FClusterWorkstationClient::RequestActionBlocking(
     if (!ParseJsonObject(Response->GetContentAsString(), Json))
     {
         OutResponse.ErrorCode = TEXT("WORKSTATION_INVALID_JSON");
-        OutResponse.ErrorMessage = TEXT("Cluster Workstation returned invalid JSON.");
+        OutResponse.ErrorMessage = TEXT("Cluster Desktop returned invalid JSON.");
         return false;
     }
 
@@ -260,7 +260,7 @@ bool FClusterWorkstationClient::RequestActionBlocking(
     }
     if (OutResponse.ErrorMessage.IsEmpty())
     {
-        OutResponse.ErrorMessage = TEXT("Cluster Workstation rejected the source-control operation.");
+        OutResponse.ErrorMessage = TEXT("Cluster Desktop rejected the source-control operation.");
     }
     return false;
 }
@@ -279,7 +279,7 @@ bool FClusterWorkstationClient::ResolveRepositoryBlocking(const FString& Project
     const TSharedPtr<FJsonObject>* ResultObject = nullptr;
     if (!Response.Result->TryGetObject(ResultObject) || !ResultObject || !ResultObject->IsValid())
     {
-        OutRepository.Error = TEXT("Cluster Workstation repository resolution returned an invalid payload.");
+        OutRepository.Error = TEXT("Cluster Desktop repository resolution returned an invalid payload.");
         return false;
     }
     (*ResultObject)->TryGetStringField(TEXT("repositoryId"), OutRepository.RepositoryId);
@@ -289,7 +289,7 @@ bool FClusterWorkstationClient::ResolveRepositoryBlocking(const FString& Project
     OutRepository.bValid = !OutRepository.RepositoryId.IsEmpty();
     if (!OutRepository.bValid)
     {
-        OutRepository.Error = TEXT("Cluster Workstation did not return a repository identifier.");
+        OutRepository.Error = TEXT("Cluster Desktop did not return a repository identifier.");
     }
     return OutRepository.bValid;
 }
@@ -301,19 +301,19 @@ bool ParseWorkstationOperation(const TSharedPtr<FJsonValue>& Result, FClusterWor
     OutOperation = FClusterWorkstationOperationSnapshot{};
     if (!Result.IsValid())
     {
-        OutError = TEXT("Cluster Workstation operation response was empty.");
+        OutError = TEXT("Cluster Desktop operation response was empty.");
         return false;
     }
     const TSharedPtr<FJsonObject>* Wrapper = nullptr;
     if (!Result->TryGetObject(Wrapper) || !Wrapper || !Wrapper->IsValid())
     {
-        OutError = TEXT("Cluster Workstation operation response was invalid.");
+        OutError = TEXT("Cluster Desktop operation response was invalid.");
         return false;
     }
     const TSharedPtr<FJsonObject>* Operation = nullptr;
     if (!(*Wrapper)->TryGetObjectField(TEXT("operation"), Operation) || !Operation || !Operation->IsValid())
     {
-        OutError = TEXT("Cluster Workstation operation payload was missing.");
+        OutError = TEXT("Cluster Desktop operation payload was missing.");
         return false;
     }
     (*Operation)->TryGetStringField(TEXT("id"), OutOperation.Id);
@@ -328,7 +328,7 @@ bool ParseWorkstationOperation(const TSharedPtr<FJsonValue>& Result, FClusterWor
     OutOperation.bValid = !OutOperation.Id.IsEmpty();
     if (!OutOperation.bValid)
     {
-        OutError = TEXT("Cluster Workstation operation identifier was missing.");
+        OutError = TEXT("Cluster Desktop operation identifier was missing.");
     }
     return OutOperation.bValid;
 }
@@ -354,7 +354,7 @@ bool FClusterWorkstationClient::RequestHistoryBlocking(
     const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
     if (!Response.Result->TryGetArray(Values) || !Values)
     {
-        OutError = TEXT("Cluster Workstation returned an invalid history payload.");
+        OutError = TEXT("Cluster Desktop returned an invalid history payload.");
         return false;
     }
     for (const TSharedPtr<FJsonValue>& Value : *Values)
@@ -392,13 +392,13 @@ bool FClusterWorkstationClient::MaterializeRevisionBlocking(
     const TSharedPtr<FJsonObject>* Object = nullptr;
     if (!Response.Result->TryGetObject(Object) || !Object || !Object->IsValid())
     {
-        OutError = TEXT("Cluster Workstation returned an invalid revision materialization payload.");
+        OutError = TEXT("Cluster Desktop returned an invalid revision materialization payload.");
         return false;
     }
     (*Object)->TryGetStringField(TEXT("materializedPath"), OutPath);
     if (OutPath.IsEmpty())
     {
-        OutError = TEXT("Cluster Workstation did not return a materialized revision path.");
+        OutError = TEXT("Cluster Desktop did not return a materialized revision path.");
         return false;
     }
     return true;

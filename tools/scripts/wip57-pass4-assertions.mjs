@@ -46,7 +46,7 @@ const checks = [
   ["Unreal provider has explicit file-state object", stateHeader.includes("public ISourceControlState") && state.includes("UpdateFromWorkstation")],
   ["Unreal state models conflicting files", stateHeader.includes('State == TEXT("conflicted")')],
   ["Unreal state models other-user locks", state.includes('LockOwnership == TEXT("theirs")') && state.includes("LockOwner")],
-  ["UE 5.8 final-method break is guarded", providerHeader.includes("ENGINE_MINOR_VERSION < 8") && providerHeader.includes("UsesSoftRevertOnDelete")],
+  ["UE 5.8 final-method break is guarded", /#if ENGINE_MINOR_VERSION >= 8\n[^#]*UsesSoftRevertOnDelete[^#]*#else\n[^#]*IsAtLatestRevision/.test(providerHeader)],
   ["UE 5.8 change-state methods are implemented", providerHeader.includes("HasChangesToSync") && providerHeader.includes("HasChangesToCheckIn") && provider.includes("HasChangesToCheckIn")],
   ["UE 5.7+ branch accessor is represented", providerHeader.includes("GetStateBranchAtIndex")],
   ["Unreal loopback discovery remains authenticated", client.includes("source-control-endpoint.json") && client.includes("Authorization") && client.includes("Bearer")],

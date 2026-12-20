@@ -29,7 +29,7 @@ if (!unrealProviderHeader.includes("public ISourceControlProvider") || !unrealMo
 if (!unrealProvider.includes('TEXT("files.status")') || !unrealProvider.includes('TEXT("files.checkout")') || !unrealProvider.includes('TEXT("changes.commit")')) failures.push("Unreal provider is missing Workstation-backed source-control operations.");
 if (!unrealClient.includes('TEXT("repository.resolve")')) failures.push("Unreal provider cannot resolve the trusted repository containing the Unreal project.");
 if (!unrealProviderHeader.includes("UsesFileRevisions() const override { return true; }") || !unrealProvider.includes("HydrateHistoryBlocking")) failures.push("Unreal provider revision/history adapter is incomplete.");
-if (!unrealProvider.includes("QueueAsyncWorkstationOperation") || !unrealProvider.includes("StartOperationBlocking") || !unrealProvider.includes("GetOperationStatusBlocking") || !unrealProvider.includes("CancelOperationBlocking")) failures.push("Unreal provider asynchronous Workstation execution is incomplete.");
+if (!unrealProvider.includes("QueueBackground") || !unrealProvider.includes("StartOperationBlocking") || !unrealProvider.includes("GetOperationStatusBlocking") || !unrealProvider.includes("CancelOperationBlocking")) failures.push("Unreal provider asynchronous Workstation execution is incomplete.");
 
 const discordService = read("apps/server/src/domains/integrations/discord-production-service.ts");
 const discordRuntime = read("apps/server/src/app/server-discord-runtime.ts");

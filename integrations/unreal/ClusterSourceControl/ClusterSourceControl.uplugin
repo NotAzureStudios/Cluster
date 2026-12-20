@@ -1,9 +1,9 @@
 {
   "FileVersion": 3,
-  "Version": 4,
-  "VersionName": "0.4.0",
+  "Version": 5,
+  "VersionName": "0.5.0",
   "FriendlyName": "Cluster Source Control",
-  "Description": "Cluster Desktop Workstation-backed Git/Git LFS source control provider for Unreal Engine.",
+  "Description": "Revision control through Cluster Desktop: Git and Git LFS locks, with sign-in handled by the app.",
   "Category": "Source Control",
   "CreatedBy": "Cluster Studio",
   "CanContainContent": false,
