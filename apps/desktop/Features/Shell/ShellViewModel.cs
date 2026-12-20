@@ -210,7 +210,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ]),
         new("WORK", [new("boards", "Boards", "layout-kanban", "board"), new("whiteboards", "Whiteboards", "chalkboard", "whiteboard"), new("source", "Source control", "git-branch", null)]),
         new("PLAN", [new("calendar", "Calendar", "calendar", "calendar", "calendarEnabled"), new("timeline", "Timeline", "timeline", "timeline", "timelineEnabled"), new("scheduler", "Scheduler", "clock", "scheduler", "schedulerEnabled")]),
-        new("LIBRARY", [new("library", "Library", "books", "library", "libraryEnabled"), new("packets", "Packets", "packages", "packets", "packetsEnabled"), new("inventory", "Inventory", "box", "inventory"), new("channels", "Channels", "video", "channels")]),
+        new("LIBRARY", [new("library", "Library", "books", "library", "libraryEnabled"), new("packets", "Packets", "packages", "packets", "packetsEnabled"), new("records", "My records", "id-badge-2", "myRecords"), new("inventory", "Inventory", "box", "inventory"),
+            new("channels", "Channels", "video", "channels"), new("downloads", "Downloads", "download", "downloads")]),
     ];
 
     public Section AdminSection { get; } = new("admin", "Admin", "settings", "admin", adminOnly: true);

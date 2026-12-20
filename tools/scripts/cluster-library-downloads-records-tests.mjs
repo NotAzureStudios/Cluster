@@ -19,6 +19,12 @@ check("Downloads and My records are Library pages for everyone", () => {
   const shell = read("packages/renderer/src/features/application/ClusterApplication.tsx");
   assert.match(shell, /\{screen === "myRecords" && <LazyMyRecordsPage section=\{routeSection\}/);
   assert.match(shell, /\{screen === "downloads" && <LazyDownloadsPage \/>\}/);
+  // The Desktop sidebar lists the same Library pages.
+  const desktop = read("apps/desktop/Features/Shell/ShellViewModel.cs");
+  assert.match(desktop, /new\("records", "My records", "id-badge-2", "myRecords"\)/);
+  assert.match(desktop, /new\("downloads", "Downloads", "download", "downloads"\)/);
+  const icons = read("apps/desktop/Theme/Icons.axaml");
+  for (const name of ["id-badge-2", "download"]) assert.match(icons, new RegExp(`x:Key="Icon\\.${name}"`));
 });
 
 check("My records holds personal records and assigned forms; Packets no longer does", () => {
