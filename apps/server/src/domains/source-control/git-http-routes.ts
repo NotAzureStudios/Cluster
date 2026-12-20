@@ -35,6 +35,11 @@ type Level = "none" | "view" | "contribute" | "manage";
 type Actor = { user: any; role: string | null; tokenId: string };
 type Target = { repository: any; root: string; level: Level; policies: any[]; defaultBranch: string };
 
+/** Tokens that still sign Git in: not revoked and not expired. Expired ones are dead weight, not a listing. */
+export function liveGitTokens(userId: string, now = new Date()) {
+  return { credentialType: GIT_TOKEN_TYPE, createdById: userId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
+}
+
 export function gitTokenHash(token: string) {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -493,7 +498,7 @@ export function registerGitHttpRoutes(deps: {
   deps.app.get("/api/source-control/git-access", async (request, reply) => {
     const user = await deps.getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
-    const tokens = await deps.prisma.serviceCredential.findMany({ where: { credentialType: GIT_TOKEN_TYPE, createdById: user.id, revokedAt: null }, orderBy: { createdAt: "desc" }, take: 50 });
+    const tokens = await deps.prisma.serviceCredential.findMany({ where: liveGitTokens(user.id), orderBy: { createdAt: "desc" }, take: 50 });
     return { ok: true, baseUrl: `${await publicOrigin(request)}/git`, username: user.username || null, tokens: tokens.map(serializeToken) };
   });
 
@@ -501,7 +506,7 @@ export function registerGitHttpRoutes(deps: {
     const user = await deps.getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
     const body = z.object({ name: z.string().trim().min(1).max(80), expiresInDays: z.number().int().min(1).max(3650).nullable().optional() }).parse(request.body || {});
-    const count = await deps.prisma.serviceCredential.count({ where: { credentialType: GIT_TOKEN_TYPE, createdById: user.id, revokedAt: null } });
+    const count = await deps.prisma.serviceCredential.count({ where: liveGitTokens(user.id) });
     if (count >= 20) return reply.code(409).send({ ok: false, code: "GIT_TOKEN_LIMIT", error: "Revoke an old token first (20 maximum)." });
     const token = `clu_${crypto.randomBytes(32).toString("base64url")}`;
     const row = await deps.prisma.serviceCredential.create({ data: {

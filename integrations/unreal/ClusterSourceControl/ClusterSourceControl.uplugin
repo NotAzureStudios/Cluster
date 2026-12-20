@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 3,
-  "VersionName": "0.3.0",
+  "Version": 4,
+  "VersionName": "0.4.0",
   "FriendlyName": "Cluster Source Control",
   "Description": "Cluster Desktop Workstation-backed Git/Git LFS source control provider for Unreal Engine.",
   "Category": "Source Control",

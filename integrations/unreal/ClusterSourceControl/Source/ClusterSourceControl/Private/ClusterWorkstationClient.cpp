@@ -7,6 +7,7 @@
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Misc/FileHelper.h"
+#include "HAL/PlatformMisc.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -14,9 +15,16 @@
 
 namespace
 {
+// Cluster Desktop's Git engine writes this in the user's home folder (%USERPROFILE% on
+// Windows). FPlatformProcess::UserDir() is Documents on Windows, so it isn't used here.
 FString DiscoveryFilePath()
 {
-    return FPaths::Combine(FPlatformProcess::UserDir(), TEXT(".cluster"), TEXT("workstation"), TEXT("source-control-endpoint.json"));
+    FString Home = FPlatformMisc::GetEnvironmentVariable(PLATFORM_WINDOWS ? TEXT("USERPROFILE") : TEXT("HOME"));
+    if (Home.IsEmpty())
+    {
+        Home = FPlatformProcess::UserDir();
+    }
+    return FPaths::Combine(Home, TEXT(".cluster"), TEXT("workstation"), TEXT("source-control-endpoint.json"));
 }
 
 bool IsLoopbackEndpoint(const FString& Endpoint)

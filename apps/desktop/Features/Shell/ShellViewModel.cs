@@ -298,6 +298,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         await ApplyStudioToolsAsync(client);
         await SignInGitAsync(client);
         await StartLibraryAsync();
+        _ = KeepGitSignedInAsync(client);
+    }
+
+    /// <summary>Re-checks this computer's Git token twice a day while Cluster stays open on this server.</summary>
+    async Task KeepGitSignedInAsync(ServerClient client)
+    {
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromHours(12));
+            if (Server != client) return;
+            await SignInGitAsync(client);
+        }
     }
 
     async Task LoadUserPictureAsync(User user)
@@ -396,10 +408,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             var access = await client.GitAccessAsync();
             if (access.BaseUrl.Length > 0) CloneHint = access.BaseUrl.TrimEnd('/') + "/project.git";
             var token = _store.GitToken(url);
-            if (token is null || !access.TokenIds.Contains(token.Value.Id))
+            // A token that's gone, or expires within a month, is replaced before Git notices.
+            var live = token is { } saved && access.Tokens.TryGetValue(saved.Id, out var expires) && (expires is null || expires > DateTimeOffset.UtcNow.AddDays(30));
+            if (!live)
             {
+                var old = token;
                 token = await client.CreateGitTokenAsync($"Cluster desktop on {Environment.MachineName}");
                 _store.SetGitToken(url, token);
+                if (old is { } previous && access.Tokens.ContainsKey(previous.Id)) await client.RevokeGitTokenAsync(previous.Id);
             }
             await _engine.SetCredentialsAsync(client.BaseUrl, access.Username, token.Value.Token);
         }

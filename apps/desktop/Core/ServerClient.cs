@@ -23,7 +23,8 @@ public sealed record User(string Id, string Username, string? DisplayName, strin
 
 public sealed record SignInResult(User? User, string? MfaChallenge);
 
-public sealed record GitAccess(string BaseUrl, string Username, IReadOnlyList<string> TokenIds);
+/// <summary>The server's Git address and your live tokens, by id, with when each expires (null: never).</summary>
+public sealed record GitAccess(string BaseUrl, string Username, IReadOnlyDictionary<string, DateTimeOffset?> Tokens);
 
 /// <summary>
 /// Talks to one Cluster server the way the iOS app does: a session cookie, a CSRF
@@ -103,8 +104,11 @@ public sealed class ServerClient : IDisposable
     public async Task<GitAccess> GitAccessAsync(CancellationToken ct = default)
     {
         var reply = await SendAsync(HttpMethod.Get, "/api/source-control/git-access", null, ct);
-        var ids = reply?["tokens"]?.AsArray().Select(t => t?["id"]?.GetValue<string>()).OfType<string>().ToList() ?? [];
-        return new GitAccess(reply?["baseUrl"]?.GetValue<string>() ?? "", reply?["username"]?.GetValue<string>() ?? "", ids);
+        var tokens = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);
+        foreach (var token in reply?["tokens"]?.AsArray().OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+            if (token["id"]?.GetValue<string>() is { } id)
+                tokens[id] = DateTimeOffset.TryParse(token["expiresAt"]?.GetValue<string>(), out var expires) ? expires : null;
+        return new GitAccess(reply?["baseUrl"]?.GetValue<string>() ?? "", reply?["username"]?.GetValue<string>() ?? "", tokens);
     }
 
     /// <summary>A personal Git token for this computer, so Git can clone and push here.</summary>

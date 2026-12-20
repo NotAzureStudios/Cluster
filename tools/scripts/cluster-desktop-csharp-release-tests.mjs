@@ -101,4 +101,26 @@ check("The engine settles conflicts and never waits on an editor", () => {
   assert.ok(!forwarded.includes('"git.local.open"'), "the web screens can't open local files through the engine");
 });
 
+const gitRoutes = await import(new URL("../../apps/server/dist/domains/source-control/git-http-routes.js", import.meta.url).href);
+check("Desktop's Git token is replaced before it expires", () => {
+  const now = new Date("2026-12-20T00:00:00Z");
+  assert.deepEqual(gitRoutes.liveGitTokens("u1", now), { credentialType: "git_token", createdById: "u1", revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] });
+  const server = read("apps/server/src/domains/source-control/git-http-routes.ts");
+  assert.match(server, /findMany\(\{ where: liveGitTokens\(user\.id\)/);
+  assert.match(server, /count\(\{ where: liveGitTokens\(user\.id\) \}\)/);
+  const shell = read("apps/desktop/Features/Shell/ShellViewModel.cs");
+  assert.match(shell, /expires is null \|\| expires > DateTimeOffset\.UtcNow\.AddDays\(30\)/);
+  assert.match(shell, /if \(old is \{ \} previous && access\.Tokens\.ContainsKey\(previous\.Id\)\) await client\.RevokeGitTokenAsync\(previous\.Id\);/);
+  assert.match(shell, /_ = KeepGitSignedInAsync\(client\);/);
+});
+
+check("The Unreal plugin finds the Git engine where Desktop and the engine put it", () => {
+  // Engine: ~/.cluster/workstation/source-control-endpoint.json. Desktop reads the same file.
+  assert.match(read("apps/workstation-go/main.go"), /return filepath\.Join\(home, "\.cluster", "workstation"\)/);
+  assert.match(read("apps/desktop/Core/Workstation.cs"), /Path\.Combine\(home, "\.cluster", "workstation", "source-control-endpoint\.json"\)/);
+  const plugin = read("integrations/unreal/ClusterSourceControl/Source/ClusterSourceControl/Private/ClusterWorkstationClient.cpp");
+  assert.match(plugin, /GetEnvironmentVariable\(PLATFORM_WINDOWS \? TEXT\("USERPROFILE"\) : TEXT\("HOME"\)\)/);
+  assert.match(plugin, /FPaths::Combine\(Home, TEXT\("\.cluster"\), TEXT\("workstation"\), TEXT\("source-control-endpoint\.json"\)\)/);
+});
+
 console.log(`cluster-desktop-csharp-release-tests: ${count} checks passed`);

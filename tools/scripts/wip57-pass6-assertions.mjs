@@ -54,7 +54,7 @@ const checks = [
   ["Async provider completion is drained from Tick", provider.includes("void FClusterSourceControlProvider::Tick()") && provider.includes("Completion.Execute")],
   ["Provider exposes operation cancellation", provider.includes("CanCancelOperation") && provider.includes("CancelOperation") && provider.includes("bCancelRequested")],
   ["Async source-control worker never spawns Git", !provider.includes("CreateProc") && !provider.includes("FPlatformProcess::ExecProcess")],
-  ["Plugin source version advanced for Pass 6", plugin.Version >= 3 && plugin.VersionName === "0.3.0"],
+  ["Plugin source version advanced for Pass 6", plugin.Version >= 3 && /^0\.([3-9]|[1-9][0-9])\./.test(plugin.VersionName)],
   ["Pass 6 source-foundation gate is wired", pkg.scripts?.["verify:source-foundation"]?.includes("wip57:pass6:assertions")],
 ];
 
