@@ -175,6 +175,7 @@ model User {
   personnelRecordActions PersonnelRecordAction[] @relation("PersonnelRecordActionUser")
   personnelRecordAccessEvents PersonnelRecordAccessEvent[] @relation("PersonnelRecordAccessActor")
 
+  sponsorContacts SponsorContact[]
   @@index([accountState, lockedUntil])
   @@index([pinLockedUntil])
   @@index([archived, updatedAt])
@@ -973,6 +974,8 @@ model Project {
   libraryFolder LibraryItem? @relation("ProjectLibraryFolder", fields: [libraryFolderId], references: [id], onDelete: SetNull)
   departmentId String?
   department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  channelPlan ChannelVideoPlan?
 
   @@index([workspaceId, archived, updatedAt])
   @@index([workspaceId, status, archived, updatedAt])
@@ -5191,6 +5194,7 @@ model YouTubeChannel {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  plans    ChannelVideoPlan[]
   videos   YouTubeVideo[]
   comments YouTubeComment[]
   days     YouTubeChannelDay[]
@@ -5259,6 +5263,8 @@ model YouTubeComment {
   status          String    @default("new")
   doneById        String?
   doneAt          DateTime?
+  /// The card made from this comment, if any.
+  cardId          String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -5372,4 +5378,159 @@ model BiometricKey {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+}
+
+/// A project made for a channel: when it should go out, its upload checklist and its Shorts.
+model ChannelVideoPlan {
+  id        String    @id @default(cuid())
+  projectId String    @unique
+  channelId String
+  plannedAt DateTime?
+  /// Upload checklist ticks: a JSON object of item key to true.
+  checklist String    @default("{}")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  clips   ChannelClip[]
+
+  @@index([channelId, plannedAt])
+}
+
+/// A Short cut from a project's video: the range it comes from, and the Short once it's up.
+model ChannelClip {
+  id           String   @id @default(cuid())
+  planId       String
+  title        String
+  startSeconds Int      @default(0)
+  endSeconds   Int      @default(0)
+  /// planned, cut or published.
+  status       String   @default("planned")
+  /// The Short's YouTube ID once it's published.
+  videoId      String?
+  position     Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  plan ChannelVideoPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, position])
+}
+
+/// A title or thumbnail that was live on a video from startedAt until the next one of the same kind.
+model YouTubeVariant {
+  id          String   @id @default(cuid())
+  /// YouTube's video ID.
+  videoId     String
+  /// title or thumbnail.
+  kind        String
+  /// The title, or what the thumbnail showed.
+  value       String
+  imageUrl    String?
+  /// manual, or sync when Cluster noticed a new title.
+  source      String   @default("manual")
+  startedAt   DateTime
+  createdById String?
+  /// Results once the period is over, as JSON; a live period is always fetched fresh.
+  statsJson   String?
+  createdAt   DateTime @default(now())
+
+  @@index([videoId, kind, startedAt])
+}
+
+model Sponsor {
+  id        String   @id @default(cuid())
+  name      String
+  website   String?
+  notes     String?
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deals    SponsorDeal[]
+  contacts SponsorContact[]
+
+  @@index([archived, name])
+}
+
+/// A client account that sees this sponsor's deals in the client portal.
+model SponsorContact {
+  id        String   @id @default(cuid())
+  sponsorId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sponsorId, userId])
+  @@index([userId])
+}
+
+model SponsorDeal {
+  id         String    @id @default(cuid())
+  sponsorId  String
+  title      String
+  /// negotiating, signed, live, complete or cancelled.
+  status     String    @default("negotiating")
+  valueCents Int       @default(0)
+  currency   String    @default("USD")
+  startsAt   DateTime?
+  endsAt     DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  sponsor      Sponsor              @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  deliverables SponsorDeliverable[]
+  invoices     SponsorInvoice[]
+
+  @@index([sponsorId, status])
+}
+
+/// Something the studio owes a sponsor: a read in a video, a dedicated video, a Short or a post.
+model SponsorDeliverable {
+  id           String    @id @default(cuid())
+  dealId       String
+  /// integration, dedicated, short, post or other.
+  kind         String    @default("integration")
+  title        String
+  dueAt        DateTime?
+  /// planned, drafting, review, changes, approved or published.
+  status       String    @default("planned")
+  projectId    String?
+  /// YouTube's ID of the video it went out in.
+  videoId      String?
+  /// What the sponsor reviews: an unlisted video or a file link.
+  draftUrl     String?
+  draftNote    String?
+  /// The sponsor's last answer on the draft.
+  reviewNote   String?
+  reviewedAt   DateTime?
+  reviewedById String?
+  position     Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  deal SponsorDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId, position])
+  @@index([projectId])
+}
+
+model SponsorInvoice {
+  id          String    @id @default(cuid())
+  dealId      String
+  number      String?
+  amountCents Int
+  dueAt       DateTime?
+  sentAt      DateTime?
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  deal SponsorDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId])
 }

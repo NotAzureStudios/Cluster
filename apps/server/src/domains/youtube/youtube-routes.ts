@@ -227,9 +227,15 @@ export function registerYouTubeRoutes(deps: Deps) {
       prisma.youTubeComment.findMany({ where: { ...scope, publishedAt: { gte: new Date(Date.now() - 28 * 86_400_000) } }, select: { text: true, authorChannelId: true, authorName: true }, take: 1000 }),
     ]);
     const titles = new Map<string, string>((await prisma.youTubeVideo.findMany({ where: { videoId: { in: [...new Set(comments.map((comment: any) => comment.videoId))] } }, select: { videoId: true, title: true } })).map((row: any) => [row.videoId, row.title]));
+    const cardIds = comments.map((comment: any) => comment.cardId).filter(Boolean);
+    const cards = new Map<string, any>(cardIds.length ? (await prisma.card.findMany({ where: { id: { in: cardIds } }, select: { id: true, title: true, list: { select: { board: { select: { id: true, projectId: true } } } } } })).map((card: any) => [card.id, card]) : []);
     reply.header("Cache-Control", "no-store");
     return { ok: true, counts: { new: fresh, questions, requests, done }, phrases: repeatedPhrases(recent),
-      comments: comments.map((comment: any) => ({ ...comment, flags: comment.flags ? comment.flags.split(",") : [], videoTitle: titles.get(comment.videoId) || null })) };
+      comments: comments.map((comment: any) => {
+        const card = comment.cardId ? cards.get(comment.cardId) : null;
+        return { ...comment, flags: comment.flags ? comment.flags.split(",") : [], videoTitle: titles.get(comment.videoId) || null,
+          card: card ? { id: card.id, title: card.title, boardId: card.list.board.id, projectId: card.list.board.projectId } : null };
+      }) };
   });
 
   app.patch("/api/youtube/comments/:commentId", async (request: any, reply: any) => {
@@ -268,17 +274,5 @@ export function registerYouTubeRoutes(deps: Deps) {
     const changed = await prisma.youTubeVideo.updateMany({ where: { videoId }, data: { projectId: body.projectId } });
     if (!changed.count) return reply.code(404).send({ ok: false, code: "YOUTUBE_VIDEO_NOT_FOUND" });
     return { ok: true };
-  });
-
-  // A project's published videos and how they're doing.
-  app.get("/api/projects/:projectId/youtube", async (request: any, reply: any) => {
-    const { projectId } = z.object({ projectId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).parse(request.params);
-    const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) return reply.code(404).send({ ok: false, code: "PROJECT_NOT_FOUND" });
-    if (!(await authorization.requireTarget(request, reply, "project", project.id, project, "view"))) return;
-    if (!(await tool(request, reply, "view"))) return;
-    const videos = await prisma.youTubeVideo.findMany({ where: { projectId }, orderBy: { publishedAt: "desc" }, take: 50 });
-    reply.header("Cache-Control", "no-store");
-    return { ok: true, videos: videos.map(serializeVideo) };
   });
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AudiencePanels, Bars, duration, SOURCE, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import { PublishChecklist } from "./YouTubeWorkTabs";
+import { VariantTests } from "./YouTubeChannelWork";
 import { LibraryIcon } from "../../components/LibraryIcon";
 import { api, apiErrorPresentation } from "../../core/api";
 
@@ -99,6 +100,7 @@ export function VideoAnalytics({ video, typicalFirstWeek, onBack }: { video: Ins
     <div className="yt__grid">
       {data ? <section className="yt__panel"><header><strong>Retention</strong></header><RetentionCurve points={data.retention} /></section> : null}
       <PublishChecklist videoId={video.videoId} />
+      <VariantTests videoId={video.videoId} />
     </div>
     {error ? <p className="muted">{error}</p> : !data ? <p className="muted">Loading…</p> : <>
       <div className="yt__grid">

@@ -7,6 +7,7 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { OutlierBadge, VideoAnalytics } from "./YouTubeInsights";
 import { CommentsInbox, UploadPlanner } from "./YouTubeWorkTabs";
+import { SponsorsPanel } from "./YouTubeSponsors";
 import { CHANNEL_VIDEO_OPEN_EVENT, takePendingChannelVideo } from "./youtube-navigation";
 import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import { YouTubeErrorText } from "./youtube-errors";
@@ -21,7 +22,7 @@ type Video = { videoId: string; title: string; publishedAt: string | null; publi
 type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals | null }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number; unit: "day" | "week" | "month" }>; videos: Video[]; typicalFirstWeek: number | null };
 type Range = "7" | "28" | "90" | "365" | "0";
 type Metric = "views" | "watchMinutes" | "subscribers";
-type Tab = "overview" | "content" | "audience" | "comments" | "planner" | "revenue";
+type Tab = "overview" | "content" | "audience" | "comments" | "planner" | "sponsors" | "revenue";
 const RANGES: Array<{ value: Range; label: string }> = [{ value: "7", label: "7D" }, { value: "28", label: "28D" }, { value: "90", label: "90D" }, { value: "365", label: "1Y" }, { value: "0", label: "All" }];
 
 const compact = (value: number) => Intl.NumberFormat(undefined, { notation: value >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
@@ -148,7 +149,7 @@ function ChannelAnalytics({ analytics, canEdit, report, projects, onLinkProject 
     : sort === "outliers" ? [...analytics.videos].filter((video) => video.outlier != null).sort((a, b) => (b.outlier || 0) - (a.outlier || 0))
     : analytics.videos, [analytics.videos, sort]);
   const projectOptions = useMemo(() => [{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))], [projects]);
-  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Content" }, { value: "audience", label: "Audience" }, { value: "comments", label: "Comments" }, { value: "planner", label: "Planner" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
+  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Content" }, { value: "audience", label: "Audience" }, { value: "comments", label: "Comments" }, { value: "planner", label: "Planner" }, { value: "sponsors", label: "Sponsors" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
   const shown = tab === "revenue" && !data?.revenue ? "overview" : tab;
   const unit = analytics.series[0]?.unit || "day";
   const waiting = !report ? <p className="muted">Loading…</p> : report.error ? <p className="muted">{report.error}</p> : null;
@@ -195,8 +196,9 @@ function ChannelAnalytics({ analytics, canEdit, report, projects, onLinkProject 
       {data ? <DiscoveryPanels report={data} /> : waiting}
     </> : shown === "content" ? data ? <ContentPanels report={data}>{table}</ContentPanels> : <>{waiting}{table}</>
     : shown === "audience" ? data ? <AudiencePanels report={data} /> : waiting
-    : shown === "comments" ? <CommentsInbox channelId={analytics.channel.id} canEdit={canEdit} />
-    : shown === "planner" ? <UploadPlanner videos={analytics.videos} typicalFirstWeek={analytics.typicalFirstWeek} />
+    : shown === "comments" ? <CommentsInbox channelId={analytics.channel.id} canEdit={canEdit} projects={projects} />
+    : shown === "sponsors" ? <SponsorsPanel projects={projects} videos={analytics.videos} />
+    : shown === "planner" ? <UploadPlanner channelId={analytics.channel.id} videos={analytics.videos} typicalFirstWeek={analytics.typicalFirstWeek} />
     : data?.revenue ? <RevenuePanels report={data} /> : null}
   </>;
 }

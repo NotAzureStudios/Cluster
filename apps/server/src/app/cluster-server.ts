@@ -1,4 +1,6 @@
 import { registerInventoryAssetExtras } from "../domains/inventory/inventory-asset-extras.js";
+import { registerChannelPlanRoutes } from "../domains/youtube/channel-plan-routes.js";
+import { registerSponsorRoutes } from "../domains/youtube/sponsor-routes.js";
 import { registerYouTubeRoutes } from "../domains/youtube/youtube-routes.js";
 import { registerPushRoutes } from "../domains/push/push-routes.js";
 import { registerBiometricKeyRoutes } from "../domains/auth/biometric-keys.js";
@@ -311,6 +313,11 @@ const commandRuntime = new ClusterCommandRuntime({
     });
   },
 });
+/** Everyone who manages Channels: alerts, digests and sponsor answers go to them. */
+const youtubeManagers = async () => {
+  const users = await prisma.user.findMany({ where: { archived: false, accountState: { notIn: ["SUSPENDED", "DISABLED", "LOCKED", "PRIVACY_ERASED"] } }, include: { memberships: { take: 1 } }, take: 2000 });
+  return users.filter((user: any) => authorization.hasToolPermission(user, user.memberships?.[0]?.role || null, "youtube", "manage")).map((user: any) => user.id);
+};
 let integrationsRuntime: ReturnType<typeof createServerIntegrationsRuntime> | null = null;
 const { projectAutomation, jobQueue, operationRuntime, studioAutomation, jobRuntime, jobWorker } = createServerAutomationJobRuntime({
   prisma, events: eventRuntime,
@@ -319,10 +326,7 @@ const { projectAutomation, jobQueue, operationRuntime, studioAutomation, jobRunt
     return canAccessCalendarEventAsActor(authorization, { user, decorated, role: decorated?.workspaceRole || null }, event, "view");
   },
   logActivity: (input) => activityService.record(input as any), logger: app.log, backgroundTasks,
-  youtubeManagers: async () => {
-    const users = await prisma.user.findMany({ where: { archived: false, accountState: { notIn: ["SUSPENDED", "DISABLED", "LOCKED", "PRIVACY_ERASED"] } }, include: { memberships: { take: 1 } }, take: 2000 });
-    return users.filter((user: any) => authorization.hasToolPermission(user, user.memberships?.[0]?.role || null, "youtube", "manage")).map((user: any) => user.id);
-  },
+  youtubeManagers,
   readSettings: (force) => readSettings(force), notifications: notificationService,
   onboarding: { runLifecycle: ({ now, limit } = {}) => runStudioOnboardingLifecycleTick({ prisma, logActivity, now, limit }) },
   forms: { runLifecycle: ({ now, maxDeliveries } = {}) => runStudioFormReminderTick({ prisma, logActivity, now, maxDeliveries }) },
@@ -685,6 +689,8 @@ registerYouTubeRoutes({
     return user ? decorateUserForClient(user) : null;
   },
 });
+registerChannelPlanRoutes({ app, prisma, authorization, logActivity });
+registerSponsorRoutes({ app, prisma, authorization, getCurrentUser, readSettings: () => readSettings(), managers: youtubeManagers });
 const push = registerPushRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, notifications: notificationService,
   logger: { warn: (data, message) => app.log.warn(data, message) } });
 notificationService.addExternalDeliveryHandler((record: any) => { void push.deliver(record); });

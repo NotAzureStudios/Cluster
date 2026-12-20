@@ -229,7 +229,7 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
         </section>
         </div>
         <div className="pv-col">
-        <ProjectYouTubeCard projectId={project.id} />
+        <ProjectYouTubeCard projectId={project.id} isVideo={isVideoType} />
         <section className="pv-card">
           <header><h3>Activity</h3>{newActivity ? <span className="pv-count pv-count--new">{newActivity} new</span> : null}{attentionItems.length ? null : <ClusterIconButton size="compact" className="pv-refresh" label={loading ? "Refreshing" : "Refresh"} disabled={loading} onClick={onRefresh}><ClusterIcon name="refresh" /></ClusterIconButton>}</header>
           {dashboard?.activity.length

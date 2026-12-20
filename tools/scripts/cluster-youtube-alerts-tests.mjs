@@ -58,6 +58,6 @@ const sync = fs.readFileSync(new URL("../../apps/server/src/domains/youtube/yout
 check("scheduled syncs load historyAt", /syncAllYouTubeChannels[\s\S]*?select: \{[^}]*historyAt: true/.test(sync));
 check("alerts never fail a sync", /sendChannelAlerts\([\s\S]*?\.catch\(\(error\) => \{ if \(error instanceof YouTubeReauthError\) throw error; \}\)/.test(sync));
 const server = fs.readFileSync(new URL("../../apps/server/src/app/cluster-server.ts", import.meta.url), "utf8");
-check("managers are everyone with Channels manage", /youtubeManagers:[\s\S]*?hasToolPermission\(user, [^)]*"youtube", "manage"\)/.test(server));
+check("managers are everyone with Channels manage", /const youtubeManagers = async[\s\S]*?hasToolPermission\(user, [^)]*"youtube", "manage"\)/.test(server));
 
 console.log(`\n${passed} Channels alert checks passed`);

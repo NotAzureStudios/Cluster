@@ -4,8 +4,9 @@ import { LibraryIcon } from "../../components/LibraryIcon";
 import { api, apiErrorPresentation } from "../../core/api";
 import { compact } from "./YouTubeInsights";
 import { Tile } from "./YouTubeAnalyticsTabs";
+import { CommentCard, ProductionPlans } from "./YouTubeChannelWork";
 
-type Comment = { id: string; videoId: string; videoTitle: string | null; authorName: string; authorAvatarUrl: string | null; text: string; likeCount: number; replyCount: number; publishedAt: string; flags: string[]; status: "new" | "done" };
+type Comment = { id: string; videoId: string; videoTitle: string | null; authorName: string; authorAvatarUrl: string | null; text: string; likeCount: number; replyCount: number; publishedAt: string; flags: string[]; status: "new" | "done"; card: { id: string; title: string; boardId: string; projectId: string } | null };
 type View = "new" | "questions" | "requests" | "done";
 type Inbox = { counts: Record<View, number>; phrases: Array<{ phrase: string; people: number }>; comments: Comment[] };
 
@@ -15,11 +16,12 @@ const ago = (value: string) => {
 };
 
 /** Comments to read and clear, flagged by rule: questions and video requests. */
-export function CommentsInbox({ channelId, canEdit }: { channelId: string; canEdit: boolean }) {
+export function CommentsInbox({ channelId, canEdit, projects }: { channelId: string; canEdit: boolean; projects: Array<{ id: string; name: string }> }) {
   const [view, setView] = useState<View>("new");
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [error, setError] = useState("");
   const [phrase, setPhrase] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
     setError("");
@@ -27,7 +29,7 @@ export function CommentsInbox({ channelId, canEdit }: { channelId: string; canEd
       .then((result) => { if (live) setInbox(result); })
       .catch((cause) => { if (live) setError(apiErrorPresentation(cause).message); });
     return () => { live = false; };
-  }, [channelId, view]);
+  }, [channelId, view, reload]);
 
   async function setStatus(comment: Comment, status: "new" | "done") {
     setInbox((current) => current && {
@@ -66,6 +68,7 @@ export function CommentsInbox({ channelId, canEdit }: { channelId: string; canEd
             {comment.likeCount ? <span title="Likes"><LibraryIcon set="tabler" name="thumb-up" />{compact(comment.likeCount)}</span> : null}
             {comment.replyCount ? <span title="Replies"><LibraryIcon set="tabler" name="message-circle" />{compact(comment.replyCount)}</span> : null}
             <a href={`https://www.youtube.com/watch?v=${comment.videoId}&lc=${comment.id}`} target="_blank" rel="noreferrer">Reply on YouTube</a>
+            {canEdit || comment.card ? <CommentCard commentId={comment.id} card={comment.card} projects={projects} onMade={() => setReload((value) => value + 1)} /> : null}
           </footer>
         </div>
         {canEdit ? <button type="button" className="yt__done" aria-label={comment.status === "done" ? "Move back to new" : "Done"} title={comment.status === "done" ? "Move back to new" : "Done"} onClick={() => void setStatus(comment, comment.status === "done" ? "new" : "done")}>
@@ -88,7 +91,7 @@ function medianOf(values: number[]) {
 }
 
 /** When your videos have done best, how often you upload, and what's scheduled. */
-export function UploadPlanner({ videos, typicalFirstWeek }: { videos: PlannerVideo[]; typicalFirstWeek: number | null }) {
+export function UploadPlanner({ channelId, videos, typicalFirstWeek }: { channelId: string; videos: PlannerVideo[]; typicalFirstWeek: number | null }) {
   const now = Date.now();
   const scheduled = videos.filter((video) => video.publishAt && new Date(video.publishAt).getTime() > now).sort((a, b) => new Date(a.publishAt!).getTime() - new Date(b.publishAt!).getTime());
   const published = videos.filter((video) => video.publishedAt && video.privacyStatus !== "private" && new Date(video.publishedAt).getTime() <= now)
@@ -112,6 +115,7 @@ export function UploadPlanner({ videos, typicalFirstWeek }: { videos: PlannerVid
       <Tile label="Usual gap" value={gaps.length ? `${Math.round(medianOf(gaps))} days` : "—"} note="Last 10" />
       <Tile label="Usual first week" value={typicalFirstWeek ? compact(typicalFirstWeek) : "—"} />
     </div>
+    <ProductionPlans channelId={channelId} />
     <div className="yt__grid">
       <section className="yt__panel"><header><strong>First week by publish day</strong>{enough ? <small>{settled.length} videos</small> : null}</header>
         {enough ? <Pattern rows={byDay.map((entry, index) => ({ label: DAYS[index], ...entry }))} /> : <p className="muted">Needs {ENOUGH} videos with a full first week; {settled.length} so far.</p>}</section>

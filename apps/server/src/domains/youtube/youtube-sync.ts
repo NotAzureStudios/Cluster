@@ -1,5 +1,6 @@
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { commentFlags } from "./youtube-rules.js";
+import { recordTitleChange } from "./youtube-variants.js";
 import { deliverAlerts, digestDue, isoWeek, milestoneAlert, topVideosLastWeek, videoAlerts, weeklyDigest, type ChannelAlert } from "./youtube-alerts.js";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
@@ -78,7 +79,11 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId,
     } });
     const ids = info.uploadsPlaylistId ? await uploadedVideoIds(fetcher, accessToken, info.uploadsPlaylistId) : [];
+    // A title that changed since the last sync is logged as a title test.
+    const known = new Map<string, { title: string; publishedAt: Date | null }>((await prisma.youTubeVideo.findMany({ where: { channelId: channel.id }, select: { videoId: true, title: true, publishedAt: true } })).map((row: any) => [row.videoId, row]));
     for (const video of await videoDetails(fetcher, accessToken, ids)) {
+      const stored = known.get(video.videoId);
+      if (stored && stored.title !== video.title) await recordTitleChange(prisma, { videoId: video.videoId, publishedAt: stored.publishedAt }, stored.title, video.title, now);
       const data = { channelId: channel.id, title: video.title, publishedAt: video.publishedAt, thumbnailUrl: video.thumbnailUrl, durationSeconds: video.durationSeconds, privacyStatus: video.privacyStatus, views: BigInt(video.views), likes: video.likes, comments: video.comments,
         description: video.description, tags: JSON.stringify(video.tags), publishAt: video.publishAt, madeForKids: video.madeForKids, hasCaptions: video.hasCaptions };
       await prisma.youTubeVideo.upsert({ where: { videoId: video.videoId }, create: { videoId: video.videoId, ...data }, update: data });
