@@ -59,7 +59,7 @@ static class UpdateChecks
                     {
                         ["platform"] = "windows", ["arch"] = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64",
                         ["kind"] = "installer", ["version"] = Version, ["filename"] = $"Cluster-Desktop-Installer-{Version}-windows-x64.exe",
-                        ["url"] = $"https://github.com/NotAzureStudios/Cluster/releases/download/v{Version}/Cluster-Desktop-Installer-{Version}-windows-x64.exe",
+                        ["url"] = $"https://github.com/NotAzureStudios/Cluster/releases/download/desktop-v{Version}/Cluster-Desktop-Installer-{Version}-windows-x64.exe",
                         ["sha256"] = WrongHash ? new string('0', 64) : Convert.ToHexStringLower(SHA256.HashData(installer)), ["size"] = installer.Length,
                     }),
                     ["signature"] = "stand-in",

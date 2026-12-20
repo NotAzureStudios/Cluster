@@ -13,6 +13,8 @@ export const LazyCommandPalette = lazy(() => import("../../search/CommandPalette
 export const LazyNotificationCenterPage = lazy(() => import("../../notifications/NotificationCenterPage").then((module) => ({ default: module.NotificationCenterPage })));
 export const LazyDesktopWorkspacePage = lazy(() => import("../../desktop/DesktopWorkspacePage"));
 export const LazyTransfersPage = lazy(() => import("../../transfers/TransfersPage"));
+export const LazyMyRecordsPage = lazy(() => import("../../records/MyRecordsPage").then((module) => ({ default: module.MyRecordsPage })));
+export const LazyDownloadsPage = lazy(() => import("../../downloads/DownloadsPage").then((module) => ({ default: module.DownloadsPage })));
 export const LazySignedOutKioskPage = lazy(() => import("../../desktop/SignedOutKioskPage").then((module) => ({ default: module.SignedOutKioskPage })));
 
 export const LazyTimelinePage = lazy(() => import("./application-workspace-core").then((module) => ({ default: module.TimelinePage })));

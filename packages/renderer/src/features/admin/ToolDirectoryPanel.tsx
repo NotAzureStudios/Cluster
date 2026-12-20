@@ -19,7 +19,7 @@ const TOOL_GROUPS: Record<ClusterToolPermissionKey, ToolGroup> = {
   settings: "Platform", serverConfig: "Platform",
 };
 const TOOL_ICONS: Record<ClusterToolPermissionKey, ClusterIconName> = {
-  mywork: "work", inbox: "bell", contacts: "book", projects: "project", boards: "grid", whiteboards: "palette",
+  mywork: "work", inbox: "bell", contacts: "book", projects: "project", boards: "board", whiteboards: "whiteboard",
   viewer: "video", builds: "code", qa: "check", tickets: "ticket", timeline: "timeline",
   calendar: "calendar", scheduler: "clock", library: "library", packets: "packet", inventory: "inventory", youtube: "video",
   vault: "lock", sourceControl: "code", integrations: "link", people: "users", activity: "activity",

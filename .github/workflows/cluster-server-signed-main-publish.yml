@@ -241,6 +241,25 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not download the Cluster Desktop build' }
           $installer = Join-Path $dir "Cluster-Desktop-Installer-$version-windows-x64.exe"
           if (-not (Test-Path -LiteralPath $installer)) { throw "The Cluster Desktop build has no installer for $version" }
+          $portable = Join-Path $dir "Cluster-Desktop-$version-windows-x64.zip"
+          if (-not (Test-Path -LiteralPath $portable)) { throw "The Cluster Desktop build has no portable ZIP for $version" }
+          # Each Desktop version gets its own release, which the signed feed and the
+          # Library's Downloads point at. Published releases are immutable, so a replay
+          # only checks that the release holds this exact installer.
+          $desktopTag = "desktop-v$version"
+          gh release view $desktopTag --repo $env:GITHUB_REPOSITORY --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            $existing = Join-Path $env:RUNNER_TEMP 'verify-published-desktop'
+            New-Item -ItemType Directory -Path $existing -Force | Out-Null
+            gh release download $desktopTag --repo $env:GITHUB_REPOSITORY --pattern (Split-Path -Leaf $installer) --dir $existing --clobber
+            if ($LASTEXITCODE) { throw "Cannot verify the published $desktopTag installer" }
+            if ((Get-FileHash -LiteralPath (Join-Path $existing (Split-Path -Leaf $installer)) -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash) {
+              throw "$desktopTag already holds a different installer; refusing to sign this build"
+            }
+          } else {
+            gh release create $desktopTag $installer $portable --repo $env:GITHUB_REPOSITORY --target $env:BUILT_SHA --latest=false --title "Cluster Desktop $version" --notes "Cluster Desktop for Windows; source commit $env:BUILT_SHA."
+            if ($LASTEXITCODE) { throw "Could not publish $desktopTag" }
+          }
           $feedBranch = 'server-update-feed'
           $feedFile = 'cluster-desktop-stable.json'
           $previousSha = ''

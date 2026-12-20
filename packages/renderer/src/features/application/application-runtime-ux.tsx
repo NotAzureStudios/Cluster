@@ -9,7 +9,7 @@ import { ADAPTIVE_MEDIA } from "../../core/adaptive-layout";
 import type { ServerConfigSection, Settings, SettingsSection, SetupStatus, User } from "./application-models";
 import type { AuthConfig } from "../auth/AuthScreens";
 
-const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "notifications", "desktop", "forms", "licenses", "git"]);
+const ACCOUNT_SETTINGS_SECTIONS = new Set<SettingsSection>(["profile", "appearance", "navigation", "privacy", "notifications", "desktop"]);
 const SERVER_CONFIG_SECTIONS = new Set<ServerConfigSection>(["performance", "network", "domains", "security", "storage", "maintenance"]);
 
 export type NavigationRecoveryNotice = {

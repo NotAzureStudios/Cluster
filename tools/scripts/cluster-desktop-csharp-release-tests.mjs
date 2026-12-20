@@ -16,7 +16,7 @@ check("A signed Desktop manifest verifies over its canonical bytes", () => {
   const manifest = desktopManifest({ version: "2.5.14", commit: "abc", installer: "out/Cluster-Desktop-Installer-2.5.14-windows-x64.exe", sha256: "a".repeat(64), size: 10, publishedAt: new Date("2026-12-19T12:00:00.123Z") });
   assert.equal(manifest.product, "cluster-desktop");
   assert.equal(manifest.publishedAt, "2026-12-19T12:00:00Z");
-  assert.equal(manifest.artifacts[0].url, "https://github.com/NotAzureStudios/Cluster/releases/download/v2.5.14/Cluster-Desktop-Installer-2.5.14-windows-x64.exe");
+  assert.equal(manifest.artifacts[0].url, "https://github.com/NotAzureStudios/Cluster/releases/download/desktop-v2.5.14/Cluster-Desktop-Installer-2.5.14-windows-x64.exe");
   assert.ok(manifest.artifacts[0].filename.toLowerCase().startsWith("cluster-desktop-"), "the update helper only accepts cluster-desktop- files");
   const { signature, ...unsigned } = signManifest(manifest, privateKey);
   assert.ok(verify(null, Buffer.from(canonical(unsigned)), publicKey, Buffer.from(signature, "base64")));
@@ -96,7 +96,9 @@ check("The engine settles conflicts and never waits on an editor", () => {
   assert.match(engine, /case "conflict\.mine", "conflict\.theirs", "conflict\.resolved":/);
   assert.match(engine, /setEnvironmentValue\(env, "GIT_EDITOR", ":"\)/);
   assert.match(engine, /case "git\.local\.open":/);
-  assert.ok(!read("apps/desktop/Features/Web/NativeBridge.cs").includes('"git.local.open"'), "the web screens can't open local files through the engine");
+  const bridge = read("apps/desktop/Features/Web/NativeBridge.cs");
+  const forwarded = bridge.slice(bridge.indexOf("EngineCapabilities ="), bridge.indexOf("OwnCapabilities ="));
+  assert.ok(!forwarded.includes('"git.local.open"'), "the web screens can't open local files through the engine");
 });
 
 console.log(`cluster-desktop-csharp-release-tests: ${count} checks passed`);

@@ -29,7 +29,7 @@ const INSPECT_SCOPES_BY_SCREEN: Readonly<Record<string, ReadonlySet<string>>> = 
   sourceControl: new Set(["source-repository", "source-commit"]),
   // These inspector identities belong to their own settings surfaces. A
   // cross-workspace navigation must not discard a target before it mounts.
-  settings: new Set(["studio-form", "form-submission"]),
+  myRecords: new Set(["studio-form", "form-submission"]),
   studioSettings: new Set(["studio-form", "form-submission", "studio-application", "studio-announcement", "studio-announcement-new", "studio-announcement-list"]),
 });
 

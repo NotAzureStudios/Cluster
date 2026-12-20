@@ -63,6 +63,11 @@
 /* Block 13: final application presence chrome consolidated into the shared presence owner. */
 .cluster-presence-avatar-v227 {box-shadow: 0 0 0 1px var(--user-avatar-accent, var(--accent)), 0 1px 4px color-mix(in srgb, var(--cluster-black) 16%, transparent);border-width: 0 !important;}
 .cluster-presence-indicator-v227 {right: -2px;bottom: -2px;width: 9px;height: 9px;border: 2px solid var(--surface-strong, var(--panel)) !important;box-shadow: none;}
-/* A person's picture inside any avatar frame: it fills the frame and takes its shape. */
-.cluster-person-picture { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
-:where(*):has(> .cluster-person-picture) { overflow: hidden; }
+/* Every person picture is the same rounded square at any size. Feature styles
+   set an avatar's size; its shape is always --cluster-avatar-radius. */
+:root { --cluster-avatar-radius: 26%; }
+.cluster-presence-avatar-v227 { border-radius: var(--cluster-avatar-radius); }
+/* A picture fills its frame and takes the frame's shape; the frame stays square
+   even where a feature sets only its width. */
+.cluster-person-picture { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; object-position: center; }
+:where(*):has(> .cluster-person-picture) { overflow: hidden; aspect-ratio: 1; }

@@ -306,7 +306,7 @@
 .cluster-presence-avatar-v227[data-presence="offline"] > .cluster-presence-indicator-v227 { background:var(--cluster-slate-500); }
 
 .admin-avatar-editor-v251 { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:12px; border:1px solid var(--cluster-border); border-radius:10px; background:var(--cluster-surface-2); }
-.admin-avatar-preview-v251 { --avatar-size:58px; --presence-size:10px; border-radius:12px; }
+.admin-avatar-preview-v251 { --avatar-size:58px; --presence-size:10px; }
 .admin-avatar-editor-v251 > div:nth-child(2) { display:grid; gap:3px; min-width:0; }
 .admin-avatar-editor-v251 > div:nth-child(2) span { color:var(--muted); font-size:11px; }
 @media  (max-width:720px) { .admin-avatar-editor-v251{grid-template-columns:auto minmax(0,1fr)} .admin-avatar-editor-v251>.button-row{grid-column:1/-1} }
@@ -317,8 +317,6 @@
 :root[data-theme="light"] :where(input, select, textarea) { border-color: rgba(66,66,66,.25) !important; background: #f8fbfc !important; }
 :root[data-theme="light"] :where(input:focus, select:focus, textarea:focus) { border-color: #00aeca !important; box-shadow: 0 0 0 3px rgba(0,217,255,.18) !important; }
 
-.cluster-presence-avatar-v227 { border-radius: 9px; }
-.cluster-presence-avatar-v227 > img, .cluster-presence-avatar-v227 > .cluster-presence-avatar-fallback-v227 { border-radius: inherit; }
 .cluster-presence-avatar-v227[data-presence] > .cluster-presence-indicator-v227 { border-color: var(--cluster-surface-1) !important; }
 
 .cluster-select-menu-v227 { background: var(--cluster-surface-1); color: var(--text); border-color: var(--cluster-border-strong); box-shadow: 0 16px 42px color-mix(in srgb, var(--cluster-black) 28%, transparent); }

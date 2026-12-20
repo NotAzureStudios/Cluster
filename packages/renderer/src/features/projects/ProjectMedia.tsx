@@ -38,8 +38,8 @@ const matches: Record<Filter, (item: LibraryItem) => boolean> = {
 };
 
 function iconFor(item: LibraryItem): ClusterIconName {
-  if (item.type === "board") return "grid";
-  if (item.type === "whiteboard") return "palette";
+  if (item.type === "board") return "board";
+  if (item.type === "whiteboard") return "whiteboard";
   if (item.type === "form") return "list";
   if (item.type === "note") return "note";
   if (item.previewKind === "video") return "video";

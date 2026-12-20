@@ -1,6 +1,6 @@
 import type { SettingsSection } from "../application/application-models";
 
-export type AccountSettingsDomain = "Account" | "Preferences" | "My studio";
+export type AccountSettingsDomain = "Account" | "Preferences";
 
 /* The one list of Account settings pages: order, grouping and labels. */
 export const ACCOUNT_SETTINGS_SECTIONS = [
@@ -10,9 +10,6 @@ export const ACCOUNT_SETTINGS_SECTIONS = [
   { key: "appearance", label: "Appearance", description: "Theme, text size, contrast, motion, density and device performance.", domain: "Preferences", order: 50 },
   { key: "navigation", label: "Navigation & shortcuts", description: "Start screen, clock, week start, search and shortcuts.", domain: "Preferences", order: 60 },
   { key: "desktop", label: "Desktop", description: "Startup, tray, close, links and notifications.", domain: "Preferences", order: 100 },
-  { key: "forms", label: "My forms", description: "Assigned forms, responses and review outcomes.", domain: "My studio", order: 105 },
-  { key: "git", label: "Git access", description: "Tokens for cloning and pushing studio repositories.", domain: "My studio", order: 108 },
-  { key: "licenses", label: "My resources", description: "Equipment, license seats and game keys.", domain: "My studio", order: 110 },
 ] as const satisfies ReadonlyArray<{
   key: SettingsSection;
   label: string;

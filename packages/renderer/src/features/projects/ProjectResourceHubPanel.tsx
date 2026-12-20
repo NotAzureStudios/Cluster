@@ -58,7 +58,7 @@ export function ProjectSpaces({ project, boards, whiteboards, onCreateBoard, onC
   }
   const tile = (kind: "board" | "whiteboard", item: BoardSummary | WhiteboardSummary) => <li key={item.id}>
     <button type="button" className="pj-space" data-kind={kind} style={kind === "board" ? runtimeStyle({ "--space-accent": (item as BoardSummary).backgroundColor || project.color || "var(--accent)" }) : undefined} onClick={() => kind === "board" ? onOpenBoard?.(item.id) : onOpenWhiteboard?.(item.id)}>
-      <span className="pj-space__art" aria-hidden="true"><ClusterIcon name={kind === "board" ? "grid" : "shapes"} /></span>
+      <span className="pj-space__art" aria-hidden="true"><ClusterIcon name={kind === "board" ? "board" : "whiteboard"} /></span>
       <span className="pj-space__copy"><strong>{item.name}</strong><small>{[kind === "board" ? `${(item as BoardSummary).lists?.length || 0} lists` : "Whiteboard", item.updatedAt ? formatRelativeTime(item.updatedAt) : ""].filter(Boolean).join(" · ")}</small></span>
     </button>
   </li>;

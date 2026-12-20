@@ -138,7 +138,7 @@ struct ProjectDetailView: View {
                     if boards.isEmpty { EmptyNote(text: "No boards") }
                     ForEach(boards) { board in
                         NavigationLink(value: Route.board(id: board.id, name: board.name)) {
-                            Label(board.name, systemImage: "rectangle.split.3x1")
+                            Label { Text(board.name) } icon: { Symbol(name: "cluster.board") }
                         }
                     }
                 }

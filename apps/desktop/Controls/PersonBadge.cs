@@ -9,6 +9,7 @@ namespace Cluster.Desktop.Controls;
 /// <summary>
 /// Someone's picture, from a name or email (a Git author, a lock owner). Shows their
 /// initial until the picture loads, or if they have none or aren't in the studio.
+/// A rounded square like every avatar in Cluster (corners at 26% of the size).
 /// </summary>
 public sealed class PersonBadge : Border
 {
@@ -22,7 +23,7 @@ public sealed class PersonBadge : Border
     public PersonBadge()
     {
         Width = Height = 22;
-        CornerRadius = new CornerRadius(11);
+        CornerRadius = new CornerRadius(22 * 0.26);
         ClipToBounds = true;
         Child = new Panel { Children = { _initial, _picture } };
     }

@@ -305,7 +305,7 @@
 
 .admin-page-v064 > .page-header p.muted { max-width: 760px; margin: 2px 0 0; }
 
-.admin-avatar-preview-v229 { width: 52px; height: 52px; border-radius: 6px; }
+.admin-avatar-preview-v229 { width: 52px; height: 52px; }
 
 .admin-avatar-preview-v229 { --avatar-size: 52px; --presence-size: 12px; }
 

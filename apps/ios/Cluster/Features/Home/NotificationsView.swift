@@ -109,7 +109,8 @@ private struct NotificationRow: View {
         switch item.tool ?? item.category {
         case "tickets": "ticket.fill"
         case "inbox": "bubble.left.fill"
-        case "boards", "work": "rectangle.split.3x1.fill"
+        case "boards", "work": "cluster.board"
+        case "whiteboards": "cluster.whiteboard"
         case "builds", "delivery": "shippingbox.fill"
         case "announcements": "megaphone.fill"
         default: "bell.fill"
@@ -118,7 +119,7 @@ private struct NotificationRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
+            Symbol(name: icon, size: 16)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Priority.color(item.priority == "normal" ? nil : item.priority))
                 .frame(width: 32, height: 32)

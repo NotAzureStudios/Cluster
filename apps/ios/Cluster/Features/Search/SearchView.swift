@@ -107,7 +107,7 @@ private struct SearchRow: View {
             if result.kind == "person" {
                 Avatar(name: result.title, url: result.avatarUrl, size: 28)
             } else {
-                Image(systemName: icon).foregroundStyle(Color.clusterAccent).frame(width: 28)
+                Symbol(name: icon).foregroundStyle(Color.clusterAccent).frame(width: 28)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.title.replacingOccurrences(of: "\n", with: " ")).font(.cBody).lineLimit(1)
@@ -125,8 +125,8 @@ private struct SearchRow: View {
         case "file": "doc"
         case "packet": "shippingbox"
         case "contact": "person.crop.rectangle"
-        case "board": "rectangle.split.3x1"
-        case "whiteboard": "scribble.variable"
+        case "board": "cluster.board"
+        case "whiteboard": "cluster.whiteboard"
         case "calendar": "calendar"
         case "timeline": "flag"
         case "release": "shippingbox.and.arrow.backward"

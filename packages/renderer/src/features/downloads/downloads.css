@@ -1,0 +1,49 @@
+/* Library → Downloads: one row per app or plugin, Steam-library style. */
+.dl { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-2-5, 10px); min-width: 0; width: 100%; padding: clamp(12px, 2vw, 26px); align-content: start; }
+.dl-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.dl-item { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: 12px; background: var(--cluster-workbench-panel, var(--panel)); }
+.dl-item__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; min-width: 0; }
+.dl-item__art { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: var(--cluster-workbench-panel-2, var(--panel-2)); color: var(--text); }
+.dl-item__art > * { width: 24px; height: 24px; }
+.dl-item__art svg { width: 24px; height: 24px; }
+.dl-item__main { display: grid; gap: 4px; min-width: 0; }
+.dl-item__title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dl-item__title strong { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-tag { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--cluster-button-fill); color: var(--muted); font-size: var(--cluster-font-size-2xs, 11px); font-weight: 600; }
+.dl-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; min-width: 0; }
+.dl-facts > div { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.dl-facts dt { color: var(--muted); font-size: 12px; }
+.dl-facts dd { margin: 0; min-width: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.dl-item__status, .dl-item__actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.dl-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.dl-status i { width: 8px; height: 8px; border-radius: 999px; background: var(--cluster-slate-500, #7b8591); }
+.dl-status[data-tone="ok"] i { background: var(--cluster-green-500, #3fb950); }
+.dl-status[data-tone="accent"] { color: var(--text); }
+.dl-status[data-tone="accent"] i { background: var(--accent, #57c1ff); }
+.dl-status[data-tone="warn"] i { background: var(--cluster-amber-500, #d29922); }
+.dl-path { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-path svg { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.dl-path:hover { color: var(--accent); }
+.dl-muted { color: var(--muted); font-size: 12px; }
+.dl-sub { display: grid; gap: 8px; min-width: 0; padding-left: 58px; }
+.dl-empty { margin: 0; color: var(--muted); font-size: 12px; }
+.dl-error { margin: 0; color: var(--cluster-red-400, #f47067); font-size: 12px; }
+.dl-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dl-table th { padding: 4px 8px; color: var(--muted); font-weight: 600; text-align: left; white-space: nowrap; }
+.dl-table td { padding: 6px 8px; border-top: 1px solid var(--cluster-visual-border, var(--border)); vertical-align: middle; }
+.dl-table td small { display: block; color: var(--muted); font-size: 11px; }
+.dl-table td:nth-child(4) { max-width: 260px; }
+.dl-table__actions { display: flex; gap: 6px; justify-content: flex-end; }
+.dl-ios { display: flex; align-items: center; gap: 14px; }
+.dl-ios > form { flex: 1; }
+.dl-qr { display: block; width: 96px; height: 96px; padding: 4px; border-radius: 8px; background: #fff; }
+.dl-qr svg { display: block; width: 100%; height: 100%; }
+.dl-ios__form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 520px; }
+.dl-ios__form input { flex: 1 1 280px; min-width: 0; }
+.dl-ios__form .dl-error { flex-basis: 100%; }
+@media (max-width: 860px) {
+  .dl { padding: 10px; }
+  .dl-item__head { grid-template-columns: auto minmax(0, 1fr); }
+  .dl-item__status, .dl-item__actions { grid-column: 2; justify-content: flex-start; }
+  .dl-sub { padding-left: 0; overflow-x: auto; }
+}

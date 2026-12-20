@@ -288,7 +288,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
       return;
     }
     if (item.kind === "personnel_record_action") {
-      openClusterWorkNavigation({ screen: "packets", inspectScope: "records" });
+      openClusterWorkNavigation({ screen: "myRecords" });
       return;
     }
     if (item.kind === "knowledge" && item.navigation) {

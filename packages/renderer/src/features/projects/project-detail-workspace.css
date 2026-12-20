@@ -535,11 +535,11 @@ and worker handoff. */.review-compare-player-v495>span{position:absolute;z-index
   --avatar-size: 24px;
   --presence-size: 8px;
   flex: 0 0 24px;
-  border-radius: var(--cluster-content-radius-chip, 8px);
+  border-radius: var(--cluster-avatar-radius);
 }
 .project-team-summary-v57 > div > .cluster-presence-avatar-v227 > img,
 .project-team-summary-v57 > div > .cluster-presence-avatar-v227 > .cluster-presence-avatar-fallback-v227 {
-  border-radius: var(--cluster-content-radius-chip, 8px);
+  border-radius: var(--cluster-avatar-radius);
 }
 .project-team-summary-v57 strong {
   min-width: 0;

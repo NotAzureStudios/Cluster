@@ -143,7 +143,7 @@ select.inv-filter { flex: none; width: auto !important; min-width: 104px; max-wi
 .inv-holder__copy strong { font-size: 13px; }
 .inv-holder__copy small { overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .inv-holder__actions { display: flex; flex-wrap: wrap; gap: 2px; padding-left: 36px; }
-.inv-avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.inv-avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--cluster-avatar-radius); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); font-size: 12px; font-weight: 700; text-transform: uppercase; }
 .inv-keys > li { display: grid; gap: 6px; }
 .inv-key { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 36px; padding: 2px 4px; border-radius: 8px; }
 .inv-key:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }

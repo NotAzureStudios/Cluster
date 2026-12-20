@@ -54,7 +54,9 @@ test("search output is deterministic and source data is not mutated", () => {
 test("section index includes Account settings and deep links to safe fixed anchors", () => {
   const index = read("packages/renderer/src/features/settings/account-settings-search.ts");
   for (const term of ["ACCOUNT_SETTINGS_SECTIONS", "Color theme", "Quiet hours", "Notification delivery by category",
-    "Security PIN", "Accessibility", "project mutes", "Desktop", "My assigned forms"]) assert.ok(index.includes(term), term);
+    "Security PIN", "Accessibility", "project mutes", "Desktop"]) assert.ok(index.includes(term), term);
+  // Forms and assigned resources live in Library → My records and Inventory, not Account settings.
+  for (const term of ["My assigned forms", "My licenses and equipment"]) assert.ok(!index.includes(term), term);
   assert.match(index, /targetId: "account-notification-delivery-v11"/);
   assert.match(index, /targetId: "account-quiet-hours-v11"/);
   assert.doesNotMatch(index, /fetch\(|queryApi\(|localStorage/);

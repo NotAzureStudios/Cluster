@@ -24,8 +24,8 @@ export const isMuted = (settings?: ChatSettings | null) => Boolean(settings?.mut
 type Attachment = { id: string; name: string; type: string; size: number; url: string };
 type ObjectKind = "project" | "board" | "card" | "whiteboard" | "library" | "packet" | "user" | "contact";
 type ChatObject = { kind: ObjectKind; id: string; title: string; detail: string; projectId: string | null; avatarUrl?: string | null };
-const OBJECT_ICON: Record<ObjectKind, ClusterIconName> = { project: "project", board: "grid", card: "ticket", whiteboard: "pen", library: "file", packet: "packet", user: "user", contact: "book" };
-const LIBRARY_ICON: Record<string, ClusterIconName> = { Board: "grid", Whiteboard: "pen", Folder: "folder" };
+const OBJECT_ICON: Record<ObjectKind, ClusterIconName> = { project: "project", board: "board", card: "ticket", whiteboard: "whiteboard", library: "file", packet: "packet", user: "user", contact: "book" };
+const LIBRARY_ICON: Record<string, ClusterIconName> = { Board: "board", Whiteboard: "whiteboard", Folder: "folder" };
 const iconFor = (item: ChatObject): ClusterIconName => item.kind === "library" ? LIBRARY_ICON[item.detail.split(" · ")[0]] || "file" : OBJECT_ICON[item.kind];
 const objectKey = (item: { kind: string; id: string }) => `${item.kind}:${item.id}`;
 const openObject = (item: ChatObject) => openClusterWorkNavigation(clusterResourceNavigation({ kind: item.kind, id: item.id, projectId: item.projectId } as never));

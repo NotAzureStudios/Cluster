@@ -281,10 +281,10 @@ export function PersonnelRecordsPanel({ subjectUserId, canManage = false, compac
   }
 
   return <section className={`personnel-records-v9e3 ${compact ? "compact" : ""}`}>
-    <header className="records-toolbar-v9e3">
+    {adminMode && <header className="records-toolbar-v9e3">
       <h3>Records</h3>
-      {adminMode && <ClusterButton variant="primary" size="compact" disabled={working} onClick={() => void createRecord()}>Create record</ClusterButton>}
-    </header>
+      <ClusterButton variant="primary" size="compact" disabled={working} onClick={() => void createRecord()}>Create record</ClusterButton>
+    </header>}
     {status && <StatusNote className="records-status-v9e3">{status}</StatusNote>}
     {!records.length ? <ClusterEmptyState compact kind="empty" icon="user" title="No records" /> : <div className="records-layout-v9e3">
       <aside className="records-list-v9e3" aria-label="Personnel records">{records.map((record) => <ClusterButton unstyled type="button" className={record.id === selectedId ? "active" : ""} key={record.id} onClick={() => setSelectedId(record.id)}><strong>{record.title}</strong><span>{record.recordType} · {record.status}</span><small>{record.classification} · updated {formatDate(record.updatedAt)}</small></ClusterButton>)}</aside>

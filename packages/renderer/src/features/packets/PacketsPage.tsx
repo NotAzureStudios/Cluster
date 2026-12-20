@@ -25,7 +25,6 @@ import { readClusterWorkPacketContext, readClusterWorkPolicyContext } from "../w
 import { CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT } from "../workflow/authorized-packet-navigation";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 import { openSharedCreate } from "../create/shared-create-handoff";
-import { PersonnelRecordsPanel } from "../people/PersonnelRecordsPanel";
 import { createPacketWorkflowGate } from "./packet-workflow-gate";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 import { ClusterActionMenu } from "../../components/ClusterContextActions";
@@ -190,10 +189,10 @@ function formatBytes(value?: number | null) {
   return `${(bytes / 1024 ** index).toFixed(index > 1 ? 1 : 0)} ${units[index]}`;
 }
 
-export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOpenProject, initialView = "packets" }: { currentUser: User; settings?: PacketSettings; onOpenLibrary: (folderId: string) => void; onOpenProject?: (projectId: string) => void; initialView?: "packets" | "records" | "policies" }) {
+export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOpenProject, initialView = "packets" }: { currentUser: User; settings?: PacketSettings; onOpenLibrary: (folderId: string) => void; onOpenProject?: (projectId: string) => void; initialView?: "packets" | "policies" }) {
   const [root, setRoot] = useState<LibraryItem | null>(null);
   const [packets, setPackets] = useState<PacketFolder[]>([]);
-  const [knowledgeView, setKnowledgeView] = useState<"packets" | "records" | "policies">(initialView);
+  const [knowledgeView, setKnowledgeView] = useState<"packets" | "policies">(initialView);
   const [policyFeed, setPolicyFeed] = useState<StudioPolicyFeed>({ policies: [], blocking: [] });
   const [activePolicyId, setActivePolicyId] = useState("");
   const [policyPending, setPolicyPending] = useState(false);
@@ -400,7 +399,6 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
     const openKnowledgeTarget = (event: Event) => {
       const target = (event as CustomEvent<ClusterWorkNavigationTarget>).detail;
       if (target?.screen !== "packets") return;
-      if (target.inspectScope === "records") { policyReadSequence.current += 1; setKnowledgeView("records"); setCatalogOpen(true); return; }
       if (target.policyId) { setKnowledgeView("policies"); void loadPolicies(target.policyId, true).then(() => setCatalogOpen(false)); return; }
       if (target.packetId) { setKnowledgeView("packets"); void loadPackets(target.packetId, true).then(() => setCatalogOpen(false)); }
     };
@@ -626,7 +624,6 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
 
   useResourceChangeRefresh(async () => {
     if (knowledgeView === "policies") { await loadPolicies(activePolicyId || undefined, true); return; }
-    if (knowledgeView === "records") return;
     await loadPackets(activePacketId || undefined, true);
     if (activePacketId) await loadPacket(activePacketId, true);
   }, { kinds: ["packet", "library", "file", "policy", "studio_form", "form_submission"], debounceMs: 220 });
@@ -847,7 +844,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
     <header className="packets-header-v248">
       <div><h1>Packets</h1><span>{packets.length} packets · {totalResources} resources</span></div>
       <div className="button-row">
-        <ClusterSegmentedControl value={knowledgeView} onChange={(value) => { const next = value as typeof knowledgeView; setKnowledgeView(next); setCatalogOpen(true); if (next === "policies") void loadPolicies(undefined, true); }} label="Packets view" options={[{ value: "packets", label: "Packets" }, { value: "records", label: "Records" }, { value: "policies", label: "Policies" }]} />
+        <ClusterSegmentedControl value={knowledgeView} onChange={(value) => { const next = value as typeof knowledgeView; setKnowledgeView(next); setCatalogOpen(true); if (next === "policies") void loadPolicies(undefined, true); }} label="Packets view" options={[{ value: "packets", label: "Packets" }, { value: "policies", label: "Policies" }]} />
         {knowledgeView === "packets" && root && <ClusterButton type="button" className="" onClick={() => onOpenLibrary(root.id)} variant="secondary">Open in Library</ClusterButton>}
         {knowledgeView === "packets" && <ClusterButton type="button" className="" onClick={() => openSharedCreate("packet")} variant="primary"><ClusterIcon name="plus" />Create</ClusterButton>}
       </div>
@@ -855,7 +852,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
 
     <div className={`packets-status-slot-v250 ${message ? "has-message" : ""}`}>{message && <div className={/could not|choose|required|failed|unavailable/i.test(message) ? "error-box slim" : "status-box slim"}>{message}</div>}</div>
 
-    {knowledgeView === "records" ? <div className="packets-records-v524"><PersonnelRecordsPanel /></div> : knowledgeView === "policies" ? <div className={`packets-workspace-v248 packets-workspace-v269 ${activePolicy && !catalogOpen ? "catalog-collapsed-v249" : ""}`}>
+    {knowledgeView === "policies" ? <div className={`packets-workspace-v248 packets-workspace-v269 ${activePolicy && !catalogOpen ? "catalog-collapsed-v249" : ""}`}>
       {catalogOpen || !activePolicy ? <section className="packet-catalog-v269">
         <div className="packet-catalog-toolbar-v269"><div><strong>Studio policies</strong><span>{policyFeed.policies.length} available</span></div></div>
         <div className={`packet-shelf-list-v248 packet-catalog-grid-v269 ${view}`}>

@@ -93,6 +93,7 @@ import { registerUserDirectoryRoutes } from "../domains/users/user-directory-rou
 import { registerStudioAccessRenewalRoutes } from "../domains/users/studio-access-renewal-routes.js";
 import { registerScopedGrantRoutes } from "../domains/access/scoped-grant-routes.js";
 import { registerTeamRoutes } from "../domains/users/team-routes.js";
+import { registerDownloadsRoutes } from "../domains/downloads/downloads-routes.js";
 import { registerWorkforceRoutes } from "../domains/workforce/workforce-routes.js";
 import { registerRoleRoutes } from "../domains/roles/role-routes.js";
 import { registerDepartmentRoutes } from "../domains/departments/department-routes.js";
@@ -864,6 +865,7 @@ registerUserDirectoryRoutes({
   authorization,
 });
 registerTeamRoutes({ app, prisma, serializeUserPublicProfile, serializeUserLite, parseLabels, authorization, getCurrentUser, logActivity, readSettings, saveSettings, patchSettings, readSettingPreconditions });
+registerDownloadsRoutes({ app, authorization, readSettings, readSettingPreconditions, patchSettings, clusterVersion: CLUSTER_VERSION });
 registerWorkforceRoutes({ app, prisma, authorization, getCurrentUser, decorateUserForClient, serializeUserPublicProfile, logActivity });
 registerRoleRoutes({ app, prisma, authorization });
 registerDepartmentRoutes({ app, prisma, authorization });

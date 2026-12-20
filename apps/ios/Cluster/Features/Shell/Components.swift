@@ -86,14 +86,17 @@ struct Avatar: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
+        .clipShape(shape)
         .accessibilityHidden(true)
     }
+
+    /// Every avatar in Cluster is a rounded square, corners at 26% of its size.
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.26, style: .continuous) }
 
     private var initials: some View {
         let letters = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
         return ZStack {
-            Circle().fill((Color(hex: accent) ?? .clusterAccent).opacity(0.22))
+            shape.fill((Color(hex: accent) ?? .clusterAccent).opacity(0.22))
             Text(letters.uppercased()).font(Brand.font(size * 0.38, .bold)).foregroundStyle(Color(hex: accent) ?? .clusterAccent)
         }
     }

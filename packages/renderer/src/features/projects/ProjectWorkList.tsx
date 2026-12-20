@@ -115,7 +115,7 @@ export function ProjectWorkList({ project, currentUser, users, canContribute, on
 
   function rowMenu(card: TicketCard): ClusterActionMenuItem[] {
     return [
-      { id: "board", label: "Open on board", icon: "grid", onSelect: () => onOpenBoard(card.boardId) },
+      { id: "board", label: "Open on board", icon: "board", onSelect: () => onOpenBoard(card.boardId) },
       card.assigneeId === currentUser.id
         ? { id: "unassign", label: "Unassign me", icon: "user", onSelect: () => patch(card, { assigneeId: null }) }
         : { id: "assign", label: "Assign to me", icon: "user", onSelect: () => patch(card, { assigneeId: currentUser.id }) },

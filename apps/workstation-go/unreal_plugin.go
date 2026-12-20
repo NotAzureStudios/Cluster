@@ -297,7 +297,8 @@ func (s *service) pluginStatus(project unrealProject, engines []unrealEngine) ma
 		autoError = rec.FailedError
 	}
 	return map[string]any{
-		"repositoryId": project.repo.ID, "project": project.relative, "name": project.name, "hasCode": project.hasCode, "engine": engine,
+		"repositoryId": project.repo.ID, "repositoryName": project.repo.Name, "project": project.relative, "name": project.name, "hasCode": project.hasCode, "engine": engine,
+		"pluginFolder": filepath.ToSlash(filepath.Join(filepath.Dir(filepath.FromSlash(project.relative)), "Plugins", unrealPluginName)),
 		"plugin": map[string]any{"state": state, "installed": installed, "bundled": bundled, "managed": rec.Managed, "autoUpdate": rec.Managed && rec.AutoUpdate,
 			"removed": rec.Removed, "autoInstallError": autoError},
 		"rules":      s.unrealRepositoryRules(project),

@@ -63,7 +63,7 @@ import { PeopleLifecyclePanel } from "./PeopleLifecyclePanel";
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
   identity: "user", privacy: "lock", kiosk: "fullscreen", studioSystems: "file",
   departments: "users", roles: "lock", lifecycle: "check", defaults: "settings", projectTypes: "project",
-  customFields: "list", whiteboards: "palette",
+  customFields: "list", whiteboards: "whiteboard",
   builds: "code", versioning: "timeline", qa: "check", automations: "sync",
 };
 
@@ -1458,7 +1458,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                 <article><div><ClusterIcon name="project" aria-hidden="true" /><span>Project type</span></div><strong>{projectTypePresets.find((preset) => preset.id === (settings.defaultProjectTypeId || projectTypePresets[0]?.id))?.label || "General"}</strong><SettingsStateChip tone="info" icon="settings">{settings.defaultProjectSource === "external" ? "External project source" : "Internal project source"}</SettingsStateChip></article>
                 <article><div><ClusterIcon name="lock" aria-hidden="true" /><span>Initial visibility</span></div><strong>{settings.defaultProjectVisibility === "private" ? "Private" : settings.defaultProjectVisibility === "external_review" ? "External review" : "Studio"}</strong><SettingsStateChip tone="neutral" icon="lock">Permissions apply separately</SettingsStateChip></article>
                 <article><div><ClusterIcon name="list" aria-hidden="true" /><span>Starter board</span></div><strong>{settings.defaultCreateStarterBoard !== false ? "Included" : "Skipped"}</strong><SettingsStateChip tone={settings.defaultCreateStarterBoard !== false ? "info" : "neutral"} icon={settings.defaultCreateStarterBoard !== false ? "check" : "minus"}>{settings.defaultCreateStarterBoard !== false ? "Created by default" : "Opted out"}</SettingsStateChip></article>
-                <article><div><ClusterIcon name="palette" aria-hidden="true" /><span>Starter whiteboard</span></div><strong>{settings.defaultCreateStarterWhiteboard !== false ? "Included" : "Skipped"}</strong><SettingsStateChip tone={settings.defaultCreateStarterWhiteboard !== false ? "info" : "neutral"} icon={settings.defaultCreateStarterWhiteboard !== false ? "check" : "minus"}>{settings.defaultCreateStarterWhiteboard !== false ? "Created by default" : "Opted out"}</SettingsStateChip></article>
+                <article><div><ClusterIcon name="whiteboard" aria-hidden="true" /><span>Starter whiteboard</span></div><strong>{settings.defaultCreateStarterWhiteboard !== false ? "Included" : "Skipped"}</strong><SettingsStateChip tone={settings.defaultCreateStarterWhiteboard !== false ? "info" : "neutral"} icon={settings.defaultCreateStarterWhiteboard !== false ? "check" : "minus"}>{settings.defaultCreateStarterWhiteboard !== false ? "Created by default" : "Opted out"}</SettingsStateChip></article>
                 <article><div><ClusterIcon name="folder" aria-hidden="true" /><span>Library folder</span></div><strong>Included</strong><SettingsStateChip tone="neutral" icon="lock">Protected project folder</SettingsStateChip></article>
               </div>
               <p className="muted tight studio-project-defaults-disclaimer-v103">Preview only. Presets, permissions and creation rules decide the final project.</p>

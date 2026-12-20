@@ -160,13 +160,13 @@
 .pv-team { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .pv-team li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 2px 0; font-size: var(--cluster-font-size-sm); }
 .pv-team li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pv-team [class*="avatar"] { --avatar-size: 24px; flex: none; border-radius: 7px; }
+.pv-team .cluster-presence-avatar-v227 { --avatar-size: 24px; flex: none; }
 
 /* Activity */
 .pv-feed { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .pv-feed li { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; padding: 3px 0; }
 .pv-feed img,
-.pv-feed__mark { flex: none; width: 24px; height: 24px; border-radius: 7px; object-fit: cover; }
+.pv-feed__mark { flex: none; width: 24px; height: 24px; border-radius: var(--cluster-avatar-radius); object-fit: cover; }
 .pv-feed__mark { display: grid; place-items: center; background: var(--cluster-button-fill); color: var(--muted); font-size: var(--cluster-font-size-2xs); font-weight: 700; }
 .pv-feed p { display: grid; flex: 1; min-width: 0; margin: 0; line-height: 1.25; }
 .pv-feed strong { overflow: hidden; font-size: var(--cluster-font-size-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -334,7 +334,7 @@ button.pj-check:hover, .pj-check[aria-pressed="true"] { border-color: var(--succ
 .pj-work__item strong svg.cluster-icon-svg { flex: none; inline-size: 13px; block-size: 13px; color: var(--muted); }
 .pj-work__item small { overflow: hidden; color: var(--muted); font-size: var(--cluster-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .pj-work__item:hover strong { color: var(--accent); }
-.pj-work__who { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: var(--cluster-font-size-2xs); font-weight: 700; }
+.pj-work__who { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: var(--cluster-avatar-radius); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: var(--cluster-font-size-2xs); font-weight: 700; }
 @media (max-width: 767px) {
   .pj-work__search { max-width: none; margin-left: 0; flex-basis: 100%; }
   .pj-work__filters { flex: 1; }

@@ -1,4 +1,3 @@
-import { GitAccessPanel } from "./GitAccessPanel";
 import { BiometricKeysCard } from "./BiometricKeysCard";
 import { reconcileAfterCommit } from "../../core/post-commit-reconciliation";
 import { decideDraftRecovery } from "./settings-draft-authority";
@@ -43,8 +42,6 @@ import { SettingsLoadingState } from "../../components/LoadingState";
 import { AccountAccessibilitySettingsSection } from "./AccountAccessibilitySettingsSection";
 import { DevicePerformanceSettingsSection } from "./DevicePerformanceSettingsSection";
 import { DesktopDevicePackagesPanel } from "./DesktopDevicePackagesPanel";
-import { MyFormsPanel } from "./MyFormsPanel";
-import { MyInventoryLicensesPanel } from "./MyInventoryLicensesPanel";
 import { RequestErrorState } from "../../components/RequestState";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
@@ -1282,7 +1279,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       className="settings-workspace-v298 settings-page-v092 account-settings-page-v267 account-settings-console-v271 settings-console-v269"
       title="Account"
       icon="user"
-      actions={section === "licenses" || section === "forms" || section === "git" || (section === "desktop" && !isDesktopApp) ? null : (
+      actions={section === "desktop" && !isDesktopApp ? null : (
         <div className="button-row compact account-settings-autosave-v1">
           {accountSaveFailed && dirty ? <ClusterButton type="button" variant="primary" size="compact" onClick={() => void save()} disabled={saving}>Try again</ClusterButton> : null}
           <ClusterButton type="button" variant="secondary" size="compact" onClick={undoLastChange} disabled={!canUndo} title="Undo the last change (Ctrl+Z)">
@@ -1846,9 +1843,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           )}
 
 
-          {section === "forms" && <MyFormsPanel key={currentUser.id} />}
-          {section === "git" && <GitAccessPanel key={currentUser.id} />}
-          {section === "licenses" && <MyInventoryLicensesPanel key={currentUser.id} pinConfigured={Boolean(currentUser.pinConfigured)} />}
 
           {section === "desktop" && !isDesktopApp && (
             /* Web only reaches this from the sync Review button: show just the sync queue. */

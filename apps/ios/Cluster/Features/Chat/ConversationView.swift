@@ -371,7 +371,7 @@ struct ObjectCard: View {
 
     var body: some View {
         let content = HStack(spacing: 10) {
-            Image(systemName: Self.symbol(object))
+            Symbol(name: Self.symbol(object), size: 17)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.clusterAccent)
                 .frame(width: 30, height: 30)
@@ -397,9 +397,9 @@ struct ObjectCard: View {
     static func symbol(_ object: ChatObject) -> String {
         switch object.kind {
         case "project": "square.stack.3d.up.fill"
-        case "board": "rectangle.split.3x1.fill"
+        case "board": "cluster.board"
         case "card": "rectangle.portrait.on.rectangle.portrait.fill"
-        case "whiteboard": "scribble"
+        case "whiteboard": "cluster.whiteboard"
         case "packet": "doc.on.doc.fill"
         case "user": "person.crop.circle.fill"
         case "contact": "person.text.rectangle.fill"
@@ -474,7 +474,7 @@ private struct ChatComposer: View {
                         }
                         ForEach(objects, id: \.key) { object in
                             Button { objects.removeAll { $0.key == object.key } } label: {
-                                Label(object.title, systemImage: ObjectCard.symbol(object)).font(.cCaption).lineLimit(1)
+                                Label { Text(object.title) } icon: { Symbol(name: ObjectCard.symbol(object), size: 14) }.font(.cCaption).lineLimit(1)
                             }
                             .glassButton()
                             .controlSize(.small)
@@ -655,7 +655,7 @@ private struct ShareObjectSheet: View {
                 ForEach(results, id: \.key) { object in
                     Button { picked(object); dismiss() } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: ObjectCard.symbol(object)).foregroundStyle(Color.clusterAccent).frame(width: 24)
+                            Symbol(name: ObjectCard.symbol(object)).foregroundStyle(Color.clusterAccent).frame(width: 24)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(object.title).font(.cBody).lineLimit(1)
                                 Text(object.detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)

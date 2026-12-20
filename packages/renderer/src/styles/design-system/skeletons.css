@@ -32,7 +32,7 @@
 .cluster-loading-rows-v289 > div:nth-child(3n+2) .skeleton-line-primary { width: 61%; }
 .cluster-loading-rows-v289 > div:nth-child(3n) .skeleton-line-primary { width: 84%; }
 .cluster-loading-rows-v289 > div:nth-child(even) .skeleton-line-secondary { width: 58%; }
-.cluster-loading-avatar-v289 { width: 34px; height: 34px; border-radius: 50%; }
+.cluster-loading-avatar-v289 { width: 34px; height: 34px; border-radius: var(--cluster-avatar-radius); }
 .cluster-loading-meta-v289 { width: 64px; height: 10px; justify-self: end; }
 .cluster-loading-state-v289.compact { padding: var(--space-3); }
 .cluster-card-grid-skeleton-v390 { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: var(--cluster-section-gap); }

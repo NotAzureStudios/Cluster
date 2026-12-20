@@ -24,7 +24,7 @@ import { IntegrationWebhooksPanel } from "./IntegrationWebhooksPanel";
 import "./admin.css";
 import "./source-control-admin.css";
 import "./admin-ops.css";
-import { useGitCloneUrl } from "../settings/GitAccessPanel";
+import { useGitCloneUrl } from "../projects/git-clone-url";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 

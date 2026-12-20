@@ -21,7 +21,7 @@ export const CREATE_MODE_CATALOG: CreateModeCatalogItem[] = CLUSTER_CREATE_MODE_
   id,
   label: CLUSTER_CREATE_MODE_MANIFEST[id].label,
   detail: CLUSTER_CREATE_MODE_MANIFEST[id].detail,
-  icon: ({ project: "project", card: "work", ticket: "ticket", bug: "warning", build: "tools", timeline: "timeline", calendar: "calendar", scheduler: "clock", meeting: "users", whiteboard: "project", packet: "packet" } satisfies Record<QuickCreateMode, ClusterIconName>)[id],
+  icon: ({ project: "project", card: "work", ticket: "ticket", bug: "warning", build: "tools", timeline: "timeline", calendar: "calendar", scheduler: "clock", meeting: "users", whiteboard: "whiteboard", packet: "packet" } satisfies Record<QuickCreateMode, ClusterIconName>)[id],
   keywords: [...CLUSTER_CREATE_MODE_MANIFEST[id].keywords],
 }));
 

@@ -35,7 +35,7 @@ export function notificationWorkNavigation(item: NotificationNavigationItem): Cl
   if (item.entityType === "youtube_video" && stringValue(item.entityId)) return { screen: "channels", inspectScope: "youtube-video", inspectId: stringValue(item.entityId) };
   if (item.entityType === "chat_conversation" && stringValue(item.entityId)) return { screen: "chat", inspectScope: "chat-conversation", inspectId: stringValue(item.entityId) };
   // "Still using this seat?" asks open the holder's own licenses list.
-  if (item.entityType === "inventory_seat") return { screen: "settings", inspectScope: "inventory-seat", inspectId: stringValue(item.entityId) };
+  if (item.entityType === "inventory_seat") return { screen: "inventory", inspectScope: "inventory-seat", inspectId: stringValue(item.entityId) };
   // Operations creates real incident-linked Inbox alerts. Resolve their
   // administered destination before the generic resource navigator, which
   // deliberately does not have an OperationsIncident resource contract.

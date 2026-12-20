@@ -8,7 +8,7 @@
 .collaboration-title-icon-v227 { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; background: var(--cluster-surface-2) !important; }
 .collaboration-title-icon-v227 svg { width: 17px; height: 17px; }
 .collaboration-compose-v227 { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px 11px 5px; }
-.comment-avatar-v227 { width: 32px; height: 32px; border-radius: 6px; align-self: start; }
+.comment-avatar-v227 { width: 32px; height: 32px; align-self: start; }
 .collaboration-compose-v227 textarea { min-height: 58px; max-height: 160px; }
 .collaboration-list-v227 { display: grid; max-height: 330px; overflow: auto; border-top: 1px solid var(--cluster-border); }
 .collaboration-list-v227 article { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 9px; padding: 10px 11px; border-bottom: 1px solid var(--cluster-border); }

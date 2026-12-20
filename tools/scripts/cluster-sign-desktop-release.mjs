@@ -23,6 +23,9 @@ export function canonical(value) {
   return JSON.stringify(value);
 }
 
+/** The GitHub release that holds one Desktop version's installer and portable ZIP. */
+export const desktopReleaseTag = (version) => `desktop-v${version}`;
+
 export function desktopManifest({ version, commit, installer, sha256, size, repository = "NotAzureStudios/Cluster", publishedAt = new Date() }) {
   assert(/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version), "Version must be major.minor.patch");
   assert(/^[0-9a-f]{64}$/.test(sha256) && size > 0, "Installer hash and size are required");
@@ -37,7 +40,7 @@ export function desktopManifest({ version, commit, installer, sha256, size, repo
     publishedAt: publishedAt.toISOString().replace(/\.\d{3}Z$/, "Z"),
     artifacts: [{
       platform: "windows", arch: "x64", kind: "installer", version, filename,
-      url: `https://github.com/${repository}/releases/download/v${version}/${filename}`, sha256, size,
+      url: `https://github.com/${repository}/releases/download/${desktopReleaseTag(version)}/${filename}`, sha256, size,
     }],
   };
 }

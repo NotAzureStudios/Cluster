@@ -53,8 +53,14 @@ public partial class App : Application
                 OsIntegration.Notify("Cluster is still running", "It's in the tray. Quit from the tray menu.", "cluster://open/dashboard");
             };
             var updateItem = AddTray(desktop, window, shell);
-            if (Updater.ForCurrentInstall(Path.Combine(AppStore.Folder, "Updates")) is { } updater)
-                _ = KeepCurrentAsync(updater, shell, updateItem);
+            app.Updates = new AppUpdates(Updater.ForCurrentInstall(Path.Combine(AppStore.Folder, "Updates")));
+            app.Updates.Ready += offer => Dispatcher.UIThread.Post(() =>
+            {
+                shell.Update = offer;
+                updateItem.Header = $"Restart to update to {offer.Version}";
+                updateItem.IsVisible = true;
+            });
+            _ = app.Updates.KeepCurrentAsync();
 
             if (Program.Instance is { } instance)
                 instance.Received += args => Dispatcher.UIThread.Post(() =>
@@ -82,27 +88,6 @@ public partial class App : Application
             _ = shell.StartAsync();
         }
         base.OnFrameworkInitializationCompleted();
-    }
-
-    /// <summary>Checks for a newer Cluster a minute after start, then every six hours.</summary>
-    static async Task KeepCurrentAsync(Updater updater, ShellViewModel shell, NativeMenuItem trayItem)
-    {
-        await Task.Delay(TimeSpan.FromMinutes(1));
-        while (true)
-        {
-            try
-            {
-                if (await updater.CheckAsync() is { } offer)
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        shell.Update = offer;
-                        trayItem.Header = $"Restart to update to {offer.Version}";
-                        trayItem.IsVisible = true;
-                    });
-            }
-            catch (Exception e) when (e is UpdateException or HttpRequestException or IOException or TaskCanceledException) { }
-            await Task.Delay(TimeSpan.FromHours(6));
-        }
     }
 
     NativeMenuItem AddTray(IClassicDesktopStyleApplicationLifetime desktop, Window window, ShellViewModel shell)

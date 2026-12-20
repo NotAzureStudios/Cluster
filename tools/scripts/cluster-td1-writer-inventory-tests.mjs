@@ -21,6 +21,7 @@ const reviewed=[
  'apps/server/src/domains/auth/studio-security-routes.ts',
  'apps/server/src/domains/integrations/integration-routes.ts',
  'apps/server/src/domains/portal/portal-routes.ts', // portal links: saveSettings with expectedSettings (CAS)
+ 'apps/server/src/domains/downloads/downloads-routes.ts', // TestFlight link: admin-only patchSettings with expectedSettings (CAS)
 ].sort();
 check('Studio setting writer inventory has no unreviewed new source locations',()=>{
  assert.deepEqual([...writers].sort(),reviewed);

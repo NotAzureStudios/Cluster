@@ -1124,7 +1124,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
     </div>
   );
   if (!board) {
-    return <WorkspaceDirectory kind="Boards" icon="work" items={boards.map((item) => ({ id: item.id, name: item.name, projectName: item.projectName, detail: item.description }))}
+    return <WorkspaceDirectory kind="Boards" icon="board" items={boards.map((item) => ({ id: item.id, name: item.name, projectName: item.projectName, detail: item.description }))}
       onOpen={(id) => onSelectBoard(id)} onCreate={() => setShowBoardManager((value) => !value)} creating={showBoardManager}>
       <div className="board-simple-create-v28">
         <ClusterTextInput autoFocus aria-label="Board name" value={boardName} onChange={(event) => setBoardName(event.target.value)} placeholder="Board name" maxLength={120} />
@@ -1151,7 +1151,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
       headerClassName="page-header compact board-hero standard-header-v043 board-hero-v194 board-workspace-header-v256 cluster-workspace-header-v391"
       eyebrow={board.project.name}
       title={board.name}
-      icon="work"
+      icon="board"
       description={undefined}
       metrics={[
         { label: "Cards", value: cards.length },

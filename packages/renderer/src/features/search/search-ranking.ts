@@ -261,7 +261,7 @@ export function searchKindLabel(kind: SearchDocument["kind"]) {
 }
 
 const SEARCH_KIND_ICONS: Record<string, ClusterIconName> = {
-  project: "project", person: "user", card: "note", ticket: "ticket", board: "grid", whiteboard: "palette",
+  project: "project", person: "user", card: "note", ticket: "ticket", board: "board", whiteboard: "whiteboard",
   file: "file", packet: "packet", policy: "book", timeline: "timeline", comment: "comment", calendar: "calendar",
   control: "warning", build: "game", qa: "check", release: "upload", source_review: "code", source_commit: "code",
   studio_form: "list", form_submission: "mail", approval: "check", activity: "activity", scheduler: "clock",

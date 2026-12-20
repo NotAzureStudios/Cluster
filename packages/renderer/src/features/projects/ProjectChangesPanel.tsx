@@ -18,7 +18,7 @@ import { PeopleMultiPicker } from "../people/PeoplePicker";
 import { ProjectCollaborationStrip } from "../collaboration";
 import { readFocusedSourceReview, readFocusedSourceCommit } from "./source-review-navigation";
 import "./project-source.css";
-import { useGitCloneUrl } from "../settings/GitAccessPanel";
+import { useGitCloneUrl } from "./git-clone-url";
 
 // The connection is an admin-named credential, not the repository; name the host instead.
 const SOURCE_HOSTS: Record<string, string> = { "source.github": "GitHub", "source.gitlab": "GitLab", "source.gitea": "Gitea", "source.forgejo": "Forgejo" };

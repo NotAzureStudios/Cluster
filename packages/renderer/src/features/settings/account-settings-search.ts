@@ -26,8 +26,6 @@ const CONTROLS: readonly ClusterSettingsSearchEntry<SettingsSection>[] = [
   { id: "accessibility", label: "Accessibility: text size, contrast, focus and targets", section: "appearance", keywords: "font contrast target size focus reduced motion transparency status colors", targetId: "appearance-accessibility-v1" },
   { id: "desktop-startup", label: "Desktop startup and tray", section: "desktop", keywords: "launch at login close minimize notification device" },
   { id: "desktop-server", label: "Desktop server connection", section: "desktop", keywords: "host endpoint url" },
-  { id: "my-forms", label: "My assigned forms", section: "forms", keywords: "signatures surveys approvals" },
-  { id: "my-resources", label: "My licenses and equipment", section: "licenses", keywords: "inventory game keys assignment" },
 ];
 
 export const ACCOUNT_SETTINGS_SEARCH_ENTRIES: readonly ClusterSettingsSearchEntry<SettingsSection>[] = [

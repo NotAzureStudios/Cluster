@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Cluster.Desktop.Core;
 using Cluster.Desktop.Core.Bridge;
 using Cluster.Desktop.Core.Transfers;
@@ -33,6 +34,7 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         "git.local.lfsHealth", "git.local.lfsPolicy", "git.local.diff", "git.local.mutate", "git.local.secretScan", "git.local.clone",
         "git.local.operation.start", "git.local.operation.list", "git.local.operation.cancel", "task.local.definitions", "task.local.run",
         "task.local.list", "task.local.cancel", "hardware.local.capabilities",
+        "unreal.projects", "unreal.plugin.install", "unreal.plugin.remove", "unreal.plugin.settings",
     ];
 
     static readonly string[] OwnCapabilities =
@@ -43,6 +45,7 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         "shortcut.global.setEnabled", "workspace.recent", "transfer.list", "transfer.status", "transfer.claim", "transfer.download",
         "transfer.uploadProjectFile", "transfer.pause", "transfer.resume", "transfer.retry", "transfer.cancel", "transfer.remove", "transfer.retryAll",
         "transfer.open", "transfer.reveal", "diagnostics.startup", "diagnostics.preview", "diagnostics.export",
+        "app.status", "app.update.check", "app.update.install", "app.reveal", "unreal.plugin.reveal",
     ];
 
     static readonly HashSet<string> AssetRoles = ["source", "derived", "proxy", "export", "reference", "deliverable"];
@@ -86,6 +89,14 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         switch (r.Capability)
         {
             case "runtime.info": return RuntimeInfo();
+            case "app.status": return AppStatus();
+            case "app.update.check": await app.Updates.CheckAsync(); return AppStatus();
+            case "app.update.install":
+                if (app.Updates.Offer is not { } offer) throw new BridgeException("UPDATE_NOT_READY", "There's no update ready to install.");
+                await Dispatcher.UIThread.InvokeAsync(() => app.InstallUpdate(offer));
+                return new JsonObject { ["restarting"] = true };
+            case "app.reveal": Launch(AppContext.BaseDirectory.TrimEnd('\\', '/'), reveal: false); return Ok();
+            case "unreal.plugin.reveal": return await RevealUnrealPluginAsync(r);
             case "session.status": return new JsonObject { ["ready"] = shell.SignedIn };
             case "session.clear":
                 _handles.Clear();
@@ -194,6 +205,43 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
             ["workstationService"] = shell.Engine is not null, ["workstationServiceProtocol"] = 1, ["workstationOperationEvents"] = false,
             ["nativeTransfers"] = shell.Transfers is not null, ["nativeStartupDiagnostics"] = app.Crashes is not null, ["nativeSaveDialogs"] = true, ["nativeFilesystemDrop"] = false,
             ["sharedRendererParity"] = true, ["requestProfileBinding"] = true, ["strictPayloadSchemas"] = true,
+        };
+    }
+
+    /// <summary>
+    /// Shows a project's plugin folder in Explorer. The page names the project, not a path,
+    /// and the folder is only highlighted, never opened or run.
+    /// </summary>
+    async Task<JsonNode?> RevealUnrealPluginAsync(NativeRequest r)
+    {
+        if (shell.Engine is not { } engine) throw new BridgeException("WORKSTATION_UNAVAILABLE", "The Git engine isn't running.");
+        var repository = r.Get("repositoryId", 200) ?? throw new BridgeException("INVALID_REQUEST", "Name the repository.");
+        var project = r.Get("project", 400) ?? throw new BridgeException("INVALID_REQUEST", "Name the project.");
+        var listed = await engine.CapabilityAsync("unreal.projects", new JsonObject { ["repositoryId"] = repository });
+        var folder = (listed?["projects"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .FirstOrDefault(p => p["project"]?.GetValue<string>() == project)?["pluginFolder"]?.GetValue<string>()
+            ?? throw new BridgeException("UNREAL_PROJECT_NOT_FOUND", "That Unreal project isn't in your repositories.");
+        await engine.CapabilityAsync("git.local.open", new JsonObject { ["repositoryId"] = repository, ["relativePath"] = folder, ["reveal"] = true });
+        return Ok();
+    }
+
+    /// <summary>This copy of Cluster, for Library → Downloads.</summary>
+    JsonObject AppStatus()
+    {
+        var version = typeof(NativeBridge).Assembly.GetName().Version;
+        var folder = AppContext.BaseDirectory.TrimEnd('\\', '/');
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var installed = local.Length > 0 && string.Equals(folder, Path.Combine(local, "Programs", "Cluster"), StringComparison.OrdinalIgnoreCase);
+        var updates = app.Updates;
+        return new JsonObject
+        {
+            ["version"] = version?.ToString(3),
+            ["kind"] = version is null || version.Major == 0 ? "development" : installed ? "installed" : "portable",
+            // Shown, not used: the user's own folder name stays out of the page.
+            ["location"] = installed ? @"%LOCALAPPDATA%\Programs\Cluster" : Path.GetFileName(folder),
+            ["updates"] = updates.Enabled, ["checking"] = updates.Checking,
+            ["checkedAt"] = updates.CheckedAt?.ToString("O"), ["error"] = updates.Error,
+            ["update"] = updates.Offer is { } offer ? new JsonObject { ["version"] = offer.Version } : null,
         };
     }
 

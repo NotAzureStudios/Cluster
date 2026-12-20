@@ -106,12 +106,12 @@ mark[data-color="gray"] { background: rgba(142, 142, 147, .28); }
 
 /* Who else has the note open; click to go to them. */
 .pj-notes__people { display: inline-flex; padding-left: 5px; }
-.pj-notes__people button { display: grid; place-items: center; width: 24px; height: 24px; margin-left: -5px; padding: 0; border: 2px solid var(--cluster-workbench-panel); border-radius: 50%; color: #fff; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.pj-notes__people button { display: grid; place-items: center; width: 24px; height: 24px; margin-left: -5px; padding: 0; border: 2px solid var(--cluster-workbench-panel); border-radius: var(--cluster-avatar-radius); color: #fff; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
 .pj-notes__people button:hover { position: relative; z-index: 1; transform: translateY(-1px); }
 /* Their caret color, as a ring over the picture. */
 .pj-notes__people button { position: relative; }
-.pj-notes__people button::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--person-color); pointer-events: none; }
-.pj-notes__who { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-size: 9px; font-style: normal; font-weight: 700; vertical-align: -3px; }
+.pj-notes__people button::after { content: ""; position: absolute; inset: 0; border-radius: var(--cluster-avatar-radius); box-shadow: inset 0 0 0 1.5px var(--person-color); pointer-events: none; }
+.pj-notes__who { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: var(--cluster-avatar-radius); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-size: 9px; font-style: normal; font-weight: 700; vertical-align: -3px; }
 .pj-notes__state { flex: none; color: var(--muted); font-size: 12px; }
 .pj-notes__state[data-state="offline"] { color: var(--warning); }
 

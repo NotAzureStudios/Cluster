@@ -19,6 +19,8 @@ export type SettingPayload = Record<string, unknown> & PacketsSettingsPayload & 
   appDisplayName?: string;
   studioName?: string;
   organizationLogoUrl?: string;
+  /** Public TestFlight link for the iPhone app, shown in Library → Downloads. */
+  iosTestflightUrl?: string | null;
   workspaceName?: string;
   interfaceDensity?: string;
   sidebarStyle?: string;

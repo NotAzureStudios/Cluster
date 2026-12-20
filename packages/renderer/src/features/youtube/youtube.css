@@ -10,7 +10,7 @@
 .yt__bad { color: var(--danger, #ff6b6b); }
 
 .yt__channel { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.yt__channel img, .yt__avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.yt__channel img, .yt__avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--cluster-avatar-radius); object-fit: cover; }
 .yt__avatar { display: grid; place-items: center; background: var(--cluster-workbench-panel); }
 .yt__channel > div { display: grid; min-width: 0; }
 .yt__channel strong { font-size: 15px; }

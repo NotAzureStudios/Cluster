@@ -20,6 +20,7 @@ public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts, Cras
     public Action ShowServers { get; set; } = () => { };
     /// <summary>Installs a downloaded update: runs its installer and quits so it can replace Cluster.</summary>
     public Action<UpdateOffer> InstallUpdate { get; set; } = _ => { };
+    public AppUpdates Updates { get; set; } = new(null);
 
     public bool ShortcutsOn
     {

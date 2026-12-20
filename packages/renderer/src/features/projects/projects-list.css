@@ -295,7 +295,7 @@
 .pl-insp__check svg.cluster-icon-svg { inline-size: 14px; block-size: 14px; color: var(--warning); }
 .pl-insp__check li[data-done] svg.cluster-icon-svg { color: var(--success); }
 .pl-insp__team { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.pl-insp__team > * { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--cluster-button-fill); object-fit: cover; color: var(--muted); font-size: var(--cluster-font-size-2xs); font-weight: 700; }
+.pl-insp__team > * { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--cluster-avatar-radius); background: var(--cluster-button-fill); object-fit: cover; color: var(--muted); font-size: var(--cluster-font-size-2xs); font-weight: 700; }
 .pl-insp__brief { display: flex; gap: var(--space-4); margin: 0; font-size: var(--cluster-font-size-sm); }
 .pl-insp__brief > div { display: flex; gap: var(--space-1-5); }
 .pl-insp__brief dt { color: var(--muted); }

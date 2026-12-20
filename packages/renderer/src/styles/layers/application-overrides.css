@@ -173,7 +173,7 @@ width: 28px;
 height: 28px;
 display: inline-grid;
 place-items: center;
-border-radius: 999px;
+border-radius: var(--cluster-avatar-radius);
 border: 2px solid color-mix(in srgb, var(--accent) 65%, var(--border));
 background: color-mix(in srgb, var(--accent) 18%, var(--panel));
 font-size: .72rem;

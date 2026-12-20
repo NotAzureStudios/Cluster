@@ -41,7 +41,7 @@
 .pa-people > li:last-child, .pa-rules > li:last-child { box-shadow: none; }
 .pa-person { display: grid; grid-template-columns: 28px minmax(140px, 1.4fr) 120px minmax(120px, 1fr) 16px; align-items: center; gap: var(--space-2-5); width: 100%; min-height: 42px; padding: 0 var(--space-1); border: 0; border-radius: var(--cluster-radius-control); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .pa-person:hover { background: var(--cluster-button-fill); }
-.pa-person img, .pa-avatar { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; }
+.pa-person img, .pa-avatar { width: 28px; height: 28px; border-radius: var(--cluster-avatar-radius); object-fit: cover; }
 .pa-avatar { display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: var(--cluster-font-size-xs); font-weight: 700; }
 .pa-person__name { display: grid; min-width: 0; line-height: 1.2; }
 .pa-person__name b { overflow: hidden; font-size: var(--cluster-font-size-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

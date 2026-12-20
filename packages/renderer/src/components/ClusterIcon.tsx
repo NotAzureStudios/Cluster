@@ -103,6 +103,9 @@ export type ClusterIconName =
   | "type"
   | "undo"
   | "book"
+  | "board"
+  | "records"
+  | "whiteboard"
   | "redo"
   | "info"
   | "shapes"
@@ -125,9 +128,9 @@ const offlineGlyphs: Readonly<Record<string, OfflineGlyph>> = generatedIcons as 
 
 // Identity icons (tools, places, kinds of things) vs. controls: one family, two weights of styling.
 const identityNames = new Set<ClusterIconName>([
-  "activity", "archive", "audio", "calendar", "cloud", "code", "folder", "game", "grid",
+  "activity", "archive", "audio", "board", "calendar", "cloud", "code", "folder", "game", "grid",
   "home", "image", "inventory", "library", "model", "note", "operations", "packet", "pages", "palette",
-  "pdf", "project", "settings", "ticket", "timeline", "tools", "user", "users", "video", "work",
+  "pdf", "project", "records", "settings", "ticket", "timeline", "tools", "user", "users", "video", "whiteboard", "work",
 ]);
 
 export function resolveIcon(name: ClusterIconName) {

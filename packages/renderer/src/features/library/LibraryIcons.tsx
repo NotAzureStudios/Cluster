@@ -5,7 +5,7 @@ import type { LibraryItem } from "./library-types";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
 import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 
-type IconName = "folder" | "file" | "text" | "image" | "video" | "audio" | "pdf" | "archive" | "model" | "link" | "note" | "code" | "game" | "star" | "palette" | "search" | "grid" | "list" | "close" | "play" | "pause" | "volume" | "mute" | "fullscreen" | "reset" | "previous" | "next" | "rewind" | "forward" | "speed" | "keyboard" | "download" | "upload" | "youtube" | "playlist" | "chevron" | "zoomIn" | "zoomOut" | "rotate" | "print" | "pages" | "panelOpen" | "panelClose" | "minimize";
+type IconName = "folder" | "file" | "text" | "image" | "video" | "audio" | "pdf" | "archive" | "model" | "link" | "note" | "code" | "game" | "star" | "palette" | "board" | "whiteboard" | "search" | "grid" | "list" | "close" | "play" | "pause" | "volume" | "mute" | "fullscreen" | "reset" | "previous" | "next" | "rewind" | "forward" | "speed" | "keyboard" | "download" | "upload" | "youtube" | "playlist" | "chevron" | "zoomIn" | "zoomOut" | "rotate" | "print" | "pages" | "panelOpen" | "panelClose" | "minimize";
 
 const libraryIconMap: Record<IconName, ClusterIconName> = {
   folder: "folder",
@@ -23,6 +23,8 @@ const libraryIconMap: Record<IconName, ClusterIconName> = {
   game: "game",
   star: "star",
   palette: "palette",
+  board: "board",
+  whiteboard: "whiteboard",
   search: "search",
   grid: "grid",
   list: "list",
@@ -95,8 +97,8 @@ export function itemIconName(item: LibraryItem): IconName {
   if (item.mimeGroup === "model") return "model";
   if (item.type === "reference" || item.type === "link") return "link";
   if (item.type === "note" || item.type === "spec" || item.type === "decision") return "note";
-  if (item.type === "board") return "grid";
-  if (item.type === "whiteboard") return "palette";
+  if (item.type === "board") return "board";
+  if (item.type === "whiteboard") return "whiteboard";
   if (item.type === "form") return "list";
   return "file";
 }

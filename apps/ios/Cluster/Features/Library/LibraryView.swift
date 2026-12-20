@@ -346,7 +346,7 @@ struct LibraryRow: View {
         case "pdf": ("doc.richtext", .red)
         case "note": ("note.text", .orange)
         case "link": ("link", .blue)
-        case "whiteboard": ("scribble.variable", .indigo)
+        case "whiteboard": ("cluster.whiteboard", .indigo)
         case "form": ("list.bullet.rectangle", .green)
         case "archive": ("archivebox", .brown)
         default: ("doc", .gray)
@@ -357,7 +357,7 @@ struct LibraryRow: View {
             if item.isFolder {
                 IconGlyph(id: item.folderIcon, fallback: FolderLook.symbol(item.folderIcon)).frame(width: 20, height: 20).foregroundStyle(folderTint)
             } else {
-                Image(systemName: name).font(.system(size: 18, weight: .medium)).foregroundStyle(folderTint)
+                Symbol(name: name, size: 20).font(.system(size: 18, weight: .medium)).foregroundStyle(folderTint)
             }
         }
     }

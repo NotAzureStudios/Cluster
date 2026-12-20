@@ -13,7 +13,7 @@
 .apl-row.is-active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .apl-row__copy strong { display: block; overflow: hidden; font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
 .apl-row__copy small { color: var(--muted); font-size: .64rem; }
-.apl-avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: .78rem; font-weight: 700; }
+.apl-avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--cluster-avatar-radius); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: .78rem; font-weight: 700; }
 .apl-avatar--lg { width: 44px; height: 44px; font-size: 1rem; }
 .apl-chip { padding: 2px 8px; border-radius: 999px; background: var(--cluster-surface-2); color: var(--muted); font-size: .6rem; font-weight: 700; white-space: nowrap; }
 .apl-chip[data-status="submitted"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }

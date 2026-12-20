@@ -139,6 +139,15 @@ export type ClusterNativeCapability =
   | "task.local.list"
   | "task.local.cancel"
   | "hardware.local.capabilities"
+  | "unreal.projects"
+  | "unreal.plugin.install"
+  | "unreal.plugin.remove"
+  | "unreal.plugin.settings"
+  | "app.status"
+  | "app.update.check"
+  | "app.update.install"
+  | "app.reveal"
+  | "unreal.plugin.reveal"
   | "package.destination.list"
   | "package.destination.choose"
   | "package.destination.remove"
@@ -1580,6 +1589,43 @@ export function subscribeNativeLocalGitOperations(listener: (event: ClusterDeskt
   nativeWorkstationOperationListeners.add(listener);
   return () => { nativeWorkstationOperationListeners.delete(listener); };
 }
+/** This copy of Cluster Desktop, for Library → Downloads. Locations are for display only. */
+export type ClusterDesktopAppStatus = {
+  version: string | null;
+  kind: "installed" | "portable" | "development";
+  location: string;
+  updates: boolean;
+  checking: boolean;
+  checkedAt: string | null;
+  error: string | null;
+  update: { version: string } | null;
+};
+export type ClusterUnrealPluginState = "not-installed" | "current" | "update-available" | "unmanaged";
+export type ClusterUnrealProject = {
+  repositoryId: string;
+  repositoryName?: string;
+  project: string;
+  name: string;
+  hasCode: boolean;
+  engine: { association: string; found: boolean; version?: string };
+  plugin: { state: ClusterUnrealPluginState; installed: string; bundled: string; managed: boolean; autoUpdate: boolean; removed: boolean; autoInstallError: string };
+  /** The plugin's folder, relative to its repository. */
+  pluginFolder: string;
+  editorOpen: boolean;
+  operationId: string;
+};
+export const getNativeAppStatus = () => requestNativeCapability<ClusterDesktopAppStatus>("app.status");
+export const checkNativeAppUpdate = () => requestNativeCapability<ClusterDesktopAppStatus>("app.update.check");
+export const installNativeAppUpdate = () => requestNativeCapability<{ restarting: boolean }>("app.update.install");
+export const revealNativeApp = () => requestNativeCapability<{ ok: boolean }>("app.reveal");
+export const listNativeUnrealProjects = () => requestNativeCapability<{ projects: ClusterUnrealProject[]; bundled: string }>("unreal.projects");
+type UnrealTarget = Pick<ClusterUnrealProject, "repositoryId" | "project">;
+export const installNativeUnrealPlugin = ({ repositoryId, project }: UnrealTarget) => requestNativeCapability("unreal.plugin.install", { repositoryId, project });
+export const removeNativeUnrealPlugin = ({ repositoryId, project }: UnrealTarget) => requestNativeCapability("unreal.plugin.remove", { repositoryId, project });
+export const setNativeUnrealAutoUpdate = ({ repositoryId, project }: UnrealTarget, autoUpdate: boolean) => requestNativeCapability("unreal.plugin.settings", { repositoryId, project, autoUpdate });
+/** Shows a project's plugin folder in Explorer. */
+export const revealNativeUnrealPlugin = ({ repositoryId, project }: UnrealTarget) => requestNativeCapability<{ ok: boolean }>("unreal.plugin.reveal", { repositoryId, project });
+
 export async function getNativeLocalHardwareCapabilities() {
   return requestNativeCapability<ClusterLocalHardwareCapabilities>("hardware.local.capabilities");
 }

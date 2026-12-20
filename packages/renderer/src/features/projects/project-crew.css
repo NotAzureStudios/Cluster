@@ -11,7 +11,7 @@
 .crew-role > span em { display: block; color: var(--accent); font-size: var(--cluster-font-size-2xs); font-style: normal; }
 .crew-role > div { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-1); }
 .crew-person { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 3px; border-radius: 13px; background: var(--cluster-workbench-panel-2, rgba(255, 255, 255, .06)); font-size: var(--cluster-font-size-sm); }
-.crew-person > i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-size: 10px; font-style: normal; font-weight: 700; }
+.crew-person > i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--cluster-avatar-radius); background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-size: 10px; font-style: normal; font-weight: 700; }
 .crew-person > button { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .crew-person > button:hover { color: var(--text); }
 .crew-person > button svg { width: 12px; height: 12px; }
@@ -27,4 +27,4 @@
 .crew-role select { width: auto; min-width: 130px; height: 28px; }
 .crew-error { margin: 0; color: var(--danger); }
 .stage-owners { display: inline-flex; gap: 2px; }
-.stage-owners > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-size: 10px; font-weight: 700; }
+.stage-owners > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--cluster-avatar-radius); background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); font-size: 10px; font-weight: 700; }

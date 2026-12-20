@@ -6,7 +6,7 @@ import { clusterResourceNavigation } from "../workflow/resource-navigation";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 
 type Use = { kind: string; id: string; title: string; detail: string };
-const ICONS: Record<string, ClusterIconName> = { whiteboard: "palette", card: "grid", board: "grid", library: "note", packet: "packet", collection: "folder", project: "project" };
+const ICONS: Record<string, ClusterIconName> = { whiteboard: "whiteboard", card: "ticket", board: "board", library: "note", packet: "packet", collection: "folder", project: "project" };
 
 /** Everything that points at this item, for "Used in". */
 export function LibraryUsagePanel({ itemId, onOpenCollection }: { itemId: string; onOpenCollection?: (id: string) => void }) {

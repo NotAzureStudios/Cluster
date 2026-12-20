@@ -2593,7 +2593,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
     );
   }
   if (!selectedWhiteboardId && !whiteboardLoading) {
-    return <WorkspaceDirectory kind="Whiteboards" icon="palette"
+    return <WorkspaceDirectory kind="Whiteboards" icon="whiteboard"
       items={whiteboards.map((item) => ({ id: item.id, name: item.name, projectName: projects.find((project) => project.id === item.projectId)?.name || "Studio", detail: item.description || undefined }))}
       onOpen={(id) => void selectWhiteboardSafely(id)} onCreate={() => void createNamedWhiteboard()} />;
   }
@@ -2603,7 +2603,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
       headerClassName="page-header compact standard-header-v043 whiteboard-hero-v194 cluster-workspace-header-v391"
       eyebrow={`${activeWhiteboardProject?.name || "Production"} · Whiteboard`}
       title={activeWhiteboard?.name || "Whiteboards"}
-      icon="palette"
+      icon="whiteboard"
       description={undefined}
       metrics={activeWhiteboard ? [{ label: "Objects", value: elements.length }] : []}
       headerActions={<>
@@ -2756,7 +2756,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
       ) : whiteboardLoadError && selectedWhiteboardId ? (
         <RequestErrorState error={whiteboardLoadError} title="Whiteboard could not be loaded" onRetry={() => setWhiteboardReloadNonce((value) => value + 1)} reloadLabel="Reload whiteboards" onReload={() => void onReloadWhiteboards()} />
       ) : !activeWhiteboard ? (
-        <WorkspaceDirectory kind="Whiteboards" icon="palette"
+        <WorkspaceDirectory kind="Whiteboards" icon="whiteboard"
           items={whiteboards.map((item) => ({ id: item.id, name: item.name, projectName: projects.find((project) => project.id === item.projectId)?.name || "Studio", detail: item.description || undefined }))}
           onOpen={(id) => void selectWhiteboardSafely(id)} onCreate={() => void createWhiteboard()} />
       ) : (

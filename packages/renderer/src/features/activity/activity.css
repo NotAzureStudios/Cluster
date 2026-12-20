@@ -164,7 +164,7 @@
 /* v2: one filter row, compact avatar column. */
 .activity-filterbar-v245 { grid-template-columns:minmax(200px,1fr) repeat(5,minmax(100px,.2fr)) auto; align-items:center; }
 .activity-row-v245 { grid-template-columns:62px 26px minmax(0,1fr) minmax(150px,.42fr); }
-.activity-row-v245 .cluster-presence-avatar-v227 { --avatar-size:26px; border-radius:7px; font-size:.7rem; }
+.activity-row-v245 .cluster-presence-avatar-v227 { --avatar-size:26px; font-size:.7rem; }
 
 @media (max-width:700px) {
   .activity-row-v245 { grid-template-columns:26px minmax(0,1fr) auto; align-items:start; row-gap:2px; }

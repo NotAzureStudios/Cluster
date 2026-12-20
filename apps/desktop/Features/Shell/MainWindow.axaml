@@ -185,7 +185,7 @@
 
           <!-- You -->
           <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="4,8,0,0">
-            <Border Width="26" Height="26" CornerRadius="13" ClipToBounds="True" Background="{StaticResource Brush.Accent}">
+            <Border Width="26" Height="26" CornerRadius="7" ClipToBounds="True" Background="{StaticResource Brush.Accent}">
               <Panel>
                 <TextBlock Text="{Binding User.Initial}" Foreground="{StaticResource Brush.OnAccent}" FontWeight="Bold" FontSize="12"
                            HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNull}}" />

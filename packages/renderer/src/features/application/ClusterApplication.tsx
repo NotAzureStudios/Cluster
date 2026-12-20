@@ -83,7 +83,7 @@ import { canUseProject, getProjectPermission } from "../projects/project-access-
 import { MAX_PROJECT_TABS, THEME_STORAGE_KEY, applyCustomization, applyTheme, getStoredTheme, userPreferencesFromUser } from "./modules/application-shell-runtime";
 import { openSharedCreate } from "../create/shared-create-handoff";
 import { clearIncompatibleRouteContext, clearProjectSwitchRouteContext, nextOpenProjectTabs } from "./modules/project-tab-workspace";
-import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
+import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyMyRecordsPage, LazyDownloadsPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
 import { toolConfigSettingsPatch } from "./modules/tool-config-settings";
 import { Sidebar } from "./modules/ApplicationSidebar";
 
@@ -314,12 +314,12 @@ export default function App() {
   const [resumeContext, setResumeContext] = useServerState<SmartWorkspaceContext | null>("user", "smart.workspace-context", null, { enabled: Boolean(user?.id)});
   const [recentNavigation, setRecentNavigation] = useServerState<RecentNavigation[]>("user", "navigation.recent", [], { enabled: Boolean(user?.id) });
   // Older Form review links use #studioSettings plus a private submission ID.
-  // Route them to the non-admin My Forms surface, not to the admin console.
+  // Route them to the forms in My records, not to the admin console.
   useEffect(() => {
     if (!user || user.isAdmin || screen !== "studioSettings") return;
     const inspector = formInspectorFromSearch(window.location.search);
     if (!inspector || !delegatedFormDestination({ screen, scope: inspector.scope, id: inspector.id, isAdmin: false })) return;
-    void setScreen("settings", { section: "forms" });
+    void setScreen("myRecords", { section: "forms" });
   }, [user?.id, user?.isAdmin, screen]);
 
   const [accessRulesVersion, setAccessRulesVersion] = useState(0);
@@ -765,13 +765,14 @@ export default function App() {
   const currentProjectName = visibleProjects.find((project) => project.id === projectId)?.name || null;
   const currentWhiteboardName = whiteboards.find((item) => item.id === whiteboardId)?.name || null;
   const accessibleRouteLabel = screen === "board" ? board?.name || "Board" : screen === "whiteboard" ? currentWhiteboardName || "Whiteboard" : (screen === "project" && currentProjectName ? currentProjectName : screenLabel(screen));
-  const contextualParent = navigationParentState(currentNavigation);
+  // A page's own tabs (#inventory/mine, #myRecords/forms) aren't somewhere to go back to.
+  const contextualParent = (isStandaloneToolRoute(screen) || screen === "myRecords") && !currentNavigation.subsection ? null : navigationParentState(currentNavigation);
   const contextualParentLabel = contextualParent?.route === "project"
     ? `Back to ${currentProjectName || "project"}`
     : contextualParent?.route === "admin"
       ? "Back to Operations"
       : contextualParent
-        ? "Back to Projects"
+        ? `Back to ${screenLabel(contextualParent.route)}`
         : null;
   function openContextualParent() {
     if (!contextualParent) return;
@@ -915,7 +916,7 @@ export default function App() {
       // Release a startup protocol handoff only after the authenticated route
       // boundary has accepted it; the resource endpoint still authorizes data.
       clearPendingDesktopWorkNavigation(target);
-      if (target.screen === "settings" && target.inspectScope === "inventory-seat") { void setScreen("settings", { section: "licenses" }); return; }
+      if (target.screen === "inventory" && target.inspectScope === "inventory-seat") { void setScreen("inventory", { section: "mine" }); return; }
       if (target.screen === "chat" && target.inspectScope === "chat-conversation" && target.inspectId) { openChatConversation(target.inspectId); void setScreen("chat"); return; }
       if (target.screen === "channels" && target.inspectScope === "youtube-video" && target.inspectId) { openChannelVideo(target.inspectId); void setScreen("channels"); return; }
       if (target.screen === "contacts" && target.inspectScope === "contact" && target.inspectId) { openContact(target.inspectId); void setScreen("contacts"); return; }
@@ -942,7 +943,7 @@ export default function App() {
       if (delegatedForms) {
         // A scoped review grant authorizes a particular Form response only.
         // It does not grant any Studio Settings privileges or access to other forms.
-        void setScreen("settings", { section: delegatedForms });
+        void setScreen("myRecords", { section: delegatedForms });
         return;
       }
       if (target.projectId) setProjectId(target.projectId);
@@ -1645,13 +1646,12 @@ export default function App() {
         {screen === "timeline" && (appSettings.timelineEnabled !== false ? <LazyTimelinePage projects={visibleProjects} currentUser={activeUser} /> : <ToolDisabledPage label="Timeline" />)}
         {screen === "scheduler" && (appSettings.schedulerEnabled !== false ? <LazyTimePage projects={visibleProjects} currentUser={activeUser} /> : <ToolDisabledPage label="Scheduler" />)}
         {screen === "library" && (appSettings.libraryEnabled !== false ? <LazyLibraryPage projects={visibleProjects} currentUser={activeUser} /> : <ToolDisabledPage label="Library" />)}
-        {(screen === "packets" || screen === "myRecords") &&
+        {screen === "packets" &&
           (appSettings.packetsEnabled !== false ? (
             <LazyPacketsPage
               key={activeUser.id}
               currentUser={activeUser}
               settings={appSettings}
-              initialView={screen === "myRecords" ? "records" : "packets"}
               onOpenLibrary={(folderId) => openClusterWorkNavigation({ screen: "library", inspectScope: "library-item", inspectId: folderId })}
               onOpenProject={(projectId) => openClusterWorkNavigation({ screen: "project", projectId })}
             />
@@ -1704,6 +1704,8 @@ export default function App() {
         )}
         {screen === "desktop" && <LazyDesktopWorkspacePage serverSettings={appSettings} />}
         {screen === "transfers" && <LazyTransfersPage />}
+        {screen === "myRecords" && <LazyMyRecordsPage section={routeSection} onSectionChange={(section) => { if (section !== routeSection) void setScreen("myRecords", { section }); }} />}
+        {screen === "downloads" && <LazyDownloadsPage />}
         {screen === "changelog" && (
           <section className="page">
             <ChangelogPage />
