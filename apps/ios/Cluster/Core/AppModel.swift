@@ -43,6 +43,9 @@ final class AppModel {
     var ticketsAvailable = false
     /// Chat events from the live stream, newest last. Views remember the last id they handled.
     private(set) var chatLog: [LiveEntry] = []
+    /// The server's presence answer from the last heartbeat, by person id.
+    private var presenceByPerson: [String: String] = [:]
+    private var presenceAt: Date?
     /// Bumped when tickets or notifications change, so open screens can reload.
     private(set) var ticketsChanged = 0
     private(set) var notificationsChanged = 0
@@ -300,6 +303,34 @@ final class AppModel {
 
     /// Keeps one connection to the server's live stream while signed in, and
     /// reconnects with a growing delay when it drops.
+    /// Who is actually connected. Only the server knows: it counts someone as
+    /// connected while their heartbeat is under 150 seconds old. A stale or missing
+    /// answer proves nothing, so it reads as offline.
+    func presence(of personId: String) -> String {
+        guard let presenceAt, Date().timeIntervalSince(presenceAt) <= 150 else { return "offline" }
+        return presenceByPerson[personId] ?? "offline"
+    }
+
+    /// Tells the server this phone is connected and takes back everyone's presence.
+    func heartbeat() async {
+        struct Reply: Decodable { struct Snapshot: Decodable { struct Entry: Decodable { let id: String; let presence: String }; let people: [Entry] }; let presence: Snapshot }
+        guard phase == .ready, let api, let reply = try? await api.call("POST", "/api/me/heartbeat", [String: String](), as: Reply.self) else { return }
+        presenceByPerson = Dictionary(reply.presence.people.map { ($0.id, $0.presence) }, uniquingKeysWith: { first, _ in first })
+        presenceAt = Date()
+    }
+
+    /// One heartbeat a minute while signed in and open. iOS suspends the app in the
+    /// background, so the heartbeats stop and others see you go offline.
+    func keepPresence() async {
+        #if DEBUG
+        if Demo.isOn { return }
+        #endif
+        while !Task.isCancelled, phase == .ready {
+            await heartbeat()
+            try? await Task.sleep(for: .seconds(60))
+        }
+    }
+
     func runLive() async {
         #if DEBUG
         if Demo.isOn { return }
@@ -392,6 +423,8 @@ final class AppModel {
         chatUnread = 0
         ticketsWaiting = 0
         chatLog = []
+        presenceByPerson = [:]
+        presenceAt = nil
         phase = .signIn
     }
 }

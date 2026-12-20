@@ -24,7 +24,7 @@ struct ClusterApp: App {
                 .onOpenURL { model.open(url: $0) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.refreshBadges() } }
+            if phase == .active { Task { await model.refreshBadges(); await model.heartbeat() } }
             if phase == .background {
                 model.shareSession()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -70,6 +70,7 @@ struct MainTabView: View {
         // One live connection for chat, tickets and notifications while signed in.
         .task { await model.runLive() }
         .task { await model.refreshBadges() }
+        .task { await model.keepPresence() }
         .task { await model.enablePush() }
         .task { await model.watchLiveActivities() }
         .sheet(item: Bindable(model).deepLink) { link in

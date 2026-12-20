@@ -36,13 +36,14 @@ struct PeopleView: View {
 }
 
 struct PersonRow: View {
+    @Environment(AppModel.self) private var model
     let person: Profile
     var body: some View {
         HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
                 Avatar(name: person.name, url: person.avatarUrl, accent: person.personalAccentColor, size: 40)
                 Circle()
-                    .fill(Self.statusColor(person.status))
+                    .fill(Self.presenceColor(model.presence(of: person.id)))
                     .frame(width: 11, height: 11)
                     .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
             }
@@ -55,10 +56,11 @@ struct PersonRow: View {
         .padding(.vertical, 2)
     }
 
-    static func statusColor(_ status: String?) -> Color {
-        switch status {
+    /// Same colours as the web: only a connected person gets green, orange or red.
+    static func presenceColor(_ presence: String) -> Color {
+        switch presence {
         case "available": .green
-        case "busy", "dnd", "do_not_disturb": .red
+        case "focus": .red
         case "away": .orange
         default: .gray
         }
