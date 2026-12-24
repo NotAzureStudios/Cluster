@@ -129,8 +129,10 @@ final class ScreenshotTour: XCTestCase {
         if tap(app.buttons["Your profile"]) {
             snap("32 Me")
             // The Home toolbar behind the sheet has a Notifications button too: use the sheet's list.
-            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
             if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Status'")).firstMatch) { snap("34 Status"); back() }
+            // Notifications sits under Account in the menu, below the first screen.
+            app.collectionViews.firstMatch.swipeUp()
+            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
             _ = tap(app.buttons["Done"])
         }
     }
