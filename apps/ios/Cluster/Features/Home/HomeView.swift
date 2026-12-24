@@ -39,7 +39,19 @@ struct HomeView: View {
                             .textCase(nil)
                     }
                     if home.timeTracking {
-                        Section { TimeClockRow(active: home.active, reload: reload) }
+                        Section {
+                            TimeClockRow(active: home.active, reload: reload)
+                            NavigationLink(value: Route.time) {
+                                Label("Hours, breaks and schedule", systemImage: "calendar.badge.clock")
+                            }
+                        }
+                    }
+                    if model.user?.isAdmin == true {
+                        Section {
+                            NavigationLink(value: Route.approvals) {
+                                Label("Approvals", systemImage: "checkmark.seal")
+                            }
+                        }
                     }
                     if !home.banners.isEmpty {
                         Section { ForEach(home.banners) { BannerRow(banner: $0) } }

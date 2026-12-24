@@ -103,6 +103,16 @@ final class ClusterAPI: @unchecked Sendable {
         try decode(try await send(method, path, body), as: T.self)
     }
 
+    /// The reply as plain JSON, for edits that send back every field the
+    /// server gave (so nothing the app doesn't show is lost).
+    func json(_ path: String) async throws -> [String: Any] {
+        let data = try await send("GET", path, nil)
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError(status: 0, code: "DECODE", message: "The server's reply couldn't be read. Update the app or the server.")
+        }
+        return object
+    }
+
     func call(_ method: String, _ path: String, _ body: [String: Any]? = nil, headers: [String: String] = [:]) async throws {
         _ = try await send(method, path, body, headers: headers)
     }
