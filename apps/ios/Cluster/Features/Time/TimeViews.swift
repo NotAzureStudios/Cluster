@@ -58,6 +58,8 @@ struct TimeView: View {
     @Environment(AppModel.self) private var model
     @State private var step: TimeStep?
     @State private var requestingTimeOff = false
+    @State private var editingBlock: ScheduleBlock?
+    @State private var addingBlock = false
 
     private struct Snapshot {
         let active: TimeEntry?
@@ -102,7 +104,10 @@ struct TimeView: View {
                 }
                 Section("Schedule") {
                     if snapshot.blocks.isEmpty { EmptyNote(text: "Nothing scheduled in the next two weeks") }
-                    ForEach(snapshot.blocks) { ScheduleBlockRow(block: $0) }
+                    ForEach(snapshot.blocks) { block in
+                        Button { editingBlock = block } label: { ScheduleBlockRow(block: block) }.tint(.primary)
+                    }
+                    Button("Add to your schedule", systemImage: "plus") { addingBlock = true }
                 }
                 Section("Entries this week") {
                     let finished = snapshot.entries.filter { $0.endedAt != nil }
@@ -117,6 +122,8 @@ struct TimeView: View {
             .sheet(isPresented: $requestingTimeOff) {
                 TimeOffSheet { await reload() }
             }
+            .sheet(item: $editingBlock) { block in ScheduleBlockEditor(blockId: block.id) { await reload() } }
+            .sheet(isPresented: $addingBlock) { ScheduleBlockEditor { await reload() } }
         }
         .navigationTitle("Time")
         .navigationBarTitleDisplayMode(.inline)

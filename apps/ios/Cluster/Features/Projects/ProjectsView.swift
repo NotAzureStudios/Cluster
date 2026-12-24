@@ -153,6 +153,7 @@ struct ProjectDetailView: View {
                     NavigationLink(value: Route.projectCodeReviews(id: projectId)) { Label("Code reviews", systemImage: "arrow.triangle.pull") }
                     NavigationLink(value: Route.reviews(projectId: projectId)) { Label("Review", systemImage: "film") }
                     NavigationLink(value: Route.timeline(projectId: projectId)) { Label("Timeline", systemImage: "flag.pattern.checkered") }
+                    NavigationLink(value: Route.planningSessions(projectId: projectId)) { Label("Planning sessions", systemImage: "person.3") }
                     NavigationLink(value: Route.projectFiles(id: projectId)) { Label("Files", systemImage: "folder") }
                     NavigationLink(value: Route.projectWhiteboards(id: projectId)) { Label("Whiteboards", systemImage: "scribble.variable") }
                 }

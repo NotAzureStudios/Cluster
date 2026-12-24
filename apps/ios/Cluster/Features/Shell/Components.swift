@@ -220,6 +220,7 @@ enum Route: Hashable {
     case projectHealth(id: String)
     case trends
     case calendarOccurrence(id: String, startsAt: Date)
+    case planningSessions(projectId: String)
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -305,6 +306,7 @@ struct RouteView: View {
             case let .projectHealth(id): ProjectHealthView(projectId: id)
             case .trends: StudioTrendsView()
             case let .calendarOccurrence(id, startsAt): CalendarEventView(eventId: id, occurrence: startsAt)
+            case let .planningSessions(projectId): PlanningSessionsView(projectId: projectId)
             }
     }
 }

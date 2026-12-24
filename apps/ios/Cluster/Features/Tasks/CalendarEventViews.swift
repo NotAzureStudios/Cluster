@@ -255,6 +255,13 @@ private struct CalendarEventEditor: View {
     @State private var ends: Date
     @State private var location: String
     @State private var notes: String
+    @State private var details = ""
+    @State private var agenda = ""
+    @State private var attendees: Set<String> = []
+    @State private var rooms: Set<String> = []
+    @State private var people: [Profile] = []
+    @State private var resources: [ScheduleResource] = []
+    @State private var loaded = false
     @State private var busy = false
     @State private var error: String?
     @State private var conflict: String?
@@ -290,10 +297,16 @@ private struct CalendarEventEditor: View {
                     DatePicker("Ends", selection: $ends, in: starts..., displayedComponents: allDay ? .date : [.date, .hourAndMinute])
                 }
                 Section { TextField("Location", text: $location) }
-                Section { TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8) }
+                MeetingFieldsForm(people: people, resources: resources, attendees: $attendees, rooms: $rooms, agenda: $agenda)
+                Section {
+                    TextField("Description", text: $details, axis: .vertical).lineLimit(2...8)
+                    TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8)
+                }
                 if let error { Section { Text(error).font(.cFootnote).foregroundStyle(.red) } }
             }
+            .disabled(!loaded)
             .clusterScreen()
+            .task { await loadExtras() }
             .navigationTitle("Edit event")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -312,6 +325,22 @@ private struct CalendarEventEditor: View {
                 Text(conflict ?? "")
             }
         }
+    }
+
+    private func loadExtras() async {
+        async let everyone = Assignable.load(model)
+        async let rooms = try? model.client.get("/api/schedule/resources", as: [ScheduleResource].self)
+        if let current = try? await model.client.json("/api/calendar/events/\(event.id)") {
+            attendees = Set(current["attendeeIds"] as? [String] ?? [])
+            details = current["description"] as? String ?? ""
+            if let meeting = current["meeting"] as? [String: Any] {
+                agenda = meeting["agenda"] as? String ?? ""
+                self.rooms = Set((meeting["resources"] as? [[String: Any]] ?? []).compactMap { $0["resourceId"] as? String })
+            }
+        }
+        people = await everyone
+        resources = (await rooms ?? []).filter { $0.status != "retired" }
+        loaded = true
     }
 
     private func save(allowConflicts: Bool) async {
@@ -336,12 +365,16 @@ private struct CalendarEventEditor: View {
             body["location"] = location.nonEmpty.map { $0 as Any } ?? NSNull()
             body["notes"] = notes.nonEmpty.map { $0 as Any } ?? NSNull()
             body["expectedRevision"] = (current["revision"] as? NSNumber)?.intValue ?? event.revision ?? 1
-            if let meeting = current["meeting"] as? [String: Any] {
-                let resources = (meeting["resources"] as? [[String: Any]] ?? []).compactMap { item -> [String: Any]? in
+            body["attendeeIds"] = Array(attendees)
+            body["description"] = details.nonEmpty.map { $0 as Any } ?? NSNull()
+            let existing = current["meeting"] as? [String: Any]
+            if existing != nil || agenda.nonEmpty != nil || !rooms.isEmpty {
+                let quantities = Dictionary(((existing?["resources"] as? [[String: Any]]) ?? []).compactMap { item -> (String, Int)? in
                     guard let id = item["resourceId"] as? String else { return nil }
-                    return ["resourceId": id, "quantity": (item["quantity"] as? NSNumber)?.intValue ?? 1]
-                }
-                body["meeting"] = ["agenda": meeting["agenda"] ?? NSNull(), "resources": resources, "allowConflicts": allowConflicts] as [String: Any]
+                    return (id, (item["quantity"] as? NSNumber)?.intValue ?? 1)
+                }, uniquingKeysWith: { first, _ in first })
+                let picked = rooms.map { ["resourceId": $0, "quantity": quantities[$0] ?? 1] as [String: Any] }
+                body["meeting"] = ["agenda": agenda.nonEmpty.map { $0 as Any } ?? NSNull(), "resources": picked, "allowConflicts": allowConflicts] as [String: Any]
             } else {
                 body["meeting"] = NSNull()
             }
@@ -418,5 +451,75 @@ private struct MoveOccurrenceSheet: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+
+struct ScheduleResource: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let type: String?
+    let location: String?
+    let status: String?
+}
+
+/// Who's invited, which rooms or equipment it holds, and the agenda.
+struct MeetingFieldsForm: View {
+    let people: [Profile]
+    let resources: [ScheduleResource]
+    @Binding var attendees: Set<String>
+    @Binding var rooms: Set<String>
+    @Binding var agenda: String
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                MultiPick(title: "People", items: people.map { ($0.id, $0.name, $0.role.nonEmpty) }, selection: $attendees)
+            } label: {
+                LabeledContent("People", value: attendees.isEmpty ? "Just you" : "\(attendees.count) invited")
+            }
+            if !resources.isEmpty {
+                NavigationLink {
+                    MultiPick(title: "Rooms and equipment", items: resources.map { ($0.id, $0.name, [$0.type?.capitalized, $0.location].compactMap { $0 }.joined(separator: " · ").nonEmpty) }, selection: $rooms)
+                } label: {
+                    LabeledContent("Rooms and equipment", value: rooms.isEmpty ? "None" : "\(rooms.count) booked")
+                }
+            }
+            TextField("Agenda", text: $agenda, axis: .vertical).lineLimit(2...10)
+        } header: {
+            Text("Meeting")
+        } footer: {
+            Text("Cluster checks that people and rooms are free when you save.")
+        }
+    }
+}
+
+/// A searchable list of checkmarks.
+struct MultiPick: View {
+    let title: String
+    let items: [(id: String, name: String, detail: String?)]
+    @Binding var selection: Set<String>
+    @State private var query = ""
+
+    var body: some View {
+        List {
+            ForEach(items.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }, id: \.id) { item in
+                Button {
+                    if selection.contains(item.id) { selection.remove(item.id) } else { selection.insert(item.id) }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name).foregroundStyle(.primary)
+                            if let detail = item.detail { Text(detail).font(.cCaption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        if selection.contains(item.id) { Image(systemName: "checkmark").foregroundStyle(Color.clusterAccent) }
+                    }
+                }
+            }
+        }
+        .searchable(text: $query)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
