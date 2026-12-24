@@ -28,6 +28,12 @@ struct ReviewAsset: Decodable, Identifiable {
     let reviewerId: String?
     let comments: [Comment]?
 
+    var summary: String {
+        var parts = [versionLabel ?? "Version \(versionNumber)", "\((comments ?? []).count) notes"]
+        if let dueDate { parts.append("Due \(Format.due(dueDate))") }
+        return parts.joined(separator: " · ")
+    }
+
     var stateLabel: String {
         switch approvalState {
         case "approved": "Approved"
@@ -70,8 +76,7 @@ struct ProjectReviewsView: View {
                                 .frame(width: 28).foregroundStyle(Color.clusterAccent)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(asset.title).font(.cBody).lineLimit(2)
-                                Text([asset.versionLabel ?? "Version \(asset.versionNumber)", "\((asset.comments ?? []).count) notes",
-                                      asset.dueDate.map { "Due \(Format.due($0))" }].compactMap { $0 }.joined(separator: " · "))
+                                Text(asset.summary)
                                     .font(.cCaption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -119,7 +124,7 @@ struct ReviewAssetView: View {
                         }
                     }
                     Section("Notes") {
-                        let notes = (asset.comments ?? []).sorted { ($0.locator?.timeSeconds ?? .infinity, $0.createdAt ?? .distantPast) < ($1.locator?.timeSeconds ?? .infinity, $1.createdAt ?? .distantPast) }
+                        let notes = Self.sorted(asset.comments ?? [])
                         if notes.isEmpty { EmptyNote(text: "No notes yet") }
                         ForEach(notes) { comment in
                             Button {
@@ -193,7 +198,7 @@ struct ReviewAssetView: View {
     }
 
     private func addNote(_ text: String, _ asset: ReviewAsset) async throws {
-        var locator: [String: Any]
+        let locator: [String: Any]
         if asset.medium == "video" || asset.medium == "audio" {
             let seconds = pinTime ? max(0, player?.currentTime().seconds ?? 0) : 0
             locator = ["type": asset.medium == "audio" ? "audio_region" : "media_time", "timeSeconds": seconds.isFinite ? seconds : 0]
@@ -216,6 +221,14 @@ struct ReviewAssetView: View {
             await reload()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    static func sorted(_ comments: [ReviewAsset.Comment]) -> [ReviewAsset.Comment] {
+        comments.sorted { a, b in
+            let ta = a.locator?.timeSeconds ?? .infinity, tb = b.locator?.timeSeconds ?? .infinity
+            if ta != tb { return ta < tb }
+            return (a.createdAt ?? .distantPast) < (b.createdAt ?? .distantPast)
         }
     }
 
@@ -278,6 +291,14 @@ private struct TimelineRow: View {
     let item: TimelineItem
     let showProject: Bool
 
+    private var meta: String {
+        var parts: [String] = []
+        if showProject, let project = item.project?.name { parts.append(project) }
+        if let type = item.type, type != "manual" { parts.append(type.replacingOccurrences(of: "_", with: " ").capitalized) }
+        if let end = item.endsAt { parts.append("Until \(Format.due(end))") }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             VStack(spacing: 0) {
@@ -288,8 +309,7 @@ private struct TimelineRow: View {
             RoundedRectangle(cornerRadius: 2).fill(Color(hex: item.color) ?? .clusterAccent).frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.cBody).lineLimit(2)
-                Text([showProject ? item.project?.name : nil, item.type.flatMap { $0 == "manual" ? nil : $0.replacingOccurrences(of: "_", with: " ").capitalized },
-                      item.endsAt.map { "Until \(Format.due($0))" }].compactMap { $0 }.joined(separator: " · "))
+                Text(meta)
                     .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
                 if let details = item.description?.nonEmpty { Text(details).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
