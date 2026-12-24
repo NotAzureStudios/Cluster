@@ -84,7 +84,13 @@ export function CompactSectionNav<Id extends string>({
   useEffect(() => {
     const activeIndex = primary.findIndex((item) => item.id === activeId);
     if (activeIndex < 0) return;
-    buttonRefs.current[activeIndex]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Sideways only: scrollIntoView would also pull the page back up to the tabs.
+    const tab = buttonRefs.current[activeIndex], strip = tab?.parentElement;
+    if (tab && strip) {
+      const at = tab.getBoundingClientRect(), frame = strip.getBoundingClientRect();
+      if (at.left < frame.left) strip.scrollLeft -= frame.left - at.left;
+      else if (at.right > frame.right) strip.scrollLeft += at.right - frame.right;
+    }
     // A More-menu item may become a visible primary tab in specialized workspaces.
     // Restore focus to its new control instead of leaving focus in a closed menu.
     if (pendingPromotedFocusRef.current === activeId) {

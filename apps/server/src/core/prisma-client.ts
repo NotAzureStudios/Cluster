@@ -25,6 +25,10 @@ function postgresPoolConfiguration() {
   url.searchParams.delete("pool_timeout");
   url.searchParams.delete("connect_timeout");
   if (!url.searchParams.has("application_name")) url.searchParams.set("application_name", `cluster-api-${process.pid}`);
+  // Every stored time is UTC without a zone, so NOW() has to be UTC too. Otherwise a database
+  // set to local time holds queued jobs back, and misreads leases, by its whole offset.
+  // A transaction pooler rejects startup options; it has to be set to UTC itself.
+  if (budget.poolMode !== "transaction") url.searchParams.set("options", [url.searchParams.get("options"), "-c timezone=UTC"].filter(Boolean).join(" "));
   return {
     connectionString: url.toString(),
     max,

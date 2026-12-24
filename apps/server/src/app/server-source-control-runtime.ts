@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { BackgroundJobQueue } from "../domains/jobs/job-queue-service.js";
 import type { DurableJobWorker } from "../domains/jobs/job-worker.js";
 import { queueSync, registerSourceControlRoutes } from "../domains/source-control/source-control-routes.js";
+import { registerRepositoryRoutes } from "../domains/source-control/repository-routes.js";
 import { registerGitHttpRoutes } from "../domains/source-control/git-http-routes.js";
 import type { AuthorizationService } from "../domains/access/authorization.js";
 import { createSourceControlService } from "../domains/source-control/source-control-service.js";
@@ -66,17 +67,20 @@ export function createServerSourceControlRuntime(input: {
     return { completed: true, result };
   });
 
-  registerSourceControlRoutes({
+  const routeDeps = {
     app: input.app,
     prisma: input.prisma,
     queue: input.queue,
     sourceControl,
     sourceProvider,
+    gitRuntime,
     authorization: input.authorization,
     getCurrentUser: input.getCurrentUser,
     enforceTargetAccess: input.enforceTargetAccess,
     logActivity: input.logActivity,
-  });
+  };
+  registerSourceControlRoutes(routeDeps);
+  registerRepositoryRoutes(routeDeps);
 
   registerGitHttpRoutes({
     app: input.app,

@@ -23,6 +23,7 @@ export async function configurePostgresqlRuntime(prisma: PrismaRawClient, databa
     logger.warn({ provider: "postgresql", versionNumber }, "Cluster refused to start against a PostgreSQL recovery replica");
     throw new Error("Cluster Server requires a writable PostgreSQL primary. The configured database is currently in recovery/read-only replica mode.");
   }
+  if (!/^(etc\/)?(utc|uct|gmt|zulu|universal|greenwich)$/i.test(String(runtime?.timezone || ""))) logger.warn({ timezone: runtime?.timezone || "unknown" }, "The database connection isn't in UTC, so queued work can run hours late. Set the connection pooler's TimeZone to UTC.");
   logger.info({ provider: "postgresql", versionNumber, timezone: runtime?.timezone || "unknown" }, "PostgreSQL runtime verified");
   return { applied: true, provider: "postgresql" as const, versionNumber, timezone: runtime?.timezone || "unknown", recovery: Boolean(runtime?.recovery) };
 }

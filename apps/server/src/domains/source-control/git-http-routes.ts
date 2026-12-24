@@ -118,6 +118,15 @@ async function* replay(head: Buffer, iterator: AsyncIterator<Buffer>) {
   }
 }
 
+export type StoredLock = { id: string; path: string; locked_at: string; ownerId: string; ownerName: string };
+
+export async function readLocks(root: string): Promise<StoredLock[]> {
+  try {
+    const parsed = JSON.parse(await fsp.readFile(path.join(root, "lfs", "cluster-locks.json"), "utf8"));
+    return Array.isArray(parsed?.locks) ? parsed.locks : [];
+  } catch { return []; }
+}
+
 export function registerGitHttpRoutes(deps: {
   app: FastifyInstance;
   prisma: any;
@@ -453,13 +462,7 @@ export function registerGitHttpRoutes(deps: {
       if (!body.success) return lfsError(reply, 422, "A path is required.");
       const access = await guard(request, reply, "contribute", true);
       if (!access) return reply;
-      const lockPath = body.data.path.replace(/\\/g, "/").replace(/^\/+/, "");
-      const result = await mutateLocks(access.target.root, (locks) => {
-        const existing = locks.find((lock) => lock.path === lockPath);
-        if (existing) return { locks, conflict: existing };
-        const lock = { id: crypto.randomUUID(), path: lockPath, locked_at: new Date().toISOString(), ownerId: access.actor.user.id, ownerName: String(access.actor.user.displayName || access.actor.user.username || "Unknown") };
-        return { locks: [...locks, lock], created: lock };
-      });
+      const result = await takeLock(access.target.root, body.data.path, access.actor.user);
       if (result.conflict) return reply.code(409).type(LFS_JSON).send({ lock: publicLock(result.conflict), message: `Already locked by ${result.conflict.ownerName}.` });
       return reply.code(201).type(LFS_JSON).send({ lock: publicLock(result.created!) });
     });
@@ -556,6 +559,18 @@ export function registerGitHttpRoutes(deps: {
     })) };
   });
 
+  /* Check a file out without opening Unreal, so nobody else changes it. */
+  deps.app.post("/api/projects/:projectId/source-control/locks", async (request, reply) => {
+    const context = await projectLockContext(request, reply);
+    if (!context) return;
+    if (LEVEL_ORDER[context.level] < LEVEL_ORDER.contribute) return reply.code(403).send({ ok: false, code: "FORBIDDEN", error: "You can see this project but not change it." });
+    if (!context.root) return reply.code(409).send({ ok: false, code: "LOCKS_UNSUPPORTED", error: "This repository is hosted elsewhere." });
+    const body = z.object({ path: z.string().trim().min(1).max(4096) }).parse(request.body || {});
+    const result = await takeLock(context.root, body.path, context.user);
+    if (result.conflict) return reply.code(409).send({ ok: false, code: "LOCK_TAKEN", error: `${result.conflict.ownerId === context.user.id ? "You already have" : `${result.conflict.ownerName} has`} this file locked.` });
+    return reply.code(201).send({ ok: true, lock: { id: result.created!.id, path: result.created!.path, lockedAt: result.created!.locked_at, owner: result.created!.ownerName, mine: true, canRelease: true } });
+  });
+
   deps.app.post("/api/projects/:projectId/source-control/locks/:lockId/release", async (request, reply) => {
     const context = await projectLockContext(request, reply);
     if (!context) return;
@@ -572,8 +587,6 @@ export function registerGitHttpRoutes(deps: {
     return { ok: true };
   });
 
-  type StoredLock = { id: string; path: string; locked_at: string; ownerId: string; ownerName: string };
-
   function objectPath(root: string, oid: string) {
     return path.join(root, "lfs", "objects", oid.slice(0, 2), oid.slice(2, 4), oid);
   }
@@ -589,11 +602,14 @@ export function registerGitHttpRoutes(deps: {
     return { page, next: start + size < locks.length ? String(start + size) : null };
   }
 
-  async function readLocks(root: string): Promise<StoredLock[]> {
-    try {
-      const parsed = JSON.parse(await fsp.readFile(path.join(root, "lfs", "cluster-locks.json"), "utf8"));
-      return Array.isArray(parsed?.locks) ? parsed.locks : [];
-    } catch { return []; }
+  function takeLock(root: string, file: string, user: { id: string; displayName?: string | null; username?: string | null }) {
+    const lockPath = file.replace(/\\/g, "/").replace(/^\/+/, "");
+    return mutateLocks<{ locks: StoredLock[]; conflict?: StoredLock; created?: StoredLock }>(root, (locks) => {
+      const existing = locks.find((lock) => lock.path === lockPath);
+      if (existing) return { locks, conflict: existing };
+      const lock = { id: crypto.randomUUID(), path: lockPath, locked_at: new Date().toISOString(), ownerId: user.id, ownerName: String(user.displayName || user.username || "Unknown") };
+      return { locks: [...locks, lock], created: lock };
+    });
   }
 
   /* Lock changes for one repository run one at a time and are written

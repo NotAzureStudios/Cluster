@@ -42,7 +42,7 @@ import { ProjectOverviewDashboard } from "./ProjectOverviewDashboard";
 import { ProjectPlanningPanel, type ProjectPlanDraft } from "./ProjectPlanningPanel";
 import { ProjectTeamPanel } from "./ProjectTeamPanel";
 import { ProjectConnectionsPanel, type ProjectConnectionsDraft } from "./ProjectConnectionsPanel";
-import { ProjectChangesPanel } from "./ProjectChangesPanel";
+import { SourceControlPanel } from "../source/SourceControlPanel";
 import { ProjectResourceHubPanel, ProjectSpaces } from "./ProjectResourceHubPanel";
 import { ProjectControlCenterPanel } from "./ProjectControlCenterPanel";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
@@ -613,7 +613,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
           )}
 
           {activeTab === "source" && (
-            <ProjectChangesPanel project={project} users={projectUsers} currentUser={currentUser} canContribute={capabilities.canContribute && canUseTool(currentUser, "sourceControl", "edit")} canManage={capabilities.canManage && canUseTool(currentUser, "sourceControl", "edit")} permissionReason={capabilities.reason} onOpenConnections={() => setTab("links")} />
+            <SourceControlPanel project={project} users={projectUsers} currentUser={currentUser} canContribute={capabilities.canContribute && canUseTool(currentUser, "sourceControl", "edit")} canManage={capabilities.canManage && canUseTool(currentUser, "sourceControl", "edit")} permissionReason={capabilities.reason} onOpenConnections={() => setTab("links")} />
           )}
 
 

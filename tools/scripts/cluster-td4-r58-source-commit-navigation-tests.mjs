@@ -21,6 +21,7 @@ const routes=load('apps/server/src/domains/source-control/source-control-routes.
   '../../core/http-errors.js':{createHttpError:(code,message,status)=>Object.assign(new Error(message),{code,status})},
   '../integrations/external-entity-link-service.js':{createExternalEntityLinkService:()=>({})},
   '../../core/http-cache.js':{sendPrivateRevalidated:(_req,_reply,payload)=>payload},
+  './repository-reader.js':{createRepositoryReader:()=>({})},'./repository-editor.js':{},'./git-http-routes.js':{},'./git-repository-runtime.js':{},
   '../access/authorization.js':{AUTHORIZATION_RULE_SELECT:{id:true}},
 });
 const handlers=new Map();
@@ -33,12 +34,12 @@ let seenRules=[];
 const makeProject=id=>({id,name:id,source:'manual',memberships:[],sourceBindings:[{repositoryId:primary}]});
 let reviewRecord={id:'V1',projectId:'P1',repositoryId:'R1',title:'Older source review',status:'merged',sourceRevision:'abcdef0123',targetRevision:'abcdef0123'};
 const deps={
- app:{get:(p,fn)=>handlers.set('GET '+p,fn),post:()=>{},patch:()=>{},delete:()=>{}},
+ app:{get:(p,fn)=>handlers.set('GET '+p,fn),post:()=>{},put:()=>{},patch:()=>{},delete:()=>{}},
  sourceControl:{reviewForProject:async(projectId,repositoryId,reviewId)=>reviewRecord&&reviewRecord.id===reviewId&&reviewRecord.projectId===projectId&&reviewRecord.repositoryId===repositoryId?reviewRecord:null},
  prisma:{
   projectSourceBinding:{findMany:async(q)=>repoArchived?[]:linked.map(id=>({projectId:id,project:makeProject(id)}))},
   accessRule:{findMany:async(q)=>{seenRules=q.where.targetId.in;return []}},
-  sourceCommit:{findMany:async(q)=>commits.filter(c=>c.revision.toLowerCase().startsWith(q.where.revision.startsWith)).slice(0,q.take),findFirst:async(q)=> q.where.id===directRecord?.id&&q.where.repositoryId==='R1'?directRecord:null},
+  sourceCommit:{findMany:async(q)=>commits.filter(c=>c.revision.toLowerCase().startsWith(q.where.revision.startsWith)).slice(0,q.take),findFirst:async(q)=> (q.where.id||q.where.OR?.[0]?.id)===directRecord?.id&&q.where.repositoryId==='R1'?directRecord:null},
   project:{findUnique:async(q)=>({id:q.where.id,sourceBindings:[{repositoryId:primary}]})},
  },
  authorization:{
@@ -149,15 +150,15 @@ await check('Project commit inspector extracts exact scope without confusing rev
 await check('authoritative integration and protected deep-link dispatch wired across server and renderer',async()=>{
   const desktop=fs.readFileSync(path.join(root,'packages/renderer/src/core/desktop.ts'),'utf8');
   const application=fs.readFileSync(path.join(root,'packages/renderer/src/features/application/ClusterApplication.tsx'),'utf8');
-  const panel=fs.readFileSync(path.join(root,'packages/renderer/src/features/projects/ProjectChangesPanel.tsx'),'utf8');
+  const panel=fs.readFileSync(path.join(root,'packages/renderer/src/features/source/SourceControlPanel.tsx'),'utf8');
   assert.match(desktop,/special\?\.type === "source_commit"/);
   assert.match(desktop,/queueDesktopSourceCommit\(/);
   assert.match(application,/CLUSTER_DESKTOP_SOURCE_COMMIT_EVENT/);
   assert.match(application,/readPendingDesktopSourceCommit\(\) !== intent/);
   assert.match(application,/canUseProject\(activeUser, project\)/);
   assert.match(application,/source-commit", inspectId: resolved\.commitId/);
-  assert.match(panel,/source-control\/commits\/\$\{encodeURIComponent\(focusedCommitId\)\}/);
-  assert.match(panel,/cluster-source-commit-\$\{commit\.id\}/);
+  assert.match(panel,/commits\/\$\{encodeURIComponent\(id\)\}/);
+  assert.match(panel,/setCommit\(\(await source\.get/);
 });
 console.log(`${count}/19 TD4 R58 source-review/commit authorization, resolution and navigation checks passed`);
 if(count!==19)process.exitCode=1;

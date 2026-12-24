@@ -41,6 +41,7 @@ const prisma: any = {
   projectMembership: { findMany: async () => [] },
   studioTeamMember: { findMany: async () => [] },
   accessRule: { findMany: async () => [] },
+  employment: { findFirst: async () => null, findMany: async () => [] },
 };
 const authorization: any = {
   isUserAccessExpired: () => false,

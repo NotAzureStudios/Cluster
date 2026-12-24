@@ -64,15 +64,13 @@ public sealed partial class Reviews(ServerClient server)
         server.PostAsync($"/api/projects/{Uri.EscapeDataString(review.ProjectId)}/source-control/reviews/{Uri.EscapeDataString(review.Id)}/decision?repositoryId={Uri.EscapeDataString(review.RepositoryId)}",
             new JsonObject { ["decision"] = decision, ["comment"] = comment }, ct);
 
-    /// <summary>Opens a review of a branch you pushed: Cluster prepares its copy of the branch, then the review.</summary>
+    /// <summary>Opens a review of a branch you pushed.</summary>
     public async Task<string> StartAsync(RepoLink link, string branch, string title, string? description, CancellationToken ct = default)
     {
         var scope = $"/api/projects/{Uri.EscapeDataString(link.ProjectId)}/source-control";
         var query = $"?repositoryId={Uri.EscapeDataString(link.RepositoryId)}";
-        var prepared = await server.PostAsync($"{scope}/workspaces{query}", new JsonObject { ["branchName"] = branch, ["createBranch"] = false }, ct);
-        var workingCopy = Text(prepared?["workingCopy"]?["id"]) ?? throw new ApiException(0, "SOURCE_WORKING_COPY", "Cluster didn't prepare the branch.");
         var created = await server.PostAsync($"{scope}/reviews{query}",
-            new JsonObject { ["workingCopyId"] = workingCopy, ["title"] = title, ["description"] = description, ["targetBranch"] = link.DefaultBranch }, ct);
+            new JsonObject { ["sourceBranch"] = branch, ["title"] = title, ["description"] = description, ["targetBranch"] = link.DefaultBranch }, ct);
         return Text(created?["review"]?["id"]) ?? throw new ApiException(0, "SOURCE_REVIEW", "Cluster didn't open the review.");
     }
 

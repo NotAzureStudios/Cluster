@@ -1343,6 +1343,7 @@ model SourceArtifactLink {
   commitId      String?
   changeId      String?
   workingCopyId String?
+  reviewId      String?
   targetType    String
   targetId      String
   linkRole      String   @default("implements")
@@ -1355,7 +1356,9 @@ model SourceArtifactLink {
   commit      SourceCommit?     @relation(fields: [commitId], references: [id], onDelete: Cascade)
   change      SourceChange?     @relation(fields: [changeId], references: [id], onDelete: Cascade)
   workingCopy SourceWorkingCopy? @relation(fields: [workingCopyId], references: [id], onDelete: SetNull)
+  review      SourceReview?      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
+  @@index([reviewId])
   @@index([projectId, targetType, targetId, createdAt])
   @@index([repositoryId, commitId, createdAt])
   @@index([changeId])
@@ -1434,6 +1437,8 @@ model SourceReview {
   project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   workingCopy SourceWorkingCopy? @relation(fields: [workingCopyId], references: [id], onDelete: SetNull)
   decisions   SourceReviewDecision[]
+  comments    SourceReviewComment[]
+  links       SourceArtifactLink[]
   deliveryBuilds DeliveryBuild[]
 
   @@index([projectId, status, updatedAt])
@@ -1455,6 +1460,31 @@ model SourceReviewDecision {
   @@unique([reviewId, userId])
   @@index([reviewId, decision, updatedAt])
   @@index([userId, updatedAt])
+}
+
+/// A comment on one line of a file in a review. Replies share their first comment's thread.
+model SourceReviewComment {
+  id           String    @id @default(cuid())
+  reviewId     String
+  userId       String
+  threadId     String?
+  path         String
+  side         String    @default("new")
+  line         Int
+  lineText     String    @default("")
+  revision     String
+  body         String
+  resolvedAt   DateTime?
+  resolvedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  review  SourceReview          @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  thread  SourceReviewComment?  @relation("SourceReviewThread", fields: [threadId], references: [id], onDelete: Cascade)
+  replies SourceReviewComment[] @relation("SourceReviewThread")
+
+  @@index([reviewId, createdAt])
+  @@index([threadId])
 }
 
 model VersionPolicy {

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { BackgroundJobQueue } from "../jobs/job-queue-service.js";
 import { createHttpError } from "../../core/http-errors.js";
+import { createRepositoryReader, type GitRuntime } from "./repository-reader.js";
 import type { SourceProviderService } from "./source-provider-service.js";
 import { createExternalEntityLinkService } from "../integrations/external-entity-link-service.js";
 import { sendPrivateRevalidated } from "../../core/http-cache.js";
@@ -11,30 +12,30 @@ type ArtifactLinkInput = { targetType: string; targetId: string; linkRole?: stri
 
 type SourceControlService = {
   state: (repositoryId: string) => Promise<any>;
-  commitChanges: (repositoryId: string, commitId: string) => Promise<any>;
-  commitFilePatch: (repositoryId: string, commitId: string, path: string) => Promise<any>;
   reviewForProject: (projectId: string, repositoryId: string, reviewId: string) => Promise<any | null>;
-  workflowState: (repositoryId: string, projectId: string, ownerUserId: string | null, bindingId: string) => Promise<any>;
+  workflowState: (repositoryId: string, projectId: string, bindingId: string) => Promise<any>;
   createProjectVersion: (projectId: string, repositoryId: string, requestedById: string | null, bumpOverride?: "auto" | "major" | "minor" | "patch") => Promise<any>;
-  createReview: (input: { projectId: string; repositoryId: string; workingCopyId: string; createdById: string | null; title: string; description?: string | null; targetBranch: string; reviewerIds?: string[]; reviewerTeamIds?: string[] }) => Promise<any>;
+  createReview: (input: { projectId: string; repositoryId: string; sourceBranch: string; sourceRevision: string; targetBranch: string; targetRevision: string; createdById: string | null; title: string; description?: string | null; reviewerIds?: string[]; reviewerTeamIds?: string[]; links?: ArtifactLinkInput[] }) => Promise<any>;
+  setReviewLinks: (reviewId: string, projectId: string, links: ArtifactLinkInput[]) => Promise<any>;
+  setReviewOpen: (reviewId: string, projectId: string, userId: string | null, open: boolean) => Promise<any>;
+  managedRepositoryPath: (repository: any) => Promise<string | null>;
   setReviewAssignments: (reviewId: string, projectId: string, actorUserId: string | null, reviewerIds: string[], reviewerTeamIds: string[]) => Promise<any>;
   reviewEligibility: (reviewId: string, refreshSnapshots?: boolean) => Promise<any>;
   setReviewDecision: (reviewId: string, projectId: string, userId: string, decision: "approved" | "changes_requested" | "commented", comment?: string | null) => Promise<any>;
   updateBranchPolicy: (bindingId: string, defaultBranch: string, input: { protectedPatterns?: string[]; branchPrefixes?: string[]; allowDirectPush?: boolean; requireLinkedWorkItem?: boolean; requiredApprovals?: number; requireQa?: boolean; requireBuild?: boolean }) => Promise<any>;
-  ensureWorkingCopy: (input: { repositoryId: string; projectId: string; ownerUserId: string | null; branchName: string; baseBranch: string; createBranch: boolean }) => Promise<any>;
-  refreshWorkingCopy: (workingCopyId: string, projectId: string, ownerUserId: string | null) => Promise<any>;
   validateArtifactLinks: (projectId: string, links: ArtifactLinkInput[]) => Promise<ArtifactLinkInput[]>;
   requireRepository: (repositoryId: string) => Promise<any>;
-  createOperation: (repositoryId: string, input: { operationType: "sync" | "fetch" | "clone" | "workspace_prepare" | "branch_create" | "commit" | "push" | "merge_review"; requestedById?: string | null; workingCopyId?: string | null; branchName?: string | null; targetBranch?: string | null; requestKey?: string | null; inputMetadata?: Record<string, unknown> }) => Promise<{ repository: any; operation: any; reused?: boolean }>;
+  createOperation: (repositoryId: string, input: { operationType: "sync" | "fetch" | "clone" | "merge_review"; requestedById?: string | null; branchName?: string | null; targetBranch?: string | null; requestKey?: string | null; inputMetadata?: Record<string, unknown> }) => Promise<{ repository: any; operation: any; reused?: boolean }>;
   attachBackgroundJob: (operationId: string, backgroundJobId: string) => Promise<any>;
 };
 
-type Dependencies = {
+export type SourceControlDependencies = {
   app: FastifyInstance;
   prisma: any;
   queue: BackgroundJobQueue;
   sourceControl: SourceControlService;
   sourceProvider: SourceProviderService;
+  gitRuntime: GitRuntime;
   authorization: {
     requireTool: (request: FastifyRequest, reply: FastifyReply, tool: string, minimum?: string) => Promise<any | null>;
     requireCard: (request: FastifyRequest, reply: FastifyReply, cardId: string, minimum?: string) => Promise<boolean>;
@@ -47,21 +48,10 @@ type Dependencies = {
   logActivity: (input: any) => Promise<void>;
 };
 
-const workspaceBody = z.object({
-  branchName: z.string().trim().min(1).max(200),
-  baseBranch: z.string().trim().min(1).max(200).optional(),
-  createBranch: z.boolean().default(false),
-});
-
 const linkBody = z.object({
   targetType: z.enum(["card", "ticket", "timeline", "control", "project_version", "build", "qa_plan", "qa_session", "release"]),
   targetId: z.string().trim().min(1).max(240),
   linkRole: z.string().trim().min(1).max(80).optional(),
-});
-
-const commitBody = z.object({
-  message: z.string().trim().min(1).max(8_000),
-  links: z.array(linkBody).max(12).default([]),
 });
 
 const versionBody = z.object({
@@ -79,12 +69,13 @@ const policyBody = z.object({
 });
 
 const reviewBody = z.object({
-  workingCopyId: z.string().trim().min(1).max(240),
+  sourceBranch: z.string().trim().min(1).max(200),
   title: z.string().trim().min(1).max(500),
   description: z.string().trim().max(8_000).optional().nullable(),
   targetBranch: z.string().trim().min(1).max(200),
   reviewerIds: z.array(z.string().trim().min(1).max(240)).max(50).optional().default([]),
   reviewerTeamIds: z.array(z.string().trim().min(1).max(240)).max(25).optional().default([]),
+  links: z.array(linkBody).max(12).optional().default([]),
 });
 
 const reviewDecisionBody = z.object({
@@ -127,7 +118,7 @@ function requireSourceIssueProvider(repository: any) {
   return connection;
 }
 
-async function cardSourceContext(deps: Dependencies, request: FastifyRequest, reply: FastifyReply, cardId: string, minimum: "view" | "contribute" | "manage") {
+async function cardSourceContext(deps: SourceControlDependencies, request: FastifyRequest, reply: FastifyReply, cardId: string, minimum: "view" | "contribute" | "manage") {
   if (!(await deps.authorization.requireCard(request, reply, cardId, minimum))) return null;
   const card = await deps.prisma.card.findUnique({
     where: { id: cardId },
@@ -147,7 +138,7 @@ function requestKey(request: FastifyRequest, operationType: string) {
   return value ? `${operationType}:${value}` : null;
 }
 
-async function projectSourceContext(deps: Dependencies, request: FastifyRequest, reply: FastifyReply, projectId: string, minimum: "view" | "contribute" | "manage") {
+export async function projectSourceContext(deps: SourceControlDependencies, request: FastifyRequest, reply: FastifyReply, projectId: string, minimum: "view" | "contribute" | "manage") {
   const project = await deps.prisma.project.findUnique({
     where: { id: projectId },
     include: {
@@ -166,7 +157,7 @@ async function projectSourceContext(deps: Dependencies, request: FastifyRequest,
   return { project, binding };
 }
 
-export async function queueSync(deps: Pick<Dependencies, "prisma" | "sourceControl" | "queue">, repositoryId: string, workspaceId: string, userId?: string | null, authorization?: { action: "contribute" | "manage"; resource: { kind: "project"; projectId: string } | { kind: "tool"; tool: string }; minimum: "contribute" | "manage"; tool?: string }) {
+export async function queueSync(deps: Pick<SourceControlDependencies, "prisma" | "sourceControl" | "queue">, repositoryId: string, workspaceId: string, userId?: string | null, authorization?: { action: "contribute" | "manage"; resource: { kind: "project"; projectId: string } | { kind: "tool"; tool: string }; minimum: "contribute" | "manage"; tool?: string }) {
   const active = await deps.prisma.sourceOperation.findFirst({
     where: { repositoryId, status: { in: ["queued", "running"] } },
     orderBy: { createdAt: "desc" },
@@ -196,16 +187,15 @@ export async function queueSync(deps: Pick<Dependencies, "prisma" | "sourceContr
   }
 }
 
-async function queueWorkflow(deps: Dependencies, input: { repositoryId: string; workspaceId: string; projectId: string; workingCopyId: string; operationType: "workspace_prepare" | "branch_create" | "commit" | "push" | "merge_review"; userId?: string | null; branchName?: string | null; requestKey?: string | null; inputMetadata?: Record<string, unknown> }) {
-  const active = await deps.prisma.sourceOperation.findFirst({ where: { workingCopyId: input.workingCopyId, status: { in: ["queued", "running"] } }, orderBy: { createdAt: "desc" } });
+async function queueMerge(deps: SourceControlDependencies, input: { repositoryId: string; workspaceId: string; projectId: string; reviewId: string; userId?: string | null; branchName?: string | null; requestKey?: string | null }) {
+  const active = await deps.prisma.sourceOperation.findFirst({ where: { repositoryId: input.repositoryId, operationType: "merge_review", status: { in: ["queued", "running"] } }, orderBy: { createdAt: "desc" } });
   if (active) return { operation: active, jobId: active.backgroundJobId || null, reused: true };
   const created = await deps.sourceControl.createOperation(input.repositoryId, {
-    operationType: input.operationType,
+    operationType: "merge_review",
     requestedById: input.userId || null,
-    workingCopyId: input.workingCopyId,
     branchName: input.branchName || null,
     requestKey: input.requestKey || null,
-    inputMetadata: input.inputMetadata || {},
+    inputMetadata: { reviewId: input.reviewId },
   });
   if (created.reused && created.operation.backgroundJobId) return { operation: created.operation, jobId: created.operation.backgroundJobId, reused: true };
   try {
@@ -213,15 +203,15 @@ async function queueWorkflow(deps: Dependencies, input: { repositoryId: string; 
       type: "source.workflow",
       workspaceId: input.workspaceId,
       createdById: input.userId || null,
-      priority: input.operationType === "merge_review" ? 10 : input.operationType === "push" ? 12 : 14,
-      costUnits: input.operationType === "merge_review" ? 4 : input.operationType === "push" ? 2 : 3,
-      maxAttempts: input.operationType === "workspace_prepare" ? 3 : 1,
+      priority: 10,
+      costUnits: 4,
+      maxAttempts: 1,
       dedupeKey: `source-workflow:${created.operation.id}`,
       authorization: input.userId ? {
         actorUserId: input.userId,
-        action: input.operationType === "merge_review" ? "manage" : "contribute",
+        action: "manage",
         resource: { kind: "project", projectId: input.projectId },
-        minimum: input.operationType === "merge_review" ? "manage" : "contribute",
+        minimum: "manage",
         tool: "sourceControl",
       } : null,
       payload: { repositoryId: input.repositoryId, operationId: created.operation.id },
@@ -234,7 +224,8 @@ async function queueWorkflow(deps: Dependencies, input: { repositoryId: string; 
   }
 }
 
-export function registerSourceControlRoutes(deps: Dependencies) {
+export function registerSourceControlRoutes(deps: SourceControlDependencies) {
+  const reader = createRepositoryReader(deps.gitRuntime);
   const externalLinks = createExternalEntityLinkService(deps.prisma);
 
   async function linkedSourceIssue(cardId: string, repositoryId: string) {
@@ -561,7 +552,7 @@ export function registerSourceControlRoutes(deps: Dependencies) {
     if (!context) return;
     if (!context.binding) throw createHttpError("SOURCE_COMMIT_NOT_FOUND", "Source revision not found.", 404);
     const commit = await deps.prisma.sourceCommit.findFirst({
-      where: { id: commitId, repositoryId: context.binding.repositoryId },
+      where: { repositoryId: context.binding.repositoryId, OR: [{ id: commitId }, { revision: commitId }] },
       select: { id: true, revision: true, shortRevision: true, message: true, authorName: true,
         committedAt: true, webUrl: true, additions: true, deletions: true, filesChanged: true },
     });
@@ -575,32 +566,13 @@ export function registerSourceControlRoutes(deps: Dependencies) {
     const context = await projectSourceContext(deps, request, reply, projectId, "view");
     if (!context) return;
     const { project, binding } = context;
-    if (!binding) return sendPrivateRevalidated(request, reply, { ok: true, projectId, binding: null, repository: null, branches: [], commits: [], operations: [], policy: null, workingCopies: [], links: [] });
+    if (!binding) return sendPrivateRevalidated(request, reply, { ok: true, projectId, binding: null, repository: null, branches: [], commits: [], operations: [], policy: null, links: [] });
     const [state, workflow] = await Promise.all([
       deps.sourceControl.state(binding.repositoryId),
-      deps.sourceControl.workflowState(binding.repositoryId, project.id, user?.id || null, binding.id),
+      deps.sourceControl.workflowState(binding.repositoryId, project.id, binding.id),
     ]);
     const repositories = project.sourceBindings.map((row: any) => ({ id: row.repositoryId, name: row.repository?.name || "Repository", hostingMode: row.repository?.hostingMode || null, isPrimary: Boolean(row.isPrimary) }));
     return sendPrivateRevalidated(request, reply, { ok: true, projectId, binding, repositories, ...state, ...workflow });
-  });
-
-  deps.app.get("/api/projects/:projectId/source-control/commits/:commitId/changes", async (request, reply) => {
-    const { projectId, commitId } = z.object({ projectId: z.string().min(1), commitId: z.string().min(1) }).parse(request.params);
-    const context = await projectSourceContext(deps, request, reply, projectId, "view");
-    if (!context) return;
-    if (!context.binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
-    const payload = await deps.sourceControl.commitChanges(context.binding.repositoryId, commitId);
-    return sendPrivateRevalidated(request, reply, { ok: true, projectId, ...payload });
-  });
-
-  deps.app.get("/api/projects/:projectId/source-control/commits/:commitId/patch", async (request, reply) => {
-    const { projectId, commitId } = z.object({ projectId: z.string().min(1), commitId: z.string().min(1) }).parse(request.params);
-    const { path } = z.object({ path: z.string().min(1).max(4096) }).parse(request.query);
-    const context = await projectSourceContext(deps, request, reply, projectId, "view");
-    if (!context) return;
-    if (!context.binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
-    const payload = await deps.sourceControl.commitFilePatch(context.binding.repositoryId, commitId, path);
-    return sendPrivateRevalidated(request, reply, { ok: true, projectId, ...payload });
   });
 
   deps.app.post("/api/projects/:projectId/source-control/sync", async (request, reply) => {
@@ -642,7 +614,10 @@ export function registerSourceControlRoutes(deps: Dependencies) {
     const context = await projectSourceContext(deps, request, reply, projectId, "contribute");
     if (!context) return;
     if (!context.binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Link a repository before opening a source review.", 409);
-    const review = await deps.sourceControl.createReview({ projectId, repositoryId: context.binding.repositoryId, workingCopyId: body.workingCopyId, createdById: user?.id || null, title: body.title, description: body.description || null, targetBranch: body.targetBranch, reviewerIds: body.reviewerIds, reviewerTeamIds: body.reviewerTeamIds });
+    // Read the branches themselves: the index can be a moment behind a push.
+    const dir = deps.gitRuntime.repositoryPath(context.binding.repositoryId, await deps.sourceControl.managedRepositoryPath(context.binding.repository));
+    const [sourceRevision, targetRevision] = await Promise.all([reader.resolve(dir, body.sourceBranch), reader.resolve(dir, body.targetBranch)]);
+    const review = await deps.sourceControl.createReview({ projectId, repositoryId: context.binding.repositoryId, sourceBranch: body.sourceBranch, sourceRevision, targetBranch: body.targetBranch, targetRevision, createdById: user?.id || null, title: body.title, description: body.description || null, reviewerIds: body.reviewerIds, reviewerTeamIds: body.reviewerTeamIds, links: body.links });
     return reply.code(201).send({ ok: true, projectId, review });
   });
 
@@ -684,62 +659,25 @@ export function registerSourceControlRoutes(deps: Dependencies) {
     const { project, binding } = context;
     if (!binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
     const review = await deps.prisma.sourceReview.findFirst({ where: { id: reviewId, projectId, repositoryId: binding.repositoryId, status: "open" } });
-    if (!review || !review.workingCopyId) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Open source review not found.", 404);
+    if (!review) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Open source review not found.", 404);
     const eligible = await deps.sourceControl.reviewEligibility(reviewId, true);
     if (eligible.eligibilityState !== "ready") throw createHttpError("SOURCE_REVIEW_BLOCKED", eligible.eligibilityMessage || "Review is not ready to merge.", 409);
-    const queued = await queueWorkflow(deps, { repositoryId: binding.repositoryId, workspaceId: project.workspaceId, projectId, workingCopyId: review.workingCopyId, operationType: "merge_review", userId: user?.id || null, branchName: review.sourceBranch, requestKey: requestKey(request, "merge_review"), inputMetadata: { reviewId } });
+    const queued = await queueMerge(deps, { repositoryId: binding.repositoryId, workspaceId: project.workspaceId, projectId, reviewId, userId: user?.id || null, branchName: review.sourceBranch, requestKey: requestKey(request, "merge_review") });
     return reply.code(202).send({ ok: true, projectId, review: eligible, ...queued });
   });
 
-  deps.app.post("/api/projects/:projectId/source-control/workspaces", async (request, reply) => {
-    const user = await deps.getCurrentUser(request);
-    const { projectId } = z.object({ projectId: z.string().min(1) }).parse(request.params);
-    const body = workspaceBody.parse(request.body || {});
-    const context = await projectSourceContext(deps, request, reply, projectId, "contribute");
-    if (!context) return;
-    const { project, binding } = context;
-    if (!binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Link a repository before preparing a working copy.", 409);
-    const baseBranch = body.baseBranch || binding.defaultBranch || binding.repository.defaultBranch || "main";
-    const workingCopy = await deps.sourceControl.ensureWorkingCopy({ repositoryId: binding.repositoryId, projectId, ownerUserId: user?.id || null, branchName: body.branchName, baseBranch, createBranch: body.createBranch });
-    const operationType = body.createBranch ? "branch_create" : "workspace_prepare";
-    const queued = await queueWorkflow(deps, { repositoryId: binding.repositoryId, workspaceId: project.workspaceId, projectId, workingCopyId: workingCopy.id, operationType, userId: user?.id || null, branchName: workingCopy.branchName, requestKey: requestKey(request, operationType), inputMetadata: { baseBranch } });
-    return reply.code(202).send({ ok: true, projectId, repositoryId: binding.repositoryId, workingCopy, ...queued });
+  deps.app.put("/api/projects/:projectId/source-control/reviews/:reviewId/links", async (request, reply) => {
+    const { projectId, reviewId } = z.object({ projectId: z.string().min(1), reviewId: z.string().min(1) }).parse(request.params);
+    const body = z.object({ links: z.array(linkBody).max(12) }).parse(request.body || {});
+    if (!(await projectSourceContext(deps, request, reply, projectId, "contribute"))) return;
+    return { ok: true, projectId, review: await deps.sourceControl.setReviewLinks(reviewId, projectId, body.links) };
   });
 
-  deps.app.post("/api/projects/:projectId/source-control/workspaces/:workingCopyId/refresh", async (request, reply) => {
+  deps.app.post("/api/projects/:projectId/source-control/reviews/:reviewId/state", async (request, reply) => {
     const user = await deps.getCurrentUser(request);
-    const { projectId, workingCopyId } = z.object({ projectId: z.string().min(1), workingCopyId: z.string().min(1) }).parse(request.params);
-    const context = await projectSourceContext(deps, request, reply, projectId, "view");
-    if (!context) return;
-    const workingCopy = await deps.sourceControl.refreshWorkingCopy(workingCopyId, projectId, user?.id || null);
-    return { ok: true, projectId, workingCopy };
-  });
-
-  deps.app.post("/api/projects/:projectId/source-control/workspaces/:workingCopyId/commit", async (request, reply) => {
-    const user = await deps.getCurrentUser(request);
-    const { projectId, workingCopyId } = z.object({ projectId: z.string().min(1), workingCopyId: z.string().min(1) }).parse(request.params);
-    const body = commitBody.parse(request.body || {});
-    const context = await projectSourceContext(deps, request, reply, projectId, "contribute");
-    if (!context) return;
-    const { project, binding } = context;
-    if (!binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
-    const workingCopy = await deps.prisma.sourceWorkingCopy.findFirst({ where: { id: workingCopyId, projectId, repositoryId: binding.repositoryId, ownerUserId: user?.id || null, archived: false } });
-    if (!workingCopy) throw createHttpError("SOURCE_WORKING_COPY_NOT_FOUND", "Working copy not found.", 404);
-    const links = await deps.sourceControl.validateArtifactLinks(projectId, body.links);
-    const queued = await queueWorkflow(deps, { repositoryId: binding.repositoryId, workspaceId: project.workspaceId, projectId, workingCopyId, operationType: "commit", userId: user?.id || null, branchName: workingCopy.branchName, requestKey: requestKey(request, "commit"), inputMetadata: { message: body.message, links } });
-    return reply.code(202).send({ ok: true, projectId, repositoryId: binding.repositoryId, ...queued });
-  });
-
-  deps.app.post("/api/projects/:projectId/source-control/workspaces/:workingCopyId/push", async (request, reply) => {
-    const user = await deps.getCurrentUser(request);
-    const { projectId, workingCopyId } = z.object({ projectId: z.string().min(1), workingCopyId: z.string().min(1) }).parse(request.params);
-    const context = await projectSourceContext(deps, request, reply, projectId, "contribute");
-    if (!context) return;
-    const { project, binding } = context;
-    if (!binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is not linked to this project.", 409);
-    const workingCopy = await deps.prisma.sourceWorkingCopy.findFirst({ where: { id: workingCopyId, projectId, repositoryId: binding.repositoryId, ownerUserId: user?.id || null, archived: false } });
-    if (!workingCopy) throw createHttpError("SOURCE_WORKING_COPY_NOT_FOUND", "Working copy not found.", 404);
-    const queued = await queueWorkflow(deps, { repositoryId: binding.repositoryId, workspaceId: project.workspaceId, projectId, workingCopyId, operationType: "push", userId: user?.id || null, branchName: workingCopy.branchName, requestKey: requestKey(request, "push") });
-    return reply.code(202).send({ ok: true, projectId, repositoryId: binding.repositoryId, ...queued });
+    const { projectId, reviewId } = z.object({ projectId: z.string().min(1), reviewId: z.string().min(1) }).parse(request.params);
+    const { open } = z.object({ open: z.boolean() }).parse(request.body || {});
+    if (!(await projectSourceContext(deps, request, reply, projectId, "contribute"))) return;
+    return { ok: true, projectId, review: await deps.sourceControl.setReviewOpen(reviewId, projectId, user?.id || null, open) };
   });
 }

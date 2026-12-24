@@ -12,13 +12,8 @@ type SourceControlServiceInput = {
     status: (repositoryId: string, repositoryPath?: string | null) => Promise<any>;
     syncMirror: (input: { repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null }) => Promise<any>;
     readLocalHistory?: (input: { repositoryId: string; repositoryPath?: string | null; defaultBranch?: string | null; limit?: number; detailed?: number }) => Promise<{ defaultBranch: string; branches: any[]; commits: any[]; changes: Record<string, any[]> }>;
-    readFilePatch?: (input: { repositoryId: string; repositoryPath?: string | null; revision: string; path: string; previousPath?: string | null }) => Promise<{ patch: string; truncated: boolean }>;
-    inspectWorkingCopy: (workingCopyId: string) => Promise<any>;
-    prepareWorkingCopy: (input: { workingCopyId: string; repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; branchName: string; baseBranch: string; createBranch?: boolean; lfs?: boolean }) => Promise<any>;
-    commitWorkingCopy: (input: { workingCopyId: string; message: string; authorName: string; authorEmail?: string | null }) => Promise<any>;
-    pushWorkingCopy: (input: { workingCopyId: string; branchName: string; token?: string | null; providerId?: string | null }) => Promise<any>;
     evaluateMerge: (input: { repositoryId: string; repositoryPath?: string | null; sourceBranch: string; targetBranch: string; token?: string | null; providerId?: string | null }) => Promise<any>;
-    mergeReview: (input: { operationId: string; repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; sourceBranch: string; targetBranch: string; expectedSourceRevision: string; expectedTargetRevision: string; authorName: string; authorEmail?: string | null; title: string }) => Promise<any>;
+    mergeReview: (input: { repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; sourceBranch: string; targetBranch: string; expectedSourceRevision: string; expectedTargetRevision: string; authorName: string; authorEmail?: string | null; title: string }) => Promise<any>;
   };
   logActivity?: (input: any) => Promise<void>;
   logger?: {
@@ -172,35 +167,6 @@ function wildcardMatches(value: string, pattern: string) {
   return new RegExp(`^${escaped}$`, "i").test(value);
 }
 
-function serializeWorkingCopy(row: any) {
-  if (!row) return null;
-  return {
-    id: row.id,
-    repositoryId: row.repositoryId,
-    projectId: row.projectId,
-    ownerUserId: row.ownerUserId,
-    purpose: row.purpose,
-    branchName: row.branchName,
-    baseBranch: row.baseBranch,
-    baseRevision: row.baseRevision,
-    headRevision: row.headRevision,
-    upstreamName: row.upstreamName,
-    status: row.status,
-    dirtyFiles: row.dirtyFiles,
-    stagedFiles: row.stagedFiles,
-    conflictCount: row.conflictCount,
-    aheadCount: row.aheadCount,
-    behindCount: row.behindCount,
-    mergeBaseRevision: row.mergeBaseRevision,
-    lastScannedAt: row.lastScannedAt,
-    lastUsedAt: row.lastUsedAt,
-    metadata: parseObject(row.metadata),
-    archived: row.archived,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
 function serializePolicy(row: any, defaultBranch: string) {
   const protectedPatterns = Array.from(new Set([defaultBranch, ...parseArray(row?.protectedPatterns).map((item) => cleanText(item, 200)).filter(Boolean)]));
   return {
@@ -223,7 +189,6 @@ function serializeReview(row: any) {
     id: row.id,
     repositoryId: row.repositoryId,
     projectId: row.projectId,
-    workingCopyId: row.workingCopyId,
     title: row.title,
     description: row.description,
     sourceBranch: row.sourceBranch,
@@ -246,14 +211,6 @@ function serializeReview(row: any) {
     updatedAt: row.updatedAt,
     decisions: Array.isArray(row.decisions) ? row.decisions.map((decision: any) => ({ id: decision.id, userId: decision.userId, decision: decision.decision, comment: decision.comment, createdAt: decision.createdAt, updatedAt: decision.updatedAt })) : [],
   };
-}
-
-function changeTypeFromGitStatus(status: string) {
-  if (status === "A") return "added";
-  if (status === "D") return "deleted";
-  if (status === "R") return "renamed";
-  if (status === "C") return "copied";
-  return "modified";
 }
 
 function versionTemplateTokens(template: string) {
@@ -420,7 +377,6 @@ function serializeOperation(row: any, workspaceId: string): ClusterOperation {
     payload: {
       sourceControl: {
         repositoryId: String(row?.repositoryId || ""),
-        workingCopyId: optionalText(row?.workingCopyId, 200),
         operationType,
         branchName: optionalText(row?.branchName, 200),
         targetBranch: optionalText(row?.targetBranch, 200),
@@ -511,34 +467,6 @@ export function createSourceControlService(input: SourceControlServiceInput) {
       commits: commits.map(serializeCommit),
       operations: operations.map((operation: any) => serializeOperation(operation, repository.workspaceId)),
     };
-  }
-
-  async function commitChanges(repositoryId: string, commitId: string) {
-    const commit = await input.prisma.sourceCommit.findFirst({ where: { id: commitId, repositoryId }, select: { id: true, revision: true } });
-    if (!commit) throw createHttpError("SOURCE_COMMIT_NOT_FOUND", "Source commit not found.", 404);
-    const changes = await input.prisma.sourceChange.findMany({
-      where: { repositoryId, commitId },
-      select: { id: true, commitId: true, revision: true, path: true, previousPath: true, changeType: true, additions: true, deletions: true, binary: true, metadata: true, createdAt: true, updatedAt: true },
-      orderBy: { path: "asc" },
-      take: 2_000,
-    });
-    return { commitId: commit.id, revision: commit.revision, changes: changes.map((change: any) => ({ ...change, metadata: parseObject(change.metadata) })), truncated: changes.length >= 2_000 };
-  }
-
-  /* The lines one commit changed in one file, read from the server's copy of the repository. */
-  async function commitFilePatch(repositoryId: string, commitId: string, filePath: string) {
-    const commit = await input.prisma.sourceCommit.findFirst({ where: { id: commitId, repositoryId }, select: { id: true, revision: true } });
-    if (!commit) throw createHttpError("SOURCE_COMMIT_NOT_FOUND", "Source commit not found.", 404);
-    const change = await input.prisma.sourceChange.findFirst({ where: { repositoryId, commitId, path: filePath }, select: { path: true, previousPath: true, binary: true } });
-    if (!change) throw createHttpError("SOURCE_CHANGE_NOT_FOUND", "This file isn't part of the commit.", 404);
-    if (change.binary) return { commitId: commit.id, path: change.path, binary: true, patch: "", truncated: false };
-    if (!input.gitRuntime?.readFilePatch) throw createHttpError("SOURCE_GIT_UNAVAILABLE", "Git isn't available on this server.", 409);
-    const repository = await requireRepository(repositoryId);
-    const repositoryPath = await managedRepositoryPath(repository);
-    const mirror = await input.gitRuntime.status(repositoryId, repositoryPath);
-    if (mirror?.mirrorState !== "ready") throw createHttpError("SOURCE_MIRROR_NOT_READY", "Sync the repository to see its changes.", 409);
-    const result = await input.gitRuntime.readFilePatch({ repositoryId, repositoryPath, revision: commit.revision, path: change.path, previousPath: change.previousPath });
-    return { commitId: commit.id, path: change.path, binary: /^Binary files .* differ$/m.test(result.patch), ...result };
   }
 
   async function versionSuggestion(projectId: string, repositoryId: string, bumpOverride: "auto" | "major" | "minor" | "patch" = "auto") {
@@ -634,14 +562,9 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     return serializeReview(row);
   }
 
-  async function workflowState(repositoryId: string, projectId: string, ownerUserId: string | null, bindingId: string) {
+  async function workflowState(repositoryId: string, projectId: string, bindingId: string) {
     const repository = await requireRepository(repositoryId);
-    const [workingCopies, policyRow, links, version, reviews] = await Promise.all([
-      input.prisma.sourceWorkingCopy.findMany({
-        where: { repositoryId, projectId, ownerUserId, archived: false },
-        orderBy: { updatedAt: "desc" },
-        take: 12,
-      }),
+    const [policyRow, links, version, reviews] = await Promise.all([
       input.prisma.sourceBranchPolicy.findUnique({ where: { bindingId } }),
       input.prisma.sourceArtifactLink.findMany({ where: { repositoryId, projectId }, orderBy: { createdAt: "desc" }, take: 50 }),
       versionSuggestion(projectId, repositoryId),
@@ -649,7 +572,6 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     ]);
     return {
       policy: serializePolicy(policyRow, repository.defaultBranch || "main"),
-      workingCopies: workingCopies.map(serializeWorkingCopy),
       links: links.map((row: any) => ({ ...row, metadata: parseObject(row.metadata) })),
       versionSuggestion: version,
       reviews: reviews.map(serializeReview),
@@ -657,7 +579,7 @@ export function createSourceControlService(input: SourceControlServiceInput) {
   }
 
   async function reviewEligibility(reviewId: string, refreshSnapshots = true) {
-    const review = await input.prisma.sourceReview.findUnique({ where: { id: reviewId }, include: { decisions: true, workingCopy: true, project: { include: { memberships: { where: { status: "active" } } } } } });
+    const review = await input.prisma.sourceReview.findUnique({ where: { id: reviewId }, include: { decisions: true, project: { include: { memberships: { where: { status: "active" } } } } } });
     if (!review) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Source review not found.", 404);
     if (review.status !== "open") return serializeReview(review);
     const repository = await requireRepository(review.repositoryId);
@@ -676,7 +598,7 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     const eligibleDecisions = requestedReviewers.size ? decisions.filter((row: any) => requestedReviewers.has(String(row.userId))) : decisions;
     const approvals = eligibleDecisions.filter((row: any) => row.decision === "approved" && row.userId !== review.createdById).length;
     const changesRequested = eligibleDecisions.some((row: any) => row.decision === "changes_requested");
-    const artifactLinks = await input.prisma.sourceArtifactLink.findMany({ where: { repositoryId: review.repositoryId, projectId: review.projectId, OR: [{ workingCopyId: review.workingCopyId || "__none__" }, { commit: { revision: mergeState.sourceRevision } }] }, select: { targetType: true, targetId: true, linkRole: true } });
+    const artifactLinks = await input.prisma.sourceArtifactLink.findMany({ where: { repositoryId: review.repositoryId, projectId: review.projectId, OR: [{ reviewId: review.id }, { commit: { revision: mergeState.sourceRevision } }] }, select: { targetType: true, targetId: true, linkRole: true } });
     const uniqueLinks = Array.from(new Map(artifactLinks.map((link: any) => [`${link.targetType}:${link.targetId}:${link.linkRole}`, link])).values());
     const hasWork = uniqueLinks.some((link: any) => !["build", "qa_plan", "qa_session", "release", "project_version"].includes(link.targetType));
     const hasQa = uniqueLinks.some((link: any) => ["qa_plan", "qa_session"].includes(link.targetType));
@@ -725,39 +647,58 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     return serializeReview(updated);
   }
 
-  async function createReview(inputData: { projectId: string; repositoryId: string; workingCopyId: string; createdById: string | null; title: string; description?: string | null; targetBranch: string; reviewerIds?: string[]; reviewerTeamIds?: string[] }) {
-    const workingCopy = await input.prisma.sourceWorkingCopy.findFirst({ where: { id: inputData.workingCopyId, projectId: inputData.projectId, repositoryId: inputData.repositoryId, archived: false } });
-    if (!workingCopy) throw createHttpError("SOURCE_WORKING_COPY_NOT_FOUND", "Working copy not found.", 404);
-    if (!workingCopy.headRevision) throw createHttpError("SOURCE_REVIEW_HEAD_REQUIRED", "Push the branch before opening a review.", 409);
-    if (workingCopy.dirtyFiles || workingCopy.conflictCount) throw createHttpError("SOURCE_REVIEW_WORKSPACE_DIRTY", "Commit or resolve working-copy changes before opening a review.", 409);
+  /** Open a review of a branch that has been pushed. */
+  async function createReview(inputData: { projectId: string; repositoryId: string; sourceBranch: string; sourceRevision: string; targetBranch: string; targetRevision: string; createdById: string | null; title: string; description?: string | null; reviewerIds?: string[]; reviewerTeamIds?: string[]; links?: Array<{ targetType: string; targetId: string; linkRole?: string | null }> }) {
     const audience = await resolveReviewAudience(inputData.projectId, inputData.reviewerIds || [], inputData.reviewerTeamIds || []);
     const reviewerIds = audience.reviewerIds;
     const reviewerTeamIds = audience.reviewerTeamIds;
-    const sourceBranch = cleanBranchName(workingCopy.branchName);
+    const sourceBranch = cleanBranchName(inputData.sourceBranch);
     const targetBranch = cleanBranchName(inputData.targetBranch);
     if (sourceBranch === targetBranch) throw createHttpError("SOURCE_REVIEW_BRANCHES", "Source and target branches must be different.", 400);
     const existing = await input.prisma.sourceReview.findFirst({ where: { repositoryId: inputData.repositoryId, projectId: inputData.projectId, sourceBranch, targetBranch, status: "open" }, include: { decisions: true } });
     if (existing) return reviewEligibility(existing.id, true);
-    const target = await input.prisma.sourceBranch.findUnique({ where: { repositoryId_name: { repositoryId: inputData.repositoryId, name: targetBranch } } });
-    if (!target?.headRevision) throw createHttpError("SOURCE_REVIEW_TARGET", `Target branch ${targetBranch} is not synchronized.`, 409);
+    const links = await validateArtifactLinks(inputData.projectId, inputData.links || []);
     const row = await input.prisma.sourceReview.create({ data: {
       repositoryId: inputData.repositoryId,
       projectId: inputData.projectId,
-      workingCopyId: workingCopy.id,
       title: cleanText(inputData.title, 500) || `Review ${sourceBranch}`,
       description: optionalText(inputData.description, 8_000),
       sourceBranch,
       targetBranch,
-      sourceRevision: workingCopy.headRevision,
-      targetRevision: target.headRevision,
+      sourceRevision: inputData.sourceRevision,
+      targetRevision: inputData.targetRevision,
       reviewerIds: JSON.stringify(reviewerIds),
       reviewerTeamIds: JSON.stringify(reviewerTeamIds),
       createdById: inputData.createdById || null,
       status: "open",
       eligibilityState: "checking",
     } });
+    if (links.length) await linkReview(row.id, inputData.repositoryId, inputData.projectId, links);
     await recordWorkflowActivity({ projectId: inputData.projectId, userId: inputData.createdById, type: "source_review_opened", entityId: row.id, title: "Source review opened", message: `${sourceBranch} → ${targetBranch}`, metadata: { repositoryId: inputData.repositoryId, sourceBranch, targetBranch, reviewId: row.id, reviewerIds: parseArray(row.reviewerIds), reviewerTeamIds: parseArray(row.reviewerTeamIds), userIds: audience.notificationUserIds.filter((userId) => userId !== inputData.createdById), notifyInbox: audience.notificationUserIds.some((userId) => userId !== inputData.createdById), notificationSignal: "review", requiresAction: true } });
     return reviewEligibility(row.id, true);
+  }
+
+  async function linkReview(reviewId: string, repositoryId: string, projectId: string, links: Array<{ targetType: string; targetId: string; linkRole?: string | null }>) {
+    await input.prisma.sourceArtifactLink.createMany({ data: links.map((link) => ({ repositoryId, projectId, reviewId, targetType: link.targetType, targetId: link.targetId, linkRole: link.linkRole || "implements", metadata: JSON.stringify({ source: "review" }) })) });
+  }
+
+  /** Replace the work a review says it covers. */
+  async function setReviewLinks(reviewId: string, projectId: string, rows: Array<{ targetType: string; targetId: string; linkRole?: string | null }>) {
+    const review = await input.prisma.sourceReview.findFirst({ where: { id: reviewId, projectId, status: "open" }, select: { id: true, repositoryId: true } });
+    if (!review) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Open source review not found.", 404);
+    const links = await validateArtifactLinks(projectId, rows);
+    await input.prisma.sourceArtifactLink.deleteMany({ where: { reviewId } });
+    if (links.length) await linkReview(reviewId, review.repositoryId, projectId, links);
+    return reviewEligibility(reviewId, true);
+  }
+
+  /** Close without merging, or open it again. */
+  async function setReviewOpen(reviewId: string, projectId: string, userId: string | null, open: boolean) {
+    const review = await input.prisma.sourceReview.findFirst({ where: { id: reviewId, projectId, status: open ? "closed" : "open" } });
+    if (!review) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", open ? "Closed source review not found." : "Open source review not found.", 404);
+    const updated = await input.prisma.sourceReview.update({ where: { id: reviewId }, data: open ? { status: "open", closedAt: null, eligibilityState: "checking", eligibilityMessage: null } : { status: "closed", closedAt: new Date(), eligibilityState: "closed", eligibilityMessage: null }, include: { decisions: { orderBy: { updatedAt: "asc" } } } });
+    await recordWorkflowActivity({ projectId, userId, type: open ? "source_review_reopened" : "source_review_closed", entityId: reviewId, title: open ? "Source review reopened" : "Source review closed", message: review.title, metadata: { repositoryId: review.repositoryId, reviewId } });
+    return open ? reviewEligibility(reviewId, true) : serializeReview(updated);
   }
 
   async function setReviewAssignments(reviewId: string, projectId: string, actorUserId: string | null, reviewerIds: string[], reviewerTeamIds: string[]) {
@@ -810,57 +751,11 @@ export function createSourceControlService(input: SourceControlServiceInput) {
         requireBuild: Boolean(inputData.requireBuild),
       },
     });
+    // Open reviews answer to the new rules straight away, not at their next push.
+    const binding = await input.prisma.projectSourceBinding.findUnique({ where: { id: bindingId }, select: { projectId: true, repositoryId: true } });
+    const open = binding ? await input.prisma.sourceReview.findMany({ where: { ...binding, status: "open" }, select: { id: true }, orderBy: { updatedAt: "desc" }, take: 30 }) : [];
+    for (const review of open) await reviewEligibility(review.id).catch(() => undefined);
     return serializePolicy(row, defaultBranch || "main");
-  }
-
-  async function ensureWorkingCopy(inputData: { repositoryId: string; projectId: string; ownerUserId: string | null; branchName: string; baseBranch: string; createBranch: boolean }) {
-    const branchName = cleanBranchName(inputData.branchName);
-    const baseBranch = cleanBranchName(inputData.baseBranch);
-    const existing = await input.prisma.sourceWorkingCopy.findFirst({
-      where: { repositoryId: inputData.repositoryId, projectId: inputData.projectId, ownerUserId: inputData.ownerUserId, branchName, archived: false },
-    });
-    if (existing && inputData.createBranch) throw createHttpError("SOURCE_BRANCH_WORKSPACE_EXISTS", `A working copy for ${branchName} already exists.`, 409);
-    if (existing) return existing;
-    return input.prisma.sourceWorkingCopy.create({
-      data: {
-        repositoryId: inputData.repositoryId,
-        projectId: inputData.projectId,
-        ownerUserId: inputData.ownerUserId,
-        branchName,
-        baseBranch,
-        status: "preparing",
-        lastUsedAt: new Date(),
-        metadata: JSON.stringify({ createBranch: inputData.createBranch }),
-      },
-    });
-  }
-
-  async function persistWorkingCopyState(workingCopyId: string, state: any) {
-    return input.prisma.sourceWorkingCopy.update({
-      where: { id: workingCopyId },
-      data: {
-        branchName: optionalText(state?.branchName, 200) || undefined,
-        headRevision: optionalText(state?.headRevision, 160),
-        upstreamName: optionalText(state?.upstreamName, 240),
-        status: cleanText(state?.status || "ready", 40) || "ready",
-        dirtyFiles: Math.max(0, Number(state?.dirtyFiles) || 0),
-        stagedFiles: Math.max(0, Number(state?.stagedFiles) || 0),
-        conflictCount: Math.max(0, Number(state?.conflictCount) || 0),
-        aheadCount: Math.max(0, Number(state?.aheadCount) || 0),
-        behindCount: Math.max(0, Number(state?.behindCount) || 0),
-        mergeBaseRevision: optionalText(state?.mergeBaseRevision, 160),
-        lastScannedAt: new Date(),
-        lastUsedAt: new Date(),
-      },
-    });
-  }
-
-  async function refreshWorkingCopy(workingCopyId: string, projectId: string, ownerUserId: string | null) {
-    const row = await input.prisma.sourceWorkingCopy.findFirst({ where: { id: workingCopyId, projectId, ownerUserId, archived: false } });
-    if (!row) throw createHttpError("SOURCE_WORKING_COPY_NOT_FOUND", "Working copy not found.", 404);
-    if (!input.gitRuntime) throw createHttpError("SOURCE_GIT_UNAVAILABLE", "Git runtime is unavailable.", 409);
-    const state = await input.gitRuntime.inspectWorkingCopy(row.id);
-    return serializeWorkingCopy(await persistWorkingCopyState(row.id, state));
   }
 
   async function validateArtifactLinks(projectId: string, links: Array<{ targetType: string; targetId: string; linkRole?: string | null }>) {
@@ -889,7 +784,7 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     return normalized;
   }
 
-  async function createOperation(repositoryId: string, inputData: { operationType: "sync" | "fetch" | "clone" | "workspace_prepare" | "branch_create" | "commit" | "push" | "merge_review"; requestedById?: string | null; workingCopyId?: string | null; branchName?: string | null; targetBranch?: string | null; requestKey?: string | null; inputMetadata?: Record<string, unknown> }) {
+  async function createOperation(repositoryId: string, inputData: { operationType: "sync" | "fetch" | "clone" | "merge_review"; requestedById?: string | null; branchName?: string | null; targetBranch?: string | null; requestKey?: string | null; inputMetadata?: Record<string, unknown> }) {
     const repository = await requireRepository(repositoryId);
     const requestKey = optionalText(inputData.requestKey, 240);
     if (requestKey) {
@@ -899,7 +794,6 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     const operation = await input.prisma.sourceOperation.create({
       data: {
         repositoryId,
-        workingCopyId: inputData.workingCopyId || null,
         operationType: inputData.operationType,
         requestKey,
         requestedById: inputData.requestedById || null,
@@ -1113,114 +1007,35 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     if (!repositoryId || !operationId) throw new Error("Source-control workflow job requires repositoryId and operationId.");
     const operation = await input.prisma.sourceOperation.findFirst({ where: { id: operationId, repositoryId } });
     if (!operation) throw createHttpError("SOURCE_OPERATION_NOT_FOUND", "Source-control operation not found.", 404);
-    if (!operation.workingCopyId) throw createHttpError("SOURCE_WORKING_COPY_REQUIRED", "Source-control workflow operation requires a working copy.", 409);
-    const workingCopy = await input.prisma.sourceWorkingCopy.findFirst({ where: { id: operation.workingCopyId, repositoryId, archived: false } });
-    if (!workingCopy) throw createHttpError("SOURCE_WORKING_COPY_NOT_FOUND", "Working copy not found.", 404);
-    const repository = await requireRunnableRepository(repositoryId, workingCopy.projectId);
-    if (!input.gitRuntime) throw createHttpError("SOURCE_GIT_UNAVAILABLE", "Git runtime is unavailable.", 409);
+    if (operation.operationType !== "merge_review") throw createHttpError("SOURCE_OPERATION_UNSUPPORTED", `Unsupported source-control workflow operation: ${operation.operationType}`, 400);
     const metadata = parseObject(operation.inputMetadata);
+    const review = await input.prisma.sourceReview.findFirst({ where: { id: cleanText(metadata.reviewId, 240), repositoryId, status: "open" }, include: { decisions: true } });
+    if (!review) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Open source review not found.", 404);
+    const repository = await requireRunnableRepository(repositoryId, review.projectId);
+    if (!input.gitRuntime) throw createHttpError("SOURCE_GIT_UNAVAILABLE", "Git runtime is unavailable.", 409);
     await input.prisma.sourceOperation.update({ where: { id: operationId }, data: { status: "running", attempts: attempt, startedAt: operation.startedAt || new Date(), completedAt: null, lastError: null } });
     try {
       const token = repository.connection ? await input.providerService.tokenFor(repository.connection) : null;
       const remoteUrl = optionalText(repository.cloneUrl || repository.remoteUrl, 2_048);
       const repositoryPath = await managedRepositoryPath(repository);
-      const repositoryMetadata = parseObject(repository.metadata);
-      const lfs = Boolean(repositoryMetadata.lfs);
-      let result: any;
-      if (operation.operationType === "workspace_prepare" || operation.operationType === "branch_create") {
-        await reportOperation(operationId, 15, operation.operationType === "branch_create" ? "Creating managed branch" : "Preparing managed working copy", reporter);
-        const state = await input.gitRuntime.prepareWorkingCopy({
-          workingCopyId: workingCopy.id,
-          repositoryId,
-          repositoryPath,
-          remoteUrl,
-          token,
-          providerId: repository.connection?.providerId || null,
-          branchName: workingCopy.branchName,
-          baseBranch: cleanBranchName(metadata.baseBranch || workingCopy.baseBranch || repository.defaultBranch || "main"),
-          createBranch: operation.operationType === "branch_create",
-          lfs,
-        });
-        const persisted = await persistWorkingCopyState(workingCopy.id, state);
-        result = { workingCopy: serializeWorkingCopy(persisted), createdBranch: operation.operationType === "branch_create" };
-        await recordWorkflowActivity({ projectId: workingCopy.projectId, userId: operation.requestedById, type: operation.operationType === "branch_create" ? "source_branch_created" : "source_working_copy_prepared", entityId: workingCopy.id, title: operation.operationType === "branch_create" ? "Source branch created" : "Working copy prepared", message: workingCopy.branchName, metadata: { repositoryId, branchName: workingCopy.branchName } });
-      } else if (operation.operationType === "commit") {
-        const message = cleanText(metadata.message, 8_000);
-        const links = await validateArtifactLinks(workingCopy.projectId, Array.isArray(metadata.links) ? metadata.links as any[] : []);
-        const user = operation.requestedById ? await input.prisma.user.findUnique({ where: { id: operation.requestedById }, select: { username: true, displayName: true, preferredName: true, email: true } }) : null;
-        await reportOperation(operationId, 20, "Staging working-copy changes", reporter);
-        const commitResult = await input.gitRuntime.commitWorkingCopy({ workingCopyId: workingCopy.id, message, authorName: user?.preferredName || user?.displayName || user?.username || "Cluster User", authorEmail: user?.email || null });
-        const state = commitResult.state;
-        const persisted = await persistWorkingCopyState(workingCopy.id, state);
-        const revision = cleanText(state?.headRevision, 160);
-        if (!revision) throw new Error("Git commit completed without a readable revision.");
-        const now = new Date();
-        const commit = await input.prisma.sourceCommit.upsert({
-          where: { repositoryId_revision: { repositoryId, revision } },
-          create: { repositoryId, revision, shortRevision: revision.slice(0, 12), message, authorName: user?.preferredName || user?.displayName || user?.username || null, authorEmail: user?.email || null, authoredAt: now, committedAt: now, branchNames: JSON.stringify([workingCopy.branchName]), metadata: JSON.stringify({ local: true, workingCopyId: workingCopy.id }) },
-          update: { message, authorName: user?.preferredName || user?.displayName || user?.username || null, authorEmail: user?.email || null, committedAt: now, branchNames: JSON.stringify([workingCopy.branchName]), metadata: JSON.stringify({ local: true, workingCopyId: workingCopy.id }) },
-        });
-        const committedPaths = Array.isArray(commitResult.committedPaths) ? commitResult.committedPaths.slice(0, 5_000) : [];
-        await input.prisma.$transaction(async (tx: any) => {
-          await tx.sourceChange.deleteMany({ where: { repositoryId, revision } });
-          if (committedPaths.length) await tx.sourceChange.createMany({ data: committedPaths.map((item: any) => ({ repositoryId, commitId: commit.id, revision, path: cleanText(item.path, 2_000), previousPath: optionalText(item.previousPath, 2_000), changeType: changeTypeFromGitStatus(cleanText(item.status, 4)), additions: null, deletions: null, binary: false })) });
-          await tx.sourceCommit.update({ where: { id: commit.id }, data: { filesChanged: committedPaths.length } });
-          if (links.length) await tx.sourceArtifactLink.createMany({ data: links.map((link) => ({ repositoryId, projectId: workingCopy.projectId, commitId: commit.id, workingCopyId: workingCopy.id, targetType: link.targetType, targetId: link.targetId, linkRole: link.linkRole, metadata: JSON.stringify({ source: "commit" }) })) });
-        });
-        result = { workingCopy: serializeWorkingCopy(persisted), revision, shortRevision: revision.slice(0, 12), filesChanged: committedPaths.length, links: links.length };
-        await recordWorkflowActivity({ projectId: workingCopy.projectId, userId: operation.requestedById, type: "source_commit_created", entityId: commit.id, title: "Source changes committed", message: `${revision.slice(0, 12)} · ${message.split("\n")[0]}`, metadata: { repositoryId, branchName: workingCopy.branchName, revision, filesChanged: committedPaths.length, linkedWork: links.length } });
-      } else if (operation.operationType === "push") {
-        const binding = await input.prisma.projectSourceBinding.findFirst({ where: { projectId: workingCopy.projectId, repositoryId, archived: false }, include: { branchPolicy: true } });
-        if (!binding) throw createHttpError("PROJECT_SOURCE_NOT_LINKED", "Repository is no longer linked to this project.", 409);
-        const policy = serializePolicy(binding.branchPolicy, binding.defaultBranch || repository.defaultBranch || "main");
-        const branchName = cleanBranchName(workingCopy.branchName);
-        const providerBranch = await input.prisma.sourceBranch.findUnique({ where: { repositoryId_name: { repositoryId, name: branchName } }, select: { protected: true } });
-        if (!policy.allowDirectPush) throw createHttpError("SOURCE_PUSH_POLICY", "Direct push is disabled for this project. Use the studio review workflow instead.", 409);
-        if (providerBranch?.protected || branchProtected(policy, branchName, binding.defaultBranch || repository.defaultBranch || "main")) throw createHttpError("SOURCE_PROTECTED_BRANCH", `Direct push to ${branchName} is blocked because the branch is protected.`, 409);
-        if (policy.requireLinkedWorkItem) {
-          const headCommit = workingCopy.headRevision ? await input.prisma.sourceCommit.findFirst({ where: { repositoryId, revision: workingCopy.headRevision }, select: { id: true } }) : null;
-          const linked = await input.prisma.sourceArtifactLink.findFirst({ where: { repositoryId, projectId: workingCopy.projectId, OR: [{ workingCopyId: workingCopy.id }, ...(headCommit ? [{ commitId: headCommit.id }] : [])] }, select: { id: true } });
-          if (!linked) throw createHttpError("SOURCE_WORK_LINK_REQUIRED", "Link this change to project work before pushing.", 409);
-        }
-        await reportOperation(operationId, 20, "Checking remote branch state", reporter);
-        const state = await input.gitRuntime.pushWorkingCopy({ workingCopyId: workingCopy.id, branchName, token, providerId: repository.connection?.providerId || null });
-        const persisted = await persistWorkingCopyState(workingCopy.id, state);
-        const now = new Date();
-        await input.prisma.$transaction([
-          input.prisma.sourceRepository.update({ where: { id: repositoryId }, data: { lastPushAt: now, healthState: "healthy", healthMessage: "Latest managed push completed successfully." } }),
-          input.prisma.sourceBranch.upsert({ where: { repositoryId_name: { repositoryId, name: branchName } }, create: { repositoryId, name: branchName, headRevision: persisted.headRevision, upstreamName: persisted.upstreamName, isDefault: branchName === repository.defaultBranch, protected: false, aheadCount: persisted.aheadCount, behindCount: persisted.behindCount, lastCommitAt: now, lastSyncedAt: now, archived: false }, update: { headRevision: persisted.headRevision, upstreamName: persisted.upstreamName, aheadCount: persisted.aheadCount, behindCount: persisted.behindCount, lastCommitAt: now, lastSyncedAt: now, archived: false } }),
-        ]);
-        result = { workingCopy: serializeWorkingCopy(persisted), branchName, headRevision: persisted.headRevision, pushedAt: now.toISOString() };
-        await recordWorkflowActivity({ projectId: workingCopy.projectId, userId: operation.requestedById, type: "source_branch_pushed", entityId: workingCopy.id, title: "Source branch pushed", message: branchName, metadata: { repositoryId, branchName, headRevision: persisted.headRevision } });
-      } else if (operation.operationType === "merge_review") {
-        const reviewId = cleanText(metadata.reviewId, 240);
-        const review = await input.prisma.sourceReview.findFirst({ where: { id: reviewId, repositoryId, projectId: workingCopy.projectId, status: "open" }, include: { decisions: true } });
-        if (!review) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Open source review not found.", 404);
-        const eligible = await reviewEligibility(review.id, true);
-        if (!eligible) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Source review not found.", 404);
-        if (eligible.eligibilityState !== "ready") throw createHttpError("SOURCE_REVIEW_BLOCKED", eligible.eligibilityMessage || "Review is not ready to merge.", 409);
-        const user = operation.requestedById ? await input.prisma.user.findUnique({ where: { id: operation.requestedById }, select: { username: true, displayName: true, preferredName: true, email: true } }) : null;
-        await reportOperation(operationId, 20, "Rechecking review revisions", reporter);
-        const mergeResult = await input.gitRuntime.mergeReview({ operationId, repositoryId, repositoryPath, remoteUrl, token, providerId: repository.connection?.providerId || null, sourceBranch: review.sourceBranch, targetBranch: review.targetBranch, expectedSourceRevision: eligible.sourceRevision, expectedTargetRevision: eligible.targetRevision, authorName: user?.preferredName || user?.displayName || user?.username || "Cluster User", authorEmail: user?.email || null, title: review.title });
-        const now = new Date();
-        await input.prisma.$transaction([
-          input.prisma.sourceReview.update({ where: { id: review.id }, data: { status: "merged", eligibilityState: "merged", eligibilityMessage: "Merged successfully.", mergedById: operation.requestedById || null, mergedRevision: mergeResult.mergedRevision, mergedAt: now, closedAt: now } }),
-          input.prisma.sourceWorkingCopy.update({ where: { id: workingCopy.id }, data: { archived: true, status: "merged", lastUsedAt: now } }),
-        ]);
-        await reportOperation(operationId, 75, "Refreshing repository state", reporter);
-        const syncResult = await syncRepository(repository, operationId, reporter);
-        result = { reviewId: review.id, mergedRevision: mergeResult.mergedRevision, sourceBranch: review.sourceBranch, targetBranch: review.targetBranch, mergedAt: now.toISOString(), synchronized: Boolean(syncResult) };
-        await recordWorkflowActivity({ projectId: workingCopy.projectId, userId: operation.requestedById, type: "source_review_merged", entityId: review.id, title: "Source review merged", message: `${review.sourceBranch} → ${review.targetBranch}`, metadata: { repositoryId, reviewId: review.id, mergedRevision: mergeResult.mergedRevision, targetBranch: review.targetBranch, notifyInbox: true, notificationSignal: "release" } });
-      } else {
-        throw createHttpError("SOURCE_OPERATION_UNSUPPORTED", `Unsupported source-control workflow operation: ${operation.operationType}`, 400);
-      }
+      const eligible = await reviewEligibility(review.id, true);
+      if (!eligible) throw createHttpError("SOURCE_REVIEW_NOT_FOUND", "Source review not found.", 404);
+      if (eligible.eligibilityState !== "ready") throw createHttpError("SOURCE_REVIEW_BLOCKED", eligible.eligibilityMessage || "Review is not ready to merge.", 409);
+      const user = operation.requestedById ? await input.prisma.user.findUnique({ where: { id: operation.requestedById }, select: { username: true, displayName: true, preferredName: true, email: true } }) : null;
+      await reportOperation(operationId, 20, "Rechecking review revisions", reporter);
+      const mergeResult = await input.gitRuntime.mergeReview({ repositoryId, repositoryPath, remoteUrl, token, providerId: repository.connection?.providerId || null, sourceBranch: review.sourceBranch, targetBranch: review.targetBranch, expectedSourceRevision: eligible.sourceRevision, expectedTargetRevision: eligible.targetRevision, authorName: user?.preferredName || user?.displayName || user?.username || "Cluster User", authorEmail: user?.email || null, title: review.title });
+      const now = new Date();
+      await input.prisma.sourceReview.update({ where: { id: review.id }, data: { status: "merged", eligibilityState: "merged", eligibilityMessage: "Merged successfully.", mergedById: operation.requestedById || null, mergedRevision: mergeResult.mergedRevision, mergedAt: now, closedAt: now } });
+      await reportOperation(operationId, 75, "Refreshing repository state", reporter);
+      const syncResult = await syncRepository(repository, operationId, reporter);
+      const result = { reviewId: review.id, mergedRevision: mergeResult.mergedRevision, sourceBranch: review.sourceBranch, targetBranch: review.targetBranch, mergedAt: now.toISOString(), synchronized: Boolean(syncResult) };
+      await recordWorkflowActivity({ projectId: review.projectId, userId: operation.requestedById, type: "source_review_merged", entityId: review.id, title: "Source review merged", message: `${review.sourceBranch} → ${review.targetBranch}`, metadata: { repositoryId, reviewId: review.id, mergedRevision: mergeResult.mergedRevision, targetBranch: review.targetBranch, notifyInbox: true, notificationSignal: "release" } });
       await input.prisma.sourceOperation.update({ where: { id: operationId }, data: { status: "succeeded", progress: 100, progressMessage: "Completed", resultMetadata: JSON.stringify(result), completedAt: new Date(), lastError: null } });
       input.logger?.info?.({ repositoryId, operationId, operationType: operation.operationType }, "source-control workflow completed");
       return result;
     } catch (error) {
       const message = cleanText(error instanceof Error ? error.message : error, 1_000) || "Source-control operation failed.";
       await input.prisma.sourceOperation.update({ where: { id: operationId }, data: { status: "failed", attempts: attempt, lastError: message, progressMessage: "Operation failed", completedAt: new Date() } }).catch(() => undefined);
-      await input.prisma.sourceWorkingCopy.update({ where: { id: workingCopy.id }, data: { status: workingCopy.status === "preparing" ? "failed" : workingCopy.status, lastScannedAt: new Date() } }).catch(() => undefined);
       throw error;
     }
   }
@@ -1251,5 +1066,5 @@ export function createSourceControlService(input: SourceControlServiceInput) {
     }
   }
 
-  return { state, commitChanges, commitFilePatch, workflowState, reviewForProject, versionSuggestion, createProjectVersion, reviewEligibility, createReview, setReviewAssignments, setReviewDecision, updateBranchPolicy, ensureWorkingCopy, refreshWorkingCopy, validateArtifactLinks, requireRepository, createOperation, attachBackgroundJob, executeSyncJob, executeWorkflowJob };
+  return { state, workflowState, reviewForProject, versionSuggestion, createProjectVersion, reviewEligibility, createReview, setReviewLinks, setReviewOpen, managedRepositoryPath, setReviewAssignments, setReviewDecision, updateBranchPolicy, validateArtifactLinks, requireRepository, createOperation, attachBackgroundJob, executeSyncJob, executeWorkflowJob };
 }

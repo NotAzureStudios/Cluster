@@ -18,20 +18,7 @@ type MirrorStatus = {
   mirrorState: "ready" | "missing" | "unavailable";
 };
 
-type WorkingCopyState = {
-  status: "ready" | "dirty" | "conflicted" | "missing" | "unavailable";
-  branchName: string | null;
-  headRevision: string | null;
-  upstreamName: string | null;
-  dirtyFiles: number;
-  stagedFiles: number;
-  conflictCount: number;
-  aheadCount: number;
-  behindCount: number;
-  mergeBaseRevision: string | null;
-};
-
-function safeRemoteUrl(value: unknown) {
+export function safeRemoteUrl(value: unknown) {
   const text = String(value || "").trim();
   if (!text) throw new Error("Repository clone URL is not configured.");
   let parsed: URL;
@@ -41,7 +28,7 @@ function safeRemoteUrl(value: unknown) {
   return text;
 }
 
-function safeBranchName(value: unknown) {
+export function safeBranchName(value: unknown) {
   const branch = String(value || "").normalize("NFKC").trim().slice(0, 200);
   if (!branch || branch.startsWith("-") || branch.startsWith("/") || branch.endsWith("/") || branch.endsWith(".") || branch.includes("..") || branch.includes("@{") || /[~^:?*[\\\s\u0000-\u001f]/.test(branch) || /(^|\/)\./.test(branch) || /\.lock(?:\/|$)/i.test(branch)) {
     throw new Error("Branch name is not valid for Git.");
@@ -61,43 +48,16 @@ function sanitizeGitError(error: unknown, secret?: string | null) {
   return redacted.replace(/\s+/g, " ").trim().slice(0, 800) || "Git command failed.";
 }
 
-function parsePorcelainV2(value: string): Omit<WorkingCopyState, "status" | "headRevision" | "mergeBaseRevision"> {
-  let branchName: string | null = null;
-  let upstreamName: string | null = null;
-  let aheadCount = 0;
-  let behindCount = 0;
-  let dirtyFiles = 0;
-  let stagedFiles = 0;
-  let conflictCount = 0;
-  for (const line of String(value || "").split(/\r?\n/)) {
-    if (line.startsWith("# branch.head ")) branchName = line.slice(14).trim() === "(detached)" ? null : line.slice(14).trim();
-    else if (line.startsWith("# branch.upstream ")) upstreamName = line.slice(18).trim() || null;
-    else if (line.startsWith("# branch.ab ")) {
-      const match = line.match(/\+(\d+)\s+-(\d+)/);
-      if (match) { aheadCount = Number(match[1]) || 0; behindCount = Number(match[2]) || 0; }
-    } else if (line.startsWith("u ")) {
-      dirtyFiles += 1;
-      stagedFiles += 1;
-      conflictCount += 1;
-    } else if (/^[12] /.test(line)) {
-      dirtyFiles += 1;
-      const xy = line.slice(2, 4);
-      if (xy[0] && xy[0] !== ".") stagedFiles += 1;
-    } else if (line.startsWith("? ")) dirtyFiles += 1;
-  }
-  return { branchName, upstreamName, dirtyFiles, stagedFiles, conflictCount, aheadCount, behindCount };
-}
-
 /* Ceilings for hung Git, not expectations. A mirror of an Unreal project
    moves gigabytes of LFS content; a timeout that fires on real work kills Git
    mid-write. Tunable for unusual installs. */
 const LOCAL_TIMEOUT_MS = Number(process.env.CLUSTER_GIT_LOCAL_TIMEOUT_MS) || 30 * 60_000;
 const NETWORK_TIMEOUT_MS = Number(process.env.CLUSTER_GIT_NETWORK_TIMEOUT_MS) || 6 * 60 * 60_000;
 const OUTPUT_LIMIT_BYTES = 256 * 1024 * 1024;
-const PATCH_LIMIT_BYTES = 512 * 1024;
+export const PATCH_LIMIT_BYTES = 512 * 1024;
 
 /** `git diff --name-status -z`: verbatim paths, renames as "R100\0old\0new". */
-function parseNameStatusZ(value: string) {
+export function parseNameStatusZ(value: string) {
   const parts = value.split("\u0000");
   const rows: Array<{ status: string; previousPath: string | null; path: string }> = [];
   for (let index = 0; index < parts.length; index += 1) {
@@ -118,11 +78,11 @@ function parseNameStatusZ(value: string) {
 }
 
 /* git log -z with fields split by \x1f; the message (%B) is last. */
-const LOG_FORMAT = ["%H", "%h", "%P", "%an", "%ae", "%aI", "%cI", "%B"].join("%x1f");
+export const LOG_FORMAT = ["%H", "%h", "%P", "%an", "%ae", "%aI", "%cI", "%B"].join("%x1f");
 
 /* git diff-tree --numstat -z: "added\tdeleted\tpath\0", or for a rename
    "added\tdeleted\t\0old\0new\0". Binary files report "-". */
-function parseNumstatZ(value: string) {
+export function parseNumstatZ(value: string) {
   const parts = value.split("\u0000");
   const rows = new Map<string, { additions: number | null; deletions: number | null; binary: boolean }>();
   for (let index = 0; index < parts.length; index += 1) {
@@ -138,7 +98,13 @@ function parseNumstatZ(value: string) {
   return rows;
 }
 
-const CHANGE_TYPES: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", C: "copied", T: "modified" };
+export const CHANGE_TYPES: Record<string, string> = { A: "added", M: "modified", D: "deleted", R: "renamed", C: "copied", T: "modified" };
+
+export type GitRunOptions = {
+  cwd?: string; token?: string | null; providerId?: string | null; timeoutMs?: number; env?: Record<string, string>; stdin?: string;
+  /** Exit codes that carry an answer rather than a failure. */
+  allowExit?: number[];
+};
 
 export function createGitRepositoryRuntime(input: { repositoriesRoot: string; workspacesRoot: string; executable?: string }) {
   const executable = String(input.executable || process.env.CLUSTER_GIT_EXECUTABLE || "git").trim() || "git";
@@ -149,14 +115,14 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     return repositoryPathOverride ? path.resolve(repositoryPathOverride) : path.join(input.repositoriesRoot, `${safeStorageSegment(repositoryId, "repository")}.git`);
   }
 
-  function workingCopyPath(workingCopyId: string) {
-    return path.join(workspacesRoot, safeStorageSegment(workingCopyId, "working-copy"));
-  }
-
   /* One Git invocation. Its own process group, so a timeout also stops
      git-lfs and remote helpers; stdout and stderr kept apart; paths printed
      unquoted. */
-  function run(args: string[], options: { cwd?: string; token?: string | null; providerId?: string | null; timeoutMs?: number; env?: Record<string, string>; stdin?: string } = {}) {
+  function run(args: string[], options: GitRunOptions = {}) {
+    return runBuffer(args, options).then(({ stdout, stderr, code }) => ({ stdout: stdout.toString("utf8"), stderr, code }));
+  }
+
+  function runBuffer(args: string[], options: GitRunOptions = {}) {
     const env = { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>;
     if (options.token) {
       env.GIT_CONFIG_COUNT = "1";
@@ -165,7 +131,7 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     }
     const timeoutMs = options.timeoutMs ?? LOCAL_TIMEOUT_MS;
     const started = Date.now();
-    return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+    return new Promise<{ stdout: Buffer; stderr: string; code: number }>((resolve, reject) => {
       const child = spawn(executable, ["-c", "core.quotepath=false", ...args], {
         cwd: options.cwd,
         env,
@@ -197,13 +163,13 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
       child.on("error", (error) => { clearTimeout(timer); reject(new Error(sanitizeGitError(error, options.token))); });
       child.on("close", (code) => {
         clearTimeout(timer);
-        const out = Buffer.concat(stdout).toString("utf8");
+        const out = Buffer.concat(stdout);
         const err = Buffer.concat(stderr).toString("utf8");
-        if (failure || code !== 0) {
+        if (failure || (code !== 0 && !options.allowExit?.includes(code ?? -1))) {
           if (failure && options.cwd) void removeOwnIndexLock(options.cwd, started);
           return reject(new Error(sanitizeGitError(`${failure || `git exited with ${code}`}\n${err}`, options.token)));
         }
-        resolve({ stdout: out, stderr: err });
+        resolve({ stdout: out, stderr: err, code: code ?? 0 });
       });
     });
   }
@@ -365,138 +331,6 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     }
   }
 
-  async function inspectWorkingCopy(workingCopyId: string): Promise<WorkingCopyState> {
-    const runtime = await inspect();
-    if (!runtime.available) return { status: "unavailable", branchName: null, headRevision: null, upstreamName: null, dirtyFiles: 0, stagedFiles: 0, conflictCount: 0, aheadCount: 0, behindCount: 0, mergeBaseRevision: null };
-    const target = workingCopyPath(workingCopyId);
-    try { await fs.access(path.join(target, ".git")); } catch {
-      return { status: "missing", branchName: null, headRevision: null, upstreamName: null, dirtyFiles: 0, stagedFiles: 0, conflictCount: 0, aheadCount: 0, behindCount: 0, mergeBaseRevision: null };
-    }
-    const [porcelain, revision] = await Promise.all([
-      run(["status", "--porcelain=v2", "--branch", "--untracked-files=normal"], { cwd: target, timeoutMs: 30_000 }),
-      run(["rev-parse", "HEAD"], { cwd: target, timeoutMs: 15_000 }).catch(() => ({ stdout: "", stderr: "" })),
-    ]);
-    const parsed = parsePorcelainV2(porcelain.stdout);
-    let mergeBaseRevision: string | null = null;
-    if (parsed.upstreamName) {
-      const mergeBase = await run(["merge-base", "HEAD", parsed.upstreamName], { cwd: target, timeoutMs: 15_000 }).catch(() => ({ stdout: "", stderr: "" }));
-      mergeBaseRevision = mergeBase.stdout.trim() || null;
-    }
-    return {
-      ...parsed,
-      status: parsed.conflictCount ? "conflicted" : parsed.dirtyFiles ? "dirty" : "ready",
-      headRevision: revision.stdout.trim() || null,
-      mergeBaseRevision,
-    };
-  }
-
-  async function configureWorkingCopyLfs(target: string, managedRepositoryPath: string | null | undefined, runtime: GitRuntimeInspection) {
-    if (!runtime.lfsAvailable) throw new Error("Git LFS is required for this repository but is not available in the configured Git runtime.");
-    if (managedRepositoryPath) {
-      const sharedStorage = path.join(path.resolve(managedRepositoryPath), "lfs");
-      await fs.mkdir(sharedStorage, { recursive: true });
-      await run(["config", "--local", "lfs.storage", sharedStorage], { cwd: target, timeoutMs: 15_000 });
-      await run(["config", "--local", "filter.lfs.clean", "git-lfs clean -- %f"], { cwd: target, timeoutMs: 15_000 });
-      await run(["config", "--local", "filter.lfs.smudge", "git-lfs smudge -- %f"], { cwd: target, timeoutMs: 15_000 });
-      await run(["config", "--local", "filter.lfs.process", "git-lfs filter-process"], { cwd: target, timeoutMs: 15_000 });
-      await run(["config", "--local", "filter.lfs.required", "true"], { cwd: target, timeoutMs: 15_000 });
-      return;
-    }
-    await run(["lfs", "install", "--local"], { cwd: target, timeoutMs: 30_000 });
-  }
-
-  function prepareWorkingCopy(inputData: { workingCopyId: string; repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; branchName: string; baseBranch: string; createBranch?: boolean; lfs?: boolean }) {
-    return exclusive(`working-copy:${workingCopyPath(inputData.workingCopyId)}`, () => prepareWorkingCopyNow(inputData));
-  }
-
-  async function prepareWorkingCopyNow(inputData: { workingCopyId: string; repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; branchName: string; baseBranch: string; createBranch?: boolean; lfs?: boolean }) {
-    const runtime = await inspect();
-    if (!runtime.available) throw new Error(runtime.message);
-    const branchName = safeBranchName(inputData.branchName);
-    const baseBranch = safeBranchName(inputData.baseBranch);
-    await run(["check-ref-format", "--branch", branchName], { timeoutMs: 10_000 });
-    await run(["check-ref-format", "--branch", baseBranch], { timeoutMs: 10_000 });
-    const mirror = repositoryPath(inputData.repositoryId, inputData.repositoryPath);
-    try { await fs.access(path.join(mirror, "HEAD")); } catch { throw new Error("Managed repository mirror is not ready. Synchronize the repository first."); }
-    const remoteUrl = inputData.remoteUrl ? safeRemoteUrl(inputData.remoteUrl) : mirror;
-    const target = workingCopyPath(inputData.workingCopyId);
-    await fs.mkdir(workspacesRoot, { recursive: true });
-    let exists = true;
-    try { await fs.access(path.join(target, ".git")); } catch { exists = false; }
-    if (!exists) await run(["clone", "--no-hardlinks", "--", mirror, target], { timeoutMs: NETWORK_TIMEOUT_MS, env: inputData.lfs ? { GIT_LFS_SKIP_SMUDGE: "1" } : undefined });
-    if (inputData.lfs) await configureWorkingCopyLfs(target, inputData.repositoryPath, runtime);
-    await run(["remote", "set-url", "origin", remoteUrl], { cwd: target, timeoutMs: 15_000 });
-    await run(["fetch", "--prune", "origin"], { cwd: target, token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
-    const localExists = await succeeds(["show-ref", "--verify", "--quiet", `refs/heads/${branchName}`], { cwd: target, timeoutMs: 10_000 });
-    const remoteExists = await succeeds(["show-ref", "--verify", "--quiet", `refs/remotes/origin/${branchName}`], { cwd: target, timeoutMs: 10_000 });
-    if (inputData.createBranch && (localExists || remoteExists)) throw new Error(`Branch ${branchName} already exists.`);
-    if (inputData.createBranch) {
-      const remoteBaseExists = await succeeds(["show-ref", "--verify", "--quiet", `refs/remotes/origin/${baseBranch}`], { cwd: target, timeoutMs: 10_000 });
-      const localBaseExists = await succeeds(["show-ref", "--verify", "--quiet", `refs/heads/${baseBranch}`], { cwd: target, timeoutMs: 10_000 });
-      const baseRef = remoteBaseExists ? `origin/${baseBranch}` : localBaseExists ? baseBranch : null;
-      if (!baseRef) throw new Error(`Base branch ${baseBranch} is not available in the managed repository.`);
-      await run(["checkout", "-b", branchName, baseRef], { cwd: target, timeoutMs: 60_000 });
-    } else if (localExists) {
-      await run(["checkout", branchName], { cwd: target, timeoutMs: 60_000 });
-    } else if (remoteExists) {
-      await run(["checkout", "-b", branchName, "--track", `origin/${branchName}`], { cwd: target, timeoutMs: 60_000 });
-    } else {
-      throw new Error(`Branch ${branchName} was not found. Create it from an existing base branch first.`);
-    }
-    if (!inputData.createBranch && remoteExists) await run(["branch", "--set-upstream-to", `origin/${branchName}`, branchName], { cwd: target, timeoutMs: 15_000 }).catch(() => undefined);
-    if (inputData.lfs) {
-      if (inputData.repositoryPath) await run(["lfs", "checkout"], { cwd: target, timeoutMs: NETWORK_TIMEOUT_MS });
-      else await run(["lfs", "pull", "origin", branchName], { cwd: target, token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
-    }
-    return inspectWorkingCopy(inputData.workingCopyId);
-  }
-
-  function commitWorkingCopy(inputData: { workingCopyId: string; message: string; authorName: string; authorEmail?: string | null }) {
-    return exclusive(`working-copy:${workingCopyPath(inputData.workingCopyId)}`, () => commitWorkingCopyNow(inputData));
-  }
-
-  async function commitWorkingCopyNow(inputData: { workingCopyId: string; message: string; authorName: string; authorEmail?: string | null }) {
-    const target = workingCopyPath(inputData.workingCopyId);
-    const before = await inspectWorkingCopy(inputData.workingCopyId);
-    if (before.status === "missing" || before.status === "unavailable") throw new Error("Working copy is not available.");
-    if (before.conflictCount) throw new Error("Resolve working-copy conflicts before committing.");
-    if (!before.dirtyFiles) throw new Error("Working copy has no changes to commit.");
-    const message = String(inputData.message || "").replace(/\u0000/g, "").trim().slice(0, 8_000);
-    if (!message) throw new Error("Commit message is required.");
-    const authorName = String(inputData.authorName || "Cluster User").replace(/[\r\n\u0000]/g, " ").trim().slice(0, 200) || "Cluster User";
-    const authorEmail = String(inputData.authorEmail || "cluster@localhost.invalid").replace(/[\r\n\u0000]/g, "").trim().slice(0, 320) || "cluster@localhost.invalid";
-    await run(["add", "-A", "--", "."], { cwd: target, timeoutMs: LOCAL_TIMEOUT_MS });
-    const staged = await run(["diff", "--cached", "--name-status", "-z", "--"], { cwd: target, timeoutMs: LOCAL_TIMEOUT_MS });
-    const committedPaths = parseNameStatusZ(staged.stdout).slice(0, 5_000);
-    if (!committedPaths.length) throw new Error("Working copy has no staged changes to commit.");
-    await run(["commit", "-m", message], { cwd: target, timeoutMs: LOCAL_TIMEOUT_MS, env: { GIT_AUTHOR_NAME: authorName, GIT_COMMITTER_NAME: authorName, GIT_AUTHOR_EMAIL: authorEmail, GIT_COMMITTER_EMAIL: authorEmail } });
-    return { state: await inspectWorkingCopy(inputData.workingCopyId), committedPaths };
-  }
-
-  function pushWorkingCopy(inputData: { workingCopyId: string; branchName: string; token?: string | null; providerId?: string | null }) {
-    return exclusive(`working-copy:${workingCopyPath(inputData.workingCopyId)}`, () => pushWorkingCopyNow(inputData));
-  }
-
-  async function pushWorkingCopyNow(inputData: { workingCopyId: string; branchName: string; token?: string | null; providerId?: string | null }) {
-    const branchName = safeBranchName(inputData.branchName);
-    const target = workingCopyPath(inputData.workingCopyId);
-    const before = await inspectWorkingCopy(inputData.workingCopyId);
-    if (before.status === "missing" || before.status === "unavailable") throw new Error("Working copy is not available.");
-    if (before.branchName !== branchName) throw new Error("Working-copy branch changed unexpectedly. Refresh the working copy before pushing.");
-    if (before.conflictCount) throw new Error("Resolve working-copy conflicts before pushing.");
-    await run(["fetch", "--prune", "origin"], { cwd: target, token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
-    const remoteExists = await succeeds(["show-ref", "--verify", "--quiet", `refs/remotes/origin/${branchName}`], { cwd: target, timeoutMs: 10_000 });
-    if (remoteExists) {
-      const counts = await run(["rev-list", "--left-right", "--count", `HEAD...origin/${branchName}`], { cwd: target, timeoutMs: 30_000 });
-      const [aheadText, behindText] = counts.stdout.trim().split(/\s+/);
-      const behind = Number(behindText) || 0;
-      if (behind > 0) throw new Error(`Remote branch is ${behind} commit${behind === 1 ? "" : "s"} ahead. Synchronize or merge before pushing.`);
-    }
-    await run(["push", "origin", `HEAD:refs/heads/${branchName}`], { cwd: target, token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
-    await run(["branch", "--set-upstream-to", `origin/${branchName}`, branchName], { cwd: target, timeoutMs: 15_000 }).catch(() => undefined);
-    return inspectWorkingCopy(inputData.workingCopyId);
-  }
-
   function evaluateMerge(inputData: { repositoryId: string; repositoryPath?: string | null; sourceBranch: string; targetBranch: string; token?: string | null; providerId?: string | null }) {
     return exclusive(`mirror:${repositoryPath(inputData.repositoryId, inputData.repositoryPath)}`, () => evaluateMergeNow(inputData));
   }
@@ -510,8 +344,9 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     try { await fs.access(path.join(mirror, "HEAD")); } catch { throw new Error("Managed repository mirror is not ready. Synchronize the repository first."); }
     const hasOrigin = await succeeds(["--git-dir", mirror, "remote", "get-url", "origin"], { timeoutMs: 10_000 });
     if (hasOrigin) await run(["--git-dir", mirror, "fetch", "--prune", "origin"], { token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
-    const sourceRef = hasOrigin ? `refs/remotes/origin/${sourceBranch}` : `refs/heads/${sourceBranch}`;
-    const targetRef = hasOrigin ? `refs/remotes/origin/${targetBranch}` : `refs/heads/${targetBranch}`;
+    // A mirror maps refs/* to refs/*, so the remote's branches are its own heads.
+    const sourceRef = `refs/heads/${sourceBranch}`;
+    const targetRef = `refs/heads/${targetBranch}`;
     const sourceExists = await succeeds(["--git-dir", mirror, "show-ref", "--verify", "--quiet", sourceRef], { timeoutMs: 10_000 });
     const targetExists = await succeeds(["--git-dir", mirror, "show-ref", "--verify", "--quiet", targetRef], { timeoutMs: 10_000 });
     if (!sourceExists) throw new Error(`Source branch ${sourceBranch} is not available on the remote.`);
@@ -553,39 +388,32 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     };
   }
 
-  async function mergeReview(inputData: { operationId: string; repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; sourceBranch: string; targetBranch: string; expectedSourceRevision: string; expectedTargetRevision: string; authorName: string; authorEmail?: string | null; title: string }) {
-    const runtime = await inspect();
-    if (!runtime.available) throw new Error(runtime.message);
-    const sourceBranch = safeBranchName(inputData.sourceBranch);
-    const targetBranch = safeBranchName(inputData.targetBranch);
+  /* The merge is written straight into the repository: no checkout, so its
+     size doesn't matter and large files are never copied. */
+  function mergeReview(inputData: { repositoryId: string; repositoryPath?: string | null; remoteUrl?: string | null; token?: string | null; providerId?: string | null; sourceBranch: string; targetBranch: string; expectedSourceRevision: string; expectedTargetRevision: string; authorName: string; authorEmail?: string | null; title: string }) {
     const mirror = repositoryPath(inputData.repositoryId, inputData.repositoryPath);
-    const remoteUrl = inputData.remoteUrl ? safeRemoteUrl(inputData.remoteUrl) : mirror;
-    const reviewRoot = path.join(workspacesRoot, "review-merges");
-    const target = path.join(reviewRoot, safeStorageSegment(inputData.operationId, "review-merge"));
-    await fs.mkdir(reviewRoot, { recursive: true });
-    await fs.rm(target, { recursive: true, force: true });
-    try {
-      await run(["clone", "--no-hardlinks", "--", mirror, target], { timeoutMs: NETWORK_TIMEOUT_MS, env: { GIT_LFS_SKIP_SMUDGE: "1" } });
-      await run(["remote", "set-url", "origin", remoteUrl], { cwd: target, timeoutMs: 15_000 });
-      await run(["fetch", "--prune", "origin"], { cwd: target, token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
-      const [sourceRevision, targetRevision] = await Promise.all([
-        run(["rev-parse", `origin/${sourceBranch}`], { cwd: target, timeoutMs: 15_000 }),
-        run(["rev-parse", `origin/${targetBranch}`], { cwd: target, timeoutMs: 15_000 }),
-      ]);
-      if (sourceRevision.stdout.trim() !== inputData.expectedSourceRevision) throw new Error("Source branch changed after review eligibility was checked. Refresh the review before merging.");
-      if (targetRevision.stdout.trim() !== inputData.expectedTargetRevision) throw new Error("Target branch changed after review eligibility was checked. Refresh the review before merging.");
-      await run(["checkout", "-B", targetBranch, `origin/${targetBranch}`], { cwd: target, timeoutMs: 60_000 });
-      const authorName = String(inputData.authorName || "Cluster User").replace(/[\r\n\u0000]/g, " ").trim().slice(0, 200) || "Cluster User";
-      const authorEmail = String(inputData.authorEmail || "cluster@localhost.invalid").replace(/[\r\n\u0000]/g, "").trim().slice(0, 320) || "cluster@localhost.invalid";
-      const title = String(inputData.title || `Merge ${sourceBranch} into ${targetBranch}`).replace(/\u0000/g, "").trim().slice(0, 500);
-      await run(["merge", "--no-ff", "--no-edit", `origin/${sourceBranch}`], { cwd: target, timeoutMs: LOCAL_TIMEOUT_MS, env: { GIT_AUTHOR_NAME: authorName, GIT_COMMITTER_NAME: authorName, GIT_AUTHOR_EMAIL: authorEmail, GIT_COMMITTER_EMAIL: authorEmail, GIT_MERGE_AUTOEDIT: "no" } });
-      const mergedRevision = (await run(["rev-parse", "HEAD"], { cwd: target, timeoutMs: 15_000 })).stdout.trim();
-      if (!mergedRevision) throw new Error("Merge completed without a readable revision.");
-      await run(["push", "origin", `HEAD:refs/heads/${targetBranch}`], { cwd: target, token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
+    return exclusive(`mirror:${mirror}`, async () => {
+      const runtime = await inspect();
+      if (!runtime.available) throw new Error(runtime.message);
+      const sourceBranch = safeBranchName(inputData.sourceBranch), targetBranch = safeBranchName(inputData.targetBranch);
+      const git = (args: string[], options: GitRunOptions = {}) => run(["--git-dir", mirror, ...args], { timeoutMs: LOCAL_TIMEOUT_MS, ...options });
+      if (inputData.remoteUrl) await git(["fetch", "--prune", "origin"], { token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
+      const [source, target] = await Promise.all([sourceBranch, targetBranch].map(async (branch) => (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).stdout.trim()));
+      if (source !== inputData.expectedSourceRevision) throw new Error("Source branch changed after review eligibility was checked. Refresh the review before merging.");
+      if (target !== inputData.expectedTargetRevision) throw new Error("Target branch changed after review eligibility was checked. Refresh the review before merging.");
+      const merged = await git(["merge-tree", "--write-tree", target, source], { allowExit: [1] });
+      if (merged.code) throw new Error("The branches conflict. Resolve that on your computer, push, and try again.");
+      const authorName = String(inputData.authorName || "Cluster User").replace(/[\r\n<>\u0000]/g, " ").trim().slice(0, 200) || "Cluster User";
+      const authorEmail = String(inputData.authorEmail || "cluster@localhost.invalid").replace(/[\s<>\u0000]/g, "").slice(0, 320) || "cluster@localhost.invalid";
+      const title = String(inputData.title || "").replace(/\u0000/g, "").trim().slice(0, 500);
+      const mergedRevision = (await git(["commit-tree", merged.stdout.split("\n")[0].trim(), "-p", target, "-p", source, "-F", "-"], {
+        stdin: `Merge ${sourceBranch} into ${targetBranch}\n${title ? `\n${title}\n` : ""}`,
+        env: { GIT_AUTHOR_NAME: authorName, GIT_COMMITTER_NAME: authorName, GIT_AUTHOR_EMAIL: authorEmail, GIT_COMMITTER_EMAIL: authorEmail },
+      })).stdout.trim();
+      if (inputData.remoteUrl) await git(["push", safeRemoteUrl(inputData.remoteUrl), `${mergedRevision}:refs/heads/${targetBranch}`], { token: inputData.token, providerId: inputData.providerId, timeoutMs: NETWORK_TIMEOUT_MS });
+      await git(["update-ref", `refs/heads/${targetBranch}`, mergedRevision, target]);
       return { mergedRevision, sourceBranch, targetBranch, title };
-    } finally {
-      await fs.rm(target, { recursive: true, force: true }).catch(() => undefined);
-    }
+    });
   }
 
   /* Branches, recent default-branch commits and per-file changes, read
@@ -632,16 +460,12 @@ export function createGitRepositoryRuntime(input: { repositoriesRoot: string; wo
     return { defaultBranch: preferred, branches, commits, changes };
   }
 
-  /* One file's change in one commit, as a unified diff, from the repository
-     mirror. Large patches are cut at PATCH_LIMIT_BYTES. */
-  async function readFilePatch(inputData: { repositoryId: string; repositoryPath?: string | null; revision: string; path: string; previousPath?: string | null }) {
-    if (!/^[0-9a-f]{7,64}$/i.test(inputData.revision)) throw new Error("Invalid revision.");
-    const target = repositoryPath(inputData.repositoryId, inputData.repositoryPath);
-    const paths = [inputData.path, inputData.previousPath].filter((value): value is string => Boolean(value));
-    const { stdout } = await run(["--git-dir", target, "show", "--format=", "--no-color", "--no-ext-diff", "-M", "--unified=3", inputData.revision, "--", ...paths], { timeoutMs: 60_000 });
-    const truncated = Buffer.byteLength(stdout) > PATCH_LIMIT_BYTES;
-    return { patch: truncated ? Buffer.from(stdout).subarray(0, PATCH_LIMIT_BYTES).toString("utf8").replace(/\n[^\n]*$/, "") : stdout, truncated };
+  /** One blob as a stream, for files too large to hold in memory. */
+  function streamBlob(gitDir: string, blob: string) {
+    const child = spawn(executable, ["--git-dir", gitDir, "cat-file", "blob", blob], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    child.stdout.on("close", () => { if (child.exitCode === null) child.kill(); });
+    return child.stdout;
   }
 
-  return { repositoryPath, inspect, status, initializeManagedRepository, readLocalHistory, readFilePatch, deleteManagedRepository, syncMirror, inspectWorkingCopy, prepareWorkingCopy, commitWorkingCopy, pushWorkingCopy, evaluateMerge, mergeReview };
+  return { run, runBuffer, exclusive, streamBlob, repositoryPath, inspect, status, initializeManagedRepository, readLocalHistory, deleteManagedRepository, syncMirror, evaluateMerge, mergeReview };
 }

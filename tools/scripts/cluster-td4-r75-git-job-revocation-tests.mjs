@@ -13,12 +13,12 @@ const test=async(name,fn)=>{await fn();checks++;console.log('PASS',name)};
 function fixture(options={}) {
   const calls={db:[],transaction:0,git:0};
   const state={repository:{id:'repo-1',workspaceId:'studio-1',connectionId:'connection-1',hostingMode:'remote',archived:false,connection:{id:'connection-1',workspaceId:'studio-1',status:'active',archived:false}},
-    operation:{id:'operation-1',repositoryId:'repo-1',workingCopyId:'copy-1',operationType:'commit',inputMetadata:'{}',attempts:0},
-    workingCopy:{id:'copy-1',projectId:'project-1',repositoryId:'repo-1',archived:false,branchName:'main'},
+    operation:{id:'operation-1',repositoryId:'repo-1',operationType:'merge_review',inputMetadata:'{"reviewId":"review-1"}',attempts:0},
+    review:{id:'review-1',projectId:'project-1',repositoryId:'repo-1',status:'open',decisions:[]},
     binding:{id:'binding-1'},...options};
   const prisma={
     sourceOperation:{findFirst:async()=>state.operation,update:async()=>({})},
-    sourceWorkingCopy:{findFirst:async()=>state.workingCopy},
+    sourceReview:{findFirst:async()=>state.review},
     sourceRepository:{findFirst:async()=>state.repository,update:async()=>({})},
     projectSourceBinding:{findFirst:async({where})=>{calls.db.push(where);return state.binding}},
     $transaction:async()=>{calls.transaction++;throw new Error('PRECHECK_PASSED')},
@@ -39,5 +39,5 @@ await test('Repository sync rejects archived provider before status changes',asy
 await test('Repository sync rejects cross-Studio provider before status changes',async()=>{const f=fixture();f.state.repository.connection.workspaceId='studio-2';await expectCode(()=>f.service.executeSyncJob({repositoryId:'repo-1',operationId:'operation-1'},1),'SOURCE_PROVIDER_REVOKED');assert.equal(f.calls.transaction,0)});
 await test('Repository sync with active provider passes preflight',async()=>{const f=fixture();await assert.rejects(()=>f.service.executeSyncJob({repositoryId:'repo-1',operationId:'operation-1'},1),/PRECHECK_PASSED/);assert.equal(f.calls.transaction,1)});
 await test('Local studio-hosted repository without external connection passes provider precheck',async()=>{const f=fixture();f.state.repository.connectionId=null;f.state.repository.connection=null;await expectCode(()=>f.service.executeWorkflowJob({repositoryId:'repo-1',operationId:'operation-1'},1),'SOURCE_GIT_UNAVAILABLE')});
-await test('Source tree remains without unsafe filesystem deletion',()=>{assert.match(source,/requireRunnableRepository\(repositoryId, workingCopy.projectId\)/);assert.match(source,/requireRunnableRepository\(repositoryId\)/);assert(!source.includes('rmSync(repositoryPath'))});
+await test('Source tree remains without unsafe filesystem deletion',()=>{assert.match(source,/requireRunnableRepository\(repositoryId, review.projectId\)/);assert.match(source,/requireRunnableRepository\(repositoryId\)/);assert(!source.includes('rmSync(repositoryPath'))});
 console.log(`TD4 R75 Git job revocation: ${checks}/${checks} passed`);

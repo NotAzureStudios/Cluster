@@ -53,7 +53,7 @@ check("Account settings keep only account and preference pages", () => {
   assert.equal(existsSync(path.join(root, "packages/renderer/src/features/settings/GitAccessPanel.tsx")), false);
   // Desktop still makes its own Git token per computer, and projects still show clone URLs.
   assert.match(read("apps/desktop/Core/ServerClient.cs"), /\/api\/source-control\/git-access\/tokens/);
-  assert.match(read("packages/renderer/src/features/projects/ProjectChangesPanel.tsx"), /from "\.\/git-clone-url"/);
+  assert.match(read("packages/renderer/src/features/source/SourceControlPanel.tsx"), /from "\.\.\/projects\/git-clone-url"/);
   // Assigned licenses and keys live in Inventory → My items.
   assert.match(read("packages/renderer/src/features/application/ClusterApplication.tsx"), /target\.screen === "inventory" && target\.inspectScope === "inventory-seat"\) \{ void setScreen\("inventory", \{ section: "mine" \}\)/);
 });
