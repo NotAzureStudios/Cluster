@@ -6,10 +6,8 @@
 .projects-data-tools-v528>summary small{color:var(--muted);font-size:.67rem;font-weight:550}
 .projects-data-tools-v528[open]>summary{border-bottom:1px solid var(--border);background:var(--surface-soft)}
 .projects-data-tools-body-v528{display:grid;gap:8px;padding:9px;background:var(--panel)}
-.cluster-filter-count-v547{min-width:20px;height:20px;display:inline-grid;place-items:center;padding:0 5px;border-radius:999px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--cluster-text);font-size:.66rem}
-.projects-more-filters-panel-v547{width:min(520px,calc(100vw - 16px));padding:10px;border:1px solid var(--cluster-line);border-radius:12px;background:var(--cluster-surface-solid);box-shadow:var(--cluster-workspace-shadow-soft)}
+.projects-more-filters-panel-v547{width:min(520px,calc(100vw - 16px))}
 .projects-more-filters-body-v57{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.projects-more-filters-panel-v547 .cluster-filter-popover-actions-v547{display:flex;justify-content:flex-end;margin-top:10px;padding-top:8px;border-top:1px solid var(--cluster-line)}
 @media(max-width:760px){
   .projects-more-filters-body-v57{grid-template-columns:1fr}
 }

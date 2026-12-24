@@ -38,6 +38,8 @@ export function ToolPageHeader({
   className?: string;
   icon?: ClusterIconName | null;
 }) {
+  // A count of nothing says nothing.
+  const shown = metrics.filter((metric) => !/^0(m|h|%)?$/.test(String(metric.value)));
   // One line: icon, title and counts on the left, actions on the right. The
   // description stays available to assistive tech and as the title's tooltip.
   return (
@@ -49,9 +51,9 @@ export function ToolPageHeader({
           <h1 title={description || undefined}>{title}</h1>
         </div>
         {description ? <p className="page-head-desc tph-sr">{description}</p> : null}
-        {metrics.length > 0 ? (
+        {shown.length > 0 ? (
           <dl className="page-head-stats" aria-label={`${title} summary`}>
-            {metrics.map((metric) => (
+            {shown.map((metric) => (
               <div key={metric.label} className="page-head-stat" data-tone={metric.tone || "neutral"}>
                 <dd>{metric.value}</dd>
                 <dt>{metric.label}</dt>

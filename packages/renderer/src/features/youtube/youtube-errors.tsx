@@ -1,10 +1,12 @@
+import { plainErrorText } from "../../core/plain-error";
+
 /* Google's errors can carry a link to fix them (turning an API on). It shows as a link,
    not as a long address in the message. */
 const FIX = /Turn it on \((https:\/\/console\.cloud\.google\.com\/[^\s)]+)\)/;
 
 export function YouTubeErrorText({ text }: { text: string }) {
   const match = FIX.exec(text);
-  if (!match) return <>{text}</>;
+  if (!match) return <>{plainErrorText(text)}</>;
   return <>{text.slice(0, match.index)}<a href={match[1]} target="_blank" rel="noreferrer">Turn it on</a>{text.slice(match.index + match[0].length)}</>;
 }
 

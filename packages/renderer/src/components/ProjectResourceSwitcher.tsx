@@ -55,7 +55,7 @@ export function ProjectResourceSwitcher({
           Window
         </ClusterButton>
       ) : null}
-      {items.length > 1 ? (
+      {canOpenWindow && items.length > 1 ? (
         <div className="project-resource-browser-v489">
           <ClusterButton ref={browseTriggerRef} type="button" size="compact" variant="quiet"
             aria-haspopup="menu" aria-expanded={browseOpen} disabled={actions.busy}

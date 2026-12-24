@@ -1,3 +1,4 @@
+import { plainErrorText } from "../plain-error";
 import { clusterErrorDefinition } from "@cluster/shared";
 
 export type ApiErrorIssue = { path?: string; message: string; code?: string };
@@ -55,7 +56,7 @@ export class ApiError extends Error {
     options: { title?: string; action?: string; retryable?: boolean; issues?: ApiErrorIssue[]; contractVersion?: string | null; retryAfterSeconds?: number | null; operation?: string | null; occurredAt?: string | null } = {},
   ) {
     const definition = clusterErrorDefinition(code);
-    const userMessage = message || definition?.message || "The request could not be completed.";
+    const userMessage = (message && plainErrorText(message)) || definition?.message || "The request could not be completed.";
     const reference = [code, requestId ? `request ${requestId}` : ""].filter(Boolean).join(" · ");
     super(`${userMessage}${reference ? ` (${reference})` : ""}`);
     this.name = "ApiError";

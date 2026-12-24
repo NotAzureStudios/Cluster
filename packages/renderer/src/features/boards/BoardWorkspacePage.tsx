@@ -1,3 +1,5 @@
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { copyWorkLink } from "../workflow/work-actions";
 import { CrewScope } from "../people/crew-scope";
 import { boardHistoryShortcut, boardHistoryTargetContext } from "./board-history-shortcuts";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
@@ -895,6 +897,34 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
   function deselectVisibleCards() {
     setSelectedCardIds((current) => removeVisibleBoardSelection(current, visibleCardIds));
   }
+  // Right-clicking a card: one change to that card, saved the same way as from its panel.
+  async function changeCard(card: Card, body: Record<string, unknown>, done: string) {
+    try {
+      const result = await boardCollaboration.mutate<Card>({ path: `/api/cards/${card.id}`, method: "PATCH", body: { ...body, expectedRevision: card.revision || 1 }, label: done, entityType: "card", entityId: card.id });
+      if (body.archived && !result.queued && result.result?.revision) setLastArchivedCard({ cardId: card.id, title: card.title, revision: result.result.revision });
+      setCategoryStatus(result.queued ? `${done} Saves when you're back online.` : done);
+    } catch (error) { setCategoryStatus(error instanceof ApiError ? error.userMessage : "That didn't save."); }
+    await onRefresh().catch(() => undefined);
+  }
+  function cardMenu(card: Card): ClusterActionMenuItem[] {
+    const day = (offset: number) => { const date = new Date(); date.setDate(date.getDate() + offset); date.setHours(12, 0, 0, 0); return date.toISOString(); };
+    const due = (id: string, label: string, dueDate: string | null, separatorBefore = false): ClusterActionMenuItem => ({ id, label, separatorBefore, onSelect: () => changeCard(card, { dueDate }, dueDate ? `Due date set for ${card.title}.` : `Due date cleared for ${card.title}.`) });
+    const context = { source: { kind: "card" as const, id: card.id, projectId: board?.project?.id || null, label: card.title }, navigation: { screen: "board" as const, projectId: board?.project?.id || undefined, boardId: board?.id, inspectScope: "card", inspectId: card.id }, projectId: board?.project?.id || null };
+    return [
+      { id: "copy-link", label: "Copy link", icon: "link", quick: true, onSelect: () => copyWorkLink(context) },
+      { id: "duplicate", label: "Duplicate", icon: "copy", quick: true, onSelect: async () => { await mutateApi(`/api/cards/${card.id}/duplicate`, { method: "POST", body: {} , label: `Duplicate ${card.title}` }); await onRefresh(); } },
+      { id: "select", label: selectedCardIds.has(card.id) ? "Deselect" : "Select", icon: "check", quick: true, onSelect: () => toggleCardSelected(card.id) },
+      { id: "archive", label: "Archive", icon: "archive", quick: true, danger: true, onSelect: () => changeCard(card, { archived: true }, `${card.title} archived.`) },
+      { id: "move", label: "Move to", icon: "board", separatorBefore: true, items: (board?.lists || []).map((list) => ({ id: list.id, label: list.title, checked: list.id === card.listId, disabled: list.id === card.listId, onSelect: () => moveCardToList(card.id, list.id, list.cards.length) })) },
+      { id: "assign", label: "Assign to", icon: "user", items: [...users.filter((user) => !user.archived).slice(0, 30).map((user) => ({ id: user.id, label: user.displayName || user.username, checked: card.assigneeId === user.id, onSelect: () => changeCard(card, { assigneeId: user.id }, `${card.title} assigned to ${user.displayName || user.username}.`) })),
+        { id: "nobody", label: "Nobody", separatorBefore: true, checked: !card.assigneeId, onSelect: () => changeCard(card, { assigneeId: null }, `${card.title} unassigned.`) }] },
+      { id: "priority", label: "Priority", icon: "warning", items: (["urgent", "high", "medium", "low"] as const).map((priority) => ({ id: priority, label: priority[0].toUpperCase() + priority.slice(1), checked: card.priority === priority, onSelect: () => changeCard(card, { priority }, `${card.title} set to ${priority}.`) })) },
+      { id: "due", label: "Due", icon: "calendar", items: [due("today", "Today", day(0)), due("tomorrow", "Tomorrow", day(1)), due("week", "In a week", day(7)), ...(card.dueDate ? [due("clear", "No date", null, true)] : [])] },
+    ];
+  }
+  const latestCardMenu = useRef(cardMenu);
+  latestCardMenu.current = cardMenu;
+  const cardMenuItems = useCallback((card: Card) => latestCardMenu.current(card), []);
   async function runSelectedBoardBulk(
     label: string,
     mutation: (card: Card) => Promise<BoardBulkResult | "skip">,
@@ -1154,21 +1184,26 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
       icon="board"
       description={undefined}
       metrics={[
-        { label: "Cards", value: cards.length },
-        { label: "Overdue", value: overdueCount, tone: overdueCount ? "warning" : "neutral" },
+        { label: "overdue", value: overdueCount, tone: overdueCount ? "warning" : "neutral" },
       ]}
       headerActions={<>
-        {!resourceWindow && <ClusterButton variant="secondary" onClick={() => { onSelectBoard(null); }}>All boards</ClusterButton>}
         {canOpenWorkspaceWindow && <ClusterButton variant="secondary" onClick={() => void openBoardInNewWindow()}>Open window</ClusterButton>}
         {backlogList && <ClusterButton variant="primary" onClick={() => setNewCardListId(backlogList.id)}>New card</ClusterButton>}
         <ClusterButton variant="secondary" selected={showFilters} onClick={() => setShowFilters((value) => !value)}>Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}</ClusterButton>
         <ClusterActionMenu
+          iconOnly
           label="Board actions"
-          triggerLabel="More"
           items={[
-            { id: "add-column", label: "Add column", onSelect: () => setShowColumnCreator(true) },
+            ...(!resourceWindow ? [
+              { id: "all-boards", label: "All boards", icon: "board" as const, onSelect: () => onSelectBoard(null) },
+              { id: "project-tools", label: board.project.name, icon: "project" as const, items: [
+                { id: "tickets", label: "Tickets", icon: "ticket" as const, onSelect: () => onOpenTickets(board.project.id) },
+                { id: "timeline", label: "Timeline", icon: "timeline" as const, onSelect: () => onOpenTimeline(board.project.id) },
+                { id: "scheduler", label: "Scheduler", icon: "clock" as const, onSelect: () => onOpenTime(board.project.id) },
+              ] },
+            ] : []),
+            { id: "add-column", label: "Add column", separatorBefore: true, onSelect: () => setShowColumnCreator(true) },
             { id: "setup", label: showBoardSetup ? "Hide setup" : "Board setup", onSelect: () => setShowBoardSetup((value) => !value) },
-            { id: "view", label: showAdvancedView ? "Hide view options" : "View options", onSelect: () => setShowAdvancedView((value) => !value) },
             { id: "manage", label: "Manage boards", onSelect: () => setShowBoardManager(true) },
             { id: "archive", label: "Archived cards", onSelect: () => setShowArchiveTray(true) },
             { id: "stats", label: showInsights ? "Hide planning" : "Planning intelligence", onSelect: () => setShowInsights((value) => !value) },
@@ -1198,13 +1233,6 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
           onOpenWindow={openBoardResourceWindow}
         />
       }
-      projectActions={!resourceWindow ? (
-        <>
-          <ClusterButton unstyled type="button" onClick={() => onOpenTickets(board.project.id)}>Tickets</ClusterButton>
-          <ClusterButton unstyled type="button" onClick={() => onOpenTimeline(board.project.id)}>Timeline</ClusterButton>
-          <ClusterButton unstyled type="button" onClick={() => onOpenTime(board.project.id)}>Scheduler</ClusterButton>
-        </>
-      ) : undefined}
       collaboration={<CollaborationStrip presence={boardCollaboration.presence} actions={boardCollaboration.actions} currentUserId={boardCollaboration.me?.id} connection={boardCollaboration.connection} />}
       notices={<CollaborationQueuePanel mutations={boardCollaboration.queuedMutations} onReplay={boardCollaboration.replayQueued} />}
       status={workspaceWindowStatus || undefined}
@@ -1246,7 +1274,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
           <div className="field board-search-field">
             <ClusterSearchField ref={searchInputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search cards  /" aria-label="Search board cards" />
           </div>
-          <span className="control-result">{filteredCount} cards</span>
+          <span className="control-result">{filteredCount === cards.length ? cards.length : `${filteredCount} of ${cards.length}`} {cards.length === 1 ? "card" : "cards"}</span>
           <ClusterButton size="compact" variant="quiet" className="board-select-visible-v11"
             onClick={selectAllVisibleCards} disabled={bulkBusy || !visibleCardIds.length || visibleSelectedCount === visibleCardIds.length}
             aria-label={`Add ${visibleCardIds.length - visibleSelectedCount} visible Board Cards to selection`}>
@@ -1478,7 +1506,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
                           {groupMode !== "none" ? <header><strong>{label}</strong><span>{groupedCards.length}</span></header> : null}
                           <div>
                             {groupedCards.map((card) => (
-                              <BoardCardTile card={card} key={card.id} onOpen={openCardForEdit} onMove={moveCardByColumn} onReorder={reorderCardWithinColumn} canMovePrevious={board.lists[0]?.id !== list.id} canMoveNext={board.lists[board.lists.length - 1]?.id !== list.id} canMoveUp={list.cards.findIndex((item) => item.id === card.id) > 0} canMoveDown={list.cards.findIndex((item) => item.id === card.id) < list.cards.length - 1} density={density} liveEditor={remoteEditor("card", card.id)} userById={userById} currentUserId={currentUser.id} labelDefinitions={boardLabelDefinitions} listDone={Boolean(list.isDone)} blocked={blockedCardIds.has(card.id)} />
+                              <BoardCardTile card={card} key={card.id} menuItems={cardMenuItems} onOpen={openCardForEdit} onMove={moveCardByColumn} onReorder={reorderCardWithinColumn} canMovePrevious={board.lists[0]?.id !== list.id} canMoveNext={board.lists[board.lists.length - 1]?.id !== list.id} canMoveUp={list.cards.findIndex((item) => item.id === card.id) > 0} canMoveDown={list.cards.findIndex((item) => item.id === card.id) < list.cards.length - 1} density={density} liveEditor={remoteEditor("card", card.id)} userById={userById} currentUserId={currentUser.id} labelDefinitions={boardLabelDefinitions} listDone={Boolean(list.isDone)} blocked={blockedCardIds.has(card.id)} />
                             ))}
                           </div>
                         </section>

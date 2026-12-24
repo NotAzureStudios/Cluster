@@ -177,9 +177,10 @@ test("Calendar still relies on the same authorized event and timeline endpoints"
 });
 
 test("Date toolbar remains keyboard accessible and mobile-coherent", () => {
+  assert.match(fs.readFileSync(path.join(root, "packages/renderer/src/components/cluster-toolrow.css"), "utf8"), /\.cl-toolrow__date:focus-within/);
   const css = read(pathOf("calendar.css"));
   assert.ok(postcss.parse(css).nodes.length > 0);
-  for (const regex of [/\.calendar-date-jump-v11/, /:focus-visible/, /@media\(pointer:coarse\)/, /@media\(max-width:620px\)/, /min-height:44px/, /calendar-agenda-limit-v11/]) assert.match(css, regex);
+  for (const regex of [/:focus-visible/, /@media\(pointer:coarse\)/, /min-height:44px/, /calendar-agenda-limit-v11/]) assert.match(css, regex);
 });
 const page = read(pathOf("CalendarPage.tsx"));
 assert.equal(ts.createSourceFile("CalendarPage.tsx", page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).parseDiagnostics.length, 0);

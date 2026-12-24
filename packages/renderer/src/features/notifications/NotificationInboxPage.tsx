@@ -1,3 +1,4 @@
+import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { ClusterInput } from "../../components/ClusterNativeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../core/api";
@@ -345,10 +346,8 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
   ];
   return (
     <section className="page nt-inbox" aria-busy={mutationBusy}>
-      <header className="nt-inbox__head">
-        <h1>Notifications</h1>
+      <ToolPageHeader title="Notifications" actions={<>
         {mutationBusy || refreshing ? <ClusterStatus state="loading" compact>{mutationBusy ? "Saving change" : "Refreshing"}</ClusterStatus> : <span className="nt-inbox__status" title={status}>{/fail|already|not available/i.test(status) ? status : ""}</span>}
-        <span className="nt-inbox__tools">
           <ClusterSearchField className="nt-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search notifications" />
           {unread.length > 0 ? <ClusterButton variant="secondary" size="compact" disabled={mutationBusy} onClick={() => void setRead(unread.map((item) => item.id), true)} title={nextCursor ? "Marks the notifications loaded so far" : undefined}>Mark {unread.length} read</ClusterButton> : null}
           <ClusterActionMenu iconOnly label="More notification actions" items={[
@@ -356,8 +355,7 @@ export function NotificationInboxPage({ currentUser, onOpenProject, onOpenTicket
             { id: "refresh", label: "Refresh", icon: "refresh", separatorBefore: true, onSelect: () => load(true, null, true) },
             { id: "restore", label: "Restore dismissed", icon: "archive", onSelect: () => restoreDismissed() },
           ]} />
-        </span>
-      </header>
+      </>} />
       {lastDismissed ? <ClusterUndoBar message={lastDismissed.message} onUndo={() => restoreDismissed(lastDismissed.ids)} onDismiss={() => setLastDismissed(null)} /> : null}
       <nav className="nt-tabs" aria-label="Notification views">{lanes.filter(([lane, count]) => count > 0 || ["all", "unread", "mentions", "action"].includes(lane) || filter === lane).map(([lane, count]) => <ClusterButton unstyled type="button" key={lane} data-lane={lane} className={filter === lane ? "is-active" : ""} aria-current={filter === lane || undefined} onClick={() => { setFilter(lane); setSelectedIds([]); notificationDetailHistory.closeDetail(); }}>
         <span>{lane === "high" ? "Important" : lane === "qa" ? "QA" : levelLabel(lane)}</span>{count ? <b data-tone={lane === "critical" ? "danger" : lane === "action" || lane === "high" ? "warning" : undefined}>{count}</b> : null}

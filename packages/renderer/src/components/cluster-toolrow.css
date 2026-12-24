@@ -1,0 +1,37 @@
+/* The row of controls under a page header, and the filter panel it opens. One row: view and
+   range on the left, search and Filter on the right. */
+.cl-toolrow { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 44px; padding: 6px var(--space-2); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.cl-toolrow > * { flex: none; min-width: 0; margin: 0; }
+.cl-toolrow :is(.cl-toolrow__search, .cl-toolrow__end) { margin-left: auto; }
+.cl-toolrow .cl-toolrow__search { flex: 0 1 220px; width: 220px; }
+.cl-toolrow__end { display: flex; align-items: center; gap: 6px; }
+.cl-toolrow__select { width: 180px; }
+.cl-toolrow .cluster-select-trigger-v227 { height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm); }
+.cl-toolrow .cl-seg small { margin-left: 6px; color: var(--muted); font-size: var(--cluster-font-size-2xs); font-variant-numeric: tabular-nums; }
+.cl-toolrow__range, .cl-toolrow__dates { display: flex; align-items: center; gap: 2px; }
+.cl-toolrow__dates { gap: 6px; color: var(--muted); }
+.cl-toolrow__dates input { width: 132px; height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm); }
+.cl-toolrow__date { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px; border-radius: var(--cluster-radius-control); cursor: pointer; }
+.cl-toolrow__date:hover { background: var(--cluster-button-fill); }
+.cl-toolrow__date:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cl-toolrow__date strong { font-size: var(--cluster-font-size-sm); font-weight: 600; white-space: nowrap; }
+.cl-toolrow__date svg { inline-size: 12px; block-size: 12px; color: var(--muted); }
+.cl-toolrow .cl-toolrow__date input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+
+.cluster-filter-popover-trigger-v547 { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 var(--space-2-5); border: 0; border-radius: var(--cluster-radius-control); background: var(--cluster-button-fill); color: var(--text); font: inherit; font-size: var(--cluster-font-size-sm); cursor: pointer; }
+.cluster-filter-popover-trigger-v547:hover { background: var(--cluster-button-fill-hover); }
+.cluster-filter-popover-trigger-v547 svg.cluster-icon-svg { inline-size: 12px; block-size: 12px; color: var(--muted); }
+.cluster-filter-count-v547 { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-contrast, #04131d); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.cluster-filter-popover-panel-v547 { padding: 10px; border: 1px solid var(--cluster-line); border-radius: 12px; background: var(--cluster-surface-solid); box-shadow: var(--cluster-workspace-shadow-soft); }
+.cl-filterpanel { display: grid; gap: 8px; width: 280px; }
+.cl-filterpanel[data-mobile-sheet="true"] { width: auto; }
+
+@media (max-width: 760px) {
+  .cl-toolrow { flex-wrap: wrap; }
+  .cl-toolrow > .cl-seg { flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
+  .cl-toolrow > .cl-seg > button { flex: 1; }
+  .cl-toolrow .cl-toolrow__search { flex: 1 1 140px; width: auto; }
+}
+@media (pointer: coarse) {
+  .cl-toolrow :is(.cl-toolrow__date, .cl-toolrow__dates input, .cluster-filter-popover-trigger-v547) { min-height: 44px; }
+}

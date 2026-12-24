@@ -122,17 +122,6 @@
 .cluster-request-state-copy-v394 p,
 .cluster-request-state-copy-v394 small { margin: 0; color: var(--muted); line-height: 1.45; }
 .cluster-request-state-copy-v394 ul { margin: var(--space-1) 0 0; padding-left: 20px; color: var(--muted); }
-.cluster-request-state-meta-v394 { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.cluster-request-state-meta-v394 code {
-  max-width: 100%;
-  padding: 3px 6px;
-  border: 1px solid var(--cluster-border);
-  border-radius: var(--cluster-radius-control);
-  background: var(--cluster-surface-1);
-  color: var(--muted);
-  font-size: .72rem;
-  overflow-wrap: anywhere;
-}
 .cluster-request-status-v394 { color: var(--muted); }
 .cluster-request-status-v394.good { color: var(--success); }
 .cluster-request-status-v394.warning { color: var(--warning); }
@@ -159,35 +148,9 @@
 
 /* v0.434 error recovery contract */
 .cluster-error-recovery-v434 { align-content: start; }
-.cluster-request-state-context-v434 {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-  color: var(--muted);
-}
-.cluster-request-state-context-v434 > span {
-  display: inline-flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-.cluster-request-state-context-v434 b {
-  color: var(--text);
-  font-size: .68rem;
-  font-weight: 800;
-}
-.cluster-request-state-context-v434 code,
-.cluster-request-state-context-v434 time {
-  min-width: 0;
-  color: var(--muted);
-  font-size: .7rem;
-  overflow-wrap: anywhere;
-}
 .cluster-error-recovery-actions-v434 { align-items: center; }
 .cluster-error-recovery-actions-v434 .cluster-action-menu-v428 { margin-inline-start: auto; }
 @media (max-width: 640px) {
-  .cluster-request-state-context-v434 { display: grid; }
   .cluster-error-recovery-actions-v434 .cluster-action-menu-v428 { margin-inline-start: 0; }
 }
 

@@ -1,5 +1,5 @@
 /* Tickets: the list on the left, the conversation on the right. Dense, no side borders. */
-.tix { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; height: calc(100dvh - 72px); min-height: 0; padding: 12px; }
+.tix { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; height: calc(100dvh - 72px); min-height: 0; padding: var(--cl-page-inset); }
 .tix__list, .tix__thread { min-height: 0; border-radius: 14px; background: var(--cluster-surface-1); }
 .tix__list { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .tix__list-head { display: grid; gap: 8px; padding: 14px 12px 8px; }

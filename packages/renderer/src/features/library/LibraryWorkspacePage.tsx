@@ -1,3 +1,4 @@
+import { levelLabel } from "../../core/format";
 import { LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUS_LABELS } from "@cluster/shared";
 import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
@@ -6,7 +7,7 @@ import { downloadAuthenticatedClusterFile } from "../../core/browser-download-tr
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
-import { createContext, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteWindow } from "../notes/NoteWindow";
@@ -40,7 +41,7 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterModal } from "../../components/ClusterModal";
 import { ClusterActionMenu, ClusterBulkActionBar, type ClusterActionMenuItem } from "../../components/ClusterContextActions";
-import { ClusterContextMenuSurface } from "../../components/ClusterContextMenu";
+import { openClusterMenu } from "../../components/cluster-menu-service";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { SavedViewsToolbar } from "../../components/SavedViewsToolbar";
 
@@ -319,7 +320,7 @@ function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEn
       <LibraryLockBadge item={item} />
       {(item.versionCount || 0) > 1 ? <span className="library-card-version" title={`${item.versionCount} versions`}>v{item.versionCount}</span> : null}
     </ClusterButton>
-    <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryTagDots tags={item.tags} /></strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : item.type === "palette" ? paletteSummary(item) : `${item.extension?.toUpperCase() || item.type} · ${formatBytes(item.sizeBytes)}`}</span></ClusterButton>
+    <ClusterButton unstyled type="button" className="library-grid-name-v217" tabIndex={-1}><strong>{item.pinned && <LibraryIcon name="star" size={13} />}{item.title}<LibraryTagDots tags={item.tags} /></strong><span>{item.type === "folder" ? `${item.childCount || 0} ${item.childCount === 1 ? "item" : "items"}` : isWebLink(item) ? linkDomain(item.externalUrl) : item.type === "palette" ? paletteSummary(item) : [item.extension?.toUpperCase() || levelLabel(item.type), item.sizeBytes ? formatBytes(item.sizeBytes) : ""].filter(Boolean).join(" · ")}</span></ClusterButton>
   </article>;
 }
 
@@ -709,11 +710,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
 
   // ---------- File-manager interaction: selection, keyboard, menus, drag ----------
   const selectionAnchorRef = useRef<string | null>(null);
-  const [itemMenu, setItemMenu] = useState<{ x: number; y: number; item: LibraryItem | null } | null>(null);
   const [pendingBulk, setPendingBulk] = useState<{ action: Parameters<typeof runBulk>[0]; extra?: Record<string, unknown>; ids: string[] } | null>(null);
-  const itemMenuId = useId();
-  const itemMenuAnchorRef = useRef<HTMLDivElement | null>(null);
-  const itemMenuSurfaceRef = useRef<HTMLDivElement | null>(null);
   const visibleOrder = () => groupedItems.flatMap((group) => group.items);
   // Bulk actions read the selection; a context action on one item selects it,
   // then runs once React has committed that selection.
@@ -821,9 +818,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     pick: (item, event) => pickItem(item, event),
     open: openLibraryItem,
     menu: (item, event) => {
-      event.preventDefault(); event.stopPropagation();
-      if (!selectedIds.has(item.id)) { if (selectedIds.size) setSelectedIds(new Set()); void selectItem(item); }
-      setItemMenu({ x: event.clientX, y: event.clientY, item });
+      event.stopPropagation();
+      openClusterMenu(event, `${item.title} actions`, libraryMenuItems(item));
+      if (!selectedIds.has(item.id)) { if (selectedIds.size) setSelectedIds(new Set()); if (window.innerWidth > 640) void selectItem(item); }
     },
     dragIds: (item) => actionTargets(item),
     uploadInto: (folder, files) => { if (files.length) void ingestFiles(files, folder.id); },
@@ -845,35 +842,34 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     const many = ids.length > 1;
     const targets = items.filter((entry) => ids.includes(entry.id));
     const allPinned = targets.length > 0 && targets.every((entry) => entry.pinned);
+    const conversions = item.type === "file" && !inTrash ? LIBRARY_CONVERSIONS.filter((conversion) => (conversion.extensions as readonly string[]).includes(String(item.extension || "").toLowerCase())) : [];
+    const mine = inTrash ? [] : collections.filter((collection) => collection.kind === "manual" && !collection.archived && collection.accessRole !== "viewer");
+    const failed = (fallback: string) => (reason: unknown) => setError(reason instanceof Error ? reason : new Error(fallback));
     return [
+      // Everyday actions, as icons.
+      ...(!many ? [{ id: "rename", label: "Rename", icon: "pen", shortcut: "F2", quick: true, disabled: inTrash, onSelect: () => void renameLibraryItem(item) } as ClusterActionMenuItem] : []),
+      ...(!many && SHAREABLE.has(item.type) && canEditLibrary && !inTrash ? [{ id: "share", label: "Share", icon: "globe", quick: true, onSelect: () => setShareId(item.id) } as ClusterActionMenuItem] : []),
+      ...(!many ? [{ id: "download", label: "Download", icon: "download", quick: true, onSelect: () => void downloadNative(item, downloadLibraryItem).catch(failed("Download failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many ? [{ id: "favorite", label: favoriteIds.has(item.id) ? "Remove from favorites" : "Add to favorites", icon: favoriteIds.has(item.id) ? "star-filled" : "star", quick: true, onSelect: () => void toggleFavorite(item) } as ClusterActionMenuItem] : []),
+      ...(inTrash ? [] : [{ id: "trash", label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", shortcut: "Delete", quick: true, danger: true, onSelect: () => bulkOn(ids, "trash") } as ClusterActionMenuItem]),
       ...(!many ? [
-        { id: "open", label: "Open", icon: item.type === "folder" ? "folder" : "arrow", onSelect: () => openLibraryItem(item) } as ClusterActionMenuItem,
-        ...(item.type === "file" ? [{ id: "preview", label: "Quick look", icon: "fullscreen", onSelect: () => void openItemViewer(item) } as ClusterActionMenuItem] : []),
-        ...(SHAREABLE.has(item.type) && canEditLibrary && !inTrash ? [{ id: "share", label: "Share…", icon: "globe", onSelect: () => setShareId(item.id) } as ClusterActionMenuItem] : []),
-        { id: "info", label: "Show details", icon: "panel-open", onSelect: () => void selectItem(item) } as ClusterActionMenuItem,
-        { id: "download", label: "Download", icon: "download", onSelect: () => void downloadNative(item, downloadLibraryItem).catch((reason) => setError(reason instanceof Error ? reason.message : "Download failed.")) } as ClusterActionMenuItem,
-        ...((item.type === "file" && item.hasFile) || item.type === "note" ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch((reason) => setError(reason instanceof Error ? reason.message : "Export failed.")) } as ClusterActionMenuItem] : []),
-        ...(item.type === "file" && !inTrash ? LIBRARY_CONVERSIONS.filter((conversion) => (conversion.extensions as readonly string[]).includes(String(item.extension || "").toLowerCase()))
-          .map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: "note", onSelect: () => void convertItem(item, conversion.path) } as ClusterActionMenuItem)) : []),
-        ...(isWebLink(item) ? [
-          { id: "open-link", label: "Open link", icon: "globe", onSelect: () => { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); } } as ClusterActionMenuItem,
-          { id: "copy-link", label: "Copy link", icon: "link", onSelect: () => { void navigator.clipboard?.writeText(String(item.externalUrl)); setStatus("Link copied."); } } as ClusterActionMenuItem,
-        ] : []),
-        ...(item.type === "folder" && !inTrash ? [{ id: "manage", label: "Manage folder…", icon: "settings", onSelect: () => setFolderManager({ folder: item, section: "overview" }) } as ClusterActionMenuItem] : []),
-        { id: "rename", label: "Rename…", icon: "note", separatorBefore: true, disabled: inTrash, onSelect: () => void renameLibraryItem(item) } as ClusterActionMenuItem,
-        { id: "favorite", label: favoriteIds.has(item.id) ? "Remove from favorites" : "Add to favorites", icon: "star", onSelect: () => void toggleFavorite(item) } as ClusterActionMenuItem,
-      ] : []),
-      { id: "pin", label: allPinned ? (many ? `Unpin ${ids.length} items` : "Unpin") : (many ? `Pin ${ids.length} items` : "Pin"), icon: "pin", separatorBefore: many, disabled: inTrash, onSelect: () => bulkOn(ids, "pin", { pinned: !allPinned }) },
-      { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", disabled: inTrash, onSelect: () => setMoveTargets(items.filter((entry) => ids.includes(entry.id))) },
-      ...(inTrash ? [] : collections.filter((collection) => collection.kind === "manual" && !collection.archived && collection.accessRole !== "viewer").map((collection, index) => ({ id: `collection-${collection.id}`, label: `Add to ${collection.name}`, icon: "folder" as const, separatorBefore: index === 0, onSelect: () => void addSelectedToCollection(collection, ids) }) as ClusterActionMenuItem)),
-      ...(inTrash
+        { id: "open", label: "Open", icon: item.type === "folder" ? "folder" : "arrow", shortcut: "Enter", onSelect: () => openLibraryItem(item) },
+        ...(item.type === "file" ? [{ id: "preview", label: "Quick look", icon: "fullscreen", shortcut: "Space", onSelect: () => void openItemViewer(item) }] : []),
+        ...(isWebLink(item) ? [{ id: "copy-link", label: "Copy link", icon: "link", onSelect: () => { void navigator.clipboard?.writeText(String(item.externalUrl)); setStatus("Link copied."); } }] : []),
+        { id: "info", label: "Show details", icon: "panel-open", onSelect: () => void selectItem(item) },
+        ...(item.type === "folder" && !inTrash ? [{ id: "manage", label: "Manage folder…", icon: "settings", onSelect: () => setFolderManager({ folder: item, section: "overview" }) }] : []),
+      ] as ClusterActionMenuItem[] : []),
+      { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", separatorBefore: !many, disabled: inTrash, onSelect: () => setMoveTargets(targets) },
+      ...(mine.length ? [{ id: "collection", label: "Add to collection", icon: "list", items: mine.map((collection) => ({ id: collection.id, label: collection.name, onSelect: () => void addSelectedToCollection(collection, ids) })) } as ClusterActionMenuItem] : []),
+      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many && conversions.length ? [{ id: "convert", label: "Export and convert", icon: "note", items: [
+        { id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) },
+        ...conversions.map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: "note", onSelect: () => void convertItem(item, conversion.path) })),
+      ] } as ClusterActionMenuItem] : []),
+      { id: "pin", label: allPinned ? (many ? `Unpin ${ids.length} items` : "Unpin") : (many ? `Pin ${ids.length} items` : "Pin"), icon: "pin", disabled: inTrash, onSelect: () => bulkOn(ids, "pin", { pinned: !allPinned }) },
+      ...(inTrash || librarySection === "archived"
         ? [{ id: "restore", label: many ? `Restore ${ids.length} items` : "Restore", icon: "refresh", separatorBefore: true, onSelect: () => bulkOn(ids, "restore") } as ClusterActionMenuItem]
-        : [
-          librarySection === "archived"
-            ? { id: "restore", label: many ? `Restore ${ids.length} items` : "Restore", icon: "refresh", separatorBefore: true, onSelect: () => bulkOn(ids, "restore") } as ClusterActionMenuItem
-            : { id: "archive", label: many ? `Archive ${ids.length} items` : "Archive", icon: "archive", separatorBefore: true, onSelect: () => bulkOn(ids, "archive") } as ClusterActionMenuItem,
-          { id: "trash", label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", danger: true, onSelect: () => bulkOn(ids, "trash") } as ClusterActionMenuItem,
-        ]),
+        : [{ id: "archive", label: many ? `Archive ${ids.length} items` : "Archive", icon: "archive", onSelect: () => bulkOn(ids, "archive") } as ClusterActionMenuItem]),
     ];
   }
   /** Arrow keys move through items (grid rows by column count), Enter opens,
@@ -905,7 +901,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") { event.preventDefault(); selectLoadedLibraryItems(); return; }
-    if (event.key === "Escape" && (selectedIds.size || itemMenu)) { event.preventDefault(); setSelectedIds(new Set()); setItemMenu(null); return; }
+    if (event.key === "Escape" && selectedIds.size) { event.preventDefault(); setSelectedIds(new Set()); return; }
     if (!current) return;
     if (event.key === "Enter") { event.preventDefault(); openLibraryItem(current); }
     else if (event.key === " " && current.type !== "folder") { event.preventDefault(); void openItemViewer(current); }
@@ -2194,7 +2190,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           {status && <div className="status-box slim">{status}</div>}
           {error ? <RequestErrorState error={error} title={storageIssue ? "Library storage needs repair" : undefined} compact onRetry={() => void loadWorkspace(true, true)} actions={storageIssue ? <span className="muted">Close Cluster Server and run <code>ClusterServer.exe --repair</code>.</span> : undefined} /> : null}
           <div className="library-results-v217" aria-busy={loading || refreshing} tabIndex={0} aria-label="Library items" onKeyDown={handleResultsKeyDown}
-            onContextMenu={(event) => { if ((event.target as HTMLElement).closest("[data-library-item-id]")) return; event.preventDefault(); setItemMenu({ x: event.clientX, y: event.clientY, item: null }); }}
+            onContextMenu={(event) => { if (!(event.target as HTMLElement).closest("[data-library-item-id]")) openClusterMenu(event, "Library actions", libraryMenuItems(null)); }}
             onPointerDown={startMarquee}
             onClick={(event) => { if (marqueeDragged.current) { marqueeDragged.current = false; return; } if (!(event.target as HTMLElement).closest("[data-library-item-id]") && selectedIds.size && !event.metaKey && !event.ctrlKey) setSelectedIds(new Set()); }}>
             {marquee ? <div className="library-marquee" style={runtimeStyle({ left: `${marquee.left}px`, top: `${marquee.top}px`, width: `${marquee.width}px`, height: `${marquee.height}px` })} aria-hidden="true" /> : null}
@@ -2211,8 +2207,6 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         </main>}
         detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={openLibraryItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} onOpenCollection={(id) => { const collection = collections.find((entry) => entry.id === id); if (collection) openCollection(collection); }} />} />
     </ClusterResizableRail>
-    <div ref={itemMenuAnchorRef} className="library-menu-anchor" aria-hidden="true" style={runtimeStyle({ left: `${itemMenu?.x || 0}px`, top: `${itemMenu?.y || 0}px` })} />
-    <ClusterContextMenuSurface id={itemMenuId} open={Boolean(itemMenu)} label={itemMenu?.item ? `${itemMenu.item.title} actions` : "Library actions"} items={itemMenu ? libraryMenuItems(itemMenu.item) : []} anchorRef={itemMenuAnchorRef} surfaceRef={itemMenuSurfaceRef} onDismiss={() => setItemMenu(null)} />
     <LibraryViewerModal
       item={viewerItem}
       items={viewerSequence}

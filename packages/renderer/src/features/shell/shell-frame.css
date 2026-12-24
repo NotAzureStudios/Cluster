@@ -56,11 +56,7 @@
 /* The main column carries the gutter as padding, so every page inherits the
    same edges without setting margins of its own; the title bar bleeds back out
    across it to run the full width. */
-.cl-shell > .content-shell > .page,
-.cl-shell > .content-shell > section.page {
-  padding-inline: 0;
-  padding-top: var(--space-4);
-}
+:root { --cl-page-inset: var(--space-2-5, 10px) 0 0; }
 
 /* Inside the desktop app its native sidebar replaces this one. */
 :root[data-embed="desktop"] .cl-shell { grid-template-columns: minmax(0, 1fr); }

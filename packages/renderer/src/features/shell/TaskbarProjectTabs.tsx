@@ -36,7 +36,7 @@ export function TaskbarProjectTabs({ projects, openProjectIds, pinnedProjectIds,
         const isPinned = pinned.has(project.id);
         const sourceIndex = openProjectIds.indexOf(project.id);
         const tabbable = active || (!isProjectContextScreen(screen) && index === 0);
-        return <div key={project.id} className={`cl-tb-project ${active ? "is-active" : ""} ${isPinned ? "is-pinned" : ""}`.trim()} role="presentation">
+        return <div key={project.id} data-menu-item="" data-open-hash={`#project/${project.id}`} className={`cl-tb-project ${active ? "is-active" : ""} ${isPinned ? "is-pinned" : ""}`.trim()} role="presentation">
           <ClusterButton unstyled type="button" className="cl-tb-project__main" role="tab" aria-selected={active} aria-current={active ? "page" : undefined} tabIndex={tabbable ? 0 : -1} onClick={() => onOpenProject(project.id)} onKeyDown={handleTabKey} title={project.name}>
             <span className="cl-tb-project__status" data-tone={health.tone} aria-hidden="true" />
             <span className="cl-tb-project__identity"><ResourceIdentityMark iconId={project.iconId} projectId={project.id} projectType={project.projectType} label={project.name} accentColor={project.color} /></span>

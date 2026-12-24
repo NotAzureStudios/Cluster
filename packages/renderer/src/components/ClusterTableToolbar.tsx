@@ -8,7 +8,7 @@ export type ClusterTableToolbarProps = {
   query: string;
   onQueryChange: (value: string) => void;
   placeholder: string;
-  countLabel: string;
+  countLabel?: string;
   filters?: ReactNode;
   actions?: ReactNode;
   className?: string;
@@ -57,7 +57,7 @@ export function ClusterTableToolbar({
           spellCheck={false} />
       </label>
       {filters ? <ClusterFilterBar label={`${label} filters`}>{filters}</ClusterFilterBar> : null}
-      <output className="cluster-data-count-v289" aria-live="polite">{countLabel}</output>
+      <output className="cluster-data-count-v289" aria-live="polite" hidden={!countLabel}>{countLabel}</output>
       {actions ? <ClusterActionGroup label={`${label} actions`} className="cluster-data-actions-v289">{actions}</ClusterActionGroup> : null}
     </ClusterToolbar>
   );

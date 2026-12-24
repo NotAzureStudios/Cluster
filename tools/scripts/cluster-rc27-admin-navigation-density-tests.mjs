@@ -36,7 +36,7 @@ assert.doesNotMatch(state, /\{ key: "people", group: "People & Access"/);
 assert.match(gallery, /if \(!inspectorOpen && !analyticsOpen && !intelligenceOpen\) return;/);
 assert.doesNotMatch(card, /project-tile-summary-rc25/);
 assert.doesNotMatch(overview, /Your current project workspace/);
-assert.match(timeline, /No items in this range/);
+assert.match(timeline, /Nothing in this range/);
 assert.doesNotMatch(timeline, /needs a next beat/);
 const iconSource = read('packages/renderer/src/components/ClusterIcon.tsx');
 const iconUnion = iconSource.match(/export type ClusterIconName\s*=([\s\S]*?);/);

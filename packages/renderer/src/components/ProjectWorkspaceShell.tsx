@@ -22,7 +22,6 @@ export type ProjectWorkspaceShellProps = {
   toolLabel: string;
   resourceLabel: string;
   resourceSelector?: ReactNode;
-  projectActions?: ReactNode;
   collaboration?: ReactNode;
   notices?: ReactNode;
   status?: ReactNode;
@@ -49,13 +48,13 @@ export function ProjectWorkspaceShell({
   onOpenProject,
   toolLabel,
   resourceSelector,
-  projectActions,
   collaboration,
   notices,
   status,
   children,
 }: ProjectWorkspaceShellProps) {
   const project = projectName || eyebrow;
+  const shown = metrics.filter((metric) => String(metric.value) !== "0");
   return (
     <section style={style} className={`page pw ${className}`.trim()}>
       <header className="pw-head" aria-label={`${toolLabel} header`}>
@@ -66,8 +65,7 @@ export function ProjectWorkspaceShell({
         <ClusterIcon name="chevron-right" className="pw-sep" aria-hidden="true" />
         {icon ? <ClusterIcon name={icon} className="pw-icon" aria-hidden="true" /> : null}
         <div className="pw-resource">{resourceSelector || <strong>{title}</strong>}</div>
-        {metrics.length ? <span className="pw-metrics">{metrics.map((metric) => <span key={metric.label} data-tone={metric.tone && metric.tone !== "neutral" ? metric.tone : undefined}><b>{metric.value}</b>{metric.label}</span>)}</span> : null}
-        {projectActions ? <nav className="pw-links" aria-label="Project tools">{projectActions}</nav> : null}
+        {shown.length ? <span className="pw-metrics">{shown.map((metric) => <span key={metric.label} data-tone={metric.tone && metric.tone !== "neutral" ? metric.tone : undefined}><b>{metric.value}</b>{metric.label}</span>)}</span> : null}
         <span className="pw-end">
           {collaboration ? <span className="pw-live">{collaboration}</span> : null}
           {headerActions}

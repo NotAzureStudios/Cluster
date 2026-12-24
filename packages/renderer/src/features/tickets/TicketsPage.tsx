@@ -1,3 +1,6 @@
+import { openClusterMenu } from "../../components/cluster-menu-service";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { copyClusterText } from "../../core/clipboard";
 import { TicketTrendPanel } from "../trends/TrendPanels";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { CLUSTER_TICKET_WORKSPACE_EVENT, hasPendingTicketWorkspaceContext } from "./ticket-navigation";
@@ -64,6 +67,14 @@ function TicketInbox({ currentUserId, switcher }: { currentUserId: string; switc
   useEffect(() => { setRows(null); void load(); }, [load]);
   useLiveEvent(["tickets"], () => { void load(); });
 
+  const ticketMenu = (row: Row): ClusterActionMenuItem[] => {
+    const patch = (body: object) => api(`/api/studio/tickets/${row.id}`, { method: "PATCH", body: JSON.stringify(body) }).then(() => load());
+    return [
+      { id: "open", label: "Open", icon: "ticket", onSelect: () => setOpenId(row.id) },
+      row.assignee?.id === currentUserId ? { id: "release", label: "Release", icon: "minus", onSelect: () => patch({ assigneeUserId: null }) } : { id: "claim", label: "Claim", icon: "user", disabled: Boolean(row.assignee) && !manager, onSelect: () => patch({ assigneeUserId: currentUserId }) },
+      { id: "copy", label: "Copy title", icon: "copy", onSelect: () => copyClusterText(row.title).then(() => undefined) },
+    ];
+  };
   return <main className="tix" aria-label="Tickets">
     <aside className="tix__list">
       <header className="tix__list-head">
@@ -77,7 +88,7 @@ function TicketInbox({ currentUserId, switcher }: { currentUserId: string; switc
       </header>
       {rows === null ? <p className="tix__empty">Loading…</p> : error ? <p className="tix__empty" role="alert">{error}</p> : !rows.length
         ? <p className="tix__empty">{view === "open" ? "Nothing waiting to be picked up." : view === "mine" ? "Nothing assigned to you." : "No tickets."}</p>
-        : <ul>{rows.map((row) => <li key={row.id}><button type="button" aria-current={openId === row.id || undefined} onClick={() => setOpenId(row.id)}>
+        : <ul>{rows.map((row) => <li key={row.id}><button type="button" aria-current={openId === row.id || undefined} onClick={() => setOpenId(row.id)} onContextMenu={(event) => openClusterMenu(event, row.title, ticketMenu(row))}>
           <span className="tix__row-top">
             <em data-kind={row.kind}>{KIND[row.kind] || row.kind}</em>
             {row.priority === "high" || row.priority === "urgent" ? <em data-priority={row.priority}>{row.priority === "urgent" ? "Urgent" : "High"}</em> : null}

@@ -842,7 +842,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
 
   return <section className={`page packets-page-v248 ${activePacket && !catalogOpen ? "reader-focused-v249 packet-tool-fullscreen-v268" : ""}`} data-user-id={currentUser.id} tabIndex={-1} onKeyDown={onWorkspaceKeyDown}>
     <header className="packets-header-v248">
-      <div><h1>Packets</h1><span>{packets.length} packets · {totalResources} resources</span></div>
+      <div><h1>Packets</h1>{packets.length ? <span>{packets.length} packets · {totalResources} resources</span> : null}</div>
       <div className="button-row">
         <ClusterSegmentedControl value={knowledgeView} onChange={(value) => { const next = value as typeof knowledgeView; setKnowledgeView(next); setCatalogOpen(true); if (next === "policies") void loadPolicies(undefined, true); }} label="Packets view" options={[{ value: "packets", label: "Packets" }, { value: "policies", label: "Policies" }]} />
         {knowledgeView === "packets" && root && <ClusterButton type="button" className="" onClick={() => onOpenLibrary(root.id)} variant="secondary">Open in Library</ClusterButton>}
@@ -876,7 +876,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
         <div className="packet-catalog-toolbar-v269">
           <div>
             <strong>Packet library</strong>
-            <span>{visiblePackets.length} shown</span>
+            {packetQuery ? <span>{visiblePackets.length} found</span> : null}
           </div>
           <div className="packet-shelf-tools-v248">
 

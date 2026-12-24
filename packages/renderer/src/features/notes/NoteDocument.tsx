@@ -20,7 +20,7 @@ import { TextSelection } from "prosemirror-state";
 import { promptCluster } from "../../components/cluster-dialog-service";
 import { usePalettes } from "../palettes/palette-store";
 
-import { useClusterPointMenu } from "../../components/ClusterPointMenu";
+import { showClusterMenu } from "../../components/cluster-menu-service";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { ShareButton } from "../sharing/ShareDialog";
 import { uploadToShare, useShareStream, type ShareRole } from "../sharing/share-client";
@@ -132,7 +132,6 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [pendingAnchor, setPendingAnchor] = useState<NoteAnchor | null>(null);
   const [threads, setThreads] = useState<NoteThread[]>([]);
   const [activeCard, setActiveCard] = useState<string | null>(null);
-  const pointMenu = useClusterPointMenu("Note actions");
   const [people, setPeople] = useState<User[]>([]);
   useEffect(() => { if (!outside) queryApi<User[]>("/api/users?summary=true&limit=1000", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["users", "people"] }).then(setPeople).catch(() => setPeople([])); }, []);
   const host = useRef<HTMLDivElement | null>(null);
@@ -305,7 +304,11 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (!outside) collab.updatePresence({ selection: { entityType: "note-text", entityId: key } });
   }
   const mySuggestions = useRef(new Set<string>());
-  const openContextMenu = (event: MouseEvent) => pointMenu.open(event, menuItems((event.target as HTMLElement | null)?.closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion || null));
+  const openContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    const target = event.target as HTMLElement;
+    showClusterMenu({ x: event.clientX, y: event.clientY }, target, "Note actions", menuItems(target.closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion || null));
+  };
   const handlers = useRef({ editBody, uploadMedia, setError, reportSelection, suggesting, openContextMenu });
   handlers.current = { editBody, uploadMedia, setError, reportSelection, suggesting, openContextMenu };
 
@@ -687,21 +690,35 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       { id: "accept", label: "Accept suggestion", icon: "check", onSelect: () => commentActions.settle!(menuCard, true) },
       { id: "reject", label: "Reject suggestion", icon: "close", onSelect: () => commentActions.settle!(menuCard, false) },
     ] as ClusterActionMenuItem[] : []),
-    ...(canWrite ? [{ id: "cut", label: "Cut", icon: "eraser", separatorBefore: Boolean(menuCard && canEdit), disabled: !selected, onSelect: inEditor(() => document.execCommand("cut")) } as ClusterActionMenuItem] : []),
-    { id: "copy", label: "Copy", icon: "copy", disabled: !selected, onSelect: inEditor(() => document.execCommand("copy")) },
-    ...(canWrite ? [{ id: "paste", label: "Paste", icon: "note", onSelect: async () => {
+    ...(canWrite ? [{ id: "cut", label: "Cut", icon: "eraser", shortcut: "Mod+X", quick: true, disabled: !selected, onSelect: inEditor(() => document.execCommand("cut")) } as ClusterActionMenuItem] : []),
+    { id: "copy", label: "Copy", icon: "copy", shortcut: "Mod+C", quick: true, disabled: !selected, onSelect: inEditor(() => document.execCommand("copy")) },
+    ...(canWrite ? [{ id: "paste", label: "Paste", icon: "note", shortcut: "Mod+V", quick: true, onSelect: async () => {
       const text = await navigator.clipboard.readText().catch(() => null);
       if (text === null) throw new Error("The browser didn't allow pasting. Press Ctrl+V instead.");
       inEditor((editor) => editor.pasteText(text))();
     } } as ClusterActionMenuItem] : []),
-    ...(canComment ? [{ id: "comment", label: "Comment", icon: "comment", separatorBefore: true, onSelect: commentOnSelection } as ClusterActionMenuItem] : []),
-    ...(canEdit ? [{ id: "suggest", label: suggesting ? "Edit directly" : "Suggest edits", icon: "pen", onSelect: () => setMode(suggesting ? "edit" : "suggest") } as ClusterActionMenuItem] : []),
+    ...(canComment ? [{ id: "comment", label: "Comment", icon: "comment", quick: true, onSelect: commentOnSelection } as ClusterActionMenuItem] : []),
+    ...(canEdit ? [{ id: "suggest", label: suggesting ? "Edit directly" : "Suggest edits", icon: "pen", separatorBefore: Boolean(menuCard), onSelect: () => setMode(suggesting ? "edit" : "suggest") } as ClusterActionMenuItem] : []),
     ...(canEdit && !suggesting ? [
-      { id: "bold", label: "Bold", icon: "type", separatorBefore: true, disabled: !selected, onSelect: () => command(toggleMark(S.marks.strong)) },
-      { id: "highlight", label: "Highlight", icon: "palette", disabled: !selected, onSelect: () => command(toggleMark(S.marks.highlight, { color: "yellow" })) },
+      { id: "format", label: "Format", icon: "type", items: [
+        { id: "bold", label: "Bold", shortcut: "Mod+B", onSelect: () => command(toggleMark(S.marks.strong)) },
+        { id: "italic", label: "Italic", shortcut: "Mod+I", onSelect: () => command(toggleMark(S.marks.em)) },
+        { id: "strike", label: "Strikethrough", shortcut: "Mod+Shift+X", onSelect: () => command(toggleMark(S.marks.strike)) },
+        { id: "highlight", label: "Highlight", shortcut: "Mod+Shift+H", onSelect: () => command(toggleMark(S.marks.highlight, { color: "yellow" })) },
+        { id: "code", label: "Code", shortcut: "Mod+E", onSelect: () => command(toggleMark(S.marks.code)) },
+      ] },
+      { id: "turn-into", label: "Turn into", icon: "text", items: [
+        { id: "paragraph", label: "Text", shortcut: "Mod+Alt+0", onSelect: () => command(setBlock("paragraph")) },
+        ...([1, 2, 3] as const).map((level) => ({ id: `h${level}`, label: `Heading ${level}`, shortcut: `Mod+Alt+${level}`, onSelect: () => command(setBlock(`h${level}`)) })),
+        { id: "bullet", label: "Bulleted list", shortcut: "Mod+Shift+8", separatorBefore: true, onSelect: () => command(toggleList("bullet")) },
+        { id: "ordered", label: "Numbered list", shortcut: "Mod+Shift+7", onSelect: () => command(toggleList("ordered")) },
+        { id: "task", label: "Checklist", shortcut: "Mod+Shift+9", onSelect: () => command(toggleList("task")) },
+        { id: "quote", label: "Quote", separatorBefore: true, onSelect: () => command(setBlock("quote")) },
+        { id: "code-block", label: "Code block", onSelect: () => command(setBlock("code")) },
+      ] },
       { id: "link", label: "Link…", icon: "link", onSelect: () => void addLink() },
     ] as ClusterActionMenuItem[] : []),
-    { id: "select-all", label: "Select all", icon: "check", separatorBefore: true, onSelect: inEditor((editor) => editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 0, editor.state.doc.content.size)))) },
+    { id: "select-all", label: "Select all", icon: "check", shortcut: "Mod+A", separatorBefore: true, onSelect: inEditor((editor) => editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 0, editor.state.doc.content.size)))) },
     ];
   };
 
@@ -852,7 +869,6 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         </> : null}
       </aside>
     </div>
-    {pointMenu.surface}
     <footer className="pj-notes__status">
       <span>{counts.words.toLocaleString()} word{counts.words === 1 ? "" : "s"}</span>
       <span>{counts.characters.toLocaleString()} characters</span>

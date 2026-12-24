@@ -32,7 +32,6 @@
   --cluster-content-radius-chip: 7px;
   --cluster-content-radius-button: 9px;
   --cluster-workspace-shadow-soft: 0 10px 30px color-mix(in srgb, var(--cluster-black) 18%, transparent);
-  --cluster-workspace-page-pad: clamp(6px, .65vw, 12px);
   --cluster-workspace-stack-gap: clamp(10px, 1vw, 16px);
 
   
@@ -371,9 +370,6 @@ body,
 
 .content-shell {  padding: 8px 14px 22px 0; overflow-x: clip; }
 
-@media (max-width: 1180px) {
-.content-shell { padding: 8px 12px 20px !important; }
-}
 
 .content-shell .page { gap: 16px; }
 
@@ -392,7 +388,7 @@ body,
 
 .content-shell { min-width: 0; width: 100%; }
 
-.page { display: grid ; align-content: start ; gap: var(--cluster-app-gap-md); padding: var(--cluster-app-page-pad) !important; }
+.page { display: grid ; align-content: start ; gap: var(--cluster-app-gap-md); padding: var(--cl-page-inset, var(--cluster-app-page-pad)) !important; }
 
 .page > *,
 .content-shell > * { min-width: 0 ; }

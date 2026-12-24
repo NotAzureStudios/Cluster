@@ -1,3 +1,5 @@
+import { setPageMenu } from "../../components/cluster-menu-service";
+import { applicationPageMenu } from "./page-menu";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 
 import { openChatConversation } from "../chat/chat-navigation";
@@ -55,7 +57,6 @@ import "../shell/shell.css";
 import "./styles/resource-window.css";
 import "./styles/mobile-runtime-v495.css";
 import "../shell/shell-v2.css";
-import "../shell/shell-spatial-rc27.css";
 // Last on purpose: the frame (title bar, sidebar, page edges) is owned here.
 import "../shell/shell-frame.css";
 import "../../styles/visual-system.css";
@@ -493,6 +494,11 @@ export default function App() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [user?.id, screen, projectId, boardId, whiteboardId]);
+  // Right-clicking empty space, on every screen.
+  useEffect(() => {
+    if (!user || resourceWindow) return;
+    return setPageMenu(() => applicationPageMenu({ user: previewUser || user, enabled: (flag) => (appSettings as Record<string, unknown>)[flag] !== false, onSearch: () => setCommandOpen(true), onCreate: () => setQuickCreateOpen(true) }));
+  });
   useWindowEvent("cluster:open-shared-create", () => { if (!resourceWindow) setQuickCreateOpen(true); });
   useWindowEvent(CLUSTER_OPEN_CONTEXTUAL_HELP_EVENT, () => { if (!resourceWindow && user?.id && !nativeKioskActive) setContextualHelpOpen(true); });
   useWindowEvent("cluster-native-command", (event) => {

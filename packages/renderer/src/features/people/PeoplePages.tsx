@@ -1,3 +1,4 @@
+import { openClusterMenu } from "../../components/cluster-menu-service";
 import { HoursTrendPanel } from "../trends/TrendPanels";
 import { ClusterVisualComposition, ClusterVisualMeter, ClusterVisualRankedBars } from "../../components/ClusterVisualMetrics";
 import { CLUSTER_ACCOUNT_TYPES, CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
@@ -929,7 +930,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
         query={query}
         onQueryChange={setQuery}
         placeholder="Name, role, team, skill, location"
-        countLabel={`${filteredUsers.length} shown`}
+        countLabel={filteredUsers.length === users.length ? undefined : `${filteredUsers.length} of ${users.length}`}
         filters={
           <>
             <ClusterNativeSelect aria-label="Department" value={departmentFilter} onChange={(event) => setDepartmentFilter(event.target.value)}>
@@ -982,7 +983,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
 
       <ClusterMasterDetail className="people-layout-v244" label="People directory and profile inspector" masterLabel="People directory" detailLabel="Person profile" detailOpen={Boolean(profile)} onCloseDetail={() => { setProfileExpanded(false); personDetailHistory.closeDetail(); }} detailSize="wide" persistKey="people" resizable={!profileExpanded} master={<aside className="panel people-directory-v244" aria-label="People directory">
           {directoryMode === "table" ? (
-            !users.length && loadStatus.startsWith("Loading") ? <LoadingState label="Loading people" rows={7} compact /> : <>
+            !users.length && (peopleDirectory.loading || loadStatus.startsWith("Loading")) ? <LoadingState label="Loading people" rows={7} compact /> : <>
             <ClusterDataTable
               tools={<DataViewGroupControl fields={peopleDataFields} groups={directoryGroups} onChange={setDirectoryGroups} label="Group people" />}
               rows={peopleProgress.visibleItems}
@@ -1009,12 +1010,17 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
               empty={!users.length ? <ClusterEmptyState compact kind="empty" icon="users" title="No people are available" description="No directory records are available to this account yet." /> : <ClusterEmptyState compact kind="filtered" title="No people match this view" description="Clear the search or relax the department and status filters." />}
             /></>
           ) : <div className="people-list-v244">
-            {!users.length && loadStatus.startsWith("Loading") ? <LoadingState label="Loading people" rows={7} compact /> : peopleProgress.visibleItems.map((person) => (
-              <ClusterButton unstyled type="button" className={selectedUserId === person.id ? "active" : ""} key={person.id} onClick={() => inspectProfile(person.id)} onDoubleClick={() => openFullProfile(person.id)}>
+            {!users.length && (peopleDirectory.loading || loadStatus.startsWith("Loading")) ? <LoadingState label="Loading people" rows={7} compact /> : peopleProgress.visibleItems.map((person) => (
+              <ClusterButton unstyled type="button" className={selectedUserId === person.id ? "active" : ""} key={person.id} onClick={() => inspectProfile(person.id)} onDoubleClick={() => openFullProfile(person.id)}
+                onContextMenu={(event) => openClusterMenu(event, person.displayName || person.username, [
+                  { id: "open", label: "Open profile", icon: "user", onSelect: () => openFullProfile(person.id) },
+                  ...(person.id !== currentUser.id && !person.archived ? [{ id: "message", label: "Message", icon: "comment" as const, onSelect: () => messagePerson(person.id) }] : []),
+                  { id: "mention", label: "Copy @mention", icon: "copy", onSelect: () => copyClusterText(`@${person.username}`).then(() => undefined) },
+                ])}>
                 <PersonSummary person={person} compact profileAction={false} showCapacity departmentIdentity={departmentForPerson(person)} />
               </ClusterButton>
             ))}
-            {!users.length && !loadStatus.startsWith("Loading") ? <ClusterEmptyState compact kind="empty" icon="users" title="No people are available" description="No directory records are available to this account yet." /> : null}
+            {!users.length && peopleDirectory.loading ? <LoadingState label="Loading people" rows={7} compact /> : !users.length && !loadStatus.startsWith("Loading") ? <ClusterEmptyState compact kind="empty" icon="users" title="No people are available" description="No directory records are available to this account yet." /> : null}
             {users.length > 0 && !filteredUsers.length ? <ClusterEmptyState compact kind="filtered" title="No people match this view" description="Clear the search or relax the department and status filters." /> : null}
           </div>}
           {peopleProgress.hasMore ? <div className="people-directory-load-more-v495"><ClusterButton variant="quiet" size="compact" onClick={peopleProgress.showMore}>Show {Math.min(80, peopleProgress.remaining)} more · {peopleProgress.remaining} loaded locally</ClusterButton></div> : peopleDirectory.hasMore ? <div className="people-directory-load-more-v495"><ClusterButton variant="quiet" size="compact" disabled={peopleDirectory.loading} onClick={peopleDirectory.loadMore}>{peopleDirectory.loading ? "Loading more…" : "Load 80 more people from server"}</ClusterButton></div> : null}

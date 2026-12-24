@@ -1,3 +1,6 @@
+import { openClusterMenu } from "../../components/cluster-menu-service";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { copyClusterText } from "../../core/clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API_URL, api } from "../../core/api";
 import { showToast } from "../../core/toasts";
@@ -122,6 +125,22 @@ export function ContactsPage() {
     } catch (reason) { showToast({ tone: "danger", title: "Couldn't import that file", message: failed(reason) }); }
   }
 
+  const edit = (contact: Contact) => { const { id, owner: _owner, mine: _mine, canEdit: _canEdit, canDelete: _canDelete, ...draft } = contact; setSelected(contact); setEditing({ id, draft }); };
+  const contactMenu = (contact: Contact): ClusterActionMenuItem[] => {
+    const phone = contact.phones[0]?.value, email = contact.emails[0]?.value;
+    return [
+      ...(email ? [{ id: "email", label: "Email", icon: "mail", quick: true, onSelect: () => { window.location.href = `mailto:${email}`; } } as ClusterActionMenuItem] : []),
+      ...(phone ? [{ id: "call", label: "Call", icon: "phone", quick: true, onSelect: () => { window.location.href = `tel:${phone.replace(/[^\d+]/g, "")}`; } } as ClusterActionMenuItem] : []),
+      ...(contact.canEdit ? [{ id: "edit", label: "Edit", icon: "pen", quick: true, onSelect: () => edit(contact) } as ClusterActionMenuItem] : []),
+      { id: "export", label: "Export", icon: "download", quick: true, onSelect: () => exportCard(contact) },
+      ...(contact.canDelete ? [{ id: "delete", label: "Delete", icon: "trash", quick: true, danger: true, onSelect: () => remove(contact) } as ClusterActionMenuItem] : []),
+      { id: "open", label: "Open", icon: "chevron-right", onSelect: () => setSelected(contact) },
+      ...(email ? [{ id: "copy-email", label: "Copy email", icon: "copy", onSelect: () => copyClusterText(email).then(() => undefined) } as ClusterActionMenuItem] : []),
+      ...(phone ? [{ id: "copy-phone", label: "Copy phone", icon: "copy", onSelect: () => copyClusterText(phone).then(() => undefined) } as ClusterActionMenuItem] : []),
+      ...(contact.website ? [{ id: "website", label: "Open website", icon: "globe", onSelect: () => void window.open(websiteHref(contact.website), "_blank", "noopener,noreferrer") } as ClusterActionMenuItem] : []),
+      ...(contact.mine && sharing ? [{ id: "share", label: contact.shared ? "Make private" : "Share with the studio", icon: contact.shared ? "lock" : "users", separatorBefore: true, onSelect: () => setShared(contact, !contact.shared) } as ClusterActionMenuItem] : []),
+    ];
+  };
   const exportCard = (contact: Contact) => void downloadAuthenticatedClusterFile({ url: `${API_URL}/api/contacts/${encodeURIComponent(contact.id)}/vcard`, fileName: `${contact.name}.vcf` })
     .catch((reason) => showToast({ tone: "danger", title: "Download failed", message: failed(reason) }));
 
@@ -141,7 +160,7 @@ export function ContactsPage() {
           : !contacts.length ? <p className="contacts__note">{query ? "No matches" : "No contacts yet"}</p>
           : groups.map(([letter, rows]) => <section key={letter}>
             <h2>{letter}</h2>
-            {rows.map((contact) => <button key={contact.id} type="button" className={`contacts__row${selected?.id === contact.id ? " is-active" : ""}`} onClick={() => setSelected(contact)}>
+            {rows.map((contact) => <button key={contact.id} type="button" className={`contacts__row${selected?.id === contact.id ? " is-active" : ""}`} onClick={() => setSelected(contact)} onContextMenu={(event) => openClusterMenu(event, contact.name, contactMenu(contact))}>
               <span className="contacts__avatar" aria-hidden="true">{initials(contact.name)}</span>
               <span><strong>{contact.name}</strong>{subtitle(contact) ? <small>{subtitle(contact)}</small> : null}</span>
               {!contact.shared ? <ClusterIcon name="lock" aria-label="Private" /> : null}
@@ -153,7 +172,7 @@ export function ContactsPage() {
     <main className="contacts__card">
       {!selected ? <p className="contacts__empty">{contacts?.length ? "Select a contact" : "Add people outside the studio: clients, vendors, talent, press."}</p> : <ContactCard
         contact={selected} sharing={sharing} onBack={() => setSelected(null)}
-        onEdit={() => { const { id, owner: _owner, mine: _mine, canEdit: _canEdit, canDelete: _canDelete, ...draft } = selected; setEditing({ id, draft }); }}
+        onEdit={() => edit(selected)}
         onDelete={() => void remove(selected)} onShare={(shared) => void setShared(selected, shared)}
         onExport={() => exportCard(selected)} onKeep={() => void keepCopy(selected)} />}
     </main>

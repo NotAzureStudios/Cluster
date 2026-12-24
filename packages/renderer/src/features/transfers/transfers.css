@@ -1,5 +1,5 @@
 /* Transfers: Steam-style page + top-bar summary. Theme tokens only. */
-.tx-page { --tx-down: var(--studio-primary, var(--accent)); --tx-up: var(--success, #47bd8a); display: grid; align-content: start; gap: 12px; min-width: 0; width: 100%; padding: clamp(12px, 2vw, 24px); }
+.tx-page { --tx-down: var(--studio-primary, var(--accent)); --tx-up: var(--success, #47bd8a); display: grid; align-content: start; gap: 12px; min-width: 0; width: 100%; padding: var(--cl-page-inset); }
 .tx-mini { --tx-down: var(--studio-primary, var(--accent)); --tx-up: var(--success, #47bd8a); }
 
 /* Speed graph */

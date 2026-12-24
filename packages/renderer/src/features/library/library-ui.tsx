@@ -14,7 +14,7 @@ export type LibraryVersionRow = { id: string; versionNumber: number; actorId?: s
 export type LibraryVersionsPayload = { ok: boolean; itemId: string; versions: LibraryVersionRow[] };
 export function formatBytes(value?: number | null) {
   const bytes = Number(value || 0);
-  if (!bytes) return "—";
+  if (!bytes) return "";
   const units = ["B", "KB", "MB", "GB", "TB"];
   const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   return `${(bytes / (1024 ** index)).toFixed(index ? 1 : 0)} ${units[index]}`;

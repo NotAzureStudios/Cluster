@@ -90,7 +90,7 @@ await test('multiple cache invalidation prefixes and tags share a durable disk s
 });
 await test('a cancelled navigation request is not misdiagnosed as timeout',async()=>{
   const {ApiError}=load('packages/renderer/src/core/api/errors.ts',{
-    '@cluster/shared':{clusterErrorDefinition:()=>null}
+    '@cluster/shared':{clusterErrorDefinition:()=>null},'../plain-error':load('packages/renderer/src/core/plain-error.ts',{})
   });
   const cancelled=new AbortController();
   cancelled.abort();

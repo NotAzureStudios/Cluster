@@ -14,7 +14,7 @@ const baseCss=read('packages/renderer/src/styles/layers/application-base.css');
 const css=read('packages/renderer/src/styles/design-system/primitives.css');
 check('portaled nested controls inherit modal owner',()=>assert.match(focus,/anchor\?\.closest<HTMLElement>\("\[data-cluster-floating='true'\]\[data-cluster-modal-owner\]"\)/));
 check('modal ownership references an actual modal element',()=>assert.match(focus,/owner\.matches\(CLUSTER_MODAL_SELECTOR\)/));
-check('floating surfaces use shared owner resolver',()=>assert.match(floating,/resolveClusterModalOwner\(anchorRef\.current\)/));
+check('floating surfaces use shared owner resolver',()=>assert.match(floating,/resolveClusterModalOwner\(owner \|\| anchorRef\.current\)/));
 check('suspended surfaces are excluded from topmost stack',()=>assert.match(focus,/surface\.dataset\.clusterModalSuspended !== 'true'/));
 check('dismissal only considers active layers',()=>assert.equal((floating.match(/const panels = visibleClusterFloatingSurfaces\(\);/g)||[]).length,2));
 check('background layers do not steal automatic focus',()=>assert.match(floating,/surface\.hasAttribute\("inert"\)/));

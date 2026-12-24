@@ -11,6 +11,7 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterVisualMeter, ClusterVisualRankedBars } from "../../components/ClusterVisualMetrics";
 
+import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { LoadingState } from "../../components/LoadingState";
@@ -607,13 +608,13 @@ export default function TimeWorkspacePage({
         className="cluster-page-header"
         title="Scheduler"
         metrics={[
-          { label: "Tracked", value: durationLabel(summary.trackedMinutes) },
+          { label: "tracked", value: durationLabel(summary.trackedMinutes) },
           {
-            label: "Scheduled",
+            label: "scheduled",
             value: durationLabel(summary.scheduledMinutes),
           },
           {
-            label: "Conflicts",
+            label: "conflicts",
             value: String(workspace?.planning?.conflicts.length || 0),
           },
         ]}
@@ -642,9 +643,9 @@ export default function TimeWorkspacePage({
       {projectId ? <ProjectCollaborationStrip tool="scheduler" projectId={projectId} activity={`Scheduler · ${view}`} /> : null}
 
       <section
-        className={`time-clock-dock-v212 ${active ? "is-active" : ""} ${active?.activeBreak ? "is-break" : ""}`}
+        className={`tclk ${active ? "is-active" : ""} ${active?.activeBreak ? "is-break" : ""}`}
       >
-        <div className="time-clock-state-v212">
+        <div className="tclk__state">
           <span>
             {active?.activeBreak
               ? "On break"
@@ -652,7 +653,7 @@ export default function TimeWorkspacePage({
                 ? "Clocked in"
                 : "Clocked out"}
           </span>
-          <strong>{active ? durationLabel(activeMinutes) : "Ready"}</strong>
+          {active ? <strong>{durationLabel(activeMinutes)}</strong> : null}
           {active && <p>{active.title}{active.project?.name ? ` · ${active.project.name}` : ""}</p>}
           {active && (
             <small>
@@ -661,8 +662,8 @@ export default function TimeWorkspacePage({
             </small>
           )}
         </div>
-        <div className="time-clock-composer-v212">
-          <label className="time-clock-title-v212">
+        <div className="tclk__form">
+          <label className="tclk__title">
             <span>{active ? "Next work item" : "Work item"}</span>
             <ClusterTextInput
               aria-label={active ? "Next work item" : "Work item"}
@@ -713,7 +714,7 @@ export default function TimeWorkspacePage({
             />
           </label>
         </div>
-        <div className="time-clock-actions-v212">
+        <div className="tclk__actions">
           {active ? (
             <>
               <ClusterButton type="button"
@@ -740,7 +741,7 @@ export default function TimeWorkspacePage({
             </>
           ) : (
             <ClusterButton type="button"
-              className="time-clock-primary-v212"
+              className="tclk__go"
               onClick={() => startClock(false)}
               disabled={busy || !clockForm.title.trim()}
              variant="primary">
@@ -750,36 +751,15 @@ export default function TimeWorkspacePage({
         </div>
       </section>
 
-      <nav
-        className="time-view-tabs-unified-v229"
-        aria-label="Scheduler sections"
-      >
-        <div className="time-view-tab-list-v229">
-          <ClusterButton unstyled type="button"
-            className={view === "week" ? "active" : ""}
-            onClick={() => setView("week")}
-          >
-            <strong>Activity</strong>
-            <span>{summary.entryCount} entries</span>
-          </ClusterButton>
-          <ClusterButton unstyled type="button"
-            className={view === "schedule" ? "active" : ""}
-            onClick={() => setView("schedule")}
-          >
-            <strong>Schedule</strong>
-            <span>{workspace?.scheduleBlocks.length || 0} blocks</span>
-          </ClusterButton>
-          {workspace?.canManage && <ClusterButton unstyled type="button"
-            className={view === "plan" ? "active" : ""}
-            onClick={() => setView("plan")}
-          >
-            <strong>Plan</strong>
-            <span>{workspace?.planning?.resources.length || 0} resources</span>
-          </ClusterButton>}
-        </div>
-        <div className="time-view-toolbar-v229">
+      <div className="cl-toolrow" role="group" aria-label="Scheduler sections">
+        <ClusterSegmentedControl value={view} onChange={setView} label="Scheduler view" options={[
+          { value: "week", label: <>Activity{summary.entryCount ? <small>{summary.entryCount}</small> : null}</> },
+          { value: "schedule", label: <>Schedule{workspace?.scheduleBlocks.length ? <small>{workspace.scheduleBlocks.length}</small> : null}</> },
+          ...(workspace?.canManage ? [{ value: "plan" as const, label: <>Plan{workspace.planning?.resources.length ? <small>{workspace.planning.resources.length}</small> : null}</> }] : []),
+        ]} />
+        <div className="cl-toolrow__end">
           <ClusterSelect
-            className="time-view-project-v229"
+            className="cl-toolrow__select"
             ariaLabel="Project filter"
             value={projectId}
             onChange={setProjectId}
@@ -805,7 +785,7 @@ export default function TimeWorkspacePage({
             </ClusterButton>
           )}
         </div>
-      </nav>
+      </div>
 
       {refreshing ? <ClusterStatus state="loading" compact>Refreshing scheduler</ClusterStatus> : null}
       {status && (

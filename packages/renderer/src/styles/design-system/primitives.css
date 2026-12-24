@@ -587,6 +587,20 @@ svg.cluster-icon--unified {
 .cluster-action-menu-entry-v428 small { font-size: .6875rem; color: var(--muted); font-weight: 400; }
 .cluster-action-menu-entry-v428 svg, .cluster-select-menu-v227 .cluster-select-option-v370 > svg { width: 15px; height: 15px; opacity: .8; }
 .cluster-action-menu-separator-v428 { margin: 4px 6px; }
+/* Everyday actions: a row of icons at the top of the menu. */
+.cluster-action-menu-quick { display: flex; gap: 2px; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.cluster-action-menu-quick > span { flex: 1; }
+.cluster-action-menu-quick button { display: grid; place-items: center; width: 100%; min-width: 36px; height: 34px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text); cursor: pointer; }
+.cluster-action-menu-quick button:is(:hover, :focus-visible) { background: var(--cluster-interactive-hover); }
+.cluster-action-menu-quick button.danger { color: var(--danger); }
+.cluster-action-menu-quick button:disabled { opacity: var(--cluster-disabled-opacity); cursor: default; }
+[data-mobile-sheet="true"] .cluster-action-menu-quick { padding-top: 10px; }
+.cluster-action-menu-quick svg { width: 17px; height: 17px; }
+.cluster-action-menu-entry-v428[data-open] > button { background: var(--cluster-interactive-hover); }
+.cluster-action-menu-entry-v428 > button > span { flex: 1; }
+.cluster-action-menu-entry-v428 kbd { flex: none; margin-left: 18px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font: inherit; font-size: .6875rem; }
+.cluster-action-menu-entry-v428 svg.cluster-action-menu-more { width: 13px; height: 13px; margin-left: 14px; opacity: .6; }
+.cluster-action-menu-inline { margin: 2px 0 4px 14px; }
 .cluster-select-menu-v227 > [role="listbox"] { gap: 1px; padding: 0; }
 @media (pointer: coarse) {
   .cluster-action-menu-entry-v428 > button, .cluster-select-menu-v227 .cluster-select-option-v370 { min-height: 44px; }
@@ -599,3 +613,5 @@ svg.cluster-icon--unified {
   background-image: linear-gradient(var(--cluster-surface-1, transparent), var(--cluster-surface-1, transparent)) !important;
 }
 :root[data-theme="light"] .cluster-floating-surface-v504 { background-color: #fff !important; }
+
+@media (pointer: coarse) { .cluster-action-menu-v428 kbd, [role="menuitem"] > kbd { display: none; } }

@@ -140,12 +140,12 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
 
   const blockedTotal = blockedWork + relationshipBlockers;
   const healthNote = project.healthNote || "";
-  const scheduleValue = schedule.label.replace(/^Due in /, "").replace(/^Overdue by /, "");
+  const scheduleValue = schedule.label.replace(/^No due date$/, "None").replace(/^Due in /, "").replace(/^Overdue by /, "");
   const scheduleCaption = /^Overdue/.test(schedule.label) ? "Overdue" : /^Due in /.test(schedule.label) ? "To target" : "Target";
   const workSection = availableSections.includes("boards") ? () => (primaryBoard ? onOpenBoard(primaryBoard.id) : onOpenSection("boards")) : onOpenTickets;
   const scheduleTone = schedule.tone === "danger" || schedule.tone === "warning" || schedule.tone === "good" ? schedule.tone : "neutral";
   const pulse: Array<{ key: string; label: string; value: string | number; sub?: string; tone: "good" | "warning" | "danger" | "neutral" | "accent"; viz: "ring" | "dot" | "icon"; icon?: "calendar" | "clock"; onSelect: () => void }> = [
-    { key: "done", label: "Done", value: dashboard ? `${progress}%` : "—", sub: dashboard ? `${dashboard.cards.completed}/${dashboard.cards.total} cards` : undefined, tone: "accent", viz: "ring", onSelect: workSection },
+    { key: "done", label: "Done", value: dashboard ? `${progress}%` : "", sub: dashboard ? `${dashboard.cards.completed}/${dashboard.cards.total}` : undefined, tone: "accent", viz: "ring", onSelect: workSection },
     { key: "schedule", label: scheduleCaption, value: scheduleValue, tone: scheduleTone, viz: "icon", icon: "calendar", onSelect: onOpenTimeline },
     { key: "blocked", label: "Blocked", value: blockedTotal, sub: overdueWork ? `${overdueWork} overdue` : undefined, tone: blockedTotal ? "danger" : overdueWork ? "warning" : "good", viz: "dot", onSelect: onOpenTickets },
     ...(supportsReview ? [{ key: "review", label: "Open notes", value: reviewOpenNoteCount, tone: reviewOpenNoteCount ? "warning" as const : "good" as const, viz: "dot" as const, onSelect: () => onOpenSection("viewer") }] : []),

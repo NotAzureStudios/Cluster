@@ -25,31 +25,8 @@
 .time-week-label-v212 { display: grid; gap: 1px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
 .time-week-label-v212 strong { font-size: .85rem; }
 .time-week-label-v212 span { color: var(--muted); font-size: .7rem; }
-.time-clock-dock-v212 {
-  display: grid;
-  grid-template-columns: minmax(220px, .7fr) minmax(420px, 1.7fr) auto;
-  align-items: end;
-  gap: 18px;
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 94%, var(--time-accent) 6%), var(--surface));
-  box-shadow: var(--shadow-soft);
-}
-.time-clock-dock-v212.is-active { border-color: color-mix(in srgb, var(--time-positive) 48%, var(--border)); }
-.time-clock-dock-v212.is-break { border-color: color-mix(in srgb, var(--time-warning) 55%, var(--border)); }
-.time-clock-state-v212 { min-width: 0; }
-.time-clock-state-v212 > span { color: var(--muted); font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.time-clock-state-v212 > strong { display: block; margin: 2px 0; font-size: 2rem; line-height: 1; letter-spacing: -.04em; }
-.time-clock-state-v212 p { margin: 5px 0 0; color: var(--text); font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.time-clock-state-v212 small { display: block; margin-top: 5px; color: var(--muted); }
-.time-clock-composer-v212 { display: grid; grid-template-columns: minmax(210px, 1.4fr) minmax(150px, .7fr) minmax(130px, .55fr) auto; gap: 10px; align-items: end; min-width: 0; }
-.time-clock-composer-v212 label,
 .time-form-grid-v212 label { display: grid; gap: 5px; min-width: 0; }
-.time-clock-composer-v212 label > span,
 .time-form-grid-v212 label > span { color: var(--muted); font-size: .7rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
-.time-clock-composer-v212 input,
-.time-clock-composer-v212 select,
 .time-form-grid-v212 input,
 .time-form-grid-v212 select,
 .time-form-grid-v212 textarea {
@@ -63,15 +40,9 @@
   padding: 8px 10px;
   outline: none;
 }
-.time-clock-composer-v212 input:focus,
-.time-clock-composer-v212 select:focus,
 .time-form-grid-v212 input:focus,
 .time-form-grid-v212 select:focus,
 .time-form-grid-v212 textarea:focus { border-color: var(--time-accent); box-shadow: 0 0 0 3px var(--time-accent-soft); }
-
-.time-clock-actions-v212 { display: flex; justify-content: flex-end; gap: 8px; white-space: nowrap; align-items: center; }
-
-.time-clock-primary-v212 { min-width: 112px; }
 
 .time-message-v212 { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--time-accent) 35%, var(--border)); border-radius: 10px; background: var(--time-accent-soft); color: var(--text); font-size: .82rem; }
 .time-message-v212 button { border: 0; background: transparent; color: var(--muted); cursor: pointer; }
@@ -161,24 +132,14 @@
 .time-form-wide-v212 { grid-column: 1 / -1; }
 
 .time-dialog-v212 > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 13px 18px; border-top: 1px solid var(--border); }
-@media (max-width: 1320px) {
-  .time-clock-dock-v212 { grid-template-columns: 240px minmax(0, 1fr); }
-  .time-clock-actions-v212 { grid-column: 1 / -1; }
-  .time-clock-composer-v212 { grid-template-columns: minmax(220px, 1.2fr) minmax(150px, .7fr) minmax(130px, .55fr) auto; }
-}
 @media (max-width: 1040px) {
   .time-week-label-v212 { flex: 1; min-width: 0; }
-  .time-clock-dock-v212 { grid-template-columns: 1fr; }
-  .time-clock-composer-v212 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .time-clock-actions-v212 { grid-column: auto; justify-content: flex-start; flex-wrap: wrap; }
   .time-week-layout-v212 { grid-template-columns: 1fr; }
   .time-week-sidebar-v212 { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 }
 @media (max-width: 760px) {
   .time-workspace-v212 { gap: 11px; }
-  .time-clock-composer-v212 { grid-template-columns: 1fr; }
-  .time-clock-actions-v212 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .time-day-card-v212 > header { grid-template-columns: minmax(120px, 1fr) auto auto; }
   .time-day-totals-v212 { display: grid; gap: 2px; text-align: right; }
@@ -189,12 +150,11 @@
   .time-form-grid-v212 { grid-template-columns: 1fr; }
   .time-form-wide-v212 { grid-column: auto; }
 }
-:root[data-theme="light"] .time-clock-dock-v212,
 :root[data-theme="light"] .time-day-card-v212,
 :root[data-theme="light"] .time-summary-card-v212,
 :root[data-theme="light"] .time-schedule-day-v212,
 :root[data-theme="light"] .time-dialog-v212,
-/* v0.219 compact page chrome */
+
 .time-workspace-v212 { gap: 11px; }
 .time-week-label-v212 { min-width: 190px; padding: 5px 10px; }
 .time-week-label-v212 span { display: none; }
@@ -408,44 +368,6 @@
 
 /* Block 12: feature-owned final-state rules migrated from the shared consistency layer. */
 
-.time-view-tabs-unified-v229 { display:flex; align-items:stretch; justify-content:space-between; gap:0; padding:0; overflow:visible; border:1px solid var(--cluster-border); border-radius:var(--cluster-radius-panel); background:var(--cluster-surface-1); }
-
-.time-view-tab-list-v229 { display: flex; min-width: 0; }
-
-.time-view-tab-list-v229 > button { display:grid; grid-template-columns:auto auto; gap:8px; align-items:center; min-width:118px; min-height:38px; padding:7px 13px; border:0; border-radius:0; background:transparent; color:var(--muted); cursor:pointer; white-space:nowrap; }
-.time-view-tab-list-v229 > button strong { color:inherit; font-size:.82rem; }
-.time-view-tab-list-v229 > button span { padding:2px 6px; border-radius:999px; background:var(--surface-2); font-size:.68rem; }
-.time-view-tab-list-v229 > button:hover { color:var(--text); background:var(--surface-2); }
-
-.time-view-tab-list-v229 > button:first-child { border-radius:6px 0 0 6px; }
-
-.time-view-tab-list-v229 > button.active { color:var(--text); background:color-mix(in srgb,var(--accent) 13%,var(--cluster-surface-2)); }
-.time-view-tab-list-v229 > button.active span { background:color-mix(in srgb,var(--time-accent) 22%,transparent); color:var(--time-accent); }
-
-.time-view-toolbar-v229 { display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 0; padding: 7px; }
-
-.time-view-project-v229 { width: 190px; }
-
-@media  (max-width: 1180px) {
-.time-view-tabs-unified-v229 { flex-direction: column; }
-
-.time-view-tab-list-v229 { overflow-x: auto; border-bottom: 1px solid var(--cluster-border); }
-
-.time-view-toolbar-v229 { justify-content: flex-start; flex-wrap: wrap; }
-
-.time-view-project-v229 { flex: 1 1 180px; width: auto; }
-
-}
-
-@media  (max-width: 760px) {
-.time-view-tab-list-v229 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-.time-view-tab-list-v229 > button { min-width:0; border-bottom:1px solid var(--cluster-border); }
-
-.time-view-toolbar-v229 > * { flex: 1 1 100%; width: 100%; }
-
-}
-
 /* Block 20: Time owns its responsive runtime contract. */
 .time-workspace-v212 {
   --time-accent: var(--studio-primary, var(--accent));
@@ -456,9 +378,6 @@
 @media (max-width: 1199px) {
   .time-workspace-v212 > .cluster-tool-header-v228 { position: relative; top: auto; }
   .time-workspace-v212 .cluster-tool-heading-v228 { min-width: 0; }
-  .time-clock-dock-v212 { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.3fr); align-items: start; gap: 14px; padding: 14px; }
-  .time-clock-actions-v212 { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
-  .time-clock-composer-v212 { grid-template-columns: minmax(180px, 1.35fr) repeat(2, minmax(135px, .75fr)); }
   .time-week-layout-v212 { grid-template-columns: minmax(0, 1fr); }
   .time-week-sidebar-v212 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; position: static; }
   .time-week-sidebar-v212 > :first-child { grid-column: 1 / -1; }
@@ -466,15 +385,6 @@
 
 @media (max-width: 767px) {
   .time-workspace-v212 { gap: 10px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
-  .time-clock-dock-v212 { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: var(--cluster-radius-panel); background: var(--cluster-surface-1); box-shadow: none; }
-  .time-clock-state-v212 > strong { font-size: 1.55rem; }
-  .time-clock-composer-v212 { grid-template-columns: minmax(0, 1fr); gap: 9px; }
-  .time-clock-actions-v212 { grid-column: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .time-clock-actions-v212 > :only-child, .time-clock-actions-v212 > :last-child:nth-child(3) { grid-column: 1 / -1; }
-  .time-view-tabs-unified-v229 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 6px; }
-  .time-view-tab-list-v229, .time-view-toolbar-v229 { display: flex; width: 100%; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .time-view-tab-list-v229::-webkit-scrollbar, .time-view-toolbar-v229::-webkit-scrollbar { display: none; }
-  .time-view-project-v229 { min-width: 150px; }
   .time-week-sidebar-v212 { grid-template-columns: minmax(0, 1fr); order: -1; }
   .time-week-sidebar-v212 > :first-child { grid-column: auto; }
   .time-day-card-v212 > header { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; padding: 9px 10px; }
@@ -496,25 +406,7 @@
 .time-workspace-v212 .time-week-label-v212 { height: 32px; padding: 0 8px; border-radius: var(--cluster-radius-control); font-size: var(--cluster-font-size-sm); }
 .time-workspace-v212 .time-week-label-v212 strong { font-size: var(--cluster-font-size-sm); font-weight: 600; }
 /* Clock: one row — state and time, what/where, then the action. */
-.time-workspace-v212 .time-clock-dock-v212 { grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: 56px; padding: 8px var(--space-3); }
-.time-workspace-v212 .time-clock-state-v212 { display: grid; gap: 0; }
-.time-workspace-v212 .time-clock-state-v212 > span { color: var(--muted); font-size: var(--cluster-font-size-2xs); letter-spacing: 0; text-transform: none; }
-.time-workspace-v212 .time-clock-state-v212 > strong { font-size: var(--cluster-font-size-lg, 18px); line-height: 1.2; }
-.time-workspace-v212 .time-clock-state-v212 > :is(p, small) { margin: 0; color: var(--muted); font-size: var(--cluster-font-size-xs); }
-.time-workspace-v212 .time-clock-composer-v212 { grid-template-columns: minmax(200px, 1fr) minmax(140px, 200px) minmax(110px, 150px); align-items: center; gap: 6px; }
-.time-workspace-v212 .time-clock-composer-v212 label { display: block; }
-.time-workspace-v212 .time-clock-composer-v212 label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 /* Tabs */
-.time-workspace-v212 .time-view-tabs-unified-v229 { min-height: 0; }
-.time-workspace-v212 .time-view-tab-list-v229 > button { height: 40px; font-size: var(--cluster-font-size-sm); }
-.time-workspace-v212 .time-view-toolbar-v229 .cluster-select-trigger-v227 { height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm); }
-@media (max-width: 900px) {
-  .time-workspace-v212 .time-clock-dock-v212 { grid-template-columns: minmax(0, 1fr) auto; }
-  .time-workspace-v212 .time-clock-composer-v212 { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .time-workspace-v212 .time-clock-composer-v212 > .time-clock-title-v212 { grid-column: 1 / -1; }
-  .time-workspace-v212 .time-view-tab-list-v229 { display: flex; overflow-x: auto; scrollbar-width: none; }
-  .time-workspace-v212 .time-view-tab-list-v229 > button { flex: none; min-width: 0; }
-}
 /* Days: an empty day is one line. */
 .time-workspace-v212 .time-day-ledger-v212 { gap: 6px; align-content: start; }
 .time-workspace-v212 .time-day-card-v212 > header { min-height: 40px; padding-block: 6px; }
@@ -525,3 +417,25 @@
 .time-workspace-v212 .time-summary-card-v212 :is(h2, h3, .eyebrow, header > span) { font-size: var(--cluster-font-size-xs); letter-spacing: 0; text-transform: none; }
 .time-workspace-v212 .page-head-actions .time-week-label-v212 { display: inline-flex; align-items: center; border: 0; background: transparent; color: var(--text); cursor: pointer; }
 .time-workspace-v212 .page-head-actions .time-week-label-v212:hover { background: var(--cluster-button-fill); }
+
+/* Clock: what, where, and the button, in one row. */
+.tclk { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: 8px var(--space-2) 8px var(--space-3); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.tclk.is-active { background: color-mix(in srgb, var(--time-positive) 9%, var(--cluster-workbench-panel)); }
+.tclk.is-break { background: color-mix(in srgb, var(--time-warning) 9%, var(--cluster-workbench-panel)); }
+.tclk__state { flex: none; min-width: 0; max-width: 260px; font-size: var(--cluster-font-size-xs); }
+.tclk__state > :is(span, p, small) { display: block; margin: 0; overflow: hidden; color: var(--muted); font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.tclk__state > strong { font-size: var(--cluster-font-size-lg, 18px); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tclk__form { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 180px) minmax(0, 130px); gap: 6px; min-width: 0; }
+.tclk__form label { display: block; min-width: 0; margin: 0; }
+.tclk__form label > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tclk__form :is(input, .cluster-select-trigger-v227) { width: 100%; height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm); }
+.tclk__actions { display: flex; flex: none; gap: 6px; }
+.tclk__actions .cluster-button-v425 { height: 32px; min-height: 32px; font-size: var(--cluster-font-size-sm); white-space: nowrap; }
+@media (max-width: 1040px) { .tclk.is-active { flex-wrap: wrap; } .tclk.is-active .tclk__form { order: 3; flex: 1 1 100%; } .tclk.is-active .tclk__actions { margin-left: auto; } }
+@media (max-width: 640px) {
+  .tclk { flex-wrap: wrap; padding: 10px; gap: 8px; }
+  .tclk__form { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tclk__title { grid-column: 1 / -1; }
+  .tclk__actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .tclk__actions .cluster-button-v425 { flex: 1; }
+}

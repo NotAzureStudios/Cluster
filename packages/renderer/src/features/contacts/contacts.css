@@ -1,5 +1,5 @@
 /* Contacts: list + card. Dense, no side borders. */
-.contacts { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 72px); min-height: 0; padding: 12px; }
+.contacts { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 72px); min-height: 0; padding: var(--cl-page-inset); }
 .contacts__list { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 14px 10px; border-radius: 14px; background: var(--cluster-surface-1); }
 .contacts__list-head { display: flex; align-items: center; gap: 2px; padding: 0 4px 0 6px; }
 .contacts__list-head h1 { flex: 1; margin: 0; font-size: 1.15rem; }

@@ -1,7 +1,7 @@
-.yt { display: grid; align-content: start; gap: var(--space-2-5); min-width: 0; width: 100%; padding: clamp(12px, 2vw, 26px); }
-@media (max-width: 800px) { .yt { padding: 10px; } }
+.yt { display: grid; align-content: start; gap: var(--space-2-5); min-width: 0; width: 100%; padding: var(--cl-page-inset); }
+
 .yt__body { min-width: 0; display: grid; gap: var(--space-3); align-content: start; }
-.yt__actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.yt__actions { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 6px; flex-wrap: wrap; }
 .yt__notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .yt__notice--error { background: color-mix(in srgb, var(--danger, #ff6b6b) 14%, transparent); }
 .yt__notice button { margin-left: auto; padding: 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }

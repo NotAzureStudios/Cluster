@@ -10,7 +10,8 @@ import { cardSourceIssue } from "./board-workspace-model";
 import { cardDeferredUntil, cardStateAgeDays, cardStaleDays } from "./board-planning-intelligence";
 import { runtimeStyle } from "../../core/runtime-style";
 import { ClusterButton } from "../../components/ClusterButton";
-import { ClusterContextMenuSurface, useClusterContextMenu } from "../../components/ClusterContextMenu";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { useClusterContextMenu } from "../../components/ClusterContextMenu";
 import "./board-card.css";
 import { PersonPicture } from "../../components/PersonAvatar";
 
@@ -25,9 +26,8 @@ export function isCardOverdue(value?: string | null) {
   return boardCardOverdue(value);
 }
 
-export const BoardCardTile = memo(function BoardCardTile({ card, onOpen, onMove, onReorder, canMovePrevious, canMoveNext, canMoveUp, canMoveDown, density, liveEditor, userById, currentUserId, labelDefinitions, listDone = false, blocked = false }: { card: Card; onOpen: (card: Card) => void; onMove?: (card: Card, direction: "previous" | "next") => void; onReorder?: (card: Card, direction: "up" | "down") => void; canMovePrevious?: boolean; canMoveNext?: boolean; canMoveUp?: boolean; canMoveDown?: boolean; density: "compact" | "comfortable"; liveEditor?: CollaborationPresence | null; userById: Map<string, UserActivitySummary>; currentUserId: string; labelDefinitions: BoardLabelDefinition[]; listDone?: boolean; blocked?: boolean }) {
+export const BoardCardTile = memo(function BoardCardTile({ card, menuItems, onOpen, onMove, onReorder, canMovePrevious, canMoveNext, canMoveUp, canMoveDown, density, liveEditor, userById, currentUserId, labelDefinitions, listDone = false, blocked = false }: { card: Card; /** What right-clicking offers besides opening and reordering. Must not change between renders. */ menuItems: (card: Card) => ClusterActionMenuItem[]; onOpen: (card: Card) => void; onMove?: (card: Card, direction: "previous" | "next") => void; onReorder?: (card: Card, direction: "up" | "down") => void; canMovePrevious?: boolean; canMoveNext?: boolean; canMoveUp?: boolean; canMoveDown?: boolean; density: "compact" | "comfortable"; liveEditor?: CollaborationPresence | null; userById: Map<string, UserActivitySummary>; currentUserId: string; labelDefinitions: BoardLabelDefinition[]; listDone?: boolean; blocked?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `card:${card.id}`, disabled: Boolean(liveEditor) });
-  const contextMenu = useClusterContextMenu<HTMLButtonElement>({ disabled: Boolean(liveEditor) });
   const checklistDone = card.checklistItems.filter((item) => item.completed).length;
   const overdue = boardCardDeadlineNeedsAttention(card.dueDate, listDone);
   const memberIds = Array.from(new Set([...(card.memberIds || []), ...(card.assigneeId ? [card.assigneeId] : [])]));
@@ -37,13 +37,11 @@ export const BoardCardTile = memo(function BoardCardTile({ card, onOpen, onMove,
   const stateAgeDays = cardStateAgeDays(card);
   const staleDays = listDone || deferred ? 0 : cardStaleDays(card);
   const sourceIssue = cardSourceIssue(card);
-  const contextItems = [
-    { id: "open", label: "Open card", description: "Open the Card inspector.", icon: "forward" as const, onSelect: () => onOpen(card) },
-    ...(onReorder && canMoveUp ? [{ id: "move-up", label: "Move up", icon: "chevron-up" as const, onSelect: () => onReorder(card, "up" as const) }] : []),
-    ...(onReorder && canMoveDown ? [{ id: "move-down", label: "Move down", icon: "chevron-down" as const, onSelect: () => onReorder(card, "down" as const) }] : []),
-    ...(onMove && canMovePrevious ? [{ id: "move-previous", label: "Previous column", icon: "chevron-left" as const, onSelect: () => onMove(card, "previous" as const) }] : []),
-    ...(onMove && canMoveNext ? [{ id: "move-next", label: "Next column", icon: "chevron-right" as const, onSelect: () => onMove(card, "next" as const) }] : []),
+  const position: ClusterActionMenuItem[] = [
+    ...(onReorder && canMoveUp ? [{ id: "move-up", label: "Move up", icon: "chevron-up", shortcut: "Alt+↑", separatorBefore: true, onSelect: () => onReorder(card, "up") } as ClusterActionMenuItem] : []),
+    ...(onReorder && canMoveDown ? [{ id: "move-down", label: "Move down", icon: "chevron-down", shortcut: "Alt+↓", separatorBefore: !canMoveUp, onSelect: () => onReorder(card, "down") } as ClusterActionMenuItem] : []),
   ];
+  const contextMenu = useClusterContextMenu<HTMLButtonElement>({ label: `${card.title} actions`, disabled: Boolean(liveEditor), items: () => [{ id: "open", label: "Open", icon: "chevron-right", shortcut: "Enter", onSelect: () => onOpen(card) }, ...menuItems(card), ...position] });
   const style = runtimeStyle({
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
     "--card-cover-color": card.coverColor || "transparent",
@@ -59,7 +57,7 @@ export const BoardCardTile = memo(function BoardCardTile({ card, onOpen, onMove,
   return (
     <article ref={setNodeRef} style={style} {...listeners} {...attributes} tabIndex={-1} className={`tc ${density} ${isDragging ? "dragging" : ""} ${overdue ? "overdue" : ""} ${blocked ? "blocked" : ""} ${liveEditor ? "live-edit-locked-v196" : ""}`} data-priority={card.priority}>
       {(card.coverImage || card.coverColor) && <div className="tc-cover" style={runtimeStyle({ backgroundImage: card.coverImage ? `url(${card.coverImage})` : undefined })} />}
-      <ClusterButton ref={contextMenu.anchorRef} {...contextMenu.targetProps} unstyled type="button" className="tc-main" onClick={() => onOpen(card)} onKeyDownCapture={keyboardMove}
+      <ClusterButton {...contextMenu} unstyled type="button" className="tc-main" onClick={() => onOpen(card)} onKeyDownCapture={keyboardMove}
         aria-label={liveEditor ? `${card.title}. ${liveEditor.userName} is editing.` : `${card.title}. Alt plus arrow keys moves the card.`}>
         {(card.labels.length > 0 || sourceLabels.length > 0) && <span className="tc-labels">
           {card.labels.slice(0, 6).map((label) => <span className="tc-label" style={runtimeStyle({ "--label-color": boardLabelColor(label, labelDefinitions) })} key={label}>{label}</span>)}
@@ -88,7 +86,6 @@ export const BoardCardTile = memo(function BoardCardTile({ card, onOpen, onMove,
           </span>}
         </span>
       </ClusterButton>
-      <ClusterContextMenuSurface id={contextMenu.id} open={contextMenu.open} label={`${card.title} actions`} items={contextItems} anchorRef={contextMenu.anchorRef} surfaceRef={contextMenu.surfaceRef} onDismiss={() => contextMenu.setOpen(false)} />
     </article>
   );
-}, (previous, next) => previous.card.id === next.card.id && previous.card.revision === next.card.revision && previous.card.listId === next.card.listId && previous.density === next.density && previous.onOpen === next.onOpen && previous.onMove === next.onMove && previous.onReorder === next.onReorder && previous.canMovePrevious === next.canMovePrevious && previous.canMoveNext === next.canMoveNext && previous.canMoveUp === next.canMoveUp && previous.canMoveDown === next.canMoveDown && previous.liveEditor?.userId === next.liveEditor?.userId && previous.liveEditor?.editing?.entityId === next.liveEditor?.editing?.entityId && previous.currentUserId === next.currentUserId && previous.userById === next.userById && previous.labelDefinitions === next.labelDefinitions && previous.listDone === next.listDone && previous.blocked === next.blocked);
+}, (previous, next) => previous.card.id === next.card.id && previous.card.revision === next.card.revision && previous.card.listId === next.card.listId && previous.density === next.density && previous.onOpen === next.onOpen && previous.menuItems === next.menuItems && previous.onMove === next.onMove && previous.onReorder === next.onReorder && previous.canMovePrevious === next.canMovePrevious && previous.canMoveNext === next.canMoveNext && previous.canMoveUp === next.canMoveUp && previous.canMoveDown === next.canMoveDown && previous.liveEditor?.userId === next.liveEditor?.userId && previous.liveEditor?.editing?.entityId === next.liveEditor?.editing?.entityId && previous.currentUserId === next.currentUserId && previous.userById === next.userById && previous.labelDefinitions === next.labelDefinitions && previous.listDone === next.listDone && previous.blocked === next.blocked);

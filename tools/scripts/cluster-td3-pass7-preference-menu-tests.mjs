@@ -11,7 +11,7 @@ const files = {
  preview: read('packages/renderer/src/features/settings/AppearanceShellPreview.tsx'),
  shell: read('packages/renderer/src/features/shell/shell-v2.css'),
  menu: read('packages/renderer/src/components/ClusterContextActions.tsx'),
- context: read('packages/renderer/src/components/ClusterContextMenu.tsx'),
+ context: read('packages/renderer/src/components/ClusterMenuItems.tsx'),
  navigation: read('packages/renderer/src/components/cluster-menu-navigation.ts'),
 };
 let checks=0;
@@ -31,6 +31,6 @@ const appearanceDoc = files.settings.slice(files.settings.indexOf('<div classNam
 const positions = groups.map(heading => appearanceDoc.indexOf(heading));
 test('appearance groups render in order without a floating jump bar',positions.every((n,i)=>n>=0 && (i===0 || n>positions[i-1])) && !files.settings.includes('appearance-area-nav-v546'));
 test('menu uses shared keyboard navigation helper', files.menu.includes('focusMenuItem(menuRef.current, event.key)') && !files.menu.includes('function moveFocus'));
-test('context and overflow use same destructive action separator helper', [files.menu,files.context].every(s=>s.includes('actionMenuSeparatorBefore(items, index)')));
+test('context and overflow use same destructive action separator helper', files.context.includes('actionMenuSeparatorBefore(rest, index)') && files.menu.includes('<ClusterMenuItems'));
 test('destructive separators avoid duplicates and leading separators', files.navigation.includes('index <= 0') && files.navigation.includes('items[index].danger === true && items[index - 1].danger !== true'));
 console.log(`${checks}/${checks} TD3 Pass 7 preferences and menu source assertions passed`);

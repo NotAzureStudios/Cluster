@@ -24,10 +24,8 @@
 
 
 /* Let boxes use the room they are given rather than stopping halfway out of habit. */
-.tickets-control-bar-v184,
-.calendar-toolbar-v189 { align-items: stretch; }
-.tickets-control-bar-v184 > .field,
-.calendar-toolbar-v189 > * { min-width: 0; }
+.tickets-control-bar-v184 { align-items: stretch; }
+.tickets-control-bar-v184 > .field { min-width: 0; }
 
 /* Time, Library, and Calendar page diet. */
 .time-workspace-v212,
@@ -65,10 +63,7 @@
 /* v0.228 shared tool shell, creation workflow, presence, and admin navigation */
 
 
-.calendar-toolbar-v190,
-.time-clock-dock-v212,
-.tickets-control-bar-v184,
-.timeline-header-filters-v254 { border-radius: 7px !important; }
+.tickets-control-bar-v184 { border-radius: 7px !important; }
 
 
 /* Presence belongs to the identity control, so make it visible instead of technically existing. */
@@ -78,18 +73,16 @@
 
 
 /* Keep the five tool control bars aligned to the same owned-control rhythm. */
-.tickets-control-bar-v184,
-.timeline-header-filters-v254,
-.calendar-filter-row-v190 { align-items: end; }
-.tickets-control-bar-v184 > .field, .timeline-header-filters-v254 > .field { min-width: 0; }
-.tickets-control-bar-v184 .cluster-select-v227, .timeline-header-filters-v254 .cluster-select-v227 { width: 100%; }
+.tickets-control-bar-v184 { align-items: end; }
+.tickets-control-bar-v184 > .field { min-width: 0; }
+.tickets-control-bar-v184 .cluster-select-v227 { width: 100%; }
 
 
 @media (max-width: 1100px) {
-.tickets-control-bar-v184, .timeline-header-filters-v254 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tickets-control-bar-v184 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
-.tickets-control-bar-v184, .timeline-header-filters-v254 { grid-template-columns: 1fr; }
+.tickets-control-bar-v184 { grid-template-columns: 1fr; }
 }
 
 

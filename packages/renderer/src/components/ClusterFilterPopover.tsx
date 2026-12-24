@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { ClusterIcon } from "./ClusterIcon";
+import "./cluster-toolrow.css";
 
 /** A scoped, body-portaled filter panel. Unlike inline <details>, its layer, Escape,
  * outside click, mobile sheet and focus return follow Cluster's overlay authority. */
@@ -33,7 +34,6 @@ export function ClusterFilterPopover({
       autoFocus="first" autoFocusSelector="select:not(:disabled), input:not(:disabled), button:not(:disabled)" className={`cluster-filter-popover-panel-v547 ${panelClassName}`.trim()}
       onDismiss={() => setOpen(false)}>
       {children}
-      <div className="cluster-filter-popover-actions-v547"><ClusterButton variant="quiet" size="compact" onClick={() => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }); }}>Close filters</ClusterButton></div>
     </ClusterFloatingSurface>
   </div>;
 }

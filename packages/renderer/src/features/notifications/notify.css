@@ -77,10 +77,7 @@
 
 /* ---------- Inbox page ---------- */
 .nt-inbox { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); max-width: 1180px; margin-inline: auto; width: 100%; gap: var(--space-2); min-width: 0; padding: var(--space-2) 0 var(--space-4); }
-.nt-inbox__head { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; }
-.nt-inbox__head h1 { margin: 0; font-size: var(--cluster-font-size-lg, 18px); font-weight: 600; letter-spacing: -.01em; }
 .nt-inbox__status { overflow: hidden; color: var(--warning); font-size: var(--cluster-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
-.nt-inbox__tools { display: flex; align-items: center; gap: var(--space-1-5); margin-left: auto; }
 
 .nt-search { display: flex; align-items: center; gap: var(--space-1-5); width: 220px; height: 30px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: var(--cluster-radius-control); background: var(--cluster-recess); color: var(--muted); }
 .nt-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
@@ -102,17 +99,10 @@
 
 @media (max-width: 900px) {
   .nt-inbox__body { grid-template-columns: minmax(0, 1fr); }
-  .nt-inbox__head { flex-wrap: wrap; }
-  .nt-inbox__tools { width: 100%; }
   .nt-search { flex: 1; width: auto; }
 }
 
 /* Phones: search gets its own line; Group and Mark read share the next. */
-@media (max-width: 640px) {
-  .nt-inbox__tools { flex-wrap: wrap; }
-  .nt-inbox__tools > .nt-search { flex: 1 1 100%; }
-  .nt-inbox__tools > .cluster-button-v425:last-child { margin-left: auto; }
-}
 
 /* Views as one row of pills under the header. */
 .nt-tabs { display: flex; flex-wrap: wrap; gap: 4px; }

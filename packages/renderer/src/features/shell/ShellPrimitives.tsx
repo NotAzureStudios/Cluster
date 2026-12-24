@@ -6,7 +6,7 @@ import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon"
    Everything here renders under the cl-tb / cl-sb class names, styled by
    features/shell/shell-frame.css alone. The previous names sat under five
    stylesheets that each called themselves canonical (shell.css, sidebar.css,
-   shell-v2.css, shell-spatial-rc27.css, application-sidebar-rc27.css) — about
+   shell-v2.css, application-sidebar-rc27.css) — about
    900 rules, many !important or keyed on the #cluster-sidebar id — and new
    names were the clean way out of that cascade. Popover contents keep their
    own classes: they are portalled to <body> and never sat under the frame. */
@@ -42,8 +42,8 @@ export function SidebarSection({ id, label, className = "", children }: { id?: s
   </div>;
 }
 
-export function SidebarNavItem({ icon, label, active = false, nested = false, badge, trailing, title, onClick, onPointerEnter, onFocus, ariaExpanded, ariaControls }: { icon?: ClusterIconName; label: string; active?: boolean; nested?: boolean; badge?: ReactNode; trailing?: ReactNode; title?: string; onClick: () => void; onPointerEnter?: () => void; onFocus?: () => void; ariaExpanded?: boolean; ariaControls?: string }) {
-  return <ClusterButton unstyled type="button" className={`cl-sb-item ${active ? "is-active" : ""} ${nested ? "is-nested" : ""}`.trim()} onPointerEnter={onPointerEnter} onFocus={onFocus} onClick={onClick} aria-label={label} aria-current={active && ariaExpanded === undefined ? "page" : undefined} aria-expanded={ariaExpanded} aria-controls={ariaControls} title={title || label}>
+export function SidebarNavItem({ hash, icon, label, active = false, nested = false, badge, trailing, title, onClick, onPointerEnter, onFocus, ariaExpanded, ariaControls }: { /** Where it goes, so right-clicking can open it in a tab. */ hash?: string; icon?: ClusterIconName; label: string; active?: boolean; nested?: boolean; badge?: ReactNode; trailing?: ReactNode; title?: string; onClick: () => void; onPointerEnter?: () => void; onFocus?: () => void; ariaExpanded?: boolean; ariaControls?: string }) {
+  return <ClusterButton unstyled type="button" data-open-hash={hash} className={`cl-sb-item ${active ? "is-active" : ""} ${nested ? "is-nested" : ""}`.trim()} onPointerEnter={onPointerEnter} onFocus={onFocus} onClick={onClick} aria-label={label} aria-current={active && ariaExpanded === undefined ? "page" : undefined} aria-expanded={ariaExpanded} aria-controls={ariaControls} title={title || label}>
     {icon ? <ClusterIcon name={icon} treatment="navigation" className="cl-sb-item__icon" /> : <span className="cl-sb-item__icon" aria-hidden="true" />}
     <span className="cl-sb-item__label">{label}</span>
     {badge != null ? <span className="cl-sb-item__badge">{badge}</span> : null}

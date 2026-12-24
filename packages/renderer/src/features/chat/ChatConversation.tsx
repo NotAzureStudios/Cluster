@@ -1,3 +1,5 @@
+import { openClusterMenu } from "../../components/cluster-menu-service";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, API_URL } from "../../core/api";
 import { useLiveEvent } from "../../core/live-events";
@@ -202,6 +204,16 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
     void api(`/api/chat/conversations/${id}/typing`, { method: "POST", body: "{}" }).catch(() => undefined);
   }
   function startEdit(message: Message) { setEditing(message); setReplying(null); setDraft(message.body); window.setTimeout(() => box.current?.focus(), 0); }
+  function messageMenu(message: Message): ClusterActionMenuItem[] {
+    const own = message.author.id === me;
+    return [
+      ...(!basic ? [{ id: "reply", label: "Reply", icon: "undo", quick: true, onSelect: () => { setReplying(message); setEditing(null); window.setTimeout(() => box.current?.focus(), 0); } } as ClusterActionMenuItem] : []),
+      ...(message.body ? [{ id: "copy", label: "Copy text", icon: "copy", quick: true, onSelect: () => copyClusterText(message.body).then(() => undefined) } as ClusterActionMenuItem] : []),
+      ...(own && message.body ? [{ id: "edit", label: "Edit", icon: "pen", quick: true, onSelect: () => startEdit(message) } as ClusterActionMenuItem] : []),
+      ...(own ? [{ id: "delete", label: "Delete", icon: "trash", quick: true, danger: true, onSelect: () => { remove(message); } } as ClusterActionMenuItem] : []),
+      ...(!basic ? QUICK.map((emoji, index) => ({ id: `react-${index}`, label: `React ${emoji}`, onSelect: () => { react(message, emoji); } } as ClusterActionMenuItem)) : []),
+    ];
+  }
   function cancel() { setEditing(null); setReplying(null); setDraft(""); }
 
   async function send() {
@@ -264,7 +276,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
       {items === null ? <p className="chat__empty">{error || "Loading…"}</p> : !items.length ? <p className="chat__empty">Say hello.</p>
         : rows.map(({ day, message, first }) => <Fragment key={message.id}>
           {day ? <span className="chat__day">{day}</span> : null}
-          <article id={`chat-msg-${message.id}`} className="chat__bubble" data-important={message.priority === "high" && !message.deleted ? "" : undefined} data-first={first ? "" : undefined} data-pending={message.pending ? "" : undefined} data-mine={message.author.id === me ? "" : undefined}>
+          <article id={`chat-msg-${message.id}`} onContextMenu={(event) => { if (!message.pending && !message.deleted && !(event.target as HTMLElement).closest("a, img, video") && !String(window.getSelection() || "")) openClusterMenu(event, "Message", messageMenu(message)); }} className="chat__bubble" data-important={message.priority === "high" && !message.deleted ? "" : undefined} data-first={first ? "" : undefined} data-pending={message.pending ? "" : undefined} data-mine={message.author.id === me ? "" : undefined}>
             <Avatar person={message.author} />
             <div className="chat__bubble-main">
               {first ? <header>{message.author.id === me ? null : <strong>{message.author.name}</strong>}<time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()}>{clock(message.createdAt)}</time></header> : null}
@@ -318,7 +330,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
   </section>;
 }
 
-const MUTE_FOR: Array<[string, number | null]> = [["1 hour", 1], ["8 hours", 8], ["1 day", 24], ["1 week", 168], ["Until I unmute", null]];
+export const MUTE_FOR: Array<[string, number | null]> = [["1 hour", 1], ["8 hours", 8], ["1 day", 24], ["1 week", 168], ["Until I unmute", null]];
 const choice = (value: boolean | null) => value === null ? "default" : value ? "on" : "off";
 
 /** Your settings for this conversation: mute, read receipts, typing, and (direct chats) priority person. */

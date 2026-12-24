@@ -6,9 +6,6 @@
 .pl { display: grid; align-content: start; gap: var(--space-2); min-width: 0; padding: var(--space-2) 0 var(--space-6); }
 
 /* ---------- title ---------- */
-.pl-head { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; }
-.pl-head h1 { margin: 0; font-size: var(--cluster-font-size-lg, 18px); font-weight: 600; letter-spacing: -.01em; }
-.pl-head__actions { display: flex; align-items: center; gap: var(--space-1-5); margin-left: auto; }
 
 /* ---------- bar ---------- */
 .pl-bar {
@@ -87,24 +84,6 @@
 }
 .pl-search input::-webkit-search-cancel-button { display: none; }
 .pl-search kbd { padding: 0 5px; border-radius: 4px; background: var(--cluster-button-fill); font: inherit; font-size: 10px; }
-
-.pl-filter .cluster-filter-popover-trigger-v547 {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 var(--space-2-5);
-  border: 0;
-  border-radius: var(--cluster-radius-control);
-  background: var(--cluster-button-fill);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--cluster-font-size-sm);
-  cursor: pointer;
-}
-.pl-filter .cluster-filter-popover-trigger-v547:hover { background: var(--cluster-button-fill-hover); }
-.pl-filter .cluster-filter-popover-trigger-v547 svg.cluster-icon-svg { inline-size: 12px; block-size: 12px; color: var(--muted); }
-.pl-filter .cluster-filter-count-v547 { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-contrast, #04131d); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 
 .pl-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--cluster-radius-control); background: var(--cluster-recess); }
 .pl-seg .cluster-icon-button-v425 { color: var(--muted); }
@@ -335,3 +314,6 @@
   .pl-seg > :nth-child(3), .pl-bar__tools > .cluster-icon-button-v425:last-child { display: none; }
   .pl-tabs { overflow-x: auto; scrollbar-width: none; }
 }
+/* Finished, cancelled, shelved and archived projects share one tab that opens a menu. */
+.pl-tab--closed { padding: 0; }
+.pl-tab--closed > button { display: inline-flex; align-items: center; gap: 4px; height: 100%; min-height: 0; padding: 0 var(--space-2-5); border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; }

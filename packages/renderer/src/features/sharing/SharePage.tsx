@@ -7,7 +7,7 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterInput } from "../../components/ClusterNativeControls";
-import { useClusterPointMenu } from "../../components/ClusterPointMenu";
+import { openClusterMenu } from "../../components/cluster-menu-service";
 import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 import { promptCluster } from "../../components/cluster-dialog-service";
 import { WhiteboardMini, type WhiteboardDrawing } from "../library/LibraryObjectPreview";
@@ -88,7 +88,6 @@ function Opened({ token, share, itemId, reload }: { token: string; share: OpenSh
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [error, setError] = useState("");
   const [comments, setComments] = useState(false);
-  const pointMenu = useClusterPointMenu("Actions");
   const base = shareItemApi(token, itemId);
   const root = itemId === share.item.id;
   const load = useCallback(() => api<ItemDetail>(base).then((next) => { setDetail(next); setError(""); }).catch((reason) => setError(said(reason, "That couldn't be opened."))), [base]);
@@ -129,12 +128,11 @@ function Opened({ token, share, itemId, reload }: { token: string; share: OpenSh
       {visitor?.name ? <button type="button" className="share__me" title="Change your name" onClick={() => void needName().catch(() => undefined)}>{visitor.name}</button> : null}
       <PortalThemeToggle />
     </header>
-    {pointMenu.surface}
     {error ? <p className="portal__error share__error" role="alert">{error}</p> : null}
     {item?.type === "note" ? <NoteDocument key={`${itemId}:${share.role}`} id={itemId} canEdit={share.role === "edit"} outside={{ base, role: share.role, visitorId: visitor?.id || null, needName, canDownload: share.canDownload, onAccessChanged: () => void reload() }} className="share__note" />
-      : item ? <div className="share__body" data-comments={comments || undefined} onContextMenu={(event) => pointMenu.open(event, actions(item, false))}>
+      : item ? <div className="share__body" data-comments={comments || undefined} onContextMenu={(event) => openClusterMenu(event, item.title, actions(item, false))}>
         <main id="cluster-main-content" tabIndex={-1}>
-          {item.type === "folder" ? <Folder base={base} detail={detail} canUpload={share.canUpload} hasName={Boolean(visitor?.name)} needName={needName} onChanged={load} onOpen={(target) => target.externalUrl ? void window.open(target.externalUrl, "_blank", "noopener,noreferrer") : open(target.id)} onMenu={(event, target) => pointMenu.open(event, actions(target, true))} thumb={(target) => shareFileUrl(token, target.id)} />
+          {item.type === "folder" ? <Folder base={base} detail={detail} canUpload={share.canUpload} hasName={Boolean(visitor?.name)} needName={needName} onChanged={load} onOpen={(target) => target.externalUrl ? void window.open(target.externalUrl, "_blank", "noopener,noreferrer") : open(target.id)} onMenu={(event, target) => openClusterMenu(event, target.title, actions(target, true))} thumb={(target) => shareFileUrl(token, target.id)} />
             : item.type === "board" ? detail ? <Board lists={detail.board || []} /> : null
             : item.type === "whiteboard" ? detail?.whiteboard ? <Whiteboard drawing={detail.whiteboard} /> : detail ? <p className="portal__empty">Nothing here yet.</p> : null
             : <FileView item={item} src={shareFileUrl(token, item.id)} canDownload={share.canDownload} />}

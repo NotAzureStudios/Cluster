@@ -19,6 +19,17 @@ export function focusMenuItem(surface: HTMLElement | null, key: string): boolean
   return true;
 }
 
+/** Typing a letter goes to the next action starting with it. */
+export function focusMenuLetter(surface: HTMLElement | null, event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean {
+  if (!surface || event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return false;
+  const items = Array.from(surface.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)'));
+  const start = items.indexOf(document.activeElement as HTMLButtonElement) + 1;
+  const letter = event.key.toLowerCase();
+  const match = [...items.slice(start), ...items.slice(0, start)].find((item) => (item.getAttribute("aria-label") || item.textContent || "").trim().toLowerCase().startsWith(letter));
+  match?.focus({ preventScroll: true });
+  return Boolean(match);
+}
+
 /** Keep destructive actions visibly separate, without duplicate/leading separators.
  * Actions remain in their declared order so permissions and context are never reshuffled. */
 export function actionMenuSeparatorBefore<T extends { danger?: boolean; separatorBefore?: boolean }>(items: readonly T[], index: number): boolean {

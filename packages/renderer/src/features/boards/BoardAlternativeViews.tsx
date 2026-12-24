@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
-import { ClusterContextMenuSurface, useClusterContextMenu } from "../../components/ClusterContextMenu";
+import { useClusterContextMenu } from "../../components/ClusterContextMenu";
 import { boardCardDeadlineNeedsAttention, boardCivilDate, boardCivilDateKey, formatBoardCivilDate } from "./board-civil-date";
 import { projectBoardCalendarRows } from "./board-calendar-projection";
 import { boardVisiblePage } from "./board-visible-page";
@@ -58,16 +58,15 @@ function ContextualCardOpenButton({ card, selected, onToggleSelected, onOpen, cl
   title?: string;
   children: ReactNode;
 }) {
-  const menu = useClusterContextMenu<HTMLButtonElement>();
   const items = [
     { id: "open", label: "Open card", icon: "forward" as const, onSelect: () => onOpen(card) },
     { id: "select", label: selected ? "Remove from selection" : "Add to selection", icon: selected ? "check" as const : "plus" as const, onSelect: () => onToggleSelected(card.id) },
   ];
+  const menu = useClusterContextMenu<HTMLButtonElement>({ label: `${card.title} actions`, items: () => items });
   return <>
-    <ClusterButton ref={menu.anchorRef} {...menu.targetProps} variant="quiet" selected={selected} className={className} onClick={() => onOpen(card)} title={title}>
+    <ClusterButton {...menu} variant="quiet" selected={selected} className={className} onClick={() => onOpen(card)} title={title}>
       {children}
     </ClusterButton>
-    <ClusterContextMenuSurface id={menu.id} open={menu.open} label={`${card.title} actions`} items={items} anchorRef={menu.anchorRef} surfaceRef={menu.surfaceRef} onDismiss={() => menu.setOpen(false)} />
   </>;
 }
 

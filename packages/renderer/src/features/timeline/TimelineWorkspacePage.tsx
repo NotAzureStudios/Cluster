@@ -11,6 +11,8 @@ import { api, mutateApi, queryApi, peekApiQuery, setApiQueryData } from "../../c
 import { addDays, compactDateTime, toDateTimeLocalInput } from "../../core/date-time";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterButton, ClusterIconButton, ClusterLinkButton } from "../../components/ClusterButton";
+import { ClusterFilterPopover } from "../../components/ClusterFilterPopover";
+import { calendarDateInputValue } from "../calendar/calendar-date-navigation";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
@@ -62,8 +64,8 @@ const MAP_ITEM_WIDTH = 190;
 
 export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspacePageProps) {
   const now = new Date();
-  const [start, setStart] = useState(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
-  const [end, setEnd] = useState(new Date(now.getFullYear(), now.getMonth() + 4, 0).toISOString().slice(0, 10));
+  const [start, setStart] = useState(calendarDateInputValue(new Date(now.getFullYear(), now.getMonth(), 1)));
+  const [end, setEnd] = useState(calendarDateInputValue(new Date(now.getFullYear(), now.getMonth() + 3, 0)));
   const [projectId, setProjectId] = useState(() => readClusterWorkProjectContext() || "all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [laneMode, setLaneMode] = useState<"auto" | "source" | "type">("source");
@@ -314,14 +316,16 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
     if (selectedTimelineEntryId === item.id) timelineDetailHistory.closeDetail();
     if (!result.queued) scheduleTimelineRevalidation();
   }
-  function setTimelineRangePreset(preset: "month" | "quarter" | "half" | "year") {
-    const base = new Date();
-    const startDate = new Date(base.getFullYear(), base.getMonth(), 1);
-    const months = preset === "month" ? 1 : preset === "quarter" ? 3 : preset === "half" ? 6 : 12;
-    const endDate = new Date(base.getFullYear(), base.getMonth() + months, 0);
-    setStart(startDate.toISOString().slice(0, 10));
-    setEnd(endDate.toISOString().slice(0, 10));
+  type TimelinePreset = "month" | "quarter" | "half" | "year" | "";
+  function timelinePresetRange(preset: TimelinePreset) {
+    const base = new Date(), months = preset === "month" ? 1 : preset === "quarter" ? 3 : preset === "half" ? 6 : 12;
+    return { from: calendarDateInputValue(new Date(base.getFullYear(), base.getMonth(), 1)), to: calendarDateInputValue(new Date(base.getFullYear(), base.getMonth() + months, 0)) };
   }
+  function setTimelineRangePreset(preset: TimelinePreset) {
+    const { from, to } = timelinePresetRange(preset);
+    setStart(from); setEnd(to);
+  }
+  const timelinePreset: TimelinePreset = (["month", "quarter", "half", "year"] as const).find((preset) => { const { from, to } = timelinePresetRange(preset); return from === start && to === end; }) || "";
   function timelineTypeLabel(type?: string | null) {
     if (type === "release") return "Release";
     if (type === "meeting") return "Meeting";
@@ -540,26 +544,16 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
     });
     return { first, last, items };
   });
-  if (loading && !payload) return <section className="page cluster-specialist-workspace cluster-timeline-workspace cluster-tool-page-v228 timeline-page timeline-page-v156"><TimelineLoadingState label="Loading timeline" rows={8} /></section>;
   if (loadError && !payload) return <section className="page cluster-specialist-workspace cluster-timeline-workspace cluster-tool-page-v228 timeline-page timeline-page-v156"><RequestErrorState error={loadError} title="Timeline unavailable" onRetry={() => void loadTimeline()} /></section>;
   return (
     <section className="page cluster-specialist-workspace cluster-timeline-workspace cluster-tool-page-v228 timeline-page timeline-page-v156">
-      <div className="timeline-shell-v153">
-        <header className="timeline-commandbar-v254" aria-label="Timeline controls">
+      <div className="tl-shell">
+        <header className="tl-head" aria-label="Timeline controls">
           <ToolPageHeader
             title="Timeline"
             metrics={[
-              { label: "Items", value: entries.length },
-              { label: "Projects", value: projectCoverage },
-              {
-                label: "Overdue",
-                value: overdueEntries.length,
-                tone: overdueEntries.length ? "danger" : "neutral",
-              },
-              {
-                label: "Window",
-                value: `${new Date(`${start}T00:00:00`).toLocaleDateString()} – ${new Date(`${end}T23:59:59`).toLocaleDateString()}`,
-              },
+              { label: entries.length === 1 ? "item" : "items", value: entries.length },
+              { label: "overdue", value: overdueEntries.length, tone: "danger" },
             ]}
             actions={
               <>
@@ -580,60 +574,22 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
               </>
             }
           />
-          <div className="timeline-header-filters-v254 cluster-dense-toolbar">
-            <div className="timeline-preset-row-v154" role="group" aria-label="Range presets">
-              <ClusterButton unstyled type="button" onClick={() => setTimelineRangePreset("month")}>Month</ClusterButton>
-              <ClusterButton unstyled type="button" onClick={() => setTimelineRangePreset("quarter")}>Quarter</ClusterButton>
-              <ClusterButton unstyled type="button" onClick={() => setTimelineRangePreset("half")}>6mo</ClusterButton>
-              <ClusterButton unstyled type="button" onClick={() => setTimelineRangePreset("year")}>Year</ClusterButton>
-            </div>
-            <div className="field compact">
+          <div className="cl-toolrow" role="group" aria-label="Timeline range and filters">
+            <ClusterSegmentedControl value={timelinePreset} onChange={setTimelineRangePreset} label="Range"
+              options={[{ value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }, { value: "half", label: "6 months" }, { value: "year", label: "Year" }]} />
+            <div className="cl-toolrow__dates">
               <ClusterTextInput type="date" aria-label="Start date" value={start} onChange={(e) => setStart(e.target.value)} />
-            </div>
-            <div className="field compact">
+              <span aria-hidden="true">–</span>
               <ClusterTextInput type="date" aria-label="End date" value={end} onChange={(e) => setEnd(e.target.value)} />
             </div>
-            <div className="field compact timeline-project-filter-v154">
-              <ClusterSelect
-                value={projectId}
-                onChange={setProjectId}
-                ariaLabel="Timeline project filter"
-                options={[
-                  { value: "all", label: "All projects" },
-                  ...projects.map((project) => ({
-                    value: project.id,
-                    label: project.name,
-                  })),
-                ]}
-              />
-            </div>
-            <div className="field compact">
-              <ClusterSelect
-                value={typeFilter}
-                onChange={setTypeFilter}
-                ariaLabel="Timeline type filter"
-                options={[
-                  { value: "all", label: "All types" },
-                  { value: "milestone", label: "Milestones" },
-                  { value: "release", label: "Releases" },
-                  { value: "meeting", label: "Meetings" },
-                  { value: "deadline", label: "Deadlines" },
-                  { value: "note", label: "Notes" },
-                ]}
-              />
-            </div>
-            <div className="field compact">
-              <ClusterSelect
-                value={laneMode}
-                onChange={(value) => setLaneMode(value as typeof laneMode)}
-                ariaLabel="Timeline lane grouping"
-                options={[
-                  { value: "source", label: "Source" },
-                  { value: "type", label: "Type" },
-                  { value: "auto", label: "Automatic" },
-                ]}
-              />
-            </div>
+            <ClusterFilterPopover className="cl-toolrow__end" panelClassName="cl-filterpanel" label="Filter" count={Number(projectId !== "all") + Number(typeFilter !== "all")}>
+              <ClusterSelect value={projectId} onChange={setProjectId} ariaLabel="Timeline project filter"
+                options={[{ value: "all", label: "All projects" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
+              <ClusterSelect value={typeFilter} onChange={setTypeFilter} ariaLabel="Timeline type filter"
+                options={[{ value: "all", label: "All types" }, { value: "milestone", label: "Milestones" }, { value: "release", label: "Releases" }, { value: "meeting", label: "Meetings" }, { value: "deadline", label: "Deadlines" }, { value: "note", label: "Notes" }]} />
+              <ClusterSelect value={laneMode} onChange={(value) => setLaneMode(value as typeof laneMode)} ariaLabel="Timeline lane grouping"
+                options={[{ value: "source", label: "Lanes by source" }, { value: "type", label: "Lanes by type" }, { value: "auto", label: "Automatic lanes" }]} />
+            </ClusterFilterPopover>
           </div>
         </header>
         {projectId !== "all" ? <ProjectCollaborationStrip tool="timeline" projectId={projectId} activity={`Timeline · ${timelineView}`} /> : null}
@@ -641,7 +597,8 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
 
         <div className="timeline-layout-v154">
           <main className="timeline-main-v153">
-            {timelineView === "map" && (
+            {loading && !payload ? <TimelineLoadingState label="Loading timeline" rows={8} /> : null}
+            {timelineView === "map" && (payload || !loading) && (
               <section className="panel tl-map" aria-label="Roadmap">
                 <div className="tl-map__scroll">
                   <div className="tl-map__canvas" style={runtimeStyle({ width: graphicWidth })}>
@@ -668,7 +625,7 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
                           </ClusterButton>
                         ))}
                       </div>
-                    )) : <div className="tl-map__empty">No items in this range</div>}
+                    )) : <div className="tl-map__empty"><ClusterEmptyState compact kind="empty" icon="timeline" title="Nothing in this range" actions={<ClusterButton variant="secondary" size="compact" onClick={() => openTimelineComposer("milestone")}>Add milestone</ClusterButton>} /></div>}
                   </div>
                 </div>
               </section>

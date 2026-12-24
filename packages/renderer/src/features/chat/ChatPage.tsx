@@ -1,3 +1,5 @@
+import { openClusterMenu } from "../../components/cluster-menu-service";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { renderMarkdown } from "../../core/markdown";
@@ -8,7 +10,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { PresenceAvatar } from "../../components/PresenceAvatar";
 import { type StudioAudience } from "@cluster/shared";
 import { AudienceField, describeAudience, useAudienceCatalog, type AudienceCatalog } from "./AudienceField";
-import { ChatPrivacy, ConversationMark, ConversationRoom, NewConversation, isMuted, type Conversation } from "./ChatConversation";
+import { ChatPrivacy, ConversationMark, ConversationRoom, MUTE_FOR, NewConversation, isMuted, type Conversation } from "./ChatConversation";
 import { CHAT_OPEN_EVENT, takePendingChatConversation } from "./chat-navigation";
 import { popOutChat } from "./chat-dock";
 import "./chat.css";
@@ -77,6 +79,14 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
     await api(`/api/announcements/${item.id}/end-banner`, { method: "POST", body: "{}" });
     await load();
   }
+  const conversationMenu = (entry: Conversation): ClusterActionMenuItem[] => {
+    const mute = (hours: number | null | undefined) => api(`/api/chat/conversations/${entry.id}/settings`, { method: "PATCH", body: JSON.stringify({ mutedUntil: hours === undefined ? null : new Date(hours ? Date.now() + hours * 3_600_000 : Date.UTC(9999, 0, 1)).toISOString() }) }).then(() => loadConversations()).then(() => undefined);
+    return [
+      { id: "open", label: "Open", icon: "comment", onSelect: () => setRoom({ kind: "conversation", id: entry.id }) },
+      ...(external ? [] : [{ id: "pop-out", label: "Pop out", icon: "arrow", onSelect: () => { popOutChat(entry.id); } } as ClusterActionMenuItem]),
+      isMuted(entry.settings) ? { id: "unmute", label: "Unmute", icon: "volume", onSelect: () => mute(undefined) } : { id: "mute", label: "Mute", icon: "mute", items: MUTE_FOR.map(([label, hours]) => ({ id: label, label, onSelect: () => mute(hours) })) },
+    ];
+  };
   const open = conversations?.find((entry) => room.kind === "conversation" && entry.id === room.id) || null;
 
   return <main className="chat" aria-label="Chat">
@@ -94,7 +104,7 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
         <div className="chat__convos">
           {conversations && !conversations.length && external ? <p className="chat__note">Messages from the studio show here.</p> : null}
           {conversations?.map((entry) => <ClusterButton key={entry.id} unstyled type="button" data-unread={entry.unread ? "" : undefined}
-            className={`chat__channel${room.kind === "conversation" && room.id === entry.id ? " is-active" : ""}`} onClick={() => setRoom({ kind: "conversation", id: entry.id })}>
+            className={`chat__channel${room.kind === "conversation" && room.id === entry.id ? " is-active" : ""}`} onClick={() => setRoom({ kind: "conversation", id: entry.id })} onContextMenu={(event) => openClusterMenu(event, entry.title, conversationMenu(entry))}>
             <ConversationMark conversation={entry} /><span>{entry.title}</span>{entry.priority ? <ClusterIcon name="star-filled" className="chat__vip" /> : null}{isMuted(entry.settings) ? <ClusterIcon name="mute" className="chat__mute-mark" /> : null}{entry.unread ? <b data-muted={isMuted(entry.settings) ? "" : undefined}>{entry.unread}</b> : null}
           </ClusterButton>)}
         </div>

@@ -4,7 +4,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 const hook = read('packages/renderer/src/components/useClusterMenuExecution.ts');
-const menus = ['ClusterContextActions.tsx', 'ClusterContextMenu.tsx', 'ClusterSplitButton.tsx'].map((name) => read(`packages/renderer/src/components/${name}`));
+const menus = ['ClusterContextActions.tsx', 'ClusterMenuHost.tsx', 'ClusterSplitButton.tsx'].map((name) => read(`packages/renderer/src/components/${name}`));
 const actions = menus[0];
 const history = read('packages/renderer/src/components/useClusterHistoryExecution.ts');
 let passed = 0;

@@ -1,7 +1,7 @@
 import { readPreferenceStorage, writePreferenceStorage } from "../../../core/preference-storage";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useClusterDialogInteraction } from "../../../components/useClusterDialogInteraction";
-import { APP_SIDEBAR_SECTIONS, canOpenScreen, routeDefinition, screenLabel, sidebarRouteDefinitions, type AppScreen } from "../../../core/navigation";
+import { APP_SIDEBAR_SECTIONS, canOpenScreen, createNavigationState, navigationHash, routeDefinition, screenLabel, sidebarRouteDefinitions, type AppScreen } from "../../../core/navigation";
 import { ADAPTIVE_MEDIA } from "../../../core/adaptive-layout";
 import { AppVersionFooter } from "../../../components/AppVersionFooter";
 import { ClusterIcon } from "../../../components/ClusterIcon";
@@ -82,6 +82,7 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
     const active = screen === route;
     return <SidebarNavItem
       key={route}
+      hash={navigationHash(createNavigationState(route))}
       icon={definition.sidebar?.icon}
       label={label}
       nested={nested}
@@ -117,12 +118,12 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
             lead, unlabelled. My Work used to live only in the title bar as a
             labelled button, the one destination missing from here. */}
         <SidebarSection>
-          <SidebarNavItem icon="home" label={screenLabel("dashboard")} active={screen === "dashboard"} onClick={() => navigate("dashboard")} />
-          {canOpenScreen(user, "mywork") && <SidebarNavItem icon="check" label={screenLabel("mywork")} active={screen === "mywork"}
+          <SidebarNavItem icon="home" label={screenLabel("dashboard")} hash="#dashboard" active={screen === "dashboard"} onClick={() => navigate("dashboard")} />
+          {canOpenScreen(user, "mywork") && <SidebarNavItem icon="check" label={screenLabel("mywork")} hash="#mywork" active={screen === "mywork"}
             onPointerEnter={() => prefetch("mywork")} onFocus={() => prefetch("mywork")} onClick={() => navigate("mywork")} />}
-          {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
-          {canOpenScreen(user, "contacts") && <SidebarNavItem icon="book" label={screenLabel("contacts")} active={screen === "contacts"} onClick={() => navigate("contacts")} />}
-          {canSeeProjects && <SidebarNavItem icon="project" label="Projects" active={screen === "projects" || screen === "project"}
+          {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} hash="#chat" active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
+          {canOpenScreen(user, "contacts") && <SidebarNavItem icon="book" label={screenLabel("contacts")} hash="#contacts" active={screen === "contacts"} onClick={() => navigate("contacts")} />}
+          {canSeeProjects && <SidebarNavItem icon="project" label="Projects" hash="#projects" active={screen === "projects" || screen === "project"}
             badge={visibleProjects.length || undefined} onPointerEnter={() => prefetch("projects")} onFocus={() => prefetch("projects")}
             onClick={() => navigate("projects")} />}
         </SidebarSection>
@@ -137,7 +138,7 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
       {/* Admin sits apart from everyday tools, just above the status footer.
           Every admin page lives in the Admin workspace (features/admin/AdminFrame). */}
       {adminSection ? <div className="cl-sb__admin">
-        <SidebarNavItem icon="settings" label="Admin" active={adminSection.routes.some((entry) => entry.screen === screen) || screen === "studioSettings" || (screen === "people" && ["admin", ...PEOPLE_SETTINGS_SECTIONS].includes(currentRoute?.split("/")[1] || ""))}
+        <SidebarNavItem icon="settings" label="Admin" hash="#admin" active={adminSection.routes.some((entry) => entry.screen === screen) || screen === "studioSettings" || (screen === "people" && ["admin", ...PEOPLE_SETTINGS_SECTIONS].includes(currentRoute?.split("/")[1] || ""))}
           onPointerEnter={() => prefetch("admin")} onFocus={() => prefetch("admin")} onClick={() => navigate("admin")} />
       </div> : null}
       {status ? <div className="cl-sb__status">{status}</div> : null}

@@ -26,6 +26,7 @@ import { requestClusterDataExport } from "../../core/data-export-client";
 import { DataExportOperationFeedback } from "../../components/DataExportOperationFeedback";
 import { DataExportBuilder } from "../../components/DataExportBuilder";
 import { DataImportBuilder } from "../../components/DataImportBuilder";
+import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import "./projects-list.css";
@@ -794,8 +795,7 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
   function navigateSelection(delta: number) { if (!sortedFacts.length) return; const current = sortedFacts.findIndex((fact) => fact.project.id === selectedProject?.id); const next = sortedFacts[(Math.max(0, current) + delta + sortedFacts.length) % sortedFacts.length]; setSelectedProjectId(next.project.id); }
 
   const collections = [
-    ...browserFilters.map((item) => ({ id: item.id as string, label: item.id === "all" ? "All" : item.id === "recent" ? "Recent" : item.label, count: item.count, status: null as ProjectStatusFilter | null })),
-    ...CLOSED_COLLECTIONS.map((tab) => ({ id: tab.status, label: tab.label, count: 0, status: tab.status as ProjectStatusFilter | null })),
+    ...browserFilters.map((item) => ({ id: item.id as string, label: item.id === "all" ? "All" : item.id === "recent" ? "Recent" : item.label, count: item.count})),
   ];
   const closedCollection = CLOSED_COLLECTIONS.find((tab) => tab.status === statusFilter);
   const activeCollection = closedCollection ? closedCollection.status : focus;
@@ -805,14 +805,11 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
      search, filters and layout on the right. The list is the page. */
   return (
     <section className="page pl">
-      <header className="pl-head">
-        <h1>Projects</h1>
-        <div className="pl-head__actions">
+      <ToolPageHeader title="Projects" actions={<>
           {isAdmin ? <DataImportBuilder resourceKind="project" label="Projects" /> : null}
           <DataExportBuilder fields={projectExportFields} selectionCount={selectedProjectIds.size} busy={projectExporting} onExport={({ format, fieldIds, scope, delivery }) => exportProjects(format, fieldIds, scope, delivery)} />
           {isAdmin && <ClusterButton variant="primary" size="compact" onClick={onCreateProject}><ClusterIcon name="plus" /> New project</ClusterButton>}
-        </div>
-      </header>
+      </>} />
 
       {projects.length === 0 && !portfolioProjects.length && !projectCursor.loading && !query.trim() && statusFilter === "all" && sourceFilter === "all" && scheduleFilter === "all" && priorityFilter === "all" && focus === "all" ? (
         <ClusterEmptyState
@@ -830,11 +827,11 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
               {collections.map((item) => <ClusterButton unstyled key={item.id} type="button"
                 className={`pl-tab ${activeCollection === item.id ? "is-active" : ""}`.trim()}
                 aria-current={activeCollection === item.id ? "page" : undefined}
-                onClick={() => item.status
-                  ? (setStatusFilter(item.status), setSourceFilter("all"), setScheduleFilter("all"), setPriorityFilter("all"), persistFocus("all"), setInspectorOpen(false))
-                  : chooseBrowserFocus(item.id as ProjectPortfolioFocus)}>
+                onClick={() => chooseBrowserFocus(item.id as ProjectPortfolioFocus)}>
                 {item.label}{item.count ? <span className="pl-tab__count">{item.count}</span> : null}
               </ClusterButton>)}
+              <ClusterActionMenu className={`pl-tab pl-tab--closed ${closedCollection ? "is-active" : ""}`} label="Closed projects" triggerLabel={closedCollection?.label || "Closed"}
+                items={CLOSED_COLLECTIONS.map((tab) => ({ id: tab.status, label: tab.label, checked: statusFilter === tab.status, onSelect: () => { setStatusFilter(tab.status); setSourceFilter("all"); setScheduleFilter("all"); setPriorityFilter("all"); persistFocus("all"); setInspectorOpen(false); } }))} />
             </nav>
             <div className="pl-bar__tools">
               <ClusterSearchField className="pl-search" ref={searchRef} value={query} placeholder="Search" aria-label="Search projects"
@@ -845,7 +842,7 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
                     if (event.key === "ArrowUp") { event.preventDefault(); navigateSelection(-1); }
                     if (event.key === "Enter" && selectedProject) onOpenProject(selectedProject.id);
                   }} trailing={!query ? <kbd>/</kbd> : null} />
-              <ClusterFilterPopover className="pl-filter" panelClassName="projects-more-filters-panel-v547" label="Filter" count={secondaryFilterCount + statusFilterCount}>
+              <ClusterFilterPopover panelClassName="projects-more-filters-panel-v547" label="Filter" count={secondaryFilterCount + statusFilterCount}>
                 <div className="projects-more-filters-body-v57">
                   <label className="field"><span>Status</span><ClusterNativeSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}><option value="all">Any</option><option value="attention">Needs work</option><option value="ready">Ready</option><option value="active">Active</option><option value="on_hold">On hold</option><option value="archived">Archived</option></ClusterNativeSelect></label>
                   <label className="field"><span>Sort</span><ClusterNativeSelect value={primarySortMode} onChange={(event) => { const fieldId = event.target.value; setProjectSorts([{ fieldId, direction: fieldId === "name" || fieldId === "target" ? "asc" : "desc" }]); }}><option value="attention">Attention</option><option value="updated">Updated</option><option value="readiness">Readiness</option><option value="target">Target date</option><option value="priority">Priority</option><option value="name">Name</option></ClusterNativeSelect></label>

@@ -1,5 +1,5 @@
 /* Library → Downloads: one row per app or plugin, Steam-library style. */
-.dl { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-2-5, 10px); min-width: 0; width: 100%; padding: clamp(12px, 2vw, 26px); align-content: start; }
+.dl { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-2-5, 10px); min-width: 0; width: 100%; padding: var(--cl-page-inset); align-content: start; }
 .dl-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .dl-item { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: 12px; background: var(--cluster-workbench-panel, var(--panel)); }
 .dl-item__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; min-width: 0; }
@@ -42,7 +42,6 @@
 .dl-ios__form input { flex: 1 1 280px; min-width: 0; }
 .dl-ios__form .dl-error { flex-basis: 100%; }
 @media (max-width: 860px) {
-  .dl { padding: 10px; }
   .dl-item__head { grid-template-columns: auto minmax(0, 1fr); }
   .dl-item__status, .dl-item__actions { grid-column: 2; justify-content: flex-start; }
   .dl-sub { padding-left: 0; overflow-x: auto; }

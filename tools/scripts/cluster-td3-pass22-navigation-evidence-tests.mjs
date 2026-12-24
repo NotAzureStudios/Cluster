@@ -26,7 +26,7 @@ test('Compact nav keyboard operates same shared menu helper as other actions',()
  assert.match(keyboard,/menuitemradio/);
 });
 test('Overlay owns focus, outside and Escape handling',()=>{
- for(const phrase of ['onDismiss("outside")','onDismiss("escape")','anchorRef.current?.focus'])assert.ok(shared.includes(phrase),phrase);
+ for(const phrase of ['onDismiss("outside", target)','onDismiss("escape")','anchorRef.current?.focus'])assert.ok(shared.includes(phrase),phrase);
 });
 test('Compact nav overlay CSS maintains texture/depth and visible focus',()=>{
  assert.match(css,/\.compact-section-menu-v204\.cluster-floating-surface-v504/);

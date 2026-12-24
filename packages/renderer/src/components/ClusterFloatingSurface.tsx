@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { runtimeStyle } from "../core/runtime-style";
 import { resolveClusterModalOwner, topVisibleClusterDialog, visibleClusterFloatingSurfaces } from "../core/dialog-focus";
 
-export type ClusterFloatingPlacement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
+/** "point" opens at the pointer; "side" opens beside a row of the menu it came from. Both move to stay whole. */
+export type ClusterFloatingPlacement = "point" | "side" | "bottom-start" | "bottom-end" | "top-start" | "top-end";
 export type ClusterFloatingDismissReason = "escape" | "outside";
 
 type FloatingStyle = CSSProperties & {
@@ -27,6 +28,7 @@ function assignRef<T>(ref: RefObject<T | null> | undefined, value: T | null) {
 export function ClusterFloatingSurface({
   open,
   anchorRef,
+  owner,
   surfaceRef,
   label,
   role = "dialog",
@@ -43,6 +45,8 @@ export function ClusterFloatingSurface({
 }: Omit<HTMLAttributes<HTMLDivElement>, "role" | "autoFocus"> & {
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
+  /** What it belongs to, when the anchor is only a position. */
+  owner?: HTMLElement | null;
   surfaceRef?: RefObject<HTMLDivElement | null>;
   label: string;
   role?: "dialog" | "menu" | "listbox";
@@ -51,7 +55,7 @@ export function ClusterFloatingSurface({
   matchAnchorWidth?: boolean;
   autoFocus?: "none" | "surface" | "first";
   autoFocusSelector?: string;
-  onDismiss: (reason: ClusterFloatingDismissReason) => void;
+  onDismiss: (reason: ClusterFloatingDismissReason, target?: Node) => void;
   /** Synchronous gate for in-flight actions, unlike render-state busy flags. */
   canDismiss?: () => boolean;
 }) {
@@ -59,7 +63,7 @@ export function ClusterFloatingSurface({
   const [style, setStyle] = useState<FloatingStyle>({ visibility: "hidden" });
   const [resolvedPlacement, setResolvedPlacement] = useState<ClusterFloatingPlacement>(placement);
   const [mobileSheet, setMobileSheet] = useState(false);
-  const modalOwner = open ? resolveClusterModalOwner(anchorRef.current) : null;
+  const modalOwner = open ? resolveClusterModalOwner(owner || anchorRef.current) : null;
   const modalOwnerId = modalOwner?.id || undefined;
 
   useLayoutEffect(() => {
@@ -88,6 +92,14 @@ export function ClusterFloatingSurface({
       const surfaceRect = surface.getBoundingClientRect();
       const edge = 8;
       const gap = 6;
+      if (placement === "point" || placement === "side") {
+        const beside = placement === "side", right = viewport.left + viewport.width - edge, bottom = viewport.top + viewport.height - edge;
+        const height = Math.min(surface.scrollHeight + 2, viewport.height - edge * 2);
+        const after = beside ? anchorRect.right - 2 : anchorRect.left, before = (beside ? anchorRect.left + 2 : anchorRect.left) - surfaceRect.width;
+        const wanted = after + surfaceRect.width <= right ? after : before >= viewport.left + edge ? before : right - surfaceRect.width;
+        setStyle({ left: Math.max(viewport.left + edge, wanted), top: Math.max(viewport.top + edge, Math.min(beside ? anchorRect.top - 5 : anchorRect.top, bottom - height)), maxWidth: viewport.width - edge * 2, maxHeight: viewport.height - edge * 2, visibility: "visible" });
+        return;
+      }
       const desiredTop = placement.startsWith("top");
       const alignEnd = placement.endsWith("end");
       const spaceBelow = Math.max(0, viewport.top + viewport.height - anchorRect.bottom - gap - edge);
@@ -141,7 +153,7 @@ export function ClusterFloatingSurface({
       if (topModal && modalOwnerId !== topModal.id) return;
       if (anchorRef.current?.contains(target) || localRef.current?.contains(target)) return;
       if (canDismiss && !canDismiss()) return;
-      onDismiss("outside");
+      onDismiss("outside", target);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;

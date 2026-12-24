@@ -33,7 +33,7 @@ export function NotificationRow({ item, selected = false, compact = false, leadi
   const avatar = typeof (item as any).metadata?.actorAvatarUrl === "string" ? String((item as any).metadata.actorAvatarUrl) : "";
   const source = [item.projectName, item.actor].filter(Boolean).join(" · ");
   const needsAction = Boolean(item.requiresAction && !item.acknowledgedAt);
-  return <div className="nt-row" data-unread={!item.read || undefined} data-tone={notificationTone(item.priority)} data-selected={selected || undefined} data-compact={compact || undefined}>
+  return <div data-menu-item="" className="nt-row" data-unread={!item.read || undefined} data-tone={notificationTone(item.priority)} data-selected={selected || undefined} data-compact={compact || undefined}>
     {leading ? <span className="nt-row__lead">{leading}</span> : null}
     <ClusterButton unstyled type="button" className="nt-row__main" onClick={onOpen} aria-current={selected || undefined}>
       {avatar

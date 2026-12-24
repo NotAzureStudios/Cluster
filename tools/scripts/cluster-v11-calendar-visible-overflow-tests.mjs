@@ -106,7 +106,7 @@ test("Day and selected-date inspector can reveal every loaded event in bounded c
   assert.equal((page.match(/visibleSelectedEvents\.map\(/g) || []).length, 2);
   assert.equal((page.match(/setSelectedDayLimit\(\(limit\) => limit \+ 25\)/g) || []).length, 2);
   assert.match(page, /selectedEvents.length > selectedDayLimit/);
-  assert.match(page, /<strong>\{selectedEvents.length\}<\/strong> Selected/);
+  assert.match(page, /\{selectedEvents.length - selectedDayLimit\} remaining/);
   assert.doesNotMatch(page, /selectedEvents\.length \? selectedEvents\.map/);
 });
 

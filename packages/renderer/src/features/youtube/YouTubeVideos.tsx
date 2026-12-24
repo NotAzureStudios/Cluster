@@ -1,3 +1,6 @@
+import { openClusterMenu } from "../../components/cluster-menu-service";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { copyClusterText } from "../../core/clipboard";
 import { LineChart, seriesColor, Sparkline, compact } from "../../components/ClusterCharts";
 import { useEffect, useMemo, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
@@ -37,6 +40,17 @@ export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, on
     if (!picked) { onOpen(video); return; }
     setPicked(picked.includes(video.videoId) ? picked.filter((id) => id !== video.videoId) : picked.length < MAX_COMPARE ? [...picked, video.videoId] : picked);
   };
+  const videoMenu = (video: Video): ClusterActionMenuItem[] => {
+    const url = `https://www.youtube.com/watch?v=${video.videoId}`;
+    return [
+      { id: "open", label: "Open", icon: "chart", onSelect: () => onOpen(video) },
+      { id: "youtube", label: "Watch on YouTube", icon: "play", onSelect: () => void window.open(url, "_blank", "noopener,noreferrer") },
+      { id: "studio", label: "Edit in YouTube Studio", icon: "pen", onSelect: () => void window.open(`https://studio.youtube.com/video/${video.videoId}/edit`, "_blank", "noopener,noreferrer") },
+      { id: "copy", label: "Copy link", icon: "link", onSelect: () => copyClusterText(url).then(() => undefined) },
+      { id: "compare", label: picked?.includes(video.videoId) ? "Remove from comparison" : "Compare", icon: "timeline", separatorBefore: true, disabled: !picked?.includes(video.videoId) && (picked?.length || 0) >= MAX_COMPARE, onSelect: () => setPicked(picked?.includes(video.videoId) ? picked.filter((id) => id !== video.videoId) : [...(picked || []), video.videoId]) },
+      { id: "project", label: "Project", icon: "project", items: projectOptions.map((option) => ({ id: option.value || "none", label: option.label, checked: (video.projectId || "") === option.value, onSelect: () => onLinkProject(video, option.value) })) },
+    ];
+  };
   const meta = (video: Video) => [video.publishedAt && !scheduled(video) ? new Date(video.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null, isShort(video) ? "Short" : null].filter(Boolean).join(" · ");
   const mark = (video: Video) => picked ? <span className="yt__pick" data-on={picked.includes(video.videoId) || undefined}>{picked.includes(video.videoId) ? <ClusterIcon name="check" /> : null}</span> : null;
 
@@ -52,7 +66,7 @@ export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, on
     </div>
     {picked ? <Compare ids={picked} videos={videos} /> : null}
     {!list.length ? <p className="yt__empty">{videos.length ? "Nothing matches." : "No videos yet."}</p>
-      : view === "cards" ? <ul className="yt__cards">{list.slice(0, limit).map((video) => <li key={video.videoId}>
+      : view === "cards" ? <ul className="yt__cards">{list.slice(0, limit).map((video) => <li key={video.videoId} onContextMenu={(event) => openClusterMenu(event, video.title, videoMenu(video))}>
         <button type="button" className="yt__card" onClick={() => press(video)} aria-pressed={picked ? picked.includes(video.videoId) : undefined}>
           <span className="yt__cardthumb">{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}{mark(video)}<VideoState video={video} />{video.durationSeconds ? <em>{duration(video.durationSeconds)}</em> : null}</span>
           <strong>{video.title}</strong>
@@ -63,7 +77,7 @@ export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, on
       </li>)}</ul>
       : <section className="yt__panel"><div className="yt__table" role="table" aria-label="Videos">
         <div role="row" className="yt__row yt__row--head"><span role="columnheader">Video</span><span role="columnheader">Views</span><span role="columnheader" title="Views in the first 7 days, against your usual first week">First week</span><span role="columnheader" title="Thumbnail click-through rate, 28 days">CTR</span><span role="columnheader">Avg viewed</span><span role="columnheader">Project</span></div>
-        {list.slice(0, limit).map((video) => <div role="row" className="yt__row" key={video.videoId}>
+        {list.slice(0, limit).map((video) => <div role="row" className="yt__row" key={video.videoId} onContextMenu={(event) => openClusterMenu(event, video.title, videoMenu(video))}>
           <button type="button" role="cell" className="yt__video" onClick={() => press(video)}>
             {mark(video)}{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="yt__thumb" />}
             <span><strong>{video.title}</strong><small>{[scheduled(video) ? `Scheduled ${shortDate(video.publishAt!)}` : meta(video), video.durationSeconds ? duration(video.durationSeconds) : null, video.privacyStatus && video.privacyStatus !== "public" && !scheduled(video) ? video.privacyStatus : null].filter(Boolean).join(" · ")}</small></span>

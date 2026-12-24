@@ -14,7 +14,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
 const css = read('packages/renderer/src/styles/components/cluster-select.css');
 const primitives=read('packages/renderer/src/styles/design-system/primitives.css');
-const context=read('packages/renderer/src/components/ClusterContextMenu.tsx');
+const context=read('packages/renderer/src/components/ClusterMenuHost.tsx');
 const split=read('packages/renderer/src/components/ClusterSplitButton.tsx');
 const select=read('packages/renderer/src/components/ClusterSelect.tsx');
 const multi=read('packages/renderer/src/components/ClusterMultiSelect.tsx');

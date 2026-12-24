@@ -4,6 +4,7 @@ import { SecurityPinHost } from "./components/SecurityPinHost";
 import { ReauthenticationHost } from "./components/ReauthenticationHost";
 import { AccessibilityManager } from "./components/AccessibilityManager";
 import { ClusterDialogHost } from "./components/ClusterDialogHost";
+import { ClusterMenuHost } from "./components/ClusterMenuHost";
 import { ClusterToasts } from "./components/ClusterToasts";
 import { openItemIdFromHash } from "./features/library/open-item";
 import { shareTokenFromPath } from "./features/sharing/share-client";
@@ -51,6 +52,7 @@ export default function App() {
       </LazyFeatureBoundary>
       <SecurityPinHost />
       <ReauthenticationHost />
+      <ClusterMenuHost />
       <ClusterDialogHost />
       <ClusterToasts />
     </>

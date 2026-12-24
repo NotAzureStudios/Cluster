@@ -1,10 +1,12 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ClusterActionGroup, ClusterButton, ClusterIconButton } from "./ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "./ClusterIcon";
 import { ClusterToolbar } from "./ClusterToolbar";
 import { confirmCluster } from "./cluster-dialog-service";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
-import { focusMenuItem, actionMenuSeparatorBefore } from "./cluster-menu-navigation";
+import { ClusterMenuItems } from "./ClusterMenuItems";
+import { registerClusterMenu } from "./cluster-menu-service";
+import { focusMenuItem, focusMenuLetter } from "./cluster-menu-navigation";
 import { useClusterMenuExecution } from "./useClusterMenuExecution";
 import type { ClusterMenuAction } from "./cluster-menu-action-outcome";
 import { useClusterHistoryExecution } from "./useClusterHistoryExecution";
@@ -17,8 +19,13 @@ export type ClusterActionMenuItem = {
   disabled?: boolean;
   danger?: boolean;
   separatorBefore?: boolean;
-  onSelect: ClusterMenuAction;
-};
+  /** Everyday actions sit in a row of icons at the top. */
+  quick?: boolean;
+  /** Keys that do the same thing, such as "Mod+C". Only ones that really work. */
+  shortcut?: string;
+  /** The current choice, in a list of them. */
+  checked?: boolean;
+} & ({ onSelect: ClusterMenuAction; items?: undefined } | { onSelect?: undefined; /** Opens to the side. */ items: ClusterActionMenuItem[] });
 
 export function ClusterActionMenu({
   label,
@@ -44,6 +51,12 @@ export function ClusterActionMenu({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const actionExecution = useClusterMenuExecution();
 
+  // Right-clicking the row or card this sits in opens the same actions.
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const latest = useRef({ label, items });
+  latest.current = { label, items };
+  useEffect(() => registerClusterMenu(hostRef.current!, () => latest.current), []);
+
   const triggerProps = {
     ref: triggerRef,
     "aria-haspopup": "menu" as const,
@@ -53,7 +66,7 @@ export function ClusterActionMenu({
   };
 
   return (
-    <div className={`cluster-action-menu-v428 align-${align} ${className}`.trim()}>
+    <div ref={hostRef} className={`cluster-action-menu-v428 align-${align} ${className}`.trim()}>
       {iconOnly ? (
         <ClusterIconButton {...triggerProps} disabled={actionExecution.busy} label={label} size="compact"><ClusterIcon name={icon} /></ClusterIconButton>
       ) : (
@@ -73,26 +86,9 @@ export function ClusterActionMenu({
         className="cluster-action-menu-panel-v428"
         canDismiss={() => !actionExecution.isExecuting()}
         onDismiss={() => { if (!actionExecution.busy && !actionExecution.isExecuting()) setOpen(false); }}
-        onKeyDown={(event) => { if (focusMenuItem(menuRef.current, event.key)) event.preventDefault(); }}
+        onKeyDown={(event) => { if (focusMenuItem(menuRef.current, event.key) || focusMenuLetter(menuRef.current, event)) event.preventDefault(); }}
       >
-        {items.map((item, index) => (
-          <div key={item.id} className="cluster-action-menu-entry-v428">
-            {actionMenuSeparatorBefore(items, index) ? <div role="separator" className="cluster-action-menu-separator-v428" /> : null}
-            <ClusterButton unstyled
-              type="button"
-              role="menuitem"
-              disabled={item.disabled || actionExecution.busy}
-              aria-busy={actionExecution.pendingId === item.id}
-              className={item.danger ? "danger" : ""}
-              title={item.description || undefined}
-              onClick={() => actionExecution.execute(item.id, item.onSelect, () => setOpen(false))}
-            >
-              {item.icon ? <ClusterIcon name={item.icon} /> : null}
-              <span><strong>{item.label}</strong></span>
-            </ClusterButton>
-          </div>
-        ))}
-        {actionExecution.error ? <p role="alert" className="cluster-menu-execution-error">{actionExecution.error}</p> : null}
+        <ClusterMenuItems items={items} execution={actionExecution} onClose={() => setOpen(false)} surfaceRef={menuRef} />
       </ClusterFloatingSurface>
     </div>
   );

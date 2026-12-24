@@ -4,6 +4,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterSelect } from "../../components/ClusterSelect";
+import { DashboardLoadingState } from "../../components/LoadingState";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { VideoAnalytics } from "./YouTubeInsights";
 import { ChannelOverview } from "./YouTubeOverview";
@@ -100,7 +101,7 @@ export function YouTubeWorkspacePage() {
   const channel = overview?.channels.find((entry) => entry.id === channelId) || null;
 
   return <main className="yt" aria-label="Channels">
-    <ToolPageHeader title="Channels" icon="video" actions={overview?.configured && overview.channels.length ? <div className="yt__actions">
+    <ToolPageHeader title="Channels" actions={overview?.configured && overview.channels.length ? <div className="yt__actions">
       {overview.channels.length > 1 ? <ClusterSelect ariaLabel="Channel" value={channelId} onChange={setChannelId} options={overview.channels.map((entry) => ({ value: entry.id, label: entry.title }))} /> : null}
       <ClusterSegmentedControl label="Range" value={range} onChange={setRange} options={RANGES} />
       {overview.canManage ? <>
@@ -110,7 +111,7 @@ export function YouTubeWorkspacePage() {
     </div> : null} />
     <section className="yt__body">
       {notice ? <p className={`yt__notice yt__notice--${notice.tone}`} role="status"><span><YouTubeErrorText text={notice.text} /></span><button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><ClusterIcon name="close" /></button></p> : null}
-      {!overview ? null
+      {!overview ? notice ? null : <DashboardLoadingState label="Loading channels" />
         : !overview.configured ? overview.canManage ? <YouTubeSetup initial={overview.setup} onSaved={() => void loadOverview()} /> : <p className="yt__empty">YouTube isn't set up yet. An admin can connect the studio's channel.</p>
         : !overview.channels.length ? <div className="yt__empty">
           <p>No channels connected.</p>

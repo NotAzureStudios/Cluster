@@ -1,5 +1,5 @@
 /* v0.216 adaptive workspace width */
-.visual-overhaul-v139 .page { margin-inline: auto; padding: var(--cluster-workspace-page-pad); }
+.visual-overhaul-v139 .page { margin-inline: auto;  }
 .section-heading h2,
 .page-header h1 { font-size: clamp(22px, 1.8vw, 28px) !important; }
 .eyebrow { color: var(--cluster-workspace-faint) !important; letter-spacing: .13em !important; font-size: 10px !important; }

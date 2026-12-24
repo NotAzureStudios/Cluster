@@ -115,7 +115,7 @@
 .lib-page .library-grid-card-v219 .library-grid-name-v217 strong { font-size: 12.5px; }
 .lib-page .library-grid-card-v219 .library-grid-name-v217 span { font-size: 11px; }
 .lib-page .library-file-row-v217 { min-height: 34px; }
-.content-shell:has(.lib-page) { padding: 0 8px 8px; }
+.content-shell:has(.lib-page) { --cl-gutter: 8px; padding: 0 8px 8px; }
 .page.lib-page { padding: 0; }
 .lib-page .lib-body { border-radius: 12px; }
 

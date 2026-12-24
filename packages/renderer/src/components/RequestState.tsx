@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { apiErrorPresentation, formatApiErrorDiagnostics } from "../core/api";
-import { compactDateTime } from "../core/date-time";
 import { copyClusterText } from "../core/clipboard";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterActionMenu } from "./ClusterContextActions";
@@ -45,7 +44,6 @@ export function RequestErrorState({
     ? `Retry after ${detail.retryAfterSeconds} second${detail.retryAfterSeconds === 1 ? "" : "s"}.`
     : null;
   const primaryRetryLabel = retryLabel || (detail.recoveryKind === "refresh" ? "Refresh" : "Retry");
-  const occurred = compactDateTime(detail.occurredAt);
   const diagnostics = formatApiErrorDiagnostics(error);
 
   async function copyDiagnostics() {
@@ -74,18 +72,6 @@ export function RequestErrorState({
             {detail.issues.slice(0, 3).map((issue, index) => <li key={`${issue.path || "issue"}-${index}`}>{issue.path ? `${issue.path}: ` : ""}{issue.message}</li>)}
           </ul>
         )}
-        {(detail.operation || occurred) && (
-          <div className="cluster-request-state-context-v434" aria-label="Failure context">
-            {detail.operation ? <span><b>Operation</b><code>{detail.operation}</code></span> : null}
-            {occurred ? <span><b>Occurred</b><time dateTime={detail.occurredAt}>{occurred}</time></span> : null}
-          </div>
-        )}
-      </div>
-      <div className="cluster-request-state-meta-v394" aria-label="Error reference">
-        <code>{detail.code}</code>
-        {detail.status > 0 && <code>HTTP {detail.status}</code>}
-        {detail.requestId && <code>request {detail.requestId}</code>}
-        {detail.contractVersion && <code>contract {detail.contractVersion}</code>}
       </div>
       {hasRecoveryActions && <div className="button-row compact cluster-error-recovery-actions-v434">
         {onRetry && <ClusterButton variant="secondary" size="compact" onClick={onRetry}>{primaryRetryLabel}</ClusterButton>}
@@ -100,7 +86,7 @@ export function RequestErrorState({
             items={[{
               id: "copy-diagnostics",
               label: "Copy diagnostics",
-              description: "Copy the bounded error code, operation, timestamp, and request reference.",
+              description: [detail.code, detail.status ? `HTTP ${detail.status}` : ""].filter(Boolean).join(" · "),
               icon: "operations",
               onSelect: copyDiagnostics,
             }]}

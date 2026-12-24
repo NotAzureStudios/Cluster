@@ -11,6 +11,8 @@ import { EntityCustomFields } from "../custom-fields/EntityCustomFields";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ColorField } from "../../components/ColorField";
+import { ClusterActionMenu } from "../../components/ClusterContextActions";
+import { ClusterFilterPopover } from "../../components/ClusterFilterPopover";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { LoadingState } from "../../components/LoadingState";
 import { RequestEmptyState, RequestErrorState } from "../../components/RequestState";
@@ -566,6 +568,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
     setView("day");
   }
 
+  const calendarFilterCount = [projectFilter !== "all", typeFilter !== "all", ownerFilter !== "all", view !== "year" && !(layers.events && layers.timeline && layers.cards)].filter(Boolean).length;
   const eventTypes = ["meeting", "review", "deadline", "release", "milestone", "focus", "availability", "client", "production", "publishing", "maintenance", "other"];
 
   return (
@@ -575,35 +578,37 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
         title="Calendar"
         description="Coordinate meetings, reviews, deadlines, releases, milestones, and production commitments across the studio."
         metrics={view === "year" ? [] : [
-          { label: "Visible", value: filteredEvents.length },
-          { label: "Overlays", value: filteredEvents.filter((event) => Boolean(event.overlay)).length },
-          { label: "Conflicts", value: conflictIds.size, tone: conflictIds.size ? "warning" : "neutral" },
-          { label: "Tentative", value: filteredEvents.filter((event) => event.status === "tentative").length },
-          { label: "Recurring", value: filteredEvents.filter((event) => event.recurrenceRule).length }
+          { label: filteredEvents.length === 1 ? "event" : "events", value: filteredEvents.length },
+          { label: conflictIds.size === 1 ? "conflict" : "conflicts", value: conflictIds.size, tone: conflictIds.size ? "warning" : "neutral" },
+          { label: "tentative", value: filteredEvents.filter((event) => event.status === "tentative").length }
         ]}
-        actions={<><ClusterButton type="button" className="" onClick={() => setShowPlanningTools((value) => !value)} variant="secondary">{showPlanningTools ? "Hide planning" : "Planning tools"}</ClusterButton><ClusterButton type="button" className="" onClick={() => openSharedCalendarCreate(selectedDate || new Date())} variant="primary">New event</ClusterButton></>}
+        actions={<>
+          <ClusterActionMenu iconOnly label="More calendar actions" items={[
+            { id: "planning", label: "Planning tools", icon: "timeline", checked: showPlanningTools, disabled: view === "year", onSelect: () => setShowPlanningTools((value) => !value) },
+            { id: "subscribe", label: "Subscribe from another calendar", icon: "link", onSelect: () => setSubscribeOpen(true) },
+          ]} />
+          <ClusterButton type="button" onClick={() => openSharedCalendarCreate(selectedDate || new Date())} variant="primary"><ClusterIcon name="plus" /> New event</ClusterButton>
+        </>}
       />
       {projectFilter !== "all" && projectFilter !== "studio" ? <ProjectCollaborationStrip tool="calendar" projectId={projectFilter} activity={`Calendar · ${view}`} /> : null}
 
       {status && <StatusNote>{status}</StatusNote>}
 
       <CalendarSubscribeDialog open={subscribeOpen} onClose={() => setSubscribeOpen(false)} />
-      <div className="calendar-toolbar-v189 panel calendar-toolbar-v190">
+      <div className="cl-toolrow" role="group" aria-label="Calendar controls">
         <ClusterSegmentedControl value={view} onChange={changeCalendarView} label="Calendar view" options={(["year", "month", "week", "day", "agenda"] as const).map((item) => ({ value: item, label: levelLabel(item) }))} />
-        <div className="calendar-range-control-v189"><ClusterIconButton size="compact" label="Previous" title="Previous" onClick={() => moveWindow(-1)}><ClusterIcon name="chevron-left" /></ClusterIconButton><ClusterButton type="button" className="" onClick={() => { const now = new Date(); preferredMonthDayRef.current = now.getDate(); setAnchorDate(now); setSelectedDate(now); setSelectedDayLimit(25); overflowReturnFocusRef.current = null; }} variant="quiet" size="compact">Today</ClusterButton><ClusterIconButton size="compact" label="Next" title="Next" onClick={() => moveWindow(1)}><ClusterIcon name="chevron-right" /></ClusterIconButton><strong>{rangeLabel}</strong>
-          <label className="calendar-date-jump-v11" title="Go to date">
+        <div className="cl-toolrow__range"><ClusterIconButton size="compact" label="Previous" title="Previous" onClick={() => moveWindow(-1)}><ClusterIcon name="chevron-left" /></ClusterIconButton><ClusterButton type="button" className="" onClick={() => { const now = new Date(); preferredMonthDayRef.current = now.getDate(); setAnchorDate(now); setSelectedDate(now); setSelectedDayLimit(25); overflowReturnFocusRef.current = null; }} variant="quiet" size="compact">Today</ClusterButton><ClusterIconButton size="compact" label="Next" title="Next" onClick={() => moveWindow(1)}><ClusterIcon name="chevron-right" /></ClusterIconButton><label className="cl-toolrow__date" title="Go to date"><strong>{rangeLabel}</strong><ClusterIcon name="chevron-down" aria-hidden="true" />
             <ClusterInput type="date" aria-label="Jump to calendar date"
               value={calendarDateInputValue(anchorDate)}
+              onClick={(event) => event.currentTarget.showPicker?.()}
               onChange={(event) => jumpToCalendarDate(event.target.value)} />
           </label>
         </div>
-        <div className="calendar-filter-row-v189 calendar-filter-row-v190">
-          <ClusterSearchField value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search schedule" />
+        <ClusterSearchField className="cl-toolrow__search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Search the calendar" />
+        <ClusterFilterPopover panelClassName="cl-filterpanel" label="Filter" count={calendarFilterCount}>
           <ClusterSelect value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter calendar by project" options={[{ value: "all", label: "All projects" }, { value: "studio", label: "Studio only" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />
           <ClusterSelect value={typeFilter} onChange={setTypeFilter} ariaLabel="Filter calendar by type" options={[{ value: "all", label: "All types" }, ...eventTypes.map((type) => ({ value: type, label: levelLabel(type) }))]} />
           <ClusterSelect value={ownerFilter} onChange={setOwnerFilter} ariaLabel="Filter calendar by owner" options={[{ value: "all", label: "All owners" }, { value: "unassigned", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: displayUserName(user) }))]} />
-          <ClusterButton type="button" variant="quiet" size="compact" onClick={() => setSubscribeOpen(true)}><ClusterIcon name="link" aria-hidden="true" /> Subscribe</ClusterButton>
-        </div>
         {view !== "year" ? <div className="calendar-layer-controls-v11" role="group" aria-label="Calendar visibility layers">
           {([
             ["events", "Events"],
@@ -612,9 +617,10 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
           ] as const).map(([layer, label]) => (
             <ClusterButton key={layer} size="compact" variant="quiet"
               className="calendar-layer-toggle-v11" selected={layers[layer]} aria-pressed={layers[layer]}
-              onClick={() => toggleCalendarLayer(layer)}>{label}</ClusterButton>
+              onClick={() => toggleCalendarLayer(layer)}><ClusterIcon name={layers[layer] ? "check" : "plus"} aria-hidden="true" />{label}</ClusterButton>
           ))}
         </div> : null}
+        </ClusterFilterPopover>
       </div>
 
       {showPlanningTools && view !== "year" && <div className="calendar-planning-tools-v189"><UpcomingPanel compact /><CalendarTimelineOverlayPanel items={filteredEvents} /></div>}
@@ -677,7 +683,7 @@ export default function CalendarPage({ projects }: { projects: Project[] }) {
               className="calendar-event-next-v11" onClick={() => setSelectedDayLimit((limit) => limit + 25)}>
               Show next {Math.min(25, selectedEvents.length - selectedDayLimit)} events · {selectedEvents.length - selectedDayLimit} remaining
             </ClusterButton> : null}
-          </div><div className="calendar-inspector-summary-v189"><span><strong>{selectedEvents.length}</strong> Selected</span><span><strong>{selectedEvents.filter((event) => event.status === "tentative").length}</strong> Tentative</span><span><strong>{selectedEvents.filter((event) => conflictIds.has(event.occurrenceKey || event.id)).length}</strong> Conflicts</span></div></aside>}
+          </div>{selectedEvents.some((event) => event.status === "tentative" || conflictIds.has(event.occurrenceKey || event.id)) ? <div className="calendar-inspector-summary-v189"><span><strong>{selectedEvents.filter((event) => event.status === "tentative").length}</strong> Tentative</span><span><strong>{selectedEvents.filter((event) => conflictIds.has(event.occurrenceKey || event.id)).length}</strong> Conflicts</span></div> : null}</aside>}
       </div>
 
       {(editing || creatingDate) && <EventEditor key={`${currentUserId}:${editing?.id || "new"}:${selectedOccurrenceStart || "series"}`} event={editing} date={creatingDate} occurrenceStartsAt={selectedOccurrenceStart} projects={projects} users={users} currentUserId={currentUserId} onClose={() => { if (editing) calendarDetailHistory.closeDetail(); else setCreatingDate(null); }} onSaved={(change) => { if (change.saved) { commitEvent(change.saved); void loadEvents(true); } if (change.deletedId) removeEvent(change.deletedId); setSelectedOccurrenceStart(null); if (editing) calendarDetailHistory.closeDetail(); setCreatingDate(null); }} />}

@@ -82,4 +82,3 @@
 /* The two page-level behaviours that lived in other stylesheets under the
    old class names. */
 .whiteboard-fullscreen-v069 > .page-head { display: none; }
-.timeline-commandbar-v254 > .page-head { width: 100%; }

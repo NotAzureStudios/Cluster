@@ -2,8 +2,8 @@
 .pw { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
 .pw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.pw-head { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
-.pw-project { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 28px; padding: 0 var(--space-1-5); border: 0; border-radius: var(--cluster-radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-sm); cursor: pointer; }
+.pw-head { display: flex; align-items: center; gap: var(--space-2); min-height: 52px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.pw-project { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 60px; max-width: 220px; height: 28px; padding: 0 var(--space-1-5); border: 0; border-radius: var(--cluster-radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-sm); cursor: pointer; }
 button.pw-project:hover { background: var(--cluster-button-fill); color: var(--text); }
 .pw-project > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pw-project > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
@@ -28,11 +28,8 @@ button.pw-project:hover { background: var(--cluster-button-fill); color: var(--t
 .pw-metrics [data-tone="warning"] b { color: var(--warning, #f0b429); }
 .pw-metrics [data-tone="danger"] b { color: var(--danger); }
 
-.pw-links { display: inline-flex; gap: 2px; padding-left: var(--space-1); border-left: 1px solid var(--cluster-workbench-border); }
-.pw-links > button { height: 26px; padding: 0 8px; border: 0; border-radius: var(--cluster-radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-xs); cursor: pointer; }
-.pw-links > button:hover { background: var(--cluster-button-fill); color: var(--text); }
 
-.pw-end { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+.pw-end { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); margin-left: auto; }
 .pw-end > .cluster-button-v425, .pw-end > button { white-space: nowrap; }
 
 /* Presence: avatars and connection only, no activity sentence. */
@@ -45,9 +42,6 @@ button.pw-project:hover { background: var(--cluster-button-fill); color: var(--t
 .pw-status { padding: 6px var(--space-3); border-radius: var(--cluster-radius-control); background: var(--cluster-workbench-panel); color: var(--muted); font-size: var(--cluster-font-size-xs); }
 .pw-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-2); min-height: 0; min-width: 0; }
 
-@media (max-width: 1100px) {
-  .pw-metrics, .pw-links { display: none; }
-}
 .pw-end .cluster-button-v425 { min-height: 30px !important; height: 30px; padding-inline: 10px; font-size: var(--cluster-font-size-sm); }
 .pw-end .cluster-icon-button-v425, .pw-end button[aria-label]:has(> svg:only-child) { width: 30px; padding: 0; }
 .pw-resource .cluster-select-trigger-v227 > em { display: none; }

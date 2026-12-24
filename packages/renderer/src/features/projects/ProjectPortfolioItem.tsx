@@ -44,7 +44,7 @@ export function ProjectPortfolioItem({ project, selected, pinned, density, healt
      time to target, head count, setup gaps — with the words in tooltips.
      The whole card opens the project; star and details sit on top of it. */
   return (
-    <article data-cluster-context-row="true" data-project-id={project.id} className="pl-card" data-selected={selected || undefined} data-pinned={pinned || undefined} data-density={density} style={runtimeStyle({ "--pl-accent": project.color || "#57c1ff" })}>
+    <article data-cluster-context-row="true" data-project-id={project.id} data-open-hash={`#project/${project.id}`} className="pl-card" data-selected={selected || undefined} data-pinned={pinned || undefined} data-density={density} style={runtimeStyle({ "--pl-accent": project.color || "#57c1ff" })}>
       <ClusterButton unstyled type="button" className="pl-card__hit" aria-labelledby={typeLabel ? `${titleId} ${typeId}` : titleId} aria-describedby={summary ? summaryId : undefined} onClick={onSelect} title={`Open ${project.name}`} />
       <span className="pl-card__mark"><ResourceIdentityMark iconId={project.iconId} projectId={project.id} projectType={project.projectType} label={project.name} accentColor={project.color} /></span>
       <span className="pl-card__id">

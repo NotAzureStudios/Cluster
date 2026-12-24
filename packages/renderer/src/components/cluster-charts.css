@@ -26,7 +26,7 @@
 .cl-chart__key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
 .cl-chart__key li { display: inline-flex; align-items: center; gap: 6px; }
 .cl-chart__key b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-.cl-chart__table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cl-chart__table { position: absolute; display: block; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .cl-spark { width: 72px; height: 28px; overflow: visible; }
 .cl-spark path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
