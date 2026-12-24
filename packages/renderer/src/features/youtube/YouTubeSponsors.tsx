@@ -1,3 +1,4 @@
+import { compact } from "../../components/ClusterCharts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -6,7 +7,6 @@ import { ClusterMultiSelect } from "../../components/ClusterMultiSelect";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
-import { compact } from "./YouTubeInsights";
 
 type Results = { videoId: string; title: string; views: number; views7d: number | null; likes: number; comments: number; ctr28d: number; avgViewPercent28d: number } | null;
 type Deliverable = { id: string; kind: string; title: string; dueAt: string | null; status: string; projectId: string | null; projectName: string | null; videoId: string | null; draftUrl: string | null; draftNote: string | null; reviewNote: string | null; reviewedAt: string | null; results: Results };

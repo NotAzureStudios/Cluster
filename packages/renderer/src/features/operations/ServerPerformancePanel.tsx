@@ -7,8 +7,7 @@ import { LoadingState } from "../../components/LoadingState";
 import { HealthStrip, PipelineRail, VisualState } from "../../components/ClusterVisualIntelligence";
 import type { VisualDatum } from "../../components/visual-intelligence";
 import { RequestErrorState } from "../../components/RequestState";
-import { TelemetryTrendChart } from "../../components/TelemetryTrendChart";
-import { appendTrendSample, type TrendSample } from "../../components/telemetry-trend";
+import { ServerSpeed } from "../trends/ServerSpeed";
 import "./server-performance.css";
 import "./operations-workspaces.css";
 
@@ -37,7 +36,6 @@ function budgetValue(check: BudgetCheck) {
 
 export function ServerPerformancePanel({ compact = false }: { compact?: boolean }) {
   const [data, setData] = useState<OperationsPerformance | null>(null);
-  const [trendSamples, setTrendSamples] = useState<TrendSample[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [status, setStatus] = useState("Loading server performance…");
@@ -50,11 +48,6 @@ export function ServerPerformancePanel({ compact = false }: { compact?: boolean 
       setError(null);
       const result = await queryApi<OperationsPerformance>("/api/admin/operations/performance", { staleMs: 10_000, maxAgeMs: 45_000, persist: false, tags: ["operations", "performance"] });
       setData(result);
-      setTrendSamples((samples) => appendTrendSample(samples, {
-        at: Date.parse(result.generatedAt),
-        requestP95Ms: result.runtime?.requests?.p95Ms ?? null,
-        databaseP95Ms: result.databaseQueries?.p95Ms ?? null,
-      }));
       setStatus(`Updated ${new Date(result.generatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
     } catch (error) {
       setError(error);
@@ -98,7 +91,7 @@ export function ServerPerformancePanel({ compact = false }: { compact?: boolean 
           {!compact ? <PipelineRail items={operationsPipeline} label="Operational request path" /> : null}
         </div>
       </VisualState>
-      {!compact ? <TelemetryTrendChart samples={trendSamples} /> : null}
+      {!compact ? <ServerSpeed /> : null}
       {!compact && topRoutes.length > 0 && <ClusterVisualRankedBars label="Slowest API routes · p95" rows={topRoutes.filter((route) => Number.isFinite(route.p95Ms)).map((route) => ({ id: route.route, label: route.route, value: route.p95Ms }))} formatValue={(value) => ms(value)} tone="warning" />}
       <details className="cluster-visual-advanced"><summary>Technical server metrics</summary><div className="cluster-visual-advanced__body"><div className="server-performance-kpis-v387">
         <article><span>Request p95 / p99</span><strong>{ms(data?.runtime?.requests?.p95Ms)} / {ms(data?.runtime?.requests?.p99Ms)}</strong></article>

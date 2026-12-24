@@ -1,13 +1,12 @@
+import { change, Delta, Headline as Sentence, HourBars, Kpi, Ring, Sparkline, StackedArea, type Line, compact } from "../../components/ClusterCharts";
+import { channelTrafficLines } from "./youtube-source-colors";
 import { useMemo, useState, type ReactNode } from "react";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
-import { Columns, duration, SOURCE, type ChannelReport } from "./YouTubeAnalyticsTabs";
-import { HourBars, Ring, sourceColor, Sparkline, StackedArea, type Line } from "./YouTubeCharts";
-import { compact } from "./YouTubeInsights";
+import { Columns, duration, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import { shortDate, type Analytics, type Live, type Tab } from "./youtube-types";
 
 const ordinal = (value: number) => `${value}${value % 100 >= 11 && value % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][value % 10] || "th"}`;
 const age = (hours: number) => hours < 48 ? `${Math.max(1, hours)} hour${hours === 1 ? "" : "s"}` : `${Math.round(hours / 24)} days`;
-const change = (now: number, before: number | undefined | null) => before ? Math.round(((now - before) / Math.abs(before)) * 100) : null;
 
 /** What happened, in a sentence, with the number that matters first. */
 function Headline({ analytics, live, onOpen, onTab }: { analytics: Analytics; live: Live | null; onOpen: (videoId: string) => void; onTab: (tab: Tab) => void }) {
@@ -16,15 +15,10 @@ function Headline({ analytics, live, onOpen, onTab }: { analytics: Analytics; li
   const ranking = live?.ranking;
   const parts: ReactNode[] = [];
   parts.push(delta == null ? <><b>{compact(current.views)} views</b>{analytics.days ? ` in ${analytics.days === 365 ? "a year" : `${analytics.days} days`}` : " so far"}</>
-    : delta === 0 ? <>Views are <b>level</b> with the {analytics.days} days before</> : <>Views are <b data-tone={delta > 0 ? "up" : "down"}>{delta > 0 ? "up" : "down"} {Math.abs(delta)}%</b> on the {analytics.days === 365 ? "year" : `${analytics.days} days`} before</>);
+    : delta === 0 ? <>Views are <b>level</b> with the {analytics.days} days before</> : <>Views are <b data-tone={delta > 0 ? "good" : "bad"}>{delta > 0 ? "up" : "down"} {Math.abs(delta)}%</b> on the {analytics.days === 365 ? "year" : `${analytics.days} days`} before</>);
   if (ranking) parts.push(<>the latest {ranking.short ? "Short" : "video"} is <button type="button" onClick={() => onOpen(ranking.videoId)}>{ordinal(ranking.rank)} of {ranking.of}</button></>);
   if (analytics.questions) parts.push(<><button type="button" onClick={() => onTab("comments")}>{analytics.questions} question{analytics.questions === 1 ? "" : "s"}</button> to answer</>);
-  return <p className="yt__headline">{parts.map((part, index) => <span key={index}>{index ? (index === parts.length - 1 ? " and " : ", ") : ""}{part}</span>)}.</p>;
-}
-
-function Kpi({ label, value, delta, note, children }: { label: string; value: string; delta?: number | null; note?: string; children?: ReactNode }) {
-  return <div className="yt__kpi"><div><small>{label}</small><b>{value}</b>
-    {delta != null ? <span data-tone={delta > 0 ? "up" : delta < 0 ? "down" : "flat"}>{delta > 0 ? "▲" : delta < 0 ? "▼" : ""} {Math.abs(delta)}%</span> : note ? <span>{note}</span> : null}</div>{children}</div>;
+  return <Sentence parts={parts} />;
 }
 
 /** The chart first and biggest, the numbers that explain it beside it, then what's happening now. */
@@ -34,18 +28,7 @@ export function ChannelOverview({ analytics, report, live, onOpen, onTab, childr
   const unit = analytics.series[0]?.unit || "day";
   const days = analytics.series.map((row) => row.day);
   const split = report?.trafficDaily;
-  const lines = useMemo<Line[]>(() => {
-    if (!split?.sources.length) return [];
-    // Sources without a color of their own are drawn as one "Other".
-    const other = new Array<number>(split.days.length).fill(0);
-    const named = split.sources.flatMap((entry) => {
-      const color = sourceColor(entry.source);
-      if (color !== "var(--yt-other)") return [{ key: entry.source, label: SOURCE(entry.source), color, values: entry.views }];
-      entry.views.forEach((value, index) => { other[index] += value; });
-      return [];
-    }).sort((a, b) => a.color.localeCompare(b.color));
-    return [...named, ...(other.some(Boolean) ? [{ key: "OTHER", label: "Other", color: "var(--yt-other)", values: other }] : [])];
-  }, [split]);
+  const lines = useMemo<Line[]>(() => channelTrafficLines(split)?.lines || [], [split]);
   const impressions = analytics.videos.reduce((sum, video) => sum + video.impressions28d, 0);
   const clicked = impressions ? analytics.videos.reduce((sum, video) => sum + video.impressions28d * video.ctr28d, 0) / impressions : 0;
   const watched = Number(report?.totals?.averageViewPercentage) || 0;
@@ -61,14 +44,14 @@ export function ChannelOverview({ analytics, report, live, onOpen, onTab, childr
         </header>
         {metric === "subscribers" ? <Columns rows={analytics.series.map((row) => ({ day: row.day, value: row.subscribers }))} unit={unit} format={compact} />
           : metric === "views" && lines.length && split ? <StackedArea key="split" days={split.days} unit={split.unit} lines={lines} label="Views by source" />
-          : days.length > 1 ? <StackedArea key={metric} days={days} unit={unit} lines={[{ key: metric, label: metric === "views" ? "Views" : "Watch time", color: "var(--yt-s1)", values: analytics.series.map((row) => row[metric]) }]} format={metric === "views" ? compact : hours} label={metric === "views" ? "Views" : "Watch time"} />
+          : days.length > 1 ? <StackedArea key={metric} days={days} unit={unit} lines={[{ key: metric, label: metric === "views" ? "Views" : "Watch time", color: "var(--cl-series-1)", values: analytics.series.map((row) => row[metric]) }]} format={metric === "views" ? compact : hours} label={metric === "views" ? "Views" : "Watch time"} />
           : <p className="muted">No daily numbers yet.</p>}
       </section>
       <div className="yt__kpis">
-        <Kpi label="Watch time" value={`${compact(current.watchHours)} h`} delta={change(current.watchHours, previous?.watchHours)}><Sparkline values={analytics.series.map((row) => row.watchMinutes)} /></Kpi>
-        <Kpi label="Subscribers" value={`${current.subscribers >= 0 ? "+" : ""}${compact(current.subscribers)}`} delta={change(current.subscribers, previous?.subscribers)}><Sparkline values={analytics.series.map((row) => row.subscribers)} /></Kpi>
-        <Kpi label="Average viewed" value={watched ? `${Math.round(watched)}%` : "—"} note={`${duration(current.avgViewSeconds)} a view`}>{watched ? <Ring percent={watched} /> : null}</Kpi>
-        <Kpi label="Click-through" value={clicked ? `${clicked.toFixed(1)}%` : "—"} note={impressions ? `${compact(impressions)} shown, 28 days` : "28 days"} />
+        <Kpi label="Watch time" value={`${compact(current.watchHours)} h`} detail={<Delta now={current.watchHours} before={previous?.watchHours} />}><Sparkline values={analytics.series.map((row) => row.watchMinutes)} /></Kpi>
+        <Kpi label="Subscribers" value={`${current.subscribers >= 0 ? "+" : ""}${compact(current.subscribers)}`} detail={<Delta now={current.subscribers} before={previous?.subscribers} />}><Sparkline values={analytics.series.map((row) => row.subscribers)} /></Kpi>
+        <Kpi label="Average viewed" value={watched ? `${Math.round(watched)}%` : "—"} detail={`${duration(current.avgViewSeconds)} a view`}>{watched ? <Ring percent={watched} /> : null}</Kpi>
+        <Kpi label="Click-through" value={clicked ? `${clicked.toFixed(1)}%` : "—"} detail={impressions ? `${compact(impressions)} shown, 28 days` : "28 days"} />
       </div>
     </div>
     <div className="yt__now">

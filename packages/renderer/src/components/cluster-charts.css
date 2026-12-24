@@ -1,0 +1,58 @@
+/* Cluster's charts. Series colors are stepped separately for light and dark panels and
+   checked for color-blind separation in this order; keep the order. */
+:root { --cl-series-1: #338ced; --cl-series-2: #e76624; --cl-series-3: #00a888; --cl-series-4: #d28e05; --cl-series-5: #e24d8b; --cl-series-6: #0aac23; --cl-series-7: #9887ef; --cl-series-8: #eb6263; --cl-series-other: #7d858c; }
+:root[data-theme="light"] { --cl-series-1: #257de0; --cl-series-2: #f47230; --cl-series-3: #00b894; --cl-series-4: #f2a600; --cl-series-5: #ee7fac; --cl-series-6: #008a17; --cl-series-7: #6a4ce2; --cl-series-8: #ec4647; --cl-series-other: #8a9299; }
+
+.cl-chart { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; min-width: 0; }
+.cl-chart[data-size="small"] { flex: 1; min-height: 0; padding-top: 7px; grid-template-rows: minmax(0, 1fr) auto; }
+.cl-chart[data-size="small"] .cl-chart__plot { height: auto; min-height: 40px; }
+.cl-chart__point { stroke: currentColor; stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cl-chart__y { display: flex; flex-direction: column; justify-content: space-between; margin: -7px 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.cl-chart__plot { position: relative; height: clamp(180px, 26vh, 300px); min-width: 0; touch-action: pan-y; }
+.cl-chart__plot > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cl-chart__grid { stroke: color-mix(in srgb, var(--text) 9%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.cl-chart__line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cl-chart__area { fill: currentColor; opacity: .26; }
+.cl-chart__draw { animation: cl-chart-draw .55s cubic-bezier(.2, .7, .2, 1) both; transform-origin: 0 100%; }
+@keyframes cl-chart-draw { from { transform: scaleY(0); } }
+.cl-chart__x { display: flex; grid-column: 2; justify-content: space-between; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.cl-chart__cross { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 40%, transparent); pointer-events: none; }
+.cl-chart__tip { position: absolute; z-index: 2; top: 0; display: grid; gap: 3px; min-width: 150px; max-width: 240px; padding: 8px 10px; border: 1px solid var(--cluster-border, var(--border)); border-radius: 8px; background: var(--cluster-surface-1); box-shadow: 0 8px 24px rgb(0 0 0 / .28); font-size: 12px; pointer-events: none; transform: translateX(10px); }
+.cl-chart__tip[data-side="left"] { transform: translateX(calc(-100% - 10px)); }
+.cl-chart__tip span { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cl-chart__tip em { margin-left: auto; padding-left: 10px; font-style: normal; font-variant-numeric: tabular-nums; }
+.cl-chart__tip i, .cl-chart__key i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.cl-chart__tip .cl-chart__total { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--cluster-border, var(--border)); font-weight: 600; }
+.cl-chart__key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.cl-chart__key li { display: inline-flex; align-items: center; gap: 6px; }
+.cl-chart__key b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.cl-chart__table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.cl-spark { width: 72px; height: 28px; overflow: visible; }
+.cl-spark path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cl-ring { width: 38px; height: 38px; }
+.cl-ring circle { fill: none; stroke: color-mix(in srgb, var(--text) 10%, transparent); stroke-width: 4; }
+.cl-ring circle + circle { stroke: var(--accent); stroke-linecap: round; }
+
+.cl-hours { display: grid; gap: 6px; }
+.cl-hours > div { display: flex; align-items: flex-end; height: 84px; }
+.cl-hours > div > span { display: flex; flex: 1; align-items: flex-end; height: 100%; padding: 0 1px; }
+.cl-hours > div i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .8; }
+.cl-hours [data-on] i { opacity: 1; }
+.cl-hours p { display: flex; justify-content: space-between; margin: 0; color: var(--muted); font-size: 11px; }
+.cl-hours p b { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .cl-chart__draw { animation: none; } }
+
+/* A number with its change, and its shape beside it. */
+.cl-kpi { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 12px 16px; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.cl-kpi > div { display: grid; min-width: 0; }
+.cl-kpi small, .cl-kpi span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cl-kpi b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.cl-delta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cl-delta[data-tone="good"], .cl-kpi .cl-delta[data-tone="good"] { color: var(--success, #3ecf8e); }
+.cl-delta[data-tone="bad"], .cl-kpi .cl-delta[data-tone="bad"] { color: var(--danger, #ff6b6b); }
+.cl-headline { margin: 2px 0; font-size: 15px; line-height: 1.5; }
+.cl-headline b[data-tone="good"] { color: var(--success, #3ecf8e); }
+.cl-headline b[data-tone="bad"] { color: var(--danger, #ff6b6b); }
+.cl-headline button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.cl-headline button:hover { text-decoration: underline; }

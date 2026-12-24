@@ -1,3 +1,4 @@
+import { WorkTrendPanel } from "../trends/TrendPanels";
 import { CLUSTER_PROJECT_STATUSES, PROJECT_DATA_FIELDS, clusterDataDerivedSemanticFields, clusterDataSelectionSetFilterGroup, createClusterDataViewLayout, evaluateClusterDataDerivedFields, mergeClusterDataFilterGroups, normalizeClusterDataSorts, planClusterDataDerivedFields, type ClusterDataDerivedField, type ClusterDataExportDelivery, type ClusterDataExportFormat, type ClusterDataGroup, type ClusterDataProjection, type ClusterDataQuery, type ClusterDataSelection, type ClusterDataSelectionSet, type ClusterDataSort, type ClusterDataViewLayout, type ClusterProjectStatus, type ClusterSavedDataView, type ClusterSemanticField } from "@cluster/shared";
 import { ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { DataViewAggregationStrip, DataViewDerivedFieldBuilder, DataViewFacetBar, DataViewGroupControl, DataViewProjection, DataViewProjectionComposer, DataViewSelectionBar, DataViewSelectionSetBar, selectedDataSummary, useDataViewDrilldownHistory } from "../../components/DataView";
@@ -864,6 +865,7 @@ export function ProjectsPage({ projects, whiteboards, onOpenBoard, onOpenWhitebo
           <ClusterButton unstyled type="button" className={`pl-type ${!typeFilter ? "is-active" : ""}`} aria-pressed={!typeFilter} onClick={() => setTypeFilter("")}>All types<span>{facts.length}</span></ClusterButton>
           {typeCounts.map(([label, count]) => <ClusterButton unstyled type="button" key={label} className={`pl-type ${typeFilter === label ? "is-active" : ""}`} aria-pressed={typeFilter === label} onClick={() => setTypeFilter(typeFilter === label ? "" : label)}>{label}<span>{count}</span></ClusterButton>)}
           </nav> : null}
+          <WorkTrendPanel />
           <div className={`pl-work ${inspectorOpen ? "has-inspector" : ""}`.trim()}>
             <section className="pl-index" aria-label="Project list">
               {viewMode === "table" ? <>

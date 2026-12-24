@@ -1,3 +1,4 @@
+import { buildTrend, projectGroups, trendQuery, trendWindow, type TrendGroup } from "../../core/trend-series.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AuthorizationService } from "../access/authorization.js";
@@ -210,6 +211,27 @@ app.get("/api/time/entries", async (request) => {
   const entries = await prisma.timeEntry.findMany({ where, include: timeEntryInclude, orderBy: { startedAt: "desc" }, take: 1000 });
   const visibleEntries = await filterVisibleTimeEntries(request, entries as any[]);
   return visibleEntries.map(serializeTimeEntry);
+});
+// Logged hours over time, by project or (for managers) by person, against the stretch before.
+app.get("/api/time/trend", async (request, reply) => {
+  const currentUser = await getCurrentUser(request);
+  if (!currentUser) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
+  const query = trendQuery.extend({ projectId: z.string().max(128).optional(), userId: z.string().max(128).optional(), scope: z.enum(["me", "studio"]).default("me"), by: z.enum(["project", "person"]).default("project") }).parse(request.query || {});
+  const decorated = await decorateUserForClient(currentUser);
+  const canManage = Boolean(decorated?.isAdmin || hasToolPermission(currentUser, decorated?.workspaceRole, "scheduler", "manage"));
+  if (!canManage && query.userId && query.userId !== currentUser.id) return reply.code(403).send({ ok: false, code: "TIME_MANAGE_REQUIRED", error: "Only managers can see someone else's hours." });
+  const userId = query.userId || (canManage && query.scope === "studio" ? null : currentUser.id);
+  const window = trendWindow(query.days, query.tz);
+  const entries = await filterVisibleTimeEntries(request, await prisma.timeEntry.findMany({ where: { startedAt: { gte: window.since }, ...(userId ? { userId } : {}), ...(query.projectId ? { projectId: query.projectId } : {}) }, include: timeEntryInclude, orderBy: { startedAt: "desc" }, take: 10_000 }) as any[]);
+  const people = query.by === "person" && !userId;
+  const users = await prisma.user.findMany({ where: userId ? { id: userId } : { archived: false }, select: { id: true, displayName: true, preferredName: true, username: true, employment: { select: { capacityHours: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const groups = people ? new Map<string, TrendGroup>(users.map((user: any, index: number) => [String(user.id), { label: user.preferredName || user.displayName || user.username, slot: (index % 8) + 1 }])) : await projectGroups(prisma, [...new Set<string>((entries as any[]).map((entry) => entry.projectId).filter(Boolean))]);
+  if (!people) groups.set("other", { label: "Other and no project" });
+  const trend = buildTrend((entries as any[]).map((entry) => ({ at: new Date(entry.startedAt), key: people ? entry.userId : entry.projectId, value: netEntryMinutes(entry) })), groups, window, query.tz);
+  // Weekly capacity spread over the days shown; only meaningful for someone whose hours are set.
+  const weekly = userId ? users[0]?.employment?.capacityHours : null;
+  reply.header("Cache-Control", "private, no-store");
+  return { ok: true, ...trend, canManage, scope: userId ? "me" : "studio", capacityMinutes: weekly ? Math.round((Number(weekly) * 60 * query.days) / 7) : null };
 });
 app.get("/api/time/summary", async (request) => {
   const currentUser = await getCurrentUser(request);

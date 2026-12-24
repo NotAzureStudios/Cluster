@@ -1,0 +1,30 @@
+/* Chart widgets: the number on the left and the chart beside it when medium, on top when there's height. */
+.hwc { display: grid; flex: 1; grid-template-columns: minmax(84px, auto) minmax(0, 1fr); gap: 6px 16px; min-height: 0; }
+.hwc:is([data-size="large"], [data-size="xlarge"]) { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.hwc-head { display: grid; align-content: start; }
+.hwc-head > strong { font-size: 1.7rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.hwc-head > strong em { color: var(--muted); font-size: 1rem; font-style: normal; font-weight: 500; }
+.hwc-head > span { color: var(--muted); font-size: var(--cluster-font-size-xs, .72rem); }
+.hwc[data-size="medium"] .hwc-head { max-width: 118px; }
+.hwc-chart { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.hwc-chart .cl-hours { flex: 1; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.hwc-chart .cl-hours > div { height: auto; min-height: 36px; }
+.hwc-chart .cl-chart__key { flex: none; max-height: 34px; overflow: hidden; font-size: 11px; }
+.hwc-chart .hw-rows { flex: none; }
+.hwc-spark { flex: 1; width: 100%; height: auto; min-height: 24px; max-height: 56px; margin-top: auto; }
+.hw-hero { position: relative; }
+.hwc-inline { position: absolute; top: 6px; right: 0; width: 64px; height: 26px; }
+.hwc-title { display: -webkit-box; margin: auto 0 0; overflow: hidden; font-size: 12px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hwc-rank { display: grid; align-content: start; gap: 2px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.hwc-rank button { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 48px; align-items: center; gap: 8px; width: 100%; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.hwc-rank button:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.hwc-rank button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hwc-rank button > i { display: block; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--text) 7%, transparent); }
+.hwc-rank button > i > i { display: block; height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--text) 28%, transparent); }
+.hwc-rank b { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.hwc-rank [data-latest] { font-weight: 700; }
+.hwc-rank [data-latest] button > i > i { background: var(--accent); }
+.hwc-videos { display: grid; align-content: start; gap: 12px; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.hwc-videos > li > button { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 0 0 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.hwc-videos > li > button span { flex: none; color: var(--muted); font-size: 12px; }
+.hwc-videos > li > button strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

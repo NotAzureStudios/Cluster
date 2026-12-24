@@ -1,3 +1,4 @@
+import { compact } from "../../components/ClusterCharts";
 import { useCallback, useEffect, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -6,7 +7,6 @@ import { ClusterSegmentedControl } from "../../components/ClusterSegmentedContro
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
-import { compact } from "./YouTubeInsights";
 import { StepsEditor, VideoTimeline, type Timeline } from "./YouTubeTimeline";
 
 const shortDate = (value: string | null | undefined, withYear = false) => value ? new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) }) : "";

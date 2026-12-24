@@ -1,3 +1,4 @@
+import { HoursTrendPanel, WorkTrendPanel } from "../trends/TrendPanels";
 import { CLUSTER_WORKFLOW_RELATIONSHIP_META, type ClusterProjectTypeDefinition, type ClusterWorkflowRelationship } from "@cluster/shared";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { api, queryApi } from "../../core/api";
@@ -229,7 +230,9 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
         </section>
         </div>
         <div className="pv-col">
+        <WorkTrendPanel projectId={project.id} />
         <ProjectYouTubeCard projectId={project.id} isVideo={isVideoType} />
+        <HoursTrendPanel projectId={project.id} quiet />
         <section className="pv-card">
           <header><h3>Activity</h3>{newActivity ? <span className="pv-count pv-count--new">{newActivity} new</span> : null}{attentionItems.length ? null : <ClusterIconButton size="compact" className="pv-refresh" label={loading ? "Refreshing" : "Refresh"} disabled={loading} onClick={onRefresh}><ClusterIcon name="refresh" /></ClusterIconButton>}</header>
           {dashboard?.activity.length

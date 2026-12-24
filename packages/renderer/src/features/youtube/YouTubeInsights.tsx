@@ -1,8 +1,9 @@
+import { HourBars, type Hour, compact } from "../../components/ClusterCharts";
+import { SOURCE, sourceColor } from "./youtube-source-colors";
 import { useCallback, useEffect, useState } from "react";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
-import { AudiencePanels, Bars, duration, SOURCE, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
+import { AudiencePanels, Bars, duration, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import { CommentsInbox, PublishChecklist } from "./YouTubeWorkTabs";
-import { HourBars, sourceColor, type Hour } from "./YouTubeCharts";
 import { VideoDetailsEditor } from "./YouTubeStudio";
 import { VideoTimeline, type Timeline } from "./YouTubeTimeline";
 import { dateTime, type Channel, type Video } from "./youtube-types";
@@ -16,8 +17,6 @@ type Retention = { at: number; watching: number; relative: number };
 type VideoReport = Pick<ChannelReport, "demographics" | "countries" | "devices" | "os" | "playback" | "subscribed" | "sharing"> & {
   retention: Retention[]; traffic: Traffic[]; search: Search[]; totals: Record<string, number> | null;
 };
-
-export const compact = (value: number) => Intl.NumberFormat(undefined, { notation: value >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
 
 /** A first week compared with the channel's usual first week. */
 export function OutlierBadge({ score, settled }: { score: number | null; settled: boolean }) {

@@ -1,5 +1,5 @@
-import { compact } from "./YouTubeInsights";
-import { sourceColor } from "./YouTubeCharts";
+import { compact } from "../../components/ClusterCharts";
+import { humanize, named, SOURCE, sourceColor } from "./youtube-source-colors";
 
 type Row = Record<string, string | number | null>;
 export type ChannelReport = {
@@ -15,17 +15,7 @@ const num = (value: unknown) => Number(value) || 0;
 const percent = (value: number) => `${value >= 10 ? Math.round(value) : value.toFixed(1)}%`;
 const money = (value: number) => Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: value >= 1000 ? 0 : 2 }).format(value);
 export const duration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
-const humanize = (code: string) => { const text = code.toLowerCase().replace(/_/g, " "); return text.charAt(0).toUpperCase() + text.slice(1); };
-const named = (names: Record<string, string>) => (code: unknown) => names[String(code)] || humanize(String(code));
 
-export const SOURCE = named({
-  YT_SEARCH: "YouTube search", RELATED_VIDEO: "Suggested videos", SUBSCRIBER: "Browse features", EXT_URL: "External",
-  NO_LINK_OTHER: "Direct or unknown", NO_LINK_EMBEDDED: "Embedded", NOTIFICATION: "Notifications", PLAYLIST: "Playlists",
-  YT_PLAYLIST_PAGE: "Playlist pages", YT_CHANNEL: "Channel pages", YT_OTHER_PAGE: "Other YouTube pages", END_SCREEN: "End screens",
-  ANNOTATION: "Cards", CAMPAIGN_CARD: "Campaign cards", SHORTS: "Shorts feed", HASHTAGS: "Hashtag pages", SOUND_PAGE: "Sound pages",
-  ADVERTISING: "Ads", PROMOTED: "Promoted", LIVE_REDIRECT: "Live redirects", IMMERSIVE_LIVE: "Live feed", SHORTS_CONTENT_LINKS: "Shorts links",
-  RELATED_VIDEO_SHORTS: "Suggested Shorts", VIDEO_REMIXES: "Remixes",
-});
 const DEVICE = named({ DESKTOP: "Computer", MOBILE: "Phone", TABLET: "Tablet", TV: "TV", GAME_CONSOLE: "Game console", UNKNOWN_PLATFORM: "Other" });
 const OS = named({ IOS: "iOS", MACINTOSH: "macOS", ANDROID: "Android", WINDOWS: "Windows", LINUX: "Linux", CHROMECAST: "Chromecast", PLAYSTATION: "PlayStation", XBOX: "Xbox", SMART_TV: "Smart TV", WEBOS: "webOS", TIZEN: "Tizen", ROKU: "Roku", FIRE_OS: "Fire OS" });
 const PLAYBACK = named({ WATCH: "Watch page", EMBEDDED: "Embedded on sites", CHANNEL: "Channel page", BROWSE: "Home and browse", SEARCH: "Search results", YT_OTHER: "Other YouTube pages", SHORTS: "Shorts feed", EXTERNAL_APP: "Other apps", MOBILE: "Mobile" });

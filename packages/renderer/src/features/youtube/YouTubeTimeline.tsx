@@ -5,6 +5,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterModal } from "../../components/ClusterModal";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { shortDate } from "./youtube-types";
+import "./youtube-timeline.css";
 
 export type TimelineStep = { key: string; label: string; done: boolean; at: string | null; auto: boolean };
 export type Timeline = { steps: TimelineStep[]; current: string | null };

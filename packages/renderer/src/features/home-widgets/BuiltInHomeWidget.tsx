@@ -11,6 +11,7 @@ import { useHomeScopedCounts } from "./home-scoped-aggregate";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { InlineLoadingState } from "../../components/LoadingState";
 import { RequestStatusLine } from "../../components/RequestState";
+import { ChartHomeWidget, HoursSpark, isChartWidget } from "./ChartHomeWidgets";
 import { CREATE_MODE_CATALOG } from "../create/create-mode-catalog";
 import { filterHomeWidgetItems, homeWidgetNeedsScopedAggregates, HOME_SCOPED_AGGREGATES_UNAVAILABLE, type HomeWidgetRuntimeContext } from "./home-widget-runtime-policy";
 
@@ -48,6 +49,8 @@ export type BuiltInHomeWidgetActions = {
   tickets: () => void;
   activity: () => void;
   admin: () => void;
+  channels: () => void;
+  inventory: () => void;
   quickCreate: (mode: QuickCreateMode) => void;
   work: (target: ClusterWorkNavigationTarget) => void;
 };
@@ -66,7 +69,7 @@ function tone(value: number, kind: Tone): Tone | undefined {
   return value > 0 ? kind : undefined;
 }
 
-function Card({ id, size, status, title, count, onOpen, filtered, children, className = "" }: {
+export function Card({ id, size, status, title, count, onOpen, filtered, children, className = "" }: {
   id: DashboardWidgetKey;
   size: HomeWidgetSize;
   status?: HomeWidgetRuntimeStatus;
@@ -96,8 +99,8 @@ function Card({ id, size, status, title, count, onOpen, filtered, children, clas
   );
 }
 
-function Hero({ value, label, tone: heroTone }: { value: string | number; label: string; tone?: Tone }) {
-  return <div className="hw-hero" data-tone={heroTone}><strong>{value}</strong><span>{label}</span></div>;
+function Hero({ value, label, tone: heroTone, trend }: { value: string | number; label: string; tone?: Tone; trend?: ReactNode }) {
+  return <div className="hw-hero" data-tone={heroTone}><strong>{value}</strong><span>{label}</span>{trend}</div>;
 }
 
 function Stats({ items }: { items: Stat[] }) {
@@ -127,7 +130,7 @@ function Rows({ items, limit, empty, onOpen }: { items: HomeWidgetListItem[]; li
 /** The common shape: a glance number when small, stats and rows as it grows. */
 function Summary({ size, hero, stats = [], bar, list, empty, onOpenItem, footer }: {
   size: HomeWidgetSize;
-  hero?: { value: string | number; label: string; tone?: Tone };
+  hero?: { value: string | number; label: string; tone?: Tone; trend?: ReactNode };
   stats?: Stat[];
   bar?: ReactNode;
   list?: HomeWidgetListItem[];
@@ -209,6 +212,8 @@ export function BuiltInHomeWidget({ id, size, data, actions, note, onNoteChange,
     </>
     : <Summary {...props} />;
 
+  if (isChartWidget(id)) return <ChartHomeWidget id={id} size={size} config={config} runtimeContext={runtimeContext} actions={actions} />;
+
   switch (id) {
     case "clock":
       return <Card id={id} size={size} className="hw-card-clock"><LocalClock size={size} config={config} /></Card>;
@@ -244,7 +249,7 @@ export function BuiltInHomeWidget({ id, size, data, actions, note, onNoteChange,
         list: d.upcoming, empty: "Nothing coming up", onOpenItem: (item) => open(item, actions.myWork) }) });
     case "scheduler":
       return card({ title: d.scheduler.active ? "On the clock" : "Time", onOpen: actions.scheduler, children: summary({ size,
-        hero: { value: d.scheduler.week, label: "This week", tone: d.scheduler.active ? "good" : undefined },
+        hero: { value: d.scheduler.week, label: "This week", tone: d.scheduler.active ? "good" : undefined, trend: <HoursSpark /> },
         stats: size === "small" ? [] : [{ label: "Running", value: d.scheduler.running }, { label: "Today", value: d.scheduler.today.length }],
         list: size === "large" ? d.scheduler.today : undefined, empty: "Nothing scheduled", onOpenItem: (item) => open(item, actions.scheduler),
         footer: <ClusterButton variant={d.scheduler.active ? "danger" : "primary"} size="compact" onClick={onClock}>{d.scheduler.active ? "Clock out" : "Clock in"}</ClusterButton> }) });

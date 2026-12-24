@@ -1,3 +1,4 @@
+import { TicketTrendPanel } from "../trends/TrendPanels";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { CLUSTER_TICKET_WORKSPACE_EVENT, hasPendingTicketWorkspaceContext } from "./ticket-navigation";
 import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
@@ -87,7 +88,7 @@ function TicketInbox({ currentUserId, switcher }: { currentUserId: string; switc
           <small>{[row.assignee?.name || row.team?.name || row.department?.name || "Unassigned", row.project?.name, row.contactName].filter(Boolean).join(" · ")}</small>
         </button></li>)}</ul>}
     </aside>
-    {openId ? <TicketThread key={openId} id={openId} currentUserId={currentUserId} manager={manager} onChanged={load} /> : <div className="tix__empty tix__none">Pick a ticket.</div>}
+    {openId ? <TicketThread key={openId} id={openId} currentUserId={currentUserId} manager={manager} onChanged={load} /> : <div className="tix__none"><TicketTrendPanel fallback={<div className="tix__empty">Pick a ticket.</div>} /></div>}
   </main>;
 }
 

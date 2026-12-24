@@ -1,8 +1,8 @@
+import { compact } from "../../components/ClusterCharts";
 import { useEffect, useMemo, useState } from "react";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { LibraryIcon } from "../../components/LibraryIcon";
 import { api, apiErrorPresentation } from "../../core/api";
-import { compact } from "./YouTubeInsights";
 import { Tile } from "./YouTubeAnalyticsTabs";
 import { CommentCard, ProductionPlans } from "./YouTubeChannelWork";
 import { CommentThread } from "./YouTubeStudio";

@@ -1,3 +1,4 @@
+import { ServerSpeed } from "../trends/ServerSpeed";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
@@ -215,6 +216,7 @@ export function OperationsSystemsPanel() {
         {accelerationCheck ? <div className="ao-chips">{accelerationCheck.steps.map((step) => <span key={step.command} className="ao-chip" data-tone={step.ok ? "good" : "danger"}><span>{step.command}</span><b>{step.ok ? "✓" : "✕"}</b></span>)}</div> : null}
       </section> : null}
 
+      <ServerSpeed />
       <div className="ao-grid">
         <section className="ao-card" aria-label="Registered sync clients">
           <h3 className="ao-card__title">Clients <small>{clients?.total ?? ""}</small>

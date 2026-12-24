@@ -41,12 +41,14 @@ export type HomeWidgetRegistryEntry = DashboardWidgetDefinition & {
   defaultSize: HomeWidgetSize;
   sizes: HomeWidgetSize[];
   configuration: HomeWidgetConfigCapability[];
+  /** Charts: a fixed set of periods, and only the scopes the numbers can be split by. */
+  scopes?: HomeWidgetContextMode[];
 };
 
 const ALL_SIZES: HomeWidgetSize[] = ["small", "medium", "large", "xlarge"];
 const LIST_OPTIONS: HomeWidgetConfigCapability[] = ["context", "timeRange", "filter"];
 
-const CATALOG: Record<DashboardWidgetKey, { icon: ClusterIconName; defaultSize: HomeWidgetSize; sizes?: HomeWidgetSize[]; configuration?: HomeWidgetConfigCapability[] }> = {
+const CATALOG: Record<DashboardWidgetKey, { icon: ClusterIconName; defaultSize: HomeWidgetSize; sizes?: HomeWidgetSize[]; configuration?: HomeWidgetConfigCapability[]; scopes?: HomeWidgetContextMode[] }> = {
   brief: { icon: "warning", defaultSize: "medium", sizes: ["small", "medium", "large"] },
   roleFocus: { icon: "work", defaultSize: "large", configuration: ["timeRange", "filter"] },
   upcoming: { icon: "calendar", defaultSize: "large", configuration: LIST_OPTIONS },
@@ -67,6 +69,15 @@ const CATALOG: Record<DashboardWidgetKey, { icon: ClusterIconName; defaultSize: 
   clock: { icon: "clock", defaultSize: "small", sizes: ["small", "medium"], configuration: ["clockFormat"] },
   note: { icon: "note", defaultSize: "small", sizes: ["small", "medium", "large"], configuration: ["noteTitle"] },
   adminOverview: { icon: "settings", defaultSize: "small", sizes: ["small", "medium", "large"] },
+  workTrend: { icon: "chart", defaultSize: "medium", configuration: ["context", "timeRange"], scopes: ["studio", "current-project", "project"] },
+  hoursTrend: { icon: "clock", defaultSize: "medium", configuration: ["context", "timeRange"], scopes: ["studio", "me", "current-project", "project"] },
+  ticketTrend: { icon: "ticket", defaultSize: "medium", configuration: ["timeRange"], scopes: [] },
+  channelViews: { icon: "video", defaultSize: "large", configuration: ["timeRange"], scopes: [] },
+  channelLive: { icon: "activity", defaultSize: "medium", sizes: ["small", "medium", "large"] },
+  channelLatest: { icon: "video", defaultSize: "medium" },
+  videoSteps: { icon: "timeline", defaultSize: "large", sizes: ["medium", "large", "xlarge"] },
+  spendTrend: { icon: "chart", defaultSize: "medium" },
+  serverTrend: { icon: "chart", defaultSize: "medium" },
 };
 
 export const HOME_WIDGET_REGISTRY: HomeWidgetRegistryEntry[] = CLUSTER_DASHBOARD_WIDGET_KEYS.map((key) => {
@@ -84,6 +95,7 @@ export const HOME_WIDGET_REGISTRY: HomeWidgetRegistryEntry[] = CLUSTER_DASHBOARD
     defaultSize: entry.defaultSize,
     sizes: entry.sizes || ALL_SIZES,
     configuration,
+    scopes: entry.scopes,
   };
 });
 

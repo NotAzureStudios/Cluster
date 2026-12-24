@@ -1,4 +1,3 @@
-@import "./youtube-timeline.css";
 .yt { display: grid; align-content: start; gap: var(--space-2-5); min-width: 0; width: 100%; padding: clamp(12px, 2vw, 26px); }
 @media (max-width: 800px) { .yt { padding: 10px; } }
 .yt__body { min-width: 0; display: grid; gap: var(--space-3); align-content: start; }
@@ -283,23 +282,12 @@
 }
 
 /* Overview: a sentence, the chart, the numbers beside it, then what's happening now. */
-.yt__headline { margin: 2px 0; font-size: 15px; line-height: 1.5; }
-.yt__headline b[data-tone="up"] { color: var(--success, #3ecf8e); }
-.yt__headline b[data-tone="down"] { color: var(--danger, #ff6b6b); }
-.yt__headline button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
-.yt__headline button:hover { text-decoration: underline; }
 .yt__hero { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; }
 .yt__herochart { align-content: start; gap: 14px; padding: 16px; }
 .yt__herototal { display: flex; align-items: baseline; gap: 8px; }
 .yt__herototal b { font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .yt__herototal small { color: var(--muted); font-size: 12px; }
 .yt__kpis { display: grid; gap: 16px; }
-.yt__kpi { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 12px 16px; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
-.yt__kpi > div { display: grid; min-width: 0; }
-.yt__kpi small, .yt__kpi span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.yt__kpi b { font-size: 20px; font-variant-numeric: tabular-nums; }
-.yt__kpi span[data-tone="up"] { color: var(--success, #3ecf8e); }
-.yt__kpi span[data-tone="down"] { color: var(--danger, #ff6b6b); }
 .yt__now { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .yt__now > .yt__panel { align-content: start; padding: 16px; }
 .yt__ranked, .yt__rankbars { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -335,7 +323,7 @@
 .yt__cardviews { display: flex; align-items: baseline; gap: 6px; min-height: 30px; }
 .yt__cardviews > b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .yt__cardviews small { color: var(--muted); font-size: 12px; }
-.yt__cardviews .ytc-spark { align-self: center; width: 56px; height: 20px; margin-left: auto; }
+.yt__cardviews .cl-spark { align-self: center; width: 56px; height: 20px; margin-left: auto; }
 .yt__cardstats { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .yt__cardstats b { color: var(--text); font-weight: 600; }
 .yt__pick { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 6px; background: rgb(0 0 0 / .45); color: #06222f; }
@@ -429,9 +417,8 @@
   .yt__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 @media (max-width: 700px) {
-  .yt__kpi { flex-direction: column; align-items: flex-start; }
-  .yt__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .yt__cardviews .ytc-spark { display: none; }
+    .yt__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .yt__cardviews .cl-spark { display: none; }
   .yt__videohead { flex-wrap: wrap; }
   .yt__videohead > .cl-seg { width: 100%; margin: 0; }
   .yt__savebar { flex-wrap: wrap; }

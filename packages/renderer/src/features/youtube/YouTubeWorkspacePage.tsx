@@ -18,7 +18,6 @@ import { AudiencePanels, ContentPanels, DiscoveryPanels, RevenuePanels, type Cha
 import { YouTubeErrorText } from "./youtube-errors";
 import { YouTubeSetup } from "./YouTubeSetup";
 import "./youtube.css";
-import "./youtube-charts.css";
 
 type Overview = { configured: boolean; canManage: boolean; canEdit: boolean; setup: { clientId: string; redirectUri: string } | null; channels: Channel[] };
 type Range = "7" | "28" | "90" | "365" | "0";

@@ -1486,6 +1486,8 @@ export default function App() {
             onOpenMyWork={() => setScreen("mywork")}
             onOpenIntegrations={() => setScreen("integrations")}
             onOpenAdmin={() => setScreen("admin")}
+            onOpenChannels={() => setScreen("channels")}
+            onOpenInventory={() => setScreen("inventory")}
             onOpenLibrary={() => setScreen("library")}
             onOpenTime={() => setScreen("scheduler")}
             onOpenTeam={() => setScreen("people")}

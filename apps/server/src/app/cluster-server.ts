@@ -2,6 +2,7 @@ import { registerInventoryAssetExtras } from "../domains/inventory/inventory-ass
 import { registerChannelPlanRoutes } from "../domains/youtube/channel-plan-routes.js";
 import { registerSponsorRoutes } from "../domains/youtube/sponsor-routes.js";
 import { registerYouTubeRoutes } from "../domains/youtube/youtube-routes.js";
+import { registerWorkTrendRoutes } from "../domains/trends/work-trend-routes.js";
 import { registerYouTubeStudioRoutes } from "../domains/youtube/youtube-studio-routes.js";
 import { storedLibraryVideo } from "../domains/youtube/youtube-library-file.js";
 import { registerPushRoutes } from "../domains/push/push-routes.js";
@@ -693,6 +694,7 @@ registerYouTubeRoutes({
   },
 });
 registerChannelPlanRoutes({ app, prisma, authorization, logActivity });
+registerWorkTrendRoutes({ app, prisma, authorization });
 registerYouTubeStudioRoutes({ app, prisma, authorization, logActivity,
   canUseLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view"),
   // Rechecked when it runs: someone who loses Channels access can't still publish.

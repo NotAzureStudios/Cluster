@@ -15,21 +15,6 @@ function loadTs(path, dependencies = {}) {
   return module.exports;
 }
 const base = new URL("../../", import.meta.url).pathname;
-const graph = loadTs(`${base}packages/renderer/src/components/telemetry-trend.ts`);
-let history = [];
-const first = { at: 1700000000000, requestP95Ms: 40, databaseP95Ms: 10 };
-history = graph.appendTrendSample(history, first);
-assert.equal(history.length, 1);
-assert.equal(graph.appendTrendSample(history, first), history, "cached snapshots should not create chart points or unnecessary renders");
-assert.equal(graph.appendTrendSample(history, { ...first, at: first.at - 1 }), history, "older samples must not reverse time");
-for (let n = 1; n < 90; n++) history = graph.appendTrendSample(history, { at: first.at + n * 1000, requestP95Ms: n, databaseP95Ms: n / 2 });
-assert.equal(history.length, 60, "memory history must be bounded");
-assert.equal(history.at(-1).requestP95Ms, 89);
-history = graph.appendTrendSample(history, { at: first.at + 100000, requestP95Ms: Number.POSITIVE_INFINITY, databaseP95Ms: -1 });
-assert.equal(history.at(-1).requestP95Ms, null);
-assert.equal(history.at(-1).databaseP95Ms, null);
-console.log("PASS: chart histories are bounded, deduplicate cached snapshots, and discard invalid metrics");
-
 let resolved = null;
 const requests = [];
 const cache = new Map();
@@ -94,8 +79,6 @@ console.log("PASS: rejected durable-cache writes do not invalidate successful on
 const modified = [
   "packages/renderer/src/core/api/query.ts",
   "packages/renderer/src/core/api/cache.ts",
-  "packages/renderer/src/components/TelemetryTrendChart.tsx",
-  "packages/renderer/src/components/telemetry-trend.ts",
   "packages/renderer/src/features/operations/ServerPerformancePanel.tsx",
   "packages/renderer/src/features/operations/ClientPerformancePanel.tsx",
 ];

@@ -169,6 +169,7 @@ export type Settings = {
   timelineMaxRangeDays?: number;
   timelineMaxItemsPerPage?: number;
   ticketsEnabled?: boolean;
+  youtubeEnabled?: boolean;
   ticketsDefaultQueue?: string;
   ticketsRequireProject?: boolean;
   ticketsAutoAssignCreator?: boolean;

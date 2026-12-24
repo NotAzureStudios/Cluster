@@ -1,3 +1,4 @@
+import { StackedArea } from "../../components/ClusterCharts";
 import { useEffect, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
@@ -58,7 +59,7 @@ export function InventoryOverview({ attention }: { attention: Attention | null }
       <div className="inv-ov__stack">
         <InvBlock title="Spend" aside={spend?.monthlyRecurringCents ? <small>{dollars(spend.monthlyRecurringCents)} / month recurring</small> : null}>
           {spend && spend.months.some((month) => month.totalCents) ? <>
-            <div className="inv-ov__spend" role="img" aria-label="Spend for the last 12 months">{spend.months.map((month) => <span key={month.month} title={`${month.month}: ${dollars(month.totalCents)}`}><i style={{ height: `${Math.round((month.totalCents / Math.max(1, ...spend.months.map((entry) => entry.totalCents))) * 100)}%` }} /><small>{new Date(`${month.month}-15`).toLocaleDateString(undefined, { month: "narrow" })}</small></span>)}</div>
+            <div className="inv-ov__spend"><StackedArea days={spend.months.map((month) => `${month.month}-01`)} unit="month" label="Spend for the last 12 months" lines={[{ key: "spend", label: "Spend", color: "var(--cl-series-1)", values: spend.months.map((month) => month.totalCents) }]} format={dollars} size="small" /></div>
             <ul className="inv-ov__list">{spend.projects.slice(0, 5).map((project) => <li key={project.id}><span className="inv-row__icon"><ClusterIcon name={project.id === "studio" ? "inventory" : "project"} /></span><span className="inv-row__copy"><strong>{project.name}</strong></span><span className="inv-ov__num">{dollars(project.monthlyCents)}<small> / mo</small></span></li>)}</ul>
           </> : <p className="inv-muted">Add a cost to equipment or licenses to see spend.</p>}
         </InvBlock>

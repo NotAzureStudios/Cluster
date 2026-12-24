@@ -8,12 +8,7 @@
   min-width: 0;
   padding-bottom: 36px;
 }
-.time-workspace-v212 button,
-.time-workspace-v212 input,
-.time-workspace-v212 select,
-.time-workspace-v212 textarea {
-  font: inherit;
-}
+.time-workspace-v212 :where(button, input, select, textarea) { font: inherit; }
 .time-kicker-v212 { display: block; color: var(--muted); font-size: .69rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
 .time-icon-button-v212 {
   display: inline-grid;

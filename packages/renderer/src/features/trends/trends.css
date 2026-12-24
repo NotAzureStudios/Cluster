@@ -1,0 +1,27 @@
+/* A chart with its total and change on top, and the numbers that explain it beside it. */
+.trend { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 16px; min-width: 0; }
+.trend__chart { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 14px 16px; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.trend__chart > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+.trend__chart > header small { color: var(--muted); font-size: 12px; }
+.trend__chart > header p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+.trend__chart > header b { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.trend__chart > header > span { display: flex; flex-wrap: wrap; gap: 8px; }
+.trend__chart .cl-chart__plot { height: clamp(140px, 20vh, 220px); }
+.trend__side { display: grid; gap: 16px; min-width: 0; }
+.trend__empty { display: grid; place-items: center; min-height: 140px; margin: 0; color: var(--muted); font-size: 13px; }
+.cl-kpi .trend__name { display: block; overflow: hidden; color: inherit; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.pv-col .trend, .pp-main .trend, .tix__none .trend { grid-template-columns: minmax(0, 1fr); }
+.pv-col .trend__side, .pp-main .trend__side, .tix__none .trend__side { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+@media (max-width: 1000px) {
+  .trend { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .trend__side { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+}
+.home-headline { margin: 0 2px 10px; }
+/* Inside a card already: no second card around it. */
+.tix__none .trend { align-content: start; gap: 4px; padding: 8px; }
+.tix__none .trend > *, .tix__none .cl-kpi { background: none; box-shadow: none; }
+.home-headline button { min-height: 0; }
+/* On a phone the list is what people came for; the chart follows it. */
+@media (max-width: 700px) {
+  .pl > .trend, .time-workspace-v212 > .trend { order: 1; }
+}

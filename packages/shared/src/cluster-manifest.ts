@@ -396,7 +396,7 @@ export const CLUSTER_STANDALONE_TOOL_ROUTE_IDS = Object.freeze(
   }),
 ) as readonly ClusterStandaloneToolRouteId[];
 
-export type ClusterDashboardWidgetGroup = "work" | "production" | "communication" | "tools" | "admin";
+export type ClusterDashboardWidgetGroup = "work" | "production" | "communication" | "channel" | "tools" | "admin";
 export type ClusterDashboardWidgetDefinition = {
   label: string;
   detail: string;
@@ -422,12 +422,15 @@ export const CLUSTER_DASHBOARD_WIDGET_MANIFEST = {
   roleFocus: { label: "My work", detail: "Assigned, overdue and next up.", group: "work", lifecycle: "active", tool: "mywork" },
   upcoming: { label: "Upcoming", detail: "Work and events due soon.", group: "work", lifecycle: "active", tool: "mywork" },
   scheduler: { label: "Time", detail: "Clock in and this week's hours.", group: "work", lifecycle: "active", tool: "scheduler" },
+  hoursTrend: { label: "Hours logged", detail: "Hours by project over time.", group: "work", lifecycle: "active", tool: "scheduler" },
 
   projects: { label: "Projects", detail: "Project health and readiness.", group: "production", lifecycle: "active", tool: "projects" },
+  workTrend: { label: "Work finished", detail: "Finished work by project over time.", group: "production", lifecycle: "active", tool: "projects" },
   timeline: { label: PRODUCT_TERMS.timeline, detail: "Upcoming milestones.", group: "production", lifecycle: "active", tool: "timeline" },
   builds: { label: "Builds", detail: "Status, failures and approvals.", group: "production", lifecycle: "active", tool: "builds" },
   qa: { label: "QA", detail: "Plans and active testing.", group: "production", lifecycle: "active", tool: "qa" },
   tickets: { label: PRODUCT_TERMS.tickets, detail: "Open tickets assigned to you.", group: "production", lifecycle: "active", tool: "tickets" },
+  ticketTrend: { label: "Ticket volume", detail: "New tickets and reply times.", group: "production", lifecycle: "active", tool: "tickets" },
   sourceControl: { label: "Repositories", detail: "Repository health and activity.", group: "production", lifecycle: "active", tool: "sourceControl" },
   reviewQueue: { label: "Reviews", detail: "Open code reviews.", group: "production", lifecycle: "active", tool: "sourceControl" },
 
@@ -436,12 +439,19 @@ export const CLUSTER_DASHBOARD_WIDGET_MANIFEST = {
   peopleCapacity: { label: "Capacity", detail: "Workload against capacity.", group: "communication", lifecycle: "active", tool: "people" },
   activity: { label: "Activity", detail: "Recent changes.", group: "communication", lifecycle: "active", tool: "activity" },
 
+  channelViews: { label: "Channel views", detail: "Views by source, against the period before.", group: "channel", lifecycle: "active", tool: "youtube" },
+  channelLive: { label: "Last 48 hours", detail: "Channel views, counted hourly.", group: "channel", lifecycle: "active", tool: "youtube" },
+  channelLatest: { label: "Latest video", detail: "The newest upload against the ones before it.", group: "channel", lifecycle: "active", tool: "youtube" },
+  videoSteps: { label: "Videos in production", detail: "Each video's steps and date.", group: "channel", lifecycle: "active", tool: "youtube" },
+
   library: { label: PRODUCT_TERMS.library, detail: "Recent and pinned items.", group: "tools", lifecycle: "active", tool: "library" },
   quickCapture: { label: "Quick create", detail: "Create common items.", group: "tools", lifecycle: "active" },
   clock: { label: "Clock", detail: "Local time and date.", group: "tools", lifecycle: "active", configurable: true },
   note: { label: "Note", detail: "A personal note.", group: "tools", lifecycle: "active", configurable: true },
 
   adminOverview: { label: "Admin", detail: "Setup gaps and maintenance.", group: "admin", lifecycle: "active", route: "admin", adminOnly: true },
+  spendTrend: { label: "Spend", detail: "Equipment and license spend by month.", group: "admin", lifecycle: "active", route: "admin", adminOnly: true },
+  serverTrend: { label: "Server speed", detail: "Response times over the last day.", group: "admin", lifecycle: "active", route: "admin", adminOnly: true },
 } as const satisfies Record<string, ClusterDashboardWidgetDefinition>;
 
 export type ClusterDashboardWidgetKey = keyof typeof CLUSTER_DASHBOARD_WIDGET_MANIFEST;
@@ -451,6 +461,7 @@ export const CLUSTER_DASHBOARD_WIDGET_GROUPS = [
   { key: "work", label: "Work", detail: "Your tasks and time" },
   { key: "production", label: "Production", detail: "Projects, builds, QA and tickets" },
   { key: "communication", label: "Team", detail: "Inbox, people and activity" },
+  { key: "channel", label: "Channel", detail: "YouTube views and videos" },
   { key: "tools", label: "Tools", detail: "Library, create, clock and notes" },
   { key: "admin", label: "Admin", detail: "Admins only" },
 ] as const satisfies readonly { key: ClusterDashboardWidgetGroup; label: string; detail: string }[];

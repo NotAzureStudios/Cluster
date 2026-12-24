@@ -1,3 +1,4 @@
+import { HoursTrendPanel } from "../trends/TrendPanels";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
@@ -817,6 +818,7 @@ export default function TimeWorkspacePage({
       )}
       {loading && <LoadingState label="Loading Scheduler" rows={6} compact className="time-loading-v212" />}
 
+      {!loading && view === "week" && <HoursTrendPanel key={projectId} projectId={projectId || undefined} />}
       {!loading && view === "week" && (
         <div className="time-week-layout-v212">
           <main className="time-day-ledger-v212">

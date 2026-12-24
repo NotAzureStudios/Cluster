@@ -5,7 +5,6 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { VideoTimeline, type Timeline } from "../youtube/YouTubeTimeline";
-import "../youtube/youtube-timeline.css";
 
 type Video = { videoId: string; title: string; thumbnailUrl: string | null; publishedAt: string | null; privacyStatus: string | null; views: number; views28d: number; views7d: number | null; ctr28d: number; avgViewPercent28d: number };
 type Clip = { id: string; title: string; startSeconds: number; endSeconds: number; status: "planned" | "cut" | "published"; videoId: string | null };

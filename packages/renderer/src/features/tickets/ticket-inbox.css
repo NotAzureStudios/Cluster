@@ -23,7 +23,7 @@
 .tix__row-top em[data-priority="urgent"] { background: color-mix(in srgb, var(--danger, #e35d6a) 22%, transparent); color: var(--danger, #e35d6a); }
 .tix__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .tix__empty { margin: auto; padding: 16px; color: var(--muted); font-size: .8rem; text-align: center; }
-.tix__none { border-radius: 14px; background: var(--cluster-surface-1); display: grid; place-items: center; }
+.tix__none { display: grid; min-width: 0; overflow: auto; border-radius: 14px; background: var(--cluster-surface-1); }
 .tix__thread { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; overflow: hidden; }
 .tix__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 18px 8px; }
 .tix__head h2 { margin: 0 0 2px; font-size: 1rem; }

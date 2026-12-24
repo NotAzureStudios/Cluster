@@ -1,4 +1,5 @@
 
+import { createPerformanceHistory } from "../core/performance-history.js";
 import fs from "node:fs/promises";
 import { inspectMediaTools } from "../core/media-processing.js";
 import { videoAccelerationStatus } from "../core/video-acceleration-status.js";
@@ -332,6 +333,11 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
     return deps.acceleration.checkConfiguredCompatibility();
   });
 
+  const performanceHistory = createPerformanceHistory(() => {
+    const requests = runtimeTelemetry.snapshot().requests, queries = databaseDiagnostics.snapshot();
+    return { requestP95Ms: requests?.p95Ms, databaseP95Ms: queries?.p95Ms, totalRequests: requests?.total };
+  });
+  app.addHook("onClose", async () => performanceHistory.stop());
   app.get("/api/admin/operations/performance", async (request, reply) => {
     const admin = await requireAdminUserForRequest(request, reply);
     if (!admin) return { ok: false, error: "Admin required." };
@@ -355,6 +361,7 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
       ok: true,
       version: CLUSTER_VERSION,
       generatedAt: new Date().toISOString(),
+      history: performanceHistory.points(),
       runtime,
       databaseQueries,
       gpu,

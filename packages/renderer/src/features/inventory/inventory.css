@@ -198,10 +198,7 @@ select.inv-filter { flex: none; width: auto !important; min-width: 104px; max-wi
 .inv-ov__list > li > .inv-avatar { justify-self: center; }
 .inv-ov__num { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inv-ov__num small { color: var(--muted); }
-.inv-ov__spend { display: flex; align-items: flex-end; gap: 4px; height: 96px; }
-.inv-ov__spend > span { display: grid; flex: 1; grid-template-rows: minmax(0, 1fr) auto; height: 100%; text-align: center; }
-.inv-ov__spend i { align-self: end; display: block; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .85; }
-.inv-ov__spend small { color: var(--muted); font-size: 10px; }
+.inv-ov__spend { display: flex; height: 130px; }
 
 @media (max-width: 1180px) {
   .inv-ov__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }

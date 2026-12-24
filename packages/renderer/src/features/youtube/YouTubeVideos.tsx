@@ -1,3 +1,4 @@
+import { LineChart, seriesColor, Sparkline, compact } from "../../components/ClusterCharts";
 import { useEffect, useMemo, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -5,8 +6,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { duration } from "./YouTubeAnalyticsTabs";
-import { CompareLines, seriesColor, Sparkline } from "./YouTubeCharts";
-import { compact, OutlierBadge } from "./YouTubeInsights";
+import { OutlierBadge } from "./YouTubeInsights";
 import { isShort, shortDate, type Live, type Video } from "./youtube-types";
 
 type Show = "all" | "videos" | "shorts" | "scheduled" | "hidden";
@@ -99,7 +99,7 @@ function Compare({ ids, videos }: { ids: string[]; videos: Video[] }) {
     <header><strong>Compare</strong>{ids.length >= 2 ? <ClusterSegmentedControl label="Days since publishing" value={days} onChange={setDays} options={[{ value: "7", label: "7 days" }, { value: "28", label: "28 days" }, { value: "90", label: "90 days" }]} /> : <small>{ids.length ? `${videos.find((video) => video.videoId === ids[0])?.title} picked. Pick another.` : `Pick 2 to ${MAX_COMPARE} videos.`}</small>}</header>
     {error ? <p className="yt__error">{error}</p> : null}
     {shown.length >= 2 ? <>
-      <CompareLines days={Number(days)} label="Views since publishing" lines={shown.map((row) => ({ key: row.videoId, label: row.title, color: color(row.videoId), values: row.days }))} />
+      <LineChart labels={Array.from({ length: Math.min(Number(days), Math.max(1, ...shown.map((row) => row.days.length))) }, (_, index) => `Day ${index + 1}`)} label="Views since publishing" lines={shown.map((row) => ({ key: row.videoId, label: row.title, color: color(row.videoId), values: row.days }))} />
       <div className="yt__scroll"><table className="yt__testtable"><thead><tr><th>Video</th><th className="num">Views</th><th className="num">First week</th><th className="num">CTR</th><th className="num">Avg viewed</th><th className="num">Subscribers</th><th className="num">Likes</th></tr></thead>
         <tbody>{shown.map((row) => <tr key={row.videoId}><td><span className="yt__swatch"><i style={{ background: color(row.videoId) }} />{row.title}</span></td><td className="num">{compact(row.views)}</td><td className="num">{row.views7d == null ? "—" : compact(row.views7d)}</td><td className="num">{row.ctr28d ? `${row.ctr28d.toFixed(1)}%` : "—"}</td><td className="num">{row.avgViewPercent28d ? `${Math.round(row.avgViewPercent28d)}%` : "—"}</td><td className="num">+{compact(row.subscribersGained28d)}</td><td className="num">{compact(row.likes)}</td></tr>)}</tbody></table></div>
     </> : ids.length >= 2 && !error ? <p className="muted">Loading…</p> : null}

@@ -1,3 +1,4 @@
+import { HoursTrendPanel } from "../trends/TrendPanels";
 import { ClusterVisualComposition, ClusterVisualMeter, ClusterVisualRankedBars } from "../../components/ClusterVisualMetrics";
 import { CLUSTER_ACCOUNT_TYPES, CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
 import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
@@ -1137,6 +1138,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                     <div><dt>High priority</dt><dd>{profileWork?.highPriority || 0}</dd></div>
                     {profile.capacityHours != null ? <div><dt>Workload</dt><dd>{profileWorkloadLabel(profileCards.length, profile.capacityHours)}<small> · {profile.capacityHours}h</small></dd></div> : null}
                   </dl>
+                  <HoursTrendPanel key={profile.id} userId={profile.id} quiet />
                   <div className="pp-columns">
                     <section className="pp-card">
                       <header><h3>Projects</h3><span>{profileProjects.length}</span></header>

@@ -1,3 +1,4 @@
+import { bucketOf, buildTrend, dayIn, median, trendQuery, trendWindow } from "../../core/trend-series.js";
 import { describeMailConfiguration } from "../../core/mail-transport.js";
 import { liveEvents } from "../../core/live-events.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -87,6 +88,9 @@ export async function createPortalRequest(prisma: any, data: Record<string, unkn
   }
   throw new Error("Could not create a request code.");
 }
+
+/** In a fixed order, so each kind keeps its color. */
+const TICKET_KIND_LABELS: Record<string, string> = { bug: "Bugs", help: "Help", feedback: "Feedback", request: "Requests", application: "Applications" };
 
 /** Who sees a ticket: managers, its assignee, its team or department, and — while it isn't routed — everyone on Tickets. */
 export function ticketVisibilityWhere(scope: { manager: boolean; userId: string; teamIds: string[]; departmentIds: string[] }) {
@@ -442,6 +446,26 @@ export function registerPortalRequestRoutes(deps: Deps) {
     const waiting = mine.filter((row: any) => (row.messages[0]?.authorKind || "requester") !== "studio").length;
     reply.header("Cache-Control", "private, no-store");
     return { ok: true, unclaimed, waiting, total: unclaimed + waiting };
+  });
+
+  // Tickets coming in over time, and how long people waited for a first answer.
+  app.get("/api/studio/tickets/trend", async (request: any, reply: any) => {
+    const scope = await ticketScope(request, reply);
+    if (!scope) return;
+    const { days, tz } = trendQuery.parse(request.query || {});
+    const window = trendWindow(days, tz);
+    const visible = ticketVisibilityWhere(scope);
+    const [rows, openNow] = await Promise.all([
+      prisma.portalRequest.findMany({ where: { AND: [visible, { createdAt: { gte: window.since } }] }, select: { kind: true, createdAt: true, firstResponseAt: true }, orderBy: { createdAt: "desc" }, take: 20_000 }),
+      prisma.portalRequest.count({ where: { AND: [visible, { status: { in: ACTIVE } }] } }),
+    ]);
+    const groups = new Map(Object.entries(TICKET_KIND_LABELS).map(([key, label], index) => [key, { label, slot: index + 1 }]));
+    const answered = rows.filter((row: any) => row.firstResponseAt).map((row: any) => ({ day: dayIn(new Date(row.createdAt), tz), minutes: Math.max(0, Math.round((new Date(row.firstResponseAt).getTime() - new Date(row.createdAt).getTime()) / 60_000)) }));
+    const current = answered.filter((row: any) => row.day >= window.first && row.day <= window.last);
+    reply.header("Cache-Control", "private, no-store");
+    return { ok: true, ...buildTrend(rows.map((row: any) => ({ at: new Date(row.createdAt), key: row.kind, value: 1 })), groups, window, tz), openNow,
+      reply: { median: median(current.map((row: any) => row.minutes)), previous: median(answered.filter((row: any) => row.day >= window.before && row.day < window.first).map((row: any) => row.minutes)), answered: current.length,
+        values: window.buckets.map((bucket) => median(current.filter((row: any) => bucketOf(row.day, window.unit) === bucket).map((row: any) => row.minutes))) } };
   });
 
   app.get("/api/studio/tickets", async (request: any, reply: any) => {

@@ -1,3 +1,4 @@
+import { HomeHeadline } from "../../trends/HomeHeadline";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { HomeBanners } from "../../chat/HomeBanners";
 import { api, queryApi, setApiQueryData } from "../../../core/api";
@@ -81,7 +82,7 @@ function homeRemoteError(error: unknown) {
   return error instanceof Error && error.message ? error.message : "Cluster could not refresh this Home data.";
 }
 
-export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject, onOpenMyWork, onOpenIntegrations, onOpenAdmin, onOpenLibrary, onOpenTime, onOpenTeam, onOpenTimeline, onOpenBuilds, onOpenQA, onOpenTickets, onOpenNotifications, onOpenActivity, isAdmin, currentUser, settings, resumeContext }: { projects: Project[]; onOpenBoard: (boardId: string) => void; onOpenProjects: () => void; onOpenProject: (projectId: string) => void; onOpenMyWork: () => void; onOpenIntegrations: () => void; onOpenAdmin: () => void; onOpenLibrary: () => void; onOpenTime: () => void; onOpenTeam: () => void; onOpenTimeline: () => void; onOpenBuilds: () => void; onOpenQA: () => void; onOpenTickets: () => void; onOpenNotifications: () => void; onOpenActivity: () => void; isAdmin: boolean; currentUser: User; settings: Settings; resumeContext?: SmartWorkspaceContext | null }) {
+export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject, onOpenMyWork, onOpenIntegrations, onOpenAdmin, onOpenChannels, onOpenInventory, onOpenLibrary, onOpenTime, onOpenTeam, onOpenTimeline, onOpenBuilds, onOpenQA, onOpenTickets, onOpenNotifications, onOpenActivity, isAdmin, currentUser, settings, resumeContext }: { projects: Project[]; onOpenBoard: (boardId: string) => void; onOpenProjects: () => void; onOpenProject: (projectId: string) => void; onOpenMyWork: () => void; onOpenIntegrations: () => void; onOpenAdmin: () => void; onOpenChannels: () => void; onOpenInventory: () => void; onOpenLibrary: () => void; onOpenTime: () => void; onOpenTeam: () => void; onOpenTimeline: () => void; onOpenBuilds: () => void; onOpenQA: () => void; onOpenTickets: () => void; onOpenNotifications: () => void; onOpenActivity: () => void; isAdmin: boolean; currentUser: User; settings: Settings; resumeContext?: SmartWorkspaceContext | null }) {
   const boardCount = projectBoardCount(projects);
   const gitCount = projectGitCount(projects);
   const unassignedProjects = projects.filter((project) => isExternalProject(project) && !projectAssignedIds(project).length);
@@ -145,6 +146,7 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
   const homeCanBuilds = canUseTool(currentUser, "builds");
   const homeCanQa = canUseTool(currentUser, "qa");
   const homeCanTimeline = settings.timelineEnabled !== false && canUseTool(currentUser, "timeline");
+  const homeCanChannels = settings.youtubeEnabled !== false && canUseTool(currentUser, "youtube");
   const homeCanTickets = settings.ticketsEnabled !== false && canUseTool(currentUser, "tickets");
   const homeCanSourceControl = canUseTool(currentUser, "sourceControl");
   const homeCanCalendar = settings.calendarEnabled !== false && canUseTool(currentUser, "calendar");
@@ -601,7 +603,7 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
     })),
     admin: { setupGaps: totalSetupGaps, maintenance: needsAttentionItems.filter((item) => item.source === "maintenance").length, corrections: homeCorrectionRequests.length, breakEntries: homeBreakLedger.length },
   };
-  const builtInWidgetActions: BuiltInHomeWidgetActions = { projects: onOpenProjects, myWork: onOpenMyWork, scheduler: onOpenTime, notifications: onOpenNotifications, people: onOpenTeam, library: onOpenLibrary, builds: onOpenBuilds, qa: onOpenQA, timeline: onOpenTimeline, tickets: onOpenTickets, activity: onOpenActivity, admin: onOpenAdmin, quickCreate: (mode) => openSharedCreate(mode), work: (target) => { openClusterWorkNavigation(target); } };
+  const builtInWidgetActions: BuiltInHomeWidgetActions = { projects: onOpenProjects, myWork: onOpenMyWork, scheduler: onOpenTime, notifications: onOpenNotifications, people: onOpenTeam, library: onOpenLibrary, builds: onOpenBuilds, qa: onOpenQA, timeline: onOpenTimeline, tickets: onOpenTickets, activity: onOpenActivity, admin: onOpenAdmin, channels: onOpenChannels, inventory: onOpenInventory, quickCreate: (mode) => openSharedCreate(mode), work: (target) => { openClusterWorkNavigation(target); } };
   const homeWidgetRuntimeContext: HomeWidgetRuntimeContext = { currentUserId: currentUser.id, currentRoleId: currentUser.workspaceRole || currentUser.title || null, currentProjectId: resumeContext?.projectId || null };
   function homeStatusFromSources(sources: HomeRemoteSource[]): HomeWidgetRuntimeStatus | undefined {
     const uniqueSources = Array.from(new Set(sources.filter(homeSourceAllowed)));
@@ -626,11 +628,11 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
     return undefined;
   }
   function canUseBuiltInHomeWidget(id: string) {
-    if (id === "projects") return homeCanProjects;
+    if (id === "projects" || id === "workTrend") return homeCanProjects;
     if (id === "library") return homeCanLibrary;
     if (id === "roleFocus") return homeCanMyWork;
     if (id === "upcoming") return homeCanMyWork && homeCanCalendar;
-    if (id === "scheduler") return homeCanTime;
+    if (id === "scheduler" || id === "hoursTrend") return homeCanTime;
     if (id === "inbox") return homeCanNotifications;
     if (id === "people" || id === "peopleCapacity") return homeCanTeam;
     if (id === "activity") return homeCanActivity;
@@ -638,12 +640,13 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
     if (id === "sourceControl" || id === "reviewQueue") return homeCanSourceControl;
     if (id === "qa") return homeCanQa;
     if (id === "timeline") return homeCanTimeline;
-    if (id === "tickets") return homeCanTickets;
+    if (id === "tickets" || id === "ticketTrend") return homeCanTickets;
+    if (["channelViews", "channelLive", "channelLatest", "videoSteps"].includes(id)) return homeCanChannels;
     return true;
   }
   const availableHomeWidgetIds = useMemo(() => new Set<string>(DASHBOARD_WIDGETS
     .filter((definition) => canUseBuiltInHomeWidget(definition.key) && (!definition.adminOnly || isAdmin) && dashboardWidgets.canAdd(definition.key))
-    .map((definition) => definition.key)), [isAdmin, homeCanProjects, homeCanLibrary, homeCanMyWork, homeCanCalendar, homeCanTime, homeCanNotifications, homeCanTeam, homeCanActivity, homeCanBuilds, homeCanSourceControl, homeCanQa, homeCanTimeline, homeCanTickets, dashboardWidgets.governance]);
+    .map((definition) => definition.key)), [isAdmin, homeCanProjects, homeCanLibrary, homeCanMyWork, homeCanCalendar, homeCanTime, homeCanNotifications, homeCanTeam, homeCanActivity, homeCanBuilds, homeCanSourceControl, homeCanQa, homeCanTimeline, homeCanTickets, homeCanChannels, dashboardWidgets.governance]);
   const kioskWidgetSet = new Set(kioskHomeState.widgetIds);
   const kioskFiltered = kioskHomeState.active && kioskWidgetSet.size > 0;
   const homeVisible = useMemo(() => {
@@ -691,6 +694,7 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
         )}
       />
 
+      {!editing && !kioskHomeState.active ? <HomeHeadline projects={homeCanProjects} time={homeCanTime} channels={homeCanChannels} onProjects={onOpenProjects} onTime={onOpenTime} onChannels={onOpenChannels} /> : null}
       {!editing ? <HomeBanners /> : null}
       {clockStatus && <p className="home-clock-status">{clockStatus}</p>}
       <ClockIntentModal open={clockModalOpen} mode={homeActiveEntry ? "out" : "in"} active={homeActiveEntry} projects={projects} title={clockTitle} onTitleChange={setClockTitle} projectIds={clockProjectIds} onProjectIdsChange={setClockProjectIds} busy={clockBusy} onCancel={() => setClockModalOpen(false)} onConfirm={confirmHomeClock} />
