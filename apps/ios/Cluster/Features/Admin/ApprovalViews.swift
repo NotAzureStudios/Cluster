@@ -86,6 +86,9 @@ struct ApprovalsView: View {
                     }
                 }
                 Section {
+                    NavigationLink(value: Route.formReviews) {
+                        Label("Form responses", systemImage: "doc.text.magnifyingglass")
+                    }
                     NavigationLink(value: Route.inventoryApprovals) {
                         Label("Inventory requests", systemImage: "shippingbox")
                     }
@@ -213,6 +216,212 @@ struct ApprovalDetailView: View {
             await reload()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+// MARK: Form responses
+
+private struct StudioFormList: Decodable {
+    struct Form: Decodable, Identifiable { let id: String; let key: String; let title: String; let purpose: String?; let status: String? }
+    let forms: [Form]
+}
+
+private struct SubmissionPage: Decodable {
+    struct Row: Decodable, Identifiable {
+        let id: String
+        let formId: String
+        let submittedAt: Date?
+        let status: String
+        let respondentName: String?
+    }
+    let submissions: [Row]
+}
+
+/// One form response with its answers, for review.
+private struct SubmissionDetail: Decodable {
+    let id: String
+    let formId: String
+    let status: String
+    let submittedAt: Date?
+    let updatedAt: String
+    let respondentName: String?
+    let respondentEmail: String?
+    let reviewNote: String?
+    let fields: [FormField]
+    let answers: [String: FormValue]
+
+    private enum Keys: String, CodingKey { case id, formId, status, submittedAt, updatedAt, respondentName, respondentEmail, reviewNote, fields, answers }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: Keys.self)
+        id = try container.decode(String.self, forKey: .id)
+        formId = try container.decode(String.self, forKey: .formId)
+        status = try container.decode(String.self, forKey: .status)
+        submittedAt = try? container.decodeIfPresent(Date.self, forKey: .submittedAt)
+        updatedAt = try container.decode(String.self, forKey: .updatedAt)
+        respondentName = try? container.decodeIfPresent(String.self, forKey: .respondentName)
+        respondentEmail = try? container.decodeIfPresent(String.self, forKey: .respondentEmail)
+        reviewNote = try? container.decodeIfPresent(String.self, forKey: .reviewNote)
+        fields = (try? container.decodeIfPresent([FormField].self, forKey: .fields)) ?? []
+        // A file or other structured answer doesn't stop the rest showing.
+        if let raw = try? container.decodeIfPresent([String: LenientValue].self, forKey: .answers) {
+            answers = raw.compactMapValues(\.value)
+        } else {
+            answers = [:]
+        }
+    }
+
+    private struct LenientValue: Decodable {
+        let value: FormValue?
+        init(from decoder: Decoder) throws { value = try? FormValue(from: decoder) }
+    }
+}
+
+private struct SubmissionEnvelope: Decodable { let submission: SubmissionDetail }
+
+/// Form responses waiting for review, across every form you can review.
+struct FormReviewsView: View {
+    @Environment(AppModel.self) private var model
+
+    private struct Queue {
+        let forms: [StudioFormList.Form]
+        let rows: [String: [SubmissionPage.Row]]
+    }
+
+    var body: some View {
+        Loader(load: load) { queue, _ in
+            let waiting = queue.forms.filter { !(queue.rows[$0.id] ?? []).isEmpty }
+            List {
+                if waiting.isEmpty { EmptyNote(text: "No form responses waiting") }
+                ForEach(waiting) { form in
+                    Section(form.title) {
+                        ForEach(queue.rows[form.id] ?? []) { row in
+                            NavigationLink(value: Route.formResponse(formId: form.id, responseId: row.id)) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(row.respondentName ?? "Response").font(.cBody)
+                                        Spacer()
+                                        if row.status == "under_review" { Pill(text: "In review", color: .purple) }
+                                    }
+                                    if let sent = row.submittedAt {
+                                        Text("Sent \(Format.relative(sent))").font(.cCaption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Form responses")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func load() async throws -> Queue {
+        let api = model.client
+        let forms = try await api.get("/api/studio-systems/forms", as: StudioFormList.self).forms
+            .filter { $0.purpose != "application" && $0.status != "archived" }
+            .prefix(30)
+        var rows: [String: [SubmissionPage.Row]] = [:]
+        await withTaskGroup(of: (String, [SubmissionPage.Row]).self) { group in
+            for form in forms {
+                group.addTask {
+                    async let sent = try? api.get("/api/studio-systems/forms/\(form.id)/submissions?status=submitted&limit=25", as: SubmissionPage.self)
+                    async let reviewing = try? api.get("/api/studio-systems/forms/\(form.id)/submissions?status=under_review&limit=25", as: SubmissionPage.self)
+                    let list = ((await sent)?.submissions ?? []) + ((await reviewing)?.submissions ?? [])
+                    return (form.id, list)
+                }
+            }
+            for await (id, list) in group { rows[id] = list }
+        }
+        return Queue(forms: Array(forms), rows: rows)
+    }
+}
+
+/// A response's answers, then approve, decline with a reason, or mark it in review.
+struct FormResponseView: View {
+    @Environment(AppModel.self) private var model
+    let formId: String
+    let responseId: String
+
+    @State private var note = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        Loader(load: { try await model.client.get("/api/studio-systems/forms/\(formId)/submissions/\(responseId)", as: SubmissionEnvelope.self).submission }) { response, reload in
+            Form {
+                Section {
+                    LabeledContent("From", value: response.respondentName ?? "Unknown")
+                    if let email = response.respondentEmail { LabeledContent("Email", value: email) }
+                    if let sent = response.submittedAt { LabeledContent("Sent", value: sent.formatted(date: .abbreviated, time: .shortened)) }
+                    LabeledContent("Status", value: Self.statusLabel(response.status))
+                }
+                Section("Answers") {
+                    let shown = response.fields.filter { response.answers[$0.id] != nil }
+                    if shown.isEmpty { EmptyNote(text: "No answers") }
+                    ForEach(shown) { field in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(field.label).font(.cCaption).foregroundStyle(.secondary)
+                            Text(Self.text(response.answers[field.id])).font(.cBody).textSelection(.enabled)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                if response.status == "submitted" || response.status == "under_review" {
+                    Section {
+                        TextField("Note (needed to decline)", text: $note, axis: .vertical).lineLimit(2...6)
+                    } footer: {
+                        if let error { Text(error).foregroundStyle(.red) }
+                    }
+                    Section {
+                        Button("Approve") { Task { await review(response, "approved", reload) } }.disabled(busy)
+                        if response.status == "submitted" {
+                            Button("Mark as in review") { Task { await review(response, "under_review", reload) } }.disabled(busy)
+                        }
+                        Button("Decline", role: .destructive) { Task { await review(response, "rejected", reload) } }
+                            .disabled(busy || note.nonEmpty == nil)
+                    }
+                } else if let decided = response.reviewNote?.nonEmpty {
+                    Section("Review note") { Text(decided).font(.cCallout) }
+                }
+            }
+        }
+        .navigationTitle("Response")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func review(_ response: SubmissionDetail, _ status: String, _ reload: () async -> Void) async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            try await model.client.call("PATCH", "/api/studio-systems/forms/\(formId)/submissions/\(response.id)/review",
+                                        ["expectedUpdatedAt": response.updatedAt, "status": status, "note": note.nonEmpty ?? ""])
+            note = ""
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    static func statusLabel(_ status: String) -> String {
+        switch status {
+        case "submitted": "Waiting"
+        case "under_review": "In review"
+        case "approved": "Approved"
+        case "rejected": "Declined"
+        default: status.capitalized
+        }
+    }
+
+    static func text(_ value: FormValue?) -> String {
+        switch value {
+        case let .text(text)?: text
+        case let .number(number)?: number.formatted()
+        case let .flag(flag)?: flag ? "Yes" : "No"
+        case let .list(items)?: items.joined(separator: ", ")
+        case nil: ""
         }
     }
 }

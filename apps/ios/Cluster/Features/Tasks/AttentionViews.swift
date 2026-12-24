@@ -107,7 +107,7 @@ enum Attention {
                     id: "record:\(action.id)", kind: .record,
                     title: record.classification == "restricted" ? "Personnel record action" : record.title,
                     detail: "\(label) needed", dueAt: action.dueAt, overdue: (action.dueAt ?? .distantFuture) < now,
-                    destination: .web("\(base)/#myRecords")))
+                    destination: .route(.record(id: record.id))))
             }
         }
         for review in await reviews?.reviews ?? [] where review.myDecision != "approved" && review.myDecision != "changes_requested" {
@@ -125,14 +125,14 @@ enum Attention {
                 id: "knowledge:\(item.id)", kind: policy ? .policy : .knowledge, title: item.title,
                 detail: [policy ? "Policy to accept" : "Packet to read", item.versionLabel].compactMap { $0 }.joined(separator: " · "),
                 dueAt: item.dueAt, overdue: item.overdue == true,
-                destination: policy ? .web("\(base)/#packets") : .route(.packet(id: item.resourceId, title: item.title))))
+                destination: policy ? .route(.policy(id: item.resourceId)) : .route(.packet(id: item.resourceId, title: item.title))))
         }
         for plan in await onboarding?.plans ?? [] where !plan.progress.done {
             items.append(AttentionItem(
                 id: "onboarding:\(plan.assignmentId)", kind: .onboarding, title: plan.plan.title,
                 detail: "\(plan.progress.requiredComplete) of \(plan.progress.requiredTotal) required steps done",
                 dueAt: plan.lifecycle.dueAt, overdue: plan.lifecycle.overdue == true,
-                destination: .web("\(base)/?inspect=onboarding:\(plan.assignmentId)#mywork")))
+                destination: .route(.onboarding(id: plan.assignmentId))))
         }
         for comment in await comments?.comments ?? [] {
             items.append(AttentionItem(
