@@ -59,12 +59,15 @@ struct MeView: View {
                     NavigationLink(value: Route.downloads) { Label("Downloads", systemImage: "arrow.down.circle") }
                     NavigationLink(value: Route.people) { Label("People", systemImage: "person.2") }
                     if model.user?.isAdmin == true {
+                        NavigationLink(value: Route.userAdmin) { Label("User administration", systemImage: "person.badge.key") }
                         NavigationLink(value: Route.approvals) { Label("Approvals", systemImage: "checkmark.circle") }
+                        NavigationLink(value: Route.studioHealth) { Label("Studio health", systemImage: "waveform.path.ecg") }
                     }
                 }
                 Section {
                     NavigationLink { NotificationSettingsView() } label: { Label("Notifications", systemImage: "bell.badge") }
                     NavigationLink { ChatPrivacyView() } label: { Label("Chat privacy", systemImage: "hand.raised") }
+                    NavigationLink(value: Route.sessions) { Label("Sign-ins", systemImage: "lock.laptopcomputer") }
                     if FaceUnlock.available {
                         Toggle(isOn: Binding(get: { faceOn }, set: { on in
                             if on { faceError = nil; enrolling = true } else { Task { await FaceUnlock.disable(model.client); faceOn = false } }

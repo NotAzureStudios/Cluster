@@ -51,6 +51,9 @@ struct HomeView: View {
                             NavigationLink(value: Route.approvals) {
                                 Label("Approvals", systemImage: "checkmark.seal")
                             }
+                            NavigationLink(value: Route.studioHealth) {
+                                Label("Studio health", systemImage: "waveform.path.ecg")
+                            }
                         }
                     }
                     if !home.banners.isEmpty {

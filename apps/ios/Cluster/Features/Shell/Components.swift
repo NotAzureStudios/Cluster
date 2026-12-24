@@ -198,6 +198,9 @@ enum Route: Hashable {
     case channelPlan(projectId: String, name: String)
     case sponsors
     case sponsor(id: String, name: String)
+    case userAdmin
+    case studioHealth
+    case sessions
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -261,6 +264,9 @@ struct RouteView: View {
             case let .channelPlan(projectId, name): ChannelPlanView(projectId: projectId, name: name)
             case .sponsors: SponsorsView()
             case let .sponsor(id, name): SponsorView(sponsorId: id, name: name)
+            case .userAdmin: UserAdminView()
+            case .studioHealth: StudioHealthView()
+            case .sessions: SessionsView()
             }
     }
 }
