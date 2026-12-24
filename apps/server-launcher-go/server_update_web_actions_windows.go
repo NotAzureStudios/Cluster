@@ -133,7 +133,7 @@ func runWebServerUpdateAction(root,action string)error{
   result:=checkUpdateManifest(root)
   return printWebUpdateStatus(webServerUpdateStatus{
    OK:true,State:"checked",Available:result.Available,Message:result.Message,
-   ManualReleaseURL:result.ManualReleaseURL,
+   ManualReleaseURL:result.ManualReleaseURL,Release:result.Release,Sequence:result.Sequence,
   })
  case "status":
   state:=readWebUpdateStatus(root)
@@ -194,11 +194,12 @@ func runWebServerUpdateAction(root,action string)error{
   lock.Close()
   defer os.Remove(lockFile)
   _=publishWebUpdateStatus(root,webServerUpdateStatus{OK:true,State:"staging",Message:"Downloading and verifying the publisher-signed Server installer."})
-  // Reuse a staged installer only while it is still newer than this install.
-  if candidate,err:=inspectStagedServerUpdate(root,"main");err==nil && candidate.Sequence>installedServerReleaseSequence(root){
+  result:=checkUpdateManifest(root)
+  // Reuse a staged installer while it's newer than this install and the feed
+  // has nothing newer still; a superseded one is replaced, never installed.
+  if candidate,err:=inspectStagedServerUpdate(root,"main");err==nil && candidate.Sequence>installedServerReleaseSequence(root) && (!result.Available || candidate.Sequence>=result.Sequence){
    return publishWebUpdateStatus(root,webServerUpdateStatus{OK:true,State:"verified",Available:true,Release:candidate.Release,Sequence:candidate.Sequence,SHA256:candidate.SHA256,Message:"Previously staged signed Server installer verified."})
   }
-  result:=checkUpdateManifest(root)
   if !result.Available {
    _=publishWebUpdateStatus(root,webServerUpdateStatus{OK:false,State:"failed",Message:"No newer verified signed Server installer: "+result.Message})
    return errors.New("signed Server update unavailable")

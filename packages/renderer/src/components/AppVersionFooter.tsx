@@ -6,6 +6,7 @@ import { ClusterButton } from "./ClusterButton";
 import { ClusterStatus } from "./ClusterStatus";
 import { ClusterFloatingSurface } from "./ClusterFloatingSurface";
 import { deriveServerOperationalStatus } from "./operational-status";
+import { ServerUpdateLine } from "./ServerUpdateIndicators";
 
 type HealthSignal = { key: string; status: "pass" | "warn" | "fail" };
 type HealthPayload = {
@@ -39,7 +40,7 @@ function signalLabel(key: string) {
   return ({ lifecycle: "Lifecycle", database: "Database", storage: "Storage", "event-loop": "Event loop", requests: "Requests", memory: "Memory", "background-tasks": "Background tasks" } as Record<string, string>)[key] || key;
 }
 
-export function AppVersionFooter({ onOpenChangelog, onOpenOperations }: { onOpenChangelog: () => void; onOpenOperations?: () => void }) {
+export function AppVersionFooter({ onOpenChangelog, onOpenOperations, onOpenUpdates }: { onOpenChangelog: () => void; onOpenOperations?: () => void; onOpenUpdates?: () => void }) {
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [reachable, setReachable] = useState<boolean | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
@@ -111,6 +112,7 @@ export function AppVersionFooter({ onOpenChangelog, onOpenOperations }: { onOpen
       <span className="app-version-name-v201">Cluster</span>
       <strong>{APP_VERSION_LABEL}</strong>
     </ClusterButton>
+    <ServerUpdateLine onOpenUpdates={onOpenUpdates} />
     <ClusterFloatingSurface open={open} anchorRef={triggerRef} label="Cluster server status" role="dialog" placement="top-start" mobileMode="sheet" className="server-status-popover-v390" data-cluster-state={interactionState} onDismiss={() => setOpen(false)}>
       <header>
         <div><span className={`server-status-dot-v390 ${healthState}`} aria-hidden="true" /><div><strong>{label}</strong><small>{serverVersion ? `Server v${serverVersion} · ${operational.detail}` : operational.detail}</small></div></div>

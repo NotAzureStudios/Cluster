@@ -1,0 +1,29 @@
+/* Server update: a line under the sidebar version, a strip when Cluster is
+   about to go offline, and a screen while it's down for the install. */
+.cl-update-line { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; margin-top: 2px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-xs, 11px); text-align: left; }
+button.cl-update-line { cursor: pointer; }
+button.cl-update-line:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.cl-update-line svg { flex: none; width: 13px; height: 13px; }
+.cl-update-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-update-line[data-state="downloading"], .cl-update-line[data-state="installing"] { color: var(--accent); }
+.cl-update-line[data-state="installing"] svg { animation: cl-update-pulse 1.4s ease-in-out infinite; }
+.cl-update-line[data-state="scheduled"] { color: var(--warning, #d29922); }
+.cl-update-line[data-state="attention"] { color: var(--danger); }
+.cl-sb[data-collapsed="true"] .cl-update-line span { display: none; }
+
+.cl-update-strip { --cl-update: var(--accent); display: flex; align-items: center; gap: var(--space-2, 8px); margin-top: var(--space-3, 12px); padding: var(--space-1-5, 6px) var(--space-3, 12px); border-radius: var(--cluster-radius-control, 8px); background: color-mix(in srgb, var(--cl-update) 13%, transparent); color: var(--text); font-size: var(--cluster-font-size-sm, 13px); }
+.cl-update-strip > span:not(.cl-update-strip__spin) { flex: 1; min-width: 0; }
+.cl-update-strip > svg { flex: none; width: 16px; height: 16px; color: var(--cl-update); }
+.cl-update-strip[data-state="scheduled"] { --cl-update: var(--warning, #d29922); }
+.cl-update-strip[data-state="attention"] { --cl-update: var(--danger); }
+.cl-update-strip__spin { flex: none; width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--cl-update, var(--accent)) 30%, transparent); border-top-color: var(--cl-update, var(--accent)); border-radius: 50%; animation: cl-update-spin .9s linear infinite; }
+
+.cl-updating { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--cluster-surface-0, #000) 82%, transparent); backdrop-filter: blur(6px); }
+.cl-updating__card { display: grid; justify-items: center; gap: 10px; max-width: 360px; padding: 28px 32px; border: 1px solid var(--cluster-border, var(--border)); border-radius: 16px; background: var(--cluster-surface-1); text-align: center; box-shadow: 0 20px 60px rgb(0 0 0 / .45); }
+.cl-updating__card h2 { margin: 0; font-size: 1.05rem; }
+.cl-updating__card p { margin: 0; color: var(--muted); font-size: .8rem; }
+.cl-updating__spin { --cl-update: var(--accent); width: 28px; height: 28px; border-width: 3px; }
+
+@keyframes cl-update-spin { to { transform: rotate(360deg); } }
+@keyframes cl-update-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cl-update-strip__spin, .cl-update-line svg { animation: none; } }

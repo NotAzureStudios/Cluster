@@ -146,7 +146,7 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
       </div> : null}
       {status ? <div className="cl-sb__status">{status}</div> : null}
       <div className="cl-sb__footer">
-        <AppVersionFooter onOpenChangelog={() => { onOpenChangelog(); onClose?.(); }} onOpenOperations={isAdmin ? () => navigate("admin") : undefined} /></div>
+        <AppVersionFooter onOpenChangelog={() => { onOpenChangelog(); onClose?.(); }} onOpenOperations={isAdmin ? () => navigate("admin") : undefined} onOpenUpdates={isAdmin ? () => { setScreen("serverConfig", { section: "maintenance" }); onClose?.(); } : undefined} /></div>
     </ClusterSidebarShell>
   );
 }

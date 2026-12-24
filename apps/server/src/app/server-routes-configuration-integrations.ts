@@ -19,7 +19,7 @@ import { checkServerConfigPreconditions } from "../core/server-config-preconditi
 import { readNetworkDeploymentStatus } from "../core/server-network-deployment.js";
 import { expectedServerConfigFields } from "../core/server-config-preconditions.js";
 import { MOVABLE_STORAGE, cachedDirectoryUsage, createStorageMoves, driveSpace, requestNativeRestart, type MovableStorageDomain } from "../core/storage-moves.js";
-import { nativeUpdateBinary, readNativeWebUpdate, startNativeUpdateStage } from "../core/server-auto-update.js";
+import { nativeUpdateBinary, readNativeWebUpdate, startNativeUpdateStage, latestServerUpdateStatus, rememberServerUpdateStatus, serverUpdateNotice } from "../core/server-auto-update.js";
 import { diagnoseLocalNetworkPorts } from "../core/server-network-local-diagnostics.js";
 import { NETWORK_REVIEW_KEYS, reviewBoundDomainPortDrift, reviewNetworkChange } from "../core/server-network-change-review.js";
 
@@ -353,10 +353,24 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
     try {
       const result = await readNativeWebUpdate(DATA_ROOT, "status");
       if (!result) return reply.code(409).send({ ok: false, code: "WINDOWS_UPDATE_SUPERVISOR_REQUIRED", error: "Installed native Windows Server required." });
+      rememberServerUpdateStatus(result);
       return result;
     } catch {
       return reply.code(503).send({ ok: false, code: "NATIVE_UPDATE_STATUS_UNAVAILABLE", error: "Native Server update status is unavailable." });
     }
+  });
+  // Where a Server update stands, for the indicator everyone sees. Admins see
+  // every state; everyone else only hears about Cluster going offline: a
+  // restart in the next day, or one under way.
+  app.get("/api/server/update-notice", async (request, reply) => {
+    const user = await getCurrentUser(request);
+    if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
+    const decorated = await decorateUserForClient(user);
+    const notice = serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings());
+    reply.header("Cache-Control", "private, no-store");
+    if (decorated?.isAdmin) return { ok: true, admin: true, ...notice };
+    const soon = notice.state === "installing" || (notice.state === "scheduled" && notice.installAt != null && Date.parse(notice.installAt) - Date.now() < 24 * 60 * 60_000);
+    return { ok: true, admin: false, ...(soon ? { ...notice, message: null } : { state: "none", release: null, installAt: null, step: null, progress: null, message: null }) };
   });
   app.post("/api/admin/server-updates/stage", async (request, reply) => {
     const user = await getCurrentUser(request);
@@ -374,6 +388,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
       // transaction, checks the pinned Ed25519 publisher key, and records
       // its result. A browser request never controls its executable or feed.
       await startNativeUpdateStage(DATA_ROOT);
+      rememberServerUpdateStatus({ ok: true, state: "staging", message: "Downloading the update.", installSupported: false });
       await deps.logSecurityEvent?.({ event: "server.update.stage_requested", actorUserId: user.id, result: "SUCCESS", reasonCode: "SIGNED_SERVER_STAGE_REQUESTED", request, metadata: { channel: "main" } });
       reply.header("Cache-Control", "private, no-store");
       return reply.code(202).send({ ok: true, state: "staging", message: "Signed installer staging was started. Check status for native verification; no Server update has been installed." });
@@ -401,6 +416,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
       // privileged Windows service alone performs stop/backup/install/restore.
       const result = await readNativeWebUpdate(DATA_ROOT, "install");
       if (!result) return reply.code(409).send({ ok: false, code: "WINDOWS_UPDATE_BROKER_REQUIRED", error: "Protected Windows Update Broker is not installed." });
+      rememberServerUpdateStatus(result);
       await deps.logSecurityEvent?.({ event: "server.update.install_requested", actorUserId: user.id,
         result: "SUCCESS", reasonCode: "SIGNED_SERVER_INSTALL_REQUESTED", request,
         metadata: { release: result.release, sequence: result.sequence, channel: "main" } });

@@ -11,6 +11,7 @@ export type NativeUpdateStatus = {
   ok: boolean; state: string; available?: boolean; message: string;
   release?: string; sequence?: number; sha256?: string;
   manualReleaseUrl?: string; installSupported: boolean; updatedAt?: string;
+  step?: string; progress?: number;
 };
 
 // The native Windows binary owns publisher-signature verification, staging
@@ -58,7 +59,7 @@ type AutoUpdateSettings = {
 
 // Installs wait for the maintenance window; without one, nightly 03:00-04:00
 // studio time.
-export function inServerUpdateWindow(settings: AutoUpdateSettings, now = Date.now()) {
+function nextServerUpdateWindow(settings: AutoUpdateSettings, now = Date.now()) {
   const policy = settings.maintenanceWindowEnabled ? settings : {
     maintenanceWindowEnabled: true,
     maintenanceWindowTimezone: validMaintenanceTimezone(settings.studioTimezone || "") ? settings.studioTimezone : "America/New_York",
@@ -66,7 +67,11 @@ export function inServerUpdateWindow(settings: AutoUpdateSettings, now = Date.no
     maintenanceWindowStart: "03:00",
     maintenanceWindowDurationMinutes: 60,
   };
-  return previewMaintenanceWindows(policy, { now, count: 1 }).windows[0]?.active === true;
+  return previewMaintenanceWindows(policy, { now, count: 1 }).windows[0] || null;
+}
+
+export function inServerUpdateWindow(settings: AutoUpdateSettings, now = Date.now()) {
+  return nextServerUpdateWindow(settings, now)?.active === true;
 }
 
 export type ServerAutoUpdateDeps = {
@@ -78,7 +83,11 @@ export type ServerAutoUpdateDeps = {
   // Injected in tests; default to the installed native binary.
   native?: (action: "check" | "status" | "install") => Promise<NativeUpdateStatus | null>;
   stage?: () => Promise<boolean>;
+  /** When the feed was last asked about a release newer than the staged one. */
+  feed?: { checkedAt: number };
 };
+
+const feedChecks = { checkedAt: 0 };
 
 // Check the signed main feed, download what's newer, and hand a verified
 // installer to the protected update broker inside the window. The broker
@@ -102,6 +111,7 @@ async function autoUpdateStep(deps: ServerAutoUpdateDeps): Promise<{ nextDelayMs
   const now = deps.now?.() ?? Date.now();
   const status = await native("status");
   if (!status) return { nextDelayMs: HOUR };
+  rememberServerUpdateStatus(status, now);
   if (["staging", "queued", "installing"].includes(status.state)) return { nextDelayMs: 5 * MINUTE };
   // Blocked waits for a person. A rolled-back release is never retried
   // automatically, but a newer release still downloads and installs.
@@ -113,8 +123,23 @@ async function autoUpdateStep(deps: ServerAutoUpdateDeps): Promise<{ nextDelayMs
   }
   if (status.state === "failed" && now - Date.parse(status.updatedAt || "") < HOUR) return { nextDelayMs: HOUR };
   if (status.state === "verified") {
+    // A release published after this one was downloaded replaces it, so a
+    // staged installer is never installed once the feed has moved on.
+    const feed = deps.feed ?? feedChecks;
+    if (now - feed.checkedAt >= HOUR) {
+      feed.checkedAt = now;
+      // A feed that can't be reached never holds up a verified installer.
+      const latest = await native("check").catch(() => null);
+      if (latest?.available && (latest.sequence || 0) > (status.sequence || 0)) {
+        await (deps.stage ?? (() => startNativeUpdateStage(deps.dataRoot)))();
+        rememberServerUpdateStatus({ ...status, state: "staging", release: latest.release, message: "Downloading a newer release." }, now);
+        deps.log.info({ staged: status.release, latest: latest.release }, "A newer Server release replaces the staged one");
+        return { nextDelayMs: 5 * MINUTE };
+      }
+    }
     if (!status.installSupported || !inServerUpdateWindow(settings, now)) return { nextDelayMs: 5 * MINUTE };
     const queued = await native("install");
+    if (queued) rememberServerUpdateStatus(queued, now);
     deps.log.info({ release: queued?.release }, "Automatic Server update queued for installation");
     await deps.logSecurityEvent?.({ event: "server.update.install_requested", result: "SUCCESS", reasonCode: "AUTOMATIC_SERVER_UPDATE", metadata: { release: queued?.release, sequence: queued?.sequence, channel: "main" } });
     return { nextDelayMs: 5 * MINUTE };
@@ -122,7 +147,60 @@ async function autoUpdateStep(deps: ServerAutoUpdateDeps): Promise<{ nextDelayMs
   const check = await native("check");
   if (!check?.available) return { nextDelayMs: 30 * MINUTE };
   await (deps.stage ?? (() => startNativeUpdateStage(deps.dataRoot)))();
+  rememberServerUpdateStatus({ ...status, state: "staging", release: check.release, message: "Downloading the update." }, now);
   deps.log.info({}, "Automatic Server update download started");
   await deps.logSecurityEvent?.({ event: "server.update.stage_requested", result: "SUCCESS", reasonCode: "AUTOMATIC_SERVER_UPDATE", metadata: { channel: "main" } });
   return { nextDelayMs: 5 * MINUTE };
+}
+
+/* ---- What everyone sees ---------------------------------------------------
+ * The native status re-hashes the staged installer, so it's never asked per
+ * browser. The updater and the admin page keep the last answer here; the
+ * notice reads it, asking the native updater itself at most every couple of
+ * minutes (every 15 s while something is moving).
+ */
+export type ServerUpdateNotice = {
+  /** downloading, ready (waiting for an owner), scheduled (installs in the next window),
+   *  installing (Cluster goes offline), attention (needs an owner), or none. */
+  state: "none" | "downloading" | "ready" | "scheduled" | "installing" | "attention";
+  release: string | null;
+  /** When Cluster goes offline to install: the next window's start, or now inside one. */
+  installAt: string | null;
+  step: string | null;
+  progress: number | null;
+  message: string | null;
+};
+
+const ACTIVE_STATES = ["staging", "queued", "installing"];
+let remembered: { status: NativeUpdateStatus; at: number } | null = null;
+let asking: Promise<NativeUpdateStatus | null> | null = null;
+
+export function rememberServerUpdateStatus(status: NativeUpdateStatus, now = Date.now()) {
+  remembered = { status, at: now };
+}
+
+export async function latestServerUpdateStatus(dataRoot: string, now = Date.now()) {
+  const maxAge = remembered && ACTIVE_STATES.includes(remembered.status.state) ? 15_000 : 2 * MINUTE;
+  if (remembered && now - remembered.at < maxAge) return remembered.status;
+  if (!nativeUpdateBinary(dataRoot)) return remembered?.status ?? null;
+  asking ??= readNativeWebUpdate(dataRoot, "status")
+    .then((status) => { if (status) rememberServerUpdateStatus(status); return status; })
+    .catch(() => remembered?.status ?? null)
+    .finally(() => { asking = null; });
+  return asking;
+}
+
+export function serverUpdateNotice(status: (NativeUpdateStatus & { step?: string; progress?: number }) | null, settings: AutoUpdateSettings, now = Date.now()): ServerUpdateNotice {
+  const base = { release: status?.release || null, installAt: null, step: status?.step || null, progress: typeof status?.progress === "number" ? status.progress : null, message: status?.message || null };
+  if (!status) return { ...base, state: "none" };
+  if (status.state === "staging") return { ...base, state: "downloading" };
+  if (status.state === "queued" || status.state === "installing") return { ...base, state: "installing", installAt: new Date(now).toISOString() };
+  if (status.state === "verified") {
+    if (!status.installSupported || settings.serverAutoUpdate === false) return { ...base, state: "ready" };
+    const window = nextServerUpdateWindow(settings, now);
+    if (!window) return { ...base, state: "ready" };
+    return { ...base, state: "scheduled", installAt: window.active ? new Date(now).toISOString() : window.startAt };
+  }
+  if (["blocked", "failed", "recovered", "unavailable", "unknown"].includes(status.state)) return { ...base, state: "attention" };
+  return { ...base, state: "none" };
 }

@@ -4,6 +4,7 @@ import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security
 import { ClusterButton } from "../../components/ClusterButton";
 import { SettingsStateChip } from "../../components/SettingsStateChip";
 import { runtimeStyle } from "../../core/runtime-style";
+import { refreshServerUpdateNotice } from "../../core/server-update-notice";
 import "./server-update-controls.css";
 
 type ServerUpdateStatus = {
@@ -50,7 +51,14 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
     }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  // A staged release can be overtaken by a newer one: ask the feed, and offer
+  // the newer download instead of installing the old one.
+  useEffect(() => { void refresh().then((data) => {
+    if (data?.state !== "verified") return;
+    void api<ServerUpdateStatus>("/api/admin/server-updates/check").then((latest) => {
+      if (latest.available && (latest.sequence || 0) > (data.sequence || 0)) setAvailable(latest);
+    }).catch(() => undefined);
+  }); }, []);
   useEffect(() => {
     const active = ACTIVE.includes(status?.state || "") || restarting;
     if (status?.state === "installing" || status?.state === "queued") wasInstalling.current = true;
@@ -82,6 +90,8 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
     try {
       await api("/api/admin/server-updates/stage", { method: "POST", body: JSON.stringify({ securityPin: pin, confirmation: "DOWNLOAD SIGNED SERVER UPDATE" }) });
       setStatus({ ok: true, state: "staging", message: "Downloading and verifying…" });
+      setAvailable(null);
+      refreshServerUpdateNotice();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The download couldn't start."); }
     finally { setBusy(false); }
   }
@@ -95,6 +105,7 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
       const result = await api<ServerUpdateStatus>("/api/admin/server-updates/install", { method: "POST", body: JSON.stringify({ securityPin: pin, confirmation: "INSTALL SIGNED SERVER UPDATE" }) });
       wasInstalling.current = true;
       setStatus(result);
+      refreshServerUpdateNotice();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The install couldn't start."); void refresh(); }
     finally { setBusy(false); }
   }
@@ -123,7 +134,10 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
       </div> : status?.message && state !== "idle" ? <p className={state === "recovered" || state === "blocked" || state === "failed" ? "server-update__note is-warn" : "server-update__note"} aria-live="polite">{status.message}</p> : null}
 
       {!installing ? <div className="button-row">
-        {ready ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void install()}>
+        {ready && available ? <>
+          <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void download()}>Download {available.release || "update"}</ClusterButton>
+          <span className="muted">Replaces {status?.release}, which is staged but older.</span>
+        </> : ready ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void install()}>
           {state === "recovered" ? "Try again" : `Install ${status?.release || "update"}`}
         </ClusterButton> : available && state !== "staging" ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void download()}>
           Download {available.release || "update"}

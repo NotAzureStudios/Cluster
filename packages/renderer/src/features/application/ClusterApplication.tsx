@@ -92,6 +92,7 @@ import { useResourceChangeInvalidation } from "./use-resource-change-invalidatio
 import { setPaletteProject } from "../palettes/palette-store";
 import { UploadSourceChooser } from "../../components/UploadSourceChooser";
 import { useChatDock } from "../chat/chat-dock";
+import { ServerUpdateStrip, ServerUpdatingScreen } from "../../components/ServerUpdateIndicators";
 import { canUseTool } from "../../core/permissions";
 
 const WHITEBOARD_IMMEDIATE_SCREENS = new Set<AppScreen>(["projects", "project", "whiteboard", "admin", "people"]);
@@ -1420,6 +1421,7 @@ export default function App() {
           </ClusterButton>
           <span>{currentNavigationRoute}</span>
         </nav>}
+        <ServerUpdateStrip onOpenUpdates={activeUser?.isAdmin ? () => void setScreen("serverConfig", { section: "maintenance" }) : undefined} />
         <NavigationOperationalStatus
           model={operationalStatus}
           onReviewSync={() => { setSettingsInitialSection("desktop"); void setScreen("settings", { section: "desktop" }); }}
@@ -1788,6 +1790,7 @@ export default function App() {
         )}
         </Suspense>
       </main>
+      {!resourceWindow && <ServerUpdatingScreen />}
       {!resourceWindow && activeUser && chatDock.length > 0 && <Suspense fallback={null}><LazyChatDock me={activeUser.id} /></Suspense>}
       {!resourceWindow && quickCreateOpen && <Suspense fallback={null}><LazyQuickCreateDrawer
         key={activeUser.id}

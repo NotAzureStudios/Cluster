@@ -575,6 +575,10 @@ type updateCheckResult struct {
 	DownloadURL      string
 	Available        bool
 	ManualReleaseURL string // UI-only GitHub link, never authorized for staging/install
+	// The signed feed's newest release, so a staged installer it has
+	// superseded is replaced rather than installed.
+	Release  string
+	Sequence int
 }
 
 func configuredUpdateManifestURL(root string) string {
@@ -747,11 +751,11 @@ func checkUpdateManifestWithTransport(root string, transport http.RoundTripper, 
 	if manifest.Sequence > current {
 		return updateCheckResult{
 			Message: fmt.Sprintf("%s Windows Server channel: signed Cluster %s (sequence %d) available; currently %s (sequence %d). Download only a matching verified installer.", channel, manifest.Release, manifest.Sequence, displayReleaseVersion(root), current),
-			DownloadURL: manifest.Artifact.URL, Available: true,
+			DownloadURL: manifest.Artifact.URL, Available: true, Release: manifest.Release, Sequence: manifest.Sequence,
 		}
 	}
 	if manifest.Sequence == current {
-		return updateCheckResult{Message: fmt.Sprintf("%s Windows Server channel is current (%s).", channel, displayReleaseVersion(root))}
+		return updateCheckResult{Message: fmt.Sprintf("%s Windows Server channel is current (%s).", channel, displayReleaseVersion(root)), Release: manifest.Release, Sequence: manifest.Sequence}
 	}
 	return updateCheckResult{Message: fmt.Sprintf("Selected %s release %s is older than installed %s; automatic downgrades are disabled.", channel, manifest.Release, displayReleaseVersion(root))}
 }
