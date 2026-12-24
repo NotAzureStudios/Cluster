@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Everything the web's Create menu makes, from one button.
 enum CreateKind: String, Identifiable, CaseIterable {
-    case project, card, ticket, bug, event, timeline, schedule, meeting, build
+    case project, card, ticket, bug, event, timeline, schedule, meeting, build, whiteboard
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum CreateKind: String, Identifiable, CaseIterable {
         case .schedule: "Schedule block"
         case .meeting: "Planning session"
         case .build: "Build"
+        case .whiteboard: "Whiteboard"
         }
     }
 
@@ -31,10 +32,11 @@ enum CreateKind: String, Identifiable, CaseIterable {
         case .schedule: "clock.badge"
         case .meeting: "person.3"
         case .build: "hammer"
+        case .whiteboard: "scribble.variable"
         }
     }
 
-    static let plan: [CreateKind] = [.project, .timeline]
+    static let plan: [CreateKind] = [.project, .timeline, .whiteboard]
     static let coordinate: [CreateKind] = [.event, .schedule, .meeting]
     static let deliver: [CreateKind] = [.card, .ticket, .bug, .build]
 }
@@ -79,6 +81,7 @@ struct CreateSheet: View {
             PlanningSessionEditor(projectId: projectId, session: nil) {}
         }
         case .build: ProjectFirst(title: "New build") { projectId in NewBuildView(projectId: projectId) }
+        case .whiteboard: NewWhiteboardView()
         }
     }
 }

@@ -486,13 +486,14 @@ private struct WhiteboardSummary: Decodable, Identifiable {
     let updatedAt: Date?
 }
 
-/// Whiteboards in a project, opened read-only.
+/// Whiteboards in a project.
 struct ProjectWhiteboardsView: View {
     @Environment(AppModel.self) private var model
     let projectId: String
+    @State private var creating = false
 
     var body: some View {
-        Loader(load: { try await model.client.get("/api/whiteboards?projectId=\(projectId)&limit=100", as: [WhiteboardSummary].self) }) { boards, _ in
+        Loader(load: { try await model.client.get("/api/whiteboards?projectId=\(projectId)&limit=100", as: [WhiteboardSummary].self) }) { boards, reload in
             List {
                 if boards.isEmpty { EmptyNote(text: "No whiteboards in this project") }
                 ForEach(boards) { board in
@@ -505,6 +506,8 @@ struct ProjectWhiteboardsView: View {
                     }
                 }
             }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New whiteboard", systemImage: "plus") { creating = true } } }
+            .sheet(isPresented: $creating) { NewWhiteboardView(presetProjectId: projectId) { await reload() } }
         }
         .navigationTitle("Whiteboards")
         .navigationBarTitleDisplayMode(.inline)
