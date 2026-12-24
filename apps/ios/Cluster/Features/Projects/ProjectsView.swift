@@ -113,9 +113,11 @@ struct ProjectDetailView: View {
     @Environment(AppModel.self) private var model
     let projectId: String
     let name: String
+    @State private var creating: CreateKind?
+    @State private var showingSettings = false
 
     var body: some View {
-        Loader(load: load) { snapshot, _ in
+        Loader(load: load) { snapshot, reload in
             let counts = snapshot.overview.cards
             List {
                 Section {
@@ -177,6 +179,27 @@ struct ProjectDetailView: View {
                         }
                     }
                 }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Card", systemImage: "rectangle.on.rectangle") { creating = .card }
+                        Button("Ticket", systemImage: "ticket") { creating = .ticket }
+                        Button("Bug", systemImage: "ladybug") { creating = .bug }
+                    } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add to this project")
+                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                }
+            }
+            .sheet(item: $creating) { kind in
+                switch kind {
+                case .ticket: NewTicketView(bug: false, presetProjectId: projectId)
+                case .bug: NewTicketView(bug: true, presetProjectId: projectId)
+                default: NewCardView(presetProjectId: projectId)
+                }
+            }
+            .sheet(isPresented: $showingSettings) {
+                ProjectSettingsView(projectId: projectId) { await reload() }
             }
         }
         .navigationTitle(name)

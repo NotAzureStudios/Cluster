@@ -130,99 +130,97 @@ struct CardDetailView: View {
     }
 }
 
-/// Title, priority, due date, assignee and description in one sheet.
+/// Every field of a card in one sheet: what the web's card editor holds, plus a ticket's stage and archiving.
 struct CardEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let card: CardDetail
     let saved: () async -> Void
 
-    @State private var title: String
-    @State private var priority: String
-    @State private var hasDue: Bool
-    @State private var due: Date
-    @State private var assigneeId: String
-    @State private var details: String
+    @State private var fields = CardFields()
+    @State private var loaded = false
+    @State private var isTicket = false
+    @State private var stage = ""
     @State private var people: [Profile] = []
     @State private var busy = false
     @State private var error: String?
+    @State private var confirmingArchive = false
 
-    init(card: CardDetail, saved: @escaping () async -> Void) {
-        self.card = card
-        self.saved = saved
-        _title = State(initialValue: card.title)
-        _priority = State(initialValue: card.priority ?? "medium")
-        _hasDue = State(initialValue: card.dueDate != nil)
-        _due = State(initialValue: card.dueDate ?? Calendar.current.date(byAdding: .day, value: 1, to: .now)!)
-        _assigneeId = State(initialValue: card.assignee?.id ?? "")
-        _details = State(initialValue: card.description ?? "")
-    }
+    private static let stages = [("new", "New"), ("accepted", "Accepted"), ("working", "Working"), ("waiting", "Waiting"),
+                                 ("review", "In review"), ("resolved", "Resolved"), ("rejected", "Rejected")]
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Title", text: $title, axis: .vertical).font(.cHeadline)
-                }
-                Section {
-                    Picker("Priority", selection: $priority) {
-                        Text("Low").tag("low")
-                        Text("Medium").tag("medium")
-                        Text("High").tag("high")
-                        Text("Urgent").tag("urgent")
-                    }
-                    Toggle("Due date", isOn: $hasDue.animation())
-                    if hasDue { DatePicker("Due", selection: $due, displayedComponents: [.date]) }
-                    Picker("Assignee", selection: $assigneeId) {
-                        Text("Unassigned").tag("")
-                        ForEach(people) { person in Text(person.name).tag(person.id) }
-                        if !assigneeId.isEmpty, !people.contains(where: { $0.id == assigneeId }), let current = card.assignee {
-                            Text(current.name).tag(current.id)
+                Section { TextField("Title", text: $fields.title, axis: .vertical).font(.cHeadline) }
+                if isTicket {
+                    Section {
+                        Picker("Stage", selection: $stage) {
+                            Text("Not set").tag("")
+                            ForEach(Self.stages, id: \.0) { Text($0.1).tag($0.0) }
                         }
                     }
                 }
-                Section("Description") {
-                    TextField("Add details", text: $details, axis: .vertical).lineLimit(4...16)
+                CardFieldsForm(fields: $fields, people: people, currentAssignee: card.assignee)
+                Section {
+                    Button("Archive", role: .destructive) { confirmingArchive = true }
                 }
-                if let error { Text(error).foregroundStyle(.red) }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
             }
-            .navigationTitle("Edit card")
+            .disabled(!loaded)
+            .navigationTitle(isTicket ? "Edit ticket" : "Edit card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else { Button("Save", action: save).disabled(title.nonEmpty == nil) }
+                    if busy { ProgressView() } else { Button("Save") { Task { await save(nil) } }.disabled(!loaded || fields.title.nonEmpty == nil) }
                 }
             }
-            .task {
-                let everyone = (try? await model.client.get("/api/users", as: [Profile].self)) ?? []
-                people = everyone.filter { $0.archived != true && ($0.accountType ?? "employee") != "client" }
-                    .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+            .task { await load() }
+            .confirmationDialog("Archive \(card.title)?", isPresented: $confirmingArchive, titleVisibility: .visible) {
+                Button("Archive", role: .destructive) { Task { await save(["archived": true]) } }
+            } message: {
+                Text("It leaves the board. You can restore it on the web.")
             }
         }
     }
 
-    private func save() {
-        guard let name = title.nonEmpty else { return }
+    private func load() async {
+        async let everyone = Assignable.load(model)
+        let raw = (try? await model.client.json("/api/cards/\(card.id)")) ?? [:]
+        var next = CardFields()
+        next.title = card.title
+        next.details = card.description ?? ""
+        next.priority = card.priority ?? "medium"
+        next.assigneeId = card.assignee?.id ?? ""
+        next.labels = (card.labels ?? []).joined(separator: ", ")
+        if let due = card.dueDate { next.hasDue = true; next.due = due }
+        if let text = raw["startDate"] as? String, let start = ClusterDate.parse(text) { next.hasStart = true; next.start = start }
+        if let points = raw["estimatePoints"] as? Int { next.hasEstimate = true; next.estimate = points }
+        next.criteria = raw["completionCriteria"] as? String ?? ""
+        next.link = raw["externalUrl"] as? String ?? ""
+        fields = next
+        isTicket = (raw["workItemKind"] as? String) == "ticket"
+        stage = raw["ticketStage"] as? String ?? ""
+        people = await everyone
+        loaded = true
+    }
+
+    private func save(_ only: [String: Any]?) async {
         busy = true
         error = nil
-        Task {
-            var body: [String: Any] = [
-                "title": name, "priority": priority, "description": details,
-                "dueDate": hasDue ? ClusterDate.string(Calendar.current.startOfDay(for: due).addingTimeInterval(12 * 3600)) as Any : NSNull() as Any,
-                "assigneeId": assigneeId.isEmpty ? NSNull() as Any : assigneeId as Any,
-            ]
-            if let revision = card.revision { body["expectedRevision"] = revision }
-            do {
-                try await model.client.call("PATCH", "/api/cards/\(card.id)", body)
-                await saved()
-                dismiss()
-            } catch let failure as APIError where failure.status == 409 {
-                error = "Someone else changed this card. Close and reopen it, then try again."
-            } catch {
-                self.error = error.localizedDescription
-            }
-            busy = false
+        defer { busy = false }
+        var body = only ?? fields.payload(creating: false)
+        if only == nil, isTicket, !stage.isEmpty { body["ticketStage"] = stage }
+        if let revision = card.revision { body["expectedRevision"] = revision }
+        do {
+            try await model.client.call("PATCH", "/api/cards/\(card.id)", body)
+            await saved()
+            dismiss()
+        } catch let failure as APIError where failure.status == 409 {
+            error = "Someone else changed this card. Close and reopen it, then try again."
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

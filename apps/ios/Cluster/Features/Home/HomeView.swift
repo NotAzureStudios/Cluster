@@ -89,6 +89,7 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { StudioMark(height: 22) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    CreateMenuButton()
                     NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel("Search")
                     Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
