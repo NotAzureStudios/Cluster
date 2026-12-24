@@ -33,6 +33,12 @@ struct ProjectsView: View {
                             NavigationLink(value: Route.timeline(projectId: nil)) {
                                 Label("Timeline", systemImage: "flag.pattern.checkered")
                             }
+                            NavigationLink(value: Route.codeReviews) {
+                                Label("Code reviews", systemImage: "arrow.triangle.pull")
+                            }
+                            NavigationLink(value: Route.trends) {
+                                Label("Trends", systemImage: "chart.xyaxis.line")
+                            }
                         }
                     }
                     if shown.isEmpty { EmptyNote(text: query.isEmpty ? "No projects yet" : "No matches") }
@@ -139,12 +145,16 @@ struct ProjectDetailView: View {
                     }
                 }
                 Section {
+                    NavigationLink(value: Route.projectHealth(id: projectId)) { Label("Health", systemImage: "heart.text.square") }
                     NavigationLink(value: Route.projectTickets(id: projectId)) { Label("Tickets", systemImage: "ticket") }
+                    NavigationLink(value: Route.builds(projectId: projectId)) { Label("Builds and QA", systemImage: "hammer") }
+                    NavigationLink(value: Route.projectCodeReviews(id: projectId)) { Label("Code reviews", systemImage: "arrow.triangle.pull") }
                     NavigationLink(value: Route.reviews(projectId: projectId)) { Label("Review", systemImage: "film") }
                     NavigationLink(value: Route.timeline(projectId: projectId)) { Label("Timeline", systemImage: "flag.pattern.checkered") }
                     NavigationLink(value: Route.projectFiles(id: projectId)) { Label("Files", systemImage: "folder") }
                     NavigationLink(value: Route.projectWhiteboards(id: projectId)) { Label("Whiteboards", systemImage: "scribble.variable") }
                 }
+                CustomFieldsSection(entity: "project", entityId: projectId)
                 Section("Boards") {
                     let boards = snapshot.project?.boards ?? []
                     if boards.isEmpty { EmptyNote(text: "No boards") }

@@ -208,6 +208,18 @@ enum Route: Hashable {
     case projectTickets(id: String)
     case projectWhiteboards(id: String)
     case whiteboard(id: String, name: String)
+    case builds(projectId: String)
+    case build(projectId: String, id: String)
+    case qaSessions(projectId: String)
+    case qaSession(projectId: String, id: String)
+    case releases(projectId: String)
+    case release(projectId: String, id: String)
+    case codeReviews
+    case projectCodeReviews(id: String)
+    case sourceReview(projectId: String, id: String)
+    case projectHealth(id: String)
+    case trends
+    case calendarOccurrence(id: String, startsAt: Date)
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -281,6 +293,18 @@ struct RouteView: View {
             case let .projectTickets(id): ProjectTicketsView(projectId: id)
             case let .projectWhiteboards(id): ProjectWhiteboardsView(projectId: id)
             case let .whiteboard(id, name): WhiteboardViewer(whiteboardId: id, name: name)
+            case let .builds(projectId): BuildsView(projectId: projectId)
+            case let .build(projectId, id): BuildDetailView(projectId: projectId, buildId: id)
+            case let .qaSessions(projectId): QaSessionsView(projectId: projectId)
+            case let .qaSession(projectId, id): QaSessionView(projectId: projectId, sessionId: id)
+            case let .releases(projectId): ReleasesView(projectId: projectId)
+            case let .release(projectId, id): ReleaseView(projectId: projectId, releaseId: id)
+            case .codeReviews: CodeReviewsView()
+            case let .projectCodeReviews(id): ProjectCodeReviewsView(projectId: id)
+            case let .sourceReview(projectId, id): SourceReviewView(projectId: projectId, reviewId: id)
+            case let .projectHealth(id): ProjectHealthView(projectId: id)
+            case .trends: StudioTrendsView()
+            case let .calendarOccurrence(id, startsAt): CalendarEventView(eventId: id, occurrence: startsAt)
             }
     }
 }

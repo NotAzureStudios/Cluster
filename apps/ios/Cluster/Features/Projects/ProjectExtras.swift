@@ -6,7 +6,8 @@ import SwiftUI
 
 struct ReviewAsset: Decodable, Identifiable {
     struct Comment: Decodable, Identifiable {
-        struct Locator: Decodable { let type: String?; let timeSeconds: Double?; let page: Int? }
+        struct Region: Decodable { let x: Double; let y: Double; let width: Double; let height: Double }
+        struct Locator: Decodable { let type: String?; let timeSeconds: Double?; let page: Int?; let region: Region? }
         let id: String
         let body: String
         let status: String?
@@ -104,12 +105,26 @@ struct ReviewAssetView: View {
     @State private var reason = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var marking = false
+    @State private var region: CGRect?
+    @State private var dragStart: CGPoint?
+    @State private var highlighted: String?
 
     var body: some View {
         Loader(load: { try await model.client.get("/api/review-assets/\(assetId)/session", as: ReviewSession.self) }) { session, reload in
             let asset = session.asset
             VStack(spacing: 0) {
                 media(asset)
+                if asset.medium == "image" {
+                    HStack {
+                        Toggle(isOn: $marking) { Label(region == nil ? "Mark an area" : "Area marked", systemImage: "rectangle.dashed") }
+                            .toggleStyle(.button)
+                        if region != nil { Button("Clear") { region = nil } }
+                        Spacer()
+                    }
+                    .font(.cCaption)
+                    .padding(.horizontal, 16).padding(.vertical, 6)
+                }
                 List {
                     Section {
                         LabeledContent("Status") { Pill(text: asset.stateLabel, color: asset.stateColor) }
@@ -132,8 +147,12 @@ struct ReviewAssetView: View {
                                     player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
                                     player.pause()
                                 }
+                                if comment.locator?.region != nil { highlighted = highlighted == comment.id ? nil : comment.id }
                             } label: {
                                 HStack(alignment: .top, spacing: 10) {
+                                    if comment.locator?.region != nil {
+                                        Image(systemName: "rectangle.dashed").foregroundStyle(highlighted == comment.id ? Color.orange : Color.clusterAccent)
+                                    }
                                     if let seconds = comment.locator?.timeSeconds {
                                         Text(Self.stamp(seconds)).font(Brand.font(12, .semibold)).monospacedDigit()
                                             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -156,8 +175,10 @@ struct ReviewAssetView: View {
                         if player != nil {
                             Toggle("Pin to the current moment", isOn: $pinTime).font(.cCaption).padding(.horizontal, 20)
                         }
-                        Composer(placeholder: "Add a note") { text in
+                        Composer(placeholder: region == nil ? "Add a note" : "Add a note for the marked area") { text in
                             try await addNote(text, asset)
+                            region = nil
+                            marking = false
                             await reload()
                         }
                     }
@@ -189,12 +210,50 @@ struct ReviewAssetView: View {
                     player = AVPlayer(playerItem: item)
                 }
             } else if asset.medium == "image" {
-                AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { ProgressView() }
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFit()
+                        .overlay { GeometryReader { proxy in marks(asset, proxy.size) } }
+                } placeholder: { ProgressView() }
                     .frame(maxHeight: 300)
             } else {
                 Link(destination: url) { Label("Open file", systemImage: "doc") }.padding()
             }
         }
+    }
+
+    /// Saved areas, the area being drawn, and the drag that draws it.
+    private func marks(_ asset: ReviewAsset, _ size: CGSize) -> some View {
+        let notes = (asset.comments ?? []).filter { $0.locator?.region != nil }
+        return ZStack(alignment: .topLeading) {
+            ForEach(notes) { comment in
+                if let saved = comment.locator?.region {
+                    let lit = highlighted == comment.id
+                    Rectangle().stroke(lit ? Color.orange : Color.clusterAccent.opacity(0.7), lineWidth: lit ? 3 : 1.5)
+                        .frame(width: saved.width * size.width, height: saved.height * size.height)
+                        .offset(x: saved.x * size.width, y: saved.y * size.height)
+                }
+            }
+            if let region {
+                Rectangle().stroke(Color.orange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .background(Color.orange.opacity(0.12))
+                    .frame(width: region.width * size.width, height: region.height * size.height)
+                    .offset(x: region.minX * size.width, y: region.minY * size.height)
+            }
+            Color.clear.contentShape(Rectangle())
+                .allowsHitTesting(marking)
+                .gesture(DragGesture(minimumDistance: 4).onChanged { drag in
+                    let start = dragStart ?? drag.startLocation
+                    dragStart = start
+                    let clamp = { (value: CGFloat) in min(1, max(0, value)) }
+                    let x0 = clamp(start.x / size.width), y0 = clamp(start.y / size.height)
+                    let x1 = clamp(drag.location.x / size.width), y1 = clamp(drag.location.y / size.height)
+                    region = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
+                }.onEnded { _ in
+                    dragStart = nil
+                    if let area = region, area.width < 0.01 || area.height < 0.01 { region = nil }
+                })
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private func addNote(_ text: String, _ asset: ReviewAsset) async throws {
@@ -203,7 +262,11 @@ struct ReviewAssetView: View {
             let seconds = pinTime ? max(0, player?.currentTime().seconds ?? 0) : 0
             locator = ["type": asset.medium == "audio" ? "audio_region" : "media_time", "timeSeconds": seconds.isFinite ? seconds : 0]
         } else if asset.medium == "image" {
-            locator = ["type": "image_region"]
+            if let area = region {
+                locator = ["type": "image_region", "region": ["x": area.minX, "y": area.minY, "width": area.width, "height": area.height]]
+            } else {
+                locator = ["type": "image_region"]
+            }
         } else {
             locator = ["type": "pdf_region", "page": 1]
         }

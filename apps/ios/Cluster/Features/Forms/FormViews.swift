@@ -60,10 +60,12 @@ struct FormRow: View {
 struct FormRunnerView: View {
     @Environment(AppModel.self) private var model
     let key: String
+    /// Runs with the new response's id once the form is sent, for flows like accepting a policy.
+    var onSubmitted: ((String) async -> Void)? = nil
 
     var body: some View {
         Loader(load: load) { loaded, _ in
-            FormRunner(form: loaded.form, version: loaded.version, draft: loaded.draft)
+            FormRunner(form: loaded.form, version: loaded.version, draft: loaded.draft, onSubmitted: onSubmitted)
         }
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -93,10 +95,12 @@ private struct FormRunner: View {
     @State private var error: String?
     @State private var sending = false
     @State private var confirmation: String?
+    let onSubmitted: ((String) async -> Void)?
 
-    init(form: FormDocument, version: FormVersion, draft: FormDraft.Saved?) {
+    init(form: FormDocument, version: FormVersion, draft: FormDraft.Saved?, onSubmitted: ((String) async -> Void)? = nil) {
         self.form = form
         self.version = version
+        self.onSubmitted = onSubmitted
         let usable = draft.map { !$0.stale && $0.formVersionId == version.id } ?? false
         let restored = usable ? draft?.answers ?? [:] : [:]
         _answers = State(initialValue: restored)
@@ -227,7 +231,9 @@ private struct FormRunner: View {
         sending = true
         defer { sending = false }
         do {
-            try await model.client.call("POST", path + "/submissions", ["formVersionId": version.id, "answers": FormLogic.payload(version.fields, answers)])
+            struct Submitted: Decodable { let id: String? }
+            let sent = try await model.client.call("POST", path + "/submissions", ["formVersionId": version.id, "answers": FormLogic.payload(version.fields, answers)], as: Submitted.self)
+            if let onSubmitted, let id = sent.id { await onSubmitted(id) }
             confirmation = version.settings?.confirmationMessage?.nonEmpty ?? "Your response was recorded."
             await model.refreshBadges()
         } catch {
