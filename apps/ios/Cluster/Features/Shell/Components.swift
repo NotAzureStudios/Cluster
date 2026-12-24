@@ -276,7 +276,7 @@ struct RouteView: View {
             case .sessions: SessionsView()
             case let .reviews(projectId): ProjectReviewsView(projectId: projectId)
             case let .reviewAsset(id, title): ReviewAssetView(assetId: id, title: title)
-            case let .timeline(projectId): TimelineView(projectId: projectId)
+            case let .timeline(projectId): StudioTimelineView(projectId: projectId)
             case let .projectFiles(id): ProjectFilesView(projectId: id)
             case let .projectTickets(id): ProjectTicketsView(projectId: id)
             case let .projectWhiteboards(id): ProjectWhiteboardsView(projectId: id)

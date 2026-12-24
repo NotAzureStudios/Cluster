@@ -240,7 +240,7 @@ struct TimelineItem: Decodable, Identifiable {
 }
 
 /// Upcoming milestones and deadlines, for the studio or one project.
-struct TimelineView: View {
+struct StudioTimelineView: View {
     @Environment(AppModel.self) private var model
     var projectId: String? = nil
     @State private var showPast = false
