@@ -1,5 +1,6 @@
 import { Fragment, Schema, type Mark, type MarkSpec, type Node as PMNode, type NodeSpec } from "prosemirror-model";
 import { tableNodes } from "prosemirror-tables";
+import { NOTE_SUGGESTION } from "@cluster/shared";
 
 // The live Notes editor works on a ProseMirror document, but a note is stored,
 // synced and exported as Markdown. This file is the one place that maps
@@ -12,7 +13,8 @@ import { tableNodes } from "prosemirror-tables";
 //   > quotes, ``` code ```, --- divider,
 //   ![caption](library:ID){video 60% left} media on its own line,
 //   **bold** *italic* ~~strike~~ `code` [text](https://…) ==highlight==,
-//   [text]{red hl-#223344 18px font-serif} styled spans.
+//   [text]{red hl-#223344 18px font-serif} styled spans,
+//   {+sID:added+} {-sID:removed-} suggested edits (see shared/note-suggestions).
 // An empty paragraph (or empty line inside one) is a lone zero-width space,
 // so blank lines survive the trip through Markdown.
 
@@ -63,6 +65,9 @@ const nodes: Record<string, NodeSpec> = {
 };
 
 const marks: Record<string, MarkSpec> = {
+  // Suggested edits wrap everything else, so they come first.
+  removed: { attrs: { id: {} }, inclusive: false, excludes: "removed", toDOM: (mark) => ["del", { "data-suggestion": mark.attrs.id }, 0] },
+  added: { attrs: { id: {} }, inclusive: false, excludes: "added", toDOM: (mark) => ["ins", { "data-suggestion": mark.attrs.id }, 0] },
   // Styled-span marks first: they serialize outermost.
   font: { attrs: { font: {} }, toDOM: (mark) => ["span", { "data-font": "", "data-font-key": mark.attrs.font }, 0] },
   size: { attrs: { size: {} }, toDOM: (mark) => ["span", { style: `font-size:${mark.attrs.size}px` }, 0] },
@@ -80,7 +85,7 @@ const marks: Record<string, MarkSpec> = {
   strong: { parseDOM: [{ tag: "strong" }, { tag: "b", getAttrs: (dom) => (dom as HTMLElement).style.fontWeight !== "normal" && null }, { style: "font-weight", getAttrs: (value) => /^(bold(er)?|[6-9]\d\d)$/.test(String(value)) && null }], toDOM: () => ["strong", 0] },
   em: { parseDOM: [{ tag: "i" }, { tag: "em" }, { style: "font-style=italic" }], toDOM: () => ["em", 0] },
   strike: { parseDOM: [{ tag: "s" }, { tag: "del" }, { tag: "strike" }, { style: "text-decoration=line-through" }], toDOM: () => ["s", 0] },
-  code: { excludes: "_", parseDOM: [{ tag: "code" }], toDOM: () => ["code", 0] },
+  code: { excludes: "font size color highlight link strong em strike code", parseDOM: [{ tag: "code" }], toDOM: () => ["code", 0] },
 };
 
 export const noteSchema = new Schema({ nodes, marks });
@@ -105,11 +110,12 @@ function spanMarks(tokens: string): Mark[] | null {
 
 // Bold may hold italics and italics may hold bold, so either nesting order reads back.
 const INLINE = /(`[^`]+`)|\*\*((?:[^*]|\*[^*]+\*)+)\*\*|~~([^~]+)~~|\*((?:[^*\s]|\*\*[^*]+\*\*)(?:[^*]|\*\*[^*]+\*\*)*)\*|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}/g;
+const INLINE_ALL = `${INLINE.source}|${NOTE_SUGGESTION.source}`;
 
 function parseInline(text: string, active: readonly Mark[] = []): PMNode[] {
   const out: PMNode[] = [];
   const push = (value: string, marks: readonly Mark[]) => { if (value) out.push(S.text(value, marks)); };
-  const pattern = new RegExp(INLINE.source, "g");
+  const pattern = new RegExp(INLINE_ALL, "g");
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
@@ -127,7 +133,8 @@ function parseInline(text: string, active: readonly Mark[] = []): PMNode[] {
       const found = spanMarks(match[9]);
       if (!found) push(match[0], active);
       else out.push(...parseInline(match[8], found.reduce((set, mark) => mark.addToSet(set), active)));
-    }
+    } else if (match[10]) out.push(...parseInline(match[11], add(S.marks.added.create({ id: match[10] }))));
+    else if (match[12]) out.push(...parseInline(match[13], add(S.marks.removed.create({ id: match[12] }))));
     last = pattern.lastIndex;
   }
   push(text.slice(last), active);
@@ -286,7 +293,7 @@ function spanTokens(marks: readonly Mark[]) {
   return tokens.join(" ");
 }
 
-type Run = { text: string; span: string; marks: Mark[] } | { br: true };
+type Run = { text: string; span: string; marks: Mark[]; edits: Mark[] } | { br: true };
 type Open = { key: string; close: string };
 
 function openMark(mark: Mark): [string, string] {
@@ -310,29 +317,39 @@ function serializeInline(node: PMNode): string {
   const runs: Run[] = [];
   node.forEach((child) => {
     if (child.type === S.nodes.hard_break) runs.push({ br: true });
-    else if (child.isText) runs.push({ text: child.text || "", span: spanTokens(child.marks), marks: plainMarks(child.marks, spanTokens(child.marks)) });
+    else if (child.isText) runs.push({ text: child.text || "", edits: child.marks.filter((mark) => mark.type === S.marks.removed || mark.type === S.marks.added), span: spanTokens(child.marks), marks: plainMarks(child.marks, spanTokens(child.marks)) });
   });
   // Whitespace at a mark's edge moves outside it, so *word * stays parseable.
   const pieces: Run[] = [];
   runs.forEach((run, index) => {
     if ("br" in run) { pieces.push(run); return; }
     const prev = runs[index - 1], next = runs[index + 1];
-    const shared = (other: Run | undefined) => other && !("br" in other)
+    const shared = (other: Run | undefined) => other && !("br" in other) && other.edits.length === run.edits.length && other.edits.every((mark, at) => mark.eq(run.edits[at]))
       ? { span: other.span === run.span ? run.span : "", marks: run.marks.filter((mark) => other.marks.some((item) => item.eq(mark))) }
       : { span: "", marks: [] as Mark[] };
     const lead = /^\s+/.exec(run.text)?.[0] || "";
     const trail = run.text.length > lead.length ? /\s+$/.exec(run.text)?.[0] || "" : "";
     const core = run.text.slice(lead.length, run.text.length - trail.length);
     if (run.marks.some((mark) => mark.type === S.marks.code)) { pieces.push(run); return; }
-    if (lead) pieces.push({ text: lead, ...shared(prev) });
+    if (lead) pieces.push({ text: lead, edits: run.edits, ...shared(prev) });
     if (core) pieces.push({ ...run, text: core });
-    if (trail) pieces.push({ text: trail, ...shared(next) });
+    if (trail) pieces.push({ text: trail, edits: run.edits, ...shared(next) });
   });
 
   let out = "";
   let span = "";
   let stack: Open[] = [];
   let buffer = "";
+  let edits: Mark[] = [];
+  const sameEdits = (next: Mark[]) => next.length === edits.length && next.every((mark, index) => mark.eq(edits[index]));
+  // A suggestion closes and reopens around everything else, so it never crosses a span or a line.
+  const setEdits = (next: Mark[]) => {
+    if (sameEdits(next)) return;
+    flushSpan();
+    for (const mark of [...edits].reverse()) out += mark.type === S.marks.added ? "+}" : "-}";
+    for (const mark of next) out += `{${mark.type === S.marks.added ? "+" : "-"}${mark.attrs.id}:`;
+    edits = next;
+  };
   const closeTo = (depth: number) => { while (stack.length > depth) buffer += stack.pop()!.close; };
   const flushSpan = () => {
     closeTo(0);
@@ -341,7 +358,8 @@ function serializeInline(node: PMNode): string {
     span = "";
   };
   for (const piece of pieces) {
-    if ("br" in piece) { flushSpan(); out += "\n"; continue; }
+    if ("br" in piece) { flushSpan(); setEdits([]); out += "\n"; continue; }
+    setEdits(piece.edits);
     if (piece.span !== span) { flushSpan(); span = piece.span; }
     // Marks still wanted stay open; the first one that isn't closes it and everything inside it.
     let keep = 0;
@@ -356,6 +374,7 @@ function serializeInline(node: PMNode): string {
     buffer += piece.text;
   }
   flushSpan();
+  setEdits([]);
   // Lines a break leaves empty are written as a zero-width space.
   return out.split("\n").map((line) => line || EMPTY_LINE).join("\n");
 }

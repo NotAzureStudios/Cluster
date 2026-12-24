@@ -206,17 +206,22 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [
         new(null, [
             new("home", "Home", "home", "dashboard"), new("mywork", "My Work", "list-check", "mywork"), new("chat", "Chat", "message-circle", "chat"),
-            new("contacts", "Contacts", "address-book", "contacts"), new("tickets", "Tickets", "ticket", "tickets"), new("projects", "Projects", "stack-2", "projects"),
+            new("contacts", "Contacts", "address-book", "contacts"), new("projects", "Projects", "stack-2", "projects"),
         ]),
         new("WORK", [new("boards", "Boards", "layout-kanban", "board"), new("whiteboards", "Whiteboards", "chalkboard", "whiteboard"), new("source", "Source control", "git-branch", null)]),
         new("PLAN", [new("calendar", "Calendar", "calendar", "calendar", "calendarEnabled"), new("timeline", "Timeline", "timeline", "timeline", "timelineEnabled"), new("scheduler", "Scheduler", "clock", "scheduler", "schedulerEnabled")]),
-        new("LIBRARY", [new("library", "Library", "books", "library", "libraryEnabled"), new("packets", "Packets", "packages", "packets", "packetsEnabled"), new("records", "My records", "id-badge-2", "myRecords"), new("inventory", "Inventory", "box", "inventory"),
-            new("channels", "Channels", "video", "channels"), new("downloads", "Downloads", "download", "downloads")]),
+        new("LIBRARY", [new("library", "Library", "books", "library", "libraryEnabled"), new("packets", "Packets", "packages", "packets", "packetsEnabled"), new("inventory", "Inventory", "box", "inventory"),
+            new("channels", "Channels", "video", "channels")]),
     ];
 
     public Section AdminSection { get; } = new("admin", "Admin", "settings", "admin", adminOnly: true);
 
-    IEnumerable<Section> AllSections => Groups.SelectMany(g => g.Sections).Append(AdminSection);
+    // In the title bar, and in the menu on your name.
+    public Section TicketsSection { get; } = new("tickets", "Tickets", "ticket", "tickets");
+    public Section RecordsSection { get; } = new("records", "My records", "id-badge-2", "myRecords");
+    public Section DownloadsSection { get; } = new("downloads", "Downloads", "download", "downloads");
+
+    IEnumerable<Section> AllSections => [.. Groups.SelectMany(g => g.Sections), AdminSection, TicketsSection, RecordsSection, DownloadsSection];
     public ObservableCollection<RepoItem> Repos { get; } = [];
     public IReadOnlyList<Page> Pages { get; } = [Page.Changes, Page.History, Page.Locks, Page.Reviews];
 

@@ -1,3 +1,4 @@
+import { useLiveCount } from "../../../core/live-events";
 import type { ReactNode } from "react";
 import { usePresenceUpdates } from "../../../core/presence-store";
 import { emitLive } from "../../../core/live-events";
@@ -12,7 +13,7 @@ import { reconnectBackoffDelay } from "../../../core/reconnect-backoff";
 import { copyClusterText } from "../../../core/clipboard";
 import { setAuthoritativeDesktopBadge } from "../../../core/desktop-badge";
 import { desktopWorkspaceRouteFromCurrentLocation, openCurrentWorkInDesktopWindow } from "../../workflow/workspace-window";
-import { type AppScreen } from "../../../core/navigation";
+import { createNavigationState, navigationHash, type AppScreen } from "../../../core/navigation";
 import { canUseTool } from "../../../core/permissions";
 import { compactDateTime } from "../../../core/date-time";
 import { formatRelativeTime, levelLabel } from "../../../core/format";
@@ -142,6 +143,8 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
   const notificationSeenIds = useRef<Set<string>>(new Set());
   const notificationStreamRef = useRef<EventSource | null>(null);
   const notificationStreamRevisionRef = useRef(0);
+  // Tickets nobody has picked up, plus yours waiting on a reply.
+  const ticketsWaiting = useLiveCount("/api/studio/tickets/summary", ["tickets"], canSeeTickets);
   const [ticketMenuOpen, setTicketMenuOpen] = useState(false);
   const [ticketCreateOpen, setTicketCreateOpen] = useState(false);
   const [personalTickets, setPersonalTickets] = useState<TicketCard[]>([]);
@@ -700,6 +703,16 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
               <span><strong>My profile</strong></span>
               <ClusterIcon name="chevron-right" className="taskbar-account-action-chevron-v546" />
             </ClusterButton>
+            <ClusterButton unstyled type="button" onClick={() => { setUserMenuOpen(false); window.location.hash = navigationHash(createNavigationState("myRecords")); }}>
+              <span className="taskbar-account-action-icon-v546"><ClusterIcon name="records" /></span>
+              <span><strong>My records</strong></span>
+              <ClusterIcon name="chevron-right" className="taskbar-account-action-chevron-v546" />
+            </ClusterButton>
+            <ClusterButton unstyled type="button" onClick={() => { setUserMenuOpen(false); window.location.hash = navigationHash(createNavigationState("downloads")); }}>
+              <span className="taskbar-account-action-icon-v546"><ClusterIcon name="download" /></span>
+              <span><strong>Downloads</strong></span>
+              <ClusterIcon name="chevron-right" className="taskbar-account-action-chevron-v546" />
+            </ClusterButton>
             {canSeeSettings && (
               <ClusterButton unstyled type="button" onClick={() => { setUserMenuOpen(false); onOpenSettings(); }}>
                 <span className="taskbar-account-action-icon-v546"><ClusterIcon name="settings" /></span>
@@ -808,14 +821,14 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
                     setUserMenuOpen(false);
                     setNotificationMenuOpen(false);
                   }}
-                  title={`${personalTickets.length} open ticket${personalTickets.length === 1 ? "" : "s"} assigned to you`}
-                  aria-label={`Open your tickets, ${personalTickets.length} open`}
+                  title={ticketsWaiting ? `Tickets · ${ticketsWaiting} waiting` : "Tickets"}
+                  aria-label={ticketsWaiting ? `Tickets, ${ticketsWaiting} waiting` : "Tickets"}
                   aria-haspopup="dialog"
                   aria-expanded={ticketMenuOpen}
                 >
                   <ClusterIcon name="ticket" className="cl-tb-action__icon" />
-                  <span className={`cl-tb-badge ${personalTickets.length ? "" : "empty"}`} aria-hidden="true">
-                    {personalTickets.length > 99 ? "99+" : personalTickets.length}
+                  <span className={`cl-tb-badge ${ticketsWaiting ? "" : "empty"}`} aria-hidden="true">
+                    {ticketsWaiting > 99 ? "99+" : ticketsWaiting}
                   </span>
                 </ClusterButton>
                 <ClusterFloatingSurface

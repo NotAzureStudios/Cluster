@@ -1,0 +1,72 @@
+/* What people outside the studio see. The portal's bar, then just the item. */
+.share { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.share > .portal__bar { flex: none; }
+.share__trail { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.share__trail strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.share__trail > button:not([class]) { flex: 0 1 auto; min-width: 0; padding: 4px 6px; overflow: hidden; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.share__trail > button:not([class]):hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.share__trail > button[aria-current] { color: var(--text) !important; font-weight: 600; }
+.share__trail > button:not([class]) + button::before { content: "›"; margin-right: 8px; color: var(--muted); }
+.share__me { flex: none; max-width: 140px; padding: 4px 8px; overflow: hidden; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.share__error { margin: 16px; }
+.share__body { display: flex; flex: 1; min-height: 0; }
+.share__body > main { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: auto; outline: none; }
+.share__note { flex: 1; min-height: 0; }
+.share__comments { flex: none; width: 320px; padding: 14px; overflow: auto; background: var(--cluster-workbench-panel, var(--panel)); }
+.share-lock main { width: min(340px, 100%); }
+.share-lock form { display: grid; gap: 8px; width: 100%; }
+.share-lock small { color: var(--muted); font-size: 12px; }
+.share-lock__again { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+
+.share-folder { display: grid; flex: 1; align-content: start; justify-items: start; gap: 14px; padding: 18px; }
+.share-folder[data-over] { box-shadow: inset 0 0 0 2px var(--accent); }
+.share-folder__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.share-folder__grid button { display: grid; gap: 3px; width: 100%; padding: 8px; border: 0; border-radius: 12px; background: var(--cluster-surface-1, var(--panel)); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.share-folder__grid button:hover { background: var(--cluster-surface-2, var(--panel-2)); }
+.share-folder__grid strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.share-folder__grid small { color: var(--muted); font-size: 11px; }
+.share-folder__thumb { display: grid; place-items: center; aspect-ratio: 16 / 10; margin-bottom: 4px; overflow: hidden; border-radius: 8px; background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--muted); }
+.share-folder__thumb[data-kind="folder"] { color: var(--accent); }
+.share-folder__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.share-folder__thumb svg { width: 34px; height: 34px; }
+.share-folder__uploads { display: grid; gap: 4px; width: min(480px, 100%); margin: 0; padding: 0; list-style: none; }
+.share-folder__uploads li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; overflow: hidden; border-radius: 8px; background: var(--cluster-surface-1, var(--panel)); font-size: 13px; }
+.share-folder__uploads li[data-error] small { color: var(--danger); }
+.share-folder__uploads i { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--accent); transform-origin: left; }
+.share-folder > .portal__empty { justify-self: center; margin-top: 12vh; }
+
+.share-file__image, .share-file__video { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+.share-file__audio { width: min(560px, 90%); margin: auto; }
+.share-pdf { display: grid; justify-items: center; gap: 14px; padding: 18px; }
+.share-pdf canvas { width: min(900px, 100%); border-radius: 3px; background: #fff; box-shadow: 0 4px 18px rgb(0 0 0 / .28); }
+.share-file__text { box-sizing: border-box; width: min(900px, 100%); margin: 0 auto; padding: 24px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+pre.share-file__text { white-space: pre-wrap; }
+.share-file__none { display: grid; justify-items: center; gap: 6px; margin: auto; padding: 24px; text-align: center; }
+.share-file__none svg { width: 44px; height: 44px; color: var(--muted); }
+.share-file__none p { margin: 0; color: var(--muted); font-size: 13px; }
+
+.share-board { display: flex; flex: 1; align-items: flex-start; gap: 12px; padding: 16px; overflow: auto; }
+.share-board > section { display: grid; flex: 0 0 272px; gap: 8px; max-height: 100%; padding: 10px; overflow: auto; border-radius: 12px; background: var(--cluster-surface-1, var(--panel)); }
+.share-board header { display: flex; align-items: center; gap: 8px; padding: 2px; font-size: 13px; }
+.share-board header i { width: 8px; height: 8px; border-radius: 50%; background: var(--list); }
+.share-board header small { margin-left: auto; color: var(--muted); }
+.share-board details { padding: 9px 10px; border-radius: 9px; background: var(--cluster-surface-2, var(--panel-2)); font-size: 13px; }
+.share-board summary { display: grid; gap: 4px; list-style: none; cursor: pointer; }
+.share-board summary::-webkit-details-marker { display: none; }
+.share-board details[data-plain] summary { cursor: default; pointer-events: none; }
+.share-board summary strong { font-weight: 600; overflow-wrap: anywhere; }
+.share-board summary small { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
+.share-board summary em { color: var(--warning, #f5a524); font-style: normal; }
+.share-board details[data-done] summary strong { color: var(--muted); text-decoration: line-through; }
+.share-board details > div { margin-top: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.share-whiteboard { flex: 1; min-height: 0; overflow: hidden; color: #1e293b; cursor: grab; touch-action: none; user-select: none; }
+.share-whiteboard:active { cursor: grabbing; }
+.share-whiteboard .lop-wb { display: block; width: 100%; height: 100%; }
+
+@media (max-width: 760px) {
+  .share__me, .share > .portal__bar .portal__brand strong { display: none; }
+  .share-folder { padding: 12px; }
+  .share-folder__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .share__body[data-comments] > main { display: none; }
+  .share__comments { flex: 1; width: auto; }
+}

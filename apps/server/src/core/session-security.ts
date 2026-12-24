@@ -22,6 +22,9 @@ export function csrfProtectionRequired(pathname: string, method: string) {
   if (!isUnsafeHttpMethod(method) || !path.startsWith("/api/")) return false;
   if (CSRF_EXEMPT_PATHS.has(path)) return false;
   if (path.startsWith("/api/auth/discord/")) return false;
+  // Share links never act as the signed-in account: they go by their own
+  // same-site cookie, and the origin check still applies.
+  if (path.startsWith("/api/public/shares/")) return false;
   return true;
 }
 

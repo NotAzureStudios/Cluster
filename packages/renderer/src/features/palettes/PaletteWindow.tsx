@@ -26,7 +26,7 @@ function eyeDropper(): EyeDropperConstructor | null {
 export function PaletteWindow({ id, closeLabel = "Back", onClose, onDelete }: {
   id: string; closeLabel?: string; onClose: () => void; onDelete?: () => void;
 }) {
-  return createPortal(<div className="library-note-window palette-window" role="dialog" aria-modal="true" aria-label="Color palette">
+  return createPortal(<div id={`palette-window-${id}`} className="library-note-window palette-window" role="dialog" aria-modal="true" aria-label="Color palette">
     <PaletteEditor key={id} id={id} closeLabel={closeLabel} onClose={onClose} onDelete={onDelete} />
   </div>, document.body);
 }

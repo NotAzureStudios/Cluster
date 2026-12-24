@@ -123,6 +123,8 @@ export function isPublicRequest(pathname: string, method = "GET") {
   if (path === "/api/kiosk/admin-exit") return normalizedMethod === "POST";
   if (path.startsWith("/api/public/v1/")) return ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(normalizedMethod);
   if (path.startsWith("/api/public/share/")) return normalizedMethod === "GET";
+  // One shared note, file or folder: the link, an emailed code or a password guards each request.
+  if (path.startsWith("/api/public/shares/")) return ["GET", "POST", "PUT", "PATCH", "DELETE"].includes(normalizedMethod);
   // Personal calendar subscriptions: the secret link is the credential.
   if (path.startsWith("/api/public/calendar/")) return normalizedMethod === "GET" || normalizedMethod === "HEAD";
   return false;

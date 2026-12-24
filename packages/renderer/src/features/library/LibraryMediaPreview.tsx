@@ -1,3 +1,8 @@
+import { useClusterPointMenu } from "../../components/ClusterPointMenu";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { copyClusterText } from "../../core/clipboard";
+import { ShareDialog, SHAREABLE } from "../sharing/ShareDialog";
+import { openItemUrl } from "./open-item";
 import { renderModelThumbnail, renderModelTurntable } from "./model-thumbnail-render";
 import { useLibraryDerivative } from "./library-derivative-client";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
@@ -402,10 +407,13 @@ export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrev
     };
   }, [item?.id]);
 
+  const pointMenu = useClusterPointMenu("File actions");
+  const [sharing, setSharing] = useState(false);
   if (!item) return null;
   const externalLink = item.previewKind === "external" && Boolean(item.externalUrl);
   const controls: LibraryPreviewControls = { shortcutsEnabled: !externalLink, onPrevious, onNext, hasPrevious, hasNext, onShortcutHelp: () => setShowShortcuts((value) => !value) };
   return <ClusterModal open onClose={onClose} backdropClassName="library-viewer-backdrop-v217" className={`library-viewer-v270${externalLink ? " is-external-v529" : ""}${contextOpen ? " context-open-v11" : ""}`} ariaLabel={`Preview ${item.title}`}>
+      {pointMenu.surface}{sharing ? <ShareDialog itemId={item.id} onClose={() => setSharing(false)} /> : null}
       <header className="library-viewer-toolbar-v217">
         <div className="library-viewer-title-v218"><LibraryIcon name={itemIconName(item)} size={22} /><strong>{item.title}</strong><em>{[item.extension?.toUpperCase() || item.mimeGroup || item.type, item.sizeBytes ? formatViewerBytes(item.sizeBytes) : "", position && total ? `${position} of ${total}` : ""].filter(Boolean).join(" · ")}</em></div>
         <div className="library-viewer-actions-v220">
@@ -424,7 +432,14 @@ export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrev
         <div><span>Review</span><strong>{item.approvedAt ? "Approved" : item.reviewDueAt ? `Due ${new Date(item.reviewDueAt).toLocaleDateString()}` : item.reviewer ? `With ${item.reviewer.displayName || item.reviewer.username}` : "No review due"}</strong></div>
         {item.projectId ? <ClusterButton type="button" variant="secondary" size="compact" onClick={() => openClusterWorkNavigation({ screen: "project", projectId: item.projectId! })}>Open project</ClusterButton> : null}
       </div> : null}
-      <div className={`library-viewer-workspace-v270${externalLink || !(railOpen && items.length > 0) ? " rail-closed" : ""}`}>
+      <div onContextMenu={(event) => pointMenu.open(event, [
+        ...(externalLink ? [{ id: "open", label: "Open link", icon: "globe", onSelect: () => { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); } } as ClusterActionMenuItem]
+          : [{ id: "download", label: "Download", icon: "download", onSelect: () => { window.location.assign(libraryFileUrl(item, true)); } } as ClusterActionMenuItem]),
+        { id: "copy", label: "Copy link", icon: "link", onSelect: () => void copyClusterText(externalLink ? String(item.externalUrl) : openItemUrl(item.id)) },
+        ...(SHAREABLE.has(item.type) ? [{ id: "share", label: "Share…", icon: "globe", onSelect: () => setSharing(true) } as ClusterActionMenuItem] : []),
+        ...(externalLink ? [] : [{ id: "details", label: contextOpen ? "Hide details" : "Show details", icon: "panel-open", separatorBefore: true, onSelect: () => setContextOpen(!contextOpen) } as ClusterActionMenuItem]),
+        ...(items.length > 1 ? [{ id: "previous", label: "Previous", icon: "chevron-left", disabled: !hasPrevious, onSelect: () => onPrevious?.() }, { id: "next", label: "Next", icon: "chevron-right", disabled: !hasNext, onSelect: () => onNext?.() }] as ClusterActionMenuItem[] : []),
+      ])} className={`library-viewer-workspace-v270${externalLink || !(railOpen && items.length > 0) ? " rail-closed" : ""}`}>
         {!externalLink && railOpen && items.length > 0 ? <aside className="library-viewer-rail-v270" aria-label="Files in current Library view">
           <div className="library-viewer-rail-head-v270"><div><strong>Library files</strong><span>{items.length}</span></div><ClusterButton type="button" variant="quiet" size="compact" onClick={() => setRailOpen(false)} aria-label="Hide file list"><LibraryIcon name="panelClose" size={18} /></ClusterButton></div>
           <div className="library-viewer-rail-list-v270">

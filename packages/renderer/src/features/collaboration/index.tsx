@@ -1,3 +1,4 @@
+import { shareTokenFromPath } from "../sharing/share-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CollaborationTool } from "@cluster/shared";
 import { API_URL, api, invalidateAuthenticatedClientState, queryApi } from "../../core/api";
@@ -70,7 +71,8 @@ export function useToolCollaboration(tool: CollaborationTool, resourceId?: strin
   const pendingStateRef = useRef<{ state: CollaborationState; transport: "stream" | "poll" } | null>(null);
   const applyStateFrameRef = useRef(0);
 
-  useEffect(() => { queryApi<{ user: CurrentUser | null }>("/api/me", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["me", "collaboration"] }).then((result) => setMe(result.user)).catch(() => setMe(null)); }, []);
+  // A share link is read as whoever opened it, never as an account signed in beside it.
+  useEffect(() => { if (!shareTokenFromPath()) queryApi<{ user: CurrentUser | null }>("/api/me", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["me", "collaboration"] }).then((result) => setMe(result.user)).catch(() => setMe(null)); }, []);
 
   useEffect(() => {
     const sync = () => {

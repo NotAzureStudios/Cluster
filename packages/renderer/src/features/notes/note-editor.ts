@@ -1,7 +1,7 @@
 import { Fragment, Slice, type Mark, type MarkType, type Node as PMNode, type NodeType } from "prosemirror-model";
 import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView, type NodeView } from "prosemirror-view";
-import { findWrapping } from "prosemirror-transform";
+import { findWrapping, ReplaceStep } from "prosemirror-transform";
 import { keymap } from "prosemirror-keymap";
 import { baseKeymap, chainCommands, exitCode, setBlockType, toggleMark } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
@@ -11,6 +11,7 @@ import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, tableEditing } from "prosemirror-tables";
 import { MEDIA_WIDTHS, noteSchema as S, parseNote, serializeNote, type MediaAttrs } from "./note-schema";
+import { SUGGESTED_BREAK } from "@cluster/shared";
 import { noteFontFamily } from "../../core/note-fonts";
 import "prosemirror-view/style/prosemirror.css";
 import "prosemirror-gapcursor/style/gapcursor.css";
@@ -32,6 +33,12 @@ export type NoteEditorOptions = {
   onError: (message: string) => void;
   onFocus?: (focused: boolean) => void;
   slashKey?: (key: string) => boolean;
+  /** Edits become suggestions while this says so. */
+  suggesting?: () => boolean;
+  /** Suggestion ids made here, so typing on continues the same one. */
+  mySuggestions?: Set<string>;
+  onCommentClick?: (id: string | null) => void;
+  onContextMenu?: (event: MouseEvent) => void;
 };
 
 const REMOTE = "cluster-remote";
@@ -273,41 +280,148 @@ function placeholder(editable: boolean) {
 }
 
 // Passages with open comment threads, highlighted.
-export const commentKey = new PluginKey<{ quotes: string[]; set: DecorationSet }>("note-comments");
-function quoteDecorations(doc: PMNode, quotes: string[]) {
-  const decorations: Decoration[] = [];
-  doc.descendants((node, pos) => {
-    if (!node.isTextblock) return true;
-    let text = "";
-    const offsets: number[] = [];
-    node.forEach((child, offset) => {
-      if (!child.isText) return;
-      for (let i = 0; i < (child.text || "").length; i += 1) offsets.push(pos + 1 + offset + i);
-      text += child.text;
-    });
-    for (const quote of quotes) {
-      const needle = quote.trim();
-      if (!needle) continue;
-      const at = text.indexOf(needle);
-      if (at >= 0) decorations.push(Decoration.inline(offsets[at], offsets[at + needle.length - 1] + 1, { class: "note-comment-mark" }));
-    }
-    return false;
-  });
-  return DecorationSet.create(doc, decorations);
-}
+export const commentKey = new PluginKey<{ set: DecorationSet; active: string | null }>("note-comments");
+export type CommentRange = { id: string; from: number; to: number };
+const commentMark = (range: CommentRange, active: string | null) => Decoration.inline(range.from, range.to, { class: range.id === active ? "note-comment-mark is-active" : "note-comment-mark", "data-comment": range.id }, { id: range.id });
 function comments() {
   return new Plugin({
     key: commentKey,
     state: {
-      init: () => ({ quotes: [] as string[], set: DecorationSet.empty }),
+      init: () => ({ set: DecorationSet.empty, active: null as string | null }),
       apply(tr, value) {
-        const quotes = tr.getMeta(commentKey) as string[] | undefined;
-        if (quotes) return { quotes, set: quoteDecorations(tr.doc, quotes) };
-        return tr.docChanged ? { quotes: value.quotes, set: quoteDecorations(tr.doc, value.quotes) } : value;
+        const next = tr.getMeta(commentKey) as { ranges?: CommentRange[]; active?: string | null } | undefined;
+        const active = next && "active" in next ? next.active ?? null : value.active;
+        if (!next) return { set: value.set.map(tr.mapping, tr.doc), active };
+        const ranges = next.ranges || value.set.map(tr.mapping, tr.doc).find().map((mark) => ({ id: mark.spec.id as string, from: mark.from, to: mark.to }));
+        return { set: DecorationSet.create(tr.doc, ranges.filter((range) => range.to > range.from).map((range) => commentMark(range, active))), active };
       },
     },
     props: { decorations: (state) => commentKey.getState(state)?.set },
   });
+}
+/** Mark the passages with open threads. They follow the text from here on. */
+export function setCommentRanges(view: EditorView, ranges: CommentRange[]) { view.dispatch(view.state.tr.setMeta(commentKey, { ranges }).setMeta("addToHistory", false)); }
+export function setActiveComment(view: EditorView, active: string | null) {
+  if (commentKey.getState(view.state)?.active !== active) view.dispatch(view.state.tr.setMeta(commentKey, { active }).setMeta("addToHistory", false));
+}
+export function commentRanges(view: EditorView): CommentRange[] {
+  return (commentKey.getState(view.state)?.set.find() || []).map((mark) => ({ id: mark.spec.id as string, from: mark.from, to: mark.to }));
+}
+
+// Comments are placed by where their passage is in the note's Markdown, which
+// the server keeps in step with every edit. A stand-in character carries a
+// spot from one form to the other.
+const SPOT = "\ue000";
+/** Markdown positions as document positions; null when a spot fell inside formatting. */
+export function markdownSpots(markdown: string, offsets: number[]): Array<number | null> {
+  const order = offsets.map((offset, index) => ({ offset: Math.max(0, Math.min(markdown.length, offset)), index })).sort((a, b) => a.offset - b.offset || a.index - b.index);
+  let text = "", last = 0;
+  for (const { offset } of order) { text += markdown.slice(last, offset) + SPOT; last = offset; }
+  const found: number[] = [];
+  parseNote(text + markdown.slice(last)).descendants((node, pos) => {
+    if (node.isText) for (let at = node.text!.indexOf(SPOT); at >= 0; at = node.text!.indexOf(SPOT, at + 1)) found.push(pos + at - found.length);
+    return true;
+  });
+  const out = new Array<number | null>(offsets.length).fill(null);
+  if (found.length === order.length) order.forEach(({ index }, at) => { out[index] = found[at]; });
+  return out;
+}
+/** A selection as Markdown positions, or null when they can't be told exactly. */
+export function selectionInMarkdown(state: EditorState, markdown: string): { start: number; end: number } | null {
+  const { from, to } = state.selection;
+  const text = serializeNote(state.tr.insertText(SPOT, to).insertText(SPOT, from).doc);
+  const start = text.indexOf(SPOT), second = text.indexOf(SPOT, start + 1);
+  if (start < 0 || second < 0 || text.replaceAll(SPOT, "") !== markdown) return null;
+  return { start, end: second - 1 };
+}
+
+// ---------- Suggested edits ----------
+
+export type NoteSuggestion = { id: string; from: number; to: number; added: string; removed: string };
+/** The suggestions in a note, in order, each with what it adds and takes out. */
+export function noteSuggestions(doc: PMNode): NoteSuggestion[] {
+  const found = new Map<string, NoteSuggestion>();
+  doc.descendants((node, pos) => {
+    if (!node.isText) return true;
+    for (const mark of node.marks) if (mark.type === S.marks.added || mark.type === S.marks.removed) {
+      const id = String(mark.attrs.id), entry = found.get(id) || { id, from: pos, to: pos, added: "", removed: "" };
+      entry.to = pos + node.nodeSize;
+      entry[mark.type === S.marks.added ? "added" : "removed"] += node.text;
+      found.set(id, entry);
+    }
+    return true;
+  });
+  return [...found.values()];
+}
+
+/** Take or turn down one suggestion (or every one). */
+export function settleSuggestion(id: string | null, accept: boolean): Command {
+  return (state, dispatch) => {
+    const tr = state.tr;
+    const spots: Array<{ from: number; to: number; mark: Mark }> = [];
+    state.doc.descendants((node, pos) => {
+      for (const mark of node.marks) if ((mark.type === S.marks.added || mark.type === S.marks.removed) && (id === null || mark.attrs.id === id)) spots.push({ from: pos, to: pos + node.nodeSize, mark });
+      return true;
+    });
+    if (!spots.length) return false;
+    if (!dispatch) return true;
+    for (const { from, to, mark } of spots.reverse()) {
+      if ((mark.type === S.marks.added) !== accept) { tr.delete(tr.mapping.map(from), tr.mapping.map(to)); continue; }
+      const start = tr.mapping.map(from), end = tr.mapping.map(to, -1);
+      tr.removeMark(start, end, mark);
+      if (!accept) continue;
+      // A suggested line break becomes a real one.
+      const text = tr.doc.textBetween(start, end);
+      for (let at = text.lastIndexOf(SUGGESTED_BREAK); at >= 0; at = at ? text.lastIndexOf(SUGGESTED_BREAK, at - 1) : -1) tr.replaceWith(start + at, start + at + 1, S.nodes.hard_break.create());
+    }
+    dispatch(tr.setMeta(SETTLE, true).scrollIntoView());
+    return true;
+  };
+}
+const SETTLE = "cluster-settle-suggestion";
+const newSuggestionId = () => `s${Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => (byte % 36).toString(36)).join("")}`;
+
+/**
+ * An edit as a suggestion: what it would take out is struck through and what it
+ * would put in is marked as new. Returns null for edits that can't be shown
+ * that way (styles, moving blocks). Typing on carries on the same suggestion.
+ */
+function asSuggestion(state: EditorState, tr: Transaction, mine: Set<string>): Transaction | null {
+  if (tr.steps.length !== 1 || !(tr.steps[0] instanceof ReplaceStep)) return null;
+  const { from, to, slice } = tr.steps[0] as ReplaceStep;
+  // New words as one line of text; where a block or line broke, a ↵.
+  const pieces: PMNode[] = [];
+  let broken = false;
+  const add = (text: string, marks: readonly Mark[] = []) => { if (text) pieces.push(S.text(text, marks.filter((mark) => mark.type !== S.marks.added && mark.type !== S.marks.removed))); };
+  slice.content.nodesBetween(0, slice.content.size, (node) => {
+    if (node.isTextblock) { if (broken) add(SUGGESTED_BREAK); broken = true; }
+    if (node.isText) add(node.text || "", node.marks);
+    else if (node.type === S.nodes.hard_break) add(SUGGESTED_BREAK);
+    return true;
+  });
+  if (!pieces.length && slice.size) add(SUGGESTED_BREAK);
+  const next = state.tr;
+  const near = [from, to].flatMap((pos) => { const $pos = state.doc.resolve(pos); return [$pos.nodeBefore, $pos.nodeAfter]; }).flatMap((node) => node?.marks || []);
+  const id = String(near.find((mark) => (mark.type === S.marks.added || mark.type === S.marks.removed) && mine.has(mark.attrs.id))?.attrs.id || newSuggestionId());
+  mine.add(id);
+  const cuts: Array<[number, number, boolean]> = [];
+  if (to > from) state.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText) return true;
+    const own = node.marks.some((mark) => mark.type === S.marks.added && mine.has(mark.attrs.id));
+    if (!node.marks.some((mark) => mark.type === S.marks.removed)) cuts.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize), own]);
+    return false;
+  });
+  // Words you suggested yourself simply go; everyone else's are struck through.
+  for (const [start, end, own] of cuts.reverse()) if (own) next.delete(start, end); else next.addMark(start, end, S.marks.removed.create({ id }));
+  let caret = next.mapping.map(from, -1);
+  if (pieces.length) {
+    const at = next.mapping.map(to), $at = next.doc.resolve(at);
+    if (!$at.parent.isTextblock || $at.parent.type === S.nodes.code_block) return null;
+    next.insert(at, pieces.map((node) => node.mark(S.marks.added.create({ id }).addToSet(node.marks))));
+    caret = at + pieces.reduce((sum, node) => sum + node.nodeSize, 0);
+  } else if (tr.selection.from === to && to > from) caret = next.mapping.map(to);
+  next.setSelection(TextSelection.near(next.doc.resolve(caret), pieces.length ? -1 : 1));
+  return next.docChanged || next.selectionSet ? next.scrollIntoView() : null;
 }
 
 // Other people's carets and selections. Positions are mapped through local
@@ -724,13 +838,26 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
         return { dom };
       },
     },
-    dispatchTransaction(tr) {
+    dispatchTransaction(original) {
+      let tr = original;
+      if (original.docChanged && options.suggesting?.() && ![REMOTE, SETTLE, "history$"].some((key) => original.getMeta(key))) {
+        const suggested = asSuggestion(view.state, original, options.mySuggestions || new Set());
+        if (!suggested) { options.onError("That can't be a suggestion. Switch to Editing to change it."); view.updateState(view.state); return; }
+        tr = suggested;
+      }
       const next = view.state.apply(tr);
       view.updateState(next);
       if (tr.docChanged && !tr.getMeta(REMOTE)) options.onMarkdown(serializeNote(next.doc));
       options.onUpdate(view);
     },
+    handleClick(_view, _pos, event) {
+      const target = event.target as HTMLElement | null;
+      options.onCommentClick?.(target?.closest<HTMLElement>("[data-comment]")?.dataset.comment || target?.closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion || null);
+      return false;
+    },
     handleDOMEvents: {
+      // Shift+right-click still gets the browser's own menu (spelling, look up).
+      contextmenu: (_view, event) => { if (event.shiftKey || !options.onContextMenu) return false; options.onContextMenu(event); return true; },
       focus: () => { options.onFocus?.(true); return false; },
       blur: () => { options.onFocus?.(false); return false; },
     },
@@ -793,10 +920,6 @@ export function applyRemoteMarkdown(view: EditorView, markdown: string) {
 /** Replace the whole document (a fresh load), without undo history of it. */
 export function resetMarkdown(view: EditorView, markdown: string) {
   applyRemoteMarkdown(view, markdown);
-}
-
-export function setCommentQuotes(view: EditorView, quotes: string[]) {
-  view.dispatch(view.state.tr.setMeta(commentKey, quotes));
 }
 
 export function mediaNode(attrs: Partial<MediaAttrs> & { ref: string }) {

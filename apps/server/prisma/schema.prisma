@@ -2261,6 +2261,9 @@ model EntityComment {
   revision         Int      @default(1)
   evidenceLinks    String   @default("[]")
   anchor           String   @default("{}")
+  /// Set when someone outside the studio wrote it through a share.
+  guestName        String?
+  guestVisitorId   String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -2686,6 +2689,8 @@ model LibraryItem {
     assetLock LibraryAssetLock?
     watches LibraryWatch[]
     personnelRecordAttachments PersonnelRecordAttachment[]
+
+  externalShare ResourceShare?
 
   @@index([projectId])
   @@index([projectId, parentId, status])
@@ -3705,6 +3710,83 @@ model ProjectShareLink {
 
   @@index([projectId, status])
   @@index([expiresAt])
+}
+
+/// One Library item opened to people outside the studio, like a Drive share:
+/// anyone with the link, named people by email, or both.
+model ResourceShare {
+  id            String    @id @default(cuid())
+  libraryItemId String    @unique
+  tokenHash     String    @unique
+  tokenSecret   String
+  linkRole      String?
+  allowDownload Boolean   @default(true)
+  allowUpload   Boolean   @default(false)
+  passwordHash  String?
+  expiresAt     DateTime?
+  openCount     Int       @default(0)
+  lastOpenedAt  DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  item     LibraryItem            @relation(fields: [libraryItemId], references: [id], onDelete: Cascade)
+  guests   ResourceShareGuest[]
+  visitors ResourceShareVisitor[]
+  uploads  ResourceShareUpload[]
+}
+
+model ResourceShareGuest {
+  id            String    @id @default(cuid())
+  shareId       String
+  email         String
+  role          String    @default("view")
+  codeHash      String?
+  codeExpiresAt DateTime?
+  codeAttempts  Int       @default(0)
+  lastSeenAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  share    ResourceShare          @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  visitors ResourceShareVisitor[]
+
+  @@unique([shareId, email])
+}
+
+/// Someone outside with the share open: who they said they are, and what they proved.
+model ResourceShareVisitor {
+  id         String   @id @default(cuid())
+  shareId    String
+  guestId    String?
+  tokenHash  String   @unique
+  name       String   @default("")
+  unlocked   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  share ResourceShare       @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  guest ResourceShareGuest? @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([shareId, lastSeenAt])
+  @@index([expiresAt])
+}
+
+model ResourceShareUpload {
+  id            String   @id
+  shareId       String
+  visitorId     String
+  parentId      String
+  noteId        String?
+  fileName      String
+  sizeBytes     BigInt
+  receivedBytes BigInt   @default(0)
+  complete      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  share ResourceShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId, createdAt])
 }
 
 model AccessRule {

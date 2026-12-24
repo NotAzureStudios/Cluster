@@ -184,19 +184,35 @@
           </Button>
 
           <!-- You -->
-          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="4,8,0,0">
-            <Border Width="26" Height="26" CornerRadius="7" ClipToBounds="True" Background="{StaticResource Brush.Accent}">
-              <Panel>
-                <TextBlock Text="{Binding User.Initial}" Foreground="{StaticResource Brush.OnAccent}" FontWeight="Bold" FontSize="12"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNull}}" />
-                <Image Source="{Binding UserPicture}" Stretch="UniformToFill" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              </Panel>
-            </Border>
-            <TextBlock Grid.Column="1" Text="{Binding User.Name}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
-            <Button Grid.Column="2" Classes="icon" Command="{Binding SignOutCommand}" ToolTip.Tip="Sign out">
-              <ui:Icon Kind="logout" Foreground="{StaticResource Brush.Muted}" />
-            </Button>
-          </Grid>
+          <Button x:Name="UserButton" DockPanel.Dock="Bottom" Classes="nav" Height="36" Padding="6,0" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border Width="26" Height="26" CornerRadius="7" ClipToBounds="True" Background="{StaticResource Brush.Accent}">
+                <Panel>
+                  <TextBlock Text="{Binding User.Initial}" Foreground="{StaticResource Brush.OnAccent}" FontWeight="Bold" FontSize="12"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <Image Source="{Binding UserPicture}" Stretch="UniformToFill" IsVisible="{Binding UserPicture, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Panel>
+              </Border>
+              <TextBlock Grid.Column="1" Text="{Binding User.Name}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+              <ui:Icon Grid.Column="2" Kind="chevron-down" Foreground="{StaticResource Brush.Muted}" />
+            </Grid>
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedLeft">
+                <StackPanel Width="190" Spacing="2" Margin="2">
+                  <Button Classes="nav" Classes.selected="{Binding RecordsSection.Selected}" IsVisible="{Binding RecordsSection.Visible}" Click="CloseUserMenu" Command="{Binding GoCommand}" CommandParameter="{Binding RecordsSection}">
+                    <StackPanel Orientation="Horizontal" Spacing="9"><ui:Icon Kind="{Binding RecordsSection.Icon}" /><TextBlock Text="{Binding RecordsSection.Label}" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <Button Classes="nav" Classes.selected="{Binding DownloadsSection.Selected}" IsVisible="{Binding DownloadsSection.Visible}" Click="CloseUserMenu" Command="{Binding GoCommand}" CommandParameter="{Binding DownloadsSection}">
+                    <StackPanel Orientation="Horizontal" Spacing="9"><ui:Icon Kind="{Binding DownloadsSection.Icon}" /><TextBlock Text="{Binding DownloadsSection.Label}" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                  <Border Classes="divider" Margin="0,4" />
+                  <Button Classes="nav" Click="CloseUserMenu" Command="{Binding SignOutCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="9"><ui:Icon Kind="logout" /><TextBlock Text="Sign out" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
 
           <Button DockPanel.Dock="Bottom" Classes="nav" Classes.selected="{Binding AdminSection.Selected}" IsVisible="{Binding AdminSection.Visible}"
                   Command="{Binding GoCommand}" CommandParameter="{Binding AdminSection}">
@@ -236,7 +252,11 @@
 
       <!-- Content -->
       <Grid Grid.Column="1" RowDefinitions="40,*">
-        <TextBlock Classes="title" Text="{Binding Title}" Margin="18,0,150,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <TextBlock Classes="title" Text="{Binding Title}" Margin="18,0,190,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <Button Classes="icon" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,148,0" ToolTip.Tip="Tickets"
+                IsVisible="{Binding TicketsSection.Visible}" Command="{Binding GoCommand}" CommandParameter="{Binding TicketsSection}">
+          <ui:Icon Kind="ticket" Foreground="{StaticResource Brush.Muted}" />
+        </Button>
 
         <!-- Web screens -->
         <web:WebPane Grid.Row="1" IsVisible="{Binding ShowWeb}" />

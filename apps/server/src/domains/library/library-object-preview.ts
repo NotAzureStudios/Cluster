@@ -12,14 +12,15 @@ const color = (value: unknown) => typeof value === "string" && /^#[0-9a-f]{3,8}$
 const num = (value: unknown) => { const parsed = Number(value); return Number.isFinite(parsed) ? Math.round(parsed * 10) / 10 : 0; };
 const short = (value: unknown, max = 48) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-export function whiteboardPreview(board: { elements: string; backgroundColor?: string | null }): WhiteboardPreview {
+/** Small enough for a card by default; `full` keeps every element, stroke and word. */
+export function whiteboardPreview(board: { elements: string; backgroundColor?: string | null }, full = false): WhiteboardPreview {
   let raw: any[] = [];
   try { raw = JSON.parse(board.elements || "[]"); } catch { raw = []; }
   if (!Array.isArray(raw)) raw = [];
   const elements: WhiteboardPreview["elements"] = [];
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const grow = (x: number, y: number) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
-  for (const element of raw.slice(0, 400)) {
+  for (const element of raw.slice(0, full ? 5000 : 400)) {
     if (!element || typeof element !== "object") continue;
     const type = String(element.type || "");
     if (type === "line" || type === "arrow") {
@@ -27,7 +28,7 @@ export function whiteboardPreview(board: { elements: string; backgroundColor?: s
       grow(line.x1, line.y1); grow(line.x2, line.y2); elements.push(line);
     } else if (type === "path") {
       const points: any[] = Array.isArray(element.points) ? element.points : [];
-      const step = Math.max(1, Math.ceil(points.length / 40));
+      const step = Math.max(1, Math.ceil(points.length / (full ? 800 : 40)));
       const flat: number[] = [];
       for (let index = 0; index < points.length; index += step) { const x = num(points[index]?.x), y = num(points[index]?.y); flat.push(x, y); grow(x, y); }
       if (flat.length >= 4) elements.push({ k: "path", points: flat, stroke: color(element.stroke) });
@@ -35,7 +36,7 @@ export function whiteboardPreview(board: { elements: string; backgroundColor?: s
       const w = Math.max(4, num(element.width) || 120), h = Math.max(4, num(element.height) || 60);
       const shape: Shape = { k: type === "ellipse" || type === "cloud" ? "ellipse" : type === "diamond" ? "diamond" : "rect", x: num(element.x), y: num(element.y), w, h,
         fill: color(element.fill) || (type === "text" ? undefined : type === "image" ? "#64748b" : undefined), stroke: color(element.stroke),
-        text: type === "frame" || type === "swimlane" ? undefined : short(String(element.title || element.text || element.alt || "").split("\n")[0], 32) || undefined, textColor: color(element.textColor) };
+        text: type === "frame" || type === "swimlane" ? undefined : (full ? String(element.title || element.text || element.alt || "").trim().slice(0, 2000) : short(String(element.title || element.text || element.alt || "").split("\n")[0], 32)) || undefined, textColor: color(element.textColor) };
       grow(shape.x, shape.y); grow(shape.x + w, shape.y + h); elements.push(shape);
     }
   }

@@ -4,6 +4,8 @@ import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType, normalizeExternalPortalS
  *  accounts (contractor, client, guest) reach only these endpoints; every
  *  studio API is refused on the server, not just hidden in the UI. */
 const ALWAYS: RegExp[] = [
+  // Share links open on the portal's address, for people with no account at all.
+  /^\/api\/public\/shares\//,
   /^\/api\/portal(\/|$)/,
   /^\/api\/auth\//,
   /^\/api\/me(\/|$)/,

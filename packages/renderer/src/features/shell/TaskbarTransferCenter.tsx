@@ -4,7 +4,7 @@ import { ClusterFloatingSurface } from "../../components/ClusterFloatingSurface"
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { TransferRateChart } from "../../components/TransferRateChart";
 import { formatTransferRate, transferDuration } from "./transfer-telemetry";
-import { openTransfersPage, retryAllTransfers, useTransferCenter } from "../transfers/transfer-activity";
+import { openDownloadsPage, openTransfersPage, retryAllTransfers, useTransferCenter } from "../transfers/transfer-activity";
 import { DirectionGlyph, TransferAlerts, TransferCommands, useTransferActions } from "../transfers/TransferParts";
 import "../transfers/transfers.css";
 
@@ -59,6 +59,7 @@ export function TaskbarTransferCenter() {
         </div> : <div className="tx-mini__empty"><ClusterIcon name="check" /><span>Nothing transferring</span></div>}
         <footer className="tx-mini__foot">
           {failed && !center.standby ? <ClusterButton size="compact" variant="secondary" busy={actions.pending === "retry-all"} disabled={Boolean(actions.pending)} onClick={() => void actions.run("retry-all", () => retryAllTransfers(center))}>Retry failed</ClusterButton> : null}
+          <ClusterButton size="compact" variant="quiet" onClick={() => { setOpen(false); openDownloadsPage(); }}><ClusterIcon name="download" />Apps & plugins</ClusterButton>
           <ClusterButton size="compact" variant="primary" onClick={() => { setOpen(false); openTransfersPage(); }}>Open Transfers{center.done.length ? ` · ${center.done.length} done` : ""}</ClusterButton>
         </footer>
       </ClusterFloatingSurface>

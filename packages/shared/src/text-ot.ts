@@ -140,3 +140,15 @@ export function transformTextIndex(index: number, op: TextOp) {
   }
   return Math.max(0, result);
 }
+
+/** Where a position lands after an operation. `after` puts it past text inserted exactly there. */
+export function mapTextOffset(op: TextOp, offset: number, after = false) {
+  let read = 0, out = 0;
+  for (const c of op) {
+    if (typeof c === "string") { if (read < offset || (read === offset && after)) out += c.length; else break; continue; }
+    if (read > offset || (read === offset && c > 0)) break;
+    if (c > 0) { const kept = Math.min(c, offset - read); out += kept; read += c; if (read > offset) break; }
+    else read -= c;
+  }
+  return out;
+}

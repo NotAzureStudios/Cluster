@@ -6,6 +6,7 @@ import "./library-cards.css";
 type Shape = { k: "rect" | "ellipse" | "diamond"; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; text?: string; textColor?: string };
 type Line = { k: "line"; x1: number; y1: number; x2: number; y2: number; stroke?: string; arrow?: boolean };
 type Path = { k: "path"; points: number[]; stroke?: string };
+export type WhiteboardDrawing = Extract<Preview, { kind: "whiteboard" }>;
 type Preview =
   | { kind: "whiteboard"; background: string; bounds: [number, number, number, number]; elements: Array<Shape | Line | Path>; count: number }
   | { kind: "board"; columns: Array<{ title: string; color: string | null; count: number; cards: Array<{ title: string; color: string | null }> }>; cardCount: number }
@@ -51,12 +52,12 @@ export function LibraryObjectPreview({ item, large = false }: { item: LibraryIte
   </span>;
 }
 
-function WhiteboardMini({ preview, showText }: { preview: Extract<Preview, { kind: "whiteboard" }>; showText: boolean }) {
+export function WhiteboardMini({ preview, showText, viewBox }: { preview: WhiteboardDrawing; showText: boolean; viewBox?: string }) {
   const [x, y, w, h] = preview.bounds;
   const pad = Math.max(w, h) * 0.06;
   const stroke = Math.max(w, h) / 220;
   if (!preview.elements.length) return <span className="lop-empty">Empty whiteboard</span>;
-  return <svg className="lop-wb" viewBox={`${x - pad} ${y - pad} ${w + pad * 2} ${h + pad * 2}`} preserveAspectRatio="xMidYMid meet" style={{ background: preview.background }} aria-hidden="true">
+  return <svg className="lop-wb" viewBox={viewBox || `${x - pad} ${y - pad} ${w + pad * 2} ${h + pad * 2}`} preserveAspectRatio="xMidYMid meet" style={{ background: preview.background }} aria-hidden="true">
     {preview.elements.map((element, index) => {
       if (element.k === "line") return <line key={index} x1={element.x1} y1={element.y1} x2={element.x2} y2={element.y2} stroke={element.stroke || "#64748b"} strokeWidth={stroke * 1.5} strokeLinecap="round" />;
       if (element.k === "path") return <polyline key={index} points={element.points.join(" ")} fill="none" stroke={element.stroke || "#334155"} strokeWidth={stroke * 1.5} strokeLinecap="round" strokeLinejoin="round" />;

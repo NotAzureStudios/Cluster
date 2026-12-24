@@ -54,7 +54,8 @@ check("attachments are sniffed, size-capped and Range-served, for tickets and ch
 check("bug reports route to the project's team", /projectId/.test(ticketRoutes) && /studioTeam/.test(ticketRoutes));
 check("the old portal request room is gone", !ticketRoutes.includes("/api/studio/portal-requests") && !chatPage.includes("PortalRequestsRoom"));
 
-check("the sidebar badges Chat and Tickets", /badge=\{chatUnread/.test(sidebar) && /badge=\{ticketsWaiting/.test(sidebar) && sidebar.includes("/api/studio/tickets/summary") && sidebar.includes("/api/chat/summary"));
+const topBar = read("../../packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx");
+check("the sidebar badges Chat and the top bar Tickets", /badge=\{chatUnread/.test(sidebar) && /cl-tb-badge \$\{ticketsWaiting/.test(topBar) && topBar.includes("/api/studio/tickets/summary") && sidebar.includes("/api/chat/summary"));
 check("one composer covers each kind, asking for what it needs", form.includes("export function PortalComposer") && form.includes("Platform") && form.includes("Topic") && form.includes("FEEDBACK_TYPES") && /needsProject/.test(form));
 check("portal uploads go in chunks", /uploadPortalAttachments/.test(form) && /octet-stream/.test(form));
 check("the portal keeps no filler hero", !player.includes("How can we help") && !portalCss.includes(".pp__hero"));

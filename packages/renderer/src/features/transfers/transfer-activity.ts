@@ -175,6 +175,10 @@ export async function reclaimNativeQueue(reason: "standby" | "journal") {
   refreshNativeTransfers();
 }
 
+/** Cluster's apps and plugins, beside what's moving. */
+export function openDownloadsPage() {
+  window.location.hash = navigationHash(createNavigationState("downloads"));
+}
 export function openTransfersPage() {
   window.location.hash = navigationHash(createNavigationState("transfers"));
 }

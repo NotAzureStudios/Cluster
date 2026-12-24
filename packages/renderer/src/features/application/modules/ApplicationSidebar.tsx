@@ -51,10 +51,8 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
     };
   }, [effectiveCollapsed, sidebarMode]);
   const canSeeProjects = canOpenScreen(user, "projects");
-  const canSeeTickets = canOpenScreen(user, "tickets") && (settings as Record<string, unknown>).ticketsEnabled !== false;
-  // Unread messages and announcements; tickets nobody has picked up plus yours waiting on a reply.
+  // Unread messages and announcements.
   const chatUnread = useLiveCount("/api/chat/summary", ["chat", "chat-read", "notification"], canOpenScreen(user, "chat"));
-  const ticketsWaiting = useLiveCount("/api/studio/tickets/summary", ["tickets"], canSeeTickets);
   const isAdmin = Boolean(user.isAdmin);
   const desktopHost = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("clusterDesktop") === "1";
   const sidebarSections = useMemo(() => APP_SIDEBAR_SECTIONS
@@ -124,8 +122,6 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
             onPointerEnter={() => prefetch("mywork")} onFocus={() => prefetch("mywork")} onClick={() => navigate("mywork")} />}
           {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
           {canOpenScreen(user, "contacts") && <SidebarNavItem icon="book" label={screenLabel("contacts")} active={screen === "contacts"} onClick={() => navigate("contacts")} />}
-          {canSeeTickets && <SidebarNavItem icon="ticket" label={screenLabel("tickets")} active={screen === "tickets"} badge={ticketsWaiting || undefined}
-            onPointerEnter={() => prefetch("tickets")} onFocus={() => prefetch("tickets")} onClick={() => navigate("tickets")} />}
           {canSeeProjects && <SidebarNavItem icon="project" label="Projects" active={screen === "projects" || screen === "project"}
             badge={visibleProjects.length || undefined} onPointerEnter={() => prefetch("projects")} onFocus={() => prefetch("projects")}
             onClick={() => navigate("projects")} />}

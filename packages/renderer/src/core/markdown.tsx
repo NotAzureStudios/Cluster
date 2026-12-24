@@ -1,4 +1,5 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { NOTE_SUGGESTION } from "@cluster/shared";
 import { NOTE_FONT_KEY, noteFontFamily } from "./note-fonts";
 import "./markdown.css";
 
@@ -30,9 +31,10 @@ function spanStyle(tokens: string) {
   return out;
 }
 
+const INLINE = /(`[^`]+`)|\*\*((?:[^*]|\*[^*]+\*)+)\*\*|~~([^~]+)~~|\*((?:[^*\s]|\*\*[^*]+\*\*)(?:[^*]|\*\*[^*]+\*\*)*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}/g;
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|\*\*((?:[^*]|\*[^*]+\*)+)\*\*|~~([^~]+)~~|\*((?:[^*\s]|\*\*[^*]+\*\*)(?:[^*]|\*\*[^*]+\*\*)*)\*|_([^_\s][^_]*)_|\[([^\]]+)\]\(([^)\s]+)\)|==([^=]+)==|\[([^\]]+)\]\{([a-zA-Z0-9#\- ]+)\}/g;
+  const pattern = new RegExp(`${INLINE.source}|${NOTE_SUGGESTION.source}`, "g");
   let last = 0;
   let match: RegExpExecArray | null;
   let n = 0;
@@ -61,6 +63,8 @@ function inline(text: string, key: string): ReactNode[] {
         else out.push(<mark key={k} data-color="custom" style={{ backgroundColor: `color-mix(in srgb, ${style.highlight} 32%, transparent)` }}>{styled}</mark>);
       }
     }
+    else if (match[11]) out.push(<ins key={k} className="note-added">{inline(match[12], k)}</ins>);
+    else if (match[13]) out.push(<del key={k} className="note-removed">{inline(match[14], k)}</del>);
     last = pattern.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));

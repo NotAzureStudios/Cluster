@@ -17,7 +17,7 @@ import { useDiscussionDraft } from "./useDiscussionDraft";
 
 type MentionableUser = MentionComposerUser & { isAdmin?: boolean };
 export type CollaborationAnchor = SharedWorkCommentAnchor;
-type EntityComment = SharedWorkComment & { replyCount?: number; deletedAt?: string | null; entityType?: string; entityId?: string; entity: SharedWorkReference; user?: MentionableUser | null; assignee?: MentionableUser | null; resolvedBy?: MentionableUser | null };
+type EntityComment = SharedWorkComment & { guestName?: string | null; replyCount?: number; deletedAt?: string | null; entityType?: string; entityId?: string; entity: SharedWorkReference; user?: MentionableUser | null; assignee?: MentionableUser | null; resolvedBy?: MentionableUser | null };
 
 function formatRelativeTime(value?: string | null) {
   if (!value) return "Unknown time";
@@ -451,7 +451,7 @@ export function CollaborationPanel({ scope, title, users = [], entityType, entit
   const assigneeOptions = useMemo(() => [{ value: "", label: "Unassigned" }, ...users.flatMap((user) => user.id ? [{ value: user.id, label: mentionDisplayName(user) }] : [])], [users]);
 
   function renderComment(comment: EntityComment, isReply = false) {
-    const author = comment.deletedAt ? "Deleted comment" : userLabel(comment.user);
+    const author = comment.deletedAt ? "Deleted comment" : comment.guestName ? `${comment.guestName} (outside)` : userLabel(comment.user);
     const avatarUser = comment.user || null;
     const reactionEntries = Object.entries(comment.reactions || {}).filter(([, ids]) => ids.length > 0);
     return (

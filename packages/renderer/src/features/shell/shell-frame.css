@@ -487,7 +487,7 @@ main.content-shell:focus, :where(main, section, div, article, h1, h2, h3)[tabind
    keeps only the current page, notifications, transfers and the account. */
 @media (max-width: 640px) {
   .cl-tb { gap: var(--space-1); }
-  .cl-tb-history, .cl-tb-action.tickets, .cl-tb-create, .cl-tb-command, .cl-tb-projects__empty, .cl-tb-pins { display: none; }
+  .cl-tb-history, .cl-tb-create, .cl-tb-command, .cl-tb-projects__empty, .cl-tb-pins { display: none; }
   .cl-tb__start { min-width: 0; overflow: hidden; padding-left: 42px; }
   .cl-tb-resume { min-width: 0; }
   .cl-tb-resume__main { min-width: 0; max-width: 46vw; }

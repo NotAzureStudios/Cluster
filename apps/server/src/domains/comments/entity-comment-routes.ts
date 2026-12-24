@@ -35,6 +35,7 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
     enforceEntityCommentAccess,
     getCurrentUser,
     hasTargetAccess,
+    libraryAccess,
     authorization,
     recordCommentActivityInTransaction,
     wakeCommentActivity,
@@ -68,6 +69,7 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
       createdAt: comment.createdAt?.toISOString?.() || comment.createdAt,
       updatedAt: comment.updatedAt?.toISOString?.() || comment.updatedAt,
       user: !comment.deletedAt && comment.user ? serializeUserLite(comment.user) : null,
+      guestName: comment.deletedAt ? null : comment.guestName || null,
       assignee: comment.assignee ? serializeUserLite(comment.assignee) : null,
       resolvedBy: comment.resolvedBy ? serializeUserLite(comment.resolvedBy) : null,
     };
@@ -155,6 +157,12 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
       take: 50,
     });
     const context = input.context;
+    // The Library decides for its own items, project or not, down to folder locks.
+    if (context?.sourceKind === "library") {
+      const item = await prisma.libraryItem.findUnique({ where: { id: context.targetId }, include: { project: { include: { memberships: { where: { status: "active" } } } } } });
+      const allowed = await Promise.all(users.map(async (candidate: any) => item && libraryAccess.visibleFor(await libraryAccess.contextForUser(candidate), item, "view")));
+      return users.filter((_: any, index: number) => allowed[index]).map((candidate: any) => candidate.id);
+    }
     if (!context?.project) {
       return users.filter((candidate: any) => ["owner", "admin"].includes(String(candidate.memberships?.[0]?.role || ""))).map((candidate: any) => candidate.id);
     }
@@ -335,7 +343,7 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
   // Paginate whole threads, not an arbitrary first 500 comments. Replies are
   // fetched only when opened, so giant threads cannot starve other roots.
   app.get("/api/entity-comments", async (request, reply) => {
-    const query = z.object({ entityType: entityTypeSchema, entityId: z.string().min(1), limit: z.coerce.number().int().min(1).max(50).optional().default(25), cursor: z.string().max(512).optional() }).parse(request.query);
+    const query = z.object({ entityType: entityTypeSchema, entityId: z.string().min(1), limit: z.coerce.number().int().min(1).max(50).optional().default(25), cursor: z.string().max(512).optional(), replies: z.string().max(8).optional() }).parse(request.query);
     if (!(await enforceEntityCommentAccess(request, reply, query.entityType, query.entityId, "view"))) return;
     let cursor;
     try { cursor = decodeCommentCursor(query.cursor, "roots"); }
@@ -353,7 +361,22 @@ export function registerEntityCommentRoutes(deps: ServerRouteRegistrationDeps) {
       _count: { _all: true },
     }) : [];
     const countByRoot = new Map<string, number>(counts.map((row: any) => [String(row.threadRootId), Number(row._count._all)]));
-    return { ...page, items: page.items.map((row: any) => ({ ...serializeEntityComment(row), replyCount: countByRoot.get(row.id) || 0 })) };
+    // A note shows its threads open, so their replies come along.
+    const replies = query.replies === "true" && page.items.length ? await prisma.entityComment.findMany({
+      where: { entityType: query.entityType, entityId: query.entityId, threadRootId: { in: page.items.map((row: any) => row.id) }, parentCommentId: { not: null } },
+      include: { user: true, assignee: true, resolvedBy: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 2000,
+    }) : [];
+    return { ...page, items: page.items.map((row: any) => ({ ...serializeEntityComment(row), replyCount: countByRoot.get(row.id) || 0, ...(query.replies === "true" ? { replies: replies.filter((entry: any) => entry.threadRootId === row.id).map(serializeEntityComment) } : {}) })) };
+  });
+
+  // My Work: open Library comments assigned to me, on items I can still see.
+  app.get("/api/entity-comments/assigned", async (request, reply) => {
+    const actor = await getCurrentUser(request);
+    if (!actor) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
+    const rows = await prisma.entityComment.findMany({ where: { assigneeId: actor.id, entityType: "library", resolved: false, deletedAt: null, parentCommentId: null }, include: { user: true }, orderBy: { createdAt: "desc" }, take: 100 });
+    const items = await libraryAccess.filterItems(request, await prisma.libraryItem.findMany({ where: { id: { in: rows.map((row: any) => row.entityId) }, status: { not: "trashed" } }, include: { project: { include: { memberships: { where: { status: "active" } } } } } }));
+    const titles = new Map(items.map((item: any) => [item.id, item.title]));
+    return { comments: rows.filter((row: any) => titles.has(row.entityId)).map((row: any) => ({ id: row.id, itemId: row.entityId, itemTitle: titles.get(row.entityId), body: row.body.slice(0, 200), author: row.guestName || row.user?.preferredName || row.user?.displayName || row.user?.username || "Someone", createdAt: row.createdAt })) };
   });
 
   app.get("/api/entity-comments/:commentId/replies", async (request, reply) => {

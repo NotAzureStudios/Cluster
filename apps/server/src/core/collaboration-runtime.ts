@@ -250,8 +250,22 @@ export class CollaborationRuntime {
     if (revoked && clients.size) this.scheduleBroadcast(tool, resourceId);
   }
 
+  private observers = new Map<string, Set<(event: string, payload: unknown) => void>>();
+  /** Hear a room's events without a studio account in it: how an outside share follows a note. */
+  observeRoom(tool: CollaborationTool, resourceId: string, listener: (event: string, payload: unknown) => void) {
+    const room = this.roomKey(tool, resourceId);
+    const listeners = this.observers.get(room) || new Set();
+    listeners.add(listener);
+    this.observers.set(room, listeners);
+    return () => { listeners.delete(listener); if (!listeners.size && this.observers.get(room) === listeners) this.observers.delete(room); };
+  }
+  private tellObservers(tool: CollaborationTool, resourceId: string, event: string, payload: unknown) {
+    for (const listener of this.observers.get(this.roomKey(tool, resourceId)) || []) try { listener(event, payload); } catch { /* One listener can't stop the rest. */ }
+  }
+
   /** Send one event to everyone connected to a room (for example a note edit). */
   sendToRoom(tool: CollaborationTool, resourceId: string, event: string, payload: unknown) {
+    this.tellObservers(tool, resourceId, event, payload);
     const clients = this.streams.get(this.roomKey(tool, resourceId));
     if (!clients) return 0;
     let sent = 0;
@@ -267,6 +281,7 @@ export class CollaborationRuntime {
     if (changed) {
       this.changeSequence.set(room, (this.changeSequence.get(room) || 0) + 1);
       if (publish) this.publisher?.("collaboration.room.changed", { tool, resourceId });
+      this.tellObservers(tool, resourceId, "changed", null);
     }
     if (this.broadcastTimers.has(room)) return;
     const timer = setTimeout(() => {

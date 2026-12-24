@@ -24,6 +24,7 @@ import { MyOnboardingPanel, type OnboardingPlan } from "./MyOnboardingPanel";
 import { MyEffectiveAccessPanel } from "./MyEffectiveAccessPanel";
 import { sourceReviewWorkTarget, sourceReviewNeedsAction } from "../projects/source-review-navigation";
 import type { ActivityEvent, Project, ProjectSnapshot, TeamAssignment, TimeEntry, TimeSummary, UpcomingPayload, User } from "../application/application-models";
+import { openItemInNewTab } from "../library/open-item";
 import "./my-work.css";
 import { StatusNote } from "../../components/StatusNote";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
@@ -63,9 +64,12 @@ type MyWorkPersonnelRecord = {
   actions?: Array<{ id: string; userId: string; actionType: string; status: string; dueAt?: string | null }>;
 };
 
+type MyWorkComment = { id: string; itemId: string; itemTitle: string; body: string; author: string; createdAt: string };
+
 type MyWorkAttentionItem = {
   id: string;
-  kind: "personnel_record_action" | "source_review" | "knowledge" | "onboarding";
+  kind: "personnel_record_action" | "source_review" | "knowledge" | "onboarding" | "comment";
+  itemId?: string;
   title: string;
   detail: string;
   dueAt?: string | null;
@@ -87,6 +91,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
   const [sourceReviews, setSourceReviews] = useState<MyWorkSourceReview[]>([]);
   const [personnelRecords, setPersonnelRecords] = useState<MyWorkPersonnelRecord[]>([]);
   const [knowledgeAssignments, setKnowledgeAssignments] = useState<MyWorkKnowledgeAssignment[]>([]);
+  const [assignedComments, setAssignedComments] = useState<MyWorkComment[]>([]);
   const [projectSnapshots, setProjectSnapshots] = useState<Record<string, ProjectSnapshot>>({});
   const [status, setStatus] = useState("Loading your work…");
   const [loading, setLoading] = useState(true);
@@ -123,7 +128,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
     try {
       const start = startOfWeek();
       const end = addDays(start, 7);
-      const [assignmentResult, timeResult, activeResult, upcomingResult, activityResult, onboardingResult, sourceReviewResult, recordResult, knowledgeResult] = await Promise.all([
+      const [assignmentResult, timeResult, activeResult, upcomingResult, activityResult, onboardingResult, sourceReviewResult, recordResult, knowledgeResult, commentResult] = await Promise.all([
         queryApi<TeamAssignment[]>("/api/team/assignments?scope=mine", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work"] }),
         queryApi<TimeSummary>(`/api/time/summary?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&userId=${encodeURIComponent(user.id)}`, { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["scheduler", "work"] }),
         queryApi<{ active: TimeEntry | null }>("/api/time/active", { force, staleMs: 5_000, maxAgeMs: 60_000, tags: ["scheduler", "clock", "workday"] }),
@@ -133,6 +138,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
         queryApi<{ reviews: MyWorkSourceReview[] }>("/api/source-control/review-queue?limit=40&assignedOnly=true", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work", "source-control"] }).catch(() => ({ reviews: null as MyWorkSourceReview[] | null })),
         queryApi<{ records: MyWorkPersonnelRecord[] }>("/api/my-records", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work", "people"] }).catch(() => ({ records: null as MyWorkPersonnelRecord[] | null })),
         queryApi<{ assignments: MyWorkKnowledgeAssignment[] }>("/api/my-knowledge", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work", "packets", "studio-systems"] }).catch(() => ({ assignments: null as MyWorkKnowledgeAssignment[] | null })),
+        queryApi<{ comments: MyWorkComment[] }>("/api/entity-comments/assigned", { force, staleMs: 10_000, maxAgeMs: 2 * 60_000, tags: ["work", "library"] }).catch(() => ({ comments: null as MyWorkComment[] | null })),
       ]);
       if (sequence !== myWorkRequestSequence.current) return;
       setAssignments(assignmentResult);
@@ -152,6 +158,8 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
       else setPersonnelRecords(recordResult.records);
       if (knowledgeResult.assignments === null) attentionFailures.push("Required knowledge");
       else setKnowledgeAssignments(knowledgeResult.assignments);
+      if (commentResult.comments === null) attentionFailures.push("Comments");
+      else setAssignedComments(commentResult.comments);
       setAttentionLoadIssues(attentionFailures);
       setStatus(`Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
     } catch (error) {
@@ -273,14 +281,22 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
       dueAt: plan.lifecycle.dueAt || null,
       tone: plan.lifecycle.overdue ? "danger" as const : plan.lifecycle.dueAt ? "warning" as const : "info" as const,
     }));
-    return [...recordItems, ...reviewItems, ...libraryItems, ...onboardingItems].sort((a, b) => {
+    const commentItems = assignedComments.map((comment) => ({
+      id: `comment:${comment.id}`,
+      kind: "comment" as const,
+      title: comment.body,
+      detail: `${comment.author} · ${comment.itemTitle}`,
+      tone: "info" as const,
+      itemId: comment.itemId,
+    }));
+    return [...recordItems, ...reviewItems, ...libraryItems, ...onboardingItems, ...commentItems].sort((a, b) => {
       const aDueAt = "dueAt" in a ? a.dueAt : null;
       const bDueAt = "dueAt" in b ? b.dueAt : null;
       const aDue = aDueAt ? new Date(aDueAt).getTime() : Number.MAX_SAFE_INTEGER;
       const bDue = bDueAt ? new Date(bDueAt).getTime() : Number.MAX_SAFE_INTEGER;
       return aDue - bDue || a.title.localeCompare(b.title);
     });
-  }, [personnelRecords, sourceReviews, knowledgeAssignments, onboardingPlans, user.id]);
+  }, [personnelRecords, sourceReviews, knowledgeAssignments, onboardingPlans, assignedComments, user.id]);
   const openAttention = (item: MyWorkAttentionItem) => {
     if (item.kind === "onboarding" && item.onboardingAssignmentId) {
       setView("today");
@@ -293,6 +309,10 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
     }
     if (item.kind === "knowledge" && item.navigation) {
       openClusterWorkNavigation(item.navigation);
+      return;
+    }
+    if (item.kind === "comment" && item.itemId) {
+      if (!openItemInNewTab({ id: item.itemId, type: "note" })) openClusterWorkNavigation({ screen: "library", inspectScope: "library-item", inspectId: item.itemId });
       return;
     }
     if (item.kind === "source_review" && item.projectId && item.reviewId) {
@@ -388,9 +408,9 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
           <div className="mywork-work-list-v253">
             {attentionItems.slice(0, 4).map((item) => (
               <ClusterButton unstyled type="button" key={item.id} data-priority={item.tone === "danger" ? "urgent" : item.tone === "warning" ? "high" : "medium"} onClick={() => openAttention(item)}>
-                <ClusterIcon name={item.kind === "source_review" ? "code" : item.kind === "knowledge" ? "packet" : "text"} width={16} height={16} />
+                <ClusterIcon name={item.kind === "source_review" ? "code" : item.kind === "knowledge" ? "packet" : item.kind === "comment" ? "comment" : "text"} width={16} height={16} />
                 <span><strong>{item.title}</strong><small>{item.detail}</small></span>
-                <em>{item.kind === "source_review" ? "Review" : item.kind === "knowledge" ? "Knowledge" : item.kind === "onboarding" ? "Onboarding" : "Records"}</em>
+                <em>{item.kind === "source_review" ? "Review" : item.kind === "knowledge" ? "Knowledge" : item.kind === "onboarding" ? "Onboarding" : item.kind === "comment" ? "Comment" : "Records"}</em>
               </ClusterButton>
             ))}
           </div>
@@ -493,9 +513,9 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
           <div className="mywork-work-list-v253">
             {attentionItems.length ? attentionItems.map((item) => (
               <ClusterButton unstyled type="button" key={item.id} data-priority={item.tone === "danger" ? "urgent" : item.tone === "warning" ? "high" : "medium"} onClick={() => openAttention(item)}>
-                <ClusterIcon name={item.kind === "source_review" ? "code" : item.kind === "knowledge" ? "packet" : "text"} width={16} height={16} />
+                <ClusterIcon name={item.kind === "source_review" ? "code" : item.kind === "knowledge" ? "packet" : item.kind === "comment" ? "comment" : "text"} width={16} height={16} />
                 <span><strong>{item.title}</strong><small>{item.detail}</small></span>
-                <em>{item.kind === "source_review" ? "Source review" : item.kind === "knowledge" ? "Required knowledge" : item.kind === "onboarding" ? "Onboarding" : "Personnel record"}</em>
+                <em>{item.kind === "source_review" ? "Source review" : item.kind === "knowledge" ? "Required knowledge" : item.kind === "onboarding" ? "Onboarding" : item.kind === "comment" ? "Comment" : "Personnel record"}</em>
               </ClusterButton>
             )) : <ClusterEmptyState compact kind="empty" icon="work" title={attentionLoadIssues.length ? "Attention queue unavailable" : "Nothing needs attention"} description={attentionLoadIssues.length ? "Some sources could not load. Retry to confirm outstanding actions." : "Reviews, required knowledge, and record actions will appear here when they need you."} />}
           </div>

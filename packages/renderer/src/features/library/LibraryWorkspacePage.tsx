@@ -10,6 +10,8 @@ import { createContext, useCallback, useContext, useDeferredValue, useEffect, us
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteWindow } from "../notes/NoteWindow";
+import { ShareDialog, SHAREABLE } from "../sharing/ShareDialog";
+import { openItemInNewTab } from "./open-item";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { PaletteStrip } from "../palettes/PaletteStrip";
 import { invalidatePalettes } from "../palettes/palette-store";
@@ -417,6 +419,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   activeIdRef.current = activeId;
   const [activeItem, setActiveItem] = useState<LibraryItem | null>(null);
   const [noteOpenId, setNoteOpenId] = useState<string | null>(null);
+  const [shareId, setShareId] = useState<string | null>(null);
   const [paletteOpenId, setPaletteOpenId] = useState<string | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [formSubmissionTarget, setFormSubmissionTarget] = useState<string | null>(null);
@@ -795,6 +798,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     // A folder opens in the folder view, from any section (Projects, Recent, a collection…).
     if (item.type === "folder") { libraryDetailHistory.closeDetail(); setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); setSelectedIds(new Set()); return; }
     if (isWebLink(item)) { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); return; }
+    // Everything else gets a tab of its own, so the Library stays where you left it.
+    if (openItemInNewTab(item)) return;
     if (item.type === "note") { setNoteOpenId(item.id); return; }
     if (item.type === "palette") { setPaletteOpenId(item.id); return; }
     if (openLinkedLibraryItem(item, setFormOpenId)) return;
@@ -842,7 +847,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     const allPinned = targets.length > 0 && targets.every((entry) => entry.pinned);
     return [
       ...(!many ? [
-        { id: "open", label: item.type === "folder" ? "Open" : "Open preview", icon: item.type === "folder" ? "folder" : "fullscreen", onSelect: () => openLibraryItem(item) } as ClusterActionMenuItem,
+        { id: "open", label: "Open", icon: item.type === "folder" ? "folder" : "arrow", onSelect: () => openLibraryItem(item) } as ClusterActionMenuItem,
+        ...(item.type === "file" ? [{ id: "preview", label: "Quick look", icon: "fullscreen", onSelect: () => void openItemViewer(item) } as ClusterActionMenuItem] : []),
+        ...(SHAREABLE.has(item.type) && canEditLibrary && !inTrash ? [{ id: "share", label: "Share…", icon: "globe", onSelect: () => setShareId(item.id) } as ClusterActionMenuItem] : []),
         { id: "info", label: "Show details", icon: "panel-open", onSelect: () => void selectItem(item) } as ClusterActionMenuItem,
         { id: "download", label: "Download", icon: "download", onSelect: () => void downloadNative(item, downloadLibraryItem).catch((reason) => setError(reason instanceof Error ? reason.message : "Download failed.")) } as ClusterActionMenuItem,
         ...((item.type === "file" && item.hasFile) || item.type === "note" ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch((reason) => setError(reason instanceof Error ? reason.message : "Export failed.")) } as ClusterActionMenuItem] : []),
@@ -2018,7 +2025,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         {moreOpen ? <ClusterButton unstyled type="button" onClick={() => setDuplicatesOpen(true)}><ClusterIcon name="pages" /><span>Duplicates</span></ClusterButton> : null}
         <ClusterButton unstyled type="button" className="lib-nav__more" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}><ClusterIcon name={moreOpen ? "chevron-up" : "chevron-down"} /><span>{moreOpen ? "Fewer" : "More"}</span></ClusterButton>
       </nav>
-      <PinnedShelf items={pinnedItems} onOpen={(item) => item.type === "folder" ? void selectItem(item) : void openItemViewer(item)} />
+      <PinnedShelf items={pinnedItems} onOpen={(item) => item.type === "folder" ? void selectItem(item) : openLibraryItem(item)} />
       <section className="library-explorer-section-v10 library-collections-v504">
           <div className="library-explorer-section-actions-v10"><ClusterButton unstyled type="button" className="library-explorer-section-head-v10" onClick={() => setCollectionsOpen(!collectionsOpen)} aria-expanded={collectionsOpen}><LibraryIcon name="chevron" size={14} className={collectionsOpen ? "open" : ""} /><strong>Collections</strong><small>{collections.length}</small></ClusterButton><ClusterActionMenu label="Create collection" iconOnly icon="plus" items={[
             { id: "manual", label: "New collection", icon: "folder", onSelect: () => void createLibraryCollection("manual") },
@@ -2202,7 +2209,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           </div>
           {pagination.hasMore && !loading ? <div ref={loadMoreSentinelRef} className="library-load-sentinel-v10" aria-live="polite"><span>{loadingMore ? "Loading more…" : "More items load as you scroll"}</span><ClusterButton unstyled type="button" className="library-load-more-v217" disabled={loadingMore} onClick={() => void loadWorkspace(false)}>{loadingMore ? "Loading…" : "Load more now"}</ClusterButton></div> : null}
         </main>}
-        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={setViewerItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} onOpenCollection={(id) => { const collection = collections.find((entry) => entry.id === id); if (collection) openCollection(collection); }} />} />
+        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={openLibraryItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} onOpenCollection={(id) => { const collection = collections.find((entry) => entry.id === id); if (collection) openCollection(collection); }} />} />
     </ClusterResizableRail>
     <div ref={itemMenuAnchorRef} className="library-menu-anchor" aria-hidden="true" style={runtimeStyle({ left: `${itemMenu?.x || 0}px`, top: `${itemMenu?.y || 0}px` })} />
     <ClusterContextMenuSurface id={itemMenuId} open={Boolean(itemMenu)} label={itemMenu?.item ? `${itemMenu.item.title} actions` : "Library actions"} items={itemMenu ? libraryMenuItems(itemMenu.item) : []} anchorRef={itemMenuAnchorRef} surfaceRef={itemMenuSurfaceRef} onDismiss={() => setItemMenu(null)} />
@@ -2303,6 +2310,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     {noteOpenId ? <NoteWindow id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
       onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}
       onDelete={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} /> : null}
+    {shareId ? <ShareDialog itemId={shareId} onClose={() => setShareId(null)} /> : null}
     {paletteOpenId ? <PaletteWindow id={paletteOpenId} closeLabel="Back to Library"
       onClose={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }}
       onDelete={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }} /> : null}

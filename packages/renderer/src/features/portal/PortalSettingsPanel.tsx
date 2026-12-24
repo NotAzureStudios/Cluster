@@ -3,6 +3,7 @@ import { CLUSTER_ACCOUNT_TYPES, CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PO
 import { api } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import { ClusterButton } from "../../components/ClusterButton";
+import { OutsideSharingPanel } from "../sharing/ShareDialog";
 import "./portal-settings.css";
 
 const SITES: Array<{ key: ClusterPortalAudience; label: string; description: string }> = [
@@ -40,6 +41,7 @@ export function PortalSettingsPanel() {
       <ClusterButton variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>Save</ClusterButton>
     </header>
     {status ? <p className="psp__muted" role="status">{status}</p> : null}
+    <OutsideSharingPanel />
     {SITES.map((site) => <section key={site.key} className="psp__site" data-off={!settings[site.key].enabled || undefined}>
       <header>
         <label className="psp__toggle"><input type="checkbox" checked={settings[site.key].enabled} onChange={(event) => patchSite(site.key, { enabled: event.target.checked })} /><span><strong>{site.label}</strong><small>{site.description}</small></span></label>

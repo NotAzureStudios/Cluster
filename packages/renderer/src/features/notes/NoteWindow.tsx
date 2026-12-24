@@ -5,7 +5,7 @@ import { NoteDocument } from "./NoteDocument";
 export function NoteWindow({ id, canEdit, autoFocusTitle = false, closeLabel = "Back", onClose, onDelete }: {
   id: string; canEdit: boolean; autoFocusTitle?: boolean; closeLabel?: string; onClose: () => void; onDelete?: () => void;
 }) {
-  return createPortal(<div className="library-note-window" role="dialog" aria-modal="true" aria-label="Note">
+  return createPortal(<div id={`note-window-${id}`} className="library-note-window" role="dialog" aria-modal="true" aria-label="Note">
     <NoteDocument key={id} id={id} canEdit={canEdit} autoFocusTitle={autoFocusTitle} closeIcon="chevron-left" closeLabel={closeLabel} onClose={onClose} onDelete={onDelete} />
   </div>, document.body);
 }

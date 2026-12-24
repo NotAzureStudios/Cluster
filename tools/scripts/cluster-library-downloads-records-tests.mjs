@@ -12,17 +12,22 @@ const check = (name, run) => checks.push([name, run]);
 
 const manifest = read("packages/shared/src/cluster-manifest.ts");
 
-check("Downloads and My records are Library pages for everyone", () => {
-  assert.match(manifest, /myRecords: \{ label: "My records", group: "library", sidebar: \{ section: "library", order: 25, icon: "records" \}/);
-  assert.match(manifest, /downloads: \{ label: "Downloads", group: "library", sidebar: \{ section: "library", order: 50, icon: "download" \}/);
-  for (const route of ["myRecords", "downloads"]) assert.doesNotMatch(manifest.match(new RegExp(`  ${route}: \\{[^\\n]*`))[0], /tool:|adminOnly|surface:/);
+check("Downloads and My records are for everyone, from the menu on your name; Tickets is in the top bar", () => {
+  for (const route of ["myRecords", "downloads"]) assert.doesNotMatch(manifest.match(new RegExp(`  ${route}: \\{[^\\n]*`))[0], /tool:|adminOnly|surface:|sidebar:/);
+  const topBar = read("packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx");
+  for (const route of ["myRecords", "downloads"]) assert.ok(topBar.includes(`createNavigationState("${route}")`), route);
+  assert.match(read("packages/renderer/src/features/shell/TaskbarTransferCenter.tsx"), /openDownloadsPage\(\)/);
+  // Phones have no other way to Tickets, so the button stays there too.
+  assert.doesNotMatch(read("packages/renderer/src/features/shell/shell-frame.css"), /\.cl-tb-action\.tickets[^{]*\{ display: none/);
   const shell = read("packages/renderer/src/features/application/ClusterApplication.tsx");
   assert.match(shell, /\{screen === "myRecords" && <LazyMyRecordsPage section=\{routeSection\}/);
   assert.match(shell, /\{screen === "downloads" && <LazyDownloadsPage \/>\}/);
-  // The Desktop sidebar lists the same Library pages.
+  // The Desktop app keeps them in the same places.
   const desktop = read("apps/desktop/Features/Shell/ShellViewModel.cs");
   assert.match(desktop, /new\("records", "My records", "id-badge-2", "myRecords"\)/);
   assert.match(desktop, /new\("downloads", "Downloads", "download", "downloads"\)/);
+  const desktopWindow = read("apps/desktop/Features/Shell/MainWindow.axaml");
+  for (const section of ["TicketsSection", "RecordsSection", "DownloadsSection"]) { assert.match(desktop, new RegExp(`public Section ${section} \\{ get; \\} = new\\(`)); assert.ok(desktopWindow.includes(`CommandParameter="{Binding ${section}}"`), section); }
   const icons = read("apps/desktop/Theme/Icons.axaml");
   for (const name of ["id-badge-2", "download"]) assert.match(icons, new RegExp(`x:Key="Icon\\.${name}"`));
 });

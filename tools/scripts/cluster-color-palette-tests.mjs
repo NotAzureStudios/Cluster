@@ -130,7 +130,7 @@ check('color pickers list palettes before suggested colors', () => {
   assert.ok(!colorField.includes('function hexToHsl'), 'color math is shared from core/color');
 });
 check('note text colors include palettes', () => {
-  assert.ok(notes.includes('usePalettes(menu === "color")'));
+  assert.ok(notes.includes('usePalettes(menu === "color" && !outside)'), 'the studio\'s palettes stay inside the studio');
   assert.ok(notes.includes('pj-notes__swatches--palette'));
 });
 check('Library creates, opens and previews palettes', () => {

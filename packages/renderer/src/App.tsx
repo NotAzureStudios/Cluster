@@ -5,26 +5,32 @@ import { ReauthenticationHost } from "./components/ReauthenticationHost";
 import { AccessibilityManager } from "./components/AccessibilityManager";
 import { ClusterDialogHost } from "./components/ClusterDialogHost";
 import { ClusterToasts } from "./components/ClusterToasts";
+import { openItemIdFromHash } from "./features/library/open-item";
+import { shareTokenFromPath } from "./features/sharing/share-client";
 import { loadPortalContext, portalDecision, type PortalContext } from "./features/portal/portal-context";
 
 const ClusterApplication = lazy(
   () => import("./features/application/ClusterApplication"),
 );
 const PortalApp = lazy(() => import("./features/portal/PortalApp"));
+const SharePage = lazy(() => import("./features/sharing/SharePage"));
+const OpenItemPage = lazy(() => import("./features/library/OpenItemPage"));
 
 /** Studio members get Cluster. Contractors, clients and guests, and anyone on
- *  a portal address, get the external portal. */
+ *  a portal address, get the external portal. A share link opens just what was
+ *  shared, and a Library item in its own tab opens just that item. */
 function useShell() {
   const sharePage = window.location.pathname.startsWith("/share/");
-  const [shell, setShell] = useState<{ kind: "loading" | "studio" } | { kind: "portal"; context: PortalContext }>({ kind: sharePage ? "studio" : "loading" });
+  const shareToken = shareTokenFromPath();
+  const [shell, setShell] = useState<{ kind: "loading" | "studio" } | { kind: "share"; token: string } | { kind: "portal" | "item"; context: PortalContext }>(() => shareToken ? { kind: "share", token: shareToken } : { kind: sharePage ? "studio" : "loading" });
   useEffect(() => {
-    if (sharePage) return;
+    if (sharePage || shareToken) return;
     let live = true;
     loadPortalContext().then((context) => {
       if (!live) return;
       const decision = portalDecision(context);
       if (decision.kind === "redirect") window.location.replace(decision.url);
-      else setShell(decision.kind === "portal" ? { kind: "portal", context } : { kind: "studio" });
+      else setShell(decision.kind === "portal" ? { kind: "portal", context } : openItemIdFromHash() ? { kind: "item", context } : { kind: "studio" });
     }).catch(() => { if (live) setShell({ kind: "studio" }); });
     return () => { live = false; };
   }, []);
@@ -40,8 +46,8 @@ export default function App() {
         requestAnimationFrame(() => document.getElementById("cluster-main-content")?.focus());
       }}>Skip to main content</a>
       <AccessibilityManager />
-      <LazyFeatureBoundary label={shell.kind === "portal" ? "Portal" : "Cluster workspace"}>
-        {shell.kind === "portal" ? <PortalApp initialContext={shell.context} /> : <ClusterApplication />}
+      <LazyFeatureBoundary label={shell.kind === "studio" ? "Cluster workspace" : "Portal"}>
+        {shell.kind === "share" ? <SharePage token={shell.token} /> : shell.kind === "portal" ? <PortalApp initialContext={shell.context} /> : shell.kind === "item" ? <OpenItemPage initialContext={shell.context} /> : <ClusterApplication />}
       </LazyFeatureBoundary>
       <SecurityPinHost />
       <ReauthenticationHost />

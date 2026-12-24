@@ -5,7 +5,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
 import { TransferRateChart } from "../../components/TransferRateChart";
 import { formatTransferBytes, formatTransferRate, transferDuration } from "../shell/transfer-telemetry";
-import { clearCompletedTransfers, retryAllTransfers, useTransferCenter } from "./transfer-activity";
+import { clearCompletedTransfers, openDownloadsPage, retryAllTransfers, useTransferCenter } from "./transfer-activity";
 import type { TransferRow } from "./transfer-rows";
 import { BrowserTransferSettings, byteProgress, DirectionGlyph, TransferAlerts, TransferCommands, TransferRowItem, useTransferActions, type TransferActions } from "./TransferParts";
 import "./transfers.css";
@@ -48,6 +48,7 @@ export function TransfersPage() {
     <ToolPageHeader title="Transfers" icon="download" actions={<>
       {center.attention.some((row) => row.commands.includes("retry")) && !center.standby
         ? <ClusterButton size="compact" variant="secondary" busy={actions.pending === "retry-all"} disabled={Boolean(actions.pending)} onClick={() => void actions.run("retry-all", () => retryAllTransfers(center))}>Retry failed</ClusterButton> : null}
+      <ClusterButton size="compact" variant="secondary" onClick={openDownloadsPage}><ClusterIcon name="download" />Apps & plugins</ClusterButton>
       <ClusterIconButton ref={settingsRef} label="Download settings" selected={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}><ClusterIcon name="settings" /></ClusterIconButton>
     </>} />
     <ClusterFloatingSurface open={settingsOpen} anchorRef={settingsRef} placement="bottom-end" mobileMode="sheet" className="tx-settings-popover" label="Download settings" onDismiss={() => setSettingsOpen(false)}>

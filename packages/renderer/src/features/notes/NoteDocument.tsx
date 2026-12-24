@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { composeTextOps, diffTextOp, applyTextOp, transformTextOps, type TextOp } from "@cluster/shared";
 import type { EditorView } from "prosemirror-view";
 import { api, API_URL, ApiError, queryApi, uploadApi } from "../../core/api";
-import { CollaborationPanel, type CollaborationAnchor } from "../../components/CollaborationPanel";
 import type { LibraryItem, User } from "../library/library-types";
 import { NOTE_COLORS } from "../../core/markdown";
 import { BUILTIN_NOTE_FONTS, noteFontFamily } from "../../core/note-fonts";
@@ -11,7 +10,7 @@ import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { collaborationColor, useToolCollaboration } from "../collaboration";
-import { addColumnAfter, addRowAfter, applyRemoteMarkdown, createNoteEditor, deleteColumn, deleteRow, deleteTable, findText, insertBlock, isInTable, markActive, mediaNode, newTable, noteSchema as S, replaceDocument, setBlock, setCommentQuotes, setLink, setRemoteCursors, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
+import { addColumnAfter, addRowAfter, applyRemoteMarkdown, createNoteEditor, deleteColumn, deleteRow, deleteTable, findText, insertBlock, isInTable, markActive, mediaNode, newTable, noteSchema as S, replaceDocument, setActiveComment, setBlock, setCommentRanges, setLink, commentRanges, markdownSpots, noteSuggestions, selectionInMarkdown, settleSuggestion, setRemoteCursors, setStyleMark, toggleList, uploadFiles, type SlashState } from "./note-editor";
 import { renderMarkdown } from "../../core/markdown";
 import { documentCounts, documentOutline } from "./note-schema";
 import { redo, undo, redoDepth, undoDepth } from "prosemirror-history";
@@ -21,6 +20,12 @@ import { TextSelection } from "prosemirror-state";
 import { promptCluster } from "../../components/cluster-dialog-service";
 import { usePalettes } from "../palettes/palette-store";
 
+import { useClusterPointMenu } from "../../components/ClusterPointMenu";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { ShareButton } from "../sharing/ShareDialog";
+import { uploadToShare, useShareStream, type ShareRole } from "../sharing/share-client";
+import { NoteCommentList, NoteMargin, type CommentActions, type NoteCard } from "./NoteComments";
+import { outsideComments, studioComments, type NoteAnchor, type NoteThread } from "./note-comments";
 import "./notes.css";
 import { PersonPicture } from "../../components/PersonAvatar";
 
@@ -28,14 +33,17 @@ export type NoteDoc = { id: string; title: string; body: string; revision: numbe
 type NoteStyle = { font: string; size: number };
 type LibraryFont = { id: string; name: string };
 type Sync = "loading" | "live" | "sending" | "offline" | "error";
-type QuoteAnchor = CollaborationAnchor & { quote?: string; start?: number };
-type CommentRoot = { id: string; anchor?: QuoteAnchor | null; resolved?: boolean; deletedAt?: string | null };
 const QUOTE_KIND = "note-text";
 
 /** A quoted passage without Markdown marks, as the editor shows it. */
 function plainQuote(quote: string) {
   return quote.replace(/\[([^\]]*)\]\{[a-zA-Z0-9#\- ]+\}/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|==|`|^#+\s|^- \[[ x]\] |^- /gm, "").replace(/\*/g, "");
 }
+
+/** A note opened from outside the studio: its own address, and what this visitor may do. */
+export type NoteOutside = { base: string; role: ShareRole; visitorId: string | null; needName: () => Promise<boolean>; onAccessChanged: () => void; canDownload: boolean };
+
+const said = (reason: unknown, fallback: string) => reason instanceof ApiError ? reason.userMessage : reason instanceof Error ? reason.message : fallback;
 
 type SlashItem = { id: string; label: string; hint: string; icon: ClusterIconName; keywords: string };
 const SLASH_ITEMS: SlashItem[] = [
@@ -69,7 +77,7 @@ function readCustomColors(): string[] { try { return JSON.parse(localStorage.get
  * you type; the note itself is Markdown. Edits travel as text operations
  * through the note's collaboration room; the server orders them and saves.
  */
-export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, onDelete, onClose, closeIcon = "chevron-left", closeLabel = "Back", className = "" }: {
+export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, onDelete, onClose, closeIcon = "chevron-left", closeLabel = "Back", className = "", outside }: {
   id: string;
   canEdit: boolean;
   autoFocusTitle?: boolean;
@@ -79,7 +87,14 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   closeIcon?: "chevron-left" | "close";
   closeLabel?: string;
   className?: string;
+  outside?: NoteOutside;
 }) {
+  const base = outside?.base || `/api/library/${id}`;
+  // People who can comment from outside can suggest changes; only editors change the note itself.
+  const canWrite = canEdit || Boolean(outside && outside.role !== "view");
+  const canComment = !outside || outside.role !== "view";
+  const [mode, setMode] = useState<"edit" | "suggest">("edit");
+  const suggesting = canWrite && (!canEdit || mode === "suggest");
   const [doc, setDoc] = useState<NoteDoc | null>(null);
   const [style, setStyle] = useState<NoteStyle>({ font: "sans", size: 15 });
   const [sync, setSync] = useState<Sync>("loading");
@@ -106,18 +121,20 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [fontBusy, setFontBusy] = useState("");
   const [customColor, setCustomColor] = useState("#57c1ff");
   const [customColors, setCustomColors] = useState<string[]>(readCustomColors);
-  const palettes = usePalettes(menu === "color");
+  const palettes = usePalettes(menu === "color" && !outside);
   const paletteRows = (palettes || []).filter((entry) => entry.palette.colors.length).slice(0, 6);
   const [sizeDraft, setSizeDraft] = useState("");
   // Font and size apply to the selection when there is one, else to the whole note.
   const [forSelection, setForSelection] = useState(false);
   const fontInput = useRef<HTMLInputElement | null>(null);
   const mediaInput = useRef<HTMLInputElement | null>(null);
-  const loadFonts = () => api<{ folderId: string | null; fonts: LibraryFont[] }>("/api/library/fonts").then((result) => { setFonts(result); return result; }).catch(() => fonts);
-  const [pendingAnchor, setPendingAnchor] = useState<QuoteAnchor | null>(null);
-  const [roots, setRoots] = useState<CommentRoot[]>([]);
+  const loadFonts = () => outside ? Promise.resolve(fonts) : api<{ folderId: string | null; fonts: LibraryFont[] }>("/api/library/fonts").then((result) => { setFonts(result); return result; }).catch(() => fonts);
+  const [pendingAnchor, setPendingAnchor] = useState<NoteAnchor | null>(null);
+  const [threads, setThreads] = useState<NoteThread[]>([]);
+  const [activeCard, setActiveCard] = useState<string | null>(null);
+  const pointMenu = useClusterPointMenu("Note actions");
   const [people, setPeople] = useState<User[]>([]);
-  useEffect(() => { queryApi<User[]>("/api/users?summary=true&limit=1000", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["users", "people"] }).then(setPeople).catch(() => setPeople([])); }, []);
+  useEffect(() => { if (!outside) queryApi<User[]>("/api/users?summary=true&limit=1000", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["users", "people"] }).then(setPeople).catch(() => setPeople([])); }, []);
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
   const [, setTick] = useState(0);
@@ -133,35 +150,44 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const live = useRef({ seq: 0, loaded: false, inflight: false, inflightOp: null as TextOp | null, buffer: null as TextOp | null, title: undefined as string | undefined, style: undefined as NoteStyle | undefined, watchdog: 0, titleTimer: 0 });
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
-  const collab = useToolCollaboration("library", id, null, (event, payload) => {
+  const collab = useToolCollaboration("library", outside ? null : id, null, (event, payload) => {
     if (event === "ready") { if (live.current.loaded) void resync(); else send(); return; }
     if (event === "note") receive(payload as NoteEvent);
   });
   const clientId = collab.clientId;
-  const streaming = collab.connection.transport === "stream";
+  const outsideLive = useShareStream(outside?.base || null, (event, payload) => {
+    if (event === "ready") { if (live.current.loaded) void resync(); void loadComments(); }
+    else if (event === "note") receive(payload as NoteEvent);
+    else if (event === "comments") void loadComments();
+    else outside?.onAccessChanged();
+  });
+  const streaming = outside ? outsideLive : collab.connection.transport === "stream";
+  // The stream can connect while the note is still loading.
+  const connected = useRef(streaming);
+  connected.current = streaming;
 
   async function resync() {
     const state = live.current;
     window.clearTimeout(state.watchdog);
     try {
       const [item, snapshot] = await Promise.all([
-        api<LibraryItem & { body?: string | null }>(`/api/library/${id}`),
-        api<{ text: string; title: string; style: NoteStyle; seq: number }>(`/api/library/${id}/live`),
+        outside ? null : api<LibraryItem & { body?: string | null }>(`/api/library/${id}`),
+        api<{ text: string; title: string; style: NoteStyle; seq: number }>(`${base}/live`),
       ]);
       // Keep anything typed here that the server hasn't confirmed.
-      const unsent = state.loaded && canEdit && (state.inflight || state.buffer) && body.current !== snapshot.text ? diffTextOp(snapshot.text, body.current) : null;
+      const unsent = state.loaded && canWrite && (state.inflight || state.buffer) && body.current !== snapshot.text ? diffTextOp(snapshot.text, body.current) : null;
       Object.assign(state, { seq: snapshot.seq, loaded: true, inflight: false, inflightOp: null, buffer: unsent, title: undefined, style: undefined });
       if (!unsent) body.current = snapshot.text;
       title.current = snapshot.title;
-      setDoc({ id, title: snapshot.title, body: body.current, revision: Number(item.revision || 0), updatedAt: item.updatedAt });
+      setDoc({ id, title: snapshot.title, body: body.current, revision: Number(item?.revision || 0), updatedAt: item?.updatedAt });
       if (view.current) applyRemoteMarkdown(view.current, body.current);
       setStyle(snapshot.style);
-      setSync(streaming ? "live" : "offline");
+      setSync(connected.current ? "live" : "offline");
       setError("");
       if (unsent) send();
     } catch (reason) {
       setSync("error");
-      setError(reason instanceof Error ? reason.message : "That note could not be opened.");
+      setError(said(reason, "That note could not be opened."));
     }
   }
   useEffect(() => {
@@ -176,20 +202,28 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   // confirms it (same order everyone else sees).
   function send() {
     const state = live.current;
-    if (!canEdit || !state.loaded || state.inflight || !streaming) return;
+    if (!canWrite || !state.loaded || state.inflight || !streaming) return;
     if (!state.buffer && state.title === undefined && state.style === undefined) return;
     const op = state.buffer;
     const payload = { clientId, baseSeq: state.seq, ...(op ? { op } : {}), ...(state.title !== undefined ? { title: state.title } : {}), ...(state.style ? { style: state.style } : {}) };
     Object.assign(state, { inflight: true, inflightOp: op, buffer: null, title: undefined, style: undefined });
     setSync("sending");
     state.watchdog = window.setTimeout(() => void resync(), 8000);
-    api(`/api/library/${id}/live`, { method: "POST", body: JSON.stringify(payload) }).catch((reason) => {
+    api(`${base}/live`, { method: "POST", body: JSON.stringify(payload) }).catch((reason) => {
       window.clearTimeout(state.watchdog);
       if (reason instanceof ApiError && reason.status === 409) { setError("Someone else saved this note. It was reloaded."); void resync(); return; }
+      if (reason instanceof ApiError && (reason.status === 401 || reason.status === 403)) {
+        setError(reason.userMessage);
+        Object.assign(state, { inflight: false, inflightOp: null, buffer: null });
+        void resync();
+        return;
+      }
       // Not applied: put it back in front of anything typed since.
       state.inflight = false;
       state.buffer = op && state.buffer ? composeTextOps(op, state.buffer) : op || state.buffer;
       setSync("offline");
+      // Outside, the first change asks who's making it.
+      if (outside && reason instanceof ApiError && reason.status === 428) { void outside.needName().then((named) => { if (named) send(); else { state.buffer = null; void resync(); } }); return; }
       window.setTimeout(send, 2000);
     });
   }
@@ -221,7 +255,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }
 
   function editBody(next: string) {
-    if (!canEdit || !live.current.loaded || next === body.current) return;
+    if (!canWrite || !live.current.loaded || next === body.current) return;
     const op = diffTextOp(body.current, next);
     body.current = next;
     setDoc((current) => current ? { ...current, body: next } : current);
@@ -244,8 +278,14 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     send();
   }
 
-  const mediaUrl = (ref: string) => `${API_URL}/api/library/${encodeURIComponent(id)}/media/${encodeURIComponent(ref.replace(/^library:/, ""))}`;
+  const mediaUrl = (ref: string) => `${API_URL}${base}/media/${encodeURIComponent(ref.replace(/^library:/, ""))}`;
   async function uploadMedia(file: File) {
+    if (outside) {
+      if (!canEdit) throw new Error("Pictures can't be suggested.");
+      if (!outside.visitorId && !(await outside.needName())) throw new Error("Add your name to upload.");
+      const result = await uploadToShare(base, file);
+      return { ref: result.ref!, kind: result.kind! };
+    }
     const upload = await uploadApi<{ ok: true; ref: string; kind: "image" | "video" }>(`/api/library/${encodeURIComponent(id)}/media`, {
       file, label: `Note media ${file.name || ""}`.trim(), persistBeforeTransfer: false, queueWhenOffline: false,
       body: { originalName: file.name || `media.${(file.type.split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "")}`, mimeType: file.type || "application/octet-stream" },
@@ -262,10 +302,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     const key = `${from}:${to}`;
     if (key === lastSelection.current) return;
     lastSelection.current = key;
-    collab.updatePresence({ selection: { entityType: "note-text", entityId: key } });
+    if (!outside) collab.updatePresence({ selection: { entityType: "note-text", entityId: key } });
   }
-  const handlers = useRef({ editBody, uploadMedia, setError, reportSelection });
-  handlers.current = { editBody, uploadMedia, setError, reportSelection };
+  const mySuggestions = useRef(new Set<string>());
+  const openContextMenu = (event: MouseEvent) => pointMenu.open(event, menuItems((event.target as HTMLElement | null)?.closest<HTMLElement>("[data-suggestion]")?.dataset.suggestion || null));
+  const handlers = useRef({ editBody, uploadMedia, setError, reportSelection, suggesting, openContextMenu });
+  handlers.current = { editBody, uploadMedia, setError, reportSelection, suggesting, openContextMenu };
 
   // The editor mounts once the note has loaded.
   const loaded = Boolean(doc);
@@ -273,22 +315,26 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (!loaded || !host.current) return;
     const editor = createNoteEditor(host.current, body.current, {
       noteId: id,
-      editable: canEdit,
+      editable: canWrite,
+      suggesting: () => handlers.current.suggesting,
+      mySuggestions: mySuggestions.current,
+      onCommentClick: (key) => setActiveCard(key),
+      onContextMenu: (event) => handlers.current.openContextMenu(event),
       mediaUrl,
       upload: (file) => handlers.current.uploadMedia(file),
       onMarkdown: (markdown) => handlers.current.editBody(markdown),
       onUpdate: (editorView) => { setTick((tick) => tick + 1); handlers.current.reportSelection(editorView); },
       onSlash: (state) => { slash.current.state = state; slash.current.index = 0; setSlashState(state); setSlashIndex(0); },
       onError: (message) => handlers.current.setError(message),
-      onFocus: (focused) => collab.updatePresence({ editing: focused ? { entityType: "note", entityId: id } : null }, focused),
+      onFocus: (focused) => outside ? undefined : collab.updatePresence({ editing: focused ? { entityType: "note", entityId: id } : null }, focused),
       slashKey: (key) => slashKey(key),
     });
     view.current = editor;
     return () => { editor.destroy(); view.current = null; };
-  }, [loaded, id, canEdit]);
+  }, [loaded, id, canWrite]);
 
   // ----- Slash menu -----
-  const slashItems = slashState ? SLASH_ITEMS.filter((item) => !slashState.query || item.label.toLowerCase().includes(slashState.query) || item.keywords.includes(slashState.query)) : [];
+  const slashItems = slashState && !suggesting ? SLASH_ITEMS.filter((item) => !(outside && item.id === "library") && (!slashState.query || item.label.toLowerCase().includes(slashState.query) || item.keywords.includes(slashState.query))) : [];
   slash.current.items = slashItems;
   slash.current.index = slashIndex;
   function slashKey(key: string) {
@@ -393,44 +439,136 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }
 
   // ----- Comments -----
-  const openThreads = roots.filter((root) => !root.resolved && !root.deletedAt);
-  const quoted = openThreads.filter((root) => root.anchor?.kind === QUOTE_KIND && root.anchor.quote);
+  const meId = useRef<string | null>(null);
+  meId.current = collab.me?.id || null;
+  const [store] = useState(() => outside ? outsideComments(outside.base) : studioComments(id, () => meId.current));
+  const loadSequence = useRef(0);
+  async function loadComments() {
+    if (!canComment) return;
+    const sequence = ++loadSequence.current;
+    try {
+      const next = await store.list();
+      if (sequence !== loadSequence.current) return;
+      setThreads(next);
+      await placeComments(next, sequence);
+    } catch (reason) { if (sequence === loadSequence.current) setError(said(reason, "Comments couldn't be loaded.")); }
+  }
+  /** Put each open thread on its passage. The server's places are for a certain moment, so wait until this page is at it. */
+  async function placeComments(list: NoteThread[], sequence: number) {
+    const open = list.filter((thread) => !thread.resolved && !thread.deleted && thread.anchor.kind === QUOTE_KIND && thread.anchor.quote);
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const { seq, anchors } = open.length ? await store.anchors() : { seq: live.current.seq, anchors: {} as Record<string, [number, number]> };
+      const editor = view.current, state = live.current;
+      if (sequence !== loadSequence.current || !editor) return;
+      if (open.length && (seq !== state.seq || state.inflight || state.buffer)) { await new Promise((resolve) => window.setTimeout(resolve, 400)); continue; }
+      const spots = markdownSpots(body.current, open.flatMap((thread) => anchors[thread.id] || [0, 0]));
+      const ranges = open.flatMap((thread, index) => {
+        const [start, end] = anchors[thread.id] || [0, 0], from = spots[index * 2], to = spots[index * 2 + 1];
+        if (end > start && from != null && to != null && to > from) return [{ id: thread.id, from, to }];
+        const found = findText(editor.state.doc, plainQuote(thread.anchor.quote!));
+        return found ? [{ id: thread.id, from: found[0], to: found[1] }] : [];
+      });
+      setCommentRanges(editor, [...ranges, ...commentRanges(editor).filter((range) => range.id === "draft")]);
+      setTick((tick) => tick + 1);
+      return;
+    }
+  }
+  // Studio pages hear about new comments through the note's room.
+  useEffect(() => { if (loaded && !outside) void loadComments(); }, [loaded, collab.changeSequence]);
+  useEffect(() => { if (view.current) setActiveComment(view.current, activeCard); }, [activeCard, threads]);
 
-  /** Start a thread on the selected text (or on the note when nothing is selected). */
+  const suggestions = view.current ? noteSuggestions(view.current.state.doc) : [];
+  const cards: NoteCard[] = [
+    ...suggestions.map((suggestion) => ({ key: suggestion.id, suggestion, thread: threads.find((thread) => thread.anchor.kind === "note-suggestion" && thread.anchor.ids?.[0] === suggestion.id) || null })),
+    ...threads.filter((thread) => !(thread.deleted && !thread.replies.some((reply) => !reply.deleted)) && !(thread.anchor.kind === "note-suggestion" && suggestions.some((suggestion) => suggestion.id === thread.anchor.ids?.[0]))).map((thread) => ({ key: thread.id, thread, suggestion: null })),
+  ];
+  // The list reads in the note's order; whole-note comments come first.
+  const places = new Map([...suggestions, ...(view.current ? commentRanges(view.current) : [])].map((range) => [range.id, range.from]));
+  cards.sort((a, b) => (places.get(a.key) ?? -1) - (places.get(b.key) ?? -1));
+  const openCards = canComment ? cards.filter((card) => card.suggestion || (!card.thread!.resolved && card.thread!.anchor.kind !== "note-suggestion")) : cards.filter((card) => card.suggestion);
+
+  const change = async (run: () => Promise<unknown>) => {
+    try { await run(); setError(""); } catch (reason) {
+      if (outside && reason instanceof ApiError && reason.status === 428 && await outside.needName()) { await run(); }
+      else { setError(said(reason, "That didn't save.")); throw reason; }
+    } finally { void loadComments(); }
+  };
+  const commentActions: CommentActions = {
+    add: (input) => change(() => store.add(input)),
+    edit: (comment, text) => change(() => store.edit(comment, text)),
+    resolve: (thread, resolved) => change(() => store.resolve(thread, resolved)).then(() => setActiveCard(null)),
+    remove: (comment) => change(() => store.remove(comment)),
+    ...(store.assign ? { assign: (thread, userId) => change(() => store.assign!(thread, userId)) } : {}),
+    settle: (card, accept) => {
+      const editor = view.current;
+      if (!editor || !card.suggestion) return;
+      settleSuggestion(card.suggestion.id, accept)(editor.state, editor.dispatch);
+      setActiveCard(null);
+      if (card.thread) void change(() => store.resolve(card.thread!, true)).catch(() => undefined);
+    },
+  };
+  function settleAll(accept: boolean) {
+    const editor = view.current;
+    if (!editor) return;
+    const settled = cards.filter((card) => card.suggestion && card.thread);
+    settleSuggestion(null, accept)(editor.state, editor.dispatch);
+    void (async () => { for (const card of settled) await store.resolve(card.thread!, true).catch(() => undefined); await loadComments(); })();
+  }
+
+  // A suggestion gets its thread once you pause, so it carries your name and can be discussed.
+  const announced = useRef(new Set<string>());
+  const unannounced = suggestions.filter((suggestion) => mySuggestions.current.has(suggestion.id) && !announced.current.has(suggestion.id) && !threads.some((thread) => thread.anchor.ids?.[0] === suggestion.id)).map((suggestion) => suggestion.id).join("|");
+  useEffect(() => {
+    if (!unannounced) return;
+    const timer = window.setTimeout(() => {
+      for (const suggestion of noteSuggestions(view.current!.state.doc).filter((entry) => unannounced.split("|").includes(entry.id))) {
+        announced.current.add(suggestion.id);
+        const label = [suggestion.removed && `−${suggestion.removed}`, suggestion.added && `+${suggestion.added}`].filter(Boolean).join(" ").slice(0, 200);
+        void change(() => store.add({ body: "Suggested an edit", anchor: { kind: "note-suggestion", ids: [suggestion.id], label } })).catch(() => { announced.current.delete(suggestion.id); });
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [unannounced]);
+
+  /** Start a thread on the selected text, or on the note when nothing is selected. */
   function commentOnSelection() {
     const editor = view.current;
-    let quote = "", start = -1;
-    if (editor && !editor.state.selection.empty) {
-      const { from, to } = editor.state.selection;
-      quote = editor.state.doc.textBetween(from, to, " ", " ");
-      start = body.current.indexOf(quote);
-    }
-    quote = quote.trim().slice(0, 500);
-    setPendingAnchor(quote ? { kind: QUOTE_KIND, ids: [`q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`], label: `“${quote.length > 60 ? `${quote.slice(0, 60)}…` : quote}”`, quote, start: Math.max(0, start) } : null);
-    setRailOpen(true);
+    if (!editor || !canComment) return;
+    const { from, to, empty } = editor.state.selection;
+    setActiveCard(null);
+    if (empty) { setPendingAnchor({}); return; }
+    const spot = selectionInMarkdown(editor.state, body.current);
+    const text = editor.state.doc.textBetween(from, to, " ", " ").trim().slice(0, 500);
+    // The server keeps the exact Markdown, so formatting inside a passage doesn't lose it.
+    const quote = spot ? body.current.slice(spot.start, spot.end).slice(0, 500) : text;
+    const start = spot ? spot.start : Math.max(0, body.current.indexOf(text));
+    setPendingAnchor({ kind: QUOTE_KIND, ids: [`q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`], label: `“${text.length > 60 ? `${text.slice(0, 60)}…` : text}”`, quote, start, end: spot ? spot.end : start + quote.length });
+    setCommentRanges(editor, [...commentRanges(editor), { id: "draft", from, to }]);
+    setActiveComment(editor, "draft");
   }
-
-  /** Jump to the passage a thread is about. */
-  function showQuote(anchor: QuoteAnchor) {
+  function endDraft() {
+    setPendingAnchor(null);
+    if (view.current) { setCommentRanges(view.current, commentRanges(view.current).filter((range) => range.id !== "draft")); setActiveComment(view.current, null); }
+  }
+  /** Go to a card's passage. */
+  function showCard(key: string) {
+    setActiveCard(key);
     const editor = view.current;
-    if (!editor || !anchor.quote) return;
-    const range = findText(editor.state.doc, plainQuote(anchor.quote));
-    if (!range) return;
-    editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, range[0], range[1])).scrollIntoView());
-    editor.focus();
+    const range = editor && (commentRanges(editor).find((entry) => entry.id === key) || suggestions.find((entry) => entry.id === key));
+    if (!editor || !range) return;
+    const node = editor.domAtPos(range.from).node;
+    (node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
-
-  function commentsChanged(next: CommentRoot[]) {
-    setRoots(next);
-    // Once the thread you started exists, new comments go back to the whole note.
-    setPendingAnchor((current) => current && next.some((root) => root.anchor?.ids?.[0] === current.ids?.[0]) ? null : current);
+  const margin = useRef<HTMLDivElement | null>(null);
+  /** How far down each passage is, for the cards beside it. */
+  function cardTops() {
+    const editor = view.current, tops = new Map<string, number>();
+    const from = margin.current?.getBoundingClientRect().top;
+    if (!editor || from === undefined) return tops;
+    const size = editor.state.doc.content.size;
+    for (const range of [...suggestions, ...commentRanges(editor)]) if (range.from <= size) tops.set(range.id, editor.coordsAtPos(range.from).top - from);
+    return tops;
   }
-
-  // Passages with an open thread are marked in the text.
-  const quotedKey = quoted.map((root) => root.id).join("|");
-  useEffect(() => {
-    if (view.current) setCommentQuotes(view.current, quoted.map((root) => plainQuote(root.anchor!.quote!)));
-  }, [loaded, quotedKey]);
 
   /** Upload font files into the Library's Fonts section (made on first use). */
   async function uploadFonts(files: FileList | null) {
@@ -451,7 +589,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         await new Promise((resolve) => window.setTimeout(resolve, 750));
       }
       setFontBusy("");
-    } catch (reason) { setFontBusy(reason instanceof Error ? reason.message : "The font was not uploaded."); }
+    } catch (reason) { setFontBusy(said(reason, "The font was not uploaded.")); }
     if (fontInput.current) fontInput.current.value = "";
   }
 
@@ -462,7 +600,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       const item = await api<LibraryItem>(`/api/library/${doc.id}`);
       await api("/api/library/bulk", { method: "POST", body: JSON.stringify({ ids: [doc.id], action: "trash", expectedRevisions: { [doc.id]: Number(item.revision || 0) } }) });
       onDelete();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "The note was not moved to Trash."); setConfirmDelete(false); }
+    } catch (reason) { setError(said(reason, "The note was not moved to Trash.")); setConfirmDelete(false); }
   }
 
   const others = collab.presence.filter((person) => person.clientId ? person.clientId !== collab.clientId : person.userId !== collab.me?.id);
@@ -495,14 +633,14 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (side !== "history") return;
     let live = true;
     setVersions(null);
-    api<{ versions: NoteVersion[] }>(`/api/library/${id}/versions?summary=1`).then((result) => { if (live) setVersions(result.versions); }).catch((reason) => { if (live) { setVersions([]); setError(reason instanceof Error ? reason.message : "History couldn't be loaded."); } });
+    api<{ versions: NoteVersion[] }>(`/api/library/${id}/versions?summary=1`).then((result) => { if (live) setVersions(result.versions); }).catch((reason) => { if (live) { setVersions([]); setError(said(reason, "History couldn't be loaded.")); } });
     return () => { live = false; };
   }, [side, id]);
   async function openVersion(version: NoteVersion) {
     try {
       const result = await api<{ version: NoteVersion }>(`/api/library/${id}/versions/${version.id}`);
       setPreview({ ...result.version, actorName: version.actorName });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "That version couldn't be opened."); }
+    } catch (reason) { setError(said(reason, "That version couldn't be opened.")); }
   }
   /** Restoring is an ordinary edit: it reaches everyone live and can be undone. */
   function restoreVersion() {
@@ -539,6 +677,34 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   })();
   const tool = (label: string, title: string, run: () => void, pressed?: boolean) => <button type="button" title={title} aria-pressed={pressed} onMouseDown={(event) => event.preventDefault()} onClick={run}>{label}</button>;
 
+  // ----- Right-click menu -----
+  const inEditor = (run: (editor: EditorView) => void) => () => { const editor = view.current; if (!editor) return; editor.focus(); run(editor); };
+  const menuItems = (suggestion: string | null): ClusterActionMenuItem[] => {
+    const selected = Boolean(view.current && !view.current.state.selection.empty);
+    const menuCard = suggestion ? cards.find((card) => card.key === suggestion) : null;
+    return [
+    ...(menuCard && canEdit ? [
+      { id: "accept", label: "Accept suggestion", icon: "check", onSelect: () => commentActions.settle!(menuCard, true) },
+      { id: "reject", label: "Reject suggestion", icon: "close", onSelect: () => commentActions.settle!(menuCard, false) },
+    ] as ClusterActionMenuItem[] : []),
+    ...(canWrite ? [{ id: "cut", label: "Cut", icon: "eraser", separatorBefore: Boolean(menuCard && canEdit), disabled: !selected, onSelect: inEditor(() => document.execCommand("cut")) } as ClusterActionMenuItem] : []),
+    { id: "copy", label: "Copy", icon: "copy", disabled: !selected, onSelect: inEditor(() => document.execCommand("copy")) },
+    ...(canWrite ? [{ id: "paste", label: "Paste", icon: "note", onSelect: async () => {
+      const text = await navigator.clipboard.readText().catch(() => null);
+      if (text === null) throw new Error("The browser didn't allow pasting. Press Ctrl+V instead.");
+      inEditor((editor) => editor.pasteText(text))();
+    } } as ClusterActionMenuItem] : []),
+    ...(canComment ? [{ id: "comment", label: "Comment", icon: "comment", separatorBefore: true, onSelect: commentOnSelection } as ClusterActionMenuItem] : []),
+    ...(canEdit ? [{ id: "suggest", label: suggesting ? "Edit directly" : "Suggest edits", icon: "pen", onSelect: () => setMode(suggesting ? "edit" : "suggest") } as ClusterActionMenuItem] : []),
+    ...(canEdit && !suggesting ? [
+      { id: "bold", label: "Bold", icon: "type", separatorBefore: true, disabled: !selected, onSelect: () => command(toggleMark(S.marks.strong)) },
+      { id: "highlight", label: "Highlight", icon: "palette", disabled: !selected, onSelect: () => command(toggleMark(S.marks.highlight, { color: "yellow" })) },
+      { id: "link", label: "Link…", icon: "link", onSelect: () => void addLink() },
+    ] as ClusterActionMenuItem[] : []),
+    { id: "select-all", label: "Select all", icon: "check", separatorBefore: true, onSelect: inEditor((editor) => editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 0, editor.state.doc.content.size)))) },
+    ];
+  };
+
   const counts = editorState ? documentCounts(editorState.doc) : { words: 0, characters: 0 };
   const headings = editorState && outline ? documentOutline(editorState.doc) : [];
   const zoomIndex = ZOOMS.indexOf(zoom);
@@ -552,14 +718,15 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
       <span className="pj-notes__people">{others.slice(0, 6).map((person) => <button type="button" key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}${caretOf(person) ? " · go to" : ""}`} style={{ background: collaborationColor(person.userId), "--person-color": collaborationColor(person.userId) } as CSSProperties} onClick={() => jumpTo(person)}><PersonPicture userId={person.userId} name={person.userName} /></button>)}</span>
       <button type="button" className="pj-notes__comments" title="Outline" aria-label="Outline" aria-pressed={outline} onClick={toggleOutline}><LibraryIcon set="tabler" name="list-tree" /></button>
-      {sideButton("history", "history", "Version history")}
-      <button type="button" className="pj-notes__comments" title="Comment (select text first to anchor it)" aria-pressed={railOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => railOpen && !pendingAnchor && !(view.current && !view.current.state.selection.empty) ? setRailOpen(false) : commentOnSelection()}>
-        <ClusterIcon name="comment" />{openThreads.length ? <b>{openThreads.length}</b> : null}
-      </button>
-      <button type="button" className="pj-notes__comments" title="Print or save as PDF" aria-label="Print" onClick={print}><LibraryIcon set="tabler" name="printer" /></button>
+      {outside ? null : sideButton("history", "history", "Version history")}
+      {canComment ? <button type="button" className="pj-notes__comments" title="All comments" aria-label="All comments" aria-pressed={railOpen} onClick={() => setRailOpen(!railOpen)}>
+        <ClusterIcon name="comment" />{openCards.length ? <b>{openCards.length}</b> : null}
+      </button> : null}
+      {!outside || outside.canDownload ? <button type="button" className="pj-notes__comments" title="Print or save as PDF" aria-label="Print" onClick={print}><LibraryIcon set="tabler" name="printer" /></button> : null}
       {canEdit && onDelete && doc ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
+      {canEdit && !outside ? <ShareButton itemId={id} /> : null}
     </header>
-      {canEdit && !preview ? <div className="pj-notes__ribbon"><div className="pj-notes__tools" aria-label="Formatting">
+      {canWrite && !preview ? <div className="pj-notes__ribbon"><div className="pj-notes__tools" aria-label="Formatting" data-suggesting={suggesting || undefined}>
         <input ref={fontInput} type="file" hidden multiple accept=".ttf,.otf,.woff,.woff2" onChange={(event) => void uploadFonts(event.target.files)} />
         <input ref={mediaInput} type="file" hidden multiple accept="image/*,video/*" data-upload-source="computer" onChange={(event) => {
           const files = Array.from(event.target.files || []);
@@ -569,6 +736,9 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         <button type="button" title="Undo (⌘Z)" aria-label="Undo" disabled={!editorState || !undoDepth(editorState)} onMouseDown={(event) => event.preventDefault()} onClick={() => command(undo)}><LibraryIcon set="tabler" name="arrow-back-up" /></button>
         <button type="button" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!editorState || !redoDepth(editorState)} onMouseDown={(event) => event.preventDefault()} onClick={() => command(redo)}><LibraryIcon set="tabler" name="arrow-forward-up" /></button>
         <i className="pj-notes__sep" aria-hidden="true" />
+        <button type="button" className="pj-notes__mode" title={canEdit ? "Suggest changes instead of making them" : "Your changes are suggestions for the note's editors"} aria-pressed={suggesting} disabled={!canEdit} onMouseDown={(event) => event.preventDefault()} onClick={() => setMode(mode === "edit" ? "suggest" : "edit")}><ClusterIcon name="pen" />{suggesting ? "Suggesting" : "Editing"}</button>
+        <button type="button" title="Comment" aria-label="Comment" onMouseDown={(event) => event.preventDefault()} onClick={commentOnSelection}><ClusterIcon name="comment" /></button>
+        {suggesting ? null : <><i className="pj-notes__sep" aria-hidden="true" />
         <span className="pj-notes__menu-anchor">
           <button type="button" className="pj-notes__block" title="Text style" aria-expanded={menu === "block"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "block" ? null : "block")}>{block}<ClusterIcon name="chevron-down" /></button>
           {menu === "block" ? <div className="pj-notes__menu" role="menu">
@@ -608,7 +778,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <small>{forSelection ? "Selection" : "Whole note"}</small>
             {BUILTIN_NOTE_FONTS.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === value} data-font="" style={{ "--md-font": noteFontFamily(value) } as CSSProperties} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseFont(value)}>{label}</button>)}
             {fonts.fonts.map((font) => <button key={font.id} type="button" role="menuitemradio" aria-checked={!forSelection && style.font === `lib-${font.id}`} data-font="" style={{ "--md-font": noteFontFamily(`lib-${font.id}`) } as CSSProperties} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseFont(`lib-${font.id}`)}>{font.name}</button>)}
-            <button type="button" className="pj-notes__upload" disabled={Boolean(fontBusy && fontBusy === "Uploading…")} onClick={() => fontInput.current?.click()}><ClusterIcon name="plus" />{fontBusy === "Uploading…" ? "Uploading…" : "Upload fonts"}</button>
+            {outside ? null : <button type="button" className="pj-notes__upload" disabled={Boolean(fontBusy && fontBusy === "Uploading…")} onClick={() => fontInput.current?.click()}><ClusterIcon name="plus" />{fontBusy === "Uploading…" ? "Uploading…" : "Upload fonts"}</button>}
             {fontBusy && fontBusy !== "Uploading…" ? <p className="pj-notes__menu-error">{fontBusy}</p> : null}
             <small>Size</small>
             <div className="pj-notes__sizes">
@@ -633,7 +803,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
           <button type="button" title="Insert image, GIF or video" aria-expanded={menu === "insert" || menu === "library"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "insert" ? null : "insert")}><ClusterIcon name="image" /></button>
           {menu === "insert" ? <div className="pj-notes__menu" role="menu">
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("media")}><ClusterIcon name="upload" />Upload image or video</button>
-            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => openLibraryPicker()}><ClusterIcon name="library" />From Library</button>
+            {outside ? null : <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => openLibraryPicker()}><ClusterIcon name="library" />From Library</button>}
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("table")}><ClusterIcon name="grid" />Table</button>
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("divider")}><ClusterIcon name="minus" />Divider</button>
           </div> : null}
@@ -644,7 +814,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
                 <button key={item.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => placeFromLibrary(item)}><ClusterIcon name={item.kind} /><span>{item.title}</span></button>)}
             </div>
           </div> : null}
-        </span>
+        </span></>}
       </div></div> : null}
     {error ? <p className="pj-work__error" role="alert" onClick={() => setError("")}>{error}</p> : null}
     <div className="pj-notes__body" data-rail={side ? "open" : undefined}>
@@ -665,6 +835,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <div ref={host} className="pj-notes__editor-host" hidden={Boolean(preview)} />
           </>}
         </div>
+        {!preview && !railOpen && (openCards.length || pendingAnchor) ? <div ref={margin} className="pj-notes__margin"><NoteMargin cards={openCards} active={activeCard} onActive={(key) => setActiveCard(key)} draft={pendingAnchor} onDraftDone={endDraft} tops={() => { const tops = cardTops(); return tops; }} measure={`${zoom}|${outline}|${body.current.length}|${editorState?.doc.content.size}`} people={people} actions={commentActions} canSettle={canEdit} canResolveAll={canEdit || !outside} /></div> : null}
       </div>
       <aside className="pj-notes__rail" hidden={!side} aria-label={side === "history" ? "Version history" : "Comments"}>
         {side === "history" ? <div className="pj-notes__history">
@@ -676,12 +847,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             </button>)}
         </div> : null}
         {side === "comments" ? <>
-          {pendingAnchor ? <div className="pj-notes__quote"><span>{pendingAnchor.label}</span><button type="button" aria-label="Comment on the whole note instead" onClick={() => setPendingAnchor(null)}><ClusterIcon name="close" /></button></div> : null}
-          <CollaborationPanel entityType="library" entityId={id} title="Comments" compact users={people} currentUser={people.find((person) => person.id === collab.me?.id) || null}
-            anchor={pendingAnchor} onAnchorSelect={(anchor) => showQuote(anchor as QuoteAnchor)} onCommentsChange={commentsChanged} />
+          <NoteCommentList cards={canComment ? cards : openCards} active={activeCard} onActive={showCard} onNew={() => { setRailOpen(false); commentOnSelection(); }} people={people} actions={commentActions} canSettle={canEdit} canResolveAll={canEdit || !outside} />
+          {canEdit && suggestions.length > 1 ? <div className="nc-all"><ClusterButton size="compact" variant="quiet" onClick={() => settleAll(false)}>Reject all</ClusterButton><ClusterButton size="compact" variant="secondary" onClick={() => settleAll(true)}>Accept all {suggestions.length}</ClusterButton></div> : null}
         </> : null}
       </aside>
     </div>
+    {pointMenu.surface}
     <footer className="pj-notes__status">
       <span>{counts.words.toLocaleString()} word{counts.words === 1 ? "" : "s"}</span>
       <span>{counts.characters.toLocaleString()} characters</span>

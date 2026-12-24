@@ -3254,4 +3254,6 @@ export function registerLibraryRoutes({
     });
     return partial ? patchOf(schema) : schema;
   }
+
+  return { resolveStoredLibraryFile, clearLibraryContextCache, noteMediaRoot };
 }

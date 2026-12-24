@@ -45,6 +45,7 @@ import { registerUserPreferenceRoutes } from "../domains/users/user-preference-r
 import { registerSyncRoutes } from "../domains/sync/sync-routes.js";
 import { registerCalendarRoutes } from "../domains/planning/calendar-routes.js";
 import { reconcileLibraryArchiveStore } from "../domains/library/library-archive-store.js";
+import { registerShareRoutes } from "../domains/sharing/share-routes.js";
 import { registerNoteLiveRoutes } from "../domains/library/note-live-routes.js";
 import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-routes.js";
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
@@ -996,7 +997,7 @@ const enforceCollaborationResourceAccess = createCollaborationAccessBoundary({
   prisma, authorization, collaborationRuntime, decorateUserForClient, getCurrentUser, parseLabels, libraryAccess,
   isToolEnabled: (owner) => backgroundTasks.isOwnerEnabled(owner),
 });
-registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
+const noteLive = registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
 registerCollaborationRoutes({
   app,
   prisma,
@@ -1018,7 +1019,7 @@ registerBrandingRoutes({
   writeUpload,
   logActivity,
 });
-registerLibraryRoutes({
+const libraryFiles = registerLibraryRoutes({
   app,
   prisma,
   uploadRoot: UPLOAD_ROOT,
@@ -1042,6 +1043,9 @@ registerLibraryRoutes({
   libraryAccess,
   jobQueue,
   notificationService,
+});
+registerShareRoutes({
+  app, prisma, authorization, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, libraryFiles, dataLayout: DATA_LAYOUT, rateLimitKey,
 });
 registerLibrary9E2Routes({ app, prisma, operationRuntime, collaborationRuntime, libraryAccess, dataLayout: DATA_LAYOUT, storageRuntime, getCurrentUser, decorateUserForClient, hasToolPermission, logActivity });
 registerPersonnelRecordsRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, decorateUserForClient, hasToolPermission, logActivity, logSecurityEvent, dataLayout: DATA_LAYOUT });
@@ -1226,6 +1230,7 @@ registerAccessAndApprovalRoutes({
 });
 registerMediaWhiteboardRoutes({
   AUTH_REQUIRED,
+  libraryAccess,
   app,
   collaborationRuntime,
   decorateUserForClient,

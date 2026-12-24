@@ -11,7 +11,7 @@ const DATABASE_URL_PATTERN = /\b(?:postgres(?:ql)?):\/\/[^\s"']+/gi;
 const DISCORD_WEBHOOK_PATTERN = /https:\/\/discord(?:app)?\.com\/api\/webhooks\/[^\s"']+/gi;
 const WINDOWS_PATH_PATTERN = /\b[A-Za-z]:\\(?:[^\s"'<>|]+\\)*[^\s"'<>|]*/g;
 const POSIX_PRIVATE_PATH_PATTERN = /\/(?:home|Users|var|opt|srv|tmp)\/[^\s"']+/g;
-const PUBLIC_SHARE_PATH_PATTERN = /\/api\/public\/share\/[^/?#\s"']{20,200}/gi;
+const PUBLIC_SHARE_PATH_PATTERN = /(?:\/api\/public\/shares?|\/s)\/[^/?#\s"']{20,200}/gi;
 
 export type SecurityTelemetrySnapshot = {
   total: number;

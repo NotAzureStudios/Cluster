@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace Cluster.Desktop.Features.Shell;
 
@@ -23,6 +24,9 @@ public partial class MainWindow : Window
 
     /// <summary>Opens the server switcher.</summary>
     public void ShowServers() => ServersButton.Flyout?.ShowAt(ServersButton);
+
+    // After the click has done its work: closing first would take the button's command with it.
+    void CloseUserMenu(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Dispatcher.UIThread.Post(() => UserButton.Flyout?.Hide());
 
     async Task<string?> PickFolderAsync()
     {
