@@ -158,12 +158,14 @@ enum Delivery {
 struct BuildsView: View {
     @Environment(AppModel.self) private var model
     let projectId: String
+    @State private var creating = false
 
     var body: some View {
-        Loader(load: { try await Delivery.list(model, projectId, "build", as: DeliveryBuild.self) }) { builds, _ in
+        Loader(load: { try await Delivery.list(model, projectId, "build", as: DeliveryBuild.self) }) { builds, reload in
             List {
                 Section {
                     NavigationLink(value: Route.qaSessions(projectId: projectId)) { Label("QA sessions", systemImage: "checklist") }
+                    NavigationLink(value: Route.qaPlans(projectId: projectId)) { Label("QA plans", systemImage: "list.bullet.clipboard") }
                     NavigationLink(value: Route.releases(projectId: projectId)) { Label("Releases", systemImage: "shippingbox") }
                 }
                 Section("Builds") {
@@ -173,6 +175,8 @@ struct BuildsView: View {
                     }
                 }
             }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New build", systemImage: "plus") { creating = true } } }
+            .sheet(isPresented: $creating) { NewBuildView(projectId: projectId) { await reload() } }
         }
         .navigationTitle("Builds")
         .navigationBarTitleDisplayMode(.inline)
@@ -214,6 +218,7 @@ struct BuildDetailView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var starting: DeliveryBuild?
+    @State private var editing: DeliveryBuild?
 
     var body: some View {
         Loader(load: load) { loaded, reload in
@@ -278,6 +283,8 @@ struct BuildDetailView: View {
             .sheet(item: $starting) { build in
                 StartQaSessionSheet(build: build) { await reload() }
             }
+            .sheet(item: $editing) { build in BuildEditor(build: build) { await reload() } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = build } } }
         }
         .navigationTitle("Build")
         .navigationBarTitleDisplayMode(.inline)
@@ -618,9 +625,10 @@ struct QaSessionView: View {
 struct ReleasesView: View {
     @Environment(AppModel.self) private var model
     let projectId: String
+    @State private var creating = false
 
     var body: some View {
-        Loader(load: { try await Delivery.list(model, projectId, "release", as: DeliveryRelease.self) }) { releases, _ in
+        Loader(load: { try await Delivery.list(model, projectId, "release", as: DeliveryRelease.self) }) { releases, reload in
             List {
                 if releases.isEmpty { EmptyNote(text: "No releases yet") }
                 ForEach(releases) { release in
@@ -636,6 +644,8 @@ struct ReleasesView: View {
                     }
                 }
             }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New release", systemImage: "plus") { creating = true } } }
+            .sheet(isPresented: $creating) { ReleaseEditor(projectId: projectId) { await reload() } }
         }
         .navigationTitle("Releases")
         .navigationBarTitleDisplayMode(.inline)
@@ -648,6 +658,7 @@ struct ReleaseView: View {
     let releaseId: String
 
     @State private var confirmingPublish = false
+    @State private var editing: DeliveryRelease?
     @State private var busy = false
     @State private var error: String?
 
@@ -682,6 +693,12 @@ struct ReleaseView: View {
                     .disabled(busy)
                 }
             }
+            .toolbar {
+                if release.status != "published" {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = release } }
+                }
+            }
+            .sheet(item: $editing) { release in ReleaseEditor(projectId: projectId, release: release) { await reload() } }
             .confirmationDialog("Publish \(release.title)?", isPresented: $confirmingPublish, titleVisibility: .visible) {
                 Button("Publish") { Task { await setStatus(release, "published", reload) } }
             } message: {
