@@ -20,6 +20,7 @@ export async function idleSeatDays(prisma: any) {
   return Number.isInteger(days) && days >= 0 && days <= 365 ? days : 30;
 }
 
+const isOneTime = (asset: { costPeriod?: string | null }) => !asset.costPeriod || asset.costPeriod === "once";
 export function monthlyCents(asset: { costCents?: number | null; costPeriod?: string | null }) {
   const cents = Number(asset.costCents || 0);
   return asset.costPeriod === "month" ? cents : asset.costPeriod === "year" ? Math.round(cents / 12) : 0;
@@ -35,7 +36,7 @@ export function inventorySpendByMonth(assets: Array<{ costCents?: number | null;
     const end = asset.status === "retired" ? asset.updatedAt.toISOString().slice(0, 7) : "9999-12";
     const project = asset.projectId || "studio";
     for (const row of rows) {
-      const cents = asset.costPeriod === "once" || !asset.costPeriod ? (row.month === start ? Number(asset.costCents || 0) : 0) : (row.month >= start && row.month <= end ? monthlyCents(asset) : 0);
+      const cents = isOneTime(asset) ? (row.month === start ? Number(asset.costCents || 0) : 0) : (row.month >= start && row.month <= end ? monthlyCents(asset) : 0);
       if (!cents) continue;
       row.totalCents += cents;
       row.byProject[project] = (row.byProject[project] || 0) + cents;
@@ -119,7 +120,14 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
   app.get("/api/admin/inventory/spend", async (request: any, reply: any) => {
     if (!(await admin(request, reply))) return;
     reply.header("Cache-Control", "no-store");
-    const assets = await prisma.studioInventoryAsset.findMany({ where: { costCents: { not: null } }, select: { id: true, title: true, costCents: true, costPeriod: true, purchasedOn: true, createdAt: true, status: true, updatedAt: true, projectId: true }, take: 5000 });
+    const [priced, domains, unpricedKinds, unpricedDomains] = await Promise.all([
+      prisma.studioInventoryAsset.findMany({ where: { costCents: { not: null } }, select: { costCents: true, costPeriod: true, purchasedOn: true, createdAt: true, status: true, updatedAt: true, projectId: true }, take: 5000 }),
+      prisma.studioManagedDomain.findMany({ where: { yearlyCostCents: { not: null } }, select: { yearlyCostCents: true, createdAt: true, updatedAt: true }, take: 1000 }),
+      prisma.studioInventoryAsset.groupBy({ by: ["kind"], where: { status: "active", costCents: null }, _count: { _all: true } }),
+      prisma.studioManagedDomain.count({ where: { yearlyCostCents: null } }),
+    ]);
+    // A domain is one more yearly bill.
+    const assets = [...priced, ...domains.map((domain: any) => ({ costCents: domain.yearlyCostCents, costPeriod: "year", createdAt: domain.createdAt, updatedAt: domain.updatedAt, status: "active", projectId: null }))];
     const months = inventorySpendByMonth(assets);
     const projectIds = [...new Set(assets.map((asset: any) => asset.projectId).filter(Boolean))];
     const projects = projectIds.length ? await prisma.project.findMany({ where: { id: { in: projectIds } }, select: { id: true, name: true } }) : [];
@@ -127,7 +135,11 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
     const recurring = active.reduce((sum: number, asset: any) => sum + monthlyCents(asset), 0);
     const byProject = new Map<string, number>();
     for (const asset of active) byProject.set(asset.projectId || "studio", (byProject.get(asset.projectId || "studio") || 0) + monthlyCents(asset));
-    return { ok: true, months, monthlyRecurringCents: recurring, projects: [...byProject.entries()].map(([id, cents]) => ({ id, name: id === "studio" ? "Studio-wide" : projects.find((project: any) => project.id === id)?.name || "Project", monthlyCents: cents })).sort((a, b) => b.monthlyCents - a.monthlyCents) };
+    const unpriced = (kinds: string[]) => unpricedKinds.reduce((sum: number, row: any) => sum + (kinds.includes(row.kind) ? row._count._all : 0), 0);
+    return { ok: true, months, monthlyRecurringCents: recurring,
+      ownedCents: active.reduce((sum: number, asset: any) => sum + (isOneTime(asset) ? Number(asset.costCents) : 0), 0),
+      unpriced: { equipment: unpriced(["physical", "equipment"]), licenses: unpriced(SEAT_KINDS), domains: unpricedDomains },
+      projects: [...byProject.entries()].map(([id, cents]) => ({ id, name: id === "studio" ? "Studio-wide" : projects.find((project: any) => project.id === id)?.name || "Project", monthlyCents: cents })).sort((a, b) => b.monthlyCents - a.monthlyCents) };
   });
 
   // Seats and gear to take back: the holder has left, or a checkout is overdue.

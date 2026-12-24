@@ -19,13 +19,13 @@ export function normalizeManagedDomain(input: string): string {
 
 const hostname = z.string().min(3).max(253);
 const dnsType = z.enum(["A", "AAAA", "CNAME"]);
-const metadataInput = z.object({ expectedRevision: z.number().int().positive(), note: z.string().trim().max(500).nullable().optional(), registrar: z.string().trim().max(160).nullable().optional(), expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }).strict();
+const metadataInput = z.object({ expectedRevision: z.number().int().positive(), note: z.string().trim().max(500).nullable().optional(), registrar: z.string().trim().max(160).nullable().optional(), expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), yearlyCostCents: z.number().int().min(0).max(1_000_000_000).nullable().optional() }).strict();
 const challengeInput = z.object({ expectedRevision: z.number().int().positive() }).strict();
 const createInput = z.object({ domain: hostname, note: z.string().trim().max(500).optional() }).strict();
 const revisionInput = z.object({ expectedRevision: z.number().int().positive() }).strict();
 const bindInput = revisionInput.extend({ hostname, dnsType, dnsTarget: z.string().min(1).max(253), note: z.string().trim().max(500).optional() }).strict();
 const idParams = z.object({ id: z.string().uuid() });
-const publicFields = { id: true, domain: true, note: true, registrar: true, expiresOn: true, verificationState: true, verifiedAt: true, bindingHostname: true, bindingServerLabel: true, bindingServerInstanceId: true, bindingDnsType: true, bindingDnsTarget: true, bindingNote: true, revision: true, createdAt: true, updatedAt: true } as const;
+const publicFields = { id: true, domain: true, note: true, registrar: true, expiresOn: true, yearlyCostCents: true, verificationState: true, verifiedAt: true, bindingHostname: true, bindingServerLabel: true, bindingServerInstanceId: true, bindingDnsType: true, bindingDnsTarget: true, bindingNote: true, revision: true, createdAt: true, updatedAt: true } as const;
 
 function normalizeDnsTarget(type: "A" | "AAAA" | "CNAME", raw: string): string {
   const target = raw.trim();
@@ -127,6 +127,7 @@ export function registerDomainManagementRoutes({ app, prisma, authorization, get
     const data: any = { revision: { increment: 1 } };
     if (body.data.note !== undefined) data.note = body.data.note || null;
     if (body.data.registrar !== undefined) data.registrar = body.data.registrar || null;
+    if (body.data.yearlyCostCents !== undefined) data.yearlyCostCents = body.data.yearlyCostCents;
     if (body.data.expiresOn !== undefined) {
       try { data.expiresOn = dateFromCalendarDay(body.data.expiresOn); } catch { return deny(reply, "INVALID_EXPIRATION_DATE", 400); }
     }

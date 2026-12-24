@@ -5,7 +5,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { ClusterVisualComposition, ClusterVisualMeter } from "../../components/ClusterVisualMetrics";
-import { AssetKit, AssetReceipts, money, printInventoryLabels, receiptIds, shrinkPhoto } from "./InventoryAssetExtras";
+import { AssetKit, AssetReceipts, priceLabel, printInventoryLabels, receiptIds, shrinkPhoto, typedCents } from "./InventoryAssetExtras";
 import { InvBlock, InvEmpty, InvFacts, InvField, InvFilter, InvForm, InvList, InvPanel, InvRow, InvToolbar, InvView, PersonPicker, assetIcon, due, errorText, personName, shortDate, useInventory, useMutation, usePeople, type Tone } from "./inventory-ui";
 
 // Inventory is the authority for asset lifecycle and allocation tracking.
@@ -41,22 +41,25 @@ function Availability({ asset, compact = true }: { asset: Asset; compact?: boole
   return <ClusterVisualMeter label="Available" value={asset.status === "active" ? asset.available ?? null : 0} total={asset.capacity} tone={asset.available === 0 ? "warning" : "good"} compact={compact} />;
 }
 
-type Draft = { title: string; kind: string; provider: string; reference: string; capacity: string; location: string; url: string; purchasedOn: string; renewsOn: string; notes: string; warrantyUntil: string; projectId: string; kitId: string; cost: string; costPeriod: string; stockOnHand: string; lowStockAt: string };
+type Draft = { title: string; kind: string; provider: string; reference: string; capacity: string; location: string; url: string; purchasedOn: string; renewsOn: string; notes: string; warrantyUntil: string; projectId: string; kitId: string; cost: string; costPeriod: string; costBasis: "all" | "each"; stockOnHand: string; lowStockAt: string };
 const day = (value?: string | null) => value ? value.slice(0, 10) : "";
 const draftOf = (asset?: Asset, kind = "equipment"): Draft => ({
   title: asset?.title || "", kind: asset?.kind || kind, provider: asset?.provider || "", reference: asset?.reference || "", capacity: String(asset?.capacity ?? 1),
   location: asset?.location || "", url: asset?.url || "", purchasedOn: day(asset?.purchasedOn), renewsOn: day(asset?.renewsOn), notes: asset?.notes || "",
   warrantyUntil: day(asset?.warrantyUntil), projectId: asset?.projectId || "", kitId: asset?.kitId || "",
-  cost: asset?.costCents == null ? "" : String(asset.costCents / 100), costPeriod: asset?.costPeriod || (isSeat(kind) ? "year" : "once"),
+  cost: asset?.costCents == null ? "" : String(asset.costCents / 100), costPeriod: asset?.costPeriod || (isSeat(asset?.kind || kind) ? "year" : "once"), costBasis: "all",
   stockOnHand: asset?.stockOnHand == null ? "" : String(asset.stockOnHand), lowStockAt: asset?.lowStockAt == null ? "" : String(asset.lowStockAt),
 });
 const blank = (value: string) => value.trim() || null;
+/** The stored price covers every unit, so a price each is multiplied out. */
+const draftCents = (draft: Pick<Draft, "cost" | "costBasis" | "capacity">) => { const cents = typedCents(draft.cost); return cents && draft.costBasis === "each" ? cents * Math.max(1, Number(draft.capacity) || 1) : cents; };
+const priceValid = (draft: Pick<Draft, "cost" | "costBasis" | "capacity">) => { const cents = draftCents(draft); return cents !== undefined && (cents ?? 0) <= 1_000_000_000; };
 const count = (value: string) => value.trim() ? Number(value) : null;
 function payload(draft: Draft) {
   return {
     title: draft.title.trim(), kind: draft.kind, capacity: Number(draft.capacity), provider: blank(draft.provider), reference: blank(draft.reference), location: blank(draft.location),
     url: blank(draft.url), purchasedOn: draft.purchasedOn || null, renewsOn: draft.renewsOn || null, notes: blank(draft.notes), warrantyUntil: draft.warrantyUntil || null,
-    projectId: draft.projectId || null, kitId: draft.kitId || null, costCents: draft.cost.trim() ? Math.round(Number(draft.cost) * 100) : null, costPeriod: draft.costPeriod,
+    projectId: draft.projectId || null, kitId: draft.kitId || null, costCents: draftCents(draft) ?? null, costPeriod: draft.costPeriod,
     stockOnHand: count(draft.stockOnHand), lowStockAt: count(draft.lowStockAt),
   };
 }
@@ -79,7 +82,7 @@ export function AssetCatalog({ group, focusId = "" }: { group: Group; focusId?: 
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [state, setState] = useState<"active" | "retired" | "all">("active");
+  const [state, setState] = useState<"active" | "unpriced" | "retired" | "all">("active");
   const [view, setView] = useState<"list" | "grid">(() => { try { return localStorage.getItem(`cluster:inventory-view:${group}`) === "grid" ? "grid" : "list"; } catch { return "list"; } });
   const [selectedId, setSelectedId] = useState(focusId);
   const [creating, setCreating] = useState(false);
@@ -93,7 +96,8 @@ export function AssetCatalog({ group, focusId = "" }: { group: Group; focusId?: 
     try {
       const params = new URLSearchParams({ group });
       if (search.trim()) params.set("q", search.trim());
-      if (state !== "all") params.set("status", state);
+      if (state === "unpriced") { params.set("status", "active"); params.set("unpriced", "true"); }
+      else if (state !== "all") params.set("status", state);
       if (next) params.set("cursor", next);
       const result = await api<{ assets: Asset[]; nextCursor: string | null }>(`/api/admin/inventory/assets?${params}`);
       if (seq !== sequence.current) return;
@@ -122,7 +126,7 @@ export function AssetCatalog({ group, focusId = "" }: { group: Group; focusId?: 
 
   const list = <>
     <InvToolbar search={search} onSearch={setSearch} placeholder={group === "equipment" ? "Search name, serial, location" : "Search name or provider"} view={view} onView={changeView}
-      filter={<InvFilter label="Show" value={state} onChange={setState} options={[["active", "Active"], ["retired", "Retired"], ["all", "All"]]} />}>
+      filter={<InvFilter label="Show" value={state} onChange={setState} options={[["active", "Active"], ["unpriced", "No price"], ["retired", "Retired"], ["all", "All"]]} />}>
       {group === "equipment" ? <ClusterButton size="compact" variant="quiet" title="Print QR labels for the equipment listed" disabled={!assets.length} onClick={() => printInventoryLabels(assets)}><ClusterIcon name="print" />Labels</ClusterButton> : null}
       <ClusterButton size="compact" variant="primary" onClick={() => { setSelectedId(""); setCreating(true); }}><ClusterIcon name="plus" />{copy.add}</ClusterButton>
     </InvToolbar>
@@ -133,7 +137,7 @@ export function AssetCatalog({ group, focusId = "" }: { group: Group; focusId?: 
       more={cursor ? <ClusterButton size="compact" variant="quiet" disabled={loading} onClick={() => void load(cursor)}>Load more</ClusterButton> : null}>
       {assets.map((asset) => <InvRow key={asset.id} icon={assetIcon(asset.kind)} photo={photoUrl(asset)} title={asset.title} selected={asset.id === selectedId}
         subtitle={[asset.provider, asset.reference, isSeat(asset.kind) ? null : asset.location].filter(Boolean).join(" · ") || GROUPS[group].kinds.find(([kind]) => kind === asset.kind)?.[1]}
-        status={flag(asset.id) || assetStatus(asset)} trailing={<Availability asset={asset} />} onClick={() => { setCreating(false); setSelectedId((id) => id === asset.id ? "" : asset.id); }} />)}
+        status={flag(asset.id) || assetStatus(asset)} trailing={<><span className="inv-price" data-empty={asset.costCents == null || undefined}>{asset.costCents == null ? "No price" : priceLabel(asset.costCents, asset.costPeriod)}</span><Availability asset={asset} /></>} onClick={() => { setCreating(false); setSelectedId((id) => id === asset.id ? "" : asset.id); }} />)}
     </InvList>
   </>;
 
@@ -146,7 +150,7 @@ function AssetCreator({ group, expanded, onExpand, onClose, onCreated }: { group
   const copy = GROUPS[group];
   const [draft, setDraft] = useState<Draft>(() => draftOf(undefined, copy.kinds[0][0]));
   const mutation = useMutation();
-  const valid = draft.title.trim() && Number.isInteger(Number(draft.capacity)) && Number(draft.capacity) >= 1;
+  const valid = draft.title.trim() && priceValid(draft) && Number.isInteger(Number(draft.capacity)) && Number(draft.capacity) >= 1;
   return <InvPanel icon={assetIcon(draft.kind)} title={`New ${copy.noun}`} expanded={expanded} onExpand={onExpand} onClose={onClose} notice={{ error: mutation.error, clear: mutation.clear }}>
     <InvForm title="Details" submit={`Create ${copy.noun}`} busy={mutation.busy} disabled={!valid} onCancel={onClose} onSubmit={() => void mutation.run(async () => {
       const response = await api<{ asset: Asset }>("/api/admin/inventory/assets", { method: "POST", body: JSON.stringify(payload(draft)) });
@@ -166,12 +170,11 @@ function AssetFields({ draft, setDraft, group, catalog = [], asset, allocated = 
     <InvField label="Name" wide><ClusterInput maxLength={160} value={draft.title} onChange={set("title")} autoFocus={!asset} /></InvField>
     <InvField label="Type"><ClusterNativeSelect value={draft.kind} disabled={allocated > 0} onChange={set("kind")}>{GROUPS[group].kinds.map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</ClusterNativeSelect></InvField>
     <InvField label={seat ? "Seats" : "Quantity"}><ClusterInput type="number" min={Math.max(1, allocated)} max={1000000} value={draft.capacity} onChange={set("capacity")} /></InvField>
+    <PriceFields draft={draft} setDraft={setDraft} />
     <InvField label={seat ? "Vendor" : "Make"}><ClusterInput maxLength={160} value={draft.provider} onChange={set("provider")} /></InvField>
     <InvField label={seat ? "License ID" : "Serial"}><ClusterInput maxLength={160} value={draft.reference} onChange={set("reference")} /></InvField>
     {!seat ? <InvField label="Location"><ClusterInput maxLength={160} value={draft.location} placeholder="Shelf, room…" onChange={set("location")} /></InvField> : null}
     <InvField label="Project"><ClusterNativeSelect value={draft.projectId} onChange={set("projectId")}><option value="">Studio-wide</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</ClusterNativeSelect></InvField>
-    <InvField label="Cost"><span className="inv-inline"><ClusterInput type="number" min={0} step="0.01" value={draft.cost} placeholder="0.00" onChange={set("cost")} />
-      <ClusterNativeSelect aria-label="Billed" value={draft.costPeriod} onChange={set("costPeriod")}><option value="once">once</option><option value="month">/ month</option><option value="year">/ year</option></ClusterNativeSelect></span></InvField>
     <InvField label="Purchased"><ClusterInput type="date" value={draft.purchasedOn} onChange={set("purchasedOn")} /></InvField>
     <InvField label="Renews"><ClusterInput type="date" value={draft.renewsOn} onChange={set("renewsOn")} /></InvField>
     {!seat ? <>
@@ -183,6 +186,27 @@ function AssetFields({ draft, setDraft, group, catalog = [], asset, allocated = 
     <InvField label="Link" wide><ClusterInput type="url" maxLength={2048} value={draft.url} placeholder="https://" onChange={set("url")} /></InvField>
     <InvField label="Notes" wide><textarea className="cluster-input" rows={3} maxLength={4000} value={draft.notes} onChange={set("notes")} /></InvField>
   </>;
+}
+
+function PriceFields({ draft, setDraft, autoFocus = false }: { draft: Draft; setDraft: (update: (old: Draft) => Draft) => void; autoFocus?: boolean }) {
+  const set = (field: "cost" | "costPeriod" | "costBasis") => (event: { target: { value: string } }) => setDraft((old) => ({ ...old, [field]: event.target.value }));
+  const units = Math.max(1, Number(draft.capacity) || 1), cents = draftCents(draft);
+  return <InvField label="Price" wide><span className="inv-inline"><span className="inv-dollar"><ClusterInput type="number" inputMode="decimal" min={0} step="0.01" aria-label="Price in dollars" value={draft.cost} placeholder="0.00" autoFocus={autoFocus} onChange={set("cost")} /></span>
+    {units > 1 ? <ClusterNativeSelect aria-label="Price covers" value={draft.costBasis} onChange={set("costBasis")}><option value="all">for all {units}</option><option value="each">each</option></ClusterNativeSelect> : null}
+    <ClusterNativeSelect aria-label="Billed" value={draft.costPeriod} onChange={set("costPeriod")}><option value="once">once</option><option value="month">a month</option><option value="year">a year</option></ClusterNativeSelect></span>
+    {units > 1 && cents ? <small className="inv-muted">{draft.costBasis === "each" ? `${priceLabel(cents, draft.costPeriod)} for all ${units}` : `${priceLabel(Math.round(cents / units), draft.costPeriod)} each`}</small> : null}</InvField>;
+}
+
+/** The price up front, and one click to add or change it. */
+function AssetPrice({ asset, busy, onSave }: { asset: Asset; busy: boolean; onSave: (patch: { costCents: number | null; costPeriod: string }) => Promise<boolean> }) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  if (draft) return <InvForm title={asset.costCents == null ? "Add price" : "Change price"} submit="Save price" busy={busy} disabled={!priceValid(draft)} onCancel={() => setDraft(null)}
+    onSubmit={() => void onSave({ costCents: draftCents(draft) ?? null, costPeriod: draft.costPeriod }).then((saved) => { if (saved) setDraft(null); })}>
+    <PriceFields draft={draft} setDraft={(update) => setDraft((old) => old && update(old))} autoFocus />
+  </InvForm>;
+  return <InvBlock title="Price" aside={<ClusterButton size="compact" variant="quiet" onClick={() => setDraft(draftOf(asset))}>{asset.costCents == null ? "Add price" : "Change"}</ClusterButton>}>
+    {asset.costCents == null ? <p className="inv-muted">{asset.cost || "Not set"}</p> : <p className="inv-pricetag"><b>{priceLabel(asset.costCents, asset.costPeriod)}</b>{asset.capacity > 1 ? <small>{priceLabel(Math.round(asset.costCents / asset.capacity), asset.costPeriod)} each</small> : null}</p>}
+  </InvBlock>;
 }
 
 type RowAction = { id: string; kind: "return" | "extend" | "revoke" | "transfer" };
@@ -237,7 +261,6 @@ function AssetPanel({ asset, group, catalog, expanded, onExpand, onClose, onChan
   const facts: Array<[string, React.ReactNode]> = [
     [seat ? "Vendor" : "Make", asset.provider], [seat ? "License ID" : "Serial", asset.reference], ["Location", seat ? null : asset.location],
     ["Project", asset.projectId ? <ProjectName id={asset.projectId} /> : null],
-    ["Cost", asset.costCents != null ? `${money(asset.costCents)}${asset.costPeriod === "month" ? " / month" : asset.costPeriod === "year" ? " / year" : ""}` : asset.cost],
     ["Purchased", shortDate(asset.purchasedOn)],
     ["Renews", asset.renewsOn ? <span data-tone={renewal?.tone}>{shortDate(asset.renewsOn)} · {renewal?.label}</span> : null],
     ["Warranty", asset.warrantyUntil ? <span data-tone={due(asset.warrantyUntil, "Ends", "Ended", 0)?.tone === "danger" ? "danger" : undefined}>{shortDate(asset.warrantyUntil)}</span> : null],
@@ -278,7 +301,7 @@ function AssetPanel({ asset, group, catalog, expanded, onExpand, onClose, onChan
     </InvForm> : null}
 
     {mode === "edit" ? <InvForm title="Edit details" submit="Save changes" busy={mutation.busy}
-      disabled={!draft.title.trim() || JSON.stringify(draft) === JSON.stringify(draftOf(asset)) || !Number.isInteger(Number(draft.capacity)) || Number(draft.capacity) < Math.max(1, allocated)}
+      disabled={!draft.title.trim() || !priceValid(draft) || JSON.stringify(draft) === JSON.stringify(draftOf(asset)) || !Number.isInteger(Number(draft.capacity)) || Number(draft.capacity) < Math.max(1, allocated)}
       onCancel={() => { setDraft(draftOf(asset)); setMode(""); }} onSubmit={() => void mutation.run(async () => {
         await api(`/api/admin/inventory/assets/${encodeURIComponent(asset.id)}`, { method: "PATCH", body: JSON.stringify({ ...payload(draft), expectedRevision: asset.revision }) });
         setMode("");
@@ -288,6 +311,7 @@ function AssetPanel({ asset, group, catalog, expanded, onExpand, onClose, onChan
 
     <div className="inv-panel__columns">
       <div className="inv-panel__main">
+        <AssetPrice asset={asset} busy={mutation.busy} onSave={(patch) => save(patch, "Price saved.")} />
         <InvBlock title={seat ? "Seats" : "Stock"}>
           {ready ? <ClusterVisualComposition label="Stock" total={Math.max(asset.capacity, allocated)} parts={[{ label: "Available", value: free, tone: "good" }, { label: seat ? "Issued" : "Out", value: Math.min(allocated, asset.capacity), tone: "accent" }, ...(allocated > asset.capacity ? [{ label: "Over", value: allocated - asset.capacity, tone: "danger" as const }] : [])]} /> : <div className="inv-row inv-row--skeleton" aria-hidden="true"><span /><span /></div>}
           {allocated > asset.capacity ? <p className="inv-note inv-note--error">{allocated} {copy.unit} are out but only {asset.capacity} {asset.capacity === 1 ? "is" : "are"} owned. Raise the count or take one back.</p> : null}

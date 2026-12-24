@@ -8,7 +8,7 @@ import { InvBlock, shortDate, useInventory, type InventoryArea, type Tone } from
 export type AttentionItem = { section: Exclude<InventoryArea, "overview" | "mine">; kind: "asset" | "domain" | "pool" | "secret" | "approval"; id: string; title: string; reason: string; badge: string; tone: Tone; due: string | null };
 export type Attention = { asOf: string; items: AttentionItem[]; attention: Record<string, number>; totals: Record<string, number> };
 type Overview = { assets: Record<string, number>; retired: number; seats: { total: number; used: number }; equipmentOut: number; keys: Record<string, number>; holders: Array<{ userId: string; name: string; items: number }> };
-type Spend = { months: Array<{ month: string; totalCents: number }>; monthlyRecurringCents: number; projects: Array<{ id: string; name: string; monthlyCents: number }> };
+type Spend = { months: Array<{ month: string; totalCents: number }>; monthlyRecurringCents: number; ownedCents: number; unpriced: { equipment: number; licenses: number; domains: number }; projects: Array<{ id: string; name: string; monthlyCents: number }> };
 const dollars = (cents: number) => (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 const ICON: Record<AttentionItem["section"], ClusterIconName> = { equipment: "tools", licenses: "ticket", keys: "game", secrets: "lock", domains: "globe", approvals: "check" };
 
@@ -57,11 +57,16 @@ export function InventoryOverview({ attention }: { attention: Attention | null }
         {later.length ? <><h4 className="inv-ov__sub">Coming up</h4><AttentionList items={later} /></> : null}
       </InvBlock>
       <div className="inv-ov__stack">
-        <InvBlock title="Spend" aside={spend?.monthlyRecurringCents ? <small>{dollars(spend.monthlyRecurringCents)} / month recurring</small> : null}>
+        <InvBlock title="Spend">
+          {spend ? <div className="inv-ov__money">
+            {spend.ownedCents ? <span><b>{dollars(spend.ownedCents)}</b><small>Bought outright</small></span> : null}
+            {spend.monthlyRecurringCents ? <span><b>{dollars(spend.monthlyRecurringCents)}</b><small>A month, recurring</small></span> : null}
+            {(["equipment", "licenses", "domains"] as const).filter((area) => spend.unpriced[area]).map((area) => <button key={area} type="button" onClick={() => open(area)}><b>{spend.unpriced[area]}</b><small>{area === "equipment" ? "Equipment" : area === "licenses" ? "Licenses" : "Domains"} without a price</small></button>)}
+          </div> : null}
           {spend && spend.months.some((month) => month.totalCents) ? <>
             <div className="inv-ov__spend"><StackedArea days={spend.months.map((month) => `${month.month}-01`)} unit="month" label="Spend for the last 12 months" lines={[{ key: "spend", label: "Spend", color: "var(--cl-series-1)", values: spend.months.map((month) => month.totalCents) }]} format={dollars} size="small" /></div>
-            <ul className="inv-ov__list">{spend.projects.slice(0, 5).map((project) => <li key={project.id}><span className="inv-row__icon"><ClusterIcon name={project.id === "studio" ? "inventory" : "project"} /></span><span className="inv-row__copy"><strong>{project.name}</strong></span><span className="inv-ov__num">{dollars(project.monthlyCents)}<small> / mo</small></span></li>)}</ul>
-          </> : <p className="inv-muted">Add a cost to equipment or licenses to see spend.</p>}
+            <ul className="inv-ov__list">{spend.projects.filter((project) => project.monthlyCents).slice(0, 5).map((project) => <li key={project.id}><span className="inv-row__icon"><ClusterIcon name={project.id === "studio" ? "inventory" : "project"} /></span><span className="inv-row__copy"><strong>{project.name}</strong></span><span className="inv-ov__num">{dollars(project.monthlyCents)}<small> / mo</small></span></li>)}</ul>
+          </> : <p className="inv-muted">Add prices to see spend by month.</p>}
         </InvBlock>
         <InvBlock title="Who holds the most">
           {data.holders.length ? <ul className="inv-ov__list">{data.holders.map((person) => <li key={person.userId}><span className="inv-avatar">{person.name.slice(0, 1)}</span><span className="inv-row__copy"><strong>{person.name}</strong></span><span className="inv-ov__num">{person.items}<small> item{person.items === 1 ? "" : "s"}</small></span></li>)}</ul> : <p className="inv-muted">Nothing is assigned yet.</p>}

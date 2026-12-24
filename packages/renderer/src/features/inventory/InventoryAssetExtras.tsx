@@ -10,7 +10,9 @@ import { InvBlock, PersonPicker, type Person } from "./inventory-ui";
 
 type LibraryHit = { id: string; title: string; extension?: string | null; type: string };
 
-export const money = (cents?: number | null) => cents == null ? "" : (cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD" });
+export const priceLabel = (cents?: number | null, period?: string | null) => cents == null ? "" : `${(cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 })}${period === "month" ? " / mo" : period === "year" ? " / yr" : ""}`;
+/** Typed dollars as cents: null when blank, undefined when it isn't a price. */
+export const typedCents = (value: string) => { if (!value.trim()) return null; const cents = Math.round(Number(value) * 100); return Number.isFinite(cents) && cents >= 0 && cents <= 1_000_000_000 ? cents : undefined; };
 export const receiptIds = (value?: string | null) => { try { const ids = JSON.parse(value || "[]"); return Array.isArray(ids) ? ids.map(String) : []; } catch { return []; } };
 export const assetLink = (id: string) => `${window.location.origin}${window.location.pathname}#inventory/assets/${encodeURIComponent(id)}`;
 

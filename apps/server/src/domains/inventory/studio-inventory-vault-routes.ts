@@ -242,6 +242,7 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
       group: z.enum(["equipment", "licenses"]).optional(),
       id: z.string().trim().min(1).max(160).optional(),
       status: z.enum(["active", "retired"]).optional(),
+      unpriced: z.enum(["true"]).optional(),
     }).parse(request.query || {});
     const q = query.q || "";
     // Apply filters before cursor pagination. Filtering only the loaded client page
@@ -250,6 +251,7 @@ export function registerStudioInventoryVaultRoutes(deps: any) {
       ...(query.kind ? { kind: query.kind } : query.group ? { kind: { in: query.group === "licenses" ? ["license", "digital"] : ["physical", "equipment"] } } : {}),
       ...(query.id ? { id: query.id } : {}),
       ...(query.status ? { status: query.status } : {}),
+      ...(query.unpriced ? { costCents: null } : {}),
       ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { provider: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }, { location: { contains: q, mode: "insensitive" } }, { kind: { contains: q, mode: "insensitive" } }] } : {}),
     };
     const rows = await prisma.studioInventoryAsset.findMany({

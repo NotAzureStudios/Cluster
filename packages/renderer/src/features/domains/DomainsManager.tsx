@@ -7,11 +7,12 @@ import { confirmCluster } from "../../components/cluster-dialog-service";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
+import { typedCents } from "../inventory/InventoryAssetExtras";
 import "./domains-manager.css";
 
 export type Domain = {
   id: string; domain: string; note: string | null; revision: number;
-  registrar: string | null; expiresOn: string | null;
+  registrar: string | null; expiresOn: string | null; yearlyCostCents: number | null;
   verificationState: string; verifiedAt: string | null;
   bindingHostname: string | null; bindingServerLabel: string | null;
   bindingDnsType: "A" | "AAAA" | "CNAME" | null; bindingDnsTarget: string | null;
@@ -40,11 +41,13 @@ export function openInventoryDomains(id?: string) {
 export function DomainDetail({ domain, onClose, onChanged }: { domain: Domain; onClose: () => void; onChanged: () => Promise<void> }) {
   const [registrar, setRegistrar] = useState(domain.registrar || "");
   const [expiresOn, setExpiresOn] = useState(domain.expiresOn?.slice(0, 10) || "");
+  const [price, setPrice] = useState(domain.yearlyCostCents == null ? "" : String(domain.yearlyCostCents / 100));
   const [note, setNote] = useState(domain.note || "");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const dirty = registrar !== (domain.registrar || "") || expiresOn !== (domain.expiresOn?.slice(0, 10) || "") || note !== (domain.note || "");
+  const cents = typedCents(price);
+  const dirty = cents !== domain.yearlyCostCents || registrar !== (domain.registrar || "") || expiresOn !== (domain.expiresOn?.slice(0, 10) || "") || note !== (domain.note || "");
   const verified = domain.verificationState === "verified";
 
   useEffect(() => {
@@ -64,9 +67,10 @@ export function DomainDetail({ domain, onClose, onChanged }: { domain: Domain; o
     <div className="dm__group">
       <label className="dm__row"><span>Registrar</span><ClusterTextInput value={registrar} onChange={(event) => setRegistrar(event.target.value)} placeholder="Cloudflare, Namecheap…" /></label>
       <label className="dm__row"><span>Renews on</span><input className="dm__date" type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} /></label>
+      <label className="dm__row"><span>Price a year</span><input className="dm__date" type="number" inputMode="decimal" min={0} step="0.01" value={price} placeholder="$0.00" onChange={(event) => setPrice(event.target.value)} /></label>
       <label className="dm__row"><span>Notes</span><ClusterTextInput value={note} onChange={(event) => setNote(event.target.value)} placeholder="Who pays, auto-renew…" /></label>
-      {dirty ? <div className="dm__actions"><ClusterButton size="compact" variant="quiet" onClick={() => { setRegistrar(domain.registrar || ""); setExpiresOn(domain.expiresOn?.slice(0, 10) || ""); setNote(domain.note || ""); }}>Revert</ClusterButton>
-        <ClusterButton size="compact" variant="primary" disabled={busy} onClick={() => void run("Saved.", () => api(`/api/admin/domains/${encodeURIComponent(domain.id)}`, { method: "PATCH", body: JSON.stringify({ expectedRevision: domain.revision, registrar: registrar.trim() || null, expiresOn: expiresOn || null, note: note.trim() || null }) }))}>Save</ClusterButton></div> : null}
+      {dirty ? <div className="dm__actions"><ClusterButton size="compact" variant="quiet" onClick={() => { setRegistrar(domain.registrar || ""); setExpiresOn(domain.expiresOn?.slice(0, 10) || ""); setNote(domain.note || ""); setPrice(domain.yearlyCostCents == null ? "" : String(domain.yearlyCostCents / 100)); }}>Revert</ClusterButton>
+        <ClusterButton size="compact" variant="primary" disabled={busy || cents === undefined} onClick={() => void run("Saved.", () => api(`/api/admin/domains/${encodeURIComponent(domain.id)}`, { method: "PATCH", body: JSON.stringify({ expectedRevision: domain.revision, registrar: registrar.trim() || null, expiresOn: expiresOn || null, yearlyCostCents: cents, note: note.trim() || null }) }))}>Save</ClusterButton></div> : null}
     </div>
 
     <h4>Ownership</h4>

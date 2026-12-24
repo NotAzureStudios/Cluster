@@ -4,6 +4,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { DomainDetail, loadAllDomains, type Domain } from "../domains/DomainsManager";
+import { priceLabel } from "./InventoryAssetExtras";
 import { InvEmpty, InvField, InvFilter, InvForm, InvList, InvPanel, InvRow, InvToolbar, InvView, due, useInventory } from "./inventory-ui";
 import "../domains/domains-manager.css";
 
@@ -41,6 +42,7 @@ export function InventoryDomains({ focusId = "" }: { focusId?: string }) {
         const verified = domain.verificationState === "verified";
         return <InvRow key={domain.id} icon={verified ? "check" : "globe"} title={domain.domain} selected={domain.id === selectedId}
           subtitle={[domain.registrar, domain.bindingHostname ? `→ ${domain.bindingHostname}` : "", verified ? "" : "Not verified"].filter(Boolean).join(" · ") || "Verified"}
+          trailing={<span className="inv-price" data-empty={domain.yearlyCostCents == null || undefined}>{domain.yearlyCostCents == null ? "No price" : priceLabel(domain.yearlyCostCents, "year")}</span>}
           status={due(domain.expiresOn, "Renews", "Expired", 30) || { label: "No renewal date" }} onClick={() => { setAdding(false); setSelectedId((id) => id === domain.id ? "" : domain.id); }} />;
       })}
     </InvList>

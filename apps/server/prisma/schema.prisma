@@ -4987,6 +4987,7 @@ model StudioManagedDomain {
   note               String?
   registrar          String?
   expiresOn          DateTime?
+  yearlyCostCents    Int?
   verificationToken  String
   verificationState  String   @default("pending")
   verifiedAt         DateTime?
