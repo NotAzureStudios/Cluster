@@ -1,13 +1,17 @@
 /**
- * Google OAuth, YouTube Data API v3 and YouTube Analytics API v2, read-only.
+ * Google OAuth, YouTube Data API v3 and YouTube Analytics API v2: signing in and
+ * reading. Changing anything on YouTube is in youtube-write.ts.
  * Every call takes the fetch to use, so tests can stand in for Google.
  */
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** Edit videos, comments, captions and playlists, and upload. People can leave it unticked. */
+export const YOUTUBE_WRITE_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 export const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.readonly",
   "https://www.googleapis.com/auth/yt-analytics.readonly",
   "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
+  YOUTUBE_WRITE_SCOPE,
 ];
 export const YOUTUBE_OUTBOUND_HOSTS = ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "youtubeanalytics.googleapis.com"];
 
@@ -62,7 +66,7 @@ async function readJson(response: Response) {
   try { return text ? JSON.parse(text) : {}; } catch { return { raw: text.slice(0, 300) }; }
 }
 
-async function googleJson(fetcher: Fetcher, url: string, init?: RequestInit) {
+export async function googleJson(fetcher: Fetcher, url: string, init?: RequestInit) {
   const response = await fetcher(url, init);
   const body = await readJson(response);
   if (response.ok) return body;
@@ -91,7 +95,7 @@ export async function exchangeCode(fetcher: Fetcher, input: { clientId: string; 
   const granted = new Set(String(body.scope || YOUTUBE_SCOPES.join(" ")).split(/\s+/));
   const missing = [["https://www.googleapis.com/auth/youtube.readonly", "your channel and videos"], ["https://www.googleapis.com/auth/yt-analytics.readonly", "your channel's analytics"]].filter(([scope]) => !granted.has(scope)).map(([, label]) => label);
   if (missing.length) throw new YouTubeApiError(`Google didn't give Cluster access to ${missing.join(" or ")}. Connect again and leave every box ticked.`, 403, "scope_missing");
-  return { accessToken: String(body.access_token), refreshToken: String(body.refresh_token), expiresIn: Number(body.expires_in) || 3600 };
+  return { accessToken: String(body.access_token), refreshToken: String(body.refresh_token), expiresIn: Number(body.expires_in) || 3600, canWrite: granted.has(YOUTUBE_WRITE_SCOPE) };
 }
 
 export async function refreshAccessToken(fetcher: Fetcher, input: { clientId: string; clientSecret: string; refreshToken: string }) {
@@ -103,8 +107,8 @@ export async function revokeToken(fetcher: Fetcher, token: string) {
   await fetcher("https://oauth2.googleapis.com/revoke", form({ token })).catch(() => undefined);
 }
 
-const bearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-const count = (value: unknown) => { const number = Number(value); return Number.isFinite(number) ? number : 0; };
+export const bearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+export const count = (value: unknown) => { const number = Number(value); return Number.isFinite(number) ? number : 0; };
 
 export type ChannelInfo = { channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number; viewCount: number; uploadsPlaylistId: string | null };
 
@@ -207,6 +211,23 @@ export async function videoDetails(fetcher: Fetcher, accessToken: string, ids: s
     for (const item of body.items || []) if (item?.id) videos.push(parseVideo(item));
   }
   return videos;
+}
+
+/** Current view, like and comment counts. One quota unit per 50 videos. */
+export async function videoCounts(fetcher: Fetcher, accessToken: string, ids: string[]) {
+  const rows: Array<{ videoId: string; views: number; likes: number; comments: number }> = [];
+  for (let start = 0; start < ids.length; start += 50) {
+    const params = new URLSearchParams({ part: "statistics", id: ids.slice(start, start + 50).join(","), maxResults: "50" });
+    const body = await googleJson(fetcher, `https://www.googleapis.com/youtube/v3/videos?${params}`, bearer(accessToken));
+    for (const item of body.items || []) rows.push({ videoId: String(item.id), views: count(item.statistics?.viewCount), likes: count(item.statistics?.likeCount), comments: count(item.statistics?.commentCount) });
+  }
+  return rows;
+}
+
+/** Views per day split by where they came from. */
+export async function trafficByDay(fetcher: Fetcher, accessToken: string, startDate: string, endDate: string) {
+  const body = await analytics(fetcher, accessToken, { startDate, endDate, dimensions: "day,insightTrafficSourceType", sort: "day", metrics: "views" });
+  return reportRows(body).map((row) => ({ day: String(row.day), source: String(row.insightTrafficSourceType), views: count(row.views) }));
 }
 
 /** Analytics report rows keyed by their column names. */

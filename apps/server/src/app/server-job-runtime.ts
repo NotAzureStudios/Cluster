@@ -75,6 +75,8 @@ export function createServerJobRuntime(input: {
   resourceGovernor?: ResourceGovernor;
   /** Everyone who manages Channels, for channel alerts and the weekly digest. */
   youtubeManagers?: () => Promise<string[]>;
+  /** The stored file behind a Library video being sent to YouTube. */
+  youtubeUploadFile?: (libraryItemId: string) => Promise<{ path: string; mimeType: string } | null>;
 }) {
   // Diagnostics are not a control plane. A throwing or asynchronously rejecting
   // log sink must not turn a failed claim into a permanently stopped scheduler,
@@ -328,6 +330,16 @@ export function createServerJobRuntime(input: {
       await updateProgress(95, "YouTube sync complete");
       return result;
     })
+    .register("youtube.views", async () => {
+      const { sampleAllChannels } = await import("../domains/youtube/youtube-live.js");
+      return sampleAllChannels(input.prisma);
+    })
+    .register("youtube.upload", async ({ job, payload, updateProgress, signal }) => {
+      const { runYouTubeUpload } = await import("../domains/youtube/youtube-upload.js");
+      return runYouTubeUpload(input.prisma, String((payload as { uploadId?: string })?.uploadId || ""), {
+        resolveFile: async (itemId) => input.youtubeUploadFile?.(itemId) ?? null, lastAttempt: job.attempts >= job.maxAttempts, signal, onProgress: updateProgress,
+      });
+    })
     .register("studio.form-deadline-reminders", async ({ updateProgress, cancellationRequested }) => {
       if (await cancellationRequested()) return { cancelled: true };
       await updateProgress(10, "Checking published Form deadlines and audiences");
@@ -442,6 +454,9 @@ export function createServerJobRuntime(input: {
     }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
     input.backgroundTasks.scheduleAdaptive("youtube-sync-enqueue", 6 * 60 * 60 * 1000, async () => {
       await queue.enqueue({ type: "youtube.sync", queue: "maintenance", dedupeKey: periodicJobKey("youtube.sync", 6 * 60 * 60 * 1000), maxAttempts: 3, priority: 3 });
+    }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
+    input.backgroundTasks.scheduleAdaptive("youtube-views-enqueue", 60 * 60 * 1000, async () => {
+      await queue.enqueue({ type: "youtube.views", queue: "maintenance", dedupeKey: periodicJobKey("youtube.views", 60 * 60 * 1000), maxAttempts: 2, priority: 2 });
     }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
     input.backgroundTasks.scheduleAdaptive("studio-inventory-credential-expiry-enqueue", 24 * 60 * 60 * 1000, async () => {
       await queue.enqueue({ type: "studio.inventory-credential-expiry", queue: "maintenance",

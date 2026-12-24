@@ -2,6 +2,8 @@ import { registerInventoryAssetExtras } from "../domains/inventory/inventory-ass
 import { registerChannelPlanRoutes } from "../domains/youtube/channel-plan-routes.js";
 import { registerSponsorRoutes } from "../domains/youtube/sponsor-routes.js";
 import { registerYouTubeRoutes } from "../domains/youtube/youtube-routes.js";
+import { registerYouTubeStudioRoutes } from "../domains/youtube/youtube-studio-routes.js";
+import { storedLibraryVideo } from "../domains/youtube/youtube-library-file.js";
 import { registerPushRoutes } from "../domains/push/push-routes.js";
 import { registerBiometricKeyRoutes } from "../domains/auth/biometric-keys.js";
 import { operationsCadenceMilliseconds } from "../core/operations-maintenance-cadence.js";
@@ -327,6 +329,7 @@ const { projectAutomation, jobQueue, operationRuntime, studioAutomation, jobRunt
   },
   logActivity: (input) => activityService.record(input as any), logger: app.log, backgroundTasks,
   youtubeManagers,
+  youtubeUploadFile: (itemId) => storedLibraryVideo(prisma, DATA_LAYOUT, itemId),
   readSettings: (force) => readSettings(force), notifications: notificationService,
   onboarding: { runLifecycle: ({ now, limit } = {}) => runStudioOnboardingLifecycleTick({ prisma, logActivity, now, limit }) },
   forms: { runLifecycle: ({ now, maxDeliveries } = {}) => runStudioFormReminderTick({ prisma, logActivity, now, maxDeliveries }) },
@@ -690,6 +693,12 @@ registerYouTubeRoutes({
   },
 });
 registerChannelPlanRoutes({ app, prisma, authorization, logActivity });
+registerYouTubeStudioRoutes({ app, prisma, authorization, logActivity,
+  canUseLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view"),
+  // Rechecked when it runs: someone who loses Channels access can't still publish.
+  enqueueUpload: (uploadId, userId) => jobQueue.enqueue({ type: "youtube.upload", payload: { uploadId }, dedupeKey: `youtube-upload:${uploadId}`, maxAttempts: 5, priority: 6, createdById: userId,
+    authorization: { actorUserId: userId, action: "manage", resource: { kind: "tool", tool: "youtube" }, tool: "youtube" } }),
+});
 registerSponsorRoutes({ app, prisma, authorization, getCurrentUser, readSettings: () => readSettings(), managers: youtubeManagers });
 const push = registerPushRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, notifications: notificationService,
   logger: { warn: (data, message) => app.log.warn(data, message) } });

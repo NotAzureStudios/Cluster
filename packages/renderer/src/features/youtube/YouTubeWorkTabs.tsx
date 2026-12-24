@@ -5,6 +5,8 @@ import { api, apiErrorPresentation } from "../../core/api";
 import { compact } from "./YouTubeInsights";
 import { Tile } from "./YouTubeAnalyticsTabs";
 import { CommentCard, ProductionPlans } from "./YouTubeChannelWork";
+import { CommentThread } from "./YouTubeStudio";
+import { confirmCluster } from "../../components/cluster-dialog-service";
 
 type Comment = { id: string; videoId: string; videoTitle: string | null; authorName: string; authorAvatarUrl: string | null; text: string; likeCount: number; replyCount: number; publishedAt: string; flags: string[]; status: "new" | "done"; card: { id: string; title: string; boardId: string; projectId: string } | null };
 type View = "new" | "questions" | "requests" | "done";
@@ -16,20 +18,22 @@ const ago = (value: string) => {
 };
 
 /** Comments to read and clear, flagged by rule: questions and video requests. */
-export function CommentsInbox({ channelId, canEdit, projects }: { channelId: string; canEdit: boolean; projects: Array<{ id: string; name: string }> }) {
+export function CommentsInbox({ channelId, videoId, canEdit, canReply, projects }: { channelId: string; videoId?: string; canEdit: boolean; canReply: boolean; projects: Array<{ id: string; name: string }> }) {
   const [view, setView] = useState<View>("new");
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [error, setError] = useState("");
   const [phrase, setPhrase] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  const [gone, setGone] = useState<Comment | null>(null);
   useEffect(() => {
     let live = true;
     setError("");
-    api<Inbox>(`/api/youtube/channels/${channelId}/comments?view=${view}`)
+    api<Inbox>(`/api/youtube/channels/${channelId}/comments?view=${view}${videoId ? `&video=${videoId}` : ""}`)
       .then((result) => { if (live) setInbox(result); })
       .catch((cause) => { if (live) setError(apiErrorPresentation(cause).message); });
     return () => { live = false; };
-  }, [channelId, view, reload]);
+  }, [channelId, videoId, view, reload]);
 
   async function setStatus(comment: Comment, status: "new" | "done") {
     setInbox((current) => current && {
@@ -39,6 +43,13 @@ export function CommentsInbox({ channelId, canEdit, projects }: { channelId: str
         requests: current.counts.requests + (comment.flags.includes("request") ? (status === "done" ? -1 : 1) : 0) },
     });
     try { await api(`/api/youtube/comments/${encodeURIComponent(comment.id)}`, { method: "PATCH", body: JSON.stringify({ status }) }); }
+    catch (cause) { setError(apiErrorPresentation(cause).message); }
+  }
+
+  async function setHidden(comment: Comment, hidden: boolean, ban = false) {
+    if (ban && !(await confirmCluster({ title: `Block ${comment.authorName}?`, message: "This comment is hidden, and so is anything they write on the channel from now on. Unblock them in YouTube Studio.", confirmLabel: "Block", tone: "danger" }))) return;
+    setError("");
+    try { await api(`/api/youtube/comments/${encodeURIComponent(comment.id)}/visibility`, { method: "POST", body: JSON.stringify({ hidden, ban }) }); setGone(hidden && !ban ? comment : null); setReload((value) => value + 1); }
     catch (cause) { setError(apiErrorPresentation(cause).message); }
   }
 
@@ -56,20 +67,24 @@ export function CommentsInbox({ channelId, canEdit, projects }: { channelId: str
         {inbox.phrases.map((entry) => <button type="button" key={entry.phrase} aria-pressed={phrase === entry.phrase} onClick={() => setPhrase(phrase === entry.phrase ? null : entry.phrase)} title={`${entry.people} people, last 28 days`}>{entry.phrase}<b>{entry.people}</b></button>)}
       </div> : null}
     </div>
-    {error ? <p className="muted">{error}</p> : null}
+    {error ? <p className="yt__error" role="alert">{error}</p> : null}
+    {gone ? <p className="yt__notice" role="status"><span>Hid {gone.authorName}'s comment on YouTube.</span><button type="button" className="yt__cardlink" onClick={() => void setHidden(gone, false)}>Undo</button></p> : null}
     {!inbox ? <p className="muted">Loading…</p> : !shown.length ? <p className="yt__empty">{view === "done" ? "Nothing cleared yet." : "All caught up."}</p>
       : <ul className="yt__comments">{shown.map((comment) => <li key={comment.id}>
         {comment.authorAvatarUrl ? <img src={comment.authorAvatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="yt__initial" aria-hidden="true">{comment.authorName.trim().charAt(0).toUpperCase() || "?"}</span>}
         <div>
-          <header><strong>{comment.authorName}</strong><span>{ago(comment.publishedAt)}{comment.videoTitle ? ` · ${comment.videoTitle}` : ""}</span>
+          <header><strong>{comment.authorName}</strong><span>{ago(comment.publishedAt)}{comment.videoTitle && !videoId ? ` · ${comment.videoTitle}` : ""}</span>
             {comment.flags.map((flag) => <i key={flag} data-flag={flag}>{flag === "question" ? "Question" : "Request"}</i>)}</header>
           <p>{comment.text}</p>
           <footer>
             {comment.likeCount ? <span title="Likes"><LibraryIcon set="tabler" name="thumb-up" />{compact(comment.likeCount)}</span> : null}
             {comment.replyCount ? <span title="Replies"><LibraryIcon set="tabler" name="message-circle" />{compact(comment.replyCount)}</span> : null}
-            <a href={`https://www.youtube.com/watch?v=${comment.videoId}&lc=${comment.id}`} target="_blank" rel="noreferrer">Reply on YouTube</a>
+            {canReply || comment.replyCount ? <button type="button" className="yt__cardlink" aria-expanded={open === comment.id} onClick={() => setOpen(open === comment.id ? null : comment.id)}>{canReply ? "Reply" : "Replies"}</button> : null}
+            <a href={`https://www.youtube.com/watch?v=${comment.videoId}&lc=${comment.id}`} target="_blank" rel="noreferrer">{canReply ? "Open on YouTube" : "Reply on YouTube"}</a>
+            {canReply ? <><button type="button" onClick={() => void setHidden(comment, true)}>Hide</button><button type="button" onClick={() => void setHidden(comment, true, true)}>Block</button></> : null}
             {canEdit || comment.card ? <CommentCard commentId={comment.id} card={comment.card} projects={projects} onMade={() => setReload((value) => value + 1)} /> : null}
           </footer>
+          {open === comment.id ? <CommentThread commentId={comment.id} replyCount={comment.replyCount} canReply={canReply} onReplied={() => { if (comment.status === "new") void setStatus(comment, "done"); }} /> : null}
         </div>
         {canEdit ? <button type="button" className="yt__done" aria-label={comment.status === "done" ? "Move back to new" : "Done"} title={comment.status === "done" ? "Move back to new" : "Done"} onClick={() => void setStatus(comment, comment.status === "done" ? "new" : "done")}>
           <LibraryIcon set="tabler" name={comment.status === "done" ? "arrow-back-up" : "check"} />
@@ -91,7 +106,7 @@ function medianOf(values: number[]) {
 }
 
 /** When your videos have done best, how often you upload, and what's scheduled. */
-export function UploadPlanner({ channelId, videos, typicalFirstWeek }: { channelId: string; videos: PlannerVideo[]; typicalFirstWeek: number | null }) {
+export function UploadPlanner({ channelId, canEdit, canManage, videos, typicalFirstWeek }: { channelId: string; canEdit: boolean; canManage: boolean; videos: PlannerVideo[]; typicalFirstWeek: number | null }) {
   const now = Date.now();
   const scheduled = videos.filter((video) => video.publishAt && new Date(video.publishAt).getTime() > now).sort((a, b) => new Date(a.publishAt!).getTime() - new Date(b.publishAt!).getTime());
   const published = videos.filter((video) => video.publishedAt && video.privacyStatus !== "private" && new Date(video.publishedAt).getTime() <= now)
@@ -115,7 +130,7 @@ export function UploadPlanner({ channelId, videos, typicalFirstWeek }: { channel
       <Tile label="Usual gap" value={gaps.length ? `${Math.round(medianOf(gaps))} days` : "—"} note="Last 10" />
       <Tile label="Usual first week" value={typicalFirstWeek ? compact(typicalFirstWeek) : "—"} />
     </div>
-    <ProductionPlans channelId={channelId} />
+    <ProductionPlans channelId={channelId} canEdit={canEdit} canManage={canManage} />
     <div className="yt__grid">
       <section className="yt__panel"><header><strong>First week by publish day</strong>{enough ? <small>{settled.length} videos</small> : null}</header>
         {enough ? <Pattern rows={byDay.map((entry, index) => ({ label: DAYS[index], ...entry }))} /> : <p className="muted">Needs {ENOUGH} videos with a full first week; {settled.length} so far.</p>}</section>

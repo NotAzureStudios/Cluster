@@ -24,7 +24,7 @@ ${studio} ("we") runs Cluster on its own server to manage projects, files, chat 
 - Activity needed to run and secure the service, such as sign-ins and changes.
 
 ## Google and YouTube
-When an admin connects a YouTube channel, Cluster reads the channel's videos, analytics and, for monetized channels, revenue reports with read-only access. Revenue is visible only to people who manage channels. That data is used only to show channel numbers and link videos to projects inside Cluster. It is never sold, never used for ads, and never shared with anyone outside our team.
+When an admin connects a YouTube channel, Cluster reads the channel's videos, comments, analytics and, for monetized channels, revenue reports. Revenue is visible only to people who manage channels. If the admin also allows changes, people who manage channels can edit and upload videos, answer and hide comments, and manage playlists and captions; Cluster changes something on YouTube only when one of them does it. That data is used only to run the channel and link videos to projects inside Cluster. It is never sold, never used for ads, and never shared with anyone outside our team.
 
 Cluster's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 

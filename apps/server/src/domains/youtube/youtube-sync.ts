@@ -5,7 +5,7 @@ import { deliverAlerts, digestDue, isoWeek, milestoneAlert, topVideosLastWeek, v
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
 import {
   channelComments, channelDailyReport, isoDay, myChannel, refreshAccessToken, searchTerms, trafficSources, uploadedVideoIds, videoDailyViews, videoDetails, videoPeriodReport,
-  videoReachReport, videoRetention, report, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, YouTubeScopeError, type Fetcher, type ReportRow,
+  videoReachReport, videoRetention, report, trafficByDay, YOUTUBE_OUTBOUND_HOSTS, YouTubeReauthError, YouTubeScopeError, type Fetcher, type ReportRow,
 } from "./youtube-api.js";
 
 /** The studio's own Google OAuth client. The secret is encrypted at rest. */
@@ -275,6 +275,36 @@ export async function videoInsights(prisma: any, videoId: string, options: { fet
 export const INSIGHT_RANGES = [7, 28, 90, 365, 0] as const;
 
 /**
+ * Daily views per source as chart-ready lines: the five biggest sources and
+ * the rest together, by day up to 90 days, by week up to two years, then by month.
+ */
+export function trafficSeries(rows: Array<{ day: string; source: string; views: number }>, since: string, until: string) {
+  const last = rows.reduce((latest, row) => row.day > latest ? row.day : latest, "");
+  const span = Math.round((Date.parse(until) - Date.parse(since)) / 86_400_000) + 1;
+  const unit: "day" | "week" | "month" = span <= 90 ? "day" : span <= 730 ? "week" : "month";
+  if (!last) return { unit, days: [] as string[], sources: [] as Array<{ source: string; views: number[] }> };
+  const bucket = (day: string) => {
+    if (unit === "day") return day;
+    if (unit === "month") return `${day.slice(0, 7)}-01`;
+    const date = new Date(`${day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+    return isoDay(date);
+  };
+  const days = [...new Set(Array.from({ length: Math.round((Date.parse(last) - Date.parse(since)) / 86_400_000) + 1 }, (_, index) => bucket(isoDay(new Date(Date.parse(since) + index * 86_400_000)))))];
+  const position = new Map(days.map((day, index) => [day, index]));
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(row.source, (totals.get(row.source) || 0) + row.views);
+  const biggest = [...totals].filter(([, views]) => views > 0).sort((a, b) => b[1] - a[1]).map(([source]) => source);
+  const named = biggest.length > 6 ? biggest.slice(0, 5) : biggest;
+  const sources = [...named, ...(biggest.length > 6 ? ["OTHER"] : [])].map((source) => ({ source, views: new Array<number>(days.length).fill(0) }));
+  for (const row of rows) {
+    const line = sources[named.includes(row.source) ? named.indexOf(row.source) : named.length], at = position.get(bucket(row.day));
+    if (line && at != null) line.views[at] += row.views;
+  }
+  return { unit, days, sources };
+}
+
+/**
  * Everything YouTube reports for a channel over a range (0 = lifetime):
  * engagement against the range before, reach, audience, content types,
  * discovery and, for monetized channels, revenue. Cached per range for 12 hours.
@@ -287,7 +317,7 @@ export async function channelInsights(prisma: any, id: string, options: { fetche
   let store: Record<string, { at: string; data: any }> = {};
   try { store = channel.insightsJson ? JSON.parse(channel.insightsJson) : {}; } catch {}
   const hit = store[String(days)];
-  if (!options.refresh && hit && now.getTime() - new Date(hit.at).getTime() <= INSIGHTS_TTL_MS) return { ...hit.data, fetchedAt: hit.at };
+  if (!options.refresh && hit?.data?.trafficDaily && now.getTime() - new Date(hit.at).getTime() <= INSIGHTS_TTL_MS) return { ...hit.data, fetchedAt: hit.at };
   const config = await readYouTubeConfig(prisma);
   if (!config) throw Object.assign(new Error("Set up the YouTube connection first."), { statusCode: 409, code: "YOUTUBE_NOT_CONFIGURED" });
   const fetcher = options.fetcher || googleFetch;
@@ -305,6 +335,7 @@ export async function channelInsights(prisma: any, id: string, options: { fetche
     contentType: ask({ dimensions: "creatorContentType", metrics: ["views", "estimatedMinutesWatched", "averageViewDuration", "likes", "subscribersGained"], sort: "-views" }),
     ...audienceReports(ask),
     traffic: optional(() => trafficSources(fetcher, token, since, today)),
+    trafficDaily: optional(() => trafficByDay(fetcher, token, since, today)),
     search: optional(() => searchTerms(fetcher, token, since, today)),
     external: detail("EXT_URL"),
     suggested: detail("RELATED_VIDEO"),
@@ -321,7 +352,7 @@ export async function channelInsights(prisma: any, id: string, options: { fetche
     totals: sections.totals[0] || null, previous: sections.previous[0] || null, cards: sections.cards[0] || null,
     contentType: sections.contentType, demographics: sections.demographics, countries: sections.countries, devices: sections.devices, os: sections.os,
     playback: sections.playback, subscribed: sections.subscribed, sharing: sections.sharing,
-    traffic: sections.traffic, search: sections.search, external: sections.external, playlists: sections.playlists,
+    traffic: sections.traffic, trafficDaily: trafficSeries(sections.trafficDaily, since, today), search: sections.search, external: sections.external, playlists: sections.playlists,
     suggested: named(sections.suggested, "insightTrafficSourceDetail"),
     // A channel outside the Partner Program, or a grant without revenue access, reports nothing here.
     revenue: revenue && (Number(revenue.estimatedRevenue) || Number(revenue.monetizedPlaybacks))

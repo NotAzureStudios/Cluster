@@ -194,7 +194,8 @@ export async function secureOutboundFetch(rawUrl: string, init: RequestInit = {}
         port,
         path: `${url.pathname}${url.search}`,
         method,
-        headers: headersToNode(headers),
+        // A known length instead of chunked encoding: resumable upload endpoints require it.
+        headers: { ...headersToNode(headers), ...(body?.length ? { "content-length": String(body.length) } : {}) },
         lookup: pinnedLookup(pinned.address, pinned.family as 4 | 6),
         servername: url.protocol === "https:" && net.isIP(url.hostname) === 0 ? url.hostname : undefined,
         ...(url.protocol === "https:" && policy.trustedCaPem ? { ca: policy.trustedCaPem } : {}),
@@ -246,7 +247,8 @@ export async function secureOutboundFetch(rawUrl: string, init: RequestInit = {}
       continue;
     }
 
-    return new Response(new Uint8Array(result.body), { status: result.status, statusText: result.statusText, headers: result.headers });
+    // These statuses can't carry a body; Response refuses even an empty one.
+    return new Response([204, 205, 304].includes(result.status) ? null : new Uint8Array(result.body), { status: result.status, statusText: result.statusText, headers: result.headers });
   }
 }
 

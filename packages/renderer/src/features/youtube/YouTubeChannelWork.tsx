@@ -7,6 +7,7 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { compact } from "./YouTubeInsights";
+import { StepsEditor, VideoTimeline, type Timeline } from "./YouTubeTimeline";
 
 const shortDate = (value: string | null | undefined, withYear = false) => value ? new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) }) : "";
 const todayInput = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
@@ -83,40 +84,56 @@ function VariantForm({ videoId, onDone, onCancel }: { videoId: string; onDone: (
 
 /* ---- Video projects on the Planner -------------------------------------- */
 
-type Plan = { projectId: string; name: string; color: string | null; status: string; plannedAt: string | null; published: boolean;
-  checklist: { done: number; total: number }; clips: { total: number; published: number }; videos: Array<{ videoId: string; title: string; views: number }>; sponsors: string[] };
+type Plan = { projectId: string; name: string; color: string | null; status: string; plannedAt: string | null; published: boolean; timeline: Timeline;
+  checklist: { done: number; total: number }; clips: { total: number; published: number }; videos: Array<{ videoId: string; title: string; thumbnailUrl: string | null; views: number }>; sponsors: string[] };
 
-/** Video projects assigned to the channel: what's coming, how ready it is, and what's just gone out. */
-export function ProductionPlans({ channelId }: { channelId: string }) {
-  const [plans, setPlans] = useState<Plan[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    api<{ plans: Plan[] }>(`/api/youtube/channels/${channelId}/plans`).then((result) => { if (live) setPlans(result.plans); }).catch(() => { if (live) setPlans([]); });
-    return () => { live = false; };
-  }, [channelId]);
-  if (!plans) return null;
-  const coming = plans.filter((plan) => !plan.published);
-  const out = plans.filter((plan) => plan.published).slice(-5).reverse();
+/** Video projects on the channel as timelines, soonest first, and on the Planner what's just gone out. */
+export function ProductionPlans({ channelId, canEdit, canManage, quiet = false }: { channelId: string; canEdit: boolean; canManage: boolean; quiet?: boolean }) {
+  const [data, setData] = useState<{ plans: Plan[]; steps: Array<{ key: string; label: string }> } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(() => api<{ plans: Plan[]; steps: Array<{ key: string; label: string }> }>(`/api/youtube/channels/${channelId}/plans`).then(setData).catch(() => setData({ plans: [], steps: [] })), [channelId]);
+  useEffect(() => { void load(); }, [load]);
+  if (!data) return null;
+  const coming = data.plans.filter((plan) => !plan.published);
+  const out = quiet ? [] : data.plans.filter((plan) => plan.published).slice(-5).reverse();
+  if (quiet && !coming.length) return null;
   const open = (projectId: string) => openClusterWorkNavigation({ screen: "project", projectId });
+  async function toggle(plan: Plan, key: string, done: boolean) {
+    setError("");
+    // Shown at once; the reload corrects it if the server says otherwise.
+    setData((current) => current && { ...current, plans: current.plans.map((row) => row !== plan ? row : { ...row, timeline: withStep(row.timeline, key, done) }) });
+    try { await api(`/api/projects/${encodeURIComponent(plan.projectId)}/channel`, { method: "PUT", body: JSON.stringify({ channelId, steps: { [key]: done } }) }); }
+    catch (cause) { setError(apiErrorPresentation(cause).message); }
+    await load();
+  }
   return <section className="yt__panel yt__plans">
-    <header><strong>In production <span className="muted">{coming.length}</span></strong><small>Assign a project from its overview</small></header>
-    {!coming.length ? <p className="muted">No video projects on this channel yet. Open a project and add it to the channel.</p>
-      : <ul>{coming.map((plan) => {
+    <header><strong>In production <span className="muted">{coming.length}</span></strong>{canManage ? <ClusterButton size="compact" variant="quiet" onClick={() => setEditing(true)}>Edit steps</ClusterButton> : null}</header>
+    {error ? <p className="yt__error" role="alert">{error}</p> : null}
+    {!coming.length ? <p className="muted">No video projects yet. Open a project and add it to the channel.</p>
+      : <ul className="yt__production">{coming.map((plan) => {
         const late = plan.plannedAt && new Date(plan.plannedAt).getTime() < Date.now();
-        return <li key={plan.projectId}><button type="button" onClick={() => open(plan.projectId)}>
-          <i style={{ background: plan.color || "var(--accent)" }} />
-          <span><strong>{plan.name}</strong><small>{[plan.sponsors.length ? `Sponsored · ${plan.sponsors.join(", ")}` : null, plan.clips.total ? `${plan.clips.total} Short${plan.clips.total === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || plan.status}</small></span>
-          <span className="yt__meter" title={`${plan.checklist.done} of ${plan.checklist.total} ready`}><i style={{ width: `${plan.checklist.total ? (plan.checklist.done / plan.checklist.total) * 100 : 0}%` }} /></span>
-          <b data-late={late || undefined}>{plan.plannedAt ? shortDate(plan.plannedAt) : "No date"}</b>
-        </button></li>;
+        return <li key={plan.projectId}>
+          <button type="button" className="yt__planrow" onClick={() => open(plan.projectId)}>
+            <i style={{ background: plan.color || "var(--accent)" }} />
+            <span><strong>{plan.name}</strong><small>{[plan.sponsors.length ? `Sponsored by ${plan.sponsors.join(", ")}` : null, plan.clips.total ? `${plan.clips.total} Short${plan.clips.total === 1 ? "" : "s"}` : null, `${plan.checklist.done} of ${plan.checklist.total} ready to upload`].filter(Boolean).join(" · ")}</small></span>
+            <b data-late={late || undefined}>{plan.plannedAt ? `${late ? "Due" : "Out"} ${shortDate(plan.plannedAt)}` : "No date"}</b>
+          </button>
+          <VideoTimeline timeline={plan.timeline} onToggle={canEdit ? (key, done) => void toggle(plan, key, done) : undefined} />
+        </li>;
       })}</ul>}
-    {out.length ? <><h4>Out now</h4><ul>{out.map((plan) => <li key={plan.projectId}><button type="button" onClick={() => open(plan.projectId)}>
+    {out.length ? <><h4>Out now</h4><ul>{out.map((plan) => <li key={plan.projectId}><button type="button" className="yt__planrow" onClick={() => open(plan.projectId)}>
       <i style={{ background: plan.color || "var(--accent)" }} />
       <span><strong>{plan.name}</strong><small>{plan.clips.total ? `${plan.clips.published}/${plan.clips.total} Shorts out` : "No Shorts"}</small></span>
-      <span />
       <b>{compact(plan.videos.reduce((sum, video) => sum + video.views, 0))} views</b>
     </button></li>)}</ul></> : null}
+    {editing ? <StepsEditor steps={data.steps} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} /> : null}
   </section>;
+}
+
+function withStep(timeline: Timeline, key: string, done: boolean): Timeline {
+  const steps = timeline.steps.map((step) => step.key === key ? { ...step, done, at: done ? new Date().toISOString() : null } : step);
+  return { steps, current: steps.find((step) => !step.done)?.key || null };
 }
 
 /* ---- Comments into cards ------------------------------------------------ */

@@ -5187,6 +5187,8 @@ model YouTubeChannel {
   /// When the full daily history was pulled; later syncs refresh 90 days.
   historyAt             DateTime?
   encryptedRefreshToken String
+  /// The grant allows changes on YouTube. Channels connected read-only stay so until reconnected.
+  canWrite              Boolean   @default(false)
   status                String    @default("active")
   lastError             String?
   connectedById         String?
@@ -5198,6 +5200,8 @@ model YouTubeChannel {
   videos   YouTubeVideo[]
   comments YouTubeComment[]
   days     YouTubeChannelDay[]
+  samples  YouTubeViewSample[]
+  uploads  YouTubeUpload[]
 }
 
 model YouTubeVideo {
@@ -5265,6 +5269,8 @@ model YouTubeComment {
   doneAt          DateTime?
   /// The card made from this comment, if any.
   cardId          String?
+  /// Hidden from the video on YouTube by someone in Cluster.
+  hiddenAt        DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -5388,6 +5394,8 @@ model ChannelVideoPlan {
   plannedAt DateTime?
   /// Upload checklist ticks: a JSON object of item key to true.
   checklist String    @default("{}")
+  /// Production steps done: a JSON object of step key to when.
+  steps     String    @default("{}")
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -5419,6 +5427,46 @@ model ChannelClip {
 }
 
 /// A title or thumbnail that was live on a video from startedAt until the next one of the same kind.
+/// View counts as Cluster saw them, about hourly; a row only when the count moved.
+model YouTubeViewSample {
+  videoId   String
+  channelId String
+  at        DateTime
+  views     BigInt
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([videoId, at])
+  @@index([channelId, at])
+}
+
+/// A Library video on its way to YouTube. The session lets an interrupted upload carry on.
+model YouTubeUpload {
+  id               String    @id @default(cuid())
+  channelId        String
+  libraryItemId    String
+  projectId        String?
+  /// Description, tags, visibility and declarations, as JSON.
+  detailsJson      String
+  title            String
+  /// queued, uploading, done, failed or cancelled.
+  status           String    @default("queued")
+  sentBytes        BigInt    @default(0)
+  totalBytes       BigInt    @default(0)
+  encryptedSession String?
+  /// YouTube's video ID once it's up.
+  videoId          String?
+  error            String?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  finishedAt       DateTime?
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt])
+}
+
 model YouTubeVariant {
   id          String   @id @default(cuid())
   /// YouTube's video ID.

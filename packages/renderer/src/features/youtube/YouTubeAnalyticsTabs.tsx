@@ -1,4 +1,5 @@
 import { compact } from "./YouTubeInsights";
+import { sourceColor } from "./YouTubeCharts";
 
 type Row = Record<string, string | number | null>;
 export type ChannelReport = {
@@ -6,6 +7,7 @@ export type ChannelReport = {
   totals: Row | null; previous: Row | null; cards: Row | null;
   contentType: Row[]; demographics: Row[]; countries: Row[]; devices: Row[]; os: Row[]; playback: Row[]; subscribed: Row[]; sharing: Row[];
   traffic: Row[]; search: Row[]; external: Row[]; playlists: Row[]; suggested: Row[];
+  trafficDaily?: { unit: "day" | "week" | "month"; days: string[]; sources: Array<{ source: string; views: number[] }> };
   revenue: { totals: Row; daily: Row[]; videos: Row[] } | null;
 };
 
@@ -36,13 +38,13 @@ let regions: Intl.DisplayNames | null = null;
 const country = (code: unknown) => { try { regions ||= new Intl.DisplayNames(undefined, { type: "region" }); return regions.of(String(code)) || String(code); } catch { return String(code); } };
 
 /** Horizontal bars as shares of the total; hover shows the count. */
-export function Bars({ rows, limit = 8, unit = "views" }: { rows: Array<{ label: string; value: number }>; limit?: number; unit?: string }) {
+export function Bars({ rows, limit = 8, unit = "views" }: { rows: Array<{ label: string; value: number; color?: string }>; limit?: number; unit?: string }) {
   const total = rows.reduce((sum, row) => sum + row.value, 0);
   if (!total) return <p className="muted">No data yet.</p>;
   return <ul className="yt__bars">
     {rows.slice(0, limit).map((row) => <li key={row.label} title={`${compact(row.value)} ${unit}`}>
       <span>{row.label}</span>
-      <i style={{ width: `${Math.max(2, (row.value / total) * 100)}%` }} />
+      <i style={{ width: `${Math.max(2, (row.value / total) * 100)}%`, ...(row.color ? { background: row.color } : {}) }} />
       <b>{percent((row.value / total) * 100)}</b>
     </li>)}
   </ul>;
@@ -94,7 +96,7 @@ const watchLink = (id: unknown, title: unknown) => <a href={`https://www.youtube
 /** Where views come from: sources, searches, sites, suggesting videos and playlists. */
 export function DiscoveryPanels({ report }: { report: ChannelReport }) {
   return <div className="yt__grid">
-    <Panel title="Traffic sources"><Bars rows={report.traffic.map((row) => ({ label: SOURCE(row.source), value: num(row.views) }))} /></Panel>
+    <Panel title="Traffic sources"><Bars rows={report.traffic.map((row) => ({ label: SOURCE(row.source), value: num(row.views), color: sourceColor(row.source) }))} /></Panel>
     <Panel title="YouTube searches"><Ranked rows={report.search.slice(0, 10)} label={(row) => String(row.term)} empty="No search views yet." /></Panel>
     <Panel title="Suggested next to"><Ranked rows={report.suggested} label={(row) => watchLink(row.insightTrafficSourceDetail, row.title)} empty="Not suggested yet." /></Panel>
     <Panel title="Other sites"><Ranked rows={report.external} label={(row) => String(row.insightTrafficSourceDetail)} empty="No outside traffic yet." /></Panel>
@@ -102,8 +104,8 @@ export function DiscoveryPanels({ report }: { report: ChannelReport }) {
   </div>;
 }
 
-/** Engagement, formats, cards and the video table. */
-export function ContentPanels({ report, children }: { report: ChannelReport; children: React.ReactNode }) {
+/** Engagement, formats and cards. */
+export function ContentPanels({ report }: { report: ChannelReport }) {
   const now = report.totals || {}, before = report.previous;
   const compare = (key: string) => before ? num(before[key]) : undefined;
   const likes = num(now.likes), dislikes = num(now.dislikes);
@@ -135,7 +137,6 @@ export function ContentPanels({ report, children }: { report: ChannelReport; chi
         </div> : <p className="muted">No cards shown in this range.</p>}
       </Panel>
     </div>
-    {children}
   </>;
 }
 

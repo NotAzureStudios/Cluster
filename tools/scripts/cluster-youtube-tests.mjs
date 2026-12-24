@@ -4,18 +4,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   authorizeUrl, channelDailyReport, exchangeCode, myChannel, parseIsoDuration, periodTotals, refreshAccessToken,
-  googleProjectNumber, uploadedVideoIds, videoDetails, videoPeriodReport, YOUTUBE_SCOPES, YouTubeApiError, YouTubeReauthError, YouTubeScopeError,
+  googleProjectNumber, uploadedVideoIds, videoDetails, videoPeriodReport, YOUTUBE_SCOPES, YOUTUBE_WRITE_SCOPE, YouTubeApiError, YouTubeReauthError, YouTubeScopeError,
 } from "../../apps/server/src/domains/youtube/youtube-api.ts";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-// Consent URL asks for read-only scopes and an offline grant.
+// Consent URL asks to read, to edit (the one write scope), and for an offline grant.
 const url = new URL(authorizeUrl({ clientId: "abc.apps.googleusercontent.com", redirectUri: "https://studio.example/api/youtube/oauth/callback", state: "s".repeat(32) }));
 assert.equal(url.hostname, "accounts.google.com");
 assert.equal(url.searchParams.get("access_type"), "offline");
 assert.equal(url.searchParams.get("prompt"), "consent");
 assert.deepEqual(url.searchParams.get("scope").split(" "), YOUTUBE_SCOPES);
-assert.ok(YOUTUBE_SCOPES.every((scope) => scope.endsWith(".readonly")), "never asks for write access");
+assert.deepEqual(YOUTUBE_SCOPES.filter((scope) => !scope.endsWith(".readonly")), [YOUTUBE_WRITE_SCOPE], "one write scope, nothing broader");
 
 assert.equal(parseIsoDuration("PT1H2M3S"), 3723);
 assert.equal(parseIsoDuration("PT45S"), 45);
@@ -46,6 +46,9 @@ const google = async (target, init) => {
 
 const grant = await exchangeCode(google, { clientId: "c", clientSecret: "s", redirectUri: "r", code: "code" });
 assert.equal(grant.refreshToken, "rt");
+// Leaving the edit box unticked still connects, read-only.
+const readOnly = await exchangeCode(async () => json(200, { access_token: "a", refresh_token: "r", scope: YOUTUBE_SCOPES.filter((scope) => scope !== YOUTUBE_WRITE_SCOPE).join(" ") }), { clientId: "c", clientSecret: "s", redirectUri: "r", code: "k" });
+assert.equal(readOnly.canWrite, false); assert.equal(grant.canWrite, true);
 await assert.rejects(refreshAccessToken(google, { clientId: "c", clientSecret: "s", refreshToken: "revoked" }), YouTubeReauthError);
 assert.equal((await refreshAccessToken(google, { clientId: "c", clientSecret: "s", refreshToken: "ok" })).accessToken, "at2");
 
@@ -92,7 +95,7 @@ assert.equal(totals.current.subscribers, 28);
 assert.equal(totals.current.watchHours, 28);
 assert.equal(totals.current.avgViewSeconds, 100);
 
-// Wiring: read-only scopes, encrypted grants, outbound hosts pinned, tool permission gates.
+// Wiring: encrypted grants, outbound hosts pinned, tool permission gates.
 const routes = readFileSync(new URL("../../apps/server/src/domains/youtube/youtube-routes.ts", import.meta.url), "utf8");
 const sync = readFileSync(new URL("../../apps/server/src/domains/youtube/youtube-sync.ts", import.meta.url), "utf8");
 assert.match(routes, /encryptSecuritySecret\(channelTokenPurpose/);

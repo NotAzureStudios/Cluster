@@ -41,7 +41,7 @@ function serializeChannel(channel: any) {
   return {
     id: channel.id, channelId: channel.channelId, title: channel.title, handle: channel.handle, thumbnailUrl: channel.thumbnailUrl,
     subscriberCount: channel.subscriberCount, videoCount: channel.videoCount, viewCount: channel.viewCount == null ? null : Number(channel.viewCount),
-    status: channel.status, lastError: channel.lastError, lastSyncedAt: channel.lastSyncedAt,
+    status: channel.status, lastError: channel.lastError, lastSyncedAt: channel.lastSyncedAt, canWrite: Boolean(channel.canWrite),
   };
 }
 
@@ -128,7 +128,7 @@ export function registerYouTubeRoutes(deps: Deps) {
       const grant = await exchangeCode(fetcher, { clientId: config.clientId, clientSecret: config.clientSecret, redirectUri: config.redirectUri, code: query.code });
       const info = await myChannel(fetcher, grant.accessToken);
       const encryptedRefreshToken = encryptSecuritySecret(channelTokenPurpose(info.channelId), grant.refreshToken);
-      const data = { title: info.title, handle: info.handle, thumbnailUrl: info.thumbnailUrl, subscriberCount: info.subscriberCount, videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId, encryptedRefreshToken, status: "active", lastError: null, connectedById: user.id };
+      const data = { title: info.title, handle: info.handle, thumbnailUrl: info.thumbnailUrl, subscriberCount: info.subscriberCount, videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId, encryptedRefreshToken, canWrite: grant.canWrite, status: "active", lastError: null, connectedById: user.id };
       const channel = await prisma.youTubeChannel.upsert({ where: { channelId: info.channelId }, create: { channelId: info.channelId, ...data }, update: data });
       await clearReconnectNotices(prisma, channel.id).catch(() => undefined);
       // First sync in the background so the redirect is immediate.
@@ -181,8 +181,9 @@ export function registerYouTubeRoutes(deps: Deps) {
     const serialized = withOutliers(videos.map(serializeVideo));
     const settled = serialized.filter((video) => video.earlyFinal && video.views7d != null).slice(0, 30);
     const totals = periodTotals(rows, lastDay, span);
+    const questions = await prisma.youTubeComment.count({ where: { channelId: id, hiddenAt: null, status: "new", flags: { contains: "question" } } });
     return { ok: true, channel: serializeChannel(channel), days, lastDay, totals: days ? totals : { current: totals.current, previous: null },
-      series: bucketSeries(daily, span), videos: serialized,
+      series: bucketSeries(daily, span), videos: serialized, questions,
       typicalFirstWeek: settled.length >= 3 ? Math.round(median(settled.map((video) => video.views7d))) : null };
   });
 
@@ -215,7 +216,7 @@ export function registerYouTubeRoutes(deps: Deps) {
     if (!(await tool(request, reply, "view"))) return;
     const { id } = idParam.parse(request.params);
     const { view, video } = commentQuery.parse(request.query || {});
-    const scope = { channelId: id, ...(video ? { videoId: video } : {}) };
+    const scope = { channelId: id, hiddenAt: null, ...(video ? { videoId: video } : {}) };
     const open = { ...scope, status: "new" };
     const where = view === "done" ? { ...scope, status: "done" } : view === "questions" ? { ...open, flags: { contains: "question" } } : view === "requests" ? { ...open, flags: { contains: "request" } } : open;
     const [comments, fresh, questions, requests, done, recent] = await Promise.all([

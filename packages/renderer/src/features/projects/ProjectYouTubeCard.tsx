@@ -4,13 +4,15 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
+import { VideoTimeline, type Timeline } from "../youtube/YouTubeTimeline";
+import "../youtube/youtube-timeline.css";
 
 type Video = { videoId: string; title: string; thumbnailUrl: string | null; publishedAt: string | null; privacyStatus: string | null; views: number; views28d: number; views7d: number | null; ctr28d: number; avgViewPercent28d: number };
 type Clip = { id: string; title: string; startSeconds: number; endSeconds: number; status: "planned" | "cut" | "published"; videoId: string | null };
 type ChannelData = {
   canEdit: boolean;
   channels: Array<{ id: string; title: string }>;
-  plan: { channelId: string; plannedAt: string | null; checklist: { items: Array<{ key: string; label: string; done: boolean }>; done: number; total: number }; clips: Clip[] } | null;
+  plan: { channelId: string; plannedAt: string | null; timeline: Timeline; checklist: { items: Array<{ key: string; label: string; done: boolean }>; done: number; total: number }; clips: Clip[] } | null;
   videos: Video[];
   unlinked: Array<{ videoId: string; title: string; publishedAt: string | null; privacyStatus: string | null; short: boolean }>;
   sponsors: Array<{ id: string; title: string; kind: string; status: string; dueAt: string | null; sponsor: string; deal: string }>;
@@ -71,6 +73,8 @@ export function ProjectYouTubeCard({ projectId, isVideo }: { projectId: string; 
         : <b>{plan.plannedAt ? new Date(plan.plannedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "No date"}</b>}</label>
       {late ? <span className="pv-channel__late">Past its date</span> : null}
     </div>
+
+    <VideoTimeline timeline={plan.timeline} onToggle={data.canEdit ? (key, done) => void put({ channelId: plan.channelId, steps: { [key]: done } }) : undefined} />
 
     {videos.length ? <VideoList videos={videos} /> : <>
       <ul className="pv-channel__checks">{plan.checklist.items.map((item) => <li key={item.key}>

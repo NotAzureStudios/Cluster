@@ -1,28 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ToolPageHeader } from "../../components/ToolPageHeader";
-import { OutlierBadge, VideoAnalytics } from "./YouTubeInsights";
+import { VideoAnalytics } from "./YouTubeInsights";
+import { ChannelOverview } from "./YouTubeOverview";
+import { UploadDialog, UploadsStrip, ReconnectToEdit } from "./YouTubeStudio";
+import { VideoLibrary } from "./YouTubeVideos";
+import { ProductionPlans } from "./YouTubeChannelWork";
+import type { Analytics, Channel, Live, Tab, Video } from "./youtube-types";
 import { CommentsInbox, UploadPlanner } from "./YouTubeWorkTabs";
 import { SponsorsPanel } from "./YouTubeSponsors";
 import { CHANNEL_VIDEO_OPEN_EVENT, takePendingChannelVideo } from "./youtube-navigation";
-import { AudiencePanels, Columns, ContentPanels, DiscoveryPanels, duration, RevenuePanels, Tile, type ChannelReport } from "./YouTubeAnalyticsTabs";
+import { AudiencePanels, ContentPanels, DiscoveryPanels, RevenuePanels, type ChannelReport } from "./YouTubeAnalyticsTabs";
 import { YouTubeErrorText } from "./youtube-errors";
 import { YouTubeSetup } from "./YouTubeSetup";
 import "./youtube.css";
+import "./youtube-charts.css";
 
-type Channel = { id: string; channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null };
 type Overview = { configured: boolean; canManage: boolean; canEdit: boolean; setup: { clientId: string; redirectUri: string } | null; channels: Channel[] };
-type Totals = { views: number; watchHours: number; subscribers: number; avgViewSeconds: number; likes: number };
-type Video = { videoId: string; title: string; publishedAt: string | null; publishAt?: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number;
-  impressions28d: number; ctr28d: number; views2d: number | null; views7d: number | null; earlyFinal: boolean; outlier: number | null; projectId: string | null };
-type Analytics = { channel: Channel; days: number; lastDay: string; totals: { current: Totals; previous: Totals | null }; series: Array<{ day: string; views: number; watchMinutes: number; subscribers: number; unit: "day" | "week" | "month" }>; videos: Video[]; typicalFirstWeek: number | null };
 type Range = "7" | "28" | "90" | "365" | "0";
-type Metric = "views" | "watchMinutes" | "subscribers";
-type Tab = "overview" | "content" | "audience" | "comments" | "planner" | "sponsors" | "revenue";
 const RANGES: Array<{ value: Range; label: string }> = [{ value: "7", label: "7D" }, { value: "28", label: "28D" }, { value: "90", label: "90D" }, { value: "365", label: "1Y" }, { value: "0", label: "All" }];
 
 const compact = (value: number) => Intl.NumberFormat(undefined, { notation: value >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
@@ -34,6 +33,8 @@ export function YouTubeWorkspacePage() {
   const [range, setRange] = useState<Range>("28");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [report, setReport] = useState<{ key: string; data: ChannelReport | null; error: string } | null>(null);
+  const [live, setLive] = useState<{ channelId: string; data: Live } | null>(null);
+  const [reload, setReload] = useState(0);
   const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +67,17 @@ export function YouTubeWorkspacePage() {
       .then((data) => { if (live) setReport({ key, data, error: "" }); })
       .catch((cause) => { if (live) setReport({ key, data: null, error: apiErrorPresentation(cause).message }); });
     return () => { live = false; };
-  }, [channelId, range, overview]);
+  }, [channelId, range, overview, reload]);
+
+  // Counted hourly on the server; a look every ten minutes keeps an open page current.
+  useEffect(() => {
+    if (!channelId) return;
+    let current = true;
+    const load = () => { if (document.visibilityState === "visible") void api<Live>(`/api/youtube/channels/${channelId}/live`).then((data) => { if (current) setLive({ channelId, data }); }).catch(() => undefined); };
+    load();
+    const timer = window.setInterval(load, 10 * 60_000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [channelId, reload, overview]);
 
   async function connect() {
     setBusy(true);
@@ -108,7 +119,7 @@ export function YouTubeWorkspacePage() {
         </div>
         : channel ? <>
           <ChannelHeader channel={channel} canManage={overview.canManage} onReconnect={() => void connect()} />
-          {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} canEdit={overview.canEdit} report={report?.key === `${channel.id}:${range}` ? report : null} projects={projects} onLinkProject={linkProject} /> : null}
+          {analytics && analytics.channel.id === channel.id ? <ChannelAnalytics analytics={analytics} canEdit={overview.canEdit} canManage={overview.canManage} live={live?.channelId === channel.id ? live.data : null} onChanged={() => setReload((value) => value + 1)} report={report?.key === `${channel.id}:${range}` ? report : null} projects={projects} onLinkProject={linkProject} /> : null}
         </> : null}
     </section>
   </main>;
@@ -127,11 +138,11 @@ function ChannelHeader({ channel, canManage, onReconnect }: { channel: Channel; 
   </div>;
 }
 
-function ChannelAnalytics({ analytics, canEdit, report, projects, onLinkProject }: { analytics: Analytics; canEdit: boolean; report: { data: ChannelReport | null; error: string } | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void }) {
+function ChannelAnalytics({ analytics, canEdit, canManage, live, report, projects, onLinkProject, onChanged }: { analytics: Analytics; canEdit: boolean; canManage: boolean; live: Live | null; report: { data: ChannelReport | null; error: string } | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void; onChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("overview");
-  const [metric, setMetric] = useState<Metric>("views");
-  const [sort, setSort] = useState<"recent" | "top" | "outliers">("recent");
-  const [open, setOpen] = useState<Video | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploads, setUploads] = useState(0);
   // An Inbox alert can ask for one video's page.
   const [wanted, setWanted] = useState<string | null>(() => takePendingChannelVideo());
   useEffect(() => {
@@ -139,67 +150,35 @@ function ChannelAnalytics({ analytics, canEdit, report, projects, onLinkProject 
     window.addEventListener(CHANNEL_VIDEO_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(CHANNEL_VIDEO_OPEN_EVENT, onOpen);
   }, []);
+  const show = useCallback((videoId: string) => { setOpenId(videoId); document.querySelector(".yt__body")?.scrollIntoView({ block: "start" }); }, []);
   useEffect(() => {
-    const video = wanted ? analytics.videos.find((candidate) => candidate.videoId === wanted) : null;
-    if (video) { setOpen(video); setWanted(null); }
-  }, [wanted, analytics.videos]);
-  const { current, previous } = analytics.totals;
+    if (wanted && analytics.videos.some((candidate) => candidate.videoId === wanted)) { show(wanted); setWanted(null); }
+  }, [wanted, analytics.videos, show]);
+  const channel = analytics.channel;
+  const open = openId ? analytics.videos.find((video) => video.videoId === openId) || null : null;
+  const back = useCallback(() => setOpenId(null), []);
   const data = report?.data || null;
-  const videos = useMemo(() => sort === "top" ? [...analytics.videos].sort((a, b) => b.views28d - a.views28d)
-    : sort === "outliers" ? [...analytics.videos].filter((video) => video.outlier != null).sort((a, b) => (b.outlier || 0) - (a.outlier || 0))
-    : analytics.videos, [analytics.videos, sort]);
-  const projectOptions = useMemo(() => [{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))], [projects]);
-  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Content" }, { value: "audience", label: "Audience" }, { value: "comments", label: "Comments" }, { value: "planner", label: "Planner" }, { value: "sponsors", label: "Sponsors" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
+  const tabs: Array<{ value: Tab; label: string }> = [{ value: "overview", label: "Overview" }, { value: "content", label: "Videos" }, { value: "audience", label: "Audience" }, { value: "comments", label: "Comments" }, { value: "planner", label: "Planner" }, { value: "sponsors", label: "Sponsors" }, ...(data?.revenue ? [{ value: "revenue" as Tab, label: "Revenue" }] : [])];
   const shown = tab === "revenue" && !data?.revenue ? "overview" : tab;
-  const unit = analytics.series[0]?.unit || "day";
   const waiting = !report ? <p className="muted">Loading…</p> : report.error ? <p className="muted">{report.error}</p> : null;
 
-  const table = <section className="yt__panel">
-      <header>
-        <strong>Videos <span className="muted">{analytics.videos.length}</span></strong>
-        <ClusterSegmentedControl label="Sort videos" value={sort} onChange={setSort} options={[{ value: "recent", label: "Recent" }, { value: "top", label: "Top 28 days" }, { value: "outliers", label: "Outliers" }]} />
-      </header>
-      <div className="yt__table" role="table" aria-label="Videos">
-        <div role="row" className="yt__row yt__row--head"><span role="columnheader">Video</span><span role="columnheader">Views</span><span role="columnheader" title="Views in the first 7 days, against your usual first week">First week</span><span role="columnheader" title="Thumbnail click-through rate, 28 days">CTR</span><span role="columnheader">Avg viewed</span><span role="columnheader">Project</span></div>
-        {videos.map((video) => <div role="row" className="yt__row" key={video.videoId}>
-          <button type="button" role="cell" className="yt__video" onClick={() => { setOpen(video); document.querySelector(".yt__body")?.scrollTo({ top: 0 }); }}>
-            {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="yt__thumb" />}
-            <span><strong>{video.title}</strong><small>{[video.publishedAt ? new Date(video.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null, video.durationSeconds ? duration(video.durationSeconds) : null, video.privacyStatus && video.privacyStatus !== "public" ? video.privacyStatus : null].filter(Boolean).join(" · ")}</small></span>
-          </button>
-          <span role="cell">{compact(video.views)}</span>
-          <span role="cell" className="yt__first">{video.views7d == null ? "—" : compact(video.views7d)}<OutlierBadge score={video.outlier} settled={video.earlyFinal} /></span>
-          <span role="cell">{video.ctr28d ? `${video.ctr28d.toFixed(1)}%` : "—"}</span>
-          <span role="cell">{video.avgViewPercent28d ? `${Math.round(video.avgViewPercent28d)}%` : "—"}</span>
-          <span role="cell"><ClusterSelect ariaLabel={`Project for ${video.title}`} value={video.projectId || ""} onChange={(value) => onLinkProject(video, value)} options={projectOptions} /></span>
-        </div>)}
-      </div>
-    </section>;
-
-  if (open) return <VideoAnalytics video={open} typicalFirstWeek={analytics.typicalFirstWeek} onBack={() => setOpen(null)} />;
+  if (open) return <VideoAnalytics key={open.videoId} video={open} channel={channel} canEdit={canEdit} canManage={canManage} projects={projects} typicalFirstWeek={analytics.typicalFirstWeek} onBack={back} onChanged={onChanged} />;
 
   return <>
     <ClusterSegmentedControl label="Section" value={shown} onChange={setTab} options={tabs} />
-    {shown === "overview" ? <>
-      <div className="yt__tiles">
-        <Tile label="Views" value={compact(current.views)} current={current.views} previous={previous ? previous.views : undefined} />
-        <Tile label="Watch hours" value={compact(current.watchHours)} current={current.watchHours} previous={previous ? previous.watchHours : undefined} />
-        <Tile label="Subscribers" value={`${current.subscribers >= 0 ? "+" : ""}${compact(current.subscribers)}`} current={current.subscribers} previous={previous ? previous.subscribers : undefined} />
-        <Tile label="Avg view" value={duration(current.avgViewSeconds)} current={current.avgViewSeconds} previous={previous ? previous.avgViewSeconds : undefined} />
-      </div>
-      <section className="yt__panel">
-        <header>
-          <ClusterSegmentedControl label="Chart" value={metric} onChange={setMetric} options={[{ value: "views", label: "Views" }, { value: "watchMinutes", label: "Watch time" }, { value: "subscribers", label: "Subscribers" }]} />
-          <small>{unit === "day" ? "" : unit === "week" ? "By week · " : "By month · "}Through {new Date(`${analytics.lastDay}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</small>
-        </header>
-        <Columns rows={analytics.series.map((row) => ({ day: row.day, value: row[metric] }))} unit={unit} format={(value) => metric === "watchMinutes" ? `${compact(Math.round(value / 60))} h` : compact(value)} />
-      </section>
-      {data ? <DiscoveryPanels report={data} /> : waiting}
-    </> : shown === "content" ? data ? <ContentPanels report={data}>{table}</ContentPanels> : <>{waiting}{table}</>
+    <UploadsStrip channelId={channel.id} refresh={uploads} canManage={canManage} onFinished={onChanged} />
+    {shown === "overview" ? <ChannelOverview analytics={analytics} report={data} live={live} onOpen={show} onTab={setTab}>{data ? <DiscoveryPanels report={data} /> : waiting}</ChannelOverview>
+    : shown === "content" ? <>
+      {canManage && !channel.canWrite ? <ReconnectToEdit what="Editing and uploading" /> : null}
+      <ProductionPlans channelId={channel.id} canEdit={canEdit} canManage={canManage} quiet />
+      <VideoLibrary videos={analytics.videos} live={live} projects={projects} onLinkProject={onLinkProject} onOpen={(video) => show(video.videoId)} onUpload={canManage && channel.canWrite ? () => setUploading(true) : undefined} />
+      {data ? <ContentPanels report={data} /> : waiting}
+    </>
     : shown === "audience" ? data ? <AudiencePanels report={data} /> : waiting
-    : shown === "comments" ? <CommentsInbox channelId={analytics.channel.id} canEdit={canEdit} projects={projects} />
+    : shown === "comments" ? <CommentsInbox channelId={channel.id} canEdit={canEdit} canReply={canManage && channel.canWrite} projects={projects} />
     : shown === "sponsors" ? <SponsorsPanel projects={projects} videos={analytics.videos} />
-    : shown === "planner" ? <UploadPlanner channelId={analytics.channel.id} videos={analytics.videos} typicalFirstWeek={analytics.typicalFirstWeek} />
+    : shown === "planner" ? <UploadPlanner channelId={channel.id} canEdit={canEdit} canManage={canManage} videos={analytics.videos} typicalFirstWeek={analytics.typicalFirstWeek} />
     : data?.revenue ? <RevenuePanels report={data} /> : null}
+    {uploading ? <UploadDialog channelId={channel.id} channelTitle={channel.title} projects={projects} onClose={() => setUploading(false)} onStarted={() => { setUploading(false); setUploads((value) => value + 1); }} /> : null}
   </>;
 }
-

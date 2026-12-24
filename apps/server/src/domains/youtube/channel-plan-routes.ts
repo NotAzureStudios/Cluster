@@ -27,6 +27,33 @@ const parseChecklist = (value: unknown): Record<string, boolean> => {
   catch { return {}; }
 };
 
+/** The steps a video goes through before it's up. A studio can rename, add or remove them. */
+const STEPS_KEY = "_internal.youtube.videoSteps";
+export const DEFAULT_VIDEO_STEPS = [{ key: "idea", label: "Idea" }, { key: "script", label: "Script" }, { key: "film", label: "Film" }, { key: "edit", label: "Edit" }, { key: "thumbnail", label: "Thumbnail" }];
+type VideoStep = { key: string; label: string };
+const stepsBody = z.object({ steps: z.array(z.object({ key: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(), label: z.string().trim().min(1).max(24) }).strict()).min(1).max(8) }).strict();
+
+export async function readVideoSteps(prisma: any): Promise<VideoStep[]> {
+  const row = await prisma.appSetting.findUnique({ where: { key: STEPS_KEY } });
+  try { const steps = JSON.parse(row?.value || ""); return Array.isArray(steps) && steps.length ? steps : DEFAULT_VIDEO_STEPS; } catch { return DEFAULT_VIDEO_STEPS; }
+}
+
+const parseSteps = (value: unknown): Record<string, string> => {
+  try { const parsed = JSON.parse(String(value || "{}")); return parsed && typeof parsed === "object" ? Object.fromEntries(Object.entries(parsed).filter(([, at]) => typeof at === "string")) as Record<string, string> : {}; } catch { return {}; }
+};
+
+/** A video's timeline: the studio's steps ticked by hand, then uploaded and live, which the linked upload answers. */
+export function videoTimeline(steps: VideoStep[], done: Record<string, string>, plannedAt: Date | null, videos: Array<{ publishedAt: Date | null; publishAt?: Date | null; privacyStatus: string | null }>, now = Date.now()) {
+  const live = videos.filter((video) => video.privacyStatus === "public" && video.publishedAt && new Date(video.publishedAt).getTime() <= now).map((video) => new Date(video.publishedAt!)).sort((a, b) => a.getTime() - b.getTime())[0];
+  const scheduled = videos.map((video) => video.publishAt).filter((at): at is Date => Boolean(at)).map((at) => new Date(at)).sort((a, b) => a.getTime() - b.getTime())[0];
+  const list = [
+    ...steps.map((step) => ({ ...step, done: Boolean(done[step.key]) || Boolean(live), at: done[step.key] || null, auto: false })),
+    { key: "uploaded", label: scheduled && !live ? "Scheduled" : "Uploaded", done: videos.length > 0, at: null as string | null, auto: true },
+    { key: "live", label: "Live", done: Boolean(live), at: (live || scheduled || plannedAt)?.toISOString() || null, auto: true },
+  ];
+  return { steps: list, current: list.find((step) => !step.done)?.key || null };
+}
+
 /** The checklist items that apply: the disclosure only matters when a sponsor is in the video. */
 function checklistFor(ticks: Record<string, boolean>, sponsored: boolean) {
   const items = UPLOAD_CHECKLIST.filter((item) => !("sponsored" in item) || sponsored);
@@ -64,7 +91,7 @@ export function registerChannelPlanRoutes(deps: Deps) {
     const unlinked = plan ? await prisma.youTubeVideo.findMany({ where: { channelId: plan.channelId, projectId: null }, orderBy: [{ publishedAt: "desc" }], take: 60, select: { videoId: true, title: true, publishedAt: true, privacyStatus: true, durationSeconds: true } }) : [];
     return {
       channels,
-      plan: plan ? { channelId: plan.channelId, plannedAt: plan.plannedAt, checklist: checklistFor(parseChecklist(plan.checklist), deliverables.length > 0), clips: plan.clips.map(serializeClip) } : null,
+      plan: plan ? { channelId: plan.channelId, plannedAt: plan.plannedAt, timeline: videoTimeline(await readVideoSteps(prisma), parseSteps(plan.steps), plan.plannedAt, videos), checklist: checklistFor(parseChecklist(plan.checklist), deliverables.length > 0), clips: plan.clips.map(serializeClip) } : null,
       videos: videos.map(videoSummary),
       unlinked: unlinked.map((video: any) => ({ videoId: video.videoId, title: video.title, publishedAt: video.publishedAt, privacyStatus: video.privacyStatus, short: Boolean(video.durationSeconds && video.durationSeconds <= 180) })),
       sponsors: deliverables.map((row: any) => ({ id: row.id, title: row.title, kind: row.kind, status: row.status, dueAt: row.dueAt, sponsor: row.deal.sponsor.name, deal: row.deal.title })),
@@ -89,6 +116,7 @@ export function registerChannelPlanRoutes(deps: Deps) {
       channelId: id.nullable(),
       plannedAt: z.string().datetime({ offset: true }).nullable().optional(),
       checklist: z.partialRecord(z.enum(CHECK_KEYS), z.boolean()).optional(),
+      steps: z.record(z.string().regex(/^[a-z0-9-]{1,40}$/), z.boolean()).optional(),
     }).strict().parse(request.body || {});
     if (body.channelId === null) {
       await prisma.channelVideoPlan.deleteMany({ where: { projectId } });
@@ -97,7 +125,9 @@ export function registerChannelPlanRoutes(deps: Deps) {
     if (!(await prisma.youTubeChannel.findUnique({ where: { id: body.channelId }, select: { id: true } }))) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
     const existing = await prisma.channelVideoPlan.findUnique({ where: { projectId } });
     const ticks = { ...parseChecklist(existing?.checklist), ...(body.checklist || {}) };
-    const data = { channelId: body.channelId, ...(body.plannedAt !== undefined ? { plannedAt: body.plannedAt ? new Date(body.plannedAt) : null } : {}), checklist: JSON.stringify(Object.fromEntries(Object.entries(ticks).filter(([, done]) => done))) };
+    const stepsDone = parseSteps(existing?.steps);
+    for (const [key, done] of Object.entries(body.steps || {})) { if (!done) delete stepsDone[key]; else stepsDone[key] ||= new Date().toISOString(); }
+    const data = { channelId: body.channelId, steps: JSON.stringify(stepsDone), ...(body.plannedAt !== undefined ? { plannedAt: body.plannedAt ? new Date(body.plannedAt) : null } : {}), checklist: JSON.stringify(Object.fromEntries(Object.entries(ticks).filter(([, done]) => done))) };
     await prisma.channelVideoPlan.upsert({ where: { projectId }, create: { projectId, ...data }, update: data });
     if (!existing) await logActivity({ userId: user.id, projectId, type: "updated", entityType: "project", entityId: projectId, title: project.name, message: "Planned for the channel" }).catch(() => undefined);
     return { ok: true, ...(await planView(projectId)) };
@@ -156,22 +186,40 @@ export function registerChannelPlanRoutes(deps: Deps) {
     const plans = await prisma.channelVideoPlan.findMany({ where: { channelId, project: { archived: false } }, include: { project: { select: { id: true, name: true, status: true, color: true } }, clips: { select: { status: true } } }, orderBy: [{ plannedAt: "asc" }, { createdAt: "asc" }], take: 200 });
     const projectIds = plans.map((plan: any) => plan.projectId);
     const [videos, deliverables] = await Promise.all([
-      projectIds.length ? prisma.youTubeVideo.findMany({ where: { projectId: { in: projectIds } }, select: { projectId: true, videoId: true, title: true, publishedAt: true, privacyStatus: true, views: true } }) : [],
+      projectIds.length ? prisma.youTubeVideo.findMany({ where: { projectId: { in: projectIds } }, select: { projectId: true, videoId: true, title: true, publishedAt: true, publishAt: true, privacyStatus: true, thumbnailUrl: true, views: true } }) : [],
       projectIds.length ? prisma.sponsorDeliverable.findMany({ where: { projectId: { in: projectIds } }, select: { projectId: true, deal: { select: { sponsor: { select: { name: true } } } } } }) : [],
     ]);
     const now = Date.now();
+    const steps = await readVideoSteps(prisma);
     reply.header("Cache-Control", "no-store");
-    return { ok: true, plans: plans.map((plan: any) => {
+    return { ok: true, steps, plans: plans.map((plan: any) => {
       const own = videos.filter((video: any) => video.projectId === plan.projectId);
       const sponsors = [...new Set<string>(deliverables.filter((row: any) => row.projectId === plan.projectId).map((row: any) => row.deal.sponsor.name))];
       const published = own.some((video: any) => video.publishedAt && video.privacyStatus === "public" && new Date(video.publishedAt).getTime() <= now);
       return {
         projectId: plan.projectId, name: plan.project.name, color: plan.project.color, status: plan.project.status, plannedAt: plan.plannedAt, published,
+        timeline: videoTimeline(steps, parseSteps(plan.steps), plan.plannedAt, own, now),
         checklist: checklistFor(parseChecklist(plan.checklist), sponsors.length > 0),
         clips: { total: plan.clips.length, published: plan.clips.filter((clip: any) => clip.status === "published").length },
-        videos: own.map((video: any) => ({ videoId: video.videoId, title: video.title, views: Number(video.views) })), sponsors,
+        videos: own.map((video: any) => ({ videoId: video.videoId, title: video.title, thumbnailUrl: video.thumbnailUrl, views: Number(video.views) })), sponsors,
       };
     }) };
+  });
+
+  app.put("/api/youtube/video-steps", async (request: any, reply: any) => {
+    if (!(await tool(request, reply, "manage"))) return;
+    const body = stepsBody.parse(request.body || {});
+    const taken = new Set<string>(["uploaded", "live"]);
+    // A renamed step keeps its key, so what's already ticked stays ticked.
+    const steps = body.steps.map((step) => {
+      const base = step.key || step.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "step";
+      let key = base; for (let suffix = 2; taken.has(key); suffix += 1) key = `${base}-${suffix}`;
+      taken.add(key);
+      return { key, label: step.label };
+    });
+    const value = JSON.stringify(steps);
+    await prisma.appSetting.upsert({ where: { key: STEPS_KEY }, create: { key: STEPS_KEY, value }, update: { value } });
+    return { ok: true, steps };
   });
 
   // Title and thumbnail tests: what was live when, and how each stretch did.
