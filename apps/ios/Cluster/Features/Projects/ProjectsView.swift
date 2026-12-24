@@ -19,14 +19,19 @@ struct ProjectsView: View {
                 let projects = loaded.projects, channels = loaded.channels
                 let shown = query.nonEmpty.map { term in projects.filter { $0.name.localizedCaseInsensitiveContains(term) || ($0.clientName ?? "").localizedCaseInsensitiveContains(term) } } ?? projects
                 List {
-                    if query.isEmpty, let channels {
+                    if query.isEmpty {
                         Section {
-                            NavigationLink(value: Route.channels) {
-                                LabeledContent {
-                                    Text(channels == 1 ? "1 channel" : "\(channels) channels")
-                                } label: {
-                                    Label("Channels", systemImage: "play.rectangle")
+                            if let channels {
+                                NavigationLink(value: Route.channels) {
+                                    LabeledContent {
+                                        Text(channels == 1 ? "1 channel" : "\(channels) channels")
+                                    } label: {
+                                        Label("Channels", systemImage: "play.rectangle")
+                                    }
                                 }
+                            }
+                            NavigationLink(value: Route.timeline(projectId: nil)) {
+                                Label("Timeline", systemImage: "flag.pattern.checkered")
                             }
                         }
                     }
@@ -132,6 +137,13 @@ struct ProjectDetailView: View {
                         Stat(value: counts.overdue, label: "Overdue", alert: counts.overdue > 0)
                         Stat(value: counts.blocked, label: "Blocked", alert: counts.blocked > 0)
                     }
+                }
+                Section {
+                    NavigationLink(value: Route.projectTickets(id: projectId)) { Label("Tickets", systemImage: "ticket") }
+                    NavigationLink(value: Route.reviews(projectId: projectId)) { Label("Review", systemImage: "film") }
+                    NavigationLink(value: Route.timeline(projectId: projectId)) { Label("Timeline", systemImage: "flag.pattern.checkered") }
+                    NavigationLink(value: Route.projectFiles(id: projectId)) { Label("Files", systemImage: "folder") }
+                    NavigationLink(value: Route.projectWhiteboards(id: projectId)) { Label("Whiteboards", systemImage: "scribble.variable") }
                 }
                 Section("Boards") {
                     let boards = snapshot.project?.boards ?? []

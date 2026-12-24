@@ -201,6 +201,13 @@ enum Route: Hashable {
     case userAdmin
     case studioHealth
     case sessions
+    case reviews(projectId: String)
+    case reviewAsset(id: String, title: String)
+    case timeline(projectId: String?)
+    case projectFiles(id: String)
+    case projectTickets(id: String)
+    case projectWhiteboards(id: String)
+    case whiteboard(id: String, name: String)
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -267,6 +274,13 @@ struct RouteView: View {
             case .userAdmin: UserAdminView()
             case .studioHealth: StudioHealthView()
             case .sessions: SessionsView()
+            case let .reviews(projectId): ProjectReviewsView(projectId: projectId)
+            case let .reviewAsset(id, title): ReviewAssetView(assetId: id, title: title)
+            case let .timeline(projectId): TimelineView(projectId: projectId)
+            case let .projectFiles(id): ProjectFilesView(projectId: id)
+            case let .projectTickets(id): ProjectTicketsView(projectId: id)
+            case let .projectWhiteboards(id): ProjectWhiteboardsView(projectId: id)
+            case let .whiteboard(id, name): WhiteboardViewer(whiteboardId: id, name: name)
             }
     }
 }
