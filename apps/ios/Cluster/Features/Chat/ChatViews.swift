@@ -61,7 +61,7 @@ struct ChatView: View {
         async let feed = model.client.get("/api/announcements", as: AnnouncementFeed.self)
         async let conversations = try? model.client.get("/api/chat/conversations", as: ChatConversationList.self).conversations
         let result = ChatSnapshot(feed: try await feed, conversations: await conversations ?? [])
-        await model.refreshBadges()
+        Task { await model.refreshBadges() }
         return result
     }
 }

@@ -54,7 +54,7 @@ final class WideTour: XCTestCase {
 
     @MainActor private func snap(_ name: String) {
         sleep(2)
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)

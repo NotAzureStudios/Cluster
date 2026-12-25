@@ -8,6 +8,7 @@ struct Loader<Value, Content: View>: View {
 
     @State private var value: Value?
     @State private var error: String?
+    @State private var loading: Task<Void, Never>?
 
     var body: some View {
         Group {
@@ -26,8 +27,12 @@ struct Loader<Value, Content: View>: View {
             }
         }
         .clusterScreen()
-        .task { await reload() }
-        // A detached task: a list redrawing mid-pull would cancel the refresh.
+        // The first load is its own task, and there's only ever one: a split view or
+        // tab bar redrawing mid-load would otherwise cancel it and start over.
+        .task {
+            if loading == nil { loading = Task { await reload(); loading = nil } }
+            await loading?.value
+        }
         .refreshable { await Task { await reload() }.value }
     }
 

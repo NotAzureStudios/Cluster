@@ -28,6 +28,8 @@ struct SplitPath {
 /// time, as a navigation stack does. The system folds, unfolds and keeps clear
 /// of the hinge without losing sheets, drafts or the place in either column.
 struct SplitStack<List: View, Placeholder: View>: View {
+    // Read here: inside its column the list always counts as narrow.
+    @Environment(\.horizontalSizeClass) private var width
     @Binding var path: SplitPath
     @ViewBuilder var list: List
     @ViewBuilder var placeholder: Placeholder
@@ -35,7 +37,7 @@ struct SplitStack<List: View, Placeholder: View>: View {
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: $path.compactColumn) {
             list
-                .environment(\.openRoute, OpenRoute(current: path.first) { path.open($0) })
+                .environment(\.openRoute, OpenRoute(current: width == .regular ? path.first : nil, beside: width == .regular) { path.open($0) })
                 .listStyle(.insetGrouped)
                 .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 440)
                 .toolbar(removing: .sidebarToggle)
@@ -73,7 +75,9 @@ struct NothingOpen: View {
 }
 
 struct OpenRoute {
+    /// The marked link, when the list and what it opened show together.
     let current: Route?
+    let beside: Bool
     let open: (Route) -> Void
 }
 
@@ -97,17 +101,16 @@ extension EnvironmentValues {
 /// marked; anywhere else it pushes.
 struct RouteLink<Label: View>: View {
     @Environment(\.openRoute) private var split
-    @Environment(\.horizontalSizeClass) private var width
     let value: Route
     @ViewBuilder var label: Label
 
     var body: some View {
         if let split {
-            let open = width == .regular && split.current == value
+            let open = split.current == value
             Button { split.open(value) } label: {
                 HStack(spacing: 8) {
                     label.frame(maxWidth: .infinity, alignment: .leading)
-                    if width != .regular {
+                    if !split.beside {
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary)
                     }
                 }

@@ -294,16 +294,17 @@ final class AppModel {
     /// Chat and ticket badges for the tab bar and the Chat list, and the app icon's unread count.
     func refreshBadges() async {
         guard phase == .ready, let api else { return }
-        if let chat = try? await api.get("/api/chat/summary", as: ChatSummary.self) { chatUnread = chat.total }
+        if let chat = try? await api.get("/api/chat/summary", as: ChatSummary.self) { if chatUnread != chat.total { chatUnread = chat.total } }
         if let summary = try? await api.get("/api/notifications/summary", as: NotificationSummary.self) {
             try? await UNUserNotificationCenter.current().setBadgeCount(summary.summary.unread)
         }
         do {
             let tickets = try await api.get("/api/studio/tickets/summary", as: TicketSummary.self)
-            ticketsAvailable = true
-            ticketsWaiting = tickets.total
+            // Setting the same value would still redraw the tab bar.
+            if !ticketsAvailable { ticketsAvailable = true }
+            if ticketsWaiting != tickets.total { ticketsWaiting = tickets.total }
         } catch {
-            if (error as? APIError)?.status == 403 { ticketsAvailable = false; ticketsWaiting = 0 }
+            if (error as? APIError)?.status == 403, ticketsAvailable { ticketsAvailable = false; ticketsWaiting = 0 }
         }
     }
 
