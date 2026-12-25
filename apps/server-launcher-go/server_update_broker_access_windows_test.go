@@ -3,10 +3,12 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -50,7 +52,30 @@ func asOrdinaryUser(t *testing.T, check func()) {
 		t.Fatalf("SetThreadToken: %v", callErr)
 	}
 	defer advapi32.NewProc("RevertToSelf").Call()
+	if isAdministrator(t, administrators) { t.Fatal("the check still runs as an administrator") }
 	check()
+}
+
+// isAdministrator reports what the calling thread is allowed to act as.
+func isAdministrator(t *testing.T, administrators *syscall.SID) bool {
+	t.Helper()
+	var member int32
+	if ok, _, err := advapi32.NewProc("CheckTokenMembership").Call(0, uintptr(unsafe.Pointer(administrators)), uintptr(unsafe.Pointer(&member))); ok == 0 {
+		t.Fatalf("CheckTokenMembership: %v", err)
+	}
+	return member != 0
+}
+
+// accessReport is what a failure needs to be understood from a build log.
+func accessReport(paths ...string) string {
+	var report strings.Builder
+	for _, path := range paths {
+		out, err := exec.Command("icacls.exe", path).CombinedOutput()
+		fmt.Fprintf(&report, "\n%s (%v)", out, err)
+	}
+	out, _ := exec.Command("whoami.exe", "/user", "/groups", "/fo", "csv").CombinedOutput()
+	fmt.Fprintf(&report, "\n%s", out)
+	return report.String()
 }
 
 func TestServerManagerCanCheckTheUpdateBrokerButNeverChangeIt(t *testing.T) {
@@ -65,11 +90,15 @@ func TestServerManagerCanCheckTheUpdateBrokerButNeverChangeIt(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	if err := os.WriteFile(broker, []byte("broker"), 0600); err != nil { t.Fatal(err) }
+	var refusal, readRefusal, listRefusal error
 	asOrdinaryUser(t, func() {
-		if err := checkServiceProvisionPath(broker, false); !isAccessDenied(err) {
-			t.Fatalf("the old permissions should reproduce the refusal, got: %v", err)
-		}
+		refusal = checkServiceProvisionPath(broker, false)
+		_, readRefusal = os.ReadFile(broker)
+		_, listRefusal = os.ReadDir(dir)
 	})
+	if !isAccessDenied(refusal) {
+		t.Errorf("the old permissions should reproduce the refusal, got: %v (read: %v, list: %v)%s", refusal, readRefusal, listRefusal, accessReport(dir, broker))
+	}
 
 	// The broker repairs an existing folder, including what's already in it.
 	if err := secureUpdateBrokerDirectory(dir); err != nil { t.Fatal(err) }
