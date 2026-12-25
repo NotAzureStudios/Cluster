@@ -72,6 +72,9 @@ export type Settings = {
   serverResourceProfile?: "automatic" | "interactive-first" | "background-throughput";
   serverResourceWorkerCap?: number;
   serverResourceRecoveryHoldMs?: number;
+  /** "automatic" or a number of GPU media jobs per GPU, as text. */
+  mediaGpuParallelJobs?: string;
+  mediaQuickSyncEnabled?: boolean;
   lanDiscoveryEnabled?: boolean;
   appDisplayName?: string;
   studioName?: string;

@@ -7,6 +7,7 @@ import { ASSET_ARTIFACT_KINDS, ASSET_PROCESSING_JOBS, METADATA_EXPORT_POLICIES, 
 import type { ServerRouteRegistrationDeps } from "../../app/server-composition-types.js";
 import { cleanupProjectMediaCache, mediaArtifactRoot, resolveMediaProcessingPolicy, selectMediaQueue } from "../../core/media-processing.js";
 import { mediaJobCostUnits } from "../../core/media-resource-budgets.js";
+import { descriptionDraft } from "../../core/media-transcript.js";
 import { registerReviewAssetExportRoutes } from "./review-export-routes.js";
 import { videoReviewCarryForwardNotification, videoReviewCommentNotification, videoReviewCommentUpdateNotification, videoReviewMaterializedNotification, videoReviewUpdateNotification, videoReviewUploadNotification } from "../notifications/video-review-notification.js";
 import { applyMetadataExportPolicy } from "./metadata-export-policy.js";
@@ -299,6 +300,9 @@ export function registerReviewAssetRoutes(deps: ServerRouteRegistrationDeps, hel
     return { ok: true, insights: {
       durationSeconds: Number(manifest.durationSeconds) || 0, sceneCuts: Number(manifest.sceneCuts) || 0,
       chapters: Array.isArray(manifest.chapters) ? manifest.chapters : [], chaptersEdited: Boolean(manifest.chaptersEdited),
+      chapterSource: manifest.chapterSource === "speech" ? "speech" : "measured",
+      // Opening lines of the speech captions plus the current (maybe edited) chapters.
+      descriptionDraft: typeof manifest.speechOpening === "string" && manifest.speechOpening ? descriptionDraft(manifest.speechOpening, Array.isArray(manifest.chapters) ? manifest.chapters : []) : null,
       highlights: Array.isArray(manifest.highlights) ? manifest.highlights : [],
       picks: (Array.isArray(manifest.picks) ? manifest.picks : []).map((pick: any) => ({ time: Number(pick.time) || 0, url: `${base}${encodeURIComponent(String(pick.variantKey))}` })),
       generatedAt: artifact.createdAt,
