@@ -88,6 +88,14 @@ jobs:
           Copy-Item -LiteralPath $lfs.FullName -Destination 'bin/runtime/git-lfs/git-lfs.exe'
           node tools/scripts/verify-desktop-git-runtime.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Private Git runtime version check failed' }
+      - name: Download hash-verified GPU-ready FFmpeg
+        shell: pwsh
+        run: |
+          # Shipped in bin/runtime/ffmpeg with its GPL license and source link
+          # (config/bundled-runtimes/ffmpeg.json). Checks NVENC, Quick Sync,
+          # CUDA, zimg and libplacebo are in the build before packaging.
+          node tools/scripts/fetch-bundled-runtime.mjs ffmpeg
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled FFmpeg download or build check failed' }
       - name: Download verified whisper.cpp for speech captions
         shell: pwsh
         env:

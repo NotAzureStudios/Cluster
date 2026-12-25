@@ -1,0 +1,70 @@
+name: Bundled FFmpeg runtime
+
+on:
+  push:
+    branches: [development, main]
+    paths:
+      - 'config/bundled-runtimes/**'
+      - 'tools/scripts/fetch-bundled-runtime.mjs'
+      - 'tools/scripts/cluster-ffmpeg-runtime-tests.mjs'
+      - 'tools/scripts/build-cluster-installer.mjs'
+      - 'tools/installer/Install-Cluster.ps1'
+      - 'apps/server/src/core/ffmpeg-self-test.ts'
+      - 'apps/server/src/core/media-tool-paths.ts'
+      - 'apps/server/src/core/media-processing.ts'
+      - '.github/workflows/bundled-ffmpeg-runtime.yml'
+      - '.github/workflows/cluster-server-windows-build.yml'
+  pull_request:
+    branches: [development, main]
+    paths:
+      - 'config/bundled-runtimes/**'
+      - 'tools/scripts/fetch-bundled-runtime.mjs'
+      - 'tools/scripts/cluster-ffmpeg-runtime-tests.mjs'
+      - 'tools/scripts/build-cluster-installer.mjs'
+      - 'tools/installer/Install-Cluster.ps1'
+      - 'apps/server/src/core/ffmpeg-self-test.ts'
+      - 'apps/server/src/core/media-tool-paths.ts'
+      - 'apps/server/src/core/media-processing.ts'
+      - '.github/workflows/bundled-ffmpeg-runtime.yml'
+      - '.github/workflows/cluster-server-windows-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundled-ffmpeg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundled-ffmpeg:
+    name: Download, verify and self-test the bundled FFmpeg
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.20.0'
+      - name: Download the pinned FFmpeg and check its build
+        shell: pwsh
+        run: |
+          node tools/scripts/fetch-bundled-runtime.mjs ffmpeg
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled FFmpeg download or build check failed' }
+          Get-ChildItem -LiteralPath 'bin/runtime/ffmpeg' -Recurse -File | Measure-Object -Property Length -Sum | ForEach-Object { "Bundled FFmpeg: $($_.Count) files, $([math]::Round($_.Sum / 1MB)) MB" }
+      - name: Install test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Bundled FFmpeg contracts and self-test
+        shell: pwsh
+        env:
+          CLUSTER_EXPECT_BUNDLED_FFMPEG: '1'
+        run: |
+          node tools/scripts/cluster-ffmpeg-runtime-tests.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled FFmpeg contracts or self-test failed' }
+
+# A GitHub runner has no NVIDIA or Intel GPU, so NVENC, Quick Sync and CUDA
+# checks show as built but failing here. The first start on a real server
+# runs the same self-test and shows the result under Server performance.
