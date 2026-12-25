@@ -412,6 +412,8 @@ struct CalendarEvent: Decodable, Identifiable {
     let color: String?
     let location: String?
     let project: ProjectRef?
+    /// For one date of a repeating event: when that date was planned to start.
+    var occurrenceStartsAt: Date? = nil
 }
 
 struct UpcomingWork: Decodable {

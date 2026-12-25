@@ -91,7 +91,6 @@ enum Attention {
     static func load(_ model: AppModel) async -> [AttentionItem] {
         guard let api = model.api else { return [] }
         let me = model.user?.id ?? ""
-        let base = api.baseURL.absoluteString
         async let knowledge = try? api.get("/api/my-knowledge", as: MyKnowledge.self)
         async let reviews = try? api.get("/api/source-control/review-queue?limit=40&assignedOnly=true", as: MyReviews.self)
         async let records = try? api.get("/api/my-records", as: MyRecords.self)
@@ -117,7 +116,7 @@ enum Attention {
                 detail: [review.projectName, branches.nonEmpty, review.myDecision == "commented" ? "Commented, no decision yet" : nil]
                     .compactMap { $0 }.joined(separator: " · "),
                 dueAt: nil, overdue: false,
-                destination: .web("\(base)/?inspect=source-review:\(review.id)#project/\(review.projectId)/source")))
+                destination: .route(.sourceReview(projectId: review.projectId, id: review.id))))
         }
         for item in await knowledge?.assignments ?? [] {
             let policy = item.kind == "policy"

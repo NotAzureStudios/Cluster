@@ -142,6 +142,7 @@ private struct CalendarList: View {
         let color: Color
         let cardId: String?
         var eventId: String? = nil
+        var occurrence: Date? = nil
     }
 
     var body: some View {
@@ -155,6 +156,8 @@ private struct CalendarList: View {
                         ForEach(days[day]!.sorted { ($0.allDay ? 0 : 1, $0.date) < ($1.allDay ? 0 : 1, $1.date) }) { entry in
                             if let card = entry.cardId {
                                 NavigationLink(value: Route.card(id: card)) { row(entry) }
+                            } else if let event = entry.eventId, let occurrence = entry.occurrence {
+                                NavigationLink(value: Route.calendarOccurrence(id: event, startsAt: occurrence)) { row(entry) }
                             } else if let event = entry.eventId {
                                 NavigationLink(value: Route.calendarEvent(id: event)) { row(entry) }
                             } else {
@@ -190,9 +193,9 @@ private struct CalendarList: View {
         async let work = api.get("/api/team/assignments?scope=mine", as: [Assignment].self)
         let (calendarEvents, assignments) = try await (events, work)
         let eventEntries = calendarEvents.filter { $0.startsAt >= start && $0.startsAt < end }.map {
-            Entry(id: "event-\($0.id)", date: $0.startsAt, title: $0.title,
+            Entry(id: "event-\($0.id)-\($0.startsAt.timeIntervalSince1970)", date: $0.startsAt, title: $0.title,
                   detail: [$0.location?.nonEmpty, $0.project?.name].compactMap { $0 }.joined(separator: " · ").nonEmpty,
-                  allDay: $0.allDay == true, color: Color(hex: $0.color) ?? .clusterAccent, cardId: nil, eventId: $0.id)
+                  allDay: $0.allDay == true, color: Color(hex: $0.color) ?? .clusterAccent, cardId: nil, eventId: $0.id, occurrence: $0.occurrenceStartsAt)
         }
         let dueEntries = assignments.flatMap(\.cards).filter { $0.done != true }.compactMap { card -> Entry? in
             guard let due = card.dueDate, due >= start, due < end else { return nil }

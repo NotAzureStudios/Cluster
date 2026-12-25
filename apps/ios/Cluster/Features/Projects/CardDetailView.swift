@@ -52,6 +52,7 @@ struct CardDetailView: View {
                 if let description = card.description?.nonEmpty {
                     Section("Description") { Text(Format.markdown(description)).font(.cCallout) }
                 }
+                CustomFieldsSection(entity: "card", entityId: card.id)
                 Section("Checklist") {
                     ForEach(card.checklistItems ?? []) { item in
                         Button {

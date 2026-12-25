@@ -122,12 +122,8 @@ struct PolicyDetail: View {
                     .disabled(busy || signature.nonEmpty == nil)
             } footer: { footer }
         case "form":
-            Section {
-                if let base = model.api?.baseURL, let url = URL(string: "\(base.absoluteString)/#packets") {
-                    Button("Fill in the policy form on the web") { UIApplication.shared.open(url) }
-                }
-            } footer: {
-                Text("This policy is accepted by filling in a form.")
+            PolicyFormSection(versionId: entry.version.id, busy: busy, error: error) { submissionId in
+                await accept(["mode": "form", "formSubmissionId": submissionId])
             }
         default:
             EmptyView()
@@ -149,6 +145,53 @@ struct PolicyDetail: View {
             await reload()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// A policy accepted by filling in a form: the form first, then acceptance with that response.
+private struct PolicyFormSection: View {
+    @Environment(AppModel.self) private var model
+    let versionId: String
+    let busy: Bool
+    let error: String?
+    let accept: (String) async -> Void
+
+    private struct Required: Decodable {
+        struct Entry: Decodable {
+            struct Version: Decodable { let id: String }
+            struct Document: Decodable { struct Form: Decodable { let key: String; let title: String? }; let form: Form }
+            let version: Version
+            let formDocument: Document?
+            let existingFormSubmissionId: String?
+        }
+        let policies: [Entry]
+    }
+
+    @State private var entry: Required.Entry?
+    @State private var loaded = false
+
+    var body: some View {
+        Section {
+            if let existing = entry?.existingFormSubmissionId {
+                Button(busy ? "Saving…" : "Accept with your completed form") { Task { await accept(existing) } }.disabled(busy)
+            } else if let form = entry?.formDocument?.form {
+                NavigationLink {
+                    FormRunnerView(key: form.key) { submissionId in await accept(submissionId) }
+                } label: {
+                    Label("Fill in \(form.title ?? "the policy form")", systemImage: "list.bullet.clipboard")
+                }
+            } else if loaded {
+                Text("The form for this policy isn't available. Ask a studio admin.").font(.cFootnote).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        } footer: {
+            if let error { Text(error).foregroundStyle(.red) } else { Text("This policy is accepted by filling in a form. Sending the form accepts the policy.") }
+        }
+        .task {
+            entry = try? await model.client.get("/api/studio-policies/required", as: Required.self).policies.first { $0.version.id == versionId }
+            loaded = true
         }
     }
 }

@@ -43,9 +43,13 @@ struct CalendarEventView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let eventId: String
+    /// The date opened, for one date of a repeating event.
+    var occurrence: Date? = nil
 
     @State private var editing: CalendarEventDetail?
     @State private var confirmingDelete = false
+    @State private var moving: CalendarEventDetail?
+    @State private var confirmingCancel = false
     @State private var error: String?
     @State private var people: [String: Profile] = [:]
 
@@ -58,7 +62,7 @@ struct CalendarEventView: View {
                             RoundedRectangle(cornerRadius: 2).fill(Color(hex: event.color) ?? .clusterAccent).frame(width: 4, height: 22)
                             Text(event.title).font(.cTitle)
                         }
-                        Text(Self.when(event)).font(.cFootnote).foregroundStyle(.secondary)
+                        Text(Self.when(event, at: occurrence)).font(.cFootnote).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                     if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
@@ -118,29 +122,42 @@ struct CalendarEventView: View {
                 if let notes = event.notes?.nonEmpty {
                     Section("Notes") { Text(Format.markdown(notes)).font(.cCallout) }
                 }
-                if event.repeats {
-                    Section {
-                        EmptyNote(text: "Change or delete repeating events in Cluster on the web.")
-                    }
-                }
             }
             .toolbar {
-                if !event.repeats {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if event.repeats {
+                            if occurrence != nil {
+                                Button("Move this date", systemImage: "calendar.badge.clock") { moving = event }
+                                Button("Cancel this date", systemImage: "calendar.badge.minus") { confirmingCancel = true }
+                                Divider()
+                            }
+                            Button("Edit every date", systemImage: "pencil") { editing = event }
+                            Button("Delete every date", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+                        } else {
                             Button("Edit", systemImage: "pencil") { editing = event }
                             Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                    }
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
             .sheet(item: $editing) { event in
                 CalendarEventEditor(event: event) { await reload() }
             }
-            .confirmationDialog("Delete this event?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button("Delete event", role: .destructive) { Task { await delete(event) } }
+            .sheet(item: $moving) { event in
+                if let occurrence {
+                    MoveOccurrenceSheet(event: event, occurrence: occurrence) { dismiss() }
+                }
+            }
+            .confirmationDialog(event.repeats ? "Delete every date of this event?" : "Delete this event?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button(event.repeats ? "Delete every date" : "Delete event", role: .destructive) { Task { await delete(event) } }
             } message: {
                 Text("It's removed for everyone invited.")
+            }
+            .confirmationDialog("Cancel this date only?", isPresented: $confirmingCancel, titleVisibility: .visible) {
+                Button("Cancel this date", role: .destructive) { Task { await cancelOccurrence(event) } }
+            } message: {
+                Text("The other dates stay as they are.")
             }
         }
         .navigationTitle("Event")
@@ -173,6 +190,28 @@ struct CalendarEventView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    private func cancelOccurrence(_ event: CalendarEventDetail) async {
+        guard let occurrence else { return }
+        error = nil
+        do {
+            try await model.client.call("PATCH", "/api/calendar/events/\(event.id)/occurrence", [
+                "occurrenceStartsAt": Delivery.iso(occurrence), "action": "cancel", "expectedRevision": event.revision ?? 1,
+            ])
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// When the event happens, or when the opened date of a repeating event happens.
+    static func when(_ event: CalendarEventDetail, at occurrence: Date?) -> String {
+        guard let occurrence, event.repeats else { return when(event) }
+        let length = event.endsAt.map { $0.timeIntervalSince(event.startsAt) } ?? 0
+        let day = occurrence.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+        if event.allDay == true { return "\(day), all day" }
+        return length > 0 ? "\(day), \(Format.time(occurrence)) to \(Format.time(occurrence.addingTimeInterval(length)))" : "\(day), \(Format.time(occurrence))"
     }
 
     static func when(_ event: CalendarEventDetail) -> String {
@@ -313,6 +352,69 @@ private struct CalendarEventEditor: View {
             conflict = failure.message
         } catch let failure as APIError where failure.code == "REVISION_CONFLICT" {
             error = "Someone else changed this event. Close and reopen it, then try again."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+
+/// Moves one date of a repeating event; the rest of the series stays put.
+private struct MoveOccurrenceSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let event: CalendarEventDetail
+    let occurrence: Date
+    let moved: () -> Void
+
+    @State private var starts: Date
+    @State private var ends: Date
+    @State private var busy = false
+    @State private var error: String?
+
+    init(event: CalendarEventDetail, occurrence: Date, moved: @escaping () -> Void) {
+        self.event = event
+        self.occurrence = occurrence
+        self.moved = moved
+        let length = max(15 * 60, event.endsAt.map { $0.timeIntervalSince(event.startsAt) } ?? 3600)
+        _starts = State(initialValue: occurrence)
+        _ends = State(initialValue: occurrence.addingTimeInterval(length))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Starts", selection: $starts)
+                        .onChange(of: starts) { old, new in ends = ends.addingTimeInterval(new.timeIntervalSince(old)) }
+                    DatePicker("Ends", selection: $ends, in: starts...)
+                } footer: {
+                    Text("Only this date moves. Everyone invited sees the new time.")
+                }
+                if let error { Section { Text(error).font(.cFootnote).foregroundStyle(.red) } }
+            }
+            .navigationTitle("Move this date")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(busy ? "Moving…" : "Move") { Task { await move() } }.disabled(busy || ends <= starts)
+                }
+            }
+        }
+    }
+
+    private func move() async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            try await model.client.call("PATCH", "/api/calendar/events/\(event.id)/occurrence", [
+                "occurrenceStartsAt": Delivery.iso(occurrence), "action": "reschedule", "expectedRevision": event.revision ?? 1,
+                "startsAt": Delivery.iso(starts), "endsAt": Delivery.iso(ends),
+            ])
+            dismiss()
+            moved()
         } catch {
             self.error = error.localizedDescription
         }

@@ -36,6 +36,7 @@ struct LibraryFolderView: View {
     @State private var newName = ""
     @State private var moving: LibraryItem?
     @State private var sharing: LibraryItem?
+    @State private var linking: LibraryItem?
     @State private var styling: LibraryItem?
     @State private var creatingFolder = false
     @State private var trashing: (item: LibraryItem, preview: LibraryActions.TrashPreview?)?
@@ -137,6 +138,7 @@ struct LibraryFolderView: View {
         }
         .sheet(item: $styling) { folder in FolderSheet(parentId: folderId, editing: folder) { reloadToken += 1 } }
         .sheet(item: $sharing) { folder in FolderAccessView(folder: folder) }
+        .sheet(item: $linking) { item in ShareLinkSheet(itemId: item.id, title: item.title) }
         .sheet(item: $moving) { item in
             MoveSheet(item: item) { parent in
                 try await LibraryActions(client: model.client).move(item, to: parent)
@@ -264,6 +266,7 @@ struct LibraryFolderView: View {
         if item.isFolder { Button("Color and icon", systemImage: "paintpalette") { styling = item } }
         Button("Move", systemImage: "folder") { moving = item }
         if item.isFolder { Button("Share", systemImage: "person.badge.plus") { sharing = item } }
+        Button("Share link", systemImage: "link") { linking = item }
         Divider()
         Button("Delete", systemImage: "trash", role: .destructive) { askTrash(item) }
     }
@@ -456,6 +459,7 @@ struct LibraryItemView: View {
     @State private var note: LibraryItem?
     @State private var opening = false
     @State private var error: String?
+    @State private var linking: LibraryItem?
 
     var body: some View {
         Loader(load: { try await model.client.get("/api/library/\(itemId)", as: LibraryItem.self) }) { item, _ in
@@ -469,6 +473,12 @@ struct LibraryItemView: View {
                 }
                 .navigationTitle(item.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Share link", systemImage: "link") { linking = item }
+                    }
+                }
+                .sheet(item: $linking) { item in ShareLinkSheet(itemId: item.id, title: item.title) }
                 .task { open(item) }
             }
         }
