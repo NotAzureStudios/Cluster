@@ -13,6 +13,7 @@ import { analyzeVideo, frameSamples, loudnessSamples } from "./media-insights.js
 import { insightsWithSpeech, makeSpeechCaptions, refreshInsightsWithSpeech, speechSegmentsForAsset } from "./media-speech-captions.js";
 import { parseMediaRate as parseRate, safeMediaJsonArray as safeJsonArray } from "./media-value-utils.js";
 import { mediaLimits, mediaResourceBudgets } from "./media-resource-budgets.js";
+import { mediaGpuSettings, type MediaGpuSettings } from "./media-gpu-settings.js";
 import { runMediaProcess as runProcess, type MediaCancellationCheck as CancellationCheck } from "./media-process-runtime.js";
 import { extractWaveformData as extractWaveform } from "./media-waveform-runtime.js";
 import { captureMediaCommand as captureCommand } from "./media-probe-runtime.js";
@@ -193,11 +194,25 @@ export async function inspectMediaTools(cwd = process.cwd()): Promise<MediaToolS
   return inflight;
 }
 
-export function selectedMediaAcceleration(tools: MediaToolStatus): MediaAccelerationProfile {
+/**
+ * The worker's main encoder. Quick Sync is chosen automatically only when the
+ * Server Configuration switch is on; CLUSTER_MEDIA_ACCELERATION=qsv still forces it.
+ */
+export function selectedMediaAcceleration(tools: MediaToolStatus, gpu: Pick<MediaGpuSettings, "quickSync"> = mediaGpuSettings()): MediaAccelerationProfile {
   const configured = String(process.env.CLUSTER_MEDIA_ACCELERATION || "auto").trim().toLowerCase();
   if (configured !== "auto" && tools.accelerationProfiles.includes(configured as MediaAccelerationProfile)) return configured as MediaAccelerationProfile;
-  for (const preferred of ["nvenc", "amf", "qsv", "videotoolbox"] as MediaAccelerationProfile[]) if (tools.accelerationProfiles.includes(preferred)) return preferred;
+  const order: MediaAccelerationProfile[] = gpu.quickSync ? ["nvenc", "amf", "qsv", "videotoolbox"] : ["nvenc", "amf", "videotoolbox"];
+  for (const preferred of order) if (tools.accelerationProfiles.includes(preferred)) return preferred;
   return "software";
+}
+
+/** Every hardware encoder a worker drives at once: its main one, plus Quick Sync beside it when switched on. */
+export function activeMediaAccelerations(tools: MediaToolStatus, gpu: Pick<MediaGpuSettings, "quickSync"> = mediaGpuSettings()): MediaAccelerationProfile[] {
+  const primary = selectedMediaAcceleration(tools, gpu);
+  if (primary === "software") return [];
+  const engines: MediaAccelerationProfile[] = [primary];
+  if (gpu.quickSync && primary !== "qsv" && tools.accelerationProfiles.includes("qsv")) engines.push("qsv");
+  return engines;
 }
 
 export function mediaWorkerLabels() {
@@ -283,8 +298,23 @@ export async function selectMediaQueue(prisma: PrismaLike, kind: MediaJobKind, m
       && (!worker.storageFingerprint || worker.storageFingerprint === serverStorage.fingerprint);
   });
   const profiles = requested === "auto" ? (["nvenc", "amf", "qsv", "videotoolbox", "software"] as MediaAccelerationProfile[]) : [requested, "software"].filter((value, index, all) => all.indexOf(value) === index) as MediaAccelerationProfile[];
+  const drives = (worker: any, profile: MediaAccelerationProfile) => worker.selectedAcceleration === profile || safeJsonArray(safeJson(worker.resourceBudgets).activeAccelerations).includes(profile);
+  if (requested === "auto") {
+    // Workers with more than one engine (NVENC + Quick Sync): send the encode
+    // to the engine with the least waiting work for its slots, NVENC on a tie.
+    const hardware = profiles.filter((profile) => profile !== "software").map((profile) => ({ profile, workers: candidates.filter((worker: any) => safeJsonArray(worker.accelerationProfiles).includes(profile) && drives(worker, profile)) })).filter((entry) => entry.workers.length);
+    if (hardware.length > 1) {
+      const load = await prisma.backgroundJob.groupBy({ by: ["queue"], where: { queue: { in: hardware.map((entry) => `media.${entry.profile}`) }, status: { in: ["QUEUED", "RUNNING"] } }, _count: { _all: true } }).catch(() => null);
+      if (load) {
+        const waiting = new Map<string, number>(load.map((row: any) => [String(row.queue), Number(row._count?._all || 0)]));
+        const slots = (entry: { profile: MediaAccelerationProfile; workers: any[] }) => entry.workers.reduce((sum, worker) => sum + Math.max(1, Number(safeJson(worker.resourceBudgets).gpuSlots?.[entry.profile] || 1)), 0);
+        const best = hardware.map((entry, order) => ({ ...entry, order, score: (waiting.get(`media.${entry.profile}`) || 0) / slots(entry) })).sort((a, b) => a.score - b.score || a.order - b.order)[0]!;
+        return { queue: `media.${best.profile}`, acceleration: best.profile, requiredCapabilities: required, reason: "capacity" };
+      }
+    }
+  }
   for (const profile of profiles) {
-    const eligible = candidates.filter((worker: any) => safeJsonArray(worker.accelerationProfiles).includes(profile) && (profile === "software" || worker.selectedAcceleration === profile));
+    const eligible = candidates.filter((worker: any) => safeJsonArray(worker.accelerationProfiles).includes(profile) && (profile === "software" || drives(worker, profile)));
     if (eligible.length) {
       eligible.sort((a: any, b: any) => (Number(a.activeJobs || 0) / Math.max(1, Number(a.concurrency || 1))) - (Number(b.activeJobs || 0) / Math.max(1, Number(b.concurrency || 1))));
       return { queue: `media.${profile}`, acceleration: profile, requiredCapabilities: required, reason: requested === "auto" ? "capacity" : requested === profile ? "requested" : "fallback" };
@@ -1241,11 +1271,14 @@ export async function executeMediaJob(input: {
   }
 }
 
-export async function mediaWorkerHeartbeat(prisma: PrismaLike, input: { workerId: string; tools: MediaToolStatus; concurrency: number; activeJobs: number; status?: string; selectedAcceleration?: MediaAccelerationProfile; labels?: string[]; lastError?: string | null }) {
+export async function mediaWorkerHeartbeat(prisma: PrismaLike, input: { workerId: string; tools: MediaToolStatus; concurrency: number; activeJobs: number; status?: string; selectedAcceleration?: MediaAccelerationProfile; activeAccelerations?: MediaAccelerationProfile[]; gpuSlots?: Record<string, number>; labels?: string[]; lastError?: string | null }) {
   const storage = mediaStorageIdentity();
   const selectedAcceleration = input.selectedAcceleration || selectedMediaAcceleration(input.tools);
   const state = input.status || (input.tools.ready ? (input.activeJobs ? "busy" : "ready") : "degraded");
-  const workerMetadata = { capabilities: JSON.stringify(input.tools.capabilities), toolVersions: JSON.stringify(input.tools.toolVersions), resourceBudgets: JSON.stringify(mediaResourceBudgets()) };
+  // selectedAcceleration is one column; a worker running NVENC and Quick Sync
+  // together lists both engines and their slots beside its budgets.
+  const gpuRouting = input.activeAccelerations ? { activeAccelerations: input.activeAccelerations, gpuSlots: input.gpuSlots || {} } : {};
+  const workerMetadata = { capabilities: JSON.stringify(input.tools.capabilities), toolVersions: JSON.stringify(input.tools.toolVersions), resourceBudgets: JSON.stringify({ ...mediaResourceBudgets(), ...gpuRouting }) };
   return prisma.mediaWorkerHeartbeat.upsert({
     where: { id: input.workerId },
     update: { hostname: hostname(), pid: process.pid, status: state, ...workerMetadata, labels: JSON.stringify(input.labels || mediaWorkerLabels()), accelerationProfiles: JSON.stringify(input.tools.accelerationProfiles), selectedAcceleration, storageTopology: storage.topology, storageFingerprint: storage.fingerprint, lastError: input.lastError || null, ffmpegVersion: input.tools.ffmpegVersion, ffprobeVersion: input.tools.ffprobeVersion, concurrency: input.concurrency, activeJobs: input.activeJobs, lastSeenAt: new Date() },

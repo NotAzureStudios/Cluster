@@ -15,6 +15,8 @@ export type SettingPayload = Record<string, unknown> & PacketsSettingsPayload & 
   serverResourceProfile?: "automatic" | "interactive-first" | "background-throughput";
   serverResourceWorkerCap?: number;
   serverResourceRecoveryHoldMs?: number;
+  mediaGpuParallelJobs?: string;
+  mediaQuickSyncEnabled?: boolean;
   lanDiscoveryEnabled?: boolean;
   appDisplayName?: string;
   studioName?: string;
