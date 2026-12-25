@@ -437,6 +437,21 @@ struct TimeEntry: Decodable, Identifiable, Equatable {
     let endedAt: Date?
     let project: Ref?
     let card: CardRef?
+    // Older servers leave these out.
+    let category: String?
+    let breaks: [TimeBreak]?
+    let activeBreak: TimeBreak?
+    let breakMinutes: Int?
+    let computedDurationMinutes: Int?
+}
+
+/// A break inside a shift. The running one has no end.
+struct TimeBreak: Decodable, Identifiable, Equatable {
+    let id: String
+    let type: String?
+    let startedAt: Date
+    let endedAt: Date?
+    let computedDurationMinutes: Int?
 }
 
 struct ActiveTime: Decodable { let active: TimeEntry? }

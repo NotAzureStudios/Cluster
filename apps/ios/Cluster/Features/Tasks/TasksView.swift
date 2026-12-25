@@ -63,6 +63,10 @@ struct TasksView: View {
                 }
                 if mode == "tasks" {
                     ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink(value: Route.time) { Image(systemName: "clock") }
+                            .accessibilityLabel("Time")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink(value: Route.forms) { Image(systemName: "doc.text") }
                             .accessibilityLabel("Forms")
                     }
@@ -90,22 +94,26 @@ struct TasksView: View {
         if let link = feed?.webcal, let url = URL(string: link) { await UIApplication.shared.open(url) }
     }
 
-    private struct Work { let cards: [AssignedCard]; let forms: [AvailableForm] }
+    private struct Work { let cards: [AssignedCard]; let forms: [AvailableForm]; let attention: [AttentionItem] }
 
     private func loadTasks() async throws -> Work {
         async let cards = model.client.get("/api/team/assignments?scope=mine", as: [Assignment].self)
         // Forms are optional: a server without them still shows tasks.
         async let forms = try? model.client.get("/api/forms/available", as: FormList.self)
+        async let attention = Attention.load(model)
         let (assignments, formList) = try await (cards, forms)
         let due = (formList?.forms ?? []).filter(\.isToDo).sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
-        return Work(cards: assignments.flatMap(\.cards), forms: due)
+        return Work(cards: assignments.flatMap(\.cards), forms: due, attention: await attention)
     }
 
     private var taskList: some View {
         Loader(load: loadTasks) { work, _ in
             let groups = TaskGroup.group(showDone ? work.cards : work.cards.filter { $0.done != true })
             List {
-                if groups.isEmpty && work.forms.isEmpty { EmptyNote(text: "You're all caught up") }
+                if groups.isEmpty && work.forms.isEmpty && work.attention.isEmpty { EmptyNote(text: "You're all caught up") }
+                if !work.attention.isEmpty {
+                    Section("Needs you") { ForEach(work.attention) { AttentionRow(item: $0) } }
+                }
                 if !work.forms.isEmpty {
                     Section("Forms to fill in") { ForEach(work.forms) { FormRow(form: $0) } }
                 }
@@ -133,6 +141,7 @@ private struct CalendarList: View {
         let allDay: Bool
         let color: Color
         let cardId: String?
+        var eventId: String? = nil
     }
 
     var body: some View {
@@ -146,6 +155,8 @@ private struct CalendarList: View {
                         ForEach(days[day]!.sorted { ($0.allDay ? 0 : 1, $0.date) < ($1.allDay ? 0 : 1, $1.date) }) { entry in
                             if let card = entry.cardId {
                                 NavigationLink(value: Route.card(id: card)) { row(entry) }
+                            } else if let event = entry.eventId {
+                                NavigationLink(value: Route.calendarEvent(id: event)) { row(entry) }
                             } else {
                                 row(entry)
                             }
@@ -181,7 +192,7 @@ private struct CalendarList: View {
         let eventEntries = calendarEvents.filter { $0.startsAt >= start && $0.startsAt < end }.map {
             Entry(id: "event-\($0.id)", date: $0.startsAt, title: $0.title,
                   detail: [$0.location?.nonEmpty, $0.project?.name].compactMap { $0 }.joined(separator: " · ").nonEmpty,
-                  allDay: $0.allDay == true, color: Color(hex: $0.color) ?? .clusterAccent, cardId: nil)
+                  allDay: $0.allDay == true, color: Color(hex: $0.color) ?? .clusterAccent, cardId: nil, eventId: $0.id)
         }
         let dueEntries = assignments.flatMap(\.cards).filter { $0.done != true }.compactMap { card -> Entry? in
             guard let due = card.dueDate, due >= start, due < end else { return nil }

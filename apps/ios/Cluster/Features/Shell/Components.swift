@@ -180,6 +180,18 @@ enum Route: Hashable {
     case inventory
     case asset(id: String)
     case inventoryApprovals
+    case time
+    case calendarEvent(id: String)
+    case approvals
+    case approval(id: String)
+    case policies
+    case policy(id: String)
+    case onboarding(id: String)
+    case myRecords
+    case record(id: String)
+    case downloads
+    case formReviews
+    case formResponse(formId: String, responseId: String)
 
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
@@ -225,6 +237,18 @@ struct RouteView: View {
             case .inventory: InventoryView()
             case let .asset(id): AssetView(assetID: id)
             case .inventoryApprovals: InventoryApprovalsView()
+            case .time: TimeView()
+            case let .calendarEvent(id): CalendarEventView(eventId: id)
+            case .approvals: ApprovalsView()
+            case let .approval(id): ApprovalDetailView(approvalId: id)
+            case .policies: PoliciesView()
+            case let .policy(id): PoliciesView(policyId: id)
+            case let .onboarding(id): OnboardingView(assignmentId: id)
+            case .myRecords: MyRecordsView()
+            case let .record(id): RecordDetailView(recordId: id)
+            case .downloads: DownloadsView()
+            case .formReviews: FormReviewsView()
+            case let .formResponse(formId, responseId): FormResponseView(formId: formId, responseId: responseId)
             }
     }
 }

@@ -9,6 +9,8 @@ struct MeView: View {
     @State private var enrolling = false
     @State private var enrollPin = ""
     @State private var faceError: String?
+    @State private var appearOffline = false
+    @State private var presenceError: String?
 
     var body: some View {
         NavigationStack {
@@ -22,19 +24,45 @@ struct MeView: View {
                             .listRowBackground(Color.clear)
                     }
                 }
-                Section {
-                    NavigationLink { StatusEditor() } label: {
-                        LabeledContent {
-                            Text(model.user?.statusMessage?.nonEmpty ?? StatusEditor.options.first { $0.0 == model.user?.status }?.1 ?? "Available").lineLimit(1)
-                        } label: {
-                            Label {
-                                Text("Status")
-                            } icon: {
-                                Image(systemName: "circle.fill").foregroundStyle(StatusEditor.options.first { $0.0 == model.user?.status }?.2 ?? .green)
+                Section("Presence") {
+                    ForEach(StatusEditor.options, id: \.0) { option in
+                        Button { Task { await setAvailability(option.0) } } label: {
+                            HStack {
+                                Circle().fill(option.2).frame(width: 10, height: 10)
+                                Text(option.1).foregroundStyle(.primary)
+                                Spacer()
+                                if (model.user?.status ?? "available") == option.0 {
+                                    Image(systemName: "checkmark").foregroundStyle(Color.clusterAccent).fontWeight(.semibold)
+                                }
                             }
                         }
+                        .tint(.primary)
                     }
-                    NavigationLink { ProfileEditor() } label: { Label("Profile", systemImage: "person.crop.circle") }
+                    Toggle(isOn: Binding(get: { appearOffline }, set: { on in Task { await setVisibility(offline: on) } })) {
+                        Label("Appear offline", systemImage: appearOffline ? "icloud.slash" : "icloud")
+                    }
+                    NavigationLink { StatusEditor() } label: {
+                        LabeledContent {
+                            Text(model.user?.statusMessage?.nonEmpty ?? "None").lineLimit(1)
+                        } label: {
+                            Label("Status message", systemImage: "text.bubble")
+                        }
+                    }
+                }
+                Section("Account") {
+                    if let me = model.user?.id {
+                        NavigationLink(value: Route.person(id: me)) { Label("My profile", systemImage: "person.crop.circle") }
+                    }
+                    NavigationLink { ProfileEditor() } label: { Label("Edit profile", systemImage: "pencil") }
+                    NavigationLink(value: Route.myRecords) { Label("My records", systemImage: "person.text.rectangle") }
+                    NavigationLink(value: Route.policies) { Label("Policies", systemImage: "checkmark.seal") }
+                    NavigationLink(value: Route.downloads) { Label("Downloads", systemImage: "arrow.down.circle") }
+                    NavigationLink(value: Route.people) { Label("People", systemImage: "person.2") }
+                    if model.user?.isAdmin == true {
+                        NavigationLink(value: Route.approvals) { Label("Approvals", systemImage: "checkmark.circle") }
+                    }
+                }
+                Section {
                     NavigationLink { NotificationSettingsView() } label: { Label("Notifications", systemImage: "bell.badge") }
                     NavigationLink { ChatPrivacyView() } label: { Label("Chat privacy", systemImage: "hand.raised") }
                     if FaceUnlock.available {
@@ -44,8 +72,11 @@ struct MeView: View {
                             Label("\(FaceUnlock.name) instead of PIN", systemImage: FaceUnlock.name == "Touch ID" ? "touchid" : "faceid")
                         }
                     }
+                } header: {
+                    Text("Settings")
                 } footer: {
                     if let faceError { Text(faceError).foregroundStyle(.red) }
+                    else if let presenceError { Text(presenceError).foregroundStyle(.red) }
                 }
                 Section("Server") {
                     LabeledContent("Connected to", value: model.serverHost)
@@ -73,6 +104,12 @@ struct MeView: View {
                 Button("Sign out", role: .destructive) { Task { await model.signOut() } }
             }
             .onAppear { faceOn = FaceUnlock.isOn(model.api) }
+            .task {
+                struct Presence: Decodable { struct Body: Decodable { let connectionVisibility: String? }; let presence: Body }
+                let current = try? await model.client.get("/api/me/presence", as: Presence.self)
+                appearOffline = current?.presence.connectionVisibility == "invisible"
+            }
+            .clusterRoutes()
             .alert("Turn on \(FaceUnlock.name)", isPresented: $enrolling) {
                 SecureField("PIN", text: $enrollPin).keyboardType(.numberPad)
                 Button("Cancel", role: .cancel) { enrollPin = "" }
@@ -87,6 +124,32 @@ struct MeView: View {
             } message: {
                 Text("Enter your PIN once. After that \(FaceUnlock.name) confirms clocking in and out, showing licence keys and closing projects.")
             }
+        }
+    }
+}
+
+extension MeView {
+    /// Presence changes save at once, like the web's account menu.
+    fileprivate func setAvailability(_ availability: String) async {
+        presenceError = nil
+        do {
+            try await model.client.call("PATCH", "/api/me/presence", ["availability": availability])
+            await model.refreshUser()
+        } catch {
+            presenceError = error.localizedDescription
+        }
+    }
+
+    fileprivate func setVisibility(offline: Bool) async {
+        presenceError = nil
+        let before = appearOffline
+        appearOffline = offline
+        do {
+            try await model.client.call("PATCH", "/api/me/presence", ["connectionVisibility": offline ? "invisible" : "visible"])
+            await model.refreshUser()
+        } catch {
+            appearOffline = before
+            presenceError = error.localizedDescription
         }
     }
 }
