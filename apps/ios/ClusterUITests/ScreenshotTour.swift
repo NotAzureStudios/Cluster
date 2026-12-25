@@ -164,7 +164,12 @@ final class ScreenshotTour: XCTestCase {
         add(shot)
     }
 
-    private func tab(_ name: String) { _ = tap(app.tabBars.buttons[name]) }
+    private func tab(_ name: String) {
+        let button = app.tabBars.buttons[name]
+        // Scrolling down shrinks the bar to one icon; tapping it opens the bar again.
+        if !button.waitForExistence(timeout: 3) { app.swipeDown(); if !button.exists { app.tabBars.firstMatch.tap() } }
+        _ = tap(button)
+    }
 
     /// A tab at its first screen: tapping the selected tab again pops to it.
     private func root(_ name: String) {
