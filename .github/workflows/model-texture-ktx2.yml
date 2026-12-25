@@ -1,0 +1,44 @@
+name: 3D model KTX2 textures
+
+on:
+  pull_request:
+    branches: [development]
+    paths:
+      - 'apps/server/src/core/model-texture-compression.ts'
+      - 'tools/scripts/build-basisu-runtime.ps1'
+      - 'tools/scripts/cluster-ktx2-model-texture-tests.mjs'
+      - '.github/workflows/model-texture-ktx2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ktx2-model-textures:
+    # Builds the pinned basisu encoder the installer ships (Windows: MSVC with
+    # OpenCL delay-loaded) and runs the GLB rewrite against it.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.20.0'
+      - name: Build pinned Basis Universal encoder
+        shell: pwsh
+        run: ./tools/scripts/build-basisu-runtime.ps1 -Destination "$env:RUNNER_TEMP/basisu"
+      - name: Compress a test model's textures
+        shell: pwsh
+        env:
+          CLUSTER_KTX2_TEST_REQUIRE_TOOL: '1'
+        run: |
+          $file = if ($IsWindows) { 'basisu.exe' } else { 'basisu' }
+          $env:CLUSTER_BASISU_PATH = Join-Path $env:RUNNER_TEMP "basisu/$file"
+          node --disable-warning=ExperimentalWarning tools/scripts/cluster-ktx2-model-texture-tests.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'KTX2 model texture tests failed' }

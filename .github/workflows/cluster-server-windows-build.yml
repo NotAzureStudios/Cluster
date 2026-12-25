@@ -130,43 +130,9 @@ jobs:
       - name: Build pinned Basis Universal texture encoder
         shell: pwsh
         run: |
-          # basisu (Apache-2.0, Binomial LLC) compresses 3D model textures to
-          # KTX2 for the Library viewer. Built from a pinned upstream commit with
-          # OpenCL so a GPU driver can speed up encoding. OpenCL.dll is
-          # delay-loaded: the Server passes -opencl only when the driver installed
-          # it, so the encoder still runs on machines without one.
-          $ErrorActionPreference = 'Stop'
-          $commit = '9bebe16726b3a61c8c213eeee3b7cffb462ef34e' # tag v2_50
-          $source = Join-Path $env:RUNNER_TEMP 'basis_universal'
-          $build = Join-Path $env:RUNNER_TEMP 'basisu-build'
-          git init -q $source
-          git -C $source fetch -q --depth 1 https://github.com/BinomialLLC/basis_universal.git $commit
-          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the pinned Basis Universal source' }
-          git -C $source -c advice.detachedHead=false checkout -q FETCH_HEAD
-          if ((git -C $source rev-parse HEAD).Trim() -ne $commit) { throw 'Basis Universal source commit mismatch' }
-          cmake -S $source -B $build -A x64 -DBASISU_OPENCL=ON -DBASISU_EXAMPLES=OFF -DBASISU_BUILD_PYTHON=OFF `
-            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
-            '-DCMAKE_EXE_LINKER_FLAGS=/DELAYLOAD:OpenCL.dll delayimp.lib'
-          if ($LASTEXITCODE -ne 0) { throw 'Basis Universal configure failed' }
-          cmake --build $build --config Release --target basisu --parallel
-          if ($LASTEXITCODE -ne 0) { throw 'Basis Universal build failed' }
-          $exe = Get-ChildItem -LiteralPath (Join-Path $source 'bin') -Recurse -File -Filter 'basisu.exe' | Select-Object -First 1
-          if ($null -eq $exe) { throw 'basisu.exe was not produced' }
-          $destination = 'bin/runtime/basisu'
-          New-Item -ItemType Directory -Force -Path "$destination/LICENSES" | Out-Null
-          Copy-Item -LiteralPath $exe.FullName -Destination "$destination/basisu.exe"
-          Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination "$destination/LICENSE.txt"
-          Copy-Item -LiteralPath (Join-Path $source 'NOTICE') -Destination "$destination/NOTICE.txt"
-          Copy-Item -Path (Join-Path $source 'LICENSES/*') -Destination "$destination/LICENSES"
-          Copy-Item -LiteralPath (Join-Path $source 'OpenCL/license.txt') -Destination "$destination/LICENSES/OpenCL-headers.txt"
-          Set-Content -LiteralPath "$destination/SOURCE.txt" -Value "Basis Universal v2.50 (Apache-2.0), unmodified, built from https://github.com/BinomialLLC/basis_universal/tree/$commit"
-          # The encoder must start and compress on this runner, which has no GPU.
-          $version = (& "$destination/basisu.exe" -version) -join "`n"
-          if ($LASTEXITCODE -ne 0 -or $version -notmatch 'Basis Universal' -or $version -notmatch 'OpenCL') { throw "basisu.exe did not start: $version" }
-          $probe = Join-Path $env:RUNNER_TEMP 'basisu-probe.ktx2'
-          & "$destination/basisu.exe" -ktx2 -etc1s -srgb -mipmap -output_file $probe -file (Join-Path $source 'test_files/kodim01.png') | Out-Null
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $probe) -or (Get-Item -LiteralPath $probe).Length -lt 1024) { throw 'basisu.exe could not compress a test texture' }
-          Write-Host $version
+          # basisu (Apache-2.0) compresses 3D model textures to KTX2. Built from a
+          # pinned commit into bin/runtime/basisu with its license files.
+          ./tools/scripts/build-basisu-runtime.ps1
       - name: Build complete precompiled Windows Server installer
         shell: pwsh
         env:
