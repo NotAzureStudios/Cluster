@@ -170,6 +170,7 @@ export function createClusterOpenApiSpec(clusterVersion: string) {
       "/api/admin/operations/api-tools": { get: operation("Inspect passive per-tool API traffic plus cached canonical dependency readiness; no per-route network probing", { tags: ["Diagnostics"] }) },
       "/api/admin/operations/api-tools/check": { post: operation("Run a throttled, admin-only check of fixed in-process service dependencies; no caller-defined URL", { tags: ["Diagnostics"] }) },
       "/api/admin/operations/acceleration/compatibility-check": { post: operation("Check only the configured Redis-compatible acceleration backend for temporary-key, Lua, and Pub/Sub commands; no caller-supplied host", { tags: ["Diagnostics"] }) },
+      "/api/admin/operations/ffmpeg-self-test": { post: operation("Re-run the fixed FFmpeg GPU self-test (tiny local encodes, decodes and filters); no caller-supplied input", { tags: ["Diagnostics"] }) },
       "/api/admin/operations/maintenance/preflight": { get: operation("Read bounded maintenance readiness evidence without initiating any transition, restart, update, or mutation", { tags: ["Diagnostics", "Jobs"] }) },
       "/api/admin/operations/maintenance/windows": { get: operation("Preview saved DST-aware weekly maintenance windows without performing or authorizing a service operation", { tags: ["Diagnostics", "Jobs"] }) },
       "/api/admin/operations/storage-lifecycle": { get: operation("Read the current cached storage lifecycle snapshot without executing maintenance", { tags: ["Diagnostics", "Storage"] }) },

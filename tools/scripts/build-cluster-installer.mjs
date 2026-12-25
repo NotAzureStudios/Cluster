@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { isDesktopOnlyDistributionPath } from './cluster-distribution-scope.mjs';
 import {validStableServerRelease} from './cluster-server-release-sequence.mjs';
 import { stampedFiles } from './cluster-stamp-release.mjs';
+import { bundledRuntimeRequiredArtifacts } from './fetch-bundled-runtime.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const installer=path.join(root,'tools','installer');
 const embedded=path.join(installer,'assets','bundled-source.zip');
@@ -25,10 +26,13 @@ const requiredRuntime=[
  'bin/Cluster Server.exe','bin/cluster-host.exe','bin/cluster-update-helper.exe',
  'bin/cluster-workstation-service.exe','bin/runtime/git/cmd/git.exe','bin/runtime/git-lfs/git-lfs.exe',
  'bin/runtime/whisper/cpu/whisper-cli.exe','bin/runtime/whisper/cuda/whisper-cli.exe',
+ 'bin/runtime/realesrgan/realesrgan-ncnn-vulkan.exe','bin/runtime/realesrgan/vcomp140.dll','bin/runtime/realesrgan/models/realesrgan-x4plus.param','bin/runtime/realesrgan/models/realesrgan-x4plus.bin','bin/runtime/realesrgan/models/realesrgan-x4plus-anime.param','bin/runtime/realesrgan/models/realesrgan-x4plus-anime.bin',
  'tools/scripts/cluster-rc-preflight.mjs',
  'tools/scripts/cluster-rc-smoke.mjs','tools/scripts/cluster-rc-runtime-admission.mjs',
  // Basis Universal texture encoder (Apache-2.0) for KTX2 model textures.
- 'bin/runtime/basisu/basisu.exe','bin/runtime/basisu/LICENSE.txt','bin/runtime/basisu/NOTICE.txt'
+ 'bin/runtime/basisu/basisu.exe','bin/runtime/basisu/LICENSE.txt','bin/runtime/basisu/NOTICE.txt',
+ // Third-party tools under bin/runtime (FFmpeg and later ones), one config each.
+ ...bundledRuntimeRequiredArtifacts()
 ];
 const excludedFolders=new Set(prebuilt?['.git','.cache','__pycache__']:['node_modules','.git','.cache','dist','build','.next','coverage','__pycache__']);
 function omit(rel) {

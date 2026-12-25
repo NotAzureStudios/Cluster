@@ -1,4 +1,5 @@
 import type { MediaToolStatus } from "./media-processing.js";
+import { ffmpegSelfTestSummary, type FfmpegSelfTest } from "./ffmpeg-self-test.js";
 
 type Worker = { hostname: string; selectedAcceleration: string | null; online: boolean };
 export type VideoAcceleration = {
@@ -10,6 +11,8 @@ export type VideoAcceleration = {
   /** Why the GPU isn't used, when a fix is in reach. */
   reason: string | null;
   workers: Array<{ hostname: string; encoder: string | null; online: boolean }>;
+  /** The saved first-run self-test of this server's FFmpeg, or null before it has run. */
+  selfTest: { testedAt: string; bundled: boolean; summary: string | null; checks: FfmpegSelfTest["checks"] } | null;
 };
 
 const ENCODERS: Record<string, string> = { nvenc: "NVENC", amf: "AMD AMF", qsv: "Intel Quick Sync", videotoolbox: "VideoToolbox", software: "CPU" };
@@ -18,7 +21,7 @@ const ENCODERS: Record<string, string> = { nvenc: "NVENC", amf: "AMD AMF", qsv: 
  * One answer to "is video work using the GPU?": Library previews run on this
  * server's FFmpeg, review encodes on media workers.
  */
-export function videoAccelerationStatus(input: { server: MediaToolStatus | null; workers: Worker[]; gpuDevices: number }): VideoAcceleration {
+export function videoAccelerationStatus(input: { server: MediaToolStatus | null; workers: Worker[]; gpuDevices: number; selfTest?: FfmpegSelfTest | null }): VideoAcceleration {
   const server = input.server;
   const nvidia = input.gpuDevices > 0;
   // accelerationProfiles only lists encoders that passed a test encode on this machine.
@@ -36,5 +39,6 @@ export function videoAccelerationStatus(input: { server: MediaToolStatus | null;
     mode, encode: hardware ? ENCODERS[hardware] || hardware : anyFfmpeg ? "CPU" : null,
     gpuDecode: server?.thumbnailAcceleration === "cuda" && (nvidia || Boolean(server?.accelerationProfiles.includes("nvenc"))), gpuTonemap: Boolean(server?.gpuTonemap), reason,
     workers: online.slice(0, 8).map((worker) => ({ hostname: worker.hostname, encoder: worker.selectedAcceleration ? ENCODERS[worker.selectedAcceleration] || worker.selectedAcceleration : null, online: true })),
+    selfTest: input.selfTest ? { testedAt: input.selfTest.testedAt, bundled: input.selfTest.bundled, summary: ffmpegSelfTestSummary(input.selfTest), checks: input.selfTest.checks } : null,
   };
 }

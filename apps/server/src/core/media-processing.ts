@@ -18,6 +18,7 @@ import { mediaGpuSettings, type MediaGpuSettings } from "./media-gpu-settings.js
 import { runMediaProcess as runProcess, type MediaCancellationCheck as CancellationCheck } from "./media-process-runtime.js";
 import { extractWaveformData as extractWaveform } from "./media-waveform-runtime.js";
 import { captureMediaCommand as captureCommand } from "./media-probe-runtime.js";
+import { executableCandidates } from "./media-tool-paths.js";
 import {
   hashMediaFile,
   mediaArtifactFilePath,
@@ -64,19 +65,6 @@ type ProgressUpdate = (progress: number, message: string) => Promise<void>;
 const MAX_CAPTURE_BYTES = 2 * 1024 * 1024;
 const require = createRequire(import.meta.url);
 
-function workspaceRoot(cwd = process.cwd()) {
-  if (path.basename(cwd) === "server" && path.basename(path.dirname(cwd)) === "apps") return path.resolve(cwd, "../..");
-  return cwd;
-}
-
-function executableCandidate(name: "ffmpeg" | "ffprobe", cwd = process.cwd()) {
-  const explicit = String(process.env[name === "ffmpeg" ? "CLUSTER_FFMPEG_PATH" : "CLUSTER_FFPROBE_PATH"] || "").trim();
-  if (explicit) return explicit;
-  const file = process.platform === "win32" ? `${name}.exe` : name;
-  const bundled = path.join(workspaceRoot(cwd), "runtime", "ffmpeg", "bin", file);
-  return bundled;
-}
-
 async function executableExists(candidate: string) {
   if (!path.isAbsolute(candidate)) return false;
   try { await fs.access(candidate); return true; } catch { return false; }
@@ -84,8 +72,10 @@ async function executableExists(candidate: string) {
 
 
 async function resolveTool(name: "ffmpeg" | "ffprobe", cwd = process.cwd()) {
-  const candidate = executableCandidate(name, cwd);
-  const command = await executableExists(candidate) ? candidate : name;
+  let command: string = name;
+  for (const candidate of executableCandidates(name, cwd)) {
+    if (await executableExists(candidate)) { command = candidate; break; }
+  }
   try {
     const output = await captureCommand(command, ["-version"]);
     return { path: command, version: output.split(/\r?\n/)[0]?.slice(0, 240) || null };

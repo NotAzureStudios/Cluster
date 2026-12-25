@@ -138,7 +138,7 @@ function sameFormatNoChange(preset: MediaConversionPreset, extension: string) {
   if (preset.options.codec === "copy") return true;
   // Video presets re-encode, so the same container can still mean a new codec or size.
   if (preset.group === "video") return false;
-  const changes = ["maxSize", "coverWidth", "loudness", "channels"].some((key) => preset.options[key] != null);
+  const changes = ["maxSize", "coverWidth", "loudness", "channels", "scale"].some((key) => preset.options[key] != null);
   return !changes;
 }
 
