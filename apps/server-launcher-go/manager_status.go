@@ -208,28 +208,42 @@ func accessRow(f managerFacts) managerRow {
 }
 
 func problemsRow(f managerFacts) managerRow {
-	row := managerRow{Title: "No problems today", Action: "Server log"}
+	row := managerRow{Title: "Problems", Detail: "None today"}
 	if f.Recovery != nil {
-		row.Title, row.Tone = "Cluster stopped unexpectedly", toneBad
-		row.Detail = "Starting it again now"
-		if f.Recovery.NextAt.After(f.Now.Add(3 * time.Second)) { row.Detail = "Starting it again at " + f.Recovery.NextAt.Local().Format("3:04 PM") }
+		row.Tone, row.Action = toneBad, "Show in log"
+		row.Detail = fmt.Sprintf("Cluster stopped unexpectedly. Try %d, starting it again ", f.Recovery.Attempt)
+		if f.Recovery.NextAt.After(f.Now.Add(3 * time.Second)) { row.Detail += "at " + f.Recovery.NextAt.Local().Format("3:04 PM") } else { row.Detail += "now" }
 		return row
 	}
 	if f.Failure != "" {
-		row.Title, row.Detail, row.Tone = "Cluster didn't start", f.Failure, toneBad
+		row.Detail, row.Tone, row.Action = "Cluster didn't start: "+f.Failure, toneBad, "Show in log"
 		return row
 	}
 	if f.Overview == nil || len(f.Overview.Problems) == 0 { return row }
-	open := 0
-	for _, problem := range f.Overview.Problems { if problem.Open { open++ } }
-	latest := f.Overview.Problems[0]
-	row.Title = plural(len(f.Overview.Problems), "problem") + " today"
-	row.Detail = latest.Title
-	if latest.Count > 1 { row.Detail += fmt.Sprintf(" (%d times)", latest.Count) }
-	row.Detail += ", " + lowerFirst(dayAndTime(latest.At, f.Now))
-	row.Tone = toneOff
-	if open > 0 { row.Tone = toneWarn }
+	row.Tone, row.Action = toneOff, "Show in log"
+	parts := []string{}
+	for _, problem := range f.Overview.Problems {
+		if problem.Open { row.Tone = toneWarn }
+		part := problem.Title
+		if problem.Count > 1 { part += fmt.Sprintf(" (%d times)", problem.Count) }
+		parts = append(parts, part+", "+lowerFirst(dayAndTime(problem.At, f.Now)))
+	}
+	row.Detail = strings.Join(parts, "  ·  ")
 	return row
+}
+
+// updateButtonLabel spells out the updates action, which sits with the main
+// buttons rather than on its line.
+func updateButtonLabel(action string) string {
+	switch action {
+	case "Check": return "Check for updates"
+	case "Update": return "Download update"
+	case "Install": return "Install update"
+	case "Set up": return "Set up updates"
+	case "Fix it": return "Fix updates"
+	case "Try again": return "Try update again"
+	}
+	return action
 }
 
 // worstRow is what the tray icon shows, and which row it's about.

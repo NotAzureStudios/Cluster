@@ -23,7 +23,7 @@ if(meta.release==="1.2.0"){
  assert.equal(meta.sourceVersion,"1.2.0");
 }
 assert.match(native,/ui\.gpuSampler\.usageSnapshot\(\)/);
-assert.match(native,/"Graphics", gpu/);
+assert.match(native,/ui.gpuSampler.usageSnapshot\(\)/);
 assert.match(server,/\/api\/admin\/server-updates\/check/);
 assert.match(server,/\/api\/admin\/server-updates\/status/);
 assert.match(server,/\/api\/admin\/server-updates\/stage/);

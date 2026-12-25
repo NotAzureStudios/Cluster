@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -58,7 +59,7 @@ func followServerLog(path string, stop <-chan struct{}, emit func(string)) {
 }
 
 // readableLogLine turns a line of the Server's log into one a person can read:
-// local time, then the message. Structured lines keep the reason, not the rest.
+// local time, the message and its reason, then the other fields.
 func readableLogLine(line string) (text string, severity serverLogSeverity) {
 	stamp := ""
 	if when, rest, found := strings.Cut(line, " "); found {
@@ -76,6 +77,7 @@ func readableLogLine(line string) (text string, severity serverLogSeverity) {
 			if at, err := entry.Time.Int64(); err == nil && at > 0 { stamp = time.UnixMilli(at).Local().Format("3:04:05 PM") }
 			message := entry.Msg
 			if reason := logReason(entry.Err, entry.Error); reason != "" && !strings.Contains(message, reason) { message += ": " + reason }
+			message += logFields(line)
 			level, _ := entry.Level.Int64()
 			switch {
 			case level >= 50: severity = logError
@@ -86,6 +88,25 @@ func readableLogLine(line string) (text string, severity serverLogSeverity) {
 		}
 	}
 	return strings.TrimSpace(stamp + "  " + line), classifyLogSeverity(line)
+}
+
+// logFields is everything else a structured line carries, as name=value.
+func logFields(line string) string {
+	var fields map[string]any
+	if json.Unmarshal([]byte(line), &fields) != nil { return "" }
+	for _, known := range []string{"level", "time", "msg", "err", "error", "pid", "hostname", "reqId", "v"} { delete(fields, known) }
+	names := make([]string, 0, len(fields))
+	for name := range fields { names = append(names, name) }
+	sort.Strings(names)
+	text := ""
+	for _, name := range names {
+		value, err := json.Marshal(fields[name])
+		if err != nil || string(value) == "null" { continue }
+		shown := strings.Trim(string(value), `"`)
+		if len(shown) > 300 { shown = shown[:300] + "…" }
+		text += "  " + name + "=" + shown
+	}
+	return text
 }
 
 func logReason(candidates ...json.RawMessage) string {

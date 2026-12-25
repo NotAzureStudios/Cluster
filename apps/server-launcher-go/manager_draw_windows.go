@@ -325,7 +325,7 @@ func (c *canvas) button(b panelButton, width, height int32, theme panelTheme, fo
 	}
 	if pressed && !disabled { face = blend(face, theme.background, 0.25); if b.kind != buttonNormal { edge = face } }
 	if disabled { ink = theme.faint; if b.kind == buttonPrimary { face, edge = theme.surface, theme.border } }
-	radius := int32(9)
+	radius := int32(4)
 	if b.kind == buttonClose { radius = height / 2 }
 	c.fillRound(area, radius, face)
 	c.strokeRound(area, radius, edge, 1)

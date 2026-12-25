@@ -2,9 +2,9 @@
 
 package main
 
-// The Server Manager's window: how the server is, the buttons you need, and one
-// line each for updates, backups, storage, outside access and today's problems,
-// with the fix beside it. Graphs, the log and tools stay behind a click.
+// The Server Manager's window: everything about the server on one plain screen.
+// State, performance, ports and graphics, the buttons, one line each for
+// updates, backups, storage, outside access and today's problems, then the log.
 import (
 	"fmt"
 	"os"
@@ -43,10 +43,13 @@ const (
 	idResetSignIn  = 1057
 	idPicked       = 1100 // first item of a pick-one menu
 
-	managerWidth    = 620
-	managerMinWidth = 540
-	managerMargin   = 24
-	logMinHeight    = 240
+	managerWidth     = 1040
+	managerHeight    = 820
+	managerMinWidth  = 760
+	managerMargin    = 24
+	managerRowHeight = 26
+	managerRowLabel  = 150
+	logMinHeight     = 190
 )
 
 type panelNotice struct {
@@ -78,7 +81,7 @@ type windowsControlPanel struct {
 	windowIcon                                uintptr
 	darkFieldBrush                            uintptr
 
-	performanceVisible, logVisible, commandVisible, problemsOnly bool
+	performanceVisible, commandVisible, problemsOnly bool
 
 	mu     sync.Mutex
 	facts  managerFacts
@@ -170,10 +173,10 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 		name   string
 	}{
 		{&ui.noticeAccept, idNoticeAccept, buttonPrimary, "", ""}, {&ui.noticeCancel, idNoticeCancel, buttonNormal, "Not now", "Not now"}, {&ui.noticeClose, idNoticeClose, buttonClose, "", "Dismiss"},
-		{&ui.openWeb, idOpenWeb, buttonPrimary, "Open Cluster", "Open Cluster"}, {&ui.start, idStart, buttonPrimary, "Start", "Start Cluster"},
+		{&ui.openWeb, idOpenWeb, buttonNormal, "Open Cluster", "Open Cluster"}, {&ui.start, idStart, buttonNormal, "Start", "Start Cluster"},
 		{&ui.restart, idRestart, buttonNormal, "Restart", "Restart Cluster"}, {&ui.stop, idStop, buttonNormal, "Stop", "Stop Cluster"},
-		{&ui.fix, idFix, buttonNormal, "Fix it", "Check everything and fix it"}, {&ui.more, idMore, buttonMore, "", "More"},
-		{&ui.rowAction[rowUpdates], idRowAction + int(rowUpdates), buttonLink, "", ""}, {&ui.rowAction[rowBackup], idRowAction + int(rowBackup), buttonLink, "", ""},
+		{&ui.fix, idFix, buttonNormal, "Fix it", "Check everything and fix it"}, {&ui.more, idMore, buttonNormal, "More", "More"},
+		{&ui.rowAction[rowUpdates], idRowAction + int(rowUpdates), buttonNormal, "", ""}, {&ui.rowAction[rowBackup], idRowAction + int(rowBackup), buttonLink, "", ""},
 		{&ui.rowAction[rowStorage], idRowAction + int(rowStorage), buttonLink, "", ""}, {&ui.rowAction[rowAccess], idRowAction + int(rowAccess), buttonLink, "", ""},
 		{&ui.rowAction[rowProblems], idRowAction + int(rowProblems), buttonLink, "", ""},
 		{&ui.logProblems, idLogProblems, buttonToggle, "Problems only", "Show problems only"}, {&ui.copyLogs, idCopyLogs, buttonToggle, "Copy", "Copy the log"}, {&ui.openFolder, idOpenLogs, buttonToggle, "Folder", "Open the log folder"},
@@ -200,7 +203,7 @@ func (ui *windowsControlPanel) useDPI(dpi int32) {
 	ui.dpi = dpi
 	for _, font := range []uintptr{ui.fonts.title, ui.fonts.strong, ui.fonts.body, ui.fonts.small, ui.fonts.mono} { if font != 0 { procDeleteObject.Call(font) } }
 	font := func(size, weight int32, face string) uintptr { return createWindowsFont(-scaled(size, dpi), weight, face) }
-	ui.fonts = panelFonts{title: font(25, 700, clusterFontFace()), strong: font(14, 600, "Segoe UI"), body: font(14, 400, "Segoe UI"), small: font(13, 400, "Segoe UI"), mono: font(13, 400, "Consolas")}
+	ui.fonts = panelFonts{title: font(24, 600, "Segoe UI"), strong: font(13, 600, "Segoe UI"), body: font(13, 400, "Segoe UI"), small: font(13, 400, "Segoe UI"), mono: font(14, 400, "Consolas")}
 	procSendMessageW.Call(ui.logEdit, wmSetFont, ui.fonts.mono, 1)
 	procSendMessageW.Call(ui.commandEdit, wmSetFont, ui.fonts.body, 1)
 }
@@ -223,7 +226,7 @@ func (ui *windowsControlPanel) currentNotice() *panelNotice {
 // arrange places everything for a window this wide, and reports how tall the
 // content is. Rows grow when what they have to say doesn't fit on one line.
 func (ui *windowsControlPanel) arrange(width, height int32) int32 {
-	rows, facts := ui.snapshotRows()
+	rows, _ := ui.snapshotRows()
 	notice := ui.currentNotice()
 	state, _ := ui.controller.snapshot()
 	place := func(handle uintptr, visible bool, x, y, w, h int32) {
@@ -232,7 +235,7 @@ func (ui *windowsControlPanel) arrange(width, height int32) int32 {
 		procShowWindow.Call(handle, swShow)
 	}
 	right := width - managerMargin
-	y := int32(90)
+	y := int32(112)
 
 	ui.measuring(func(c *canvas) {
 		ui.places.notice = winRect{}
@@ -257,63 +260,58 @@ func (ui *windowsControlPanel) arrange(width, height int32) int32 {
 		if notice == nil { place(ui.noticeClose, false, 0, 0, 0, 0) }
 		if notice == nil || notice.accept == "" { place(ui.noticeAccept, false, 0, 0, 0, 0); place(ui.noticeCancel, false, 0, 0, 0, 0) }
 
+		ui.places.performance = winRect{}
+		if ui.performanceVisible {
+			ui.places.performance = winRect{managerMargin, y, right, y + 148}
+			y += 158
+		}
+
 		x := int32(managerMargin)
 		next := func(handle uintptr, visible bool, w int32) {
-			place(handle, visible, x, y, w, 36)
+			place(handle, visible, x, y, w, 34)
 			if visible { x += w + 8 }
 		}
 		stoppable := state == panelStarting || state == panelRunning || state == panelStopping
 		// Only when it's something the checks can repair, unlike a full drive.
 		fixable := state == panelError || rows[rowProblems].Tone >= toneWarn || rows[rowUpdates].Tone >= toneWarn
 		next(ui.start, !stoppable, 96)
-		next(ui.openWeb, stoppable, 128)
-		next(ui.restart, stoppable, 90)
-		next(ui.stop, stoppable, 78)
-		next(ui.fix, fixable, 78)
-		place(ui.more, true, right-40, y, 40, 36)
-		y += 52
+		next(ui.stop, stoppable, 96)
+		next(ui.restart, true, 96)
+		next(ui.openWeb, true, 124)
+		next(ui.fix, fixable, 96)
+		place(ui.more, true, right-96, y, 96, 34)
+		update := updateButtonLabel(rows[rowUpdates].Action)
+		ui.setButton(ui.rowAction[rowUpdates], update, update)
+		place(ui.rowAction[rowUpdates], update != "", right-96-8-150, y, 150, 34)
+		y += 46
 
 		for i, row := range rows {
-			detailWidth := right - managerMargin - 32 - 110
-			h := int32(56)
-			if row.Detail == "" { h = 48 }
-			if _, textHeight := c.measure(ui.fonts.small, row.Detail, detailWidth); textHeight > 22 { h = 38 + min(textHeight, 90) }
+			h := int32(managerRowHeight)
+			if _, textHeight := c.measure(ui.fonts.small, row.Detail, right-managerMargin-managerRowLabel-110); textHeight > 20 { h = 8 + min(textHeight, 72) }
 			ui.places.rows[i] = winRect{managerMargin, y, right, y + h}
-			if row.Action != "" {
-				actionWidth, _ := c.measure(ui.fonts.strong, row.Action, 200)
-				ui.setButton(ui.rowAction[i], row.Action, row.Action+": "+row.Title)
-				place(ui.rowAction[i], true, right-actionWidth-16, y+(h-32)/2, actionWidth+24, 32)
-			} else { place(ui.rowAction[i], false, 0, 0, 0, 0) }
+			if rowKind(i) != rowUpdates {
+				if row.Action != "" {
+					actionWidth, _ := c.measure(ui.fonts.strong, row.Action, 200)
+					ui.setButton(ui.rowAction[i], row.Action, row.Action+": "+row.Title)
+					place(ui.rowAction[i], true, right-actionWidth-16, y+1, actionWidth+16, managerRowHeight-2)
+				} else { place(ui.rowAction[i], false, 0, 0, 0, 0) }
+			}
 			y += h
 		}
 	})
-	_ = facts
 
-	ui.places.performance = winRect{}
-	if ui.performanceVisible {
-		ui.places.performance = winRect{managerMargin, y + 12, right, y + 132}
-		y += 136
-	}
-	ui.places.log = winRect{}
-	if ui.logVisible {
-		top := y + 14
-		bottom := max(height-managerMargin, top+logMinHeight)
-		place(ui.openFolder, true, right-66, top, 66, 28)
-		place(ui.copyLogs, true, right-66-60, top, 56, 28)
-		place(ui.logProblems, true, right-66-60-114, top, 110, 28)
-		ui.places.log = winRect{managerMargin, top, right, bottom}
-		logBottom := bottom
-		if ui.commandVisible {
-			place(ui.runCommand, true, right-72, bottom-34, 72, 34)
-			place(ui.commandEdit, true, managerMargin+12, bottom-26, right-managerMargin-72-32, 20)
-			logBottom -= 44
-		}
-		place(ui.logEdit, true, managerMargin+10, top+44, right-managerMargin-14, logBottom-top-52)
-		y = top + logMinHeight
-	}
-	for _, handle := range []uintptr{ui.openFolder, ui.copyLogs, ui.logProblems, ui.logEdit} { if !ui.logVisible { place(handle, false, 0, 0, 0, 0) } }
-	for _, handle := range []uintptr{ui.commandEdit, ui.runCommand} { if !ui.logVisible || !ui.commandVisible { place(handle, false, 0, 0, 0, 0) } }
-	ui.places.bottom = y + 18
+	top := y + 8
+	bottom := max(height-managerMargin, top+logMinHeight)
+	place(ui.openFolder, true, right-66, top, 66, 26)
+	place(ui.copyLogs, true, right-66-60, top, 56, 26)
+	place(ui.logProblems, true, right-66-60-114, top, 110, 26)
+	ui.places.log = winRect{managerMargin, top, right, bottom}
+	logBottom := bottom
+	place(ui.runCommand, ui.commandVisible, right-72, bottom-34, 72, 34)
+	place(ui.commandEdit, ui.commandVisible, managerMargin+12, bottom-26, right-managerMargin-72-32, 20)
+	if ui.commandVisible { logBottom -= 42 }
+	place(ui.logEdit, true, managerMargin+6, top+34, right-managerMargin-8, logBottom-top-38)
+	ui.places.bottom = top + logMinHeight + managerMargin
 	return ui.places.bottom
 }
 
@@ -332,12 +330,12 @@ func (ui *windowsControlPanel) relayout() {
 	for handle := range ui.buttons { procInvalidateRect.Call(handle, 0, 0) }
 }
 
-// fit makes the window as tall as its content. With the log open the window can
-// be any height, so it only grows when it has to.
+// fit grows the window when its content needs more room. The log takes whatever
+// is left, so it never shrinks by itself.
 func (ui *windowsControlPanel) fit() {
 	width, height := ui.clientSize()
 	needed := ui.arrange(width, height)
-	if zoomed, _, _ := procIsZoomed.Call(ui.hwnd); zoomed == 0 && (needed > height || (!ui.logVisible && needed != height)) {
+	if zoomed, _, _ := procIsZoomed.Call(ui.hwnd); zoomed == 0 && needed > height {
 		var window, client winRect
 		procGetWindowRect.Call(ui.hwnd, uintptr(unsafe.Pointer(&window)))
 		procGetClientRect.Call(ui.hwnd, uintptr(unsafe.Pointer(&client)))
@@ -404,54 +402,68 @@ func (ui *windowsControlPanel) draw(c *canvas, width, height int32) {
 	right := width - managerMargin
 	c.fill(winRect{right: width + 1, bottom: height + 1}, t.background)
 	rows, facts := ui.snapshotRows()
-	title, tone := ui.headline(rows)
-	c.circle(managerMargin, 30, 14, t.tone(tone))
-	c.text(ui.fonts.title, winRect{managerMargin + 26, 18, right - 140, 54}, t.text, textLeft|textMiddle|textOneLine|textEllipsis, title)
-	if facts.Running && facts.Overview != nil && facts.Recovery == nil {
-		people := "Nobody online"
-		if n := facts.Overview.People; n == 1 { people = "1 person online" } else if n > 1 { people = fmt.Sprintf("%d people online", n) }
-		c.text(ui.fonts.small, winRect{right - 150, 22, right, 52}, t.muted, textRight|textMiddle|textOneLine, people)
-	}
-	about := []string{}
-	if facts.Overview != nil && facts.Overview.Address != "" { about = append(about, hostOf(facts.Overview.Address)) }
-	about = append(about, facts.Release)
-	_, _, _, started, activity := ui.controller.runtimeDetails()
-	if facts.Running && facts.Recovery == nil { if up := upFor(started, facts.Now); up != "" { about = append(about, up) } } else if facts.Starting && activity != "" { about = append(about, activity) }
-	c.text(ui.fonts.small, winRect{managerMargin + 26, 54, right, 78}, t.muted, textLeft|textMiddle|textOneLine|textEllipsis, strings.Join(about, "  ·  "))
+	state, tone := ui.headline(rows)
+	_, lastError, _, started, activity := ui.controller.runtimeDetails()
+	line := func(font uintptr, left, top, edge int32, ink uint32, value string) { c.text(font, winRect{left, top, edge, top + 20}, ink, textLeft|textMiddle|textOneLine|textEllipsis, value) }
+
+	side := right - 360
+	c.text(ui.fonts.title, winRect{managerMargin, 16, side - 16, 50}, t.text, textLeft|textMiddle|textOneLine|textEllipsis, "Cluster Server")
+	version := "Version " + facts.Release
+	if facts.Overview != nil && facts.Overview.Address != "" { version += "  ·  " + facts.Overview.Address }
+	line(ui.fonts.small, managerMargin, 52, side-16, t.muted, version)
+	c.circle(side, 27, 10, t.tone(tone))
+	line(ui.fonts.strong, side+20, 22, right, t.text, state)
+	line(ui.fonts.small, side, 48, right, t.muted, ui.stateDetail(facts, lastError, activity))
+	line(ui.fonts.small, managerMargin, 82, right, t.text, ui.summary(facts, started))
 
 	if notice := ui.currentNotice(); notice != nil && ui.places.notice.bottom > 0 {
 		r := ui.places.notice
-		c.fillRound(r, 12, ui.noticeSurface(notice))
+		c.fillRound(r, 4, ui.noticeSurface(notice))
 		textRightEdge := r.right - 14
 		if notice.accept == "" { textRightEdge -= 34 }
 		c.text(ui.fonts.body, winRect{r.left + 14, r.top + 13, textRightEdge, r.bottom}, t.text, textLeft|textWrap, notice.text)
 	}
 	for i, row := range rows {
 		r := ui.places.rows[i]
-		c.fill(winRect{r.left, r.top, r.right, r.top}, t.border)
-		textTop := r.top + 10
-		iconTop := r.top + 19
-		if row.Detail == "" { textTop, iconTop = r.top+14, r.top+15 }
-		c.toneIcon(r.left, iconTop, 18, row.Tone, t)
-		textRightEdge := r.right - 110
-		c.text(ui.fonts.strong, winRect{r.left + 32, textTop, textRightEdge, textTop + 20}, t.text, textLeft|textOneLine|textEllipsis, row.Title)
-		ink := t.muted
+		c.toneIcon(r.left, r.top+6, 14, row.Tone, t)
+		line(ui.fonts.strong, r.left+22, r.top+3, r.left+managerRowLabel, t.text, row.Title)
+		ink := t.text
 		if row.Tone == toneBad { ink = t.bad }
-		c.text(ui.fonts.small, winRect{r.left + 32, textTop + 19, textRightEdge, r.bottom - 6}, ink, textLeft|textWrap|textEllipsis, row.Detail)
+		c.text(ui.fonts.small, winRect{r.left + managerRowLabel, r.top + 5, r.right - 110, r.bottom}, ink, textLeft|textWrap|textEllipsis, row.Detail)
 	}
 	if ui.performanceVisible { ui.drawPerformance(c, ui.places.performance) }
-	if ui.logVisible {
-		r := ui.places.log
-		c.text(ui.fonts.strong, winRect{r.left, r.top, r.right, r.top + 28}, t.text, textLeft|textMiddle|textOneLine, "Server log")
-		bottom := r.bottom
-		if ui.commandVisible {
-			c.fillRound(winRect{r.left, bottom - 34, r.right - 80, bottom}, 9, t.surface)
-			c.strokeRound(winRect{r.left, bottom - 34, r.right - 80, bottom}, 9, t.border, 1)
-			bottom -= 44
-		}
-		c.fillRound(winRect{r.left, r.top + 36, r.right, bottom}, 10, t.surface)
-		c.strokeRound(winRect{r.left, r.top + 36, r.right, bottom}, 10, t.border, 1)
+	r := ui.places.log
+	c.text(ui.fonts.strong, winRect{r.left, r.top, r.right, r.top + 26}, t.text, textLeft|textMiddle|textOneLine, "Logs")
+	bottom := r.bottom
+	if ui.commandVisible {
+		c.fillRound(winRect{r.left, bottom - 34, r.right - 80, bottom}, 4, t.surface)
+		c.strokeRound(winRect{r.left, bottom - 34, r.right - 80, bottom}, 4, t.border, 1)
+		bottom -= 42
 	}
+	c.fillRound(winRect{r.left, r.top + 30, r.right, bottom}, 4, t.surface)
+	c.strokeRound(winRect{r.left, r.top + 30, r.right, bottom}, 4, t.border, 1)
+}
+
+// stateDetail is the line under the state: what the service and Cluster say.
+func (ui *windowsControlPanel) stateDetail(facts managerFacts, lastError, activity string) string {
+	switch {
+	case facts.Running && facts.Service: return "Windows Service running  ·  " + firstText(ui.controller.serviceReadinessSummary(), "checking application readiness")
+	case facts.Running: return "Running in this window"
+	case facts.Starting: return firstText(activity, "Starting")
+	case lastError != "": return lastError
+	}
+	return firstText(activity, "Server is stopped")
+}
+
+func (ui *windowsControlPanel) summary(facts managerFacts, started time.Time) string {
+	parts := []string{}
+	if facts.Running { if up := upFor(started, facts.Now); up != "" { parts = append(parts, "Up "+strings.TrimPrefix(up, "up ")) } }
+	if sample := ui.lastResourceSnapshot; sample.DiskTotalBytes > 0 {
+		parts = append(parts, fmt.Sprintf("CPU %d%%", int(sample.CPUPercent+0.5)), fmt.Sprintf("Memory %d%%", int(sample.MemoryPercent)), formatBytesCompact(sample.DiskFreeBytes)+" free")
+		if sample.ServerMemoryBytes > 0 { parts = append(parts, "Cluster uses "+formatBytesCompact(sample.ServerMemoryBytes)) }
+	}
+	if facts.Running && facts.Overview != nil { parts = append(parts, fmt.Sprintf("%d online", facts.Overview.People)) }
+	return strings.Join(parts, "  ·  ")
 }
 
 func (ui *windowsControlPanel) noticeSurface(notice *panelNotice) uint32 {
@@ -460,28 +472,35 @@ func (ui *windowsControlPanel) noticeSurface(notice *panelNotice) uint32 {
 
 func (ui *windowsControlPanel) drawPerformance(c *canvas, r winRect) {
 	t := ui.theme
-	c.fill(winRect{r.left, r.top - 12, r.right, r.top - 12}, t.border)
 	sample := ui.lastResourceSnapshot
-	gpu, gpuKnown := ui.gpuSampler.usageSnapshot()
-	diskUsed := 0
-	if sample.DiskTotalBytes > 0 { diskUsed = int(float64(sample.DiskTotalBytes-sample.DiskFreeBytes)*100/float64(sample.DiskTotalBytes) + 0.5) }
-	meters := []struct {
+	line := func(left, y, edge int32, ink uint32, value string) { c.text(ui.fonts.small, winRect{left, y, edge, y + 20}, ink, textLeft|textOneLine|textEllipsis, value) }
+	bar := func(left, y, width int32, percent int) {
+		c.fill(winRect{left, y, left + width, y + 10}, t.border)
+		if filled := width * int32(min(max(percent, 0), 100)) / 100; filled > 0 { c.fill(winRect{left, y, left + filled, y + 10}, t.accent) }
+	}
+	line(r.left, r.top, r.right, t.muted, "PERFORMANCE  ·  CPU / memory / disk every 5s  ·  GPU every 30s")
+	diskUsed, disk := 0, "--"
+	if sample.DiskTotalBytes > 0 {
+		diskUsed = int(float64(sample.DiskTotalBytes-sample.DiskFreeBytes)*100/float64(sample.DiskTotalBytes) + 0.5)
+		disk = formatBytesCompact(sample.DiskFreeBytes) + " free / " + formatBytesCompact(sample.DiskTotalBytes)
+	}
+	column := (r.right - r.left - 32) / 3
+	for i, meter := range []struct {
 		label   string
 		percent int
-	}{{"Processor", int(sample.CPUPercent + 0.5)}, {"Memory", int(sample.MemoryPercent)}, {"Disk used", diskUsed}, {"Graphics", gpu}}
-	half := (r.right - r.left - 24) / 2
-	for i, meter := range meters {
-		x, y := r.left+int32(i%2)*(half+24), r.top+int32(i/2)*38
-		value := fmt.Sprintf("%d%%", min(max(meter.percent, 0), 100))
-		if i == 3 && !gpuKnown { value, meter.percent = "Not available", 0 }
-		c.text(ui.fonts.small, winRect{x, y, x + half, y + 20}, t.muted, textLeft|textOneLine, meter.label)
-		c.text(ui.fonts.small, winRect{x, y, x + half, y + 20}, t.text, textRight|textOneLine, value)
-		c.fillRound(winRect{x, y + 22, x + half, y + 28}, 3, t.border)
-		if filled := half * int32(min(max(meter.percent, 0), 100)) / 100; filled > 5 { c.fillRound(winRect{x, y + 22, x + filled, y + 28}, 3, t.accent) }
+	}{{fmt.Sprintf("CPU  %d%%", int(sample.CPUPercent+0.5)), int(sample.CPUPercent + 0.5)}, {fmt.Sprintf("System memory  %d%%", int(sample.MemoryPercent)), int(sample.MemoryPercent)}, {"Disk  " + disk, diskUsed}} {
+		x := r.left + int32(i)*(column+16)
+		line(x, r.top+22, x+column, t.text, meter.label)
+		bar(x, r.top+44, column, meter.percent)
 	}
-	line := ui.lastPortsSummary
-	if sample.ServerMemoryBytes > 0 { line = "Cluster uses " + formatBytesCompact(sample.ServerMemoryBytes) + "  ·  " + line }
-	c.text(ui.fonts.small, winRect{r.left, r.top + 84, r.right, r.top + 106}, t.muted, textLeft|textOneLine|textEllipsis, line)
+	memory := "--"
+	if sample.ServerMemoryBytes > 0 { memory = formatBytesCompact(sample.ServerMemoryBytes) }
+	line(r.left, r.top+62, r.right, t.text, "Cluster process memory  "+memory)
+	line(r.left, r.top+82, r.right, t.text, ui.lastPortsSummary)
+	line(r.left, r.top+102, r.right, t.text, ui.gpuSampler.snapshot())
+	gpu, known := ui.gpuSampler.usageSnapshot()
+	if !known { gpu = 0 }
+	bar(r.left, r.top+126, r.right-r.left, gpu)
 }
 
 func (ui *windowsControlPanel) drawButton(lParam uintptr) bool {
@@ -613,14 +632,14 @@ func (ui *windowsControlPanel) sampleResources() {
 	ui.gpuSampler.poll()
 	// Listing every listener isn't free, so the ports are read at most every 5 s.
 	if ui.lastPortsAt.IsZero() || time.Since(ui.lastPortsAt) >= 5*time.Second || ui.lastPortsPID != pid {
-		ui.lastPortsAt, ui.lastPortsPID, ui.lastPortsSummary = time.Now(), pid, "Ports couldn't be read"
+		ui.lastPortsAt, ui.lastPortsPID, ui.lastPortsSummary = time.Now(), pid, "Ports: unavailable"
 		if owners, err := nativeListenerOwners(); err == nil {
 			if plan, configErr := configuredNativeNetwork(ui.controller.options.root); configErr == nil {
 				describe := func(label string, port int) string {
-					for _, listener := range owners { if listener.Port == port { return fmt.Sprintf("%s %d", label, port) } }
-					return fmt.Sprintf("%s %d closed", label, port)
+					for _, listener := range owners { if listener.Port == port { return fmt.Sprintf("%s :%d PID %d", label, port, listener.PID) } }
+					return fmt.Sprintf("%s :%d not listening", label, port)
 				}
-				ui.lastPortsSummary = describe("Web", plan.WebPort) + ", " + describe("API", plan.PublicAPIPort) + ", " + describe("database", plan.PrivatePostgresPort)
+				ui.lastPortsSummary = describe("Web", plan.WebPort) + "  |  " + describe("API", plan.PublicAPIPort) + "  |  " + describe("PostgreSQL", plan.PrivatePostgresPort)
 			}
 		}
 	}
@@ -754,7 +773,7 @@ func (ui *windowsControlPanel) showMoreMenu() {
 		menuItem{},
 		menuItem{id: idSettings, title: "Settings…", disabled: state == panelStarting || state == panelStopping},
 		menuItem{id: idOpenFolder, title: "Open server folder"},
-		menuItem{id: idToggleCommand, title: "Run a command", checked: ui.logVisible && ui.commandVisible},
+		menuItem{id: idToggleCommand, title: "Run a command", checked: ui.commandVisible},
 		menuItem{},
 		menuItem{id: idPerformanceToggle, title: "Show performance", checked: ui.performanceVisible},
 		menuItem{id: idThemeToggle, title: "Dark", checked: ui.darkMode},
@@ -856,7 +875,7 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		return 0
 	case wmGetMinMaxInfo:
 		info := (*[10]int32)(unsafe.Pointer(lParam))
-		info[6], info[7] = scaled(managerMinWidth, ui.dpi), scaled(420, ui.dpi)
+		info[6], info[7] = scaled(managerMinWidth, ui.dpi), scaled(max(420, ui.places.bottom+40), ui.dpi)
 		return 0
 	case wmSetCursor:
 		ui.hover(wParam)
@@ -996,17 +1015,16 @@ func (ui *windowsControlPanel) command(id int) {
 	case idRowAction + int(rowStorage): c.OpenWeb("storage")
 	case idRowAction + int(rowAccess): c.TestOutsideAccess()
 	case idRowAction + int(rowProblems):
-		ui.logVisible = !ui.logVisible
-		ui.fit()
-		if ui.logVisible { procSendMessageW.Call(ui.logEdit, wmVScroll, sbBottom, 0) }
+		ui.problemsOnly = true
+		ui.renderLogHistory()
+		procInvalidateRect.Call(ui.logProblems, 0, 0)
 	case idLogProblems:
 		ui.problemsOnly = !ui.problemsOnly
 		ui.renderLogHistory()
 		procInvalidateRect.Call(ui.logProblems, 0, 0)
 	case idCopyLogs: ui.copyVisibleLogs()
 	case idToggleCommand:
-		ui.commandVisible = !(ui.commandVisible && ui.logVisible)
-		if ui.commandVisible { ui.logVisible = true }
+		ui.commandVisible = !ui.commandVisible
 		ui.fit()
 		if ui.commandVisible { procSetFocus.Call(ui.commandEdit) }
 	case idRunCommand:
@@ -1068,11 +1086,16 @@ func runWindowsControlPanel(options launcherOptions) error {
 		if errno, ok := err.(syscall.Errno); !ok || errno != 1410 { return fmt.Errorf("could not register Cluster Server window class: %v", err) }
 	}
 	hwnd, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(utf16("Cluster Server"))),
-		wsOverlappedWin|wsClipChildren, 160, 90, managerWidth, 560, 0, 0, instance, 0)
+		wsOverlappedWin|wsClipChildren, 120, 40, managerWidth, managerHeight, 0, 0, instance, 0)
 	if hwnd == 0 { return fmt.Errorf("could not create Cluster Server control panel: %v", err) }
 	ui.hwnd = hwnd
 	ui.dpi = windowDPI(hwnd)
-	procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(scaled(managerWidth, ui.dpi)), uintptr(scaled(560, ui.dpi)), swpNoMove|swpNoZOrder|swpNoActivate)
+	// As big as it likes to be, or as the screen allows.
+	var screen winRect
+	user32.NewProc("SystemParametersInfoW").Call(0x30, 0, uintptr(unsafe.Pointer(&screen))) // SPI_GETWORKAREA
+	w, h := scaled(managerWidth, ui.dpi), scaled(managerHeight, ui.dpi)
+	if screen.right > screen.left { w, h = min(w, screen.right-screen.left), min(h, screen.bottom-screen.top) }
+	procSetWindowPos.Call(hwnd, 0, uintptr(screen.left+max(0, (screen.right-screen.left-w)/2)), uintptr(screen.top+max(0, (screen.bottom-screen.top-h)/2)), uintptr(w), uintptr(h), swpNoZOrder|swpNoActivate)
 	taskbarID, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16("TaskbarCreated"))))
 	ui.taskbarCreatedMessage = uint32(taskbarID)
 	if ui.windowIcon != 0 {

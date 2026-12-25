@@ -209,7 +209,7 @@ type nativePanelPreferences struct {
 }
 
 func nativePerformanceEnabled(prefs nativePanelPreferences) bool {
-	return prefs.PerformanceView != nil && *prefs.PerformanceView
+	return prefs.PerformanceView == nil || *prefs.PerformanceView
 }
 
 func nativePanelPreferencesPath(root string) string {

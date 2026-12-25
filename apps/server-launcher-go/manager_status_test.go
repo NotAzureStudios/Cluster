@@ -42,8 +42,8 @@ func TestWhatNeedsAPersonShowsWithItsFix(t *testing.T) {
 		"backups off":        {func(f *managerFacts) { f.Overview.Backup.Problem = "Automatic backups are off." }, rowBackup, toneWarn, "Automatic backups are off · last today", "Restore"},
 		"filling up":         {func(f *managerFacts) { f.Overview.Storage.FullInDays = &days }, rowStorage, toneWarn, "full in about 3 weeks", "Clean up"},
 		"unreachable":        {func(f *managerFacts) { f.Overview.Access.Problem = "It didn't answer." }, rowAccess, toneWarn, "didn't answer", "Test"},
-		"crashed":            {func(f *managerFacts) { f.Recovery = &serviceRecoveryState{Attempt: 3, NextAt: now.Add(5 * time.Minute)} }, rowProblems, toneBad, "Starting it again at 12:05 PM", "Server log"},
-		"didn't start":       {func(f *managerFacts) { f.Running, f.Failure = false, "The database is missing." }, rowProblems, toneBad, "database is missing", "Server log"},
+		"crashed":            {func(f *managerFacts) { f.Recovery = &serviceRecoveryState{Attempt: 3, NextAt: now.Add(5 * time.Minute)} }, rowProblems, toneBad, "Try 3, starting it again at 12:05 PM", "Show in log"},
+		"didn't start":       {func(f *managerFacts) { f.Running, f.Failure = false, "The database is missing." }, rowProblems, toneBad, "database is missing", "Show in log"},
 	} {
 		facts := goodServer(now)
 		test.change(&facts)
@@ -108,6 +108,7 @@ func TestTheServersOwnLogIsFollowedAndReadable(t *testing.T) {
 
 	text, severity := readableLogLine(`2026-12-25T09:00:00Z {"level":50,"time":1766653200000,"msg":"Backup failed","err":{"message":"disk full","stack":"x"},"reqId":"1"}`)
 	if !strings.HasSuffix(text, "  Backup failed: disk full") || severity != logError || strings.Contains(text, "reqId") { t.Fatalf("%q %v", text, severity) }
+	if text, _ := readableLogLine(`{"level":30,"time":1766653200000,"msg":"done","reqId":"1","ms":12,"job":"thumb"}`); !strings.HasSuffix(text, "  done  job=thumb  ms=12") { t.Fatalf("%q", text) }
 	if text, severity := readableLogLine("2026-12-25T09:00:00Z API and web readiness confirmed"); !strings.HasSuffix(text, "  API and web readiness confirmed") || severity == logError { t.Fatalf("%q", text) }
 	if text, _ := readableLogLine("plain"); text != "plain" { t.Fatal(text) }
 }

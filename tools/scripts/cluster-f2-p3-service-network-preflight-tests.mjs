@@ -65,7 +65,7 @@ ok(ui.includes('go func()'),'readiness is async, does not block message loop');
 ok(ui.includes('serviceProbePending'),'one in-flight check');
 ok(ui.includes('10*time.Second'),'poll throttle');
 ok(ui.includes('"Running, not answering"'),'service state distinct from readiness');
-ok(ui.includes('"Cluster uses "')&&ui.includes('{"Processor"'),'host-wide measurements kept apart from what Cluster uses');
+ok(ui.includes('"Cluster uses "')&&ui.includes('"System memory'),'host-wide measurements kept apart from what Cluster uses');
 ok(existsSync(path.join(base,'apps/server-launcher-go/network_preflight_linux.go')),'Linux compilation stub for development');
 ok(tcp.includes('func parseTCPListenerOwners('),'kernel listener row parser');
 ok(tcp.includes('binary.BigEndian.Uint16'),'port endian decoded accurately');

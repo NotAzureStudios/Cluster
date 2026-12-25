@@ -9,9 +9,9 @@ import (
     "testing"
 )
 
-func TestPerformanceStaysOutOfTheWayAndRemembersChoice(t *testing.T) {
-    if nativePerformanceEnabled(nativePanelPreferences{}) {
-        t.Fatal("performance must be hidden until it's asked for")
+func TestPerformanceShowsUntilHiddenAndRemembersChoice(t *testing.T) {
+    if !nativePerformanceEnabled(nativePanelPreferences{}) {
+        t.Fatal("performance must show on first run")
     }
     disabled := false
     enabled := true
@@ -22,8 +22,8 @@ func TestPerformanceStaysOutOfTheWayAndRemembersChoice(t *testing.T) {
         t.Fatal("explicitly enabled dashboard must remain visible")
     }
     root := t.TempDir()
-    if nativePerformanceEnabled(loadNativePanelPreferences(root)) {
-        t.Fatal("missing native preferences should leave performance hidden")
+    if !nativePerformanceEnabled(loadNativePanelPreferences(root)) {
+        t.Fatal("missing native preferences should show performance")
     }
     for _, visible := range []bool{false, true} {
         prefs := nativePanelPreferences{Configured: true, PerformanceView: &visible}

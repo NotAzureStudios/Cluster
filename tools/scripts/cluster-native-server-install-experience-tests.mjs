@@ -10,14 +10,14 @@ const wizard = read("packages/renderer/src/features/application/modules/Applicat
 let passed = 0;
 function check(label, test) { test(); passed++; console.log("PASS " + label); }
 
-check("Performance stays behind the menu until someone asks for it", () => {
+check("Performance shows until someone hides it", () => {
   assert.match(prefs, /PerformanceView\s+\*bool\s+\x60json:"performanceView,omitempty"\x60/);
-  assert.match(prefs, /return prefs\.PerformanceView != nil && \*prefs\.PerformanceView/);
+  assert.match(prefs, /return prefs\.PerformanceView == nil \|\| \*prefs\.PerformanceView/);
   assert.match(ui, /performanceVisible: nativePerformanceEnabled\(prefs\)/);
   assert.match(ui, /prefs\.PerformanceView = &visible/);
 });
 check("Processor, memory, disk and graphics each have a meter", () => {
-  for (const name of ['"Processor"', '"Memory"', '"Disk used"', '"Graphics"']) assert.ok(ui.includes(`{${name}, `), name);
+  for (const name of ['"CPU  %d%%"', '"System memory  %d%%"', '"Disk  " + disk', 'r.right-r.left, gpu)']) assert.ok(ui.includes(name), name);
   assert.match(ui, /ui\.lastPortsSummary/);
 });
 check("Existing five and thirty second sampling budgets are unchanged", () => {
