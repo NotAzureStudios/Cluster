@@ -75,6 +75,23 @@ await check("H.264 exports use the GPU encoder when asked and keep 8-bit 4:2:0",
   assert.equal(nvenc.at(-1), "out.mp4");
 });
 
+await check("HEVC exports use NVENC, Quick Sync or x265 and never touch review copies", () => {
+  const options = mediaConversionPreset("video.hevc-2160").options;
+  const nvenc = conversionVideoArgs({ sourcePath: "in.mov", outputPath: "out.mp4", profile: "nvenc", options });
+  assert.ok(nvenc.includes("hevc_nvenc") && nvenc.includes("hvc1") && nvenc.includes("yuv420p") && nvenc.includes("main"));
+  const qsv = conversionVideoArgs({ sourcePath: "in.mov", outputPath: "out.mp4", profile: "qsv", options });
+  assert.ok(qsv.includes("hevc_qsv") && qsv.includes("nv12"));
+  const cpu = conversionVideoArgs({ sourcePath: "in.mov", outputPath: "out.mp4", profile: "software", options });
+  assert.ok(cpu.includes("libx265"));
+  const archive = conversionVideoArgs({ sourcePath: "in.mkv", outputPath: "out.mkv", profile: "nvenc", options: { ...mediaConversionPreset("video.hevc-archive").options }, tonemap: "pq" });
+  assert.ok(archive.includes("p010le") && archive.includes("main10") && !archive.includes("hvc1"), "10-bit Main10 in MKV");
+  assert.ok(!archive.join(" ").includes("zscale"), "the archive keeps HDR");
+  assert.ok(archive.includes("0:a?") && archive.includes("copy") && archive.includes("-map_chapters"), "every audio track and chapters are copied");
+  const hevcCpu = conversionVideoArgs({ sourcePath: "in.mov", outputPath: "out.mp4", profile: "software", options: { ...options, bitDepth: 10 } });
+  assert.ok(hevcCpu.includes("yuv420p10le"));
+  assert.ok(BUILTIN_MEDIA_CONVERSION_PRESETS.filter((preset) => preset.options.codec === "hevc").every((preset) => !preset.id.startsWith("review")));
+});
+
 await check("vertical and square copies crop the center before scaling", () => {
   assert.match(conversionVideoFilter({ codec: "h264", frame: "vertical" }, null), /^crop=.*9\/16.*,scale=1080:1920$/);
   assert.match(conversionVideoFilter({ codec: "h264", frame: "square" }, null), /scale=1080:1080$/);

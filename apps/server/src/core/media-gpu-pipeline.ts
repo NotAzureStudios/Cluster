@@ -200,7 +200,7 @@ export async function renderVideoThumbnail(input: {
 
 // Convert menu: export copies people keep, not previews. Pure argument builders.
 
-export type ConversionVideoCodec = "h264" | "vp9" | "prores" | "gif" | "frame" | "copy";
+export type ConversionVideoCodec = "h264" | "hevc" | "vp9" | "prores" | "gif" | "frame" | "copy";
 
 export type ConversionVideoOptions = {
   codec: ConversionVideoCodec;
@@ -217,7 +217,35 @@ export type ConversionVideoOptions = {
   fps?: number | null;
   /** GIFs stop here when no end time was given. */
   maxSeconds?: number | null;
+  /** 10-bit HEVC (Main10) for archive copies. */
+  bitDepth?: 8 | 10 | null;
+  /** Keep HDR as it is instead of converting to SDR (10-bit HEVC only). */
+  keepHdr?: boolean | null;
+  /** Copy every audio track unchanged instead of re-encoding the first one. */
+  copyAudio?: boolean | null;
+  /** Also copy subtitle tracks (MKV only). */
+  copySubtitles?: boolean | null;
 };
+
+/**
+ * HEVC (H.265) for export and archive copies. Review and proxy copies stay
+ * H.264, which every browser plays. NVENC on Turing (GTX 16 series) and
+ * Quick Sync on 8th-gen Intel both encode 8- and 10-bit HEVC.
+ */
+export function hevcCodecArgs(profile: EncodeProfile, quality: string, tenBit = false) {
+  const main = tenBit ? "main10" : "main";
+  if (profile === "nvenc") return ["-c:v", "hevc_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", quality, "-b:v", "0", "-profile:v", main];
+  if (profile === "qsv") return ["-c:v", "hevc_qsv", "-preset", "medium", "-global_quality", quality, "-profile:v", main];
+  if (profile === "amf") return ["-c:v", "hevc_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", quality, "-qp_p", quality, "-profile:v", main];
+  if (profile === "videotoolbox") return ["-c:v", "hevc_videotoolbox", "-q:v", String(Math.max(1, Math.min(100, 100 - Number(quality) * 2))), "-profile:v", main];
+  return ["-c:v", "libx265", "-preset", "medium", "-crf", quality, "-x265-params", "log-level=error", "-profile:v", main];
+}
+
+/** Pixel format each HEVC encoder takes for 8- or 10-bit output. */
+export function hevcPixelFormat(profile: EncodeProfile, tenBit: boolean) {
+  if (!tenBit) return profile === "qsv" ? "nv12" : "yuv420p";
+  return profile === "software" ? "yuv420p10le" : "p010le";
+}
 
 /** -ss before -i (fast, frame-accurate when re-encoding) and -t for the length. */
 export function conversionTrimArgs(startSeconds: number | null | undefined, endSeconds: number | null | undefined, fallbackSeconds?: number | null) {
@@ -251,7 +279,8 @@ export function conversionVideoFilter(options: ConversionVideoOptions, tonemap: 
 }
 
 /** The video codec part of an export. Hardware profiles fall back to software in the caller. */
-export function conversionVideoCodecArgs(codec: ConversionVideoCodec, profile: EncodeProfile, quality: string) {
+export function conversionVideoCodecArgs(codec: ConversionVideoCodec, profile: EncodeProfile, quality: string, tenBit = false) {
+  if (codec === "hevc") return hevcCodecArgs(profile, quality, tenBit);
   if (codec === "h264") return [...encodeCodecArgs(profile, { crf: quality, preset: "medium", fast: false, gpuBound: false }), ...(profile === "software" ? ["-profile:v", "high"] : [])];
   if (codec === "vp9") return ["-c:v", "libvpx-vp9", "-crf", quality, "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "2"];
   if (codec === "prores") return ["-c:v", "prores_ks", "-profile:v", "2", "-vendor", "apl0"];
@@ -285,23 +314,33 @@ export function conversionVideoArgs(input: {
     return ["-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, ...trim.length, "-an", "-filter_complex", `[0:v:0]${base},split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, "-loop", "0", "-map_metadata", "-1", input.outputPath];
   }
   const trim = conversionTrimArgs(input.startSeconds, input.endSeconds);
-  const profile = options.codec === "h264" ? input.profile : "software";
+  const hardware = options.codec === "h264" || options.codec === "hevc";
+  const profile = hardware ? input.profile : "software";
   const quality = boundedQuality(options.quality, options.codec === "vp9" ? 32 : 20, 0, options.codec === "vp9" ? 63 : 51);
-  const filter = conversionVideoFilter(options, tonemap);
-  const pixelFormat = options.codec === "prores" ? "yuv422p10le" : "yuv420p";
-  const audio = options.codec === "prores"
-    ? ["-c:a", "pcm_s16le"]
-    : options.codec === "vp9"
-      ? ["-c:a", "libopus", "-b:a", safeBitrate(options.audioBitrate, "160k")]
-      : ["-c:a", "aac", "-b:a", safeBitrate(options.audioBitrate, "192k"), ...(Number(options.audioRate) > 0 ? ["-ar", String(Math.round(Number(options.audioRate)))] : [])];
+  const tenBit = options.codec === "hevc" && Number(options.bitDepth) === 10;
+  // An HDR archive keeps its HDR; every other copy is converted to SDR.
+  const filter = conversionVideoFilter(options, tenBit && options.keepHdr ? null : tonemap);
+  const pixelFormat = options.codec === "prores" ? "yuv422p10le" : options.codec === "hevc" ? hevcPixelFormat(profile, tenBit) : "yuv420p";
+  const mkv = /\.mkv$/i.test(input.outputPath);
+  const audio = options.copyAudio
+    ? ["-c:a", "copy"]
+    : options.codec === "prores"
+      ? ["-c:a", "pcm_s16le"]
+      : options.codec === "vp9"
+        ? ["-c:a", "libopus", "-b:a", safeBitrate(options.audioBitrate, "160k")]
+        : ["-c:a", "aac", "-b:a", safeBitrate(options.audioBitrate, "192k"), ...(Number(options.audioRate) > 0 ? ["-ar", String(Math.round(Number(options.audioRate)))] : [])];
   return [
     "-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, ...trim.length,
-    "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
+    "-map", "0:v:0", "-map", options.copyAudio ? "0:a?" : "0:a:0?", ...(options.copySubtitles && mkv ? ["-map", "0:s?", "-c:s", "copy"] : []),
+    // Archive copies keep the title, dates and chapters; share copies drop them.
+    "-map_metadata", options.copyAudio ? "0" : "-1", ...(options.copyAudio ? ["-map_chapters", "0"] : []),
     ...(filter ? ["-vf", filter] : []),
-    ...conversionVideoCodecArgs(options.codec, profile, quality),
+    ...conversionVideoCodecArgs(options.codec, profile, quality, tenBit),
     "-pix_fmt", pixelFormat,
+    // Apple players only open HEVC in MP4 when it is tagged hvc1.
+    ...(options.codec === "hevc" && !mkv ? ["-tag:v", "hvc1"] : []),
     ...audio,
-    ...(options.codec === "h264" ? ["-movflags", "+faststart"] : []),
+    ...((options.codec === "h264" || options.codec === "hevc") && !mkv ? ["-movflags", "+faststart"] : []),
     input.outputPath,
   ];
 }

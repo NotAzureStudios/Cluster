@@ -88,7 +88,7 @@ function durationOf(probed: any, startSeconds: number | null, endSeconds: number
 
 /** Hardware encoders first (the one this worker selected), then the CPU. */
 export function conversionEncodeAttempts(tools: MediaToolStatus | null, codec: string): EncodeProfile[] {
-  if (codec !== "h264" || !tools) return ["software"];
+  if ((codec !== "h264" && codec !== "hevc") || !tools) return ["software"];
   const selected = selectedMediaAcceleration(tools);
   return selected === "software" ? ["software"] : [selected, "software"];
 }
@@ -99,9 +99,11 @@ registerMediaConversionExecutor("ffmpeg.video", async (input) => {
   const probed = await probe(tools, input.sourcePath);
   const video = Array.isArray(probed?.streams) ? probed.streams.find((stream: any) => stream?.codec_type === "video" && !stream?.disposition?.attached_pic) : null;
   if (probed && !video) throw Object.assign(new Error("This file has no video track to convert."), { code: "MEDIA_CONVERSION_NO_VIDEO" });
-  const options = input.preset.options as unknown as ConversionVideoOptions;
+  const presetOptions = input.preset.options as unknown as ConversionVideoOptions;
+  // Subtitles copy cleanly only from containers whose subtitle codecs MKV also holds.
+  const options: ConversionVideoOptions = { ...presetOptions, copySubtitles: Boolean(presetOptions.copySubtitles && ["mkv", "webm"].includes(input.sourceExtension)) };
   // HDR game captures and phone clips look washed out in 8-bit copies unless converted to SDR.
-  const tonemap = options.codec !== "copy" && options.codec !== "prores" && tools.hdrTonemap ? hdrTransferOf(video?.color_transfer) : null;
+  const tonemap = options.codec !== "copy" && options.codec !== "prores" && !(options.codec === "hevc" && options.keepHdr) && tools.hdrTonemap ? hdrTransferOf(video?.color_transfer) : null;
   const duration = options.codec === "frame" ? null : durationOf(probed, input.startSeconds, input.endSeconds);
   let lastError: unknown = null;
   for (const profile of conversionEncodeAttempts(tools, options.codec)) {
@@ -113,7 +115,7 @@ registerMediaConversionExecutor("ffmpeg.video", async (input) => {
         command: tools.ffmpegPath, args: withProgress(args), cancellationRequested: cancellation(input.signal), durationSeconds: duration,
         onProgress: (fraction) => input.updateProgress(10 + Math.round(fraction * 80), "Converting"),
       });
-      return { acceleration: profile, notes: tonemap ? ["HDR converted to SDR"] : [] };
+      return { acceleration: profile, notes: [...(tonemap ? ["HDR converted to SDR"] : []), ...(profile === "software" && options.codec === "hevc" && conversionEncodeAttempts(tools, "hevc").length > 1 ? ["The GPU couldn't encode HEVC, so the CPU did"] : [])] };
     } catch (error) {
       if (input.signal.aborted) throw cancelledError();
       lastError = error;
