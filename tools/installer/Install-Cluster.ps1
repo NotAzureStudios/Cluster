@@ -299,6 +299,8 @@ function TestPrebuiltRuntime([string]$source) {
     'bin/cluster-workstation-service.exe',
     'bin/runtime/git/cmd/git.exe',
     'bin/runtime/git-lfs/git-lfs.exe',
+    'bin/runtime/whisper/cpu/whisper-cli.exe',
+    'bin/runtime/whisper/cuda/whisper-cli.exe',
     'tools/scripts/cluster-rc-preflight.mjs',
     'tools/scripts/cluster-rc-smoke.mjs',
     'tools/scripts/cluster-rc-runtime-admission.mjs'

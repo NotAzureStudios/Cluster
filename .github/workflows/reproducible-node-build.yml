@@ -75,6 +75,8 @@ jobs:
         run: node tools/scripts/cluster-upload-client-backpressure-tests.mjs
       - name: Bounded storage preview prefix regression
         run: node tools/scripts/cluster-upload-prefix-memory-tests.mjs
+      - name: Speech captions, chapter titles and description draft regression
+        run: node tools/scripts/cluster-speech-captions-tests.mjs
       - name: Assert compiled outputs exist
         shell: pwsh
         run: |
