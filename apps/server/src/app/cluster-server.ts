@@ -662,7 +662,8 @@ const serverOverview = createServerOverviewRuntime({
   updateNotice: async () => serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings()),
   requestErrors: () => runtimeTelemetry.snapshot().requests.errors,
 });
-registerServerOverviewRoutes({ app, authorization, overview: serverOverview, clusterVersion: CLUSTER_VERSION });
+registerServerOverviewRoutes({ app, authorization, overview: serverOverview, clusterVersion: CLUSTER_VERSION,
+  isOwner: async (request) => (await decorateUserForClient(await getCurrentUser(request)))?.workspaceRole === "owner" });
 registerMetaDiagnosticsRoutes({
   app,
   clusterVersion: CLUSTER_VERSION,

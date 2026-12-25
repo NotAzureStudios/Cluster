@@ -29,7 +29,6 @@ const (
 	updateProgressStartEnv    = "CLUSTER_UPDATE_START"
 	idUpdateProgressClose     = 9101
 	wsUpdateDialog            = 0x00CA0000 // caption, system menu, minimize
-	bsPlainPushButton         = 0x00000000
 )
 
 // launchUpdateProgressWindow copies this executable outside the Server folder
@@ -95,15 +94,32 @@ func updateHandoffDue(status webServerUpdateStatus) bool {
 }
 
 type updateProgressWindow struct {
-	hwnd, title, step, bar, detail, close uintptr
-	root, relaunch                        string
-	started                               time.Time
-	lastChange                            time.Time
-	lastKey                               string
-	finished                              bool
-	relaunched                            bool
-	titleFont                             uintptr
+	hwnd           uintptr
+	root, relaunch string
+	dpi            int32
+	theme          panelTheme
+	fonts          panelFonts
+	accept, close  uintptr
+	hovered        uintptr
+	acceptLabel    string
+	onAccept       func()
+
+	title, step, detail string
+	progress            int32
+	tone                rowTone
+
+	lastChange time.Time
+	lastKey    string
+	asking     bool
+	finished   bool
+	relaunched bool
 }
+
+const (
+	idUpdateProgressAccept = 9102
+	updateWindowWidth      = 500
+	updateWindowHeight     = 216
+)
 
 var activeUpdateProgress *updateProgressWindow
 
@@ -114,49 +130,34 @@ func runUpdateProgressWindow() error {
 		return fmt.Errorf("the updater was started without a Server folder")
 	}
 	launcherRoot = root // where an administrator step leaves its reason if it fails
-	w := &updateProgressWindow{root: root, relaunch: os.Getenv(updateProgressRelaunchEnv), started: time.Now(), lastChange: time.Now()}
-	activeUpdateProgress = w
-	commonControls := winInitCommonControls{dwSize: uint32(unsafe.Sizeof(winInitCommonControls{})), dwICC: 0x20}
-	procInitCommonControlsEx.Call(uintptr(unsafe.Pointer(&commonControls)))
+	useDisplayScaling()
+	w := &updateProgressWindow{root: root, relaunch: os.Getenv(updateProgressRelaunchEnv), lastChange: time.Now(), tone: toneBusy,
+		theme: managerTheme(loadNativePanelPreferences(root).DarkMode), title: "Updating Cluster", step: "Starting", detail: "The Server Manager closes while Cluster updates, and opens again when it's done."}
 	instance, _, _ := procGetModuleHandleW.Call(0)
 	cursor, _, _ := procLoadCursorW.Call(0, 32512)
 	icon := loadClusterServerIcon(root)
 	className := utf16("ClusterServerUpdateProgress")
-	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: syscall.NewCallback(updateProgressWndProc), instance: instance, cursor: cursor, background: colorBtnFace + 1, className: className, icon: icon, iconSmall: icon}
+	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: syscall.NewCallback(updateProgressWndProc), instance: instance, cursor: cursor, className: className, icon: icon, iconSmall: icon}
 	if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		return fmt.Errorf("could not register the updater window: %v", err)
 	}
-	hwnd, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(utf16("Updating Cluster"))), wsUpdateDialog, 200, 160, 480, 220, 0, 0, instance, 0)
+	hwnd, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(utf16("Updating Cluster"))), wsUpdateDialog|wsClipChildren, 220, 160, updateWindowWidth, updateWindowHeight, 0, 0, instance, 0)
 	if hwnd == 0 {
 		return fmt.Errorf("could not open the updater window: %v", err)
 	}
-	w.hwnd = hwnd
-	stock, _, _ := procGetStockObject.Call(defaultGUIFont)
-	w.titleFont = createWindowsFont(-18, 600, "Segoe UI")
-	if w.titleFont == 0 {
-		w.titleFont = stock
-	}
-	if w.title, err = createControl("STATIC", "Updating Cluster", wsChild|wsVisible|ssLeft, 20, 16, 430, 26, hwnd, 0, instance); err != nil {
+	w.hwnd, w.dpi = hwnd, windowDPI(hwnd)
+	font := func(size, weight int32, face string) uintptr { return createWindowsFont(-scaled(size, w.dpi), weight, face) }
+	w.fonts = panelFonts{title: font(21, 700, clusterFontFace()), strong: font(14, 600, "Segoe UI"), body: font(14, 400, "Segoe UI"), small: font(13, 400, "Segoe UI")}
+	if w.accept, err = createControl("BUTTON", "Continue", wsChild|wsTabStop|bsPushButton, 0, 0, 0, 0, hwnd, idUpdateProgressAccept, instance); err != nil {
 		return err
 	}
-	if w.step, err = createControl("STATIC", "Starting…", wsChild|wsVisible|ssLeft, 20, 50, 430, 18, hwnd, 0, instance); err != nil {
+	if w.close, err = createControl("BUTTON", "Close", wsChild|wsTabStop|bsPushButton, 0, 0, 0, 0, hwnd, idUpdateProgressClose, instance); err != nil {
 		return err
 	}
-	if w.bar, err = createControl("msctls_progress32", "", wsChild|wsVisible, 20, 74, 424, 16, hwnd, 0, instance); err != nil {
-		return err
-	}
-	if w.detail, err = createControl("STATIC", "The Server Manager closes while Cluster updates and opens again when it's done.", wsChild|wsVisible|ssLeft, 20, 100, 430, 48, hwnd, 0, instance); err != nil {
-		return err
-	}
-	if w.close, err = createControl("BUTTON", "Close", wsChild|wsTabStop|bsPlainPushButton, 364, 146, 80, 26, hwnd, idUpdateProgressClose, instance); err != nil {
-		return err
-	}
-	procSendMessageW.Call(w.title, wmSetFont, w.titleFont, 1)
-	for _, control := range []uintptr{w.step, w.detail, w.close} {
-		procSendMessageW.Call(control, wmSetFont, stock, 1)
-	}
+	activeUpdateProgress = w
+	applyImmersiveDarkMode(hwnd, w.theme.background == managerTheme(true).background)
+	w.arrange()
 	procShowWindow.Call(hwnd, swShow)
-	procUpdateWindow.Call(hwnd)
 	if os.Getenv(updateProgressStartEnv) == "1" {
 		go w.queue()
 	}
@@ -168,10 +169,54 @@ func runUpdateProgressWindow() error {
 		if int32(result) <= 0 {
 			break
 		}
+		if handled, _, _ := procIsDialogMessage.Call(hwnd, uintptr(unsafe.Pointer(&msg))); handled != 0 {
+			continue
+		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
 	}
 	return nil
+}
+
+// arrange sizes the window to what it has to say.
+func (w *updateProgressWindow) arrange() {
+	const margin, width = 24, updateWindowWidth
+	place := func(handle uintptr, visible bool, x, y, wide int32) {
+		if !visible { procShowWindow.Call(handle, swHide); return }
+		moveWindow(handle, scaled(x, w.dpi), scaled(y, w.dpi), scaled(wide, w.dpi), scaled(34, w.dpi))
+		procShowWindow.Call(handle, swShow)
+	}
+	hdc, _, _ := user32.NewProc("GetDC").Call(w.hwnd)
+	c := &canvas{hdc: hdc, dpi: w.dpi}
+	_, detailHeight := c.measure(w.fonts.small, w.detail, width-margin*2)
+	acceptWidth, _ := c.measure(w.fonts.strong, w.acceptLabel, 300)
+	user32.NewProc("ReleaseDC").Call(w.hwnd, hdc)
+	y := int32(112) + detailHeight + 16
+	place(w.accept, w.onAccept != nil, margin, y, acceptWidth+34)
+	closeX := int32(margin)
+	if w.onAccept != nil { closeX += acceptWidth + 42 }
+	place(w.close, w.finished || w.asking, closeX, y, 84)
+	height := y + 12
+	if w.finished || w.asking { height = y + 34 + margin }
+	var window, client winRect
+	procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&window)))
+	procGetClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(&client)))
+	frameX, frameY := (window.right-window.left)-client.right, (window.bottom-window.top)-client.bottom
+	procSetWindowPos.Call(w.hwnd, 0, 0, 0, uintptr(scaled(width, w.dpi)+frameX), uintptr(scaled(height, w.dpi)+frameY), swpNoMove|swpNoZOrder|swpNoActivate)
+	procInvalidateRect.Call(w.hwnd, 0, 0)
+	for _, handle := range []uintptr{w.accept, w.close} { procInvalidateRect.Call(handle, 0, 0) }
+}
+
+func (w *updateProgressWindow) draw(c *canvas, width, height int32) {
+	const margin = 24
+	t := w.theme
+	c.fill(winRect{right: width + 1, bottom: height + 1}, t.background)
+	c.toneIcon(margin, 25, 18, w.tone, t)
+	c.text(w.fonts.title, winRect{margin + 28, 16, width - margin, 52}, t.text, textLeft|textMiddle|textOneLine|textEllipsis, w.title)
+	c.text(w.fonts.body, winRect{margin, 60, width - margin, 82}, t.text, textLeft|textOneLine|textEllipsis, w.step)
+	c.fillRound(winRect{margin, 90, width - margin, 98}, 4, t.border)
+	if filled := (width - margin*2) * w.progress / 100; filled > 7 { c.fillRound(winRect{margin, 90, margin + filled, 98}, 4, t.tone(w.tone)) }
+	c.text(w.fonts.small, winRect{margin, 112, width - margin, height}, t.muted, textLeft|textWrap, w.detail)
 }
 
 // queue hands the install to the Update Broker. A leftover from an earlier
@@ -180,31 +225,30 @@ func (w *updateProgressWindow) queue() {
 	_, err := queueBrokerSignedServerUpdate(w.root)
 	if errors.Is(err, errServerUpdateNeedsReview) {
 		last := readWebUpdateStatus(w.root)
-		question := "A previous update or restart didn't finish, so Cluster is holding further installs."
-		if last.Message != "" && last.State != "idle" {
-			question += "\r\n\r\nLast update status: " + last.Message
-		}
-		question += "\r\n\r\nClear the unfinished update and install now?"
-		if messageBox(w.hwnd, "Cluster Server Update", question, mbYesNo|mbIconQuestion) != idYes {
-			w.finish("The update was not started.", false)
-			return
-		}
-		err = clearStaleServerUpdate(w.root)
-		if isAccessDenied(err) {
-			// Part of what's left belongs to the updater service.
-			err = runElevatedAndWait(w.hwnd, w.relaunch, "--root", w.root, "--update-clear")
-		}
-		if err == nil {
-			_, err = queueBrokerSignedServerUpdate(w.root)
-		}
+		w.asking, w.tone, w.title, w.step = true, toneWarn, "An earlier update didn't finish", "Clear it and install this one?"
+		w.detail = "Nothing installed is removed."
+		if last.Message != "" && last.State != "idle" { w.detail = last.Message + "\r\n\r\n" + w.detail }
+		w.acceptLabel, w.onAccept = "Clear and install", func() { go w.clearAndQueue() }
+		procPostMessageW.Call(w.hwnd, wmAppState, 0, 0)
+		return
 	}
 	if err != nil {
 		w.finish("The update could not start: "+err.Error(), false)
 	}
 }
 
-func (w *updateProgressWindow) setText(control uintptr, text string) {
-	procSetWindowTextW.Call(control, uintptr(unsafe.Pointer(utf16(text))))
+func (w *updateProgressWindow) clearAndQueue() {
+	err := clearStaleServerUpdate(w.root)
+	if isAccessDenied(err) {
+		// Part of what's left belongs to the updater service.
+		err = runElevatedAndWait(w.hwnd, w.relaunch, "--root", w.root, "--update-clear")
+	}
+	if err == nil {
+		_, err = queueBrokerSignedServerUpdate(w.root)
+	}
+	if err != nil {
+		w.finish("The update could not start: "+err.Error(), false)
+	}
 }
 
 // finish shows the outcome, reopens the Server Manager and lets the window close.
@@ -212,19 +256,16 @@ func (w *updateProgressWindow) finish(message string, ok bool) {
 	if w.finished {
 		return
 	}
-	w.finished = true
+	w.finished, w.asking, w.onAccept = true, false, nil
+	w.tone, w.title, w.step, w.detail = toneBad, "The update didn't finish", "Cluster kept its backup", message
 	if ok {
-		w.setText(w.title, "Cluster is up to date")
-		procSendMessageW.Call(w.bar, pbmSetPos, 100, 0)
-	} else {
-		w.setText(w.title, "The update didn't finish")
+		w.tone, w.title, w.step, w.progress = toneOK, "Done", "Cluster is running", 100
 	}
-	w.setText(w.detail, message)
-	procShowWindow.Call(w.close, swShow)
+	procPostMessageW.Call(w.hwnd, wmAppState, 0, 0)
 	w.reopenManager()
 	if ok {
 		go func() {
-			time.Sleep(4 * time.Second)
+			time.Sleep(6 * time.Second)
 			procPostMessageW.Call(w.hwnd, wmClose, 0, 0)
 		}()
 	}
@@ -243,42 +284,34 @@ func (w *updateProgressWindow) reopenManager() {
 }
 
 func (w *updateProgressWindow) tick() {
-	if w.finished {
+	if w.finished || w.asking {
 		return
 	}
 	status := readWebUpdateStatus(w.root)
 	key := status.State + "|" + status.Step + "|" + fmt.Sprint(status.Progress)
-	if key != w.lastKey {
-		w.lastKey = key
-		w.lastChange = time.Now()
+	if key == w.lastKey {
+		if time.Since(w.lastChange) > 45*time.Minute {
+			w.finish("Nothing has happened for 45 minutes. The server log may say why.", false)
+		}
+		return
 	}
+	w.lastKey, w.lastChange = key, time.Now()
 	if status.WentBack && status.State == "installing" {
-		w.setText(w.title, "Going back to "+status.Release)
+		w.title = "Going back to " + status.Release
 	} else if status.Release != "" && !status.WentBack {
-		w.setText(w.title, "Updating Cluster to "+status.Release)
+		w.title = "Updating to " + status.Release
 	}
 	switch status.State {
 	case "installed":
 		w.finish(firstNonEmpty(status.Message, "Cluster "+status.Release+" is installed and running."), true)
-		return
 	case "blocked", "failed", "recovered":
-		if status.WentBack && status.State == "recovered" {
-			w.finish(status.Message, true)
-			return
-		}
-		w.finish(firstNonEmpty(status.Message, "The update stopped. Cluster kept its backup."), false)
-		return
+		w.finish(firstNonEmpty(status.Message, "The update stopped."), status.WentBack && status.State == "recovered")
 	case "queued":
-		w.setText(w.step, "Waiting for the updater service…")
-		procSendMessageW.Call(w.bar, pbmSetPos, 2, 0)
+		w.step, w.progress = "Waiting for the updater", 2
 	case "installing":
-		step := firstNonEmpty(status.Step, "Installing")
-		w.setText(w.step, fmt.Sprintf("%s · %d%%", step, status.Progress))
-		procSendMessageW.Call(w.bar, pbmSetPos, uintptr(max(2, min(99, status.Progress))), 0)
+		w.step, w.progress = firstNonEmpty(status.Step, "Installing"), int32(max(2, min(99, status.Progress)))
 	}
-	if time.Since(w.lastChange) > 45*time.Minute {
-		w.finish("The update hasn't reported progress for 45 minutes. Check the Server Manager logs.", false)
-	}
+	w.arrange()
 }
 
 func firstNonEmpty(values ...string) string {
@@ -292,30 +325,53 @@ func firstNonEmpty(values ...string) string {
 
 func updateProgressWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	w := activeUpdateProgress
-	switch msg {
-	case wmTimer:
-		if w != nil {
-			w.tick()
-		}
-		return 0
-	case wmCommand:
-		if w != nil && wParam&0xffff == idUpdateProgressClose {
-			procDestroyWindow.Call(hwnd)
-		}
-		return 0
-	case wmClose:
-		// Closing mid-install only hides the window; the install carries on.
-		if w != nil && !w.finished {
-			if messageBox(hwnd, "Updating Cluster", "The update keeps running if you close this window, and the Server Manager reopens when you start it again. Close anyway?", mbYesNo|mbIconQuestion) != idYes {
-				return 0
+	if w != nil && w.hwnd == hwnd {
+		switch msg {
+		case wmPaint:
+			paintBuffered(hwnd, w.dpi, w.draw)
+			return 0
+		case wmEraseBkgnd:
+			return 1
+		case wmSetCursor:
+			if wParam != w.hovered {
+				for _, handle := range []uintptr{w.hovered, wParam} { if handle == w.accept || handle == w.close { procInvalidateRect.Call(handle, 0, 0) } }
+				w.hovered = wParam
 			}
+		case wmDrawItem:
+			dis := (*drawItemStruct)(unsafe.Pointer(lParam))
+			look := panelButton{kind: buttonNormal, label: "Close", behind: w.theme.background}
+			if dis.hwndItem == w.accept { look.kind, look.label = buttonPrimary, w.acceptLabel }
+			paintButton(dis, look, w.theme, w.fonts.strong, w.dpi, w.hovered == dis.hwndItem)
+			return 1
+		case wmAppState:
+			w.arrange()
+			return 0
+		case wmTimer:
+			w.tick()
+			return 0
+		case wmCommand:
+			switch wParam & 0xffff {
+			case idUpdateProgressAccept:
+				accept := w.onAccept
+				w.asking, w.onAccept, w.tone, w.step, w.detail = false, nil, toneBusy, "Clearing the earlier update", ""
+				w.arrange()
+				if accept != nil { accept() }
+			case idUpdateProgressClose, 2:
+				if w.asking { w.reopenManager() }
+				if w.asking || w.finished { procDestroyWindow.Call(hwnd) }
+			}
+			return 0
+		case wmClose:
+			// The install carries on without this window, and the Server Manager
+			// opens again from its own shortcut.
+			if w.asking { w.reopenManager() }
+			procDestroyWindow.Call(hwnd)
+			return 0
+		case wmDestroy:
+			procKillTimer.Call(hwnd, 1)
+			procPostQuitMessage.Call(0)
+			return 0
 		}
-		procDestroyWindow.Call(hwnd)
-		return 0
-	case wmDestroy:
-		procKillTimer.Call(hwnd, 1)
-		procPostQuitMessage.Call(0)
-		return 0
 	}
 	result, _, _ := procDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)
 	return result

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import { managerSource } from "./cluster-manager-source.mjs";
 
 const source = path => readFileSync(path,"utf8");
 const main = source("apps/server-launcher-go/main.go");
 const runtime = source("apps/server-launcher-go/runtime_windows.go");
 const admission = source("apps/server-launcher-go/managed_release_admission.go");
-const panel = source("apps/server-launcher-go/launcher_ui_windows.go");
+const panel = managerSource;
 const service = source("apps/server-launcher-go/windows_service.go");
 const logging = source("apps/server-launcher-go/native_logging.go");
 
@@ -33,7 +34,7 @@ assert.match(panel, /if forceRepair && fileExists/);
 assert.match(runtime, /installerNodeRoot := filepath\.Join\(filepath\.Dir\(root\), "Toolchains"/);
 assert.match(runtime, /managed Cluster Node\.js runtime is missing/);
 assert.match(runtime, /normal startup will not download runtimes/);
-assert.match(panel, /runManagedDatabaseCommandContext\(context\.Background\(\), c\.options\.root, node, env, "doctor"\)/);
+assert.match(panel, /runManagedDatabaseCommandContext\(context\.Background\(\), root, node, readEnvFile\([^\n]*"doctor"\)/);
 
 assert.match(logging, /func rotateNativeSessionLog/);
 assert.match(logging, /func redactNativeLogLine/);
@@ -54,7 +55,7 @@ const offline = source("apps/server-launcher-go/offline_diagnostics.go");
 const provision = source("apps/server-launcher-go/service_provision_windows.go");
 assert.match(main, /flag\.Bool\("diagnose"/);
 assert.match(main, /writeNativeOfflineDiagnostics\(os\.Stdout, report\)/);
-assert.match(panel, /collectNativeOfflineDiagnostics\(c\.options\.root\)/);
+assert.match(panel, /collectNativeOfflineDiagnostics\(root\)/);
 assert.match(offline, /os\.Lstat/);
 assert.doesNotMatch(offline, /exec\.Command|os\.WriteFile|os\.RemoveAll|MkdirAll/);
 assert.match(provision, /"icacls\.exe"/);
@@ -70,9 +71,11 @@ const managedRepair = source("apps/server-launcher-go/managed_repair.go");
 const windowsRepair = source("apps/server-launcher-go/managed_repair_windows.go");
 assert.match(main, /flag\.Bool\("repair-managed"/);
 assert.match(main, /repairManagedInstallation\(root\)/);
-assert.match(panel, /func \(c \*windowsServerController\) RepairInstallation/);
-assert.match(panel, /ui\.controller\.RepairInstallation\(\)/);
-assert.match(panel, /Self-repair completed\. Start Cluster manually/);
+assert.match(panel, /case idFix: c\.FixEverything\(\)/);
+// Files are repaired only while Cluster is down, and before it's started again.
+const fixing = panel.split("func (c *windowsServerController) fixSteps()")[1];
+assert.ok(fixing.indexOf("if state != panelRunning {") < fixing.indexOf("repairManagedInstallation(root)"));
+assert.ok(fixing.indexOf("repairManagedInstallation(root)") < fixing.indexOf('"Starting Cluster"'));
 assert.match(managedRepair, /validateManagedRepairRoot/);
 assert.match(managedRepair, /PG_VERSION/);
 assert.match(windowsRepair, /service\.State != serviceStopped/);

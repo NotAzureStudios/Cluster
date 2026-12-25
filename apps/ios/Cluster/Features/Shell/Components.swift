@@ -199,7 +199,7 @@ enum Route: Hashable {
     case sponsors
     case sponsor(id: String, name: String)
     case userAdmin
-    case studioHealth
+    case server
     case sessions
     case reviews(projectId: String)
     case reviewAsset(id: String, title: String)
@@ -286,7 +286,7 @@ struct RouteView: View {
             case .sponsors: SponsorsView()
             case let .sponsor(id, name): SponsorView(sponsorId: id, name: name)
             case .userAdmin: UserAdminView()
-            case .studioHealth: StudioHealthView()
+            case .server: ServerView()
             case .sessions: SessionsView()
             case let .reviews(projectId): ProjectReviewsView(projectId: projectId)
             case let .reviewAsset(id, title): ReviewAssetView(assetId: id, title: title)

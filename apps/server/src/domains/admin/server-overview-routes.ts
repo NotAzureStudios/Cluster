@@ -9,20 +9,22 @@ export function registerServerOverviewRoutes(deps: {
   authorization: { requireAdmin: (request: any, reply: any) => Promise<any> };
   overview: ReturnType<typeof createServerOverviewRuntime>;
   clusterVersion: string;
+  /** Only an owner can start an update. */
+  isOwner: (request: any) => Promise<boolean>;
 }) {
-  const { app, authorization, overview, clusterVersion } = deps;
+  const { app, authorization, overview, clusterVersion, isOwner } = deps;
 
   app.get("/api/admin/server-overview", async (request: any, reply: any) => {
     if (!await authorization.requireAdmin(request, reply)) return;
     reply.header("Cache-Control", "private, no-store");
-    return { ok: true, overview: await overview.read() };
+    return { ok: true, owner: await isOwner(request), overview: await overview.read() };
   });
 
   // Checks what's normally cached, the web address and the backup folder, now.
   app.post("/api/admin/server-overview/check", async (request: any, reply: any) => {
     if (!await authorization.requireAdmin(request, reply)) return;
     reply.header("Cache-Control", "private, no-store");
-    return { ok: true, overview: await overview.refresh(true) };
+    return { ok: true, owner: await isOwner(request), overview: await overview.refresh(true) };
   });
 
   // What changed: up to a release that's ready to install, or in this one.

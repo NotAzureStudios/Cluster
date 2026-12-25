@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { managerSource } from "./cluster-manager-source.mjs";
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = file => readFileSync(path.join(root,file),'utf8');
@@ -9,7 +10,7 @@ const host = read('apps/host-go/main.go');
 const process = read('apps/host-go/api_process.go');
 const readiness = read('apps/host-go/native_readiness_watch.go');
 const launcher = read('apps/server-launcher-go/main.go');
-const panel = read('apps/server-launcher-go/launcher_ui_windows.go');
+const panel = managerSource;
 const hostModule = read('apps/host-go/go.mod');
 const launcherModule = read('apps/server-launcher-go/go.mod');
 const toolVersions = read('tools/scripts/toolchain-versions.mjs');
@@ -43,7 +44,7 @@ check(readiness.includes('"/health/supervisor"'), 'reuse maintenance-safe superv
 check(launcher.includes('recordLauncherEmergency(root, nativealerts.LauncherStartupFailed)'), 'headless launcher failure');
 check(panel.includes('nativealerts.HostReadinessTimeout'), 'host watchdog failure alert');
 check(panel.includes('nativealerts.HostUnexpectedExit'), 'host exit alert');
-check(panel.includes('"Stop Cluster Server"') && panel.includes('"Restart Cluster Server"'), 'native stop and restart confirmation');
+check(panel.includes('c.ui.ask("Stop Cluster? "') && panel.includes('c.ui.ask("Restart Cluster?'), 'native stop and restart confirmation');
 check(/replace\s+cluster\.local\/native-alerts\s+=>\s+\.\.\/native-alerts-go/.test(hostModule), 'host local module reference');
 check(/replace\s+cluster\.local\/native-alerts\s+=>\s+\.\.\/native-alerts-go/.test(launcherModule), 'launcher local module reference');
 check(toolVersions.includes('apps/native-alerts-go/go.mod'), 'module toolchain pin synchronized');

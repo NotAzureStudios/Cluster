@@ -5,10 +5,11 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import { validStableServerRelease } from './cluster-server-release-sequence.mjs';
+import { managerSource } from "./cluster-manager-source.mjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 let checks=0;const check=(desc,yes)=>{assert.ok(yes,desc);checks++;console.log('PASS',desc);};
 const installer=fs.readFileSync(path.join(root,'tools/installer/Install-Cluster.ps1'),'utf8');
-const ui=fs.readFileSync(path.join(root,'apps/server-launcher-go/launcher_ui_windows.go'),'utf8');
+const ui=managerSource;
 const services=fs.readFileSync(path.join(root,'apps/server-launcher-go/service_actions_windows.go'),'utf8');
 const release=JSON.parse(fs.readFileSync(path.join(root,'config/release-candidate.json'),'utf8'));
 check('release version and sequence are consistent',validStableServerRelease(release));
@@ -19,7 +20,7 @@ check('all six npm workspaces repaired',installer.includes('integrations/discord
 const launch=ui.slice(ui.indexOf("func runPlatformLauncher(options launcherOptions) error {"), ui.indexOf("func runWindowsControlPanel("));
 check('ordinary Win32 UI no forced UAC',!launch.includes('ensureWindowsAdministrator'));
 check('service management still elevates',services.includes('ensureWindowsAdministrator()'));
-check('native interface shows RC display name',ui.includes('displayReleaseVersion(options.root)'));
+check('native interface shows RC display name',ui.includes('Release: strings.TrimPrefix(displayReleaseVersion(root), "v")'));
 for(const section of ['apps/server-launcher-go','apps/host-go']) {
  const code=fs.readFileSync(path.join(root,section,'release_display.go'),'utf8');
  check(section+' release label tied to managed marker',code.includes('marker.ClusterVersion != version')&&code.includes('marker.ManagedInstaller'));

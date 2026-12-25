@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import { GpuTelemetry, GpuEncodeLimiter, parseNvidiaSmi, chooseGpuEncodeAdmission } from "../../apps/server/src/core/gpu-telemetry.ts";
+import { managerSource } from "./cluster-manager-source.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 let count = 0;
 const check = (label, fn) => { fn(); count++; console.log(`PASS ${count}: ${label}`); };
@@ -93,7 +94,7 @@ check("Admin UI projects metrics with explicit unavailable states", () => {
 });
 check("Native Windows control panel samples GPU off UI thread", () => {
   const sampler = read("apps/server-launcher-go/gpu_metrics_windows.go");
-  const panel = read("apps/server-launcher-go/launcher_ui_windows.go");
+  const panel = managerSource;
   assert.match(sampler, /go func\(\)/); assert.match(sampler, /context.WithTimeout/);
   assert.match(sampler, /30\s*\*\s*time.Second/);
   assert.match(panel, /ui.gpuSampler.poll\(\)/);

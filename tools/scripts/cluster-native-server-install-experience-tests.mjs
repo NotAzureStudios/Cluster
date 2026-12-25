@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { managerSource } from "./cluster-manager-source.mjs";
 const read = path => readFileSync(path, "utf8");
-const ui = read("apps/server-launcher-go/launcher_ui_windows.go");
+const ui = managerSource;
 const prefs = read("apps/server-launcher-go/server_config_windows.go");
 const installer = read("tools/installer/Install-Cluster.ps1");
 const owner = read("apps/server/src/app/server-routes-setup.ts");
@@ -9,31 +10,18 @@ const wizard = read("packages/renderer/src/features/application/modules/Applicat
 let passed = 0;
 function check(label, test) { test(); passed++; console.log("PASS " + label); }
 
-check("Performance dashboard defaults on but respects saved hidden preference", () => {
+check("Performance stays behind the menu until someone asks for it", () => {
   assert.match(prefs, /PerformanceView\s+\*bool\s+\x60json:"performanceView,omitempty"\x60/);
-  assert.match(prefs, /return prefs\.PerformanceView == nil \|\| \*prefs\.PerformanceView/);
+  assert.match(prefs, /return prefs\.PerformanceView != nil && \*prefs\.PerformanceView/);
   assert.match(ui, /performanceVisible: nativePerformanceEnabled\(prefs\)/);
   assert.match(ui, /prefs\.PerformanceView = &visible/);
 });
-check("Win32 performance meters exist and have dedicated layout", () => {
-  assert.match(ui, /InitCommonControlsEx/);
-  assert.match(ui, /createControl\("msctls_progress32"/);
-  assert.match(ui, /pbmSetBarColor/);
-  assert.match(ui, /moveWindow\(ui\.perfService/);
-  assert.match(ui, /moveWindow\(ui\.perfPorts/);
-  assert.match(ui, /moveWindow\(ui\.performance,/);
-  assert.match(ui, /show\(ui\.performanceVisible, performanceLabels\.\.\.\)/);
-});
-check("CPU RAM and disk indicators are populated", () => {
-  assert.match(ui, /setWindowText\(ui\.perfCPU/);
-  assert.match(ui, /setWindowText\(ui\.perfRAM/);
-  assert.match(ui, /setWindowText\(ui\.perfDisk/);
-  for (const name of ["perfCPUBar","perfRAMBar","perfDiskBar"]) {
-    assert.ok(ui.includes("procSendMessageW.Call(ui."+name+", pbmSetPos"));
-  }
+check("Processor, memory, disk and graphics each have a meter", () => {
+  for (const name of ['"Processor"', '"Memory"', '"Disk used"', '"Graphics"']) assert.ok(ui.includes(`{${name}, `), name);
+  assert.match(ui, /ui\.lastPortsSummary/);
 });
 check("Existing five and thirty second sampling budgets are unchanged", () => {
-  assert.match(ui, /time\.Since\(ui\.lastResourceAt\) >= 5\*time\.Second/);
+  assert.match(ui, /time\.Since\(ui\.lastResourceAt\) < 5\*time\.Second/);
   assert.match(ui, /time\.Since\(ui\.lastPortsAt\) >= 5\*time\.Second/);
   assert.match(read("apps/server-launcher-go/gpu_metrics_windows.go"), /time\.Since\(sampler\.last\) < 30\*time\.Second/);
 });

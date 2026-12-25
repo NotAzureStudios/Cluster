@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const ui=readFileSync("apps/server-launcher-go/launcher_ui_windows.go","utf8");
+import { managerSource } from "./cluster-manager-source.mjs";
+const ui=managerSource;
 const gpu=readFileSync("apps/server-launcher-go/gpu_metrics_windows.go","utf8");
-assert.match(ui,/perfGPUBar\s+uintptr/);
-assert.match(ui,/moveWindow\(ui\.perfGPUBar, margin, y\+132, content, 10\)/);
 assert.match(ui,/ui\.gpuSampler\.usageSnapshot\(\)/);
-assert.match(ui,/procSendMessageW\.Call\(ui\.perfGPUBar, pbmSetPos/);
+assert.match(ui,/\{"Graphics", gpu\}/);
+assert.match(ui,/if i == 3 && !gpuKnown \{ value, meter\.percent = "Not available", 0 \}/);
 assert.match(gpu,/func \(sampler \*nativeGpuSampler\) usageSnapshot\(\) \(int, bool\)/);
 assert.match(gpu,/time\.Since\(sampler\.last\) < 30\*time\.Second/);
 assert.match(gpu,/context\.WithTimeout\(context\.Background\(\), 2500\*time\.Millisecond\)/);

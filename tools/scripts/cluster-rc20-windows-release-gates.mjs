@@ -62,7 +62,6 @@ check(() => assert.equal(lane('/api/meta/compatibility', 'GET', 40).limit, 40));
 check(() => assert.equal(lane('/api/projects', 'GET', 120).limit, 120));
 const go = read('apps/server-launcher-go/server_config_windows.go');
 const runtime = read('apps/server/src/core/runtime-config.ts');
-check(() => assert.match(go, /\{"rateLimitMax"[^\n]*settingNumber, 12000,/));
 check(() => assert.match(runtime, /"CLUSTER_RATE_LIMIT_MAX", bootSettings, "rateLimitMax"/));
 check(() => assert.match(runtime, /Number\(rawConfiguredApiBudget\) === 10 \|\| Number\(rawConfiguredApiBudget\) === 120/));
 check(() => assert.match(runtime, /finiteNumber\(rawConfiguredApiBudget, 12_000,/));

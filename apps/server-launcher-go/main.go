@@ -66,6 +66,7 @@ func main() {
  brokerService := flag.Bool("update-broker-service", false, "internal: run privileged broker under Windows SCM")
 	clearUpdate := flag.Bool("update-clear", false, "clear an update that never finished, with administrator approval")
 	goBack := flag.Bool("go-back", false, "go back to the version before the last update, with administrator approval")
+	resetSignInFor := flag.String("reset-sign-in", "", "give an owner or admin a temporary password, with administrator approval")
 	goBackApply := flag.Bool("go-back-apply", false, "internal: go back a version from the updater's folder")
 	serviceControl := flag.String("service-control", "", "start, stop or restart the Windows Service with administrator approval")
 	updateChannel := flag.String("update-channel", "main", "signed Server update channel to inspect (main or development)")
@@ -91,6 +92,13 @@ func main() {
 		if err != nil { fatal(err) }
 		if relaunched { return }
 		if err := clearStaleServerUpdate(root); err != nil { fatal(err) }
+		return
+	}
+	if *resetSignInFor != "" {
+		relaunched, err := ensureWindowsAdministrator()
+		if err != nil { fatal(err) }
+		if relaunched { return }
+		if err := resetSignIn(root, *resetSignInFor); err != nil { fatal(err) }
 		return
 	}
 	if *goBack || *goBackApply {

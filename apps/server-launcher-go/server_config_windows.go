@@ -48,118 +48,51 @@ type nativeSettingSpec struct {
 
 func num(v float64) *float64 { return &v }
 
-// Keep this list in the same order and vocabulary as ServerConfigPage.tsx.
-// The native panel intentionally exposes the same server-managed settings without
-// importing the renderer or running a WebView.
+// Only what's needed when the web app can't be opened: how to reach Cluster,
+// where its data is, and its backups. Everything else is in Admin.
 var nativeServerSettings = []nativeSettingSpec{
-	{"serverHost", "Private API bind host", "Network · Bind addresses", settingText, "127.0.0.1", nil, nil, nil, false, true, false, "Managed Node API stays on loopback. LAN and HTTPS access use the Web gateway, not this port."},
-	{"serverPort", "Internal API port", "Network · Ports", settingNumber, 4000, nil, num(1), num(65535), true, true, false, "Private Node API TCP port; never forward publicly."},
-	{"webHost", "Web bind host", "Network · Bind addresses", settingText, "localhost", nil, nil, nil, false, true, false, "Network interface used by the web client."},
-	{"webPort", "Web gateway port", "Network · Ports", settingNumber, 3000, nil, num(1), num(65535), true, true, false, "Web and proxied API port for LAN, VPN, HTTPS, and tunnels."},
-	{"allowInsecureLanHttp", "Allow HTTP on a trusted LAN", "Network · Transport", settingBoolean, false, []string{"false", "true"}, nil, nil, false, true, false, "Explicitly permit plaintext HTTP only on a specific private LAN address. Never use on an untrusted network."},
-	{"webTlsCertFile", "TLS certificate PEM path", "Network · Transport", settingText, "", nil, nil, nil, false, true, false, "Certificate file used when the native gateway terminates HTTPS directly."},
-	{"webTlsKeyFile", "TLS private key PEM path", "Network · Transport", settingText, "", nil, nil, nil, false, true, false, "Private key file path for direct HTTPS (do not paste the key contents)."},
-	{"publicApiUrl", "Public API URL", "Network · Public routing", settingText, "http://localhost:3000", nil, nil, nil, false, true, false, "Browser-visible API address used outside the server machine."},
-	{"publicWebUrl", "Public web URL", "Network · Public routing", settingText, "http://localhost:3000", nil, nil, nil, false, true, false, "Canonical address users open for Cluster."},
-	{"corsOrigins", "Allowed CORS origins", "Network · Public routing", settingTextarea, "http://localhost:3000, http://127.0.0.1:3000", nil, nil, nil, false, true, false, "Comma-separated browser origins allowed to call the API."},
-	{"trustedProxy", "Trust reverse proxy headers", "Network · Public routing", settingBoolean, false, []string{"false", "true"}, nil, nil, false, true, false, "Accept forwarded client IP and protocol headers only when traffic passes through a trusted proxy."},
-	{"requestBodyLimitMb", "Request body limit (MB)", "Network · Request limits", settingNumber, 512, nil, num(1), num(2048), false, true, false, "Maximum size of a complete API request."},
-	{"uploadLimitMb", "Upload limit (MB)", "Network · Request limits", settingNumber, 512, nil, num(1), num(4096), false, true, false, "Largest individual upload accepted by the server before tool-specific limits."},
-	{"requestTimeoutSeconds", "External request timeout (seconds)", "Network · Request limits", settingNumber, 20, nil, num(1), num(3600), false, true, false, "Timeout used for outbound integration requests."},
-
-	{"authRequired", "Require authentication", "Security · Authentication", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, "Require authenticated users for protected Cluster routes."},
-	{"devLoginEnabled", "Allow local development login", "Security · Authentication", settingBoolean, false, []string{"false", "true"}, nil, nil, false, false, false, "Development-only login bypass. Keep disabled on a real team server."},
-	{"requireDiscordLink", "Require Discord identity link", "Security · Authentication", settingBoolean, false, []string{"false", "true"}, nil, nil, false, false, false, "Require users to link a Discord identity before normal access."},
-	{"sessionDays", "Session lifetime (days)", "Security · Sessions", settingNumber, 7, nil, num(1), num(365), true, false, false, "Absolute session lifetime before a user must sign in again."},
-	{"sessionIdleHours", "Idle timeout (hours)", "Security · Sessions", settingNumber, 168, nil, num(1), num(8760), true, false, false, "Sign users out after this many hours without authenticated activity."},
-	{"sessionMaxPerUser", "Maximum sessions per user", "Security · Sessions", settingNumber, 10, nil, num(1), num(100), true, false, false, "Maximum concurrent browser or device sessions allowed for one account."},
-	{"sessionSecure", "Secure-only session cookies", "Security · Sessions", settingBoolean, false, []string{"false", "true"}, nil, nil, false, true, false, "Send session cookies only over HTTPS."},
-	{"rateLimitEnabled", "Enable rate limiting", "Security · Request protection", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, "Limit repeated API requests to reduce abuse, accidental loops, and brute-force traffic."},
-	{"rateLimitMax", "Requests per window", "Security · Request protection", settingNumber, 12000, nil, num(1), num(1000000), true, false, false, "Per-client API traffic budget per window. The default supports many concurrent dashboard widgets; authentication and sensitive actions have tighter independent limits."},
-	{"rateLimitWindowMinutes", "Rate-limit window (minutes)", "Security · Request protection", settingNumber, 1, nil, num(1), num(1440), true, false, false, "Length of the general and authentication rate-limit window."},
-	{"authRateLimitMax", "Authentication attempts per window", "Security · Request protection", settingNumber, 120, nil, num(3), num(1000), true, false, false, "Maximum authentication attempts during one rate-limit window."},
-	{"securityHeadersEnabled", "Enable security headers", "Security · Request protection", settingBoolean, true, []string{"false", "true"}, nil, nil, false, true, false, "Send browser security headers for framing, MIME sniffing, referrers, and related protections."},
-	{"requireMutationOrigin", "Require valid mutation origin", "Security · Request protection", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, "Reject write requests whose browser Origin does not match an allowed Cluster origin."},
-	{"avatarUploadLimitMb", "Avatar limit (MB)", "Security · Upload policy", settingNumber, 8, nil, num(1), num(25), true, false, false, "Maximum avatar upload size."},
-	{"allowExecutableUploads", "Allow executable uploads", "Security · Upload policy", settingBoolean, false, []string{"false", "true"}, nil, nil, false, false, false, "Permit executable or script-like files in Library uploads."},
-	{"allowedUploadMimeCsv", "Allowed upload MIME patterns", "Security · Upload policy", settingTextarea, "", nil, nil, nil, false, false, false, "Comma-separated MIME patterns accepted by the global upload gate."},
-	{"logLevel", "Log level", "Security · Audit and logging", settingSelect, "info", []string{"trace", "debug", "info", "warn", "error", "fatal", "silent"}, nil, nil, false, true, false, "Minimum server log severity. Debug and trace create much larger logs."},
-	{"enableRequestLogs", "Enable request logs", "Security · Audit and logging", settingBoolean, false, []string{"false", "true"}, nil, nil, false, true, false, "Record one log entry for each HTTP request."},
-
-	{"dataRootOverride", "Data root override", "Storage · Path overrides", settingText, "", nil, nil, nil, false, true, false, "Absolute directory containing Cluster projects, Library files, exports, runtime data, and system state."},
-	{"uploadRootOverride", "Upload root override", "Storage · Path overrides", settingText, "", nil, nil, nil, false, true, false, "Absolute directory used for uploaded file payloads when it must differ from the main data root."},
-	{"configFileOverride", "Config file override", "Storage · Path overrides", settingText, "", nil, nil, nil, false, true, false, "Absolute path to the JSON configuration file loaded at startup."},
-	{"databaseUrlOverride", "Database URL override", "Storage · Path overrides", settingSecret, "", nil, nil, nil, false, true, true, "Protected PostgreSQL connection URL. Blank keeps the existing database connection."},
-	{"autoSeed", "Seed starter data on empty database", "Storage · Startup", settingBoolean, true, []string{"false", "true"}, nil, nil, false, true, false, "Create starter workspace data when the database is empty."},
-
-	{"backupEnabled", "Enable scheduled backups", "Backups · Schedule", settingBoolean, false, []string{"false", "true"}, nil, nil, false, false, false, "Run automatic backups using the schedule and retention rules below."},
-	{"backupFrequency", "Frequency", "Backups · Schedule", settingSelect, "daily", []string{"hourly", "daily", "weekly", "monthly", "custom"}, nil, nil, false, false, false, "Base recurrence used by the backup scheduler."},
-	{"backupScheduleDate", "Start date", "Backups · Schedule", settingText, "", nil, nil, nil, false, false, false, "First date on which the configured backup schedule is allowed to run (YYYY-MM-DD)."},
-	{"backupScheduleTime", "Run time", "Backups · Schedule", settingText, "03:00", nil, nil, nil, false, false, false, "Local clock time used for scheduled backup runs (HH:MM)."},
-	{"backupScheduleDaysCsv", "Scheduled days", "Backups · Schedule", settingText, "Mon, Tue, Wed, Thu, Fri", nil, nil, nil, false, false, false, "Comma-separated weekdays allowed for weekly or custom backup runs."},
-	{"backupTimezone", "Timezone", "Backups · Schedule", settingText, "America/New_York", nil, nil, nil, false, false, false, "IANA timezone used to interpret the backup date and time."},
-	{"backupScheduleRule", "Custom schedule rule", "Backups · Schedule", settingTextarea, "Run backup into data/system/backups", nil, nil, nil, false, false, false, "Advanced recurrence rule used only when Frequency is Custom."},
-	{"backupRetentionDays", "Retention (days)", "Backups · Verification and retention", settingNumber, 14, nil, num(1), num(3650), true, false, false, "Delete automatic backup files older than this age after a successful newer backup exists."},
-	{"backupVerifyAfterCreate", "Verify every new backup", "Backups · Verification and retention", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, "Read and validate each backup immediately after creation."},
-
-	{"discordWebhookUrl", "Discord webhook URL", "Integrations · Discord", settingSecret, "", nil, nil, nil, false, false, true, "Webhook credential used for Discord notifications. Blank keeps the existing protected value."},
-	{"discordVoiceUrl", "Discord voice/channel URL", "Integrations · Discord", settingText, "", nil, nil, nil, false, false, false, "Discord channel URL used by workspace links."},
-	{"discordMessagePrefix", "Discord message prefix", "Integrations · Discord", settingText, "", nil, nil, nil, false, false, false, "Optional prefix added to Discord messages."},
-	{"discordBotToken", "Discord bot token", "Integrations · Discord", settingSecret, "", nil, nil, nil, false, false, true, "Bot credential used for Discord API operations. Blank keeps the existing protected value."},
-	{"discordGuildId", "Discord guild ID", "Integrations · Discord", settingText, "", nil, nil, nil, false, false, false, "Discord guild identifier."},
-	{"discordForumChannelId", "Discord forum channel ID", "Integrations · Discord", settingText, "", nil, nil, nil, false, false, false, "Discord forum channel identifier."},
-	{"discordChatChannelId", "Discord chat channel ID", "Integrations · Discord", settingText, "", nil, nil, nil, false, false, false, "Discord chat channel identifier."},
-	{"discordAdminRoleId", "Discord admin role ID", "Integrations · Discord", settingText, "", nil, nil, nil, false, false, false, "Discord role identifier treated as an administrative role."},
-
-	{"giteaBaseUrl", "Git service base URL", "Integrations · Git", settingText, "", nil, nil, nil, false, false, false, "Base URL of the Git service API, including scheme and any installation subpath."},
-	{"giteaAllowPrivateNetwork", "Allow private/LAN Git server", "Integrations · Git", settingBoolean, false, []string{"false", "true"}, nil, nil, false, false, false, "Allow the Git integration to connect to trusted RFC1918, loopback, or ULA addresses."},
-	{"giteaToken", "Git access token", "Integrations · Git", settingSecret, "", nil, nil, nil, false, false, true, "Git service access token. Blank keeps the existing protected value."},
-	{"giteaDefaultOwner", "Default Git owner/organization", "Integrations · Git", settingText, "", nil, nil, nil, false, false, false, "Fallback Git owner or organization."},
-	{"giteaDefaultRepo", "Default Git repository", "Integrations · Git", settingText, "", nil, nil, nil, false, false, false, "Fallback repository used when no project-specific repository is configured."},
-	{"gitProviderLabel", "Git provider label", "Integrations · Git", settingText, "Git", nil, nil, nil, false, false, false, "Display label for the configured Git service."},
-	{"gitImportClosedIssues", "Import closed Git issues", "Integrations · Git", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, "Include closed issues during imports and refreshes."},
-	{"gitAutoRefreshLinkedCards", "Auto-refresh linked cards", "Integrations · Git", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, "Automatically refresh cards linked to Git issues."},
+	{"publicWebUrl", "Web address", "Web address", settingText, "http://localhost:3000", nil, nil, nil, false, true, false, "What people type to open Cluster."},
+	{"publicApiUrl", "API address", "Web address", settingText, "http://localhost:3000", nil, nil, nil, false, true, false, "Usually the same as the web address."},
+	{"corsOrigins", "Also allow", "Web address", settingTextarea, "http://localhost:3000, http://127.0.0.1:3000", nil, nil, nil, false, true, false, "Separate several with commas."},
+	{"trustedProxy", "Behind a reverse proxy", "Web address", settingBoolean, false, []string{"false", "true"}, nil, nil, false, true, false, "On when another server passes requests to this one."},
+	{"webPort", "Web port", "Ports", settingNumber, 3000, nil, num(1), num(65535), true, true, false, ""},
+	{"serverPort", "API port, this server only", "Ports", settingNumber, 4000, nil, num(1), num(65535), true, true, false, ""},
+	{"webHost", "Web listens on", "Ports", settingText, "localhost", nil, nil, nil, false, true, false, "localhost for a proxy on this server, 0.0.0.0 for the whole network."},
+	{"serverHost", "API listens on", "Ports", settingText, "127.0.0.1", nil, nil, nil, false, true, false, "Leave at 127.0.0.1."},
+	{"webTlsCertFile", "Certificate file", "Certificate", settingText, "", nil, nil, nil, false, true, false, "A PEM file. Leave empty when a proxy handles HTTPS."},
+	{"webTlsKeyFile", "Private key file", "Certificate", settingText, "", nil, nil, nil, false, true, false, ""},
+	{"allowInsecureLanHttp", "Allow HTTP on this network", "Certificate", settingBoolean, false, []string{"false", "true"}, nil, nil, false, true, false, "Only for a network you trust."},
+	{"dataRootOverride", "Data folder", "Storage", settingText, "", nil, nil, nil, false, true, false, "Empty uses the folder beside Cluster."},
+	{"uploadRootOverride", "Uploads folder", "Storage", settingText, "", nil, nil, nil, false, true, false, ""},
+	{"configFileOverride", "Config file", "Storage", settingText, "", nil, nil, nil, false, true, false, ""},
+	{"databaseUrlOverride", "Database address", "Storage", settingSecret, "", nil, nil, nil, false, true, true, "Only for a database Cluster doesn't manage. The saved value isn't shown."},
+	{"backupEnabled", "Automatic backups", "Backups", settingBoolean, false, []string{"false", "true"}, nil, nil, false, false, false, ""},
+	{"backupFrequency", "How often", "Backups", settingSelect, "daily", []string{"hourly", "daily", "weekly", "monthly", "custom"}, nil, nil, false, false, false, ""},
+	{"backupScheduleTime", "Time", "Backups", settingText, "03:00", nil, nil, nil, false, false, false, "24-hour time, like 03:00."},
+	{"backupScheduleDaysCsv", "Days", "Backups", settingText, "Mon, Tue, Wed, Thu, Fri", nil, nil, nil, false, false, false, ""},
+	{"backupTimezone", "Time zone", "Backups", settingText, "America/New_York", nil, nil, nil, false, false, false, ""},
+	{"backupRetentionDays", "Keep for (days)", "Backups", settingNumber, 14, nil, num(1), num(3650), true, false, false, ""},
+	{"backupVerifyAfterCreate", "Check each backup", "Backups", settingBoolean, true, []string{"false", "true"}, nil, nil, false, false, false, ""},
 }
 
 func nativeSettingSections() []string {
-	seen := map[string]bool{}
-	result := []string{"Updates"}
+	result := []string{}
 	for _, spec := range nativeServerSettings {
-		if !seen[spec.Section] {
-			seen[spec.Section] = true
-			result = append(result, spec.Section)
-		}
+		if len(result) == 0 || result[len(result)-1] != spec.Section { result = append(result, spec.Section) }
 	}
-	result = append(result, "Control panel")
-	return result
+	return append(result, "Updates")
 }
 
 func nativeSettingsForSection(section string) []nativeSettingSpec {
 	if section == "Updates" {
 		return []nativeSettingSpec{
-			{Key: "native.updateChannel", Label: "Server update channel", Section: "Updates", Kind: settingSelect, Default: "main", Options: []string{"main", "development"}, Help: "Main uses reviewed Server releases; development uses test releases. This never changes Desktop or Web update channels."},
-			{Key: "native.developmentUpdateManifestUrl", Label: "Development: signed manifest feed", Section: "Updates", Kind: settingText, Default: "", Help: "Paste the HTTPS URL for a development-channel signed JSON Cluster Server manifest. Do not paste an installer, repository or release page."},
+			{Key: "native.updateChannel", Label: "Releases", Section: "Updates", Kind: settingSelect, Default: "main", Options: []string{"main", "development"}, Help: "Development installs test releases."},
+			{Key: "native.developmentUpdateManifestUrl", Label: "Development feed", Section: "Updates", Kind: settingText, Default: "", Help: "The signed feed's HTTPS address."},
 		}
 	}
-	if section == "Control panel" {
-		return []nativeSettingSpec{
-			{Key: "native.useInterface", Label: "Use visual interface", Section: "Control panel", Kind: settingBoolean, Default: true, Options: []string{"No", "Yes"}, Help: "Choose whether ClusterServer.exe opens the lightweight native control panel. No uses command-line mode."},
-			{Key: "native.darkMode", Label: "Dark mode", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"No", "Yes"}, Help: "Use the dark visual theme for the native Windows control panel."},
-			{Key: "native.startServerOnLaunch", Label: "Start server when ClusterServer opens", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"false", "true"}, Help: "When the visual interface opens normally, start the managed Cluster server automatically. Command-line mode always starts the server immediately."},
-			{Key: "native.alwaysOnTop", Label: "Always on top", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"false", "true"}, Help: "Keep the native control panel above other application windows; does not affect server processes."},
-			{Key: "native.minimizeToTray", Label: "Minimize to notification area", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"false", "true"}, Help: "Hide the window in the Windows system tray when minimized; the server is not stopped."},
-			{Key: "native.closeToTray", Label: "Close button hides to notification area", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"false", "true"}, Help: "Leave control panel available in the tray when clicking X. Exit control panel through the tray menu."},
-			{Key: "native.startMinimized", Label: "Start control panel minimized", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"false", "true"}, Help: "Open control panel minimized; with tray minimize enabled it starts hidden in the tray."},
-			{Key: "native.startWithWindows", Label: "Start Cluster Server with Windows", Section: "Control panel", Kind: settingBoolean, Default: false, Options: []string{"false", "true"}, Help: "Open the control panel at Windows sign-in using a Scheduled Task. Optional independently installed Windows Service starts before sign-in; the control panel will attach to it instead of starting a duplicate server."},
-		}
-	}
-	out := []nativeSettingSpec{}
-	for _, spec := range nativeServerSettings {
-		if spec.Section == section {
-			out = append(out, spec)
-		}
-	}
-	return out
+	var result []nativeSettingSpec
+	for _, spec := range nativeServerSettings { if spec.Section == section { result = append(result, spec) } }
+	return result
 }
 
 func findNativeSetting(key string) (nativeSettingSpec, bool) {
@@ -265,7 +198,6 @@ type nativePanelPreferences struct {
 	UseInterface        bool   `json:"useInterface"`
 	DarkMode            bool   `json:"darkMode"`
 	PerformanceView     *bool  `json:"performanceView,omitempty"`
-	AutoScrollLogs      *bool  `json:"autoScrollLogs,omitempty"`
 	StartServerOnLaunch bool   `json:"startServerOnLaunch"`
 	StartWithWindows    bool   `json:"startWithWindows"`
 	AlwaysOnTop         bool   `json:"alwaysOnTop"`
@@ -274,17 +206,10 @@ type nativePanelPreferences struct {
 	StartMinimized      bool   `json:"startMinimized"`
 	DevelopmentUpdateManifestURL string `json:"developmentUpdateManifestUrl"`
 	UpdateChannel string `json:"updateChannel"`
-	ServiceSetupOffered bool `json:"serviceSetupOffered,omitempty"`
 }
 
-// New installs expose the performance dashboard by default. An explicit saved
-// false remains respected for people who intentionally hid it.
 func nativePerformanceEnabled(prefs nativePanelPreferences) bool {
-	return prefs.PerformanceView == nil || *prefs.PerformanceView
-}
-
-func nativeAutoScrollEnabled(prefs nativePanelPreferences) bool {
-	return prefs.AutoScrollLogs == nil || *prefs.AutoScrollLogs
+	return prefs.PerformanceView != nil && *prefs.PerformanceView
 }
 
 func nativePanelPreferencesPath(root string) string {
@@ -322,28 +247,6 @@ func settingDisplayValue(root string, spec nativeSettingSpec) (string, bool, err
 	if strings.HasPrefix(spec.Key, "native.") {
 		prefs := loadNativePanelPreferences(root)
 		switch spec.Key {
-		case "native.useInterface":
-			if prefs.UseInterface {
-				return "Yes", prefs.Configured, nil
-			}
-			return "No", prefs.Configured, nil
-		case "native.darkMode":
-			if prefs.DarkMode {
-				return "Yes", prefs.Configured, nil
-			}
-			return "No", prefs.Configured, nil
-		case "native.startServerOnLaunch":
-			return strconv.FormatBool(prefs.StartServerOnLaunch), prefs.Configured, nil
-		case "native.alwaysOnTop":
-			return strconv.FormatBool(prefs.AlwaysOnTop), prefs.Configured, nil
-		case "native.minimizeToTray":
-			return strconv.FormatBool(prefs.MinimizeToTray), prefs.Configured, nil
-		case "native.closeToTray":
-			return strconv.FormatBool(prefs.CloseToTray), prefs.Configured, nil
-		case "native.startMinimized":
-			return strconv.FormatBool(prefs.StartMinimized), prefs.Configured, nil
-		case "native.startWithWindows":
-			return strconv.FormatBool(prefs.StartWithWindows), prefs.Configured, nil
 		case "native.updateChannel":
 			return prefs.UpdateChannel, prefs.UpdateChannel != "", nil
 		case "native.developmentUpdateManifestUrl":
@@ -446,75 +349,19 @@ func parseNativeSettingValue(spec nativeSettingSpec, raw string) (any, error) {
 
 func saveNativeSetting(root string, spec nativeSettingSpec, raw string, clear bool) error {
 	if strings.HasPrefix(spec.Key, "native.") {
+		value := spec.Default
+		if !clear {
+			parsed, err := parseNativeSettingValue(spec, raw)
+			if err != nil { return err }
+			value = parsed
+		}
 		prefs := loadNativePanelPreferences(root)
 		prefs.Configured = true
-		if clear {
-			switch spec.Key {
-			case "native.useInterface":
-				prefs.UseInterface = true
-			case "native.darkMode":
-				prefs.DarkMode = false
-			case "native.startServerOnLaunch":
-				prefs.StartServerOnLaunch = false
-			case "native.alwaysOnTop":
-				prefs.AlwaysOnTop = false
-			case "native.minimizeToTray":
-				prefs.MinimizeToTray = false
-			case "native.closeToTray":
-				prefs.CloseToTray = false
-			case "native.startMinimized":
-				prefs.StartMinimized = false
-			case "native.startWithWindows":
-				prefs.StartWithWindows = false
-			case "native.updateChannel":
-				prefs.UpdateChannel = "main"
-			case "native.developmentUpdateManifestUrl":
-				prefs.DevelopmentUpdateManifestURL = ""
-			}
-		} else {
-			parsed, err := parseNativeSettingValue(spec, raw)
-			if err != nil {
-				return err
-			}
-			switch spec.Key {
-			case "native.useInterface":
-				prefs.UseInterface = parsed.(bool)
-			case "native.darkMode":
-				prefs.DarkMode = parsed.(bool)
-			case "native.startServerOnLaunch":
-				prefs.StartServerOnLaunch = parsed.(bool)
-			case "native.alwaysOnTop":
-				prefs.AlwaysOnTop = parsed.(bool)
-			case "native.minimizeToTray":
-				prefs.MinimizeToTray = parsed.(bool)
-			case "native.closeToTray":
-				prefs.CloseToTray = parsed.(bool)
-			case "native.startMinimized":
-				prefs.StartMinimized = parsed.(bool)
-			case "native.startWithWindows":
-				prefs.StartWithWindows = parsed.(bool)
-			case "native.updateChannel":
-				prefs.UpdateChannel = parsed.(string)
-			case "native.developmentUpdateManifestUrl":
-				prefs.DevelopmentUpdateManifestURL = strings.TrimSpace(fmt.Sprint(parsed))
-			}
+		switch spec.Key {
+		case "native.updateChannel": prefs.UpdateChannel = fmt.Sprint(value)
+		case "native.developmentUpdateManifestUrl": prefs.DevelopmentUpdateManifestURL = strings.TrimSpace(fmt.Sprint(value))
 		}
-		if err := saveNativePanelPreferences(root, prefs); err != nil {
-			return err
-		}
-		if spec.Key == "native.darkMode" && activeWindowsPanel != nil {
-			activeWindowsPanel.applyTheme(prefs.DarkMode)
-			if activeSettingsWindow != nil {
-				activeSettingsWindow.applyTheme(prefs.DarkMode)
-			}
-		}
-		if (spec.Key == "native.alwaysOnTop" || spec.Key == "native.minimizeToTray" || spec.Key == "native.closeToTray" || spec.Key == "native.startMinimized") && activeWindowsPanel != nil {
-			activeWindowsPanel.applyWindowPreferences(prefs)
-		}
-		if spec.Key == "native.startWithWindows" {
-			return syncWindowsStartupRegistration(prefs.StartWithWindows)
-		}
-		return nil
+		return saveNativePanelPreferences(root, prefs)
 	}
 	cfg, err := loadServerConfig(root)
 	if err != nil {
@@ -875,16 +722,4 @@ func (sampler *systemResourceSampler) sample(root string, pid int) resourceSnaps
 		}
 	}
 	return snapshot
-}
-
-func formatBytesCompact(value uint64) string {
-	const mib = 1024 * 1024
-	const gib = 1024 * mib
-	if value >= gib {
-		return fmt.Sprintf("%.1f GB", float64(value)/float64(gib))
-	}
-	if value >= mib {
-		return fmt.Sprintf("%.0f MB", float64(value)/float64(mib))
-	}
-	return fmt.Sprintf("%d KB", value/1024)
 }

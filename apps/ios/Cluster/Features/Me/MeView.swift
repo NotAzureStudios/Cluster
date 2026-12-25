@@ -61,7 +61,7 @@ struct MeView: View {
                     if model.user?.isAdmin == true {
                         NavigationLink(value: Route.userAdmin) { Label("User administration", systemImage: "person.badge.key") }
                         NavigationLink(value: Route.approvals) { Label("Approvals", systemImage: "checkmark.circle") }
-                        NavigationLink(value: Route.studioHealth) { Label("Studio health", systemImage: "waveform.path.ecg") }
+                        NavigationLink(value: Route.server) { Label("Server", systemImage: "server.rack") }
                     }
                 }
                 Section {

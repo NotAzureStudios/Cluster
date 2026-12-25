@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { managerSource } from "./cluster-manager-source.mjs";
 const read=(p)=>fs.readFileSync(p,"utf8");
 const meta=JSON.parse(read("config/release-candidate.json"));
 // The one-time 1.2.0 publisher is retired now that v1.2.0 is out; the current
@@ -11,7 +12,7 @@ assert.match(manualPublisher,/Immutable v\$VERSION is already published/);
 assert.match(manualPublisher,/gh release create "v\$VERSION"/);
 assert.match(manualPublisher,/digest==entries\[0\]\['sha256'\]/);
 const server=read("apps/server/src/app/server-routes-configuration-integrations.ts");
-const native=read("apps/server-launcher-go/launcher_ui_windows.go");
+const native=managerSource;
 const api=read("packages/renderer/src/features/settings/ServerConfigPage.tsx");
 const update=read("packages/renderer/src/features/settings/ServerUpdateControls.tsx");
 const admin=read("packages/renderer/src/features/admin/AdminWorkspacePage.tsx");
@@ -22,7 +23,7 @@ if(meta.release==="1.2.0"){
  assert.equal(meta.sourceVersion,"1.2.0");
 }
 assert.match(native,/ui\.gpuSampler\.usageSnapshot\(\)/);
-assert.match(native,/perfGPUBar/);
+assert.match(native,/"Graphics", gpu/);
 assert.match(server,/\/api\/admin\/server-updates\/check/);
 assert.match(server,/\/api\/admin\/server-updates\/status/);
 assert.match(server,/\/api\/admin\/server-updates\/stage/);

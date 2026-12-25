@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createPublicKey } from "node:crypto";
 import {stableServerSequence, validStableServerRelease} from "./cluster-server-release-sequence.mjs";
+import { managerSource } from "./cluster-manager-source.mjs";
 
 const read = p => fs.readFileSync(p,"utf8");
 const manifest = read("apps/server-launcher-go/server_update_manifest.go");
 const settings = read("apps/server-launcher-go/server_config_windows.go");
 const stage = read("apps/server-launcher-go/server_update_stage.go");
-const ui = read("apps/server-launcher-go/launcher_ui_windows.go");
+const ui = managerSource;
 const signer = read("tools/scripts/cluster-sign-server-release.mjs");
 const publish = read(".github/workflows/cluster-server-signed-main-publish.yml");
 const build = read(".github/workflows/cluster-server-windows-build.yml");
@@ -37,8 +38,8 @@ ok(settings.includes("ManualReleaseURL: latest.HTMLURL"), "only verified newer o
 ok(settings.includes("hasInstaller") && settings.includes("hasReceipt"), "manual release discovery requires both installer and integrity receipt");
 ok(settings.includes("response.ContentLength > maxServerManifestBytes"), "oversized update bodies are rejected before download");
 ok(settings.includes("Server update rejected:"), "signed JSON verification failures must still fail closed");
-ok(ui.includes("manualReleaseURL != \"\"") && ui.includes("url.dll,FileProtocolHandler"), "manual GitHub releases open only after user confirmation");
-ok(ui.includes("ui.controller.StageServerUpdate()"), "signed download path is unchanged and separate from manual releases");
+ok(/case result\.ManualReleaseURL != "":\s+c\.ui\.ask\(/.test(ui) && ui.includes("url.dll,FileProtocolHandler"), "manual GitHub releases open only after user confirmation");
+ok(/c\.ui\.installAfterStage = true; c\.StageServerUpdate\(\)/.test(ui), "signed download path is unchanged and separate from manual releases");
 
 // Source version must sign correctly. Avoid regex literal accidentally treating
 // backslash-plus-dot as a release character sequence.
@@ -86,7 +87,6 @@ ok(build.includes("branches: [main]") && !build.includes("  push:\n    branches:
 
 // The panel asks once: Update now downloads and verifies, then installs
 // through the updater service.
-ok(ui.includes("ui.installAfterStage = true") && ui.includes("ui.controller.StageServerUpdate()"),"one Update now answer downloads, verifies and installs");
-ok(ui.includes("ui.controller.StageServerUpdate()"),"download confirmation leads to the signed staging path");
-ok(ui.includes("backs up the database, then restarts on the new version"),"the one question says what updating does");
+ok(/c\.ui\.installAfterStage = true; c\.StageServerUpdate\(\)/.test(ui),"one Update now answer downloads, verifies and installs");
+ok(ui.includes("Cluster backs up, installs and restarts, which takes a few minutes."),"the one question says what updating does");
 console.log(`Cluster Server signed update delivery contracts: ${checks}/${checks} passed`);

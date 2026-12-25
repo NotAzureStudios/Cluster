@@ -148,6 +148,24 @@ final class FeatureTests: XCTestCase {
         XCTAssertTrue(filled.shapes[0].fill); XCTAssertNil(filled.shapes[0].stroke)
     }
 
+    func testServerOverview() throws {
+        struct Reply: Decodable { let owner: Bool; let overview: ServerOverview }
+        let reply = try decode("""
+        {"ok":true,"owner":false,"overview":{"schema":1,"writtenAt":"2026-12-25T09:00:00.000Z","version":"2.8.1","startedAt":"2026-12-22T09:00:00.000Z",
+        "address":"https://cluster.example.com:8443","people":1,"updates":{"state":"warn","release":"2.8.2","installAt":null,"problem":"The updater isn't set up."},
+        "backup":{"state":"warn","lastAt":null,"tested":false,"problem":"No backup yet."},
+        "storage":{"state":"warn","freeBytes":1000000000,"totalBytes":2000000000,"fullInDays":21,"problem":null},
+        "access":{"state":"off","checkedAt":null,"certificateExpiresAt":null,"problem":"No web address is set."},"problems":[]}}
+        """, as: Reply.self)
+        XCTAssertEqual(reply.overview.host, "cluster.example.com")
+        XCTAssertEqual(reply.overview.peopleOnline, "1 person online")
+        XCTAssertEqual(reply.overview.backupDetail, "No backup yet.")
+        XCTAssertTrue(reply.overview.storageDetail.hasSuffix("full in about 3 weeks"))
+        XCTAssertEqual(ServerView.updateDetail(reply.overview.updates), "The updater isn't set up.")
+        let update = try decode(#"{"ok":true,"state":"installing","message":"x","step":"Backing up the database","progress":35}"#, as: ServerUpdate.self)
+        XCTAssertTrue(update.moving)
+    }
+
     func testFolderLook() {
         XCTAssertEqual(FolderLook.symbol("icon:tabler:photo"), "photo")
         XCTAssertEqual(FolderLook.symbol("icon:simple-icons:github"), "folder.fill")
