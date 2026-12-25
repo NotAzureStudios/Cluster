@@ -62,7 +62,7 @@ export function createRequestDomainServices(deps: Record<string, any>) {
   
   const SERVER_MANAGED_SETTING_KEYS = new Set<keyof SettingPayload>([
     "serverInstanceId", "serverDataEpoch", "serverDisplayName", "lanDiscoveryEnabled",
-    "serverResourceProfile", "serverResourceWorkerCap", "serverResourceRecoveryHoldMs",
+    "serverResourceProfile", "serverResourceWorkerCap", "serverResourceRecoveryHoldMs", "mediaGpuParallelJobs", "mediaQuickSyncEnabled",
     "discordWebhookUrl", "discordVoiceUrl", "discordMessagePrefix", "discordBotToken", "discordGuildId",
     "discordForumChannelId", "discordChatChannelId", "discordAdminRoleId", "discordApplicationId", "discordApplicationPublicKey",
     "mailEnabled", "mailHost", "mailPort", "mailUsername", "mailPassword", "mailFromAddress", "mailFromName",
