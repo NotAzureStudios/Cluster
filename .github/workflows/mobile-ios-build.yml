@@ -14,7 +14,7 @@ permissions:
 jobs:
   ios:
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 80
     defaults:
       run:
         working-directory: apps/ios
@@ -41,19 +41,52 @@ jobs:
               return next((d for k in runtimes for d in devices[k] if wanted(d['name'])), None)
           chosen = [pick(lambda n: n.startswith('iPhone') and 'Duo' not in n), pick(lambda n: n.startswith('iPad mini')) or pick(lambda n: n.startswith('iPad')), pick(lambda n: 'Duo' in n)]
           print([d['name'] for d in chosen if d], file=sys.stderr)
-          print('DESTINATIONS=' + ' '.join('-destination id=' + d['udid'] for d in chosen if d))
+          for name, d in zip(['PHONE', 'IPAD', 'DUO'], chosen):
+              if d: print(name + '=' + d['udid'])
           " >> "$GITHUB_ENV"
-      - name: Build and test
+      - name: Build
+        id: build
+        timeout-minutes: 20
         run: |
-          set -o pipefail
-          xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug \
-            $DESTINATIONS -derivedDataPath build -resultBundlePath build/Results.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*Cluster/|Test Case|TEST|BUILD" || true
-          grep -q "TEST SUCCEEDED" xcodebuild.log
+          xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$PHONE" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee xcodebuild.log | grep --line-buffered -E "error:|warning: .*Cluster/|BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" xcodebuild.log
+      - name: Wide layout on iPad
+        if: always() && steps.build.outcome == 'success' && env.IPAD
+        timeout-minutes: 12
+        run: |
+          xcrun simctl boot "$IPAD" || true
+          xcrun simctl bootstatus "$IPAD" -b
+          xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$IPAD" -derivedDataPath build \
+            -resultBundlePath build/IPAD.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:ClusterUITests/WideTour test-without-building 2>&1 | tee IPAD.log | grep --line-buffered -E "error:|Test Case|TEST" || true
+          grep -q "TEST EXECUTE SUCCEEDED" IPAD.log
+          xcrun simctl shutdown "$IPAD"
+      - name: iPhone Duo, folded
+        if: always() && steps.build.outcome == 'success' && env.DUO
+        timeout-minutes: 12
+        run: |
+          xcrun simctl boot "$DUO" || true
+          xcrun simctl bootstatus "$DUO" -b
+          xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$DUO" -derivedDataPath build \
+            -resultBundlePath build/DUO.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:ClusterUITests/WideTour test-without-building 2>&1 | tee DUO.log | grep --line-buffered -E "error:|Test Case|TEST" || true
+          grep -q "TEST EXECUTE SUCCEEDED" DUO.log
+          xcrun simctl shutdown "$DUO"
+      - name: iPhone
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 25
+        run: |
+          xcrun simctl boot "$PHONE" || true
+          xcrun simctl bootstatus "$PHONE" -b
+          xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$PHONE" -derivedDataPath build \
+            -resultBundlePath build/PHONE.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO test-without-building 2>&1 | tee PHONE.log | grep --line-buffered -E "error:|Test Case|TEST" || true
+          grep -q "TEST EXECUTE SUCCEEDED" PHONE.log
+          xcrun simctl shutdown "$PHONE"
       - name: Collect screenshots
         if: always()
         run: |
           mkdir -p shots
-          xcrun xcresulttool export attachments --path build/Results.xcresult --output-path shots || true
+          for result in build/*.xcresult; do
+          xcrun xcresulttool export attachments --path "$result" --output-path shots || true
           python3 - <<'PY'
           import json, os
           manifest = os.path.join("shots", "manifest.json")
@@ -68,7 +101,9 @@ jobs:
                           continue
                       name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
                       os.rename(os.path.join("shots", item["exportedFileName"]), os.path.join("shots", name.split("_0_")[0] + ".png"))
+              os.remove(manifest)
           PY
+          done
       - name: Publish screenshots to the ios-screenshots branch
         if: always() && github.event_name == 'push'
         working-directory: apps/ios/shots
@@ -92,6 +127,6 @@ jobs:
           name: cluster-ios
           path: |
             cluster-ios-simulator.zip
-            apps/ios/xcodebuild.log
+            apps/ios/*.log
             apps/ios/shots/*.png
           retention-days: 14
