@@ -151,6 +151,12 @@ jobs:
           }
           $manifest = Get-Content -LiteralPath $manifestFile -Raw | ConvertFrom-Json
           if ($manifest.release -ne $metadata.release -or $manifest.commit -ne $env:BUILT_SHA -or !$manifest.signature) { throw 'Signed manifest has incorrect source identity' }
+          # Third-party tools in the installer, with license and source link (GPL asks for both).
+          $bundledNotice = ''
+          foreach ($runtimeFile in @(Get-ChildItem -LiteralPath 'config/bundled-runtimes' -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            $runtime = Get-Content -LiteralPath $runtimeFile.FullName -Raw | ConvertFrom-Json
+            $bundledNotice += " Includes $($runtime.name) $($runtime.version) ($($runtime.license)); license in $($runtime.destination)/$($runtime.licenseFile), source: $($runtime.sourceUrl)."
+          }
           # Publish the immutable EXE before updating the mutable main channel
           # pointer. A failure never makes an unverified version discoverable.
           if ($tagAlreadyPublished) {
@@ -169,7 +175,7 @@ jobs:
             }
             Write-Host "Recovered identical immutable signed Server release $tag. Advancing only the signed pointer."
           } else {
-            gh release create "$tag" 'bin/Cluster-Installer.exe#Cluster-Installer.exe' --repo "$env:GITHUB_REPOSITORY" --target "$env:BUILT_SHA" --title "Cluster Server $($metadata.release)" --notes "Signed Windows Server update; source commit $env:BUILT_SHA. Back up the managed database before upgrading." --latest=false
+            gh release create "$tag" 'bin/Cluster-Installer.exe#Cluster-Installer.exe' --repo "$env:GITHUB_REPOSITORY" --target "$env:BUILT_SHA" --title "Cluster Server $($metadata.release)" --notes "Signed Windows Server update; source commit $env:BUILT_SHA. Back up the managed database before upgrading.$bundledNotice" --latest=false
             if ($LASTEXITCODE -ne 0) { throw "Could not publish immutable Server release $tag" }
           }
           # GitHub protects published releases as immutable. Never try

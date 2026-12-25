@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "ffmpeg",
+  "name": "FFmpeg",
+  "version": "8.0.1",
+  "license": "GPL-3.0-or-later",
+  "build": "gyan.dev full_build-shared, Windows x64 (NVENC, NVDEC/CUDA, Quick Sync/libvpl, AMF, zimg, libplacebo/Vulkan, x264, x265)",
+  "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-full_build-shared.zip",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sourceUrl": "https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz",
+  "buildInfoUrl": "https://www.gyan.dev/ffmpeg/builds/",
+  "destination": "bin/runtime/ffmpeg",
+  "stripTopFolder": true,
+  "files": [
+    { "from": "bin/ffmpeg.exe", "to": "bin/ffmpeg.exe" },
+    { "from": "bin/ffprobe.exe", "to": "bin/ffprobe.exe" },
+    { "from": "bin/*.dll", "to": "bin/" },
+    { "from": "LICENSE", "to": "LICENSE.txt" },
+    { "from": "README.txt", "to": "BUILD-README.txt", "optional": true }
+  ],
+  "required": ["bin/ffmpeg.exe", "bin/ffprobe.exe"],
+  "licenseFile": "LICENSE.txt",
+  "verify": {
+    "command": "bin/ffmpeg.exe",
+    "versionIncludes": "8.0.1",
+    "encoders": ["h264_nvenc", "hevc_nvenc", "h264_qsv", "hevc_qsv", "h264_amf", "hevc_amf", "libx264", "libx265"],
+    "filters": ["scale_cuda", "libplacebo", "zscale", "tonemap"],
+    "hwaccels": ["cuda", "qsv", "vulkan"]
+  }
+}

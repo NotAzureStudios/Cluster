@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { isDesktopOnlyDistributionPath } from './cluster-distribution-scope.mjs';
 import {validStableServerRelease} from './cluster-server-release-sequence.mjs';
 import { stampedFiles } from './cluster-stamp-release.mjs';
+import { bundledRuntimeRequiredArtifacts } from './fetch-bundled-runtime.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const installer=path.join(root,'tools','installer');
 const embedded=path.join(installer,'assets','bundled-source.zip');
@@ -28,7 +29,9 @@ const requiredRuntime=[
  'tools/scripts/cluster-rc-preflight.mjs',
  'tools/scripts/cluster-rc-smoke.mjs','tools/scripts/cluster-rc-runtime-admission.mjs',
  // Basis Universal texture encoder (Apache-2.0) for KTX2 model textures.
- 'bin/runtime/basisu/basisu.exe','bin/runtime/basisu/LICENSE.txt','bin/runtime/basisu/NOTICE.txt'
+ 'bin/runtime/basisu/basisu.exe','bin/runtime/basisu/LICENSE.txt','bin/runtime/basisu/NOTICE.txt',
+ // Third-party tools under bin/runtime (FFmpeg and later ones), one config each.
+ ...bundledRuntimeRequiredArtifacts()
 ];
 const excludedFolders=new Set(prebuilt?['.git','.cache','__pycache__']:['node_modules','.git','.cache','dist','build','.next','coverage','__pycache__']);
 function omit(rel) {
