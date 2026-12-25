@@ -86,6 +86,23 @@ async function describeGithubRelease(url) {
   }
 }
 
+// GitHub records a SHA-256 for each release asset. When it has one, it must
+// agree with the pin too, so a pin can't be taken from a tampered download.
+async function githubAssetDigest(url) {
+  const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/([^/]+)$/.exec(url);
+  if (!match) return null;
+  const [, owner, repo, tag, asset] = match;
+  try {
+    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, { headers: { "User-Agent": "cluster-release-build", Accept: "application/vnd.github+json" } });
+    if (!response.ok) return null;
+    const release = await response.json();
+    const digest = (release.assets || []).find((item) => item.name === decodeURIComponent(asset))?.digest;
+    return typeof digest === "string" && digest.startsWith("sha256:") ? digest.slice(7) : null;
+  } catch {
+    return null;
+  }
+}
+
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...options });
   if (result.error) throw result.error;
@@ -194,6 +211,9 @@ export async function fetchBundledRuntime(id) {
       await describeGithubRelease(config.url);
       throw new Error(`${config.name} download does not match the pinned SHA-256 ${config.sha256}`);
     }
+    const published = await githubAssetDigest(config.url);
+    if (published && published !== actual) throw new Error(`${config.name}: GitHub lists SHA-256 ${published} for this asset, but the download is ${actual}`);
+    console.log(published ? `${config.name}: the download matches the pin and GitHub's recorded SHA-256.` : `${config.name}: the download matches the pin (GitHub listed no SHA-256 to compare).`);
     const unpacked = path.join(work, "unpacked");
     extract(archive, unpacked);
     fs.rmSync(destination, { recursive: true, force: true });

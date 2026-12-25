@@ -6,7 +6,7 @@
   "license": "GPL-3.0-or-later",
   "build": "gyan.dev full_build-shared, Windows x64 (NVENC, NVDEC/CUDA, Quick Sync/libvpl, AMF, zimg, libplacebo/Vulkan, x264, x265)",
   "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-full_build-shared.zip",
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sha256": "e4a40b46e3a3f3e5f2ed28352bd1fd6c733ae3808a8743682ef7f0d4e20c7d51",
   "sourceUrl": "https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz",
   "buildInfoUrl": "https://www.gyan.dev/ffmpeg/builds/",
   "destination": "bin/runtime/ffmpeg",
