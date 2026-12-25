@@ -8,6 +8,10 @@ import { api, API_URL, apiErrorPresentation } from "../../core/api";
 type Chapter = { start: number; title: string };
 type Insights = {
   durationSeconds: number; sceneCuts: number; chapters: Chapter[]; chaptersEdited: boolean;
+  /** "speech" when chapter titles come from the speech captions. */
+  chapterSource?: "speech" | "measured";
+  /** Opening lines of what is said plus the chapter list, when speech captions exist. */
+  descriptionDraft?: string | null;
   highlights: Array<{ start: number; end: number; score: number }>;
   picks: Array<{ time: number; url: string }>;
 };
@@ -66,12 +70,20 @@ export function VideoInsightsPanel({ assetId, canManage, onSeek, currentTime }: 
       const result = await api<{ chapters: Chapter[] }>(`/api/review-assets/${encodeURIComponent(assetId)}/insights/chapters`, { method: "PUT", body: JSON.stringify({ chapters: sorted }) });
       setInsights((current) => current ? { ...current, chapters: result.chapters, chaptersEdited: true } : current);
       setDraft(result.chapters); setStatus("Saved");
+      // The description draft is built from the saved chapters.
+      if (insights?.descriptionDraft) void api<{ insights: Insights | null }>(`/api/review-assets/${encodeURIComponent(assetId)}/insights`)
+        .then((fresh) => setInsights((current) => current && fresh.insights ? { ...current, descriptionDraft: fresh.insights.descriptionDraft } : current)).catch(() => undefined);
     } catch (cause) { setStatus(apiErrorPresentation(cause).message); }
     finally { setBusy(false); }
   }
 
   async function copy() {
     await navigator.clipboard.writeText(youtubeChapters(sorted)).then(() => setStatus("Copied for YouTube"), () => setStatus("Couldn't copy"));
+  }
+
+  // Built from the saved chapters; unsaved edits are left out until saved.
+  async function copyDescription() {
+    await navigator.clipboard.writeText(insights?.descriptionDraft || "").then(() => setStatus("Description draft copied"), () => setStatus("Couldn't copy"));
   }
 
   return <section className="vr-insights" aria-label="Insights">
@@ -86,6 +98,7 @@ export function VideoInsightsPanel({ assetId, canManage, onSeek, currentTime }: 
         {canManage ? <ClusterButton size="compact" variant="quiet" onClick={() => setDraft((rows) => [...rows, { start: Math.floor(currentTime()), title: "New chapter" }])}>Add at playhead</ClusterButton> : null}
         {canManage && dirty ? <ClusterButton size="compact" variant="primary" disabled={busy} onClick={() => void save()}>Save</ClusterButton> : null}
         <ClusterButton size="compact" variant="secondary" disabled={sorted.length < 3} onClick={() => void copy()}>Copy for YouTube</ClusterButton>
+        {insights.descriptionDraft ? <ClusterButton size="compact" variant="quiet" disabled={dirty} title={dirty ? "Save the chapters first" : "Opening lines from the speech captions, then the chapters"} onClick={() => void copyDescription()}>Copy description</ClusterButton> : null}
       </div> : null}
     </header>
 
