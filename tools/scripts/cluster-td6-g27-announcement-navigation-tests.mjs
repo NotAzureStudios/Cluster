@@ -16,7 +16,7 @@ let cases=0;
 async function check(label,fn){await fn();cases++;console.log(`PASS G27 announcement/navigation ${label}`)}
 const cursor=load('apps/server/src/core/cursor-pagination.ts');
 const chain={ min(){return this},max(){return this},trim(){return this},int(){return this},optional(){return this},default(){return this}, parse:value=>value };
-const z={object:()=>chain,string:()=>chain,coerce:{number:()=>chain}};
+const z={object:()=>chain,string:()=>chain,enum:()=>chain,coerce:{number:()=>chain}};
 const shared={};
 const routeStub={};
 let allowed=true,dbReads=0,rows=[];

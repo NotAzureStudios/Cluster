@@ -10,7 +10,7 @@ import {
 } from "@cluster/shared";
 import { z } from "zod";
 import { buildCursorPage, cursorWhere, decodeCursor } from "../../core/cursor-pagination.js";
-import { parseStudioAudience, parseStudioJson, resolveStudioAudienceUserIds, studioAudienceMatchesUser } from "../access/studio-audience.js";
+import { announcementRecipientIds, parseStudioAudience, parseStudioJson, studioAudienceMatchesUser } from "../access/studio-audience.js";
 import { projectVisibleStudioFormAnswers } from "@cluster/shared";
 import { applicationRespondentMetadata, serializeStudioForm, serializeStudioFormVersion, validateStudioFormAnswers } from "./studio-form-runtime.js";
 import { createStudioOnboardingAssignment } from "./studio-onboarding-runtime.js";
@@ -295,11 +295,13 @@ export function registerStudioWorkflowRoutes(deps: any) {
       limit: z.coerce.number().int().min(1).max(100).default(50),
       cursor: z.string().max(500).optional(),
       q: z.string().trim().max(120).default(""),
+      waiting: z.enum(["0", "1"]).default("0"),
     }).parse(request.query || {});
     const position = decodeCursor(query.cursor);
     if (query.cursor && !position) return reply.code(400).send({ ok: false, code: "ANNOUNCEMENT_CURSOR_INVALID", error: "Invalid announcement page cursor. Refresh the list." });
     const constraints: any[] = [];
     if (position) constraints.push(cursorWhere(position, "createdAt"));
+    if (query.waiting === "1") constraints.push({ status: { in: ["draft", "scheduled"] } });
     if (query.q) constraints.push({ OR: [
       { title: { contains: query.q, mode: "insensitive" } },
       { body: { contains: query.q, mode: "insensitive" } },
@@ -380,10 +382,11 @@ export function registerStudioWorkflowRoutes(deps: any) {
   // the audience transactionally after any membership / expiry changes.
   app.post("/api/studio-systems/announcements/audience-preview", async (request: any, reply: any) => {
     if (!(await requireAdmin(request, reply))) return;
-    const { audience } = studioAnnouncementAudiencePreviewSchema.parse(request.body || {});
-    const userIds = await resolveStudioAudienceUserIds(prisma, audience, { strict: true });
+    const { audience, channels } = studioAnnouncementAudiencePreviewSchema.parse(request.body || {});
+    const userIds = await announcementRecipientIds(prisma, { channels: channels.join(","), audienceJson: JSON.stringify(audience) });
     if (userIds.length > 5_000) return reply.code(409).send({ ok: false, code: "ANNOUNCEMENT_AUDIENCE_LIMIT", error: "Audience exceeds the 5,000-recipient publication limit." });
-    return { ok: true, eligibleNow: userIds.length, limit: 5_000, advisory: true };
+    const actor = await getCurrentUser(request);
+    return { ok: true, eligibleNow: userIds.filter((userId: string) => userId !== actor?.id).length, limit: 5_000, advisory: true };
   });
 
   app.put("/api/studio-systems/announcements/:announcementId/draft", async (request: any, reply: any) => {
@@ -400,11 +403,21 @@ export function registerStudioWorkflowRoutes(deps: any) {
       data: {
         title: body.title, body: body.body, audienceJson: JSON.stringify(body.audience),
         priority: body.priority, requiresAcknowledgement: body.requiresAcknowledgement,
-        discordDeliveryRequested: body.discordDeliveryRequested, revision: { increment: 1 },
+        discordDeliveryRequested: body.discordDeliveryRequested, channels: [...new Set(body.channels)].join(","),
+        homeBanner: body.homeBanner, bannerEndsAt: body.homeBanner ? body.bannerEndsAt ?? null : null, revision: { increment: 1 },
       },
     });
     if (result.count !== 1) return reply.code(409).send({ ok: false, code: "ANNOUNCEMENT_DRAFT_STALE", error: "The announcement was published, is about to publish, or has changed. Reload before editing." });
     return { ok: true, announcement: serializeAnnouncement(await prisma.studioAnnouncement.findUnique({ where: { id: announcementId } })) };
+  });
+
+  // Only something nobody has received can be deleted; published ones are the record of what was said.
+  app.delete("/api/studio-systems/announcements/:announcementId", async (request: any, reply: any) => {
+    if (!(await requireAdmin(request, reply))) return;
+    const { announcementId } = z.object({ announcementId: z.string().min(1) }).parse(request.params);
+    const removed = await prisma.studioAnnouncement.deleteMany({ where: { id: announcementId, status: { in: ["draft", "scheduled"] } } });
+    if (removed.count !== 1) return reply.code(409).send({ ok: false, code: "ANNOUNCEMENT_NOT_DRAFT", error: "It was already posted or deleted." });
+    return { ok: true };
   });
 
   app.get("/api/studio-systems/announcements/:announcementId/report", async (request: any, reply: any) => {
@@ -413,13 +426,18 @@ export function registerStudioWorkflowRoutes(deps: any) {
     const announcement = await prisma.studioAnnouncement.findUnique({ where: { id: announcementId } });
     if (!announcement) return reply.code(404).send({ ok: false, code: "ANNOUNCEMENT_NOT_FOUND", error: "Announcement not found." });
     const groupKey = `announcement:${announcement.id}`;
-    const [materialized, read, acknowledged, pendingAcknowledgement] = await Promise.all([
+    const [materialized, read, acknowledged, pendingAcknowledgement, deliveries] = await Promise.all([
       prisma.notificationInboxItem.count({ where: { groupKey } }),
       prisma.notificationInboxItem.count({ where: { groupKey, readAt: { not: null } } }),
       prisma.notificationInboxItem.count({ where: { groupKey, acknowledgedAt: { not: null } } }),
       announcement.requiresAcknowledgement ? prisma.notificationInboxItem.count({ where: { groupKey, requiresAction: true, acknowledgedAt: null } }) : Promise.resolve(0),
+      prisma.notificationInboxItem.findMany({ where: { groupKey }, orderBy: [{ readAt: { sort: "desc", nulls: "last" } }, { id: "asc" }], take: 500, select: { userId: true, readAt: true, acknowledgedAt: true, user: { select: { displayName: true, preferredName: true, username: true, avatarUrl: true } } } }),
     ]);
-    return { announcementId: announcement.id, deliveryCount: announcement.deliveryCount, materialized, read, acknowledged, pendingAcknowledgement, publishedAt: announcement.publishedAt };
+    reply.header("Cache-Control", "private, no-store");
+    return {
+      announcementId: announcement.id, deliveryCount: announcement.deliveryCount, materialized, read, acknowledged, pendingAcknowledgement, publishedAt: announcement.publishedAt,
+      people: deliveries.map((row: any) => ({ id: row.userId, name: row.user?.preferredName || row.user?.displayName || row.user?.username || "Former member", avatarUrl: row.user?.avatarUrl || null, readAt: row.readAt, acknowledgedAt: row.acknowledgedAt })),
+    };
   });
 
   app.put("/api/studio-systems/announcements/:announcementId/schedule", async (request: any, reply: any) => {

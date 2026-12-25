@@ -22,7 +22,6 @@ const contracts=loadTs('packages/shared/src/tool-settings-contract.ts');
 const {CLUSTER_TOOL_SETTING_KEYS,clusterToolSettingKeys,clusterToolSettingsPatch}=contracts;
 const toolRoutes=read('apps/server/src/domains/admin/admin-tool-routes.ts');
 const ui=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
-const teamRoutes=read('apps/server/src/domains/users/team-routes.ts');
 const server=read('apps/server/src/app/cluster-server.ts');
 const serviceSource=read('apps/server/src/app/server-services-settings-integrations.ts');
 await check('one shared map covers the six manifest-declared configurable tools',()=>{
@@ -71,14 +70,6 @@ await check('editor keeps drafts and changes only touched keys',()=>{
   assert.match(ui,/body: JSON\.stringify\(\{ config: draft, expectedSettings, acknowledgeStudioChanges: studioChanges\.length > 0 \}\)/);
   assert.match(ui,/body: JSON\.stringify\(\{ config: nextConfig, expectedSettings \}\)/);
   assert.match(ui,/setDraft\(\(current\) => \(\{ \.\.\.current, enabled: result\.config\.enabled \}\)\)/);
-});
-await check('People profile definitions also require CAS and return useful conflicts',()=>{
-  assert.match(teamRoutes,/app\.get\("\/api\/team\/profile-fields"/);
-  assert.match(teamRoutes,/app\.put\("\/api\/team\/profile-fields"/);
-  assert.match(teamRoutes,/await patchSettings\(\{ studioPeopleProfileFields: body\.fields \}, body\.expectedSettings\)/);
-  assert.match(teamRoutes,/PROFILE_FIELDS_CONFLICT/);
-  assert.match(teamRoutes,/private, no-store/);
-  assert.match(server,/patchSettings, readSettingPreconditions \}\);/);
 });
 const rows=new Map([['known',JSON.stringify('original')],['storedNull',JSON.stringify(null)]]);
 const appSetting={findMany:async({where}={})=>[...rows].filter(([key])=>!where?.key?.in||where.key.in.includes(key)).map(([key,value])=>({key,value})),upsert:async({where,create,update})=>rows.set(where.key,rows.has(where.key)?update.value:create.value)};

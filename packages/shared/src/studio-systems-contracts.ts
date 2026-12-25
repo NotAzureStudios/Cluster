@@ -236,6 +236,7 @@ export const studioAnnouncementDraftEditSchema = studioAnnouncementCreateSchema
   .extend({ revision: z.number().int().min(1) });
 export const studioAnnouncementAudiencePreviewSchema = z.object({
   audience: studioAudienceSchema,
+  channels: z.array(z.enum(["studio", "player", "client"])).min(1).max(3).default(["studio"]),
 });
 
 export const studioAnnouncementScheduleSchema = z.object({

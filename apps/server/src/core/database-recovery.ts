@@ -26,6 +26,12 @@ function command(command: string, args: string[], env: NodeJS.ProcessEnv, timeou
     timeoutMs, maxOutputBytes: MAX_COMMAND_OUTPUT_BYTES });
 }
 
+/** pg_restore writes nowhere unless it's told the database: unlike psql, it ignores PGDATABASE. */
+function restoreDump(dumpPath: string, databaseUrl: string, timeoutMs = COMMAND_TIMEOUT_MS, signal?: AbortSignal) {
+  const env = postgresEnvironment(databaseUrl);
+  return command("pg_restore", ["--exit-on-error", "--no-owner", "--no-privileges", "--dbname", env.PGDATABASE, dumpPath], env, timeoutMs, signal);
+}
+
 function sqlIdentifier(value: string) {
   return `"${value.replaceAll('"', '""')}"`;
 }
@@ -100,7 +106,7 @@ export async function runDatabaseRestoreDrill(input: {
   try {
     await command("psql", ["--no-psqlrc", "--set", "ON_ERROR_STOP=1", "--command", `CREATE DATABASE ${sqlIdentifier(databaseName)} TEMPLATE template0;`], maintenanceEnv, COMMAND_TIMEOUT_MS, input.signal);
     created = true;
-    await command("pg_restore", ["--exit-on-error", "--no-owner", "--no-privileges", input.dumpPath], postgresEnvironment(drillUrl), COMMAND_TIMEOUT_MS, input.signal);
+    await restoreDump(input.dumpPath, drillUrl, COMMAND_TIMEOUT_MS, input.signal);
     const snapshot = await databaseRecoverySnapshot(drillUrl, input.signal);
     const mismatches: string[] = [];
     for (const [key, value] of Object.entries(input.expected?.counts || {})) {
@@ -205,7 +211,7 @@ export async function replaceDatabaseFromBackup(input: {
   try {
     destructivePhaseStarted = true;
     await resetDatabase();
-    await command("pg_restore", ["--exit-on-error", "--no-owner", "--no-privileges", input.dumpPath], liveEnv, restoreTimeout);
+    await restoreDump(input.dumpPath, input.databaseUrl, restoreTimeout);
     const restored = await databaseRecoverySnapshot(input.databaseUrl);
     if (!restored.migrations.length || restored.migrations.join("\n") !== drill.snapshot.migrations.join("\n")) {
       throw new Error("Restored database migration history differs from the verified source.");
@@ -215,7 +221,7 @@ export async function replaceDatabaseFromBackup(input: {
     if (!destructivePhaseStarted) throw restoreError;
     try {
       await resetDatabase();
-      await command("pg_restore", ["--exit-on-error", "--no-owner", "--no-privileges", safetyDumpPath], liveEnv, restoreTimeout);
+      await restoreDump(safetyDumpPath, input.databaseUrl, restoreTimeout);
       // A successful process exit is not enough: verify application schema
       // and migrations before reporting an effective rollback.
       const rollback = await databaseRecoverySnapshot(input.databaseUrl);

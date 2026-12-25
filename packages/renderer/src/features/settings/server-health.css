@@ -1,0 +1,39 @@
+/* Server settings → Updates & maintenance → Server health. */
+.sh { display: grid; gap: var(--space-2-5); min-width: 0; }
+.sh [data-tone] { --sh-tone: var(--muted); }
+.sh [data-tone="good"] { --sh-tone: var(--success); }
+.sh [data-tone="accent"] { --sh-tone: var(--accent); }
+.sh [data-tone="warning"] { --sh-tone: var(--warning, #f0b429); }
+.sh [data-tone="danger"] { --sh-tone: var(--danger); }
+.sh :is(small, dd)[data-tone] { color: var(--sh-tone); }
+.sh small { color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.sh ul { margin: 0; padding: 0; list-style: none; }
+.sh-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+.sh-head h2 { margin: 0; font-size: var(--cluster-font-size-md); font-weight: 600; }
+.sh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--space-2-5); }
+.sh-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.sh-card > header { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.sh-card > header svg { inline-size: 14px; block-size: 14px; }
+.sh-card h3 { flex: 1; margin: 0; font-size: var(--cluster-font-size-sm); font-weight: 600; }
+.sh-card > header i { width: 8px; height: 8px; border-radius: 50%; background: var(--sh-tone); }
+.sh-card > p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.sh-card > p b { font-size: 1.25rem; font-weight: 600; line-height: 1.2; }
+.sh-card dl > div { display: grid; gap: 2px; }
+.sh-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.sh-card dt { color: var(--muted); font-size: var(--cluster-font-size-2xs); }
+.sh-card dd { margin: 0; font-size: var(--cluster-font-size-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sh-card > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: auto; padding-top: 4px; }
+.sh-card > footer small { margin-left: auto; }
+.sh-dots { display: flex; gap: 4px; }
+.sh-dots li { width: 12px; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--sh-tone, var(--muted)) 65%, transparent); }
+.sh-bars { display: grid; gap: 4px; }
+.sh-bars li { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: var(--cluster-font-size-xs); }
+.sh-bars span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-bars li > i { flex: 0 1 90px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--cluster-recess); }
+.sh-bars li > i > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.sh-bars small { flex: none; min-width: 52px; font-variant-numeric: tabular-nums; text-align: right; }
+.sh-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); column-gap: var(--space-5, 28px); padding: var(--space-1) var(--space-3) !important; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.sh-tools li { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.sh-tools li > svg { flex: none; inline-size: 15px; block-size: 15px; color: var(--muted); }
+.sh-tools li > span { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.sh-tools b { font-size: var(--cluster-font-size-sm); font-weight: 600; }

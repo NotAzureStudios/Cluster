@@ -17,7 +17,6 @@ const reviewed=[
  'apps/server/src/app/server-routes-setup.ts',
  'apps/server/src/app/server-routes-context-packs.ts',
  'apps/server/src/domains/admin/admin-tool-routes.ts',
- 'apps/server/src/domains/users/team-routes.ts',
  'apps/server/src/domains/auth/studio-security-routes.ts',
  'apps/server/src/domains/integrations/integration-routes.ts',
  'apps/server/src/domains/portal/portal-routes.ts', // portal links: saveSettings with expectedSettings (CAS)
@@ -32,13 +31,11 @@ check('regular Studio Settings API requires per-field loaded-value preconditions
  assert(routes.includes('await patchSettings(safeBody, expectedSettings)'));
  assert(routes.includes('await saveSettings(merged, { changedFields: requestedChanges, expectedSettings })'));
 });
-check('Tool Config and People settings reject unversioned shared writes',()=>{
+check('Tool Config settings reject unversioned shared writes',()=>{
  const tools=read('apps/server/src/domains/admin/admin-tool-routes.ts');
  assert(tools.includes('await patchSettings(patch, expected)'));
  assert(tools.includes('await resetSettingOverrides([key], { [key]: body.expectedSetting })'));
  assert(tools.includes('TOOL_CONFIG_STUDIO_CONFIRMATION_REQUIRED'));
- const people=read('apps/server/src/domains/users/team-routes.ts');
- assert(people.includes('await patchSettings({ studioPeopleProfileFields: body.fields }, body.expectedSettings)'));
 });
 check('configuration import serializes with Studio writes and checks preview under DB lock',()=>{
  const source=read('apps/server/src/app/server-routes-setup.ts');

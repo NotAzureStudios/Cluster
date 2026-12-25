@@ -128,6 +128,9 @@ export function apiErrorPresentation(error: unknown) {
   };
 }
 
+/** What went wrong, in words, for showing beside what someone just did. */
+export function apiErrorText(error: unknown) { return apiErrorPresentation(error).message; }
+
 export function formatApiError(error: unknown) {
   const detail = apiErrorPresentation(error);
   const reference = [detail.code, detail.requestId ? `request ${detail.requestId}` : ""].filter(Boolean).join(" · ");

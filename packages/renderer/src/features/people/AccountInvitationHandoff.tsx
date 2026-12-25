@@ -25,9 +25,8 @@ export function AccountInvitationHandoff({
   });
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); };
+    // Leaving the page removes the dialog; closing it here would count as finishing the handoff.
+    if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
   return <dialog ref={ref} className="people-invitation-handoff-v11" aria-labelledby={titleId}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
-import { formatApiError } from "../../core/api";
+import { apiErrorText } from "../../core/api";
 import type { SourceApi } from "./source-api";
 
 export const fileName = (path: string) => path.split("/").pop() || path;
@@ -39,7 +39,7 @@ export function useSourceData<T>(load: (() => Promise<T>) | null, keys: unknown[
     if (!load) { setState({ data: null, error: "", loading: false }); return; }
     setState((current) => ({ ...current, loading: true, error: "" }));
     load().then((data) => { if (mine === turn.current) setState({ data, error: "", loading: false }); })
-      .catch((error) => { if (mine === turn.current) setState({ data: null, error: formatApiError(error), loading: false }); });
+      .catch((error) => { if (mine === turn.current) setState({ data: null, error: apiErrorText(error), loading: false }); });
     return () => { turn.current += 1; };
   }, keys);
   return state;

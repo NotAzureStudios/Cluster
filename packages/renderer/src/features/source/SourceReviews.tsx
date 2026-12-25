@@ -9,7 +9,7 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { CollaborationPanel } from "../../components/CollaborationPanel";
 import { PersonAvatar } from "../../components/PersonAvatar";
-import { api, formatApiError } from "../../core/api";
+import { api, apiErrorText } from "../../core/api";
 import { levelLabel } from "../../core/format";
 import type { User } from "../application/application-models";
 import { displayUserName } from "../people/people-utils";
@@ -112,7 +112,7 @@ function ReviewView({ source, projectId, review, users, teams, currentUser, refs
   const work = useWork(projectId), links = (review.linkedWork || []).map((link) => `${link.targetType}:${link.targetId}`);
   useEffect(() => { let gone = false; void source.get<{ comments: SourceLineComment[] }>(`${path}/comments`, {}, { force: true }).then((result) => { if (!gone) setComments(result.comments); }).catch(() => undefined); return () => { gone = true; }; }, [source.key, path, version]);
   useEffect(() => { document.getElementById(`cluster-source-review-${review.id}`)?.focus({ preventScroll: true }); }, [review.id]);
-  const talk = async (work: () => Promise<{ comments: SourceLineComment[] }>) => { try { setComments((await work()).comments); setProblem(""); return true; } catch (cause) { setProblem(formatApiError(cause)); return false; } };
+  const talk = async (work: () => Promise<{ comments: SourceLineComment[] }>) => { try { setComments((await work()).comments); setProblem(""); return true; } catch (cause) { setProblem(apiErrorText(cause)); return false; } };
   const commenting = useMemo<SourceCommenting>(() => ({
     comments, currentUserId: currentUser.id, canComment: canContribute && live,
     add: (place, body) => talk(() => source.send("POST", `${path}/comments`, { ...place, body, revision: data?.headRevision })),

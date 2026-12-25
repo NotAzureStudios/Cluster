@@ -28,7 +28,7 @@ export function describeAudience(audience: StudioAudience | null | undefined, ca
 
 /** Recipients: Everyone by default; type to add teams, departments,
  *  projects, roles or people. */
-export function AudienceField({ value, onChange, catalog }: { value: StudioAudience; onChange: (value: StudioAudience) => void; catalog: AudienceCatalog | null }) {
+export function AudienceField({ value, onChange, catalog, reach }: { value: StudioAudience; onChange: (value: StudioAudience) => void; catalog: AudienceCatalog | null; reach?: number | null }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
@@ -66,6 +66,7 @@ export function AudienceField({ value, onChange, catalog }: { value: StudioAudie
         else if (event.key === "Backspace" && !query && value.targets.length) remove(value.targets.length - 1);
         else if (event.key === "Escape") setOpen(false);
       }} />
+    {reach != null ? <span className="chat__to-reach" data-none={reach ? undefined : ""} title={`${reach} ${reach === 1 ? "person gets" : "people get"} this`}><ClusterIcon name="users" aria-hidden="true" />{reach}</span> : null}
     {open && matches.length ? <ul className="chat__to-menu" role="listbox">
       {matches.map((option, index) => <li key={`${option.kind}:${option.id}`} role="option" aria-selected={index === cursor}
         onMouseEnter={() => setCursor(index)} onMouseDown={(event) => { event.preventDefault(); add(option.kind, option.id); }}>

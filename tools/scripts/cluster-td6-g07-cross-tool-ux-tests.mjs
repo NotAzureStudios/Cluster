@@ -38,7 +38,7 @@ const studio = load('apps/server/src/domains/studio-systems/studio-workflow-rout
   '../../core/cursor-pagination.js': { buildCursorPage: () => ({}), cursorWhere: () => null, decodeCursor: () => null },
   '../access/studio-audience.js': {
     parseStudioAudience: value => typeof value === 'string' ? JSON.parse(value) : value,
-    parseStudioJson: () => ({}), resolveStudioAudienceUserIds: audienceService.resolveStudioAudienceUserIds,
+    parseStudioJson: () => ({}), announcementRecipientIds: audienceService.announcementRecipientIds,
     studioAudienceMatchesUser: async () => true, loadStudioAudienceUserContext: async () => ({}), studioAudienceMatchesContext: () => true,
   },
   './studio-form-runtime.js': { applicationRespondentMetadata: () => ({}), serializeStudioForm: () => ({}), serializeStudioFormVersion: () => ({}), validateStudioFormAnswers: () => ({ ok: true }) },
@@ -65,28 +65,29 @@ const db = {
   },
   user: { findMany: async ({ where }) => {
     if (failedAudience) throw Error('Audience query failed');
+    if (where.accountType) return [];
     assert.ok(where.accountState.notIn.includes('DISABLED'));
     return recipients;
   } },
 };
-studio.registerStudioWorkflowRoutes({ app, prisma: db, authorization: { requireTool: async () => authorized }, events: {} });
+studio.registerStudioWorkflowRoutes({ app, prisma: db, getCurrentUser: async () => ({ id: "admin" }), authorization: { requireTool: async () => authorized }, events: {} });
 const reply = () => ({ status: 200, code(n) { this.status = n; return this; }, send(data) { return { ...data, _status: this.status }; } });
 const preview = body => handlers.get('POST /api/studio-systems/announcements/audience-preview')({ body }, reply());
 const edit = (id, body) => handlers.get('PUT /api/studio-systems/announcements/:announcementId/draft')({ params: { announcementId: id }, body }, reply());
 const base = (id, status = 'draft', scheduledAt = null) => ({ id, status, scheduledAt, revision: 1, title: 'Old title', body: 'Old content', audienceJson: JSON.stringify({ mode: 'all', targets: [] }), priority: 'normal', requiresAcknowledgement: false, discordDeliveryRequested: false });
-const data = (revision = 1, title = 'New title') => ({ revision, title, body: 'Updated body', audience: { mode: 'all', targets: [] }, priority: 'urgent', requiresAcknowledgement: true, discordDeliveryRequested: false });
+const data = (revision = 1, title = 'New title') => ({ revision, title, body: 'Updated body', audience: { mode: 'all', targets: [] }, channels: ['studio'], priority: 'urgent', requiresAcknowledgement: true, discordDeliveryRequested: false });
 let checks = 0;
 async function check(title, fn) { await fn(); checks++; console.log('PASS', title); }
 await check('advisory preview counts only currently eligible users without disclosing identities', async () => {
-  const result = await preview({ audience: { mode: 'all', targets: [] } });
+  const result = await preview({ audience: { mode: 'all', targets: [] }, channels: ['studio'] });
   assert.equal(result.eligibleNow, 3); assert.equal(result.advisory, true); assert.equal(result.limit, 5000);
   assert.ok(!JSON.stringify(result).includes('"id"'));
 });
 await check('preview failures are fail-closed; no silent all-users fallback', async () => {
-  failedAudience = true; await assert.rejects(preview({ audience: { mode: 'all', targets: [] } }), /Audience query failed/); failedAudience = false;
+  failedAudience = true; await assert.rejects(preview({ audience: { mode: 'all', targets: [] }, channels: ['studio'] }), /Audience query failed/); failedAudience = false;
 });
 await check('denied administrator cannot preview or edit', async () => {
-  authorized = false; assert.equal(await preview({ audience: { mode: 'all', targets: [] } }), undefined); assert.equal(await edit('draft', data()), undefined); authorized = true;
+  authorized = false; assert.equal(await preview({ audience: { mode: 'all', targets: [] }, channels: ['studio'] }), undefined); assert.equal(await edit('draft', data()), undefined); authorized = true;
 });
 await check('successful draft content edit increments shared revision and preserves schedule', async () => {
   stored.set('draft', base('draft'));

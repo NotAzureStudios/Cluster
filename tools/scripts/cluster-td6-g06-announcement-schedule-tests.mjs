@@ -16,7 +16,7 @@ const audience=load('apps/server/src/domains/access/studio-audience.ts',{'@clust
 const service=load('apps/server/src/domains/studio-systems/studio-announcement-delivery.ts',{
  '@cluster/shared':{CLUSTER_DOMAIN_EVENTS:{activityRecorded:{type:'activity.recorded',schemaVersion:1}},clusterResourceAddressFromEntity:(input)=>({kind:input.entityType,id:input.entityId})},
  '../../core/domain-events.js':{createClusterDomainEvent:(_kind,input)=>input},
- '../access/studio-audience.js':{resolveStudioAudienceUserIds:audience.resolveStudioAudienceUserIds},
+ '../access/studio-audience.js':{announcementRecipientIds:audience.announcementRecipientIds},
 });
 const now=new Date('2026-10-19T18:00:00Z');
 let events=[], failOutbox=false, wakes=0, failAudience=false;
@@ -27,7 +27,7 @@ function database(initial){let rows=new Map(initial.map(x=>[x.id,x]));let activi
   $transaction:async(run)=>{let done; const slot=new Promise(resolve=>done=resolve);const previous=chain;chain=slot;await previous;
    const snapshot=new Map([...rows.entries()].map(([k,v])=>[k,structuredClone(v)])); const recorded=[...activity];
    const tx={
-    user:{findMany:async({where})=>{const clock=new Date();return users.filter(u=>!u.archived && !where.accountState.notIn.includes(u.accountState) && (!u.accessExpiresAt || u.accessExpiresAt>clock)).map(u=>({id:u.id}))}},
+    user:{findMany:async({where})=>{if(where.accountType)return [];const clock=new Date();return users.filter(u=>!u.archived && !where.accountState.notIn.includes(u.accountState) && (!u.accessExpiresAt || u.accessExpiresAt>clock)).map(u=>({id:u.id}))}},
     studioAnnouncement:{findUnique:async({where})=>rows.get(where.id)??null,updateMany:async({where,data})=>{const r=rows.get(where.id);if(!r||r.status!==where.status||r.revision!==where.revision||where.scheduledAt && r.scheduledAt>where.scheduledAt.lte)return {count:0}; rows.set(r.id,{...r,...data,revision:r.revision+1});writeCount++;return {count:1};}},
     activityEvent:{create:async({data})=>{const r={id:'a'+(activity.length+1),createdAt:now,...data};activity.push(r);return r;}},
     employment:{findMany:async()=>{if(failAudience)throw Error('audience DB unavailable');return []}},
@@ -97,7 +97,7 @@ await test('actual announcement routes create scheduled item and reject prematur
   },
   'zod':{z:{object:()=>({parse:input=>input}),string:()=>({min(){return this},max(){return this}})}},
   '../../core/cursor-pagination.js':{buildCursorPage:()=>({}),cursorWhere:()=>null,decodeCursor:()=>null},
-  '../access/studio-audience.js':{parseStudioAudience:value=>typeof value==='string'?JSON.parse(value):value,parseStudioJson:()=>({}),resolveStudioAudienceUserIds:async()=>[],studioAudienceMatchesUser:async()=>true,loadStudioAudienceUserContext:async()=>({}),studioAudienceMatchesContext:()=>true},
+  '../access/studio-audience.js':{parseStudioAudience:value=>typeof value==='string'?JSON.parse(value):value,parseStudioJson:()=>({}),announcementRecipientIds:async()=>[],resolveStudioAudienceUserIds:async()=>[],studioAudienceMatchesUser:async()=>true,loadStudioAudienceUserContext:async()=>({}),studioAudienceMatchesContext:()=>true},
   './studio-form-runtime.js':{applicationRespondentMetadata:()=>({}),serializeStudioForm:()=>({}),serializeStudioFormVersion:()=>({}),validateStudioFormAnswers:()=>({ok:true})},
   './studio-onboarding-runtime.js':{createStudioOnboardingAssignment:async()=>({})},
   '../workforce/workforce-normalization.js':{syncUserWorkforceAuthorities:async()=>({})},

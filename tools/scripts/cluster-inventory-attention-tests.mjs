@@ -66,6 +66,6 @@ check("date-only fields count whole calendar days", lateEvening[0].reason === "R
 const route = fs.readFileSync(new URL("../../apps/server/src/domains/inventory/inventory-asset-extras.ts", import.meta.url), "utf8");
 check("the route skips seats already listed for reclaim", /seatRows\.filter\(\(row: any\) => !reclaim\.some/.test(route));
 check("key-backed secrets are not counted as Secrets", (route.match(/inventoryKey: \{ is: null \}/g) || []).length >= 2);
-check("the reclaim list and attention share one query", /items: await reclaimRows\(prisma\)/.test(route) && /reclaimRows\(prisma, now\)/.test(route));
+check("attention includes what to take back", /reclaimRows\(prisma, now\)/.test(route));
 
 console.log(`Inventory attention: ${passed}/${passed} passed`);

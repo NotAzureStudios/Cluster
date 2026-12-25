@@ -4,7 +4,7 @@ import { ClusterActionMenu, type ClusterActionMenuItem } from "../../components/
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 import { ClusterSelect } from "../../components/ClusterSelect";
-import { formatApiError } from "../../core/api";
+import { apiErrorText } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import type { SourceApi, SourceCommitDetail, SourceCommitRow, SourceRefs } from "./source-api";
 import { SourceChanges } from "./SourceChanges";
@@ -43,7 +43,7 @@ export function SourceHistory({ source, refs, at, onAt, path, onPath, open, onOp
     try {
       const result = await source.get<{ commits: SourceCommitRow[]; more: boolean }>("log", { ref: everywhere && !path ? undefined : at, path, search, skip: skip || undefined, limit: 50 });
       if (mine === turn.current) setState((current) => ({ commits: skip ? [...current.commits, ...result.commits] : result.commits, more: result.more, loading: false, error: "" }));
-    } catch (error) { if (mine === turn.current) setState({ commits: [], more: false, loading: false, error: formatApiError(error) }); }
+    } catch (error) { if (mine === turn.current) setState({ commits: [], more: false, loading: false, error: apiErrorText(error) }); }
   };
   useEffect(() => { void load(0); return () => { turn.current += 1; }; }, [source.key, at, everywhere, path, search, version]);
   const names = useMemo(() => {

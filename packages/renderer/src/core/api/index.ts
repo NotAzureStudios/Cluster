@@ -3,7 +3,7 @@ export type { ApiRequestOptions } from "./config";
 export { createDeviceProofRotationPayload, currentDeviceProofKeyFingerprint, promotePendingDeviceProofKey, recoverPendingDeviceProofKey } from "./device-proof";
 export { CLUSTER_SESSION_INVALIDATED_EVENT, invalidateApiQueries, setApiQueryData, invalidateApiQueryTags, invalidateAuthenticatedClientState } from "./cache";
 export type { QueryApiOptions } from "./cache";
-export { ApiError, apiErrorPresentation, formatApiError, formatApiErrorPresentationDiagnostics, formatApiErrorDiagnostics, isApiNetworkFailure } from "./errors";
+export { ApiError, apiErrorPresentation, apiErrorText, formatApiError, formatApiErrorPresentationDiagnostics, formatApiErrorDiagnostics, isApiNetworkFailure } from "./errors";
 export type { ApiErrorIssue, ApiErrorRecoveryKind, ApiErrorPresentation } from "./errors";
 export { api } from "./transport";
 export { queryApi, peekApiQuery } from "./query";

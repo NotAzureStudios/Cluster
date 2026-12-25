@@ -101,7 +101,6 @@ export function createClusterOpenApiSpec(clusterVersion: string) {
       "/api/team/teams": { get: operation("List Studio teams", { tags: ["People"] }), post: operation("Create a Studio team", { tags: ["People", "Audit"] }) },
       "/api/team/teams/{teamId}": { patch: operation("Update a revision-fenced Studio team", { tags: ["People", "Audit"] }) },
       "/api/team/teams/{teamId}/members": { put: operation("Replace Studio-team membership and primary-team allocation", { tags: ["People", "Audit"] }) },
-      "/api/team/profile-fields": { put: operation("Configure typed Studio profile fields and visibility", { tags: ["People", "Audit"] }) },
       "/api/projects": { get: operation("List visible projects", { tags: ["Projects"] }), post: operation("Create a project", { tags: ["Projects"] }) },
       "/api/projects/{projectId}/assets": { get: operation("Search and cursor-page versioned project assets, collections, duplicate state, and locks", { tags: ["Projects", "Files", "Search"] }) },
       "/api/projects/{projectId}/assets/integrity": { get: operation("Inspect project asset storage, lineage, stale locks, and orphan posture", { tags: ["Projects", "Files", "Admin"] }) },

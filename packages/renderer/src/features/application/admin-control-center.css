@@ -258,15 +258,6 @@
 .operations-report-request-history strong,
 .operations-report-request-history em { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .operations-report-request-history em { color:var(--muted); font-size:.63rem; font-style:normal; }
-.maintenance-tools { min-width:0; overflow:visible; }
-.maintenance-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-.maintenance-actions article { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:11px; border-bottom:1px solid var(--cluster-border); }
-.maintenance-actions article:nth-last-child(-n+2) { border-bottom:0; }
-.maintenance-actions article > div { min-width:0; }
-.maintenance-actions strong,
-.maintenance-actions span { display:block; }
-.maintenance-actions span { margin-top:2px; color:var(--muted); font-size:.69rem; line-height:1.35; }
-.maintenance-actions button { align-self:center; }
 @media (max-width:1120px) {
   .operations-report-layout { grid-template-columns:1fr; }
   .operations-report-request { min-height:0; }
@@ -275,10 +266,6 @@
   .operations-reports-head { align-items:stretch; flex-direction:column; }
   .operations-reports-head .button-row { align-self:flex-start; }
   .operations-report-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .maintenance-actions { grid-template-columns:1fr; }
-  .maintenance-actions article,
-  .maintenance-actions article:nth-last-child(-n+2) { border-bottom:1px solid var(--cluster-border); }
-  .maintenance-actions article:last-child { border-bottom:0; }
 }
 @media (max-width:650px) {
   .operations-report-metrics { grid-template-columns:1fr 1fr; }
@@ -288,8 +275,6 @@
   .operations-report-request > header { align-items:stretch; flex-direction:column; }
   .operations-report-projects > header span,
   .operations-report-request > header span { text-align:left; }
-  .maintenance-actions article { grid-template-columns:1fr; }
-  .maintenance-actions button { justify-self:start; }
 }
 
 .user-management-head-v244 h2 { font-size: 1.05rem; }

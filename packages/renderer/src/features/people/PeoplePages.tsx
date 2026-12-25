@@ -65,6 +65,7 @@ import { PersonAddedToPanel } from "./PersonAddedToPanel";
 import { PeopleUserEditor } from "./PeopleUserEditor";
 import { AccountCredentialHandoff } from "./AccountCredentialHandoff";
 import { AccountInvitationHandoff } from "./AccountInvitationHandoff";
+import { PersonInvitations } from "./PersonInvitations";
 import { popOutChat } from "../chat/chat-dock";
 import { showToast } from "../../core/toasts";
 import { TeamPresetsPanel } from "./TeamPresetsPanel";
@@ -1207,6 +1208,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                         <ClusterButton size="compact" variant="danger" disabled={Boolean(securityActionUserId)} onClick={() => void resetAuthenticatorsForProfile()}>{securityActionUserId === profile.id ? "Resetting…" : "Reset authenticators"}</ClusterButton>
                       </div>}
                       {adminActionFeedback && <p role={adminActionFeedback.error ? "alert" : "status"} className={adminActionFeedback.error ? "pp-feedback error" : "pp-feedback"}>{adminActionFeedback.message}</p>}
+                      {effectiveAdminMode && !self ? <PersonInvitations personId={profile.id} name={displayUserName(profile)} refresh={issuedActivationLink?.expiresAt || ""} /> : null}
                     </section>
                     <section className="pp-card">
                       <header><h3>Tool access</h3>{effectiveAdminMode ? <span>Default follows the role and account type</span> : null}</header>

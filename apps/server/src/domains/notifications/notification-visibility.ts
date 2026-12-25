@@ -1,4 +1,12 @@
 import type { AuthorizationService } from "../access/authorization.js";
+import { announcementReachesClient } from "../access/studio-audience.js";
+
+function addressedTo(metadata: unknown, userId: string) {
+  try {
+    const value = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
+    return Array.isArray(value?.userIds) && value.userIds.map(String).includes(userId);
+  } catch { return false; }
+}
 
 export function configureNotificationVisibility(deps: {
   prisma: any;
@@ -68,6 +76,7 @@ export function configureNotificationVisibility(deps: {
           cardId: true,
           entityType: true,
           entityId: true,
+          metadata: true,
           project: { select: projectAuthorizationSelect },
           card: {
             select: {
@@ -84,6 +93,15 @@ export function configureNotificationVisibility(deps: {
       });
       const visibleEvents = await authorization.filterActivityEventsForUser(user, events, "view", decorated);
       visibleEventIds = new Set(visibleEvents.map((event: any) => String(event.id)));
+      // An announcement belongs to whoever it was addressed to when it was posted. The activity
+      // rules above are about projects and tools, and would leave it to admins alone.
+      const announcements = events.filter((event: any) => event.entityType === "announcement");
+      const posts = user.accountType === "client" && announcements.length ? await prisma.studioAnnouncement.findMany({ where: { id: { in: announcements.map((event: any) => String(event.entityId)) } }, select: { id: true, channels: true, audienceJson: true } }) : null;
+      for (const event of announcements) {
+        const post = posts?.find((row: any) => row.id === event.entityId);
+        if (addressedTo(event.metadata, String(userId)) && (!posts || (post && announcementReachesClient(post, String(userId))))) visibleEventIds.add(String(event.id));
+        else visibleEventIds.delete(String(event.id));
+      }
     }
 
     // Chat mentions and replies: only while the person is still in the conversation.

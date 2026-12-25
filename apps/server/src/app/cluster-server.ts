@@ -882,7 +882,7 @@ registerUserDirectoryRoutes({
   readSettings,
   authorization,
 });
-registerTeamRoutes({ app, prisma, serializeUserPublicProfile, serializeUserLite, parseLabels, authorization, getCurrentUser, logActivity, readSettings, saveSettings, patchSettings, readSettingPreconditions });
+registerTeamRoutes({ app, prisma, serializeUserPublicProfile, serializeUserLite, parseLabels, authorization, getCurrentUser, logActivity, readSettings, saveSettings });
 registerDownloadsRoutes({ app, authorization, readSettings, readSettingPreconditions, patchSettings, clusterVersion: CLUSTER_VERSION });
 registerWorkforceRoutes({ app, prisma, authorization, getCurrentUser, decorateUserForClient, serializeUserPublicProfile, logActivity });
 registerRoleRoutes({ app, prisma, authorization });

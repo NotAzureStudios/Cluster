@@ -90,7 +90,7 @@ export function createOperationsServices(deps: Record<string, any>) {
       };
     try {
       const resolved = path.resolve(filePath);
-      const backupRoot = path.resolve(DATA_ROOT, "backups");
+      const backupRoot = path.resolve(DATA_LAYOUT.backupsRoot);
       if (!resolved.startsWith(`${backupRoot}${path.sep}`)) throw new Error("Backup artifact points outside the backup directory.");
       throwIfAborted(signal);
       const stat = await fs.stat(resolved);

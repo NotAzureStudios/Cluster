@@ -6,7 +6,7 @@ import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
-import { api, formatApiError } from "../../core/api";
+import { api, apiErrorText } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import type { Project, User } from "../application/application-models";
 import { ProjectCollaborationStrip } from "../collaboration";
@@ -56,7 +56,7 @@ export function SourceControlPanel({ project, users, currentUser, canContribute,
       if (!next.repository || next.runtime?.mirrorState !== "ready") return;
       const [nextRefs, nextLocks] = await Promise.all([source.get<SourceRefs>("refs", {}, { force }), source.get<{ supported: boolean; locks: SourceLock[] }>("locks", {}, { force })]);
       if (mine === turn.current) { setRefs(nextRefs); setLocks(nextLocks.supported ? nextLocks.locks : null); }
-    } catch (error) { if (mine === turn.current) setStatus({ text: formatApiError(error), bad: true }); }
+    } catch (error) { if (mine === turn.current) setStatus({ text: apiErrorText(error), bad: true }); }
   }
   useEffect(() => { setRepositoryId(""); }, [project.id]);
   useEffect(() => {
@@ -117,7 +117,7 @@ export function SourceControlPanel({ project, users, currentUser, canContribute,
       setVersion((value) => value + 1);
       return true;
     } catch (error) {
-      setStatus({ text: formatApiError(error), bad: true });
+      setStatus({ text: apiErrorText(error), bad: true });
       return false;
     } finally { operationBusyRef.current = false; setBusy(false); }
   }

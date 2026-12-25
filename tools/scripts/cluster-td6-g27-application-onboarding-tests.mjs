@@ -51,7 +51,7 @@ function fixture({status='approved',plan='published',allowed=true,failAudit=fals
   let statusOnboarding=plan, audienceAllowed=allowed, onboardingReads=0, authorized=true;
   let userSerial=0;
   const appRoutes=new Map();
-  const app=Object.fromEntries(['get','post','patch','put'].map(method=>[method,(path,handler)=>appRoutes.set(`${method.toUpperCase()} ${path}`,handler)]));
+  const app=Object.fromEntries(['get','post','patch','put','delete'].map(method=>[method,(path,handler)=>appRoutes.set(`${method.toUpperCase()} ${path}`,handler)]));
   function db() { return {
     studioFormSubmission:{
       findFirst:async ({where}) => where.id===state.submission.id ? structuredClone(state.submission) : null,

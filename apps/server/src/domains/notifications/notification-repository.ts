@@ -1,6 +1,7 @@
 import { cursorWhere } from "../../core/cursor-pagination.js";
 
 function parseObject(value: unknown): Record<string, any> {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, any>;
   if (!value || typeof value !== "string") return {};
   try {
     const parsed = JSON.parse(value);

@@ -167,6 +167,8 @@ export function classifyNotificationEvent(event: any) {
   return { category, priority, tool, signal, requiresAction, escalationLevel, groupKey: groupKeyFor(event, meta, tool, signal) };
 }
 
+const OWN_ACTION_SIGNALS = new Set<string>(["announcement", "assignment", "mention", "review", "approval"]);
+
 function meaningful(event: any) {
   const text = textFor(event);
   const meta = parseObject(event.metadata);
@@ -368,7 +370,10 @@ export function createNotificationService(deps: {
 
     let delivered = 0;
     let muted = 0;
+    // Nobody needs telling about what they just did themselves. Reminders and results of their own work still come.
+    const actorId = OWN_ACTION_SIGNALS.has(classification.signal) ? String(event.userId || event.user?.id || "") : "";
     for (const recipient of recipients) {
+      if (recipient.id === actorId) continue;
       const canReceive = (await filterVisible(recipient.id, [{
         userId: recipient.id,
         activityEventId: event.id,
@@ -394,6 +399,8 @@ export function createNotificationService(deps: {
       const result = await repository.deliver({
         activityEventId: event.id,
         ...classification,
+        // Filled in after the fact: there to look up, not to ask for anything now.
+        ...(options.historical ? { requiresAction: false } : {}),
         priority: decision.priority,
         escalationLevel,
         title: String(event.title || "Cluster notification").slice(0, 220),

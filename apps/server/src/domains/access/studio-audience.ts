@@ -144,3 +144,22 @@ export async function resolveStudioAudienceUserIds(prisma: any, audienceRaw: unk
   }
   return audience.mode === "exclude" ? userIds.filter((id: string) => !matched.has(id)) : userIds.filter((id: string) => matched.has(id));
 }
+
+/** A client sees an announcement only if it was posted to clients, or to them by name.
+ *  "Everyone" in the studio, or a project they're on, doesn't include them. */
+export function announcementReachesClient(announcement: { channels?: string | null; audienceJson?: unknown }, userId: string) {
+  if (String(announcement.channels || "studio").split(",").includes("client")) return true;
+  const audience = parseStudioAudience(announcement.audienceJson);
+  return audience.mode === "include" && audience.targets.some((target: any) => target.kind === "user" && String(target.id) === userId);
+}
+
+/** Who gets an announcement in their Inbox. */
+export async function announcementRecipientIds(prisma: any, announcement: { channels?: string | null; audienceJson?: unknown }): Promise<string[]> {
+  const channels = String(announcement.channels || "studio").split(",");
+  const [studio, clients] = await Promise.all([
+    channels.includes("studio") ? resolveStudioAudienceUserIds(prisma, announcement.audienceJson, { strict: true }) : [],
+    prisma.user.findMany({ where: { accountType: "client", archived: false, accountState: { notIn: ["DISABLED", "SUSPENDED", "PRIVACY_ERASED"] } }, select: { id: true } }),
+  ]);
+  const clientIds = new Set<string>(clients.map((row: any) => String(row.id)));
+  return [...new Set<string>([...studio.filter((id: string) => !clientIds.has(id) || announcementReachesClient(announcement, id)), ...(channels.includes("client") ? clientIds : [])])];
+}

@@ -75,7 +75,7 @@ await test('manager report includes reminder timestamp only for manager and froz
 await test('retired privacy export layer stays removed',()=>{assert.ok(!existsSync('apps/server/src/domains/legal/privacy-data-routes.ts') && !existsSync('apps/server/src/core/privacy-erasure.ts'),'retired compliance export/erasure layer stays removed; user rows cascade');});
 await test('only recipient-owned Packet reminder notifications are visible without broad Packet event bypass',async()=>{
  const code=ts.transpileModule(readFileSync('apps/server/src/domains/notifications/notification-visibility.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
- const module={exports:{}};vm.runInNewContext(code,{module,exports:module.exports,require}, {filename:'notification-visibility.ts'});
+ const module={exports:{}};vm.runInNewContext(code,{module,exports:module.exports,require:(name)=>name==='../access/studio-audience.js'?{announcementReachesClient:()=>false}:require(name)}, {filename:'notification-visibility.ts'});
  let visibilityFilter; module.exports.configureNotificationVisibility({
   prisma:{user:{findUnique:async()=>({id:'member',accountState:'ACTIVE',archived:false})}},
   decorateUserForClient:async()=>({workspaceRole:'member',isAdmin:false}),

@@ -24,7 +24,8 @@ const section = server.slice(server.indexOf('{section === "maintenance" && ('), 
 for (const part of ["<ServerUpdateControls", 'renderSectionFields("maintenance")', "Preview saved windows", "Maintenance transition preflight", "<ServerMaintenanceTools"]) {
   assert.ok(section.includes(part), `Updates & maintenance page includes ${part}`);
 }
-for (const action of ["search-rebuild", "storage-verify", "data-integrity", "storage-lifecycle", "backup-create", "backup-verify", "restore-drill", "retry-failed", "media-reprocess", "integration-diagnostics", "collaboration-diagnostics", "database-optimize", "diagnostics"]) {
-  assert.ok(tools.includes(`key: "${action}"`), `tool ${action} kept`);
+for (const action of ["search-rebuild", "storage-verify", "data-integrity", "storage-lifecycle", "backup-create", "backup-verify", "restore-drill", "retry-failed", "media-reprocess", "integration-diagnostics", "collaboration-diagnostics", "database-optimize", "history-prune", "diagnostics"]) {
+  assert.match(tools, new RegExp(`(?:"${action}"|\\b${action}): async \\(\\) =>`), `tool ${action} kept`);
+  assert.ok(tools.includes(`key: "${action}"`), `tool ${action} is on the page`);
 }
 console.log("PASS: maintenance tools and updates are one Server settings page; old Admin Maintenance link redirects.");

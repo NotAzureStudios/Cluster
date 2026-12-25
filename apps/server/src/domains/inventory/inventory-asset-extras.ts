@@ -142,13 +142,6 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
       projects: [...byProject.entries()].map(([id, cents]) => ({ id, name: id === "studio" ? "Studio-wide" : projects.find((project: any) => project.id === id)?.name || "Project", monthlyCents: cents })).sort((a, b) => b.monthlyCents - a.monthlyCents) };
   });
 
-  // Seats and gear to take back: the holder has left, or a checkout is overdue.
-  app.get("/api/admin/inventory/reclaim", async (request: any, reply: any) => {
-    if (!(await admin(request, reply))) return;
-    reply.header("Cache-Control", "no-store");
-    return { ok: true, items: await reclaimRows(prisma) };
-  });
-
   // What needs someone to act, and how much is in each section: one answer for
   // the overview, the sidebar and every section.
   app.get("/api/admin/inventory/attention", async (request: any, reply: any) => {
@@ -209,13 +202,6 @@ export function registerInventoryAssetExtras(deps: { app: any; prisma: any; admi
     if (!changed.count) return reply.code(404).send({ ok: false, code: "ALLOCATION_NOT_FOUND" });
     await prisma.notificationInboxItem.updateMany({ where: { userId: user.id, signal: "inventory_seat_idle", entityId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date(), readAt: new Date() } });
     return { ok: true };
-  });
-
-  app.get("/api/admin/inventory/low-stock", async (request: any, reply: any) => {
-    if (!(await admin(request, reply))) return;
-    reply.header("Cache-Control", "no-store");
-    const rows = await prisma.$queryRaw`SELECT "id", "title", "stockOnHand", "lowStockAt" FROM "StudioInventoryAsset" WHERE "status" = 'active' AND "stockOnHand" IS NOT NULL AND "lowStockAt" IS NOT NULL AND "stockOnHand" <= "lowStockAt" ORDER BY "stockOnHand" ASC LIMIT 100`;
-    return { ok: true, items: rows };
   });
 }
 

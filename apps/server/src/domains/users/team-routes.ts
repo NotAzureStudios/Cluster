@@ -106,7 +106,7 @@ async function loadTeams(prisma: any, includeArchived = false) {
 }
 
 export function registerTeamRoutes(deps: any) {
-  const { app, prisma, serializeUserPublicProfile, parseLabels, authorization, getCurrentUser, logActivity, readSettings, patchSettings, readSettingPreconditions } = deps;
+  const { app, prisma, serializeUserPublicProfile, parseLabels, authorization, getCurrentUser, logActivity, readSettings } = deps;
   const service = createUserService({ prisma });
   async function validateTeamPermissionBundles(request: any, reply: any, ids: string[] | undefined) {
     if (ids === undefined) return undefined;
@@ -352,33 +352,6 @@ export function registerTeamRoutes(deps: any) {
       if (error instanceof PeopleGovernanceError) return reply.code(error.statusCode).send({ ok: false, code: error.code, error: error.message, ...(error.details || {}) });
       throw error;
     }
-  });
-
-  app.get("/api/team/profile-fields", async (request: any, reply: any) => {
-    if (!(await authorization.requireTool(request, reply, "people", "manage"))) return;
-    const [settings, expectedSettings] = await Promise.all([readSettings(), readSettingPreconditions(["studioPeopleProfileFields"])]);
-    const raw = expectedSettings.studioPeopleProfileFields;
-    reply.header("Cache-Control", "private, no-store");
-    return { ok: true, fields: raw.exists ? raw.value : settings.studioPeopleProfileFields || [], expectedSettings };
-  });
-
-  app.put("/api/team/profile-fields", async (request: any, reply: any) => {
-    if (!(await authorization.requireTool(request, reply, "people", "manage"))) return;
-    const actor = await getCurrentUser(request);
-    const body = z.object({
-      fields: profileFieldDefinitionsSchema,
-      expectedSettings: z.object({ studioPeopleProfileFields: z.object({ exists: z.boolean(), value: z.unknown().optional() }).strict() }).strict(),
-    }).strict().parse(request.body || {});
-    try {
-      await patchSettings({ studioPeopleProfileFields: body.fields }, body.expectedSettings);
-    } catch (error) {
-      if ((error as any)?.code === "STUDIO_SETTINGS_CONFLICT") {
-        return reply.code(409).send({ ok: false, code: "PROFILE_FIELDS_CONFLICT", error: "Profile field definitions changed. Reload before submitting.", conflictingKeys: (error as any).conflictingKeys || [] });
-      }
-      throw error;
-    }
-    await logActivity({ userId: actor?.id, type: "updated", entityType: "settings", entityId: "people-profile-fields", title: "People profile fields updated", message: `${body.fields.length} Studio profile fields` });
-    return { ok: true, fields: body.fields, expectedSettings: await readSettingPreconditions(["studioPeopleProfileFields"]) };
   });
 
   app.get("/api/team/assignments", async (request: any, reply: any) => {

@@ -1,186 +1,203 @@
-import { useState } from "react";
-import { api } from "../../core/api";
-import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { api, apiErrorText } from "../../core/api";
+import { formatBytes } from "../../components/SpaceMeter";
 import { downloadJsonFile } from "../../core/storage";
-import { compactDateTime } from "../../core/date-time";
-import { ClusterButton } from "../../components/ClusterButton";
+import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
+import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
+import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
+import { formatRelativeTime } from "../../core/format";
+import "./server-health.css";
 
-/** Server-side maintenance actions (search rebuild, backups, integrity checks,
- * retries, diagnostics). Lives on Server settings > Updates & maintenance, next
- * to update controls and the maintenance window; it used to be a separate
- * Admin > Health > Maintenance tab. */
+type Tone = "good" | "warning" | "danger";
+type Backup = { fileName: string; createdAt: string | null; reason: string; files?: Record<string, { sizeBytes?: number } | null>; evidence?: { verification?: { ok?: boolean }; restoreDrill?: { ok?: boolean } } | null; recoveryReady?: boolean };
+type Schedule = { enabled: boolean; frequency: string; scheduleTime: string; scheduleDays: string };
+type Jobs = { counts: Record<"queued" | "running" | "failed" | "deadLetter" | "succeeded", number>; pressure: { oldestQueuedAgeMs: number | null; stalledLeases: number; byQueue: Array<{ queue: string; queued: number; running: number; failed: number; deadLetter: number }> } };
+type Database = {
+  queries: { slowQueries: number; p95Ms: number };
+  postgres: { version: string; databaseBytes: number; connections: { total: number; active: number; max: number }; workload: { cacheHitRatio: number; deadlocks: number; largestDeadTableRows: number }; tables: Array<{ table: string; liveRows: number; totalBytes: number }>; migrations: { failed: number; unfinished: number } } | null;
+};
+type Media = { workers: Array<{ id: string; hostname: string; online: boolean; status: string; activeJobs: number; concurrency: number; lastError: string | null; selectedAcceleration: string }>; queue: Array<{ status: string; count: number }>; storage: { usedBytes: number; assetBytes: number; artifactBytes: number } };
+type Health = { backups?: Backup[]; schedule?: Schedule; jobs?: Jobs; database?: Database; media?: Media };
+
+const post = <T,>(path: string, body?: unknown, confirmation?: string) => api<T>(path, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(confirmation ? { headers: { "X-Cluster-Confirmation": confirmation } } : {}) });
+const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+const waited = (ms: number) => ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 3_600_000)} h`;
+const backupSize = (backup: Backup) => Object.values(backup.files || {}).reduce((sum, file) => sum + (file?.sizeBytes || 0), 0);
+
+/** Server settings → Updates & maintenance: how the server is doing, and what can be run on it. */
 export function ServerMaintenanceTools({ onOpenOperationsCenter }: { onOpenOperationsCenter?: () => void }) {
-  const [status, setStatus] = useState("Maintenance actions are idle.");
-  const [busy, setBusy] = useState("");
-  const [lastOperationId, setLastOperationId] = useState("");
+  const [health, setHealth] = useState<Health>({}), [busy, setBusy] = useState("");
+  const [results, setResults] = useState<Record<string, { text: string; tone: Tone }>>({});
+  const gone = useRef(false);
+  async function load() {
+    const read = <T,>(path: string) => api<T>(path).catch(() => undefined);
+    await Promise.all([
+      read<{ backups: Backup[] }>("/api/admin/backups").then((value) => { if (!gone.current) setHealth((now) => ({ ...now, backups: value?.backups })); }),
+      read<Schedule>("/api/admin/backups/schedule").then((schedule) => { if (!gone.current) setHealth((now) => ({ ...now, schedule })); }),
+      read<Jobs>("/api/admin/operations/jobs/metrics").then((jobs) => { if (!gone.current) setHealth((now) => ({ ...now, jobs })); }),
+      read<Database>("/api/admin/operations/database").then((database) => { if (!gone.current) setHealth((now) => ({ ...now, database })); }),
+      read<Media>("/api/admin/media-processing/operations").then((media) => { if (!gone.current) setHealth((now) => ({ ...now, media })); }),
+    ]);
+  }
+  useEffect(() => { gone.current = false; void load(); return () => { gone.current = true; }; }, []);
 
-  async function queueSearchRebuild() {
-    setBusy("search-rebuild-preview");
-    setStatus("Preparing search rebuild preview...");
+  /** Runs one tool; what it returns is shown beside it. Nothing returned means the person changed their mind. */
+  async function run(key: string, work: () => Promise<string | { text: string; tone: Tone } | null>) {
+    if (busy) return;
+    setBusy(key);
     try {
-      const preview = await api<{ ok: true; dryRun: true; preview: { summary: string; currentRevision: number; totalIndexed: number; rebuilding: boolean; dirty: boolean } }>("/api/admin/operations/search/rebuild", { method: "POST", body: JSON.stringify({ dryRun: true, reason: "Admin Maintenance" }) });
-      const confirmed = await confirmCluster({ title: "Queue search rebuild?", message: `${preview.preview.summary}\n\nCurrent index: ${preview.preview.totalIndexed.toLocaleString()} records · ${preview.preview.dirty ? "refresh pending" : "clean"}${preview.preview.rebuilding ? " · rebuild already active" : ""}.`, confirmLabel: "Queue rebuild" });
-      if (!confirmed) { setStatus("Search rebuild cancelled after preview."); return; }
-      setBusy("search-rebuild");
-      const result = await api<{ ok: true; operation: { id: string; status: string } }>("/api/admin/operations/search/rebuild", { method: "POST", body: JSON.stringify({ dryRun: false, reason: "Admin Maintenance" }) });
-      setLastOperationId(result.operation.id);
-      setStatus(`Search rebuild queued as operation ${result.operation.id}.`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Search rebuild could not be queued."); }
-    finally { setBusy(""); }
+      const outcome = await work();
+      if (outcome) setResults((now) => ({ ...now, [key]: typeof outcome === "string" ? { text: outcome, tone: "good" } : outcome }));
+    } catch (error) { setResults((now) => ({ ...now, [key]: { text: apiErrorText(error), tone: "danger" } })); }
+    finally { setBusy(""); void load(); }
   }
+  const latestBackup = () => { const name = health.backups?.[0]?.fileName; if (!name) throw new Error("There's no backup yet."); return name; };
 
-  async function verifyStorageIntegrity() {
-    setBusy("storage-verify"); setStatus("Verifying storage integrity...");
-    try { const result = await api<{ ok: boolean; verifiedAt?: string; verification?: { ok?: boolean } }>("/api/admin/storage/verify", { method: "POST" }); setStatus(result.verification?.ok === false ? "Storage verification completed with findings that need review." : `Storage verification passed${result.verifiedAt ? ` at ${compactDateTime(result.verifiedAt)}` : ""}.`); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Storage verification failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function refreshDataIntegrity() {
-    setBusy("data-integrity"); setStatus("Refreshing data-integrity evidence...");
-    try { const result = await api<{ ok: boolean; integrity?: { state?: string; checkedAt?: string; issues?: unknown[] } }>("/api/admin/operations/integrity/refresh", { method: "POST", body: JSON.stringify({ confirmation: "REFRESH INTEGRITY EVIDENCE" }) }); const findings = Array.isArray(result.integrity?.issues) ? result.integrity?.issues.length : 0; setStatus(`Data-integrity scan: ${result.integrity?.state || (result.ok ? "healthy" : "degraded")} · ${findings} finding${findings === 1 ? "" : "s"}.`); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Data-integrity scan failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function runStorageLifecycle() {
-    const confirmed = await confirmCluster({ title: "Run storage lifecycle check?", message: "This invokes the server-owned storage lifecycle process. It can update internal housekeeping state; hold modes reject it. No physical Library destruction is enabled by this action.", confirmLabel: "Run check" });
-    if (!confirmed) return;
-    setBusy("storage-lifecycle"); setStatus("Running storage lifecycle check...");
-    try { const result = await api<{ ok: boolean; lifecycle?: { state?: string; lastRunAt?: string } }>("/api/admin/operations/storage-lifecycle/run", { method: "POST", body: JSON.stringify({ confirmation: "RUN STORAGE LIFECYCLE" }) }); setStatus(`Storage lifecycle check finished: ${result.lifecycle?.state || (result.ok ? "healthy" : "degraded")}.`); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Storage lifecycle check failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function optimizeDatabase() {
-    const confirmed = await confirmCluster({ title: "Run bounded database optimize?", message: "Cluster will run its bounded PostgreSQL ANALYZE maintenance pass. This updates planner statistics; it does not rewrite or delete workspace content.", confirmLabel: "Run optimize" });
-    if (!confirmed) return;
-    setBusy("database-optimize"); setStatus("Running bounded database optimize...");
-    try { const result = await api<{ ok: boolean; optimizedAt?: string }>("/api/admin/database/optimize", { method: "POST" }); setStatus(`Database optimize completed${result.optimizedAt ? ` at ${compactDateTime(result.optimizedAt)}` : ""}.`); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Database optimize failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function downloadDiagnosticsBundle() {
-    setBusy("diagnostics"); setStatus("Preparing redacted diagnostic bundle...");
-    try { const bundle = await api<Record<string, unknown>>("/api/admin/diagnostics/bundle"); downloadJsonFile(`cluster-diagnostics-${new Date().toISOString().slice(0, 10)}.json`, bundle); setStatus("Redacted diagnostic bundle downloaded."); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Diagnostic bundle could not be generated."); }
-    finally { setBusy(""); }
-  }
-
-  async function createBackupNow() {
-    setBusy("backup-create"); setStatus("Creating authoritative server backup...");
-    try {
-      const result = await api<{ ok: boolean; fileName?: string; manifestPath?: string; error?: string }>("/api/admin/backups/now", { method: "POST" });
-      if (!result.ok) throw new Error(result.error || "Backup creation failed.");
-      setStatus(`Backup created: ${result.fileName || result.manifestPath || "verified manifest"}.`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Backup creation failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function latestBackupFileName() {
-    const result = await api<{ ok: true; backups: Array<{ fileName?: string; createdAt?: string }> }>("/api/admin/backups");
-    const fileName = String(result.backups?.[0]?.fileName || "").trim();
-    if (!fileName) throw new Error("No server backup exists yet. Create a backup in Server Configuration first.");
-    return fileName;
-  }
-
-  async function verifyLatestBackup() {
-    setBusy("backup-verify"); setStatus("Verifying latest server backup...");
-    try { const fileName = await latestBackupFileName(); const result = await api<{ ok: boolean; mismatches?: unknown[] }>(`/api/admin/backups/${encodeURIComponent(fileName)}/verify`, { method: "POST" }); setStatus(result.ok ? `Latest backup ${fileName} passed integrity verification.` : `Latest backup ${fileName} has ${result.mismatches?.length || 0} verification finding(s).`); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Backup verification failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function runLatestRestoreDrill() {
-    setBusy("restore-drill-preview");
-    try {
-      const fileName = await latestBackupFileName();
-      const typed = await promptCluster({ title: "Run isolated restore drill", message: `Validate ${fileName} by restoring it into Cluster's isolated drill location. Live workspace data is not replaced.`, label: "Required confirmation", expectedValue: "RUN RESTORE DRILL", confirmLabel: "Run drill", tone: "danger" }) || "";
-      if (typed !== "RUN RESTORE DRILL") { setStatus("Restore drill cancelled."); return; }
-      setBusy("restore-drill"); setStatus(`Running isolated restore drill for ${fileName}...`);
-      const result = await api<{ ok: boolean; mismatchCount?: number }>(`/api/admin/backups/${encodeURIComponent(fileName)}/restore-drill`, { method: "POST", headers: { "X-Cluster-Confirmation": "RUN RESTORE DRILL" } });
-      setStatus(result.ok ? `Restore drill passed for ${fileName}. Live workspace data was not changed.` : `Restore drill found ${result.mismatchCount || 0} recovery mismatch(es).`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Restore drill failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function retryFailedOperations() {
-    setBusy("retry-failed-preview"); setStatus("Preparing failed-operation retry preview...");
-    try {
-      const preview = await api<{ ok: boolean; requested: number; changeSet?: { executable?: boolean } }>("/api/admin/operations/jobs/retry-failed", { method: "POST", body: JSON.stringify({ dryRun: true, limit: 25 }) });
-      if (!preview.requested) { setStatus("No failed or dead-letter operations are eligible for retry."); return; }
-      const confirmed = await confirmCluster({ title: "Retry failed operations?", message: `${preview.requested} failed/dead-letter operation${preview.requested === 1 ? " is" : "s are"} eligible. Cluster will reauthorize each operation through the canonical retry command.`, confirmLabel: "Retry operations" });
-      if (!confirmed) { setStatus("Operation retry cancelled after preview."); return; }
-      setBusy("retry-failed");
-      const result = await api<{ ok: boolean; requested: number; retried: number; failed: number; operationIds?: string[] }>("/api/admin/operations/jobs/retry-failed", { method: "POST", body: JSON.stringify({ dryRun: false, limit: 25 }) });
-      if (result.operationIds?.[0]) setLastOperationId(result.operationIds[0]);
-      setStatus(`Retried ${result.retried}/${result.requested} operation${result.requested === 1 ? "" : "s"}${result.failed ? ` · ${result.failed} failed validation/execution` : ""}.`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Failed operations could not be retried."); }
-    finally { setBusy(""); }
-  }
-
-  async function reprocessFailedMedia() {
-    setBusy("media-reprocess-preview"); setStatus("Preparing failed media reprocessing preview...");
-    try {
-      const preview = await api<{ ok: boolean; requested: number; preview?: Array<{ id: string; queue: string; type: string; status: string }> }>("/api/admin/media-processing/reprocess", { method: "POST", body: JSON.stringify({ dryRun: true, limit: 25 }) });
-      if (!preview.requested) { setStatus("No failed, dead-letter, or cancelled media operations are eligible for reprocessing."); return; }
-      const confirmed = await confirmCluster({ title: "Reprocess failed media?", message: `${preview.requested} media operation${preview.requested === 1 ? " is" : "s are"} eligible. Cluster will requeue the existing durable jobs instead of creating duplicate media records.`, confirmLabel: "Reprocess media" });
-      if (!confirmed) { setStatus("Media reprocessing cancelled after preview."); return; }
-      setBusy("media-reprocess");
-      const result = await api<{ ok: boolean; requested: number; retried: number; outcomes?: Array<{ id: string; retried: boolean }> }>("/api/admin/media-processing/reprocess", { method: "POST", body: JSON.stringify({ dryRun: false, limit: 25 }) });
-      const first = result.outcomes?.find((outcome) => outcome.retried)?.id; if (first) setLastOperationId(first);
-      setStatus(`Requeued ${result.retried}/${result.requested} failed media operation${result.requested === 1 ? "" : "s"}.`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Failed media operations could not be reprocessed."); }
-    finally { setBusy(""); }
-  }
-
-  async function runIntegrationDiagnostics() {
-    setBusy("integration-diagnostics"); setStatus("Running live checks for configured integration providers...");
-    try {
+  const tools: Record<string, () => Promise<string | { text: string; tone: Tone } | null>> = {
+    "backup-create": async () => {
+      const result = await post<{ ok: boolean; error?: string }>("/api/admin/backups/now");
+      if (!result.ok) throw new Error(result.error || "The backup wasn't made.");
+      return "Backed up.";
+    },
+    "backup-verify": async () => {
+      const result = await post<{ ok: boolean; mismatches?: unknown[] }>(`/api/admin/backups/${encodeURIComponent(latestBackup())}/verify`);
+      return result.ok ? "The latest backup is sound." : { text: `${plural(result.mismatches?.length || 0, "problem")} in the latest backup.`, tone: "danger" };
+    },
+    "restore-drill": async () => {
+      const name = latestBackup();
+      const typed = await promptCluster({ title: "Test a restore", message: "Restores the latest backup into a separate place and checks it. Live data isn't touched.", label: "Required confirmation", expectedValue: "RUN RESTORE DRILL", confirmLabel: "Run test" });
+      if (typed !== "RUN RESTORE DRILL") return null;
+      const result = await post<{ ok: boolean; mismatchCount?: number }>(`/api/admin/backups/${encodeURIComponent(name)}/restore-drill`, undefined, "RUN RESTORE DRILL");
+      return result.ok ? "The latest backup restores." : { text: `${plural(result.mismatchCount || 0, "difference")} after restoring.`, tone: "danger" };
+    },
+    "retry-failed": async () => {
+      const preview = await post<{ requested: number }>("/api/admin/operations/jobs/retry-failed", { dryRun: true, limit: 25 });
+      if (!preview.requested) return "Nothing to retry.";
+      if (!await confirmCluster({ title: `Retry ${plural(preview.requested, "failed job")}?`, message: "Each one runs again with the access it had.", confirmLabel: "Retry" })) return null;
+      const result = await post<{ requested: number; retried: number }>("/api/admin/operations/jobs/retry-failed", { dryRun: false, limit: 25 });
+      return { text: `${result.retried} of ${result.requested} retried.`, tone: result.retried === result.requested ? "good" : "warning" };
+    },
+    "media-reprocess": async () => {
+      const preview = await post<{ requested: number }>("/api/admin/media-processing/reprocess", { dryRun: true, limit: 25 });
+      if (!preview.requested) return "Nothing to retry.";
+      if (!await confirmCluster({ title: `Retry ${plural(preview.requested, "failed media job")}?`, message: "Previews and conversions are made again.", confirmLabel: "Retry" })) return null;
+      const result = await post<{ requested: number; retried: number }>("/api/admin/media-processing/reprocess", { dryRun: false, limit: 25 });
+      return { text: `${result.retried} of ${result.requested} retried.`, tone: result.retried === result.requested ? "good" : "warning" };
+    },
+    "database-optimize": async () => {
+      if (!await confirmCluster({ title: "Tune the database?", message: "Refreshes the statistics it plans queries with. Nothing is changed or removed.", confirmLabel: "Tune" })) return null;
+      await post("/api/admin/database/optimize");
+      return "Tuned.";
+    },
+    "search-rebuild": async () => {
+      const { preview } = await post<{ preview: { totalIndexed: number; rebuilding: boolean } }>("/api/admin/operations/search/rebuild", { dryRun: true, reason: "Admin Maintenance" });
+      if (preview.rebuilding) return "Already rebuilding.";
+      if (!await confirmCluster({ title: "Rebuild the search index?", message: `${plural(preview.totalIndexed, "record")} indexed now. Search keeps working while it runs.`, confirmLabel: "Rebuild" })) return null;
+      await post("/api/admin/operations/search/rebuild", { dryRun: false, reason: "Admin Maintenance" });
+      return "Queued.";
+    },
+    "storage-verify": async () => {
+      const result = await post<{ verification?: { ok?: boolean } }>("/api/admin/storage/verify");
+      return result.verification?.ok === false ? { text: "Some files need a look.", tone: "warning" } : "All files are where they should be.";
+    },
+    "data-integrity": async () => {
+      const result = await post<{ ok: boolean; integrity?: { issues?: unknown[] } }>("/api/admin/operations/integrity/refresh", { confirmation: "REFRESH INTEGRITY EVIDENCE" });
+      const found = result.integrity?.issues?.length || 0;
+      return found ? { text: `${plural(found, "problem")} found.`, tone: "warning" } : "No problems.";
+    },
+    "storage-lifecycle": async () => {
+      if (!await confirmCluster({ title: "Run storage lifecycle check?", message: "Applies trash and retention rules to stored files. Library files aren't destroyed.", confirmLabel: "Run" })) return null;
+      const result = await post<{ ok: boolean }>("/api/admin/operations/storage-lifecycle/run", { confirmation: "RUN STORAGE LIFECYCLE" });
+      return result.ok ? "Done." : { text: "Finished with problems.", tone: "warning" };
+    },
+    "history-prune": async () => {
+      if (!await confirmCluster({ title: "Clear old history?", message: "Removes signed-out sessions, activity and sync records past the limits in Data & privacy. The security log stays.", confirmLabel: "Clear", tone: "danger" })) return null;
+      const result = await post<{ totalDeleted: number }>("/api/admin/maintenance/prune", {}, "PRUNE AUDIT DATA");
+      return result.totalDeleted ? `${plural(result.totalDeleted, "record")} cleared.` : "Nothing was old enough.";
+    },
+    "integration-diagnostics": async () => {
       const catalog = await api<{ providers?: Array<{ id: string; label: string; implementation: string; configured: boolean; healthCheck?: string }> }>("/api/admin/integrations/providers");
       const targets = (catalog.providers || []).filter((provider) => provider.implementation === "active" && provider.configured && provider.healthCheck === "live").slice(0, 20);
-      const results = await Promise.all(targets.map(async (provider) => { try { const result = await api<{ health?: { state?: string } }>(`/api/admin/integrations/providers/${encodeURIComponent(provider.id)}/health`); return { provider, state: result.health?.state || "unknown" }; } catch { return { provider, state: "failed" }; } }));
-      const unhealthy = results.filter((result) => result.state !== "healthy");
-      setStatus(`${results.length} live integration check${results.length === 1 ? "" : "s"} completed · ${unhealthy.length} need review${unhealthy.length ? ` (${unhealthy.map((item) => item.provider.label).join(", ")})` : ""}.`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Integration diagnostics failed."); }
-    finally { setBusy(""); }
-  }
-
-  async function runCollaborationDiagnostics() {
-    setBusy("collaboration-diagnostics"); setStatus("Reading collaboration runtime diagnostics...");
-    try {
-      const result = await api<Record<string, unknown> & { ok?: boolean; rooms?: number; sessions?: number; presences?: number }>("/api/collaboration/diagnostics");
-      const numeric = Object.entries(result).filter(([, value]) => typeof value === "number").slice(0, 4).map(([key, value]) => `${key.replace(/([A-Z])/g, " $1").toLowerCase()} ${value}`).join(" · ");
-      setStatus(`Collaboration diagnostics healthy${numeric ? ` · ${numeric}` : ""}.`);
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Collaboration diagnostics failed."); }
-    finally { setBusy(""); }
-  }
-
-  const actions = [
-    { key: "search-rebuild", label: "Rebuild search index", detail: "Preview the current index posture, then queue a cancellable durable rebuild in Operations Center.", run: queueSearchRebuild, queued: true },
-    { key: "storage-verify", label: "Verify storage", detail: "Verify server storage and report integrity findings without deleting files.", run: verifyStorageIntegrity },
-    { key: "data-integrity", label: "Scan data integrity", detail: "Refresh registered data-integrity evidence, including orphan/missing managed-data findings.", run: refreshDataIntegrity },
-    { key: "storage-lifecycle", label: "Run storage lifecycle", detail: "Run the bounded storage lifecycle authority and refresh its health evidence.", run: runStorageLifecycle },
-    { key: "backup-create", label: "Create backup", detail: "Create a server backup now, the same way Server Configuration does.", run: createBackupNow },
-    { key: "backup-verify", label: "Verify latest backup", detail: "Verify the newest server backup, cryptographically and structurally.", run: verifyLatestBackup },
-    { key: "restore-drill", label: "Validate restore", detail: "Run an isolated restore drill against the newest backup without replacing live workspace data.", run: runLatestRestoreDrill },
-    { key: "retry-failed", label: "Retry failed operations", detail: "Preview and reauthorize a bounded batch of failed/dead-letter durable jobs through the operation retry command.", run: retryFailedOperations, queued: true },
-    { key: "media-reprocess", label: "Reprocess failed media", detail: "Preview and requeue failed/dead-letter/cancelled media jobs through the existing durable media worker authority.", run: reprocessFailedMedia, queued: true },
-    { key: "integration-diagnostics", label: "Integration diagnostics", detail: "Run bounded live health checks for configured providers without exposing their secrets.", run: runIntegrationDiagnostics },
-    { key: "collaboration-diagnostics", label: "Collaboration diagnostics", detail: "Inspect the live collaboration room/session/presence runtime without exposing message content.", run: runCollaborationDiagnostics },
-    { key: "database-optimize", label: "Optimize database", detail: "Run Cluster's bounded PostgreSQL ANALYZE maintenance pass after explicit confirmation.", run: optimizeDatabase },
-    { key: "diagnostics", label: "Generate diagnostic bundle", detail: "Download a sanitized support bundle with secrets, identities, addresses, and local paths redacted.", run: downloadDiagnosticsBundle },
+      if (!targets.length) return "No integrations to check.";
+      const states = await Promise.all(targets.map((provider) => api<{ health?: { state?: string } }>(`/api/admin/integrations/providers/${encodeURIComponent(provider.id)}/health`).then((result) => result.health?.state).catch(() => "failed")));
+      const bad = targets.filter((_, index) => states[index] !== "healthy");
+      return bad.length ? { text: `Check ${bad.map((provider) => provider.label).join(", ")}.`, tone: "warning" } : `${plural(targets.length, "integration")} working.`;
+    },
+    "collaboration-diagnostics": async () => {
+      const live = await api<{ rooms?: number; sessions?: number }>("/api/collaboration/diagnostics");
+      return `Working. ${plural(live.sessions || 0, "live session")}.`;
+    },
+    diagnostics: async () => { downloadJsonFile(`cluster-diagnostics-${new Date().toISOString().slice(0, 10)}.json`, await api<Record<string, unknown>>("/api/admin/diagnostics/bundle")); return "Downloaded."; },
+  };
+  const upkeep: Array<{ key: string; label: string; detail: string; icon: ClusterIconName; verb?: string }> = [
+    { key: "search-rebuild", label: "Rebuild search", detail: "When results are missing or stale", icon: "search", verb: "Rebuild" },
+    { key: "storage-verify", label: "Check files", detail: "Every stored file is there and intact", icon: "folder", verb: "Check" },
+    { key: "data-integrity", label: "Check records", detail: "Nothing points at something missing", icon: "list", verb: "Check" },
+    { key: "storage-lifecycle", label: "Storage rules", detail: "Trash and retention, applied now", icon: "archive" },
+    { key: "history-prune", label: "Clear old history", detail: "Sessions, activity and sync past their limits", icon: "clock", verb: "Clear" },
+    { key: "integration-diagnostics", label: "Check integrations", detail: "Each connected service answers", icon: "link", verb: "Check" },
+    { key: "collaboration-diagnostics", label: "Check live editing", detail: "Rooms and sessions", icon: "users", verb: "Check" },
+    { key: "diagnostics", label: "Support bundle", detail: "No secrets, names or addresses", icon: "download", verb: "Download" },
   ];
+  // The cards' own actions, kept beside what they act on.
+  const card: Record<"backups" | "jobs" | "database" | "media", Array<{ key: string; label: string }>> = {
+    backups: [{ key: "backup-create", label: "Back up now" }, ...(health.backups?.length ? [{ key: "backup-verify", label: "Verify" }, { key: "restore-drill", label: "Test restore" }] : [])],
+    jobs: health.jobs && health.jobs.counts.failed + health.jobs.counts.deadLetter ? [{ key: "retry-failed", label: "Retry failed" }] : [],
+    database: [{ key: "database-optimize", label: "Tune" }],
+    media: health.media?.queue.some((row) => ["FAILED", "DEAD_LETTER"].includes(row.status) && row.count) ? [{ key: "media-reprocess", label: "Retry failed" }] : [],
+  };
+  const actions = (name: keyof typeof card, extra?: ReactNode) => {
+    const last = card[name].map((action) => results[action.key]).filter(Boolean).at(-1);
+    return <footer>{card[name].map((action, index) => <ClusterButton key={action.key} size="compact" variant={index ? "quiet" : "secondary"} busy={busy === action.key} disabled={Boolean(busy)} onClick={() => void run(action.key, tools[action.key])}>{action.label}</ClusterButton>)}{extra}{last ? <small role="status" data-tone={last.tone}>{last.text}</small> : null}</footer>;
+  };
 
-  return (
-    <section className="panel server-config-operations-v238 maintenance-tools" aria-label="Maintenance tools">
-      <div className="server-config-group-head-v238"><div><h2>Maintenance tools</h2><p className="muted tight">Run on the server. Anything that changes data asks first, and queued work shows in Jobs.</p></div>{onOpenOperationsCenter ? <ClusterButton type="button" variant="secondary" onClick={onOpenOperationsCenter}>Open Jobs</ClusterButton> : null}</div>
-      <div className="maintenance-actions">
-        {actions.map((action) => <article key={action.key}><div><strong>{action.label}</strong><span>{action.detail}</span></div><ClusterButton type="button" variant="secondary" disabled={Boolean(busy)} onClick={() => void action.run()}>{busy.startsWith(action.key) ? "Working…" : action.queued ? "Preview & run" : "Run"}</ClusterButton></article>)}
-      </div>
-      {lastOperationId ? <div className="status-box"><strong>Durable operation</strong><span>{lastOperationId}</span>{onOpenOperationsCenter ? <ClusterButton type="button" size="compact" variant="quiet" onClick={onOpenOperationsCenter}>Track progress</ClusterButton> : null}</div> : null}
-      <div className="status-box" role="status">{status}</div>
-    </section>
-  );
+  const { backups, schedule, jobs, database, media } = health, newest = backups?.[0], db = database?.postgres;
+  const age = newest?.createdAt ? Date.now() - Date.parse(newest.createdAt) : Infinity;
+  const failed = jobs ? jobs.counts.failed + jobs.counts.deadLetter : 0, late = (jobs?.pressure.oldestQueuedAgeMs || 0) > 10 * 60_000;
+  const online = media?.workers.filter((worker) => worker.online) || [], count = (...states: string[]) => media?.queue.filter((row) => states.includes(row.status)).reduce((sum, row) => sum + row.count, 0) || 0;
+  const biggest = db?.tables.slice().sort((a, b) => b.totalBytes - a.totalBytes).slice(0, 4) || [];
+
+  return <section className="sh" aria-label="Maintenance tools">
+    <header className="sh-head"><h2>Server health</h2><ClusterIconButton size="compact" label="Refresh" onClick={() => void load()}><ClusterIcon name="refresh" /></ClusterIconButton></header>
+    <div className="sh-cards">
+      <Card icon="archive" title="Backups" ready={Boolean(backups)} tone={!newest ? "danger" : age > 8 * 86_400_000 ? "warning" : "good"}
+        value={newest?.createdAt ? formatRelativeTime(newest.createdAt) : "None yet"} note={schedule ? schedule.enabled ? `${schedule.frequency[0].toUpperCase()}${schedule.frequency.slice(1)} at ${schedule.scheduleTime}` : "Schedule off" : ""} noteTone={schedule && !schedule.enabled ? "warning" : undefined}>
+        {newest ? <><ul className="sh-dots" aria-label="Recent backups">{(backups || []).slice(0, 14).reverse().map((backup) => <li key={backup.fileName} data-tone={backup.recoveryReady ? "good" : backup.evidence?.verification?.ok === false ? "danger" : backup.evidence?.verification?.ok ? "accent" : undefined} title={`${backup.createdAt ? new Date(backup.createdAt).toLocaleString() : backup.fileName}\n${backup.recoveryReady ? "Restore tested" : backup.evidence?.verification?.ok ? "Verified" : backup.evidence?.verification?.ok === false ? "Damaged" : "Not checked"}`} />)}</ul>
+          <Facts rows={[["Kept", String(backups!.length)], ["Latest size", formatBytes(backupSize(newest))], ["Restore", newest.evidence?.restoreDrill?.ok ? "Tested" : "Not tested"]]} /></> : null}
+        {actions("backups")}
+      </Card>
+      <Card icon="operations" title="Jobs" ready={Boolean(jobs)} tone={failed || jobs?.pressure.stalledLeases ? "danger" : late ? "warning" : "good"}
+        value={jobs ? jobs.counts.running ? `${jobs.counts.running} running` : jobs.counts.queued ? `${jobs.counts.queued} waiting` : "Idle" : ""} note={late ? `Oldest has waited ${waited(jobs!.pressure.oldestQueuedAgeMs!)}` : ""} noteTone="warning">
+        {jobs ? <Facts rows={[["Waiting", jobs.counts.queued.toLocaleString()], ["Failed", failed.toLocaleString(), failed ? "danger" : undefined], ["Done", jobs.counts.succeeded.toLocaleString()]]} /> : null}
+        {jobs?.pressure.byQueue.some((row) => row.queued + row.running + row.failed + row.deadLetter) ? <ul className="sh-bars">{jobs.pressure.byQueue.filter((row) => row.queued + row.running + row.failed + row.deadLetter).slice(0, 4).map((row) => <li key={row.queue}><span>{row.queue.replace(/[-.]/g, " ")}</span><small>{[row.running ? `${row.running} running` : "", row.queued ? `${row.queued} waiting` : "", row.failed + row.deadLetter ? `${row.failed + row.deadLetter} failed` : ""].filter(Boolean).join(" · ")}</small></li>)}</ul> : null}
+        {actions("jobs", onOpenOperationsCenter ? <ClusterButton size="compact" variant={card.jobs.length ? "quiet" : "secondary"} onClick={onOpenOperationsCenter}>Open Jobs</ClusterButton> : null)}
+      </Card>
+      <Card icon="list" title="Database" ready={Boolean(database)} tone={!db || db.migrations.failed ? "danger" : db.connections.total > db.connections.max * .8 || db.workload.cacheHitRatio < .9 || (database?.queries.slowQueries || 0) > 20 ? "warning" : "good"}
+        value={db ? formatBytes(db.databaseBytes) : "Unavailable"} note={db ? `PostgreSQL ${db.version.split(" ")[0]}` : ""}>
+        {db ? <><Facts rows={[["Connections", `${db.connections.total} of ${db.connections.max}`], ["From memory", `${Math.round(db.workload.cacheHitRatio * 100)}%`], ["Slow queries", database!.queries.slowQueries.toLocaleString(), database!.queries.slowQueries > 20 ? "warning" : undefined]]} />
+          <ul className="sh-bars">{biggest.map((row) => <li key={row.table} title={plural(row.liveRows, "row")}><span>{row.table.replace(/([a-z])([A-Z])/g, "$1 $2")}</span><i><i style={{ width: `${Math.max(2, Math.round((row.totalBytes / (biggest[0].totalBytes || 1)) * 100))}%` }} /></i><small>{formatBytes(row.totalBytes)}</small></li>)}</ul></> : null}
+        {actions("database")}
+      </Card>
+      <Card icon="video" title="Media work" ready={Boolean(media)} tone={!online.length || count("FAILED", "DEAD_LETTER") ? "danger" : online.some((worker) => worker.lastError) ? "warning" : "good"}
+        value={!online.length ? "No worker" : count("RUNNING") ? `${count("RUNNING")} running` : count("QUEUED") ? `${count("QUEUED")} waiting` : "Idle"} note={online.length ? plural(online.length, "worker") : "Previews and conversions wait until one is running"} noteTone={online.length ? undefined : "danger"}>
+        {media ? <Facts rows={[["Waiting", count("QUEUED").toLocaleString()], ["Failed", count("FAILED", "DEAD_LETTER").toLocaleString(), count("FAILED", "DEAD_LETTER") ? "danger" : undefined], ["Previews kept", formatBytes(media.storage.artifactBytes)]]} /> : null}
+        {online.length ? <ul className="sh-bars">{online.slice(0, 4).map((worker) => <li key={worker.id} title={worker.lastError || undefined}><span>{worker.hostname}</span><small data-tone={worker.lastError ? "warning" : undefined}>{worker.lastError ? "Last job failed" : `${worker.activeJobs} of ${worker.concurrency} · ${worker.selectedAcceleration}`}</small></li>)}</ul> : null}
+        {card.media.length ? actions("media") : null}
+      </Card>
+    </div>
+    <ul className="sh-tools">{upkeep.map((tool) => <li key={tool.key}>
+      <ClusterIcon name={tool.icon} aria-hidden="true" /><span><b>{tool.label}</b><small role={results[tool.key] ? "status" : undefined} data-tone={results[tool.key]?.tone}>{results[tool.key]?.text || tool.detail}</small></span>
+      <ClusterButton size="compact" variant="secondary" busy={busy === tool.key} disabled={Boolean(busy)} onClick={() => void run(tool.key, tools[tool.key])}>{tool.verb || "Run"}</ClusterButton>
+    </li>)}</ul>
+  </section>;
+}
+
+function Card({ icon, title, ready, tone, value, note, noteTone, children }: { icon: ClusterIconName; title: string; ready: boolean; tone: Tone; value: string; note?: string; noteTone?: Tone; children: ReactNode }) {
+  return <article className="sh-card" aria-busy={!ready || undefined}>
+    <header><ClusterIcon name={icon} aria-hidden="true" /><h3>{title}</h3>{ready ? <i data-tone={tone} title={tone === "good" ? "Fine" : "Needs a look"} /> : null}</header>
+    {ready ? <><p><b>{value}</b>{note ? <small data-tone={noteTone}>{note}</small> : null}</p>{children}</> : <span className="cluster-skeleton"><i className="skeleton-line" style={{ width: "50%" }} /></span>}
+  </article>;
+}
+function Facts({ rows }: { rows: Array<[string, string, Tone?]> }) {
+  return <dl>{rows.map(([label, value, tone]) => <div key={label}><dt>{label}</dt><dd data-tone={tone}>{value}</dd></div>)}</dl>;
 }

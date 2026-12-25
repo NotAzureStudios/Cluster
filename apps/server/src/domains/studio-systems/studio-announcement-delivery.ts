@@ -1,6 +1,6 @@
 import { CLUSTER_DOMAIN_EVENTS, clusterResourceAddressFromEntity } from "@cluster/shared";
 import { createClusterDomainEvent } from "../../core/domain-events.js";
-import { resolveStudioAudienceUserIds } from "../access/studio-audience.js";
+import { announcementRecipientIds } from "../access/studio-audience.js";
 
 /** Single publication authority for manual and scheduled announcements.
  * The status CAS, audience snapshot, activity and durable notification outbox
@@ -20,14 +20,13 @@ export function createStudioAnnouncementDelivery(input: { prisma: any; events: a
       if (!eligible) return { outcome: "not_ready" as const };
       // Player-only posts go to the player portal, not to anyone's Inbox;
       // client posts reach every active client account.
-      const channels = String(current.channels || "studio").split(",");
-      const studioIds = channels.includes("studio") ? await resolveStudioAudienceUserIds(tx, current.audienceJson, { strict: true }) : [];
-      const clientIds = channels.includes("client") ? (await tx.user.findMany({ where: { accountType: "client", archived: false, accountState: { notIn: ["DISABLED", "SUSPENDED", "PRIVACY_ERASED"] } }, select: { id: true } })).map((row: any) => String(row.id)) : [];
-      const userIds = [...new Set([...studioIds, ...clientIds])];
+      const userIds = await announcementRecipientIds(tx, current);
+      // Whoever posts it isn't sent their own.
+      const deliveryCount = userIds.filter((userId) => userId !== options.actorUserId).length;
       if (userIds.length > 5_000) throw new Error("ANNOUNCEMENT_AUDIENCE_LIMIT");
       const updated = await tx.studioAnnouncement.updateMany({
         where: { id, status: current.status, revision: current.revision, ...(options.scheduled ? { scheduledAt: { lte: now } } : {}) },
-        data: { status: "published", publishedById: options.actorUserId ?? null, publishedAt: now, deliveryCount: userIds.length, revision: { increment: 1 } },
+        data: { status: "published", publishedById: options.actorUserId ?? null, publishedAt: now, deliveryCount, revision: { increment: 1 } },
       });
       if (updated.count !== 1) return { outcome: "conflict" as const };
       const metadata = {
@@ -45,7 +44,7 @@ export function createStudioAnnouncementDelivery(input: { prisma: any; events: a
         resource: clusterResourceAddressFromEntity({ entityType: "announcement", entityId: id }),
         payload: activity,
       }));
-      return { outcome: "published" as const, deliveryCount: userIds.length };
+      return { outcome: "published" as const, deliveryCount };
     }, { timeout: 20_000 });
     if (result.outcome === "published") events.wake();
     return result;

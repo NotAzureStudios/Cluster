@@ -9,7 +9,8 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { PresenceAvatar } from "../../components/PresenceAvatar";
 import { type StudioAudience } from "@cluster/shared";
-import { AudienceField, describeAudience, useAudienceCatalog, type AudienceCatalog } from "./AudienceField";
+import { AnnouncementComposer, AnnouncementReaders, WaitingAnnouncements, loadWaiting, type WaitingAnnouncement } from "./AnnouncementTools";
+import { describeAudience, useAudienceCatalog } from "./AudienceField";
 import { ChatPrivacy, ConversationMark, ConversationRoom, MUTE_FOR, NewConversation, isMuted, type Conversation } from "./ChatConversation";
 import { CHAT_OPEN_EVENT, takePendingChatConversation } from "./chat-navigation";
 import { popOutChat } from "./chat-dock";
@@ -40,6 +41,9 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const catalog = useAudienceCatalog(Boolean(feed?.manager));
   const scroller = useRef<HTMLDivElement | null>(null);
+  const [waiting, setWaiting] = useState<WaitingAnnouncement[]>([]), [showWaiting, setShowWaiting] = useState(false), [editing, setEditing] = useState<WaitingAnnouncement | null>(null), [readers, setReaders] = useState<Announcement | null>(null);
+  const refreshWaiting = () => loadWaiting().then(setWaiting).catch(() => setWaiting([]));
+  useEffect(() => { if (feed?.manager) void refreshWaiting(); }, [feed]);
 
   async function load() {
     try { setFeed(await api<Feed>("/api/announcements")); setError(""); }
@@ -114,9 +118,10 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
       : room.kind === "conversation" ? <ConversationRoom key={room.id} id={room.id} conversation={open} me={me} onRead={() => { void loadConversations(); emitLive("chat-read", {}); }} onChanged={() => void loadConversations()}
         actions={<button type="button" className="chat__head-btn" aria-label="Pop out" title="Pop out: keep this chat open while you work" onClick={() => { popOutChat(room.id); setRoom({ kind: "announcements" }); }}><ClusterIcon name="arrow" /></button>} />
       : <section className="chat__room">
-        <header className="chat__head"><div><h2>Announcements</h2></div></header>
+        <header className="chat__head"><div><h2>Announcements</h2></div>{feed?.manager ? <div className="chat__seg" role="radiogroup" aria-label="Show">
+          <button type="button" role="radio" aria-checked={!showWaiting} onClick={() => { setShowWaiting(false); setEditing(null); }}>Posted</button><button type="button" role="radio" aria-checked={showWaiting} onClick={() => setShowWaiting(true)}>Waiting{waiting.length ? ` ${waiting.length}` : ""}</button></div> : null}</header>
         <div className="chat__stream" ref={scroller}>
-          {error ? <p className="chat__empty" role="alert">{error}</p> : !feed ? <p className="chat__empty">Loading…</p>
+          {showWaiting ? <WaitingAnnouncements rows={waiting} catalog={catalog} onEdit={setEditing} onChanged={async (posted) => { setEditing(null); if (posted) setShowWaiting(false); await load(); }} /> : error ? <p className="chat__empty" role="alert">{error}</p> : !feed ? <p className="chat__empty">Loading…</p>
             : !announcements.length ? <p className="chat__empty">No announcements yet.</p>
             : announcements.map((item) => <article key={item.id} className="chat__msg" data-priority={item.priority}>
               <PresenceAvatar userId={item.author?.id} imageUrl={item.author?.avatarUrl} label={item.author?.name || "Cluster"} fallback={(item.author?.name || "C").slice(0, 1).toUpperCase()} />
@@ -129,65 +134,13 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
                     ? <span className="chat__ack"><ClusterIcon name="check" /> Acknowledged</span>
                     : <ClusterButton size="compact" variant="primary" onClick={() => void acknowledge(item)}>Acknowledge</ClusterButton> : null}
                   {feed?.manager && item.bannerActive ? <ClusterButton size="compact" variant="quiet" onClick={() => void endBanner(item)}>End banner</ClusterButton> : null}
-                  {item.reach ? <span className="chat__reach">Seen by {item.reach.read}/{item.reach.delivered}{item.requiresAcknowledgement ? ` · ${item.reach.acknowledged} acknowledged` : ""}</span> : null}
+                  {item.reach ? <button type="button" className="chat__reach" title="Who has read this" onClick={() => setReaders(item)}>Seen by {item.reach.read}/{item.reach.delivered}{item.requiresAcknowledgement ? ` · ${item.reach.acknowledged} acknowledged` : ""}</button> : null}
                 </footer> : null}
               </div>
             </article>)}
         </div>
-        {feed?.manager ? <AnnouncementComposer onPosted={load} catalog={catalog} /> : null}
+        {feed?.manager ? <AnnouncementComposer key={editing ? `${editing.id}:${editing.revision}` : "new"} editing={editing} catalog={catalog} onDone={async (posted) => { setEditing(null); setShowWaiting(!posted); await load(); }} /> : null}
+        {readers ? <AnnouncementReaders item={readers} onClose={() => setReaders(null)} /> : null}
       </section>}
   </main>;
-}
-
-function AnnouncementComposer({ onPosted, catalog }: { onPosted: () => Promise<void>; catalog: AudienceCatalog | null }) {
-  const [audience, setAudience] = useState<StudioAudience>({ mode: "all", targets: [] });
-  const [banner, setBanner] = useState(false);
-  const [bannerUntil, setBannerUntil] = useState("");
-  const [where, setWhere] = useState<Array<"studio" | "player" | "client">>(["studio"]);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [priority, setPriority] = useState<"normal" | "high" | "urgent">("normal");
-  const [ack, setAck] = useState(false);
-  const [discord, setDiscord] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const ready = title.trim() && body.trim() && !busy;
-
-  async function post() {
-    if (!ready) return;
-    setBusy(true); setError("");
-    try {
-      const created = await api<{ id: string }>("/api/studio-systems/announcements", { method: "POST", body: JSON.stringify({
-        createIntentId: crypto.randomUUID(), title: title.trim(), body: body.trim(), priority,
-        requiresAcknowledgement: ack, discordDeliveryRequested: discord, audience,
-        channels: where,
-        homeBanner: banner, bannerEndsAt: banner && bannerUntil ? new Date(bannerUntil).toISOString() : null,
-      }) });
-      await api(`/api/studio-systems/announcements/${created.id}/publish`, { method: "POST", body: "{}" });
-      setTitle(""); setBody(""); setPriority("normal"); setAck(false); setDiscord(false); setAudience({ mode: "all", targets: [] }); setBanner(false); setBannerUntil(""); setWhere(["studio"]);
-      await onPosted();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The announcement wasn't posted."); }
-    finally { setBusy(false); }
-  }
-
-  return <form className="chat__composer" onSubmit={(event) => { event.preventDefault(); void post(); }}>
-    {where.includes("studio") ? <AudienceField value={audience} onChange={setAudience} catalog={catalog} /> : <p className="chat__to"><span className="chat__to-label">To</span><span className="chat__chip chat__chip--all">{where.map((value) => value === "player" ? "Player portal" : "Clients").join(" and ")}</span></p>}
-    <input className="chat__composer-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Title" maxLength={200} aria-label="Announcement title" />
-    <textarea className="chat__composer-body" value={body} onChange={(event) => setBody(event.target.value)} placeholder="Write an announcement…" rows={3} aria-label="Announcement message"
-      onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void post(); } }} />
-    <div className="chat__composer-bar">
-      <div className="chat__seg" role="radiogroup" aria-label="Priority">
-        {(["normal", "high", "urgent"] as const).map((value) => <button key={value} type="button" role="radio" aria-checked={priority === value} data-priority={value} onClick={() => setPriority(value)}>{value === "normal" ? "Normal" : PRIORITY_LABEL[value]}</button>)}
-      </div>
-      <label className="chat__opt"><input type="checkbox" checked={ack} onChange={(event) => setAck(event.target.checked)} /> Require acknowledgement</label>
-      <div className="chat__seg" role="group" aria-label="Post to">
-        {([["studio", "Studio"], ["client", "Clients"], ["player", "Players"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={where.includes(value)} aria-checked={where.includes(value)} onClick={() => setWhere((current) => current.includes(value) ? (current.length > 1 ? current.filter((entry) => entry !== value) : current) : [...current, value])}>{label}</button>)}
-      </div>
-      <label className="chat__opt" title="Show this as a banner on Home"><input type="checkbox" checked={banner} onChange={(event) => setBanner(event.target.checked)} /> Home banner</label>
-      {banner ? <label className="chat__opt">until <input className="chat__until" type="datetime-local" value={bannerUntil} onChange={(event) => setBannerUntil(event.target.value)} aria-label="Banner ends" /></label> : null}
-      <label className="chat__opt"><input type="checkbox" checked={discord} onChange={(event) => setDiscord(event.target.checked)} /> Discord</label>
-      {error ? <span className="chat__error" role="alert">{error}</span> : null}
-      <ClusterButton type="submit" variant="primary" size="compact" busy={busy} disabled={!ready} title="Post · Ctrl/Cmd+Enter"><ClusterIcon name="forward" /> Post</ClusterButton>
-    </div>
-  </form>;
 }
