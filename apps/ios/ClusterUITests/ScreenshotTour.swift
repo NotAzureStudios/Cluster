@@ -16,6 +16,7 @@ final class ScreenshotTour: XCTestCase {
     }
 
     func testTour() {
+        executionTimeAllowance = 840
         snap("01 Home")
         if tap(app.buttons["Notifications, 3 unread"]) {
             snap("02 Notifications")

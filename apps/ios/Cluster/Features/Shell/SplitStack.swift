@@ -30,19 +30,29 @@ struct SplitPath {
 struct SplitStack<List: View, Placeholder: View>: View {
     // Read here: inside its column the list always counts as narrow.
     @Environment(\.horizontalSizeClass) private var width
+    @State private var columns = NavigationSplitViewVisibility.all
     @Binding var path: SplitPath
     @ViewBuilder var list: List
     @ViewBuilder var placeholder: Placeholder
 
+    // The system reports where it is on every layout. Storing an unchanged value
+    // would redraw, lay out and report again, without end.
+    private var compactColumn: Binding<NavigationSplitViewColumn> {
+        Binding { path.compactColumn } set: { if $0 != path.compactColumn { path.compactColumn = $0 } }
+    }
+    private var above: Binding<[Route]> {
+        Binding { path.above } set: { if $0 != path.above { path.above = $0 } }
+    }
+
     var body: some View {
-        NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: $path.compactColumn) {
+        NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: compactColumn) {
             list
                 .environment(\.openRoute, OpenRoute(current: width == .regular ? path.first : nil, beside: width == .regular) { path.open($0) })
                 .listStyle(.insetGrouped)
                 .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 440)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
-            NavigationStack(path: $path.above) {
+            NavigationStack(path: above) {
                 Group {
                     if let first = path.first {
                         RouteView(route: first).id("\(path.visit)")
@@ -74,11 +84,14 @@ struct NothingOpen: View {
     }
 }
 
-struct OpenRoute {
+struct OpenRoute: Equatable {
     /// The marked link, when the list and what it opened show together.
     let current: Route?
     let beside: Bool
     let open: (Route) -> Void
+
+    // `open` always leads to the same split, so a redraw needn't pass it on.
+    static func == (a: OpenRoute, b: OpenRoute) -> Bool { a.current == b.current && a.beside == b.beside }
 }
 
 private struct OpenRouteKey: EnvironmentKey { static let defaultValue: OpenRoute? = nil }

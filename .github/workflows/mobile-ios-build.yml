@@ -58,7 +58,7 @@ jobs:
           xcrun simctl boot "$IPAD" || true
           xcrun simctl bootstatus "$IPAD" -b
           xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$IPAD" -derivedDataPath build \
-            -resultBundlePath build/IPAD.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:ClusterUITests/WideTour test-without-building 2>&1 | tee IPAD.log | grep --line-buffered -E "error:|Test Case|TEST" || true
+            -resultBundlePath build/IPAD.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 900 -only-testing:ClusterUITests/WideTour test-without-building 2>&1 | tee IPAD.log | grep --line-buffered -E "error:|Test Case|TEST" || true
           grep -q "TEST EXECUTE SUCCEEDED" IPAD.log
           xcrun simctl shutdown "$IPAD"
       - name: iPhone Duo, folded
@@ -68,7 +68,7 @@ jobs:
           xcrun simctl boot "$DUO" || true
           xcrun simctl bootstatus "$DUO" -b
           xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$DUO" -derivedDataPath build \
-            -resultBundlePath build/DUO.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -only-testing:ClusterUITests/WideTour test-without-building 2>&1 | tee DUO.log | grep --line-buffered -E "error:|Test Case|TEST" || true
+            -resultBundlePath build/DUO.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 900 -only-testing:ClusterUITests/WideTour test-without-building 2>&1 | tee DUO.log | grep --line-buffered -E "error:|Test Case|TEST" || true
           grep -q "TEST EXECUTE SUCCEEDED" DUO.log
           xcrun simctl shutdown "$DUO"
       - name: iPhone
@@ -78,7 +78,7 @@ jobs:
           xcrun simctl boot "$PHONE" || true
           xcrun simctl bootstatus "$PHONE" -b
           xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug -destination "id=$PHONE" -derivedDataPath build \
-            -resultBundlePath build/PHONE.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO test-without-building 2>&1 | tee PHONE.log | grep --line-buffered -E "error:|Test Case|TEST" || true
+            -resultBundlePath build/PHONE.xcresult CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 900 test-without-building 2>&1 | tee PHONE.log | grep --line-buffered -E "error:|Test Case|TEST" || true
           grep -q "TEST EXECUTE SUCCEEDED" PHONE.log
           xcrun simctl shutdown "$PHONE"
       - name: Collect screenshots
