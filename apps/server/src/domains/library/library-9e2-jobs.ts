@@ -16,6 +16,8 @@ import { safeFileName } from "../../core/uploads.js";
 import type { DurableJobWorker } from "../jobs/job-worker.js";
 import { BackgroundJobDeferredError } from "../jobs/job-types.js";
 import { createLibraryVersionSnapshot } from "./library-governance.js";
+import { queueUploadConversions } from "../media/media-conversion-service.js";
+import { queueLibraryPictureIndex } from "./library-picture-search.js";
 import {
   derivativeCachePath,
   libraryDerivativeIdentity,
@@ -114,13 +116,16 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     } else {
       item = await input.prisma.libraryItem.create({ data: { projectId: parsed.projectId || null, ownerId: parsed.ownerId || parsed.actorId, parentId, creatorId: parsed.actorId, uploaderId: parsed.actorId, lastEditorId: parsed.actorId, title: libraryDisplayTitle(requestedFileName), type: "file", status: "active", reviewState: "draft", priority: "medium", tags, visibility: parsed.classification === "public" ? "internal" : "internal", classification: parsed.classification, fileName, originalName: requestedFileName, mimeType: stored.detectedMime || parsed.mimeType, sizeBytes: stored.actualSize, checksumSha256: checksum, extension, integrityState: "verified", integrityCheckedAt: now, source: "upload", originKind: "transfer", originRef: parsed.uploadId, fileModifiedAt: now, metadata: JSON.stringify({ transfer: { uploadId: parsed.uploadId, jobId: job.id, verifiedChecksumSha256: checksum } }), changelog: JSON.stringify([{ at: now.toISOString(), by: parsed.actorId, from: null, to: "active", note: "Created from resumable Library transfer." }]) } });
     }
-    await input.consumeUploadSession(parsed.uploadId).catch(() => undefined); await throwIfCancelled(); await updateProgress(82, "Queueing Library post-processing");
+    await input.consumeUploadSession(parsed.uploadId).catch(() => undefined);
+    // New files only: a replacement version doesn't re-run upload conversions.
+    if (!(existing && parsed.conflictPolicy === "version")) await queueUploadConversions({ source: { kind: "library", id: item.id, projectId: item.projectId || null, checksumSha256: checksum, mimeType: item.mimeType, originalName: item.originalName, originKind: item.originKind }, actorId: parsed.actorId });
+    await throwIfCancelled(); await updateProgress(82, "Queueing Library post-processing");
     const derivativeJob = await enqueue({ type: "library.derivative.build", queue: "library-derivative", workspaceId: parsed.workspaceId || null, payload: { itemId: item.id, actorId: parsed.actorId, sourceChecksumSha256: checksum }, priority: 10, costUnits: 3, maxAttempts: 4, dedupeKey: `library-derivatives:${item.id}:${checksum}`, createdById: parsed.actorId, authorization: { actorUserId: parsed.actorId, action: "view", resource: { kind: "target", targetKind: "library", targetId: item.id, projectId: item.projectId || null }, minimum: "view", tool: "library" } });
     await input.logActivity?.({ userId: parsed.actorId, projectId: item.projectId, type: "created", entityType: "library", entityId: item.id, title: "Library transfer complete", message: item.title, metadata: { checksumSha256: checksum, derivativeJobId: derivativeJob.id } }).catch(() => undefined);
     await updateProgress(100, "Transfer complete; previews queued"); return { receipt: { transferCompleted: true, postProcessing: "queued", reusedExisting: false, itemId: item.id, checksumSha256: checksum, conflictPolicy: parsed.conflictPolicy, derivativeOperationId: derivativeJob.id } };
   });
 
-  input.worker.register("library.derivative.build", async ({ job, payload, updateProgress, throwIfToolUnavailable, signal }) => {
+  input.worker.register("library.derivative.build", async ({ job, payload, updateProgress, throwIfToolUnavailable, signal, enqueue }) => {
     await throwIfToolUnavailable();
     const parsed = derivativePayloadSchema.parse(payload || {}); const item = await input.prisma.libraryItem.findUnique({ where: { id: parsed.itemId } }); if (!item || item.type !== "file" || !item.fileName) throw Object.assign(new Error("Library derivative source no longer exists."), { code: "LIBRARY_DERIVATIVE_SOURCE_MISSING" });
     if (String(item.checksumSha256 || "").toLowerCase() !== parsed.sourceChecksumSha256.toLowerCase()) return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, currentChecksumSha256: item.checksumSha256 || null };
@@ -194,6 +199,8 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
         return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, completedBeforeSourceChange: results };
       }
       const row = await input.prisma.libraryDerivative.upsert({ where: { itemId_kind_variantKey_sourceChecksumSha256: { itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256 } }, create: { ...base, status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), builtAt: status === "ready" ? new Date() : null }, update: { status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), generatedByJobId: job.id, builtAt: status === "ready" ? new Date() : null, invalidatedAt: null } }); results.push({ id: row.id, kind, status, mimeType, sizeBytes });
+      // Picture search reads the thumbnail, so it can start as soon as that is built.
+      if (kind === "thumbnail" && (status === "ready" || String(item.mimeType || "").startsWith("image/"))) await queueLibraryPictureIndex(enqueue, item, parsed.actorId, parsed.sourceChecksumSha256, job.workspaceId || null).catch(() => undefined);
     }
     // Facts ride on the item so lists can show them without another query.
     if (Object.keys(facts).length) {

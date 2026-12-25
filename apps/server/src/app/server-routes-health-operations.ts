@@ -3,6 +3,7 @@ import { createPerformanceHistory } from "../core/performance-history.js";
 import fs from "node:fs/promises";
 import { inspectMediaTools } from "../core/media-processing.js";
 import { videoAccelerationStatus } from "../core/video-acceleration-status.js";
+import { ensureFfmpegSelfTest, readFfmpegSelfTest } from "../core/ffmpeg-self-test.js";
 import path from "node:path";import { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import { kioskProfileForSession, normalizeClusterKioskProfiles } from "@cluster/shared";
@@ -333,6 +334,26 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
     return deps.acceleration.checkConfiguredCompatibility();
   });
 
+  // First-run GPU self-test: tests this FFmpeg once in the background after
+  // start, and again only when an update brings a different FFmpeg build.
+  app.addHook("onReady", async () => {
+    setTimeout(() => {
+      inspectMediaTools().then((tools) => tools.ffmpegVersion ? ensureFfmpegSelfTest(DATA_LAYOUT.runtimeRoot, tools) : null)
+        .catch((error) => app.log.warn({ error }, "FFmpeg GPU self-test failed"));
+    }, 15_000).unref?.();
+  });
+  // Explicit retest, for example after a driver update. Fixed local checks only.
+  app.post("/api/admin/operations/ffmpeg-self-test", async (request, reply) => {
+    const admin = await requireAdminUserForRequest(request, reply);
+    if (!admin) return { ok: false, error: "Admin required." };
+    z.object({}).strict().parse(request.body || {});
+    reply.header("Cache-Control", "no-store");
+    const tools = await inspectMediaTools().catch(() => null);
+    if (!tools?.ffmpegVersion) return { ok: false, error: "FFmpeg isn't installed." };
+    const result = await ensureFfmpegSelfTest(DATA_LAYOUT.runtimeRoot, tools, { force: true });
+    return { ok: true, selfTest: result };
+  });
+
   const performanceHistory = createPerformanceHistory(() => {
     const requests = runtimeTelemetry.snapshot().requests, queries = databaseDiagnostics.snapshot();
     return { requestP95Ms: requests?.p95Ms, databaseP95Ms: queries?.p95Ms, totalRequests: requests?.total };
@@ -366,7 +387,7 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
       databaseQueries,
       gpu,
       gpuJobs: gpuJobs.map((row: any) => ({ host: row.host, deviceId: row.deviceId, active: Number(row._count?._all || 0) })),
-      video: videoAccelerationStatus({ server: mediaTools, gpuDevices: gpu?.devices?.length || 0,
+      video: videoAccelerationStatus({ server: mediaTools, gpuDevices: gpu?.devices?.length || 0, selfTest: await readFfmpegSelfTest(DATA_LAYOUT.runtimeRoot, mediaTools),
         workers: mediaWorkers.map((worker: any) => ({ hostname: worker.hostname, selectedAcceleration: worker.selectedAcceleration || null, online: new Date(worker.lastSeenAt).getTime() >= workerCutoff })) }),
       postgres,
       durableJobs,

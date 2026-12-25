@@ -2719,6 +2719,7 @@ model LibraryItem {
     assetLock LibraryAssetLock?
     watches LibraryWatch[]
     personnelRecordAttachments PersonnelRecordAttachment[]
+    pictureEmbedding LibraryPictureEmbedding?
 
   externalShare ResourceShare?
 
@@ -2898,6 +2899,25 @@ model LibraryDerivative {
     @@index([itemId, status, updatedAt])
     @@index([sourceChecksumSha256, status])
     @@index([generatedByJobId])
+}
+
+// What a Library picture shows, as a CLIP embedding (512 float32 numbers,
+// little-endian, unit length). Video files use their thumbnail frame.
+model LibraryPictureEmbedding {
+    id                   String   @id @default(cuid())
+    itemId               String   @unique
+    sourceChecksumSha256 String
+    sourceKind           String
+    model                String
+    dimensions           Int
+    vector               Bytes
+    device               String?
+    createdAt            DateTime @default(now())
+    updatedAt            DateTime @updatedAt
+
+    item LibraryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+    @@index([model, updatedAt])
 }
 
 model LibraryAssetLock {

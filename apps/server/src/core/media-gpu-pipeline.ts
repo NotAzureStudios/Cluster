@@ -197,3 +197,153 @@ export async function renderVideoThumbnail(input: {
   }
   return { acceleration: "software", fellBack: input.mode === "cuda" };
 }
+
+// Convert menu: export copies people keep, not previews. Pure argument builders.
+
+export type ConversionVideoCodec = "h264" | "vp9" | "prores" | "gif" | "frame" | "copy";
+
+export type ConversionVideoOptions = {
+  codec: ConversionVideoCodec;
+  /** Largest output height; smaller sources keep their size. */
+  maxHeight?: number | null;
+  /** CRF/CQ-style number: lower is better quality and larger files. */
+  quality?: number | null;
+  audioBitrate?: string | null;
+  audioRate?: number | null;
+  /** Center crop to a new shape before scaling. */
+  frame?: "vertical" | "square" | null;
+  /** GIF width and frame rate. */
+  width?: number | null;
+  fps?: number | null;
+  /** GIFs stop here when no end time was given. */
+  maxSeconds?: number | null;
+};
+
+/** -ss before -i (fast, frame-accurate when re-encoding) and -t for the length. */
+export function conversionTrimArgs(startSeconds: number | null | undefined, endSeconds: number | null | undefined, fallbackSeconds?: number | null) {
+  const start = Number(startSeconds) > 0 ? Number(startSeconds) : 0;
+  const end = Number(endSeconds) > 0 ? Number(endSeconds) : 0;
+  const duration = end > start ? end - start : Number(fallbackSeconds) > 0 ? Number(fallbackSeconds) : 0;
+  return {
+    seek: start > 0 ? ["-ss", start.toFixed(3)] : [],
+    length: duration > 0 ? ["-t", duration.toFixed(3)] : [],
+  };
+}
+
+function boundedQuality(value: unknown, fallback: number, minimum = 0, maximum = 51) {
+  const number = Math.round(Number(value));
+  return String(Number.isFinite(number) ? Math.max(minimum, Math.min(maximum, number)) : fallback);
+}
+
+function safeBitrate(value: unknown, fallback: string) {
+  const text = String(value || "").trim().toLowerCase();
+  return /^\d{2,4}k$/.test(text) ? text : fallback;
+}
+
+/** Shape and size filters for an export, then HDR to SDR when needed. */
+export function conversionVideoFilter(options: ConversionVideoOptions, tonemap: HdrTransfer | null) {
+  const parts: string[] = [];
+  if (options.frame === "vertical") parts.push("crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)'", "scale=1080:1920");
+  else if (options.frame === "square") parts.push("crop=w='min(iw,ih)':h='min(iw,ih)'", "scale=1080:1080");
+  else if (Number(options.maxHeight) > 0) parts.push(`scale=-2:'min(${Math.round(Number(options.maxHeight))},ih)'`);
+  if (tonemap) parts.push(hdrTonemap(tonemap));
+  return parts.join(",");
+}
+
+/** The video codec part of an export. Hardware profiles fall back to software in the caller. */
+export function conversionVideoCodecArgs(codec: ConversionVideoCodec, profile: EncodeProfile, quality: string) {
+  if (codec === "h264") return [...encodeCodecArgs(profile, { crf: quality, preset: "medium", fast: false, gpuBound: false }), ...(profile === "software" ? ["-profile:v", "high"] : [])];
+  if (codec === "vp9") return ["-c:v", "libvpx-vp9", "-crf", quality, "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "2"];
+  if (codec === "prores") return ["-c:v", "prores_ks", "-profile:v", "2", "-vendor", "apl0"];
+  return [];
+}
+
+/**
+ * FFmpeg arguments for a video export. `profile` only matters for codecs
+ * that have a hardware encoder; everything else runs on the CPU.
+ */
+export function conversionVideoArgs(input: {
+  sourcePath: string; outputPath: string; profile: EncodeProfile; options: ConversionVideoOptions;
+  startSeconds?: number | null; endSeconds?: number | null; tonemap?: HdrTransfer | null;
+}) {
+  const { options } = input;
+  const tonemap = input.tonemap || null;
+  if (options.codec === "copy") {
+    const trim = conversionTrimArgs(input.startSeconds, input.endSeconds);
+    return ["-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, ...trim.length, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-map_metadata", "0", "-movflags", "+faststart", input.outputPath];
+  }
+  if (options.codec === "frame") {
+    const trim = conversionTrimArgs(input.startSeconds && input.startSeconds > 0 ? input.startSeconds : 1, null);
+    const filter = conversionVideoFilter({ codec: "frame" }, tonemap);
+    return ["-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, "-map", "0:v:0", "-frames:v", "1", ...(filter ? ["-vf", filter] : []), "-map_metadata", "-1", input.outputPath];
+  }
+  if (options.codec === "gif") {
+    const trim = conversionTrimArgs(input.startSeconds, input.endSeconds, options.maxSeconds || 10);
+    const width = Math.max(64, Math.min(1920, Math.round(Number(options.width) || 480)));
+    const fps = Math.max(1, Math.min(50, Math.round(Number(options.fps) || 15)));
+    const base = `fps=${fps},scale=${width}:-1:flags=lanczos${tonemap ? `,${hdrTonemap(tonemap)}` : ""}`;
+    return ["-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, ...trim.length, "-an", "-filter_complex", `[0:v:0]${base},split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, "-loop", "0", "-map_metadata", "-1", input.outputPath];
+  }
+  const trim = conversionTrimArgs(input.startSeconds, input.endSeconds);
+  const profile = options.codec === "h264" ? input.profile : "software";
+  const quality = boundedQuality(options.quality, options.codec === "vp9" ? 32 : 20, 0, options.codec === "vp9" ? 63 : 51);
+  const filter = conversionVideoFilter(options, tonemap);
+  const pixelFormat = options.codec === "prores" ? "yuv422p10le" : "yuv420p";
+  const audio = options.codec === "prores"
+    ? ["-c:a", "pcm_s16le"]
+    : options.codec === "vp9"
+      ? ["-c:a", "libopus", "-b:a", safeBitrate(options.audioBitrate, "160k")]
+      : ["-c:a", "aac", "-b:a", safeBitrate(options.audioBitrate, "192k"), ...(Number(options.audioRate) > 0 ? ["-ar", String(Math.round(Number(options.audioRate)))] : [])];
+  return [
+    "-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, ...trim.length,
+    "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
+    ...(filter ? ["-vf", filter] : []),
+    ...conversionVideoCodecArgs(options.codec, profile, quality),
+    "-pix_fmt", pixelFormat,
+    ...audio,
+    ...(options.codec === "h264" ? ["-movflags", "+faststart"] : []),
+    input.outputPath,
+  ];
+}
+
+export type ConversionAudioOptions = {
+  codec: "pcm_s24le" | "pcm_s16le" | "libmp3lame" | "aac" | "flac" | "libopus";
+  bitrate?: string | null;
+  sampleRate?: number | null;
+  channels?: number | null;
+  /** Integrated loudness target in LUFS, e.g. -14 for YouTube. */
+  loudness?: number | null;
+  truePeak?: number | null;
+};
+
+/** Single-pass EBU R128 leveling. */
+export function loudnessFilter(loudness: number, truePeak = -1) {
+  const target = Math.max(-40, Math.min(-5, loudness));
+  const peak = Math.max(-9, Math.min(0, truePeak));
+  return `loudnorm=I=${target}:TP=${peak}:LRA=11`;
+}
+
+/** FFmpeg arguments for an audio export (from audio, or the first audio track of a video). */
+export function conversionAudioArgs(input: { sourcePath: string; outputPath: string; options: ConversionAudioOptions; startSeconds?: number | null; endSeconds?: number | null }) {
+  const { options } = input;
+  const trim = conversionTrimArgs(input.startSeconds, input.endSeconds);
+  const codecs = new Set(["pcm_s24le", "pcm_s16le", "libmp3lame", "aac", "flac", "libopus"]);
+  const codec = codecs.has(options.codec) ? options.codec : "pcm_s24le";
+  const lossy = codec === "libmp3lame" || codec === "aac" || codec === "libopus";
+  const channels = Number(options.channels) === 1 ? 1 : Number(options.channels) === 2 ? 2 : null;
+  const filter = Number.isFinite(Number(options.loudness)) && options.loudness != null ? loudnessFilter(Number(options.loudness), Number(options.truePeak ?? -1)) : "";
+  // loudnorm works at 192 kHz, so a leveled export always names its rate.
+  const rate = codec === "libopus" ? 48000 : Number(options.sampleRate) > 0 ? Math.round(Number(options.sampleRate)) : filter ? 48000 : null;
+  return [
+    "-y", "-v", "error", ...trim.seek, "-i", input.sourcePath, ...trim.length,
+    "-vn", "-map", "0:a:0", "-map_metadata", "0",
+    ...(filter ? ["-af", filter] : []),
+    "-c:a", codec,
+    ...(lossy ? ["-b:a", safeBitrate(options.bitrate, codec === "libopus" ? "160k" : "256k")] : []),
+    ...(codec === "flac" ? ["-compression_level", "8"] : []),
+    ...(rate ? ["-ar", String(rate)] : []),
+    ...(channels ? ["-ac", String(channels)] : []),
+    ...(codec === "aac" ? ["-movflags", "+faststart"] : []),
+    input.outputPath,
+  ];
+}

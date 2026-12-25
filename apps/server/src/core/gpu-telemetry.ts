@@ -206,6 +206,19 @@ export function verifiedGpuDeviceId(deviceId: string | null | undefined): boolea
     && !/^card\d+-/.test(deviceId) && !/^unidentified-/.test(deviceId));
 }
 
+/** Lease pool for the host's Intel Quick Sync engine when no stable device id is known. */
+export const QUICK_SYNC_DEVICE_ID = "intel-quick-sync";
+
+export type GpuBudgetOptions = {
+  maxJobs?: number;
+  /** Jobs per GPU chosen in Server Configuration; heat and heavy load still lower it. */
+  fixedJobs?: number;
+  memoryPerJobMiB?: number;
+  reservePercent?: number;
+  busyPercent?: number;
+  thermalCeilingC?: number;
+};
+
 /**
  * Adaptive GPU media capacity. This is a conservative *admission* estimate, not a
  * CUDA-core benchmark. The FFmpeg capability probe still decides which codecs
@@ -214,11 +227,20 @@ export function verifiedGpuDeviceId(deviceId: string | null | undefined): boolea
 export function computeGpuMediaBudget(
   snapshot: GpuSnapshot,
   profile: string,
-  options: { maxJobs?: number; memoryPerJobMiB?: number; reservePercent?: number; busyPercent?: number; thermalCeilingC?: number } = {},
+  options: GpuBudgetOptions = {},
 ) {
-  const maxJobs = Math.max(1, Math.min(16, Math.floor(options.maxJobs ?? 4)));
+  const fixedJobs = options.fixedJobs == null ? null : Math.max(1, Math.min(16, Math.floor(options.fixedJobs)));
+  const maxJobs = fixedJobs ?? Math.max(1, Math.min(16, Math.floor(options.maxJobs ?? 4)));
   if (profile === "software") return { limit: 0, reason: "software-only", deviceId: null as string | null };
-  const vendor = profile === "nvenc" ? "nvidia" : profile === "amf" ? "amd" : profile === "qsv" ? "intel" : null;
+  // Quick Sync lives on the CPU's integrated GPU: one engine per host, which
+  // reports no load or memory. Enumeration gives it no stable identity (DRM
+  // card numbers, or no row at all on Windows beside nvidia-smi), so it gets
+  // a host-scoped pool of its own instead of sharing or skipping a lease.
+  if (profile === "qsv") {
+    const intel = snapshot.devices.find((device) => device.vendor === "intel" && verifiedGpuDeviceId(device.id));
+    return { limit: fixedJobs ?? 1, reason: fixedJobs ? "configured" : "integrated-gpu-conservative", deviceId: intel?.id ?? QUICK_SYNC_DEVICE_ID };
+  }
+  const vendor = profile === "nvenc" ? "nvidia" : profile === "amf" ? "amd" : null;
   // Keep the same cross-worker quota identity when sensor samples become
   // stale. Otherwise "unidentified" and UUID pools could overlap capacity.
   if (snapshot.status === "stale") {
@@ -238,9 +260,11 @@ export function computeGpuMediaBudget(
     const used = device.memoryUsedMiB;
     const reserve = total == null ? null : Math.max(256, Math.ceil(total * (options.reservePercent ?? 0.15)));
     const free = total == null || used == null || reserve == null ? null : Math.max(0, total - used - reserve);
-    const unit = Math.max(256, options.memoryPerJobMiB ?? Math.min(2048, Math.max(512, Math.round((total ?? 2048) * 0.3))));
-    const memoryCapacity = free == null ? 1 : Math.floor(free / unit);
-    const deviceTier = total == null ? 1 : Math.max(1, Math.ceil(total / 4096));
+    // An administrator's number replaces the size-based estimate. One encode
+    // session needs a few hundred MiB, so free memory is still checked.
+    const unit = Math.max(256, options.memoryPerJobMiB ?? (fixedJobs ? 512 : Math.min(2048, Math.max(512, Math.round((total ?? 2048) * 0.3)))));
+    const memoryCapacity = free == null ? (fixedJobs ?? 1) : Math.floor(free / unit);
+    const deviceTier = fixedJobs ?? (total == null ? 1 : Math.max(1, Math.ceil(total / 4096)));
     const capacity = Math.min(memoryCapacity, deviceTier);
     const pressure = utilization == null ? 1 : utilization >= (options.busyPercent ?? 92) ? 0 : utilization >= 75 ? 0.5 : 1;
     const ceiling = Math.max(65, Math.min(105, options.thermalCeilingC ?? 88));
@@ -263,7 +287,7 @@ export function computeGpuMediaBudget(
  */
 export function nvidiaDeviceBudgets(
   snapshot: GpuSnapshot,
-  options: { maxJobs?: number; memoryPerJobMiB?: number; reservePercent?: number; busyPercent?: number; thermalCeilingC?: number } = {},
+  options: GpuBudgetOptions = {},
 ): Array<{ deviceId: string; limit: number; reason: string }> {
   if (snapshot.status !== "available") return [];
   const candidates = snapshot.devices.filter((device) => device.vendor === "nvidia"

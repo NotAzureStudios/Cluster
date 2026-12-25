@@ -9,6 +9,7 @@ import { clusterApiFetch } from "@cluster/api-client";
 import { runtimeStyle } from "../../core/runtime-style";
 import { resolveViewerResourceSource, fetchViewerResourceResponse, absoluteViewerResourceUrl } from "./viewer-resource-loader";
 import { readBoundedViewerBlob } from "./bounded-viewer-blob";
+import { enableBasisTextures } from "./ktx2-texture-support";
 import { useViewerAssetSession } from "./use-viewer-asset-session";
 import { useReviewComparisonSession } from "./use-review-comparison-session";
 import { ViewerComparisonBar } from "./ViewerComparisonBar";
@@ -186,6 +187,8 @@ export async function loadObject(
   manager: import("three").LoadingManager,
   mainBlob: Blob,
   companionText: Map<string, string>,
+  /** Used to pick the GPU's compressed texture format for KTX2 textures. */
+  renderer?: import("three").WebGLRenderer | null,
 ): Promise<LoadedModel> {
   const extension = (extensionOverride || fileExtension(sourceName)).toLowerCase();
   const buffer = await mainBlob.arrayBuffer();
@@ -238,6 +241,7 @@ export async function loadObject(
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
     const loader = new GLTFLoader(manager);
     const source: string | ArrayBuffer = extension === "gltf" ? await mainBlob.text() : buffer;
+    await enableBasisTextures(loader, source, renderer);
     return new Promise<LoadedModel>((resolve, reject) => loader.parse(source, "", (result) => resolve({ object: result.scene, animations: result.animations || [] }), reject));
   }
   if (extension === "dae") {
@@ -526,7 +530,7 @@ const ThreeModelStage = forwardRef<StageHandle, {
         });
 
         const mainBlob = await fetchBoundedBlob(selection.url, selection.sizeBytes || session.resource.source.sizeBytes, abort.signal);
-        const loaded = await loadObject(session.resource.source.originalName, selection.extensionOverride, manager, mainBlob, companionText);
+        const loaded = await loadObject(session.resource.source.originalName, selection.extensionOverride, manager, mainBlob, companionText, renderer);
         loadedObject = loaded.object;
         if (disposed) { disposeObject(loadedObject); return; }
 

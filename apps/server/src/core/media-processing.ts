@@ -6,15 +6,19 @@ import path from "node:path";
 import { hostname } from "node:os";
 import { projectStorageDirectory } from "./data-layout.js";
 import { createModelGlbDerivative } from "./blender-preview.js";
+import { MODEL_TEXTURE_RECIPE, compressGlbTextures, resolveBasisuTool } from "./model-texture-compression.js";
 import { normalizedMetadataExportSelection, sanitizedExportExtension, writeSanitizedMediaDerivative } from "./media-sanitized-export.js";
 import { storyboardManifest } from "./media-storyboard.js";
 import { audioLoudnessArgs, encodeArgs as videoEncodeArgs, hdrTransferOf, renderVideoThumbnail, storyboardArgs, storyboardUsesKeyframes, supportsCudaThumbnail, supportsHdrTonemap, videoAnalysisArgs, vulkanDeviceIsGpu } from "./media-gpu-pipeline.js";
 import { analyzeVideo, frameSamples, loudnessSamples } from "./media-insights.js";
+import { insightsWithSpeech, makeSpeechCaptions, refreshInsightsWithSpeech, speechSegmentsForAsset } from "./media-speech-captions.js";
 import { parseMediaRate as parseRate, safeMediaJsonArray as safeJsonArray } from "./media-value-utils.js";
 import { mediaLimits, mediaResourceBudgets } from "./media-resource-budgets.js";
+import { mediaGpuSettings, type MediaGpuSettings } from "./media-gpu-settings.js";
 import { runMediaProcess as runProcess, type MediaCancellationCheck as CancellationCheck } from "./media-process-runtime.js";
 import { extractWaveformData as extractWaveform } from "./media-waveform-runtime.js";
 import { captureMediaCommand as captureCommand } from "./media-probe-runtime.js";
+import { executableCandidates } from "./media-tool-paths.js";
 import {
   hashMediaFile,
   mediaArtifactFilePath,
@@ -61,19 +65,6 @@ type ProgressUpdate = (progress: number, message: string) => Promise<void>;
 const MAX_CAPTURE_BYTES = 2 * 1024 * 1024;
 const require = createRequire(import.meta.url);
 
-function workspaceRoot(cwd = process.cwd()) {
-  if (path.basename(cwd) === "server" && path.basename(path.dirname(cwd)) === "apps") return path.resolve(cwd, "../..");
-  return cwd;
-}
-
-function executableCandidate(name: "ffmpeg" | "ffprobe", cwd = process.cwd()) {
-  const explicit = String(process.env[name === "ffmpeg" ? "CLUSTER_FFMPEG_PATH" : "CLUSTER_FFPROBE_PATH"] || "").trim();
-  if (explicit) return explicit;
-  const file = process.platform === "win32" ? `${name}.exe` : name;
-  const bundled = path.join(workspaceRoot(cwd), "runtime", "ffmpeg", "bin", file);
-  return bundled;
-}
-
 async function executableExists(candidate: string) {
   if (!path.isAbsolute(candidate)) return false;
   try { await fs.access(candidate); return true; } catch { return false; }
@@ -81,8 +72,10 @@ async function executableExists(candidate: string) {
 
 
 async function resolveTool(name: "ffmpeg" | "ffprobe", cwd = process.cwd()) {
-  const candidate = executableCandidate(name, cwd);
-  const command = await executableExists(candidate) ? candidate : name;
+  let command: string = name;
+  for (const candidate of executableCandidates(name, cwd)) {
+    if (await executableExists(candidate)) { command = candidate; break; }
+  }
   try {
     const output = await captureCommand(command, ["-version"]);
     return { path: command, version: output.split(/\r?\n/)[0]?.slice(0, 240) || null };
@@ -192,11 +185,25 @@ export async function inspectMediaTools(cwd = process.cwd()): Promise<MediaToolS
   return inflight;
 }
 
-export function selectedMediaAcceleration(tools: MediaToolStatus): MediaAccelerationProfile {
+/**
+ * The worker's main encoder. Quick Sync is chosen automatically only when the
+ * Server Configuration switch is on; CLUSTER_MEDIA_ACCELERATION=qsv still forces it.
+ */
+export function selectedMediaAcceleration(tools: MediaToolStatus, gpu: Pick<MediaGpuSettings, "quickSync"> = mediaGpuSettings()): MediaAccelerationProfile {
   const configured = String(process.env.CLUSTER_MEDIA_ACCELERATION || "auto").trim().toLowerCase();
   if (configured !== "auto" && tools.accelerationProfiles.includes(configured as MediaAccelerationProfile)) return configured as MediaAccelerationProfile;
-  for (const preferred of ["nvenc", "amf", "qsv", "videotoolbox"] as MediaAccelerationProfile[]) if (tools.accelerationProfiles.includes(preferred)) return preferred;
+  const order: MediaAccelerationProfile[] = gpu.quickSync ? ["nvenc", "amf", "qsv", "videotoolbox"] : ["nvenc", "amf", "videotoolbox"];
+  for (const preferred of order) if (tools.accelerationProfiles.includes(preferred)) return preferred;
   return "software";
+}
+
+/** Every hardware encoder a worker drives at once: its main one, plus Quick Sync beside it when switched on. */
+export function activeMediaAccelerations(tools: MediaToolStatus, gpu: Pick<MediaGpuSettings, "quickSync"> = mediaGpuSettings()): MediaAccelerationProfile[] {
+  const primary = selectedMediaAcceleration(tools, gpu);
+  if (primary === "software") return [];
+  const engines: MediaAccelerationProfile[] = [primary];
+  if (gpu.quickSync && primary !== "qsv" && tools.accelerationProfiles.includes("qsv")) engines.push("qsv");
+  return engines;
 }
 
 export function mediaWorkerLabels() {
@@ -282,8 +289,23 @@ export async function selectMediaQueue(prisma: PrismaLike, kind: MediaJobKind, m
       && (!worker.storageFingerprint || worker.storageFingerprint === serverStorage.fingerprint);
   });
   const profiles = requested === "auto" ? (["nvenc", "amf", "qsv", "videotoolbox", "software"] as MediaAccelerationProfile[]) : [requested, "software"].filter((value, index, all) => all.indexOf(value) === index) as MediaAccelerationProfile[];
+  const drives = (worker: any, profile: MediaAccelerationProfile) => worker.selectedAcceleration === profile || safeJsonArray(safeJson(worker.resourceBudgets).activeAccelerations).includes(profile);
+  if (requested === "auto") {
+    // Workers with more than one engine (NVENC + Quick Sync): send the encode
+    // to the engine with the least waiting work for its slots, NVENC on a tie.
+    const hardware = profiles.filter((profile) => profile !== "software").map((profile) => ({ profile, workers: candidates.filter((worker: any) => safeJsonArray(worker.accelerationProfiles).includes(profile) && drives(worker, profile)) })).filter((entry) => entry.workers.length);
+    if (hardware.length > 1) {
+      const load = await prisma.backgroundJob.groupBy({ by: ["queue"], where: { queue: { in: hardware.map((entry) => `media.${entry.profile}`) }, status: { in: ["QUEUED", "RUNNING"] } }, _count: { _all: true } }).catch(() => null);
+      if (load) {
+        const waiting = new Map<string, number>(load.map((row: any) => [String(row.queue), Number(row._count?._all || 0)]));
+        const slots = (entry: { profile: MediaAccelerationProfile; workers: any[] }) => entry.workers.reduce((sum, worker) => sum + Math.max(1, Number(safeJson(worker.resourceBudgets).gpuSlots?.[entry.profile] || 1)), 0);
+        const best = hardware.map((entry, order) => ({ ...entry, order, score: (waiting.get(`media.${entry.profile}`) || 0) / slots(entry) })).sort((a, b) => a.score - b.score || a.order - b.order)[0]!;
+        return { queue: `media.${best.profile}`, acceleration: best.profile, requiredCapabilities: required, reason: "capacity" };
+      }
+    }
+  }
   for (const profile of profiles) {
-    const eligible = candidates.filter((worker: any) => safeJsonArray(worker.accelerationProfiles).includes(profile) && (profile === "software" || worker.selectedAcceleration === profile));
+    const eligible = candidates.filter((worker: any) => safeJsonArray(worker.accelerationProfiles).includes(profile) && (profile === "software" || drives(worker, profile)));
     if (eligible.length) {
       eligible.sort((a: any, b: any) => (Number(a.activeJobs || 0) / Math.max(1, Number(a.concurrency || 1))) - (Number(b.activeJobs || 0) / Math.max(1, Number(b.concurrency || 1))));
       return { queue: `media.${profile}`, acceleration: profile, requiredCapabilities: required, reason: requested === "auto" ? "capacity" : requested === profile ? "requested" : "fallback" };
@@ -797,7 +819,11 @@ export async function executeMediaJob(input: {
       if (kind !== "model_optimize") throw new Error(`MEDIA_PROCESSING_JOB_UNIMPLEMENTED: ${kind} is not a model executor path.`);
       await pruneProjectCache(prisma, asset.projectId, Math.min(mediaResourceBudgets().maxModelSourceBytes, 512 * 1024 * 1024));
       const outputPath = await mediaArtifactFilePath(prisma, asset, "model_optimized", "runtime-glb", "glb");
-      const modelRecipeKey = recipeKey("model_optimized", "runtime-glb", { maxSourceBytes: mediaResourceBudgets().maxModelSourceBytes });
+      // Textures are compressed to KTX2 when basisu is available; the recipe
+      // records it so a server that gains (or loses) the tool rebuilds.
+      const textureTool = await resolveBasisuTool();
+      const textureRecipe = textureTool ? `${MODEL_TEXTURE_RECIPE}:${textureTool.version || "unknown"}` : "none";
+      const modelRecipeKey = recipeKey("model_optimized", "runtime-glb", { maxSourceBytes: mediaResourceBudgets().maxModelSourceBytes, textures: textureRecipe });
       const reused = await reusableArtifact(prisma, {
         reviewAssetId: asset.id, kind: "model_optimized", variantKey: "runtime-glb",
         recipeKey: modelRecipeKey, outputPath, mimeType: "model/gltf-binary", metadataPolicy: "preserve",
@@ -811,8 +837,22 @@ export async function executeMediaJob(input: {
       }
       await update(30, "Converting model to bounded runtime GLB");
       await createModelGlbDerivative({ sourcePath, sourceRelativeName: asset.originalName, outputPath, maxSourceBytes: mediaResourceBudgets().maxModelSourceBytes });
+      let textureCompression: Awaited<ReturnType<typeof compressGlbTextures>> | { status: "failed"; reason: string } | null = null;
+      if (textureTool) {
+        await update(70, "Compressing model textures");
+        try {
+          textureCompression = await compressGlbTextures({
+            inputPath: outputPath, outputPath, tool: textureTool, signal: input.cancellationRequested.signal, cancellationRequested: input.cancellationRequested,
+            onProgress: (fraction) => update(70 + fraction * 22, "Compressing model textures"),
+          });
+        } catch (error) {
+          if (String((error as Error)?.message || "").startsWith("MEDIA_JOB_CANCELLED")) throw error;
+          // The uncompressed GLB is still a complete, viewable model.
+          textureCompression = { status: "failed", reason: String((error as Error)?.message || error).slice(0, 240) };
+        }
+      }
       const optimized = await parseModelMetadata(outputPath, "runtime.glb");
-      const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "model_optimized", variantKey: "runtime-glb", fileName: outputPath, mimeType: "model/gltf-binary", metadataPolicy: "preserve", recipeKey: modelRecipeKey, metadata: { model: optimized.measured }, ...artifactContext });
+      const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "model_optimized", variantKey: "runtime-glb", fileName: outputPath, mimeType: "model/gltf-binary", metadataPolicy: "preserve", recipeKey: modelRecipeKey, metadata: { model: optimized.measured, textureCompression }, ...artifactContext });
       await prisma.reviewAsset.update({ where: { id: asset.id }, data: { metadata: JSON.stringify({ ...nextMetadata, derived: { ...safeJson(nextMetadata.derived), optimizedModel: optimized.measured, lastModelOptimizeAt: new Date().toISOString() } }) } });
       await update(96, "Optimized model ready");
       await updateControl(prisma, payload.controlRecordId, { status: "complete", progress: 100, completedAt: new Date(), payload: { artifactId: artifact.id, completedAt: new Date().toISOString() } });
@@ -1076,7 +1116,8 @@ export async function executeMediaJob(input: {
           await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "thumbnail_pick", variantKey, fileName: pickPath, mimeType: "image/jpeg", metadataPolicy: "strip_all", recipeKey: insightsRecipeKey, metadata: { time }, ...artifactContext });
           picks.push({ time, variantKey });
         }
-        const manifest = { version: insights.version, durationSeconds: insights.durationSeconds, sceneCuts: insights.sceneCuts, chapters: insights.chapters, highlights: insights.highlights, picks };
+        // Speech captions, when the captions job has made them, give chapters titles from what is said.
+        const manifest = insightsWithSpeech({ version: insights.version, durationSeconds: insights.durationSeconds, sceneCuts: insights.sceneCuts, chapters: insights.chapters, highlights: insights.highlights, picks }, await speechSegmentsForAsset(prisma, asset.id));
         await fs.writeFile(outputPath, JSON.stringify(manifest), { mode: 0o640 });
         const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "insights", variantKey: "default", fileName: outputPath, mimeType: "application/json", metadataPolicy: "strip_all", recipeKey: insightsRecipeKey, metadata: manifest, ...artifactContext });
         await complete(artifact.id, false);
@@ -1127,10 +1168,28 @@ export async function executeMediaJob(input: {
         }
         await update(24 + ((position + 1) / Math.max(1, subtitleStreams.length)) * 68, `Caption track ${position + 1} of ${subtitleStreams.length}`);
       }
+      // No caption track of its own: write one from what is said (whisper.cpp).
+      let speech: Awaited<ReturnType<typeof makeSpeechCaptions>> = null;
+      if (!subtitleStreams.length) {
+        const speechTrack = measured.audioTracks.find((track: any) => track.default && !track.commentary) || measured.audioTracks.find((track: any) => !track.commentary) || audioStream;
+        speech = await makeSpeechCaptions({
+          prisma, asset, sourcePath, durationSeconds, audioStreamIndex: speechTrack ? Number(speechTrack.index) : null, ffmpegPath: tools.ffmpegPath,
+          recipeKey, artifactContext, gpu: input.thumbnailAcceleration === "cuda", nvidiaGpuUuid: input.nvidiaGpuUuid,
+          deferSoftwareFallback: input.deferSoftwareFallback, onGpuFallback: input.onGpuThumbnailFallback,
+          cancellationRequested: input.cancellationRequested, update,
+        });
+        if (speech === null) return null; // GPU lease released before the CPU retry.
+        if (speech.status !== "skipped") {
+          artifacts.push(speech.artifact);
+          await update(94, "Improving chapter titles from speech");
+          await refreshInsightsWithSpeech(prisma, asset.id, speech.segments).catch(() => false);
+        }
+      }
+      const speechResult = speech ? speech.status === "skipped" ? { status: speech.status, reason: speech.reason } : { status: speech.status, language: speech.language, acceleration: speech.acceleration, cues: speech.segments.length } : null;
       await update(96, artifacts.length ? `${artifacts.length} caption track${artifacts.length === 1 ? "" : "s"} ready` : "Caption scan complete");
-      await updateControl(prisma, payload.controlRecordId, { status: "complete", progress: 100, completedAt: new Date(), payload: { artifactIds: artifacts.map((artifact) => artifact.id), failures, completedAt: new Date().toISOString() } });
+      await updateControl(prisma, payload.controlRecordId, { status: "complete", progress: 100, completedAt: new Date(), payload: { artifactIds: artifacts.map((artifact) => artifact.id), failures, speech: speechResult, completedAt: new Date().toISOString() } });
       await updateAssetProcessingState(prisma, asset.id);
-      return { kind, assetId: asset.id, artifactIds: artifacts.map((artifact) => artifact.id), extractedTracks: artifacts.length, failures };
+      return { kind, assetId: asset.id, artifactIds: artifacts.map((artifact) => artifact.id), extractedTracks: subtitleStreams.length ? artifacts.length : 0, speech: speechResult, failures };
     }
 
     if (kind !== "proxy" && kind !== "review_encode") throw new Error(`MEDIA_PROCESSING_JOB_UNIMPLEMENTED: ${kind} reached an unsupported executor path.`);
@@ -1221,11 +1280,14 @@ export async function executeMediaJob(input: {
   }
 }
 
-export async function mediaWorkerHeartbeat(prisma: PrismaLike, input: { workerId: string; tools: MediaToolStatus; concurrency: number; activeJobs: number; status?: string; selectedAcceleration?: MediaAccelerationProfile; labels?: string[]; lastError?: string | null }) {
+export async function mediaWorkerHeartbeat(prisma: PrismaLike, input: { workerId: string; tools: MediaToolStatus; concurrency: number; activeJobs: number; status?: string; selectedAcceleration?: MediaAccelerationProfile; activeAccelerations?: MediaAccelerationProfile[]; gpuSlots?: Record<string, number>; labels?: string[]; lastError?: string | null }) {
   const storage = mediaStorageIdentity();
   const selectedAcceleration = input.selectedAcceleration || selectedMediaAcceleration(input.tools);
   const state = input.status || (input.tools.ready ? (input.activeJobs ? "busy" : "ready") : "degraded");
-  const workerMetadata = { capabilities: JSON.stringify(input.tools.capabilities), toolVersions: JSON.stringify(input.tools.toolVersions), resourceBudgets: JSON.stringify(mediaResourceBudgets()) };
+  // selectedAcceleration is one column; a worker running NVENC and Quick Sync
+  // together lists both engines and their slots beside its budgets.
+  const gpuRouting = input.activeAccelerations ? { activeAccelerations: input.activeAccelerations, gpuSlots: input.gpuSlots || {} } : {};
+  const workerMetadata = { capabilities: JSON.stringify(input.tools.capabilities), toolVersions: JSON.stringify(input.tools.toolVersions), resourceBudgets: JSON.stringify({ ...mediaResourceBudgets(), ...gpuRouting }) };
   return prisma.mediaWorkerHeartbeat.upsert({
     where: { id: input.workerId },
     update: { hostname: hostname(), pid: process.pid, status: state, ...workerMetadata, labels: JSON.stringify(input.labels || mediaWorkerLabels()), accelerationProfiles: JSON.stringify(input.tools.accelerationProfiles), selectedAcceleration, storageTopology: storage.topology, storageFingerprint: storage.fingerprint, lastError: input.lastError || null, ffmpegVersion: input.tools.ffmpegVersion, ffprobeVersion: input.tools.ffprobeVersion, concurrency: input.concurrency, activeJobs: input.activeJobs, lastSeenAt: new Date() },

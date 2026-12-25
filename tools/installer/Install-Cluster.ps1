@@ -299,11 +299,24 @@ function TestPrebuiltRuntime([string]$source) {
     'bin/cluster-workstation-service.exe',
     'bin/runtime/git/cmd/git.exe',
     'bin/runtime/git-lfs/git-lfs.exe',
+    'bin/runtime/whisper/cpu/whisper-cli.exe',
+    'bin/runtime/whisper/cuda/whisper-cli.exe',
     'tools/scripts/cluster-rc-preflight.mjs',
     'tools/scripts/cluster-rc-smoke.mjs',
-    'tools/scripts/cluster-rc-runtime-admission.mjs'
+    'tools/scripts/cluster-rc-runtime-admission.mjs',
+    'bin/runtime/basisu/basisu.exe',
+    'bin/runtime/basisu/LICENSE.txt',
+    'bin/runtime/basisu/NOTICE.txt',
+    'bin/runtime/ffmpeg/bin/ffmpeg.exe',
+    'bin/runtime/ffmpeg/bin/ffprobe.exe',
+    'bin/runtime/ffmpeg/LICENSE.txt',
+    'bin/runtime/ffmpeg/NOTICE.txt'
   )
   if ($null -eq $metadata.requiredArtifacts) { Fail 'Prebuilt runtime has no artifact integrity record.' }
+  # Every other bundled tool under bin/runtime that the release recorded is checked too.
+  foreach ($recorded in $metadata.requiredArtifacts.PSObject.Properties) {
+    if ($recorded.Name.StartsWith('bin/runtime/') -and -not ($required -contains $recorded.Name)) { $required += $recorded.Name }
+  }
   foreach ($relative in $required) {
     $property = $metadata.requiredArtifacts.PSObject.Properties[$relative]
     if ($null -eq $property -or [string]$property.Value -notmatch '^[a-f0-9]{64}$') {

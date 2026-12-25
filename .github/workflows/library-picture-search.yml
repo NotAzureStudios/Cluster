@@ -1,0 +1,44 @@
+name: Library picture search
+
+on:
+  pull_request:
+    branches: [development]
+    paths:
+      - 'apps/server/src/core/clip-tokenizer.ts'
+      - 'apps/server/src/core/picture-embedding-runtime.ts'
+      - 'apps/server/src/domains/library/library-picture-search.ts'
+      - 'apps/server/src/domains/library/library-9e2-jobs.ts'
+      - 'apps/server/package.json'
+      - 'package-lock.json'
+      - 'tools/scripts/cluster-library-picture-search-tests.mjs'
+      - 'tools/scripts/cluster-library-picture-search-model-smoke.ts'
+      - '.github/workflows/library-picture-search.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  picture-search:
+    name: Picture search contracts and real model (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.20.0'
+      - name: Tokenizer and wiring contracts
+        run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-library-picture-search-tests.mjs
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Download the CLIP model and check that pictures match their descriptions
+        env:
+          PICTURE_SEARCH_SMOKE_MODEL_DIR: ${{ runner.temp }}/picture-search-model
+        run: npx tsx tools/scripts/cluster-library-picture-search-model-smoke.ts

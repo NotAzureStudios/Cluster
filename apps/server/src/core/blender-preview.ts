@@ -147,15 +147,22 @@ async function reusableCachedGlb(outputPath: string): Promise<boolean> {
   }
 }
 
+/** Assimp export ids the Convert menu can ask for, with the file each one writes. */
+export const MODEL_EXPORT_FORMATS = { glb2: ".glb", stlb: ".stl", plyb: ".ply", fbx: ".fbx" } as const;
+export type ModelExportFormat = keyof typeof MODEL_EXPORT_FORMATS;
+
 async function convertWithAssimp({
-  sourcePath, sourceRelativeName, companions, outputPath, maxSourceBytes
+  sourcePath, sourceRelativeName, companions, outputPath, maxSourceBytes, format = "glb2"
 }: {
   sourcePath: string;
   sourceRelativeName: string;
   companions: BlendPreviewCompanion[];
   outputPath: string;
   maxSourceBytes: number;
+  format?: ModelExportFormat;
 }) {
+  const outputExtension = MODEL_EXPORT_FORMATS[format];
+  if (!outputExtension) throw new Error("Unsupported model export format.");
   const runtime = await loadAssimpRuntime();
   if (!Number.isFinite(maxSourceBytes) || maxSourceBytes < 1) throw new Error("Model input size limit is invalid.");
   const effectiveSourceLimit = Math.floor(Math.min(maxSourceBytes, MAX_MODEL_PREVIEW_SOURCE_BYTES));
@@ -180,7 +187,7 @@ async function convertWithAssimp({
       files.AddFile(name, bytes);
     }
 
-    result = runtime.ConvertFileList(files, "glb2");
+    result = runtime.ConvertFileList(files, format);
     if (!result?.IsSuccess()) {
       const code = result?.GetErrorCode?.() ?? -1;
       throw new Error(`The built-in converter could not read this model (Assimp error ${code}). Re-export it as GLB/FBX from the source DCC application.`);
@@ -192,14 +199,14 @@ async function convertWithAssimp({
       try {
         const filePath = String(file.GetPath?.() || "").toLowerCase();
         const content = file.GetContent?.();
-        if (content?.byteLength && (filePath.endsWith(".glb") || !output)) output = new Uint8Array(content);
-        if (filePath.endsWith(".glb")) break;
+        if (content?.byteLength && (filePath.endsWith(outputExtension) || !output)) output = new Uint8Array(content);
+        if (filePath.endsWith(outputExtension)) break;
       } finally {
         file.delete?.();
       }
     }
-    if (!output || !validModelGlbHeader(output.subarray(0, 12), output.byteLength)) {
-      throw new Error("The built-in converter completed without producing a valid GLB container.");
+    if (!output || (format === "glb2" && !validModelGlbHeader(output.subarray(0, 12), output.byteLength))) {
+      throw new Error(format === "glb2" ? "The built-in converter completed without producing a valid GLB container." : "The built-in converter completed without producing a model file.");
     }
 
     await fs.mkdir(path.dirname(outputPath), { recursive: true });
@@ -223,17 +230,19 @@ export function modelPreviewAdmission() {
 }
 
 export async function createModelGlbDerivative({
-  sourcePath, sourceRelativeName, companions = [], outputPath, maxSourceBytes = 512 * 1024 * 1024
+  sourcePath, sourceRelativeName, companions = [], outputPath, maxSourceBytes = 512 * 1024 * 1024, format = "glb2"
 }: {
   sourcePath: string;
   sourceRelativeName: string;
   companions?: BlendPreviewCompanion[];
   outputPath: string;
   maxSourceBytes?: number;
+  /** GLB unless the Convert menu asks for another single-file format. */
+  format?: ModelExportFormat;
 }) {
   if (queuedConversions >= MAX_PENDING_MODEL_CONVERSIONS) throw new ModelPreviewBusyError();
   queuedConversions += 1;
-  const operation = conversionQueue.then(() => convertWithAssimp({ sourcePath, sourceRelativeName, companions, outputPath, maxSourceBytes }));
+  const operation = conversionQueue.then(() => convertWithAssimp({ sourcePath, sourceRelativeName, companions, outputPath, maxSourceBytes, format }));
   conversionQueue = operation.catch(() => undefined);
   try { return await operation; }
   finally { queuedConversions -= 1; }

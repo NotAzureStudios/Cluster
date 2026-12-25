@@ -32,9 +32,9 @@ async function check(label, fn) { await fn(); checks++; console.log('PASS',label
 await check('only explicitly owned Calendar and Library durable jobs are paused', () => {
   assert.deepEqual(Object.keys(policy.STUDIO_TOOL_DURABLE_JOB_TYPES).sort(), ['calendar','library','youtube']);
   const disabled = new Set(['library']);
-  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize']);
+  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
   disabled.add('calendar');
-  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['automation.calendar-scan','library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','studio.calendar-owner-reminders']);
+  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['automation.calendar-scan','library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert','studio.calendar-owner-reminders']);
   assert.equal(policy.studioToolForDurableJobType('studio.calendar-owner-reminders'), 'calendar');
   assert.equal(policy.studioToolForDurableJobType('library.transfer.finalize'), 'library');
   assert.equal(policy.studioToolForDurableJobType('library.derivative.build'), 'library');
@@ -43,11 +43,14 @@ await check('only explicitly owned Calendar and Library durable jobs are paused'
   assert.equal(policy.studioToolForDurableJobType('library.hierarchy.lifecycle'), 'library');
   assert.equal(policy.studioToolForDurableJobType('library.storage.orphan-audit'), 'library');
   assert.equal(policy.studioToolForDurableJobType('library.storage.reconcile'), 'library');
+  assert.equal(policy.studioToolForDurableJobType('library.picture.index'), 'library');
   assert.equal(policy.studioToolForDurableJobType('system.job-history-prune'), null);
   assert.equal(policy.studioToolForDurableJobType('studio.knowledge-lifecycle'), null);
 });
 await check('all Library job type handlers actually exist and use the registered ownership names', () => {
-  const source = read('apps/server/src/app/server-job-runtime.ts') + read('apps/server/src/domains/library/library-9e2-jobs.ts') + read('apps/server/src/domains/library/library-bulk-jobs.ts') + read('apps/server/src/domains/library/library-hierarchy-move.ts') + read('apps/server/src/domains/library/library-hierarchy-lifecycle.ts') + read('apps/server/src/domains/library/library-storage-jobs.ts') + read('apps/server/src/domains/library/library-orphan-jobs.ts');
+  const source = read('apps/server/src/app/server-job-runtime.ts') + read('apps/server/src/domains/library/library-9e2-jobs.ts') + read('apps/server/src/domains/library/library-bulk-jobs.ts') + read('apps/server/src/domains/library/library-hierarchy-move.ts') + read('apps/server/src/domains/library/library-hierarchy-lifecycle.ts') + read('apps/server/src/domains/library/library-storage-jobs.ts') + read('apps/server/src/domains/library/library-orphan-jobs.ts') + read('apps/server/src/domains/library/library-picture-search.ts')
+    // The conversion job registers through its exported type constant.
+    + read('apps/server/src/domains/media/media-conversion-jobs.ts').replace('register(MEDIA_CONVERSION_JOB_TYPE', 'register("media.convert"');
   for (const type of policy.STUDIO_TOOL_DURABLE_JOB_TYPES.library) assert.ok(source.includes(`register("${type}"`),type);
   assert.match(read('apps/server/src/app/server-job-runtime.ts'),/disabledStudioToolJobTypes\(\(tool\) => input\.backgroundTasks\.isOwnerEnabled\(tool\)\)/);
   assert.match(read('apps/server/src/app/cluster-server.ts'),/reconcileToolAvailability\(bootToolSettings\)/);
@@ -58,8 +61,8 @@ await check('disabled Library jobs are excluded by queue claim before any attemp
   const queue = {claim:async (_worker,_lease,_queues,_concurrency,_budget,blocked) => {excluded=blocked;return null;}};
   const worker = new DurableJobWorker(queue,{concurrency:1,blockedTypes:()=>policy.disabledStudioToolJobTypes(tool => tool!=='library')});
   await worker.runBatch();
-  assert.deepEqual(worker.snapshot().blockedTypes.slice().sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize']);
-  assert.deepEqual(excluded.sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize']);
+  assert.deepEqual(worker.snapshot().blockedTypes.slice().sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
+  assert.deepEqual(excluded.sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
   worker.stop();
 });
 for (const type of policy.STUDIO_TOOL_DURABLE_JOB_TYPES.library) {

@@ -590,6 +590,8 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
         serverResourceProfile: z.enum(["automatic", "interactive-first", "background-throughput"]).optional(),
         serverResourceWorkerCap: z.number().int().min(1).max(128).optional(),
         serverResourceRecoveryHoldMs: z.number().int().min(1_000).max(120_000).optional(),
+        mediaGpuParallelJobs: z.enum(["automatic", "1", "2", "3", "4", "6", "8", "12", "16"]).optional(),
+        mediaQuickSyncEnabled: z.boolean().optional(),
         lanDiscoveryEnabled: z.boolean().optional(),
         studioName: z.string().optional(),
         organizationLogoUrl: z.string().optional(),

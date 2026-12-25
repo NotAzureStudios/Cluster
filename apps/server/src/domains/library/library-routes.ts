@@ -36,6 +36,7 @@ import {
 import { decodeDataUrl, detectedMimeType, normalizeMimeType, safeFileName, untrustedFileResponseHeaders, uploadContentDisposition } from "../../core/uploads.js";
 import { createBlendPreview, ModelPreviewBusyError } from "../../core/blender-preview.js";
 import { validateManagedDerivativePath } from "./library-derivative-file-safety.js";
+import { queueUploadConversions } from "../media/media-conversion-service.js";
 import { ManagedPreviewIOError, openManagedPreviewStream, saveManagedModelThumbnail } from "./library-managed-preview-io.js";
 import { LibraryModelPreviewError, modelPreviewAuthorizationSnapshot, modelPreviewFingerprint, resolveAuthorizedModelCompanions } from "./library-model-preview-security.js";
 import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
@@ -64,6 +65,7 @@ import { inspectLibraryBulkGovernance, libraryBulkGovernanceSchema, commitLibrar
 import { inspectLibraryHierarchyGovernance, libraryHierarchyGovernanceSchema } from "./library-hierarchy-governance.js";
 import { createLibraryItemSerializer, parseJsonArray, parseModelBundle, parseYouTubeLink } from "./library-item-serialization.js";
 import { registerMountedLibraryRoutes } from "./mounted-library-routes.js";
+import { registerLibraryPictureSearchRoutes } from "./library-picture-search.js";
 import { PERSONAL_PALETTE_SOURCE, registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
 import { scheduleCommittedLibraryStorageRepair } from "./library-storage-scheduling.js";
 import { syncLinkedLibraryItems } from "./library-linked-items.js";
@@ -969,6 +971,11 @@ export function registerLibraryRoutes({
     clearLibraryContextCache: () => clearLibraryContextCache(), logActivity, hasToolPermission,
   });
 
+  registerLibraryPictureSearchRoutes({
+    app, prisma, dataLayout, jobQueue, requireLibraryTool, accessContext, visibleFor, itemInclude, serializeLibraryItem: (item: any) => serializeLibraryItem(item),
+    workspaceQuerySchema: libraryWorkspaceQuerySchema, workspaceWhere: (query, context) => libraryWorkspaceWhere(query, context),
+  });
+
   app.get("/api/library/summary", async (request, reply) => {
     const context = await accessContext(request);
     const libraryContext = await loadLibraryContext(context);
@@ -1670,6 +1677,8 @@ export function registerLibraryRoutes({
     } catch (error) {
       request.log.warn({ error, itemId: item.id }, "Library upload committed, but Activity projection failed");
     }
+    void queueUploadConversions({ source: { kind: "library", id: item.id, projectId: item.projectId, checksumSha256, mimeType: item.mimeType, originalName: item.originalName, originKind: item.originKind }, actorId: user.id,
+      log: (error) => request.log.warn({ error, itemId: item.id }, "Upload conversions could not be queued") });
     return serializeLibraryItem(item, true);
   });
 

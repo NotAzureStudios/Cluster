@@ -30,6 +30,8 @@ import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCa
 import { libraryCardFact } from "./library-facts";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { LibraryDuplicatesDialog } from "./LibraryDuplicatesDialog";
+import { ConvertDialog, type ConvertSource } from "../convert/ConvertDialog";
+import { canConvertFile } from "../convert/convert-source";
 import { LibraryTagDots, LibraryTagFilterChips } from "./LibraryTags";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
@@ -404,6 +406,10 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   useEffect(() => { if (narrowScreen) setDrawerSidebarOpen(false); }, [narrowScreen, folderId, librarySection, activeCollection?.id]);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query.trim());
+  // "picture" searches by what's in pictures and video frames, not by name or text.
+  const [searchMode, setSearchMode] = useServerState<"text" | "picture">("user", "library.search-mode", "text", { merge: (value, fallback) => value === "picture" || value === "text" ? value as "text" | "picture" : fallback });
+  const [pictureSearchNotice, setPictureSearchNotice] = useState<{ message: string } | null>(null);
+  const [pictureIndexing, setPictureIndexing] = useState(false);
   const [storedSearchScope, setSearchScope] = useServerState<LibrarySearchScope>("user", "library.search-scope", "library", { merge: (value, fallback) => ["folder", "descendants", "project", "library"].includes(String(value)) ? value as LibrarySearchScope : fallback });
   // Inside a project the Library is locked to that project's folder.
   const scopeRootId = embedded ? initialFolderId : null;
@@ -434,6 +440,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   }, []);
   const [viewerItem, setViewerItem] = useState<LibraryItem | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [convertSource, setConvertSource] = useState<ConvertSource | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const selectedIdsLiveRef = useRef(selectedIds);
@@ -513,7 +520,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const revalidationPendingRef = useRef(false);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const lastLoadedQueryKey = useRef<string | null>(null);
-  const queryKey = `${librarySection}|${activeCollection?.id || "no-collection"}:${activeCollection?.revision || 0}|${folderId || "root"}|${deferredQuery}|${searchScope}|${groupBy}|${showTreeFiles}|${Object.values(filters).join("|")}`;
+  const pictureSearchActive = searchMode === "picture" && Boolean(deferredQuery) && librarySection !== "collection";
+  const queryKey = `${librarySection}|${activeCollection?.id || "no-collection"}:${activeCollection?.revision || 0}|${folderId || "root"}|${deferredQuery}|${pictureSearchActive ? "picture" : "text"}|${searchScope}|${groupBy}|${showTreeFiles}|${Object.values(filters).join("|")}`;
   const liveSelectionQueryKeyRef = useRef(queryKey);
   liveSelectionQueryKeyRef.current = queryKey;
   const matchingSelectionRef = useRef<{ queryKey: string; items: LibraryItem[] } | null>(null);
@@ -571,6 +579,36 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       return;
     }
     const params = new URLSearchParams({ parentId: folderId || "root", scope: (deferredQuery || searchScope === "descendants") ? (searchScope === "library" ? "all" : searchScope) : "folder", section: librarySection, q: deferredQuery, ...filters, includeTreeFiles: showTreeFiles ? "1" : "0", limit: String(PAGE_SIZE) });
+    if (pictureSearchActive) {
+      // Picture matches come back best first, in one page.
+      if (!reset) return;
+      try {
+        const result = await api<{ ok: true; items: LibraryItem[]; pagination: LibraryWorkspace["pagination"] }>(`/api/library/picture-search?${params}`);
+        if (serial !== requestSerial.current) return;
+        setPictureSearchNotice(null);
+        setItems(result.items || []);
+        setPagination(result.pagination);
+        setSelectedIds(new Set());
+        matchingSelectionRef.current = null;
+        lastLoadedQueryKey.current = queryKey;
+      } catch (loadError) {
+        if (serial !== requestSerial.current) return;
+        const code = loadError instanceof ApiError ? loadError.code : "";
+        if (code === "PICTURE_SEARCH_NOT_READY" || code === "PICTURE_SEARCH_DISABLED") {
+          setItems([]);
+          setPagination({ cursor: null, hasMore: false, limit: PAGE_SIZE, loaded: 0 });
+          const status = loadError instanceof ApiError && loadError.payload && typeof loadError.payload === "object" ? (loadError.payload as any).status : null;
+          const downloadedMb = status?.downloadedBytes ? Math.round(Number(status.downloadedBytes) / 1048576) : 0;
+          setPictureSearchNotice({
+            message: code === "PICTURE_SEARCH_DISABLED" ? "Picture search is turned off on this server."
+              : status?.state === "failed" ? (loadError as ApiError).userMessage
+              : `Picture search is getting its model ready${downloadedMb ? ` (${downloadedMb} MB downloaded so far)` : ""}. Try again in a few minutes.`,
+          });
+        } else setError(loadError);
+      } finally { if (serial === requestSerial.current && !quiet) { setLoading(false); setRefreshing(false); setLoadingMore(false); } }
+      return;
+    }
+    if (pictureSearchNotice) setPictureSearchNotice(null);
     if (!reset && pagination.cursor) { params.set("cursor", pagination.cursor); params.set("includeContext", "0"); }
     if (scopeProjectId) params.set("facetProjectId", scopeProjectId);
     try {
@@ -606,6 +644,16 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         setError(loadError);
       }
     } finally { if (serial === requestSerial.current && !quiet) { setLoading(false); setRefreshing(false); setLoadingMore(false); } }
+  }
+
+  async function indexOlderPictures() {
+    setPictureIndexing(true);
+    try {
+      const result = await api<{ ok: true; queued: number; more: boolean }>("/api/library/picture-search/index", { method: "POST", body: JSON.stringify({}) });
+      setPictureSearchNotice({ message: result.queued ? `Indexing ${result.queued} picture${result.queued === 1 ? "" : "s"}${result.more ? " (more to come)" : ""}. They show up in picture search as each one finishes.` : "Every picture is already indexed." });
+    } catch (indexError) {
+      setPictureSearchNotice({ message: indexError instanceof ApiError ? indexError.userMessage : "Older pictures couldn't be queued." });
+    } finally { setPictureIndexing(false); }
   }
 
   async function runWorkspaceRevalidation() {
@@ -862,6 +910,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", separatorBefore: !many, disabled: inTrash, onSelect: () => setMoveTargets(targets) },
       ...(mine.length ? [{ id: "collection", label: "Add to collection", icon: "list", items: mine.map((collection) => ({ id: collection.id, label: collection.name, onSelect: () => void addSelectedToCollection(collection, ids) })) } as ClusterActionMenuItem] : []),
       ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many && !inTrash && item.type === "file" && item.hasFile && canConvertFile(item) ? [{ id: "convert-media", label: "Convert…", icon: "sync", onSelect: () => setConvertSource({ kind: "library", id: item.id, name: item.originalName || item.title }) } as ClusterActionMenuItem] : []),
       ...(!many && conversions.length ? [{ id: "convert", label: "Export and convert", icon: "note", items: [
         { id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) },
         ...conversions.map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: "note", onSelect: () => void convertItem(item, conversion.path) })),
@@ -2083,7 +2132,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterButton size="compact" variant="primary" disabled={uploading.active} onClick={() => fileInput.current?.click()} aria-label="Upload"><ClusterIcon name="upload" /><span className="lib-tb-label">{uploading.active ? "Uploading…" : "Upload"}</span></ClusterButton>
         </header>
         <div className="lib-findbar">
-          <ClusterSearchField className="lib-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${searchScopeLabel.toLowerCase()}`} aria-label={`Search Library · ${searchScopeLabel}`} />
+          <ClusterSearchField className="lib-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchMode === "picture" ? "Describe what's in the picture" : `Search ${searchScopeLabel.toLowerCase()}`} aria-label={searchMode === "picture" ? `Search Library pictures by what they show · ${searchScopeLabel}` : `Search Library · ${searchScopeLabel}`} />
+          <ClusterButton size="compact" variant="quiet" selected={searchMode === "picture"} aria-pressed={searchMode === "picture"} onClick={() => setSearchMode(searchMode === "picture" ? "text" : "picture")} aria-label="Search by what's in pictures" className="lib-picture-mode" title="Find pictures and videos by what they show, like a red car at night"><ClusterIcon name="image" /><span className="lib-tb-label">In pictures</span></ClusterButton>
           {(() => {
           // Unreal-style filter bar: one tap narrows to an asset type.
           const groups = ([["image", "Images", "image"], ["model", "3D models", "model"], ["video", "Video", "video"], ["audio", "Audio", "audio"], ["text", "Text & code", "code"], ["pdf", "PDFs", "pdf"], ["office", "Documents", "note"], ["archive", "Archives", "archive"], ["ebook", "E-books", "book"]] as Array<[string, string, ClusterIconName]>)
@@ -2099,6 +2149,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterButton size="compact" variant="quiet" selected={showFilters || activeFilterCount > 0} onClick={() => setShowFilters((value) => !value)} aria-label="Filters"><ClusterIcon name="settings" /><span className="lib-tb-label">Filters</span>{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}</ClusterButton>
         </div>
         </div>
+        {pictureSearchNotice ? <div className="lib-picture-search-notice" role="status">
+          <span>{pictureSearchNotice.message}</span>
+        </div> : pictureSearchActive && currentUser.isAdmin ? <div className="lib-picture-search-notice" role="status">
+          <span>Best picture matches first. Pictures added before picture search need indexing once.</span>
+          <ClusterButton size="compact" variant="quiet" disabled={pictureIndexing} onClick={() => void indexOlderPictures()}>{pictureIndexing ? "Queueing…" : "Index older pictures"}</ClusterButton>
+        </div> : null}
         {showFilters ? <div className="lib-filters">
           <ClusterSelect value={filters.projectId} onChange={(projectId) => setFilters((value) => ({ ...value, projectId }))} ariaLabel="Filter Library by project" options={[{ value: "", label: "All projects" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]} />
           <ClusterSelect value={filters.mimeGroup} onChange={(mimeGroup) => setFilters((value) => ({ ...value, mimeGroup }))} ariaLabel="Filter Library by media type" options={[{ value: "all", label: "All files" }, { value: "image", label: "Images" }, { value: "video", label: "Video" }, { value: "audio", label: "Audio" }, { value: "pdf", label: "PDFs" }, { value: "text", label: "Text and code" }, { value: "model", label: "3D models" }, { value: "office", label: "Documents and Office" }, { value: "ebook", label: "E-books" }, { value: "archive", label: "Archives" }]} />
@@ -2300,6 +2356,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       </div>
     </ClusterModal>}
     {formOpenId ? <FormItemModal formId={formOpenId} targetSubmissionId={formSubmissionTarget} onClose={() => { setFormOpenId(null); setFormSubmissionTarget(null); void loadWorkspace(true, true); }} /> : null}
+    {convertSource ? <ConvertDialog source={convertSource} onClose={() => setConvertSource(null)} onConverted={() => void loadWorkspace(true, true, true)}
+      onOpen={(output) => { setConvertSource(null); void api<LibraryItem>(`/api/library/${encodeURIComponent(output.id)}`).then((item) => selectItem(item)).catch(() => undefined); }} /> : null}
     {duplicatesOpen ? <LibraryDuplicatesDialog onClose={() => setDuplicatesOpen(false)} onOpen={(item) => { setDuplicatesOpen(false); void selectItem(item); }} onChanged={() => void loadWorkspace(true, true)} /> : null}
     {noteOpenId ? <NoteWindow id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
       onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}

@@ -61,6 +61,8 @@ jobs:
           node tools/scripts/cluster-compare-read-baselines-tests.mjs
       - name: Visible refresh and background poll backoff regression
         run: node tools/scripts/cluster-visible-refresh-backoff-tests.mjs
+      - name: Convert menu presets and FFmpeg export arguments
+        run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-media-conversion-tests.mjs
       - name: Search CPU worker and stale-index regression
         run: |
           node tools/scripts/cluster-search-postings-worker-tests.mjs
@@ -73,6 +75,8 @@ jobs:
         run: node tools/scripts/cluster-upload-client-backpressure-tests.mjs
       - name: Bounded storage preview prefix regression
         run: node tools/scripts/cluster-upload-prefix-memory-tests.mjs
+      - name: Speech captions, chapter titles and description draft regression
+        run: node tools/scripts/cluster-speech-captions-tests.mjs
       - name: Assert compiled outputs exist
         shell: pwsh
         run: |

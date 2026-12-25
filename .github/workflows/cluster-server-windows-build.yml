@@ -88,6 +88,59 @@ jobs:
           Copy-Item -LiteralPath $lfs.FullName -Destination 'bin/runtime/git-lfs/git-lfs.exe'
           node tools/scripts/verify-desktop-git-runtime.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Private Git runtime version check failed' }
+      - name: Download hash-verified GPU-ready FFmpeg
+        shell: pwsh
+        run: |
+          # Shipped in bin/runtime/ffmpeg with its GPL license and source link
+          # (config/bundled-runtimes/ffmpeg.json). Checks NVENC, Quick Sync,
+          # CUDA, zimg and libplacebo are in the build before packaging.
+          node tools/scripts/fetch-bundled-runtime.mjs ffmpeg
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled FFmpeg download or build check failed' }
+      - name: Download verified whisper.cpp for speech captions
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # whisper.cpp (MIT) for speech-to-captions: a CUDA build for NVIDIA GPUs and a CPU build as fallback.
+          # The speech model is not shipped; the Server downloads it on first use.
+          # Each zip must match the SHA-256 GitHub publishes for the release asset, or a hash pinned here.
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v1.7.6'
+          $builds = @(
+            @{ Name = 'cuda'; Asset = 'whisper-cublas-12.4.0-bin-x64.zip'; Sha256 = '' },
+            @{ Name = 'cpu'; Asset = 'whisper-bin-x64.zip'; Sha256 = '' }
+          )
+          $release = gh api "repos/ggml-org/whisper.cpp/releases/tags/$tag" | ConvertFrom-Json
+          foreach ($build in $builds) {
+            $asset = $release.assets | Where-Object { $_.name -eq $build.Asset } | Select-Object -First 1
+            if ($null -eq $asset) { throw "whisper.cpp $tag has no $($build.Asset)" }
+            $expected = $build.Sha256
+            if (-not $expected) { $expected = "$($asset.digest)" -replace '^sha256:', '' }
+            if ($expected -notmatch '^[0-9a-f]{64}$') { throw "No published SHA-256 for $($build.Asset); pin one in this step" }
+            $zip = "$env:RUNNER_TEMP/whisper-$($build.Name).zip"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
+            $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "whisper.cpp $($build.Asset) hash mismatch" }
+            Write-Host "whisper.cpp $tag $($build.Asset) sha256 $actual"
+            $unpacked = "$env:RUNNER_TEMP/whisper-$($build.Name)"
+            Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+            $cli = Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter whisper-cli.exe | Select-Object -First 1
+            if ($null -eq $cli) { throw "whisper-cli.exe not found in $($build.Asset)" }
+            $target = "bin/runtime/whisper/$($build.Name)"
+            New-Item -ItemType Directory -Force -Path $target | Out-Null
+            # The executable and the DLLs next to it (ggml, whisper and, for CUDA, the CUDA runtime).
+            Get-ChildItem -LiteralPath $cli.DirectoryName -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Copy-Item -Destination $target
+          }
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/whisper.cpp/$tag/LICENSE" -OutFile 'bin/runtime/whisper/LICENSE.txt'
+          Set-Content -LiteralPath 'bin/runtime/whisper/SOURCE.txt' -Value "whisper.cpp $tag, MIT License. Source: https://github.com/ggml-org/whisper.cpp/tree/$tag"
+          & 'bin/runtime/whisper/cpu/whisper-cli.exe' --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'whisper.cpp CPU build does not start' }
+      - name: Build pinned Basis Universal texture encoder
+        shell: pwsh
+        run: |
+          # basisu (Apache-2.0) compresses 3D model textures to KTX2. Built from a
+          # pinned commit into bin/runtime/basisu with its license files.
+          ./tools/scripts/build-basisu-runtime.ps1
       - name: Build complete precompiled Windows Server installer
         shell: pwsh
         env:
@@ -99,6 +152,12 @@ jobs:
             git diff --name-status
             throw 'Cluster Server release compilation/packaging failed'
           }
+      - name: Check Library picture search runtime (ONNX Runtime with DirectML) loads
+        shell: pwsh
+        working-directory: apps/server
+        run: |
+          node -e "const ort = require('onnxruntime-node'); if (typeof ort.InferenceSession?.create !== 'function') throw new Error('ONNX Runtime did not load'); console.log('ONNX Runtime loaded for Library picture search')"
+          if ($LASTEXITCODE -ne 0) { throw 'ONNX Runtime for Library picture search failed to load' }
       - name: Verify release commit, binaries and SHA-256 receipt
         shell: pwsh
         run: |
