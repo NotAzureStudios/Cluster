@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-var version = "2.7.0-dev"
+var version = "2.8.0-dev"
 
 type host struct {
 	root             string
