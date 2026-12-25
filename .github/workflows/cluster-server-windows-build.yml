@@ -144,6 +144,12 @@ jobs:
             git diff --name-status
             throw 'Cluster Server release compilation/packaging failed'
           }
+      - name: Check Library picture search runtime (ONNX Runtime with DirectML) loads
+        shell: pwsh
+        working-directory: apps/server
+        run: |
+          node -e "const ort = require('onnxruntime-node'); if (typeof ort.InferenceSession?.create !== 'function') throw new Error('ONNX Runtime did not load'); console.log('ONNX Runtime loaded for Library picture search')"
+          if ($LASTEXITCODE -ne 0) { throw 'ONNX Runtime for Library picture search failed to load' }
       - name: Verify release commit, binaries and SHA-256 receipt
         shell: pwsh
         run: |

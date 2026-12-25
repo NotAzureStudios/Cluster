@@ -41,6 +41,8 @@ function omit(rel) {
   if(rel.endsWith('.pfx')||rel.endsWith('.p12')||rel.endsWith('.sqlite')||rel.endsWith('.sqlite3')||rel.endsWith('.db')||
     (parts.some(x=>x==='.env'||(x.startsWith('.env.')&&x!=='.env.example'))))return true;
   if(prebuilt&&rel.startsWith('node_modules/@cluster/'))return true;
+  // Library picture search: the server runs on Windows x64, so only that ONNX Runtime build ships.
+  if(prebuilt&&rel.startsWith('node_modules/onnxruntime-node/bin/')&&!rel.startsWith('node_modules/onnxruntime-node/bin/napi-v6/win32/x64/'))return true;
   if (rel==='SOURCE_FILE_MANIFEST.sha256'||rel==='bin/Cluster-Installer.exe'||(!prebuilt&&rel==='bin/Cluster Server.exe')||rel==='tools/installer/assets/bundled-source.zip')return true;
   if (rel.startsWith('tools/installer/assets/'))return true;
   if (parts.length===1 && !keepRoot.has(rel))return true; // root historical development evidence, >1000 files
