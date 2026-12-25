@@ -46,6 +46,7 @@ const owned = new Map([
   ['library.hierarchy.lifecycle','library'],
   ['library.storage.reconcile','library'],
   ['library.storage.orphan-audit','library'],
+  ['library.picture.index','library'],
   ['youtube.sync','youtube'],
   ['youtube.views','youtube'],
   ['youtube.upload','youtube'],

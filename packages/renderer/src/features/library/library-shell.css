@@ -325,6 +325,10 @@
 .lib-page .lib-type-chips > button.active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .lib-page .lib-type-chips > button.active :is(svg, small) { color: var(--accent); }
 .lib-page .lib-findbar > .cluster-button-v425 { flex: none; margin-left: auto; }
+/* Picture search: the mode switch sits right after the search field. */
+.lib-page .lib-findbar > .cluster-button-v425.lib-picture-mode { margin-left: 0; }
+.lib-page .lib-picture-search-notice { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 12px; color: var(--muted, var(--text-secondary)); }
+.lib-page .lib-picture-search-notice > span { min-width: 0; }
 .lib-page .lib-nav__more { color: var(--muted) !important; }
 @container (max-width: 720px) {
   .lib-page .lib-toolbar .lib-tb-label { display: none; }
