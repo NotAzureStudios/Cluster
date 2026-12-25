@@ -118,9 +118,10 @@ const handleMediaJob = (kind: (typeof supportedJobs)[number]): BackgroundJobHand
       if (!lease) return null;
       return gpuLeases.run(lease, run, signal);
     };
-    // Frame work (thumbnails, storyboards, insights) is a separate capability
-    // from hardware encoding. It decodes on CUDA and shares the encode GPU gate.
-    if (kind === "thumbnail" || kind === "storyboard" || kind === "video_insights") {
+    // Frame work (thumbnails, storyboards, insights) and speech captions
+    // (whisper.cpp CUDA) are separate capabilities from hardware encoding.
+    // They run on CUDA and share the encode GPU gate.
+    if (kind === "thumbnail" || kind === "storyboard" || kind === "video_insights" || kind === "captions") {
       const videoFrames = kind !== "thumbnail" || job.queue === "media.video.thumbnail";
       if (!videoFrames || tools.thumbnailAcceleration !== "cuda" || Date.now() < gpuThumbnailCooldownUntil
         || process.env.CLUSTER_MEDIA_GPU_THUMBNAILS === "off") return execute("software");
