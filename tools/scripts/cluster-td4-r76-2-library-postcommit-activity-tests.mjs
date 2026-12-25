@@ -49,10 +49,12 @@ for (const activityFails of [false, true]) {
       prisma: { libraryItem: { create: async () => { state.commits++; return item; } } },
       consumeUploadSession: async () => {}, logActivity: async () => { if (activityFails) throw Error('Activity unavailable'); },
       clearLibraryContextCache: () => { state.invalidations++; }, serializeLibraryItem: x => x, itemInclude: {},
+      queueUploadConversions: async () => { state.conversions = (state.conversions || 0) + 1; },
     });
     const result = await h({ body: { uploadId: 'x', originalName: 'file.bin', mimeType: 'application/octet-stream', tags: [], metadata: {} }, log: { warn: () => { state.warnings++; } } }, reply);
     assert.equal(result.id, 'new-file'); assert.equal(state.commits, 1); assert.equal(state.invalidations, 1);
     assert.equal(state.warnings, activityFails ? 1 : 0); assert.equal(state.removed, 0);
+    assert.equal(state.conversions, 1);
   });
 }
 for (const activityFails of [false, true]) {
