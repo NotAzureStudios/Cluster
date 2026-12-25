@@ -294,7 +294,7 @@ struct RouteView: View {
             case let .projectFiles(id): ProjectFilesView(projectId: id)
             case let .projectTickets(id): ProjectTicketsView(projectId: id)
             case let .projectWhiteboards(id): ProjectWhiteboardsView(projectId: id)
-            case let .whiteboard(id, name): WhiteboardViewer(whiteboardId: id, name: name)
+            case let .whiteboard(id, name): WhiteboardEditor(whiteboardId: id, name: name)
             case let .builds(projectId): BuildsView(projectId: projectId)
             case let .build(projectId, id): BuildDetailView(projectId: projectId, buildId: id)
             case let .qaSessions(projectId): QaSessionsView(projectId: projectId)

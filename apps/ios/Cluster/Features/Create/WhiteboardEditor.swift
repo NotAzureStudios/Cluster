@@ -1,0 +1,765 @@
+import SwiftUI
+
+// MARK: Elements
+
+/// One whiteboard object, kept as the server's own JSON so fields the phone
+/// doesn't know about go back unchanged.
+struct WBElement: Identifiable {
+    var raw: [String: Any]
+
+    var id: String { raw["id"] as? String ?? "" }
+    var type: String { raw["type"] as? String ?? "" }
+    var locked: Bool { raw["locked"] as? Bool ?? false }
+
+    func number(_ key: String) -> Double? { (raw[key] as? NSNumber)?.doubleValue ?? (raw[key] as? Double) }
+    func text(_ key: String) -> String? { raw[key] as? String }
+
+    var isConnector: Bool { type == "line" || type == "arrow" }
+    var isShape: Bool { !["path", "line", "arrow", "text", "image", "card"].contains(type) }
+    var hasText: Bool { type != "path" && type != "image" }
+
+    var points: [CGPoint] {
+        (raw["points"] as? [[String: Any]] ?? []).compactMap { point in
+            guard let x = (point["x"] as? NSNumber)?.doubleValue, let y = (point["y"] as? NSNumber)?.doubleValue else { return nil }
+            return CGPoint(x: x, y: y)
+        }
+    }
+
+    /// The box the object covers, in board units.
+    var bounds: CGRect {
+        switch type {
+        case "path":
+            let all = points
+            guard let first = all.first else { return .zero }
+            let rect = all.reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+            return rect.insetBy(dx: -6, dy: -6)
+        case "line", "arrow":
+            let x1 = number("x1") ?? 0, y1 = number("y1") ?? 0, x2 = number("x2") ?? 0, y2 = number("y2") ?? 0
+            return CGRect(x: min(x1, x2), y: min(y1, y2), width: max(12, abs(x2 - x1)), height: max(12, abs(y2 - y1)))
+        case "text":
+            let size = number("fontSize") ?? 20
+            let length = Double((text("text") ?? "").count)
+            return CGRect(x: (number("x") ?? 0) - 6, y: (number("y") ?? 0) - 4, width: max(70, length * size * 0.55), height: size + 12)
+        default:
+            var rect = CGRect(x: number("x") ?? 0, y: number("y") ?? 0, width: number("width") ?? 160, height: number("height") ?? 100)
+            rect = rect.standardized
+            return rect
+        }
+    }
+
+    func moved(by delta: CGSize) -> WBElement {
+        var next = self
+        switch type {
+        case "path":
+            next.raw["points"] = (raw["points"] as? [[String: Any]] ?? []).map { point in
+                var moved = point
+                moved["x"] = ((point["x"] as? NSNumber)?.doubleValue ?? 0) + delta.width
+                moved["y"] = ((point["y"] as? NSNumber)?.doubleValue ?? 0) + delta.height
+                return moved
+            }
+        case "line", "arrow":
+            next.raw["x1"] = (number("x1") ?? 0) + delta.width
+            next.raw["y1"] = (number("y1") ?? 0) + delta.height
+            next.raw["x2"] = (number("x2") ?? 0) + delta.width
+            next.raw["y2"] = (number("y2") ?? 0) + delta.height
+        default:
+            next.raw["x"] = (number("x") ?? 0) + delta.width
+            next.raw["y"] = (number("y") ?? 0) + delta.height
+        }
+        return next
+    }
+}
+
+// MARK: Drawing
+
+enum WBDraw {
+    static func color(_ hex: String?, _ fallback: Color) -> Color {
+        guard let hex, hex != "transparent", !hex.isEmpty else { return fallback }
+        return Color(hex: hex) ?? fallback
+    }
+
+    static func draw(_ element: WBElement, in context: inout GraphicsContext, selected: Bool) {
+        let stroke = color(element.text("stroke"), Color(hex: "#111827") ?? .black)
+        let width = element.number("strokeWidth") ?? 2
+        let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: (element.raw["dashed"] as? Bool) == true ? [8, 6] : [])
+        context.opacity = element.number("opacity") ?? 1
+        defer { context.opacity = 1 }
+        switch element.type {
+        case "path":
+            let points = element.points
+            guard let first = points.first else { return }
+            var path = Path()
+            path.move(to: first)
+            for point in points.dropFirst() { path.addLine(to: point) }
+            context.stroke(path, with: .color(stroke), style: style)
+        case "line", "arrow":
+            let start = CGPoint(x: element.number("x1") ?? 0, y: element.number("y1") ?? 0)
+            let end = CGPoint(x: element.number("x2") ?? 0, y: element.number("y2") ?? 0)
+            var path = Path()
+            path.move(to: start)
+            path.addLine(to: end)
+            if element.type == "arrow" {
+                let angle = atan2(end.y - start.y, end.x - start.x), size = 14.0
+                path.move(to: end)
+                path.addLine(to: CGPoint(x: end.x - size * cos(angle - .pi / 7), y: end.y - size * sin(angle - .pi / 7)))
+                path.move(to: end)
+                path.addLine(to: CGPoint(x: end.x - size * cos(angle + .pi / 7), y: end.y - size * sin(angle + .pi / 7)))
+            }
+            context.stroke(path, with: .color(stroke), style: style)
+            if let label = element.text("text")?.nonEmpty {
+                context.draw(Text(label).font(.system(size: 13)).foregroundColor(stroke), at: CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 10))
+            }
+        case "text":
+            guard let text = element.text("text")?.nonEmpty else { return }
+            context.draw(Text(text).font(.system(size: element.number("fontSize") ?? 20)).foregroundColor(stroke),
+                         at: CGPoint(x: element.number("x") ?? 0, y: element.number("y") ?? 0), anchor: .topLeading)
+        case "image":
+            let rect = element.bounds
+            context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(.gray.opacity(0.15)))
+            context.draw(Text(Image(systemName: "photo")).font(.system(size: 22)).foregroundColor(.gray), at: CGPoint(x: rect.midX, y: rect.midY))
+        default:
+            let rect = element.bounds
+            let shape: Path
+            switch element.type {
+            case "ellipse": shape = Path(ellipseIn: rect)
+            case "diamond":
+                var path = Path()
+                path.move(to: CGPoint(x: rect.midX, y: rect.minY)); path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+                path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY)); path.addLine(to: CGPoint(x: rect.minX, y: rect.midY)); path.closeSubpath()
+                shape = path
+            case "terminator": shape = Path(roundedRect: rect, cornerRadius: rect.height / 2)
+            default: shape = Path(roundedRect: rect, cornerRadius: element.type == "card" || element.type == "sticky" ? 10 : 4)
+            }
+            let fallbackFill: Color = element.type == "sticky" ? .yellow.opacity(0.35) : element.type == "card" ? .white : .clear
+            context.fill(shape, with: .color(color(element.text("fill"), fallbackFill)))
+            if element.type == "card" {
+                context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: 4, height: rect.height)), with: .color(color(element.text("accent"), .clusterAccent)))
+                context.stroke(shape, with: .color(color(element.text("accent"), .gray).opacity(0.5)), style: StrokeStyle(lineWidth: 1))
+            } else {
+                context.stroke(shape, with: .color(stroke), style: style)
+            }
+            let label = [element.text("title")?.nonEmpty, element.text("text")?.nonEmpty].compactMap { $0 }.joined(separator: "\n")
+            if !label.isEmpty {
+                let resolved = context.resolve(Text(label).font(.system(size: element.number("fontSize") ?? 14)).foregroundColor(color(element.text("textColor"), Color(hex: "#111827") ?? .black)))
+                context.draw(resolved, in: rect.insetBy(dx: 8, dy: 6))
+            }
+        }
+        if selected {
+            context.stroke(Path(element.bounds.insetBy(dx: -4, dy: -4)), with: .color(.clusterAccent), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            if element.isShape || element.type == "card" || element.type == "image" {
+                let corner = CGPoint(x: element.bounds.maxX + 4, y: element.bounds.maxY + 4)
+                context.fill(Path(ellipseIn: CGRect(x: corner.x - 7, y: corner.y - 7, width: 14, height: 14)), with: .color(.clusterAccent))
+            }
+        }
+    }
+}
+
+// MARK: Editor
+
+private struct BoardOp {
+    let kind: String
+    let payload: [String: Any]
+}
+
+private enum Tool: String, CaseIterable, Identifiable {
+    case select, pen, sticky, box, ellipse, diamond, text, arrow, line, card, eraser
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .select: "Select"
+        case .pen: "Draw"
+        case .sticky: "Sticky note"
+        case .box: "Box"
+        case .ellipse: "Circle"
+        case .diamond: "Diamond"
+        case .text: "Text"
+        case .arrow: "Arrow"
+        case .line: "Line"
+        case .card: "Card"
+        case .eraser: "Eraser"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .select: "cursorarrow"
+        case .pen: "pencil.tip"
+        case .sticky: "note.text"
+        case .box: "square"
+        case .ellipse: "circle"
+        case .diamond: "diamond"
+        case .text: "textformat"
+        case .arrow: "arrow.up.right"
+        case .line: "line.diagonal"
+        case .card: "rectangle.on.rectangle"
+        case .eraser: "eraser"
+        }
+    }
+}
+
+/// Edit a whiteboard: draw, add and arrange objects, undo. Every change is saved
+/// as the same operations the web sends, so edits from both merge.
+struct WhiteboardEditor: View {
+    @Environment(AppModel.self) private var model
+    let whiteboardId: String
+    let name: String
+
+    @State private var elements: [WBElement] = []
+    @State private var background = "#ffffff"
+    @State private var sequence = 0
+    @State private var loaded = false
+    @State private var loadError: String?
+    @State private var notice: String?
+
+    @State private var tool: Tool = .select
+    @State private var stroke = "#111827"
+    @State private var selectedId: String?
+    @State private var zoom: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var panStart: CGSize?
+
+    // An object or stroke being made or moved right now.
+    @State private var drawing: [CGPoint] = []
+    @State private var dragStart: CGPoint?
+    @State private var dragOriginal: WBElement?
+    @State private var resizing = false
+    @State private var preview: WBElement?
+
+    @State private var undoStack: [[(BoardOp, BoardOp)]] = []
+    @State private var redoStack: [[(BoardOp, BoardOp)]] = []
+    @State private var sending: [[String: Any]] = []
+    @State private var busy = false
+    @State private var editingText: WBElement?
+
+    @State private var clientId = "ios-" + String(UUID().uuidString.prefix(8)).lowercased()
+    static let palette = ["#111827", "#57c1ff", "#a78bfa", "#f472b6", "#f87171", "#fb923c", "#facc15", "#4ade80", "#ffffff"]
+
+    private var scale: CGFloat { max(0.15, min(6, zoom * pinch)) }
+    private var selected: WBElement? { elements.first { $0.id == selectedId } }
+
+    var body: some View {
+        Group {
+            if let loadError {
+                ContentUnavailableView("Couldn't open this whiteboard", systemImage: "scribble", description: Text(loadError))
+            } else if !loaded {
+                ProgressView()
+            } else {
+                canvas
+            }
+        }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Undo", systemImage: "arrow.uturn.backward") { undo() }.disabled(undoStack.isEmpty || busy)
+                Button("Redo", systemImage: "arrow.uturn.forward") { redo() }.disabled(redoStack.isEmpty || busy)
+            }
+        }
+        .task { await load() }
+        .task(id: loaded) {
+            // Pick up other people's edits while the board is open.
+            guard loaded else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                if !busy && dragStart == nil { await pull() }
+            }
+        }
+        .sheet(item: Binding(get: { editingText.map { TextTarget(element: $0) } }, set: { editingText = $0?.element })) { target in
+            WBTextSheet(element: target.element) { patch in commit([patchPair(target.element, patch)]) }
+        }
+    }
+
+    private struct TextTarget: Identifiable { let element: WBElement; var id: String { element.id } }
+
+    private var canvas: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                Canvas { context, _ in
+                    context.translateBy(x: pan.width, y: pan.height)
+                    context.scaleBy(x: scale, y: scale)
+                    for element in elements { WBDraw.draw(element, in: &context, selected: element.id == selectedId) }
+                    if let preview { WBDraw.draw(preview, in: &context, selected: false) }
+                    if drawing.count > 1 {
+                        var path = Path()
+                        path.move(to: drawing[0])
+                        for point in drawing.dropFirst() { path.addLine(to: point) }
+                        context.stroke(path, with: .color(WBDraw.color(stroke, .black)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .background(WBDraw.color(background, .white))
+                .contentShape(Rectangle())
+                .gesture(dragGesture)
+                .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
+                    .onEnded { value in zoom = max(0.15, min(6, zoom * value.magnification)) })
+                .simultaneousGesture(SpatialTapGesture().onEnded { tap in handleTap(board(tap.location)) })
+
+                VStack(spacing: 8) {
+                    if let notice {
+                        Text(notice).font(.cCaption).padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.regularMaterial, in: Capsule())
+                            .onTapGesture { self.notice = nil }
+                    }
+                    if let selected { selectionBar(selected) }
+                    toolBar
+                }
+                .padding(.bottom, 10)
+            }
+            .onAppear { if pan == .zero { fit(in: proxy.size) } }
+        }
+    }
+
+    // MARK: Bars
+
+    private var toolBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(Tool.allCases) { item in
+                    Button { tool = item; selectedId = nil } label: {
+                        Image(systemName: item.icon).frame(width: 36, height: 36)
+                            .background(tool == item ? Color.clusterAccent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .accessibilityLabel(item.label)
+                }
+                Divider().frame(height: 24)
+                ForEach(Self.palette, id: \.self) { hex in
+                    Button { stroke = hex; if let selected { recolor(selected, hex) } } label: {
+                        Circle().fill(Color(hex: hex) ?? .black).frame(width: 22, height: 22)
+                            .overlay(Circle().stroke(stroke == hex ? Color.clusterAccent : Color.gray.opacity(0.4), lineWidth: stroke == hex ? 3 : 1))
+                            .frame(width: 30, height: 36)
+                    }
+                    .accessibilityLabel("Color \(hex)")
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .frame(height: 48)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 10)
+    }
+
+    private func selectionBar(_ element: WBElement) -> some View {
+        HStack(spacing: 14) {
+            if element.hasText { Button("Edit text", systemImage: "character.cursor.ibeam") { editingText = element } }
+            Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(element) }
+            Button("Delete", systemImage: "trash", role: .destructive) { remove(element) }
+        }
+        .labelStyle(.iconOnly)
+        .font(.system(size: 18))
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .disabled(element.locked)
+    }
+
+    // MARK: Gestures
+
+    private func board(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: (point.x - pan.width) / scale, y: (point.y - pan.height) / scale)
+    }
+
+    private func hit(_ point: CGPoint) -> WBElement? {
+        elements.last { $0.bounds.insetBy(dx: -8, dy: -8).contains(point) }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                let start = board(value.startLocation), now = board(value.location)
+                switch tool {
+                case .select:
+                    if dragStart == nil {
+                        dragStart = start
+                        if let current = selected, current.isShape || current.type == "card" || current.type == "image",
+                           hypot(start.x - (current.bounds.maxX + 4), start.y - (current.bounds.maxY + 4)) < 22 / scale {
+                            dragOriginal = current
+                            resizing = true
+                        } else if let target = hit(start), !target.locked {
+                            selectedId = target.id
+                            dragOriginal = target
+                            resizing = false
+                        } else {
+                            dragOriginal = nil
+                            panStart = pan
+                        }
+                    }
+                    if let original = dragOriginal {
+                        let next: WBElement
+                        if resizing {
+                            var resized = original
+                            resized.raw["width"] = max(30, (original.number("width") ?? 160) + now.x - start.x)
+                            resized.raw["height"] = max(24, (original.number("height") ?? 100) + now.y - start.y)
+                            next = resized
+                        } else {
+                            next = original.moved(by: CGSize(width: now.x - start.x, height: now.y - start.y))
+                        }
+                        if let index = elements.firstIndex(where: { $0.id == original.id }) { elements[index] = next }
+                    } else if let panStart {
+                        pan = CGSize(width: panStart.width + value.translation.width, height: panStart.height + value.translation.height)
+                    }
+                case .pen:
+                    if drawing.isEmpty { drawing = [start] }
+                    if let last = drawing.last, hypot(now.x - last.x, now.y - last.y) > 1.5 / scale { drawing.append(now) }
+                case .eraser:
+                    if let target = hit(now), !target.locked { remove(target) }
+                default:
+                    dragStart = start
+                    preview = shape(for: tool, from: start, to: now)
+                }
+            }
+            .onEnded { _ in
+                defer { dragStart = nil; dragOriginal = nil; panStart = nil; resizing = false }
+                switch tool {
+                case .select:
+                    guard let original = dragOriginal, let current = elements.first(where: { $0.id == original.id }) else { return }
+                    if resizing {
+                        let forward = BoardOp(kind: "element.resize", payload: ["id": current.id, "width": current.number("width") ?? 0, "height": current.number("height") ?? 0])
+                        let back = BoardOp(kind: "element.resize", payload: ["id": current.id, "width": original.number("width") ?? 0, "height": original.number("height") ?? 0])
+                        commit([(forward, back)], applied: true)
+                    } else if current.type == "path" || current.isConnector {
+                        commit([patchPair(original, geometry(current), applied: true)], applied: true)
+                    } else {
+                        let forward = BoardOp(kind: "element.move", payload: ["id": current.id, "x": current.number("x") ?? 0, "y": current.number("y") ?? 0])
+                        let back = BoardOp(kind: "element.move", payload: ["id": current.id, "x": original.number("x") ?? 0, "y": original.number("y") ?? 0])
+                        commit([(forward, back)], applied: true)
+                    }
+                case .pen:
+                    let points = simplify(drawing)
+                    drawing = []
+                    guard points.count > 1 else { return }
+                    create(WBElement(raw: ["id": Delivery.newId("wb"), "type": "path", "stroke": stroke, "strokeWidth": 3,
+                                           "points": points.map { ["x": round($0.x * 10) / 10, "y": round($0.y * 10) / 10] }]))
+                case .eraser:
+                    return
+                default:
+                    if let made = preview { create(made); tool = .select; selectedId = made.id }
+                    preview = nil
+                }
+            }
+    }
+
+    private func handleTap(_ point: CGPoint) {
+        switch tool {
+        case .select:
+            selectedId = hit(point)?.id
+        case .eraser:
+            if let target = hit(point), !target.locked { remove(target) }
+        case .pen:
+            return
+        default:
+            // A tap drops an object at its usual size.
+            let size: CGSize = tool == .sticky ? CGSize(width: 180, height: 160) : tool == .card ? CGSize(width: 220, height: 120) : CGSize(width: 170, height: 100)
+            let end = tool == .arrow || tool == .line ? CGPoint(x: point.x + 140, y: point.y) : CGPoint(x: point.x + size.width, y: point.y + size.height)
+            guard let made = shape(for: tool, from: point, to: end) else { return }
+            create(made)
+            tool = .select
+            selectedId = made.id
+            if made.hasText && made.type != "line" && made.type != "arrow" { editingText = made }
+        }
+    }
+
+    private func shape(for tool: Tool, from start: CGPoint, to end: CGPoint) -> WBElement? {
+        let id = Delivery.newId("wb")
+        let rect = CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
+        switch tool {
+        case .arrow, .line:
+            return WBElement(raw: ["id": id, "type": tool.rawValue, "x1": start.x, "y1": start.y, "x2": end.x, "y2": end.y, "text": "", "stroke": stroke, "strokeWidth": 2])
+        case .text:
+            return WBElement(raw: ["id": id, "type": "text", "x": start.x, "y": start.y, "text": "Text", "stroke": stroke, "fontSize": 22])
+        case .card:
+            return WBElement(raw: ["id": id, "type": "card", "x": rect.minX, "y": rect.minY, "width": max(160, rect.width), "height": max(90, rect.height),
+                                   "title": "Card", "text": "", "accent": stroke == "#111827" ? "#57c1ff" : stroke, "fill": "#ffffff", "textColor": "#111827"])
+        case .sticky:
+            return WBElement(raw: ["id": id, "type": "sticky", "x": rect.minX, "y": rect.minY, "width": max(80, rect.width), "height": max(70, rect.height),
+                                   "text": "", "stroke": "#eab308", "strokeWidth": 1, "fill": "#fef08a", "textColor": "#111827"])
+        case .box, .ellipse, .diamond:
+            return WBElement(raw: ["id": id, "type": tool.rawValue, "x": rect.minX, "y": rect.minY, "width": max(30, rect.width), "height": max(24, rect.height),
+                                   "text": "", "stroke": stroke, "strokeWidth": 2, "fill": "transparent", "textColor": "#111827"])
+        default:
+            return nil
+        }
+    }
+
+    /// Fewer points for a stroke, keeping its shape.
+    private func simplify(_ points: [CGPoint]) -> [CGPoint] {
+        guard points.count > 2 else { return points }
+        var kept = [points[0]]
+        for point in points.dropFirst() where hypot(point.x - kept.last!.x, point.y - kept.last!.y) > 2 { kept.append(point) }
+        if kept.last != points.last { kept.append(points.last!) }
+        return Array(kept.prefix(2000))
+    }
+
+    private func fit(in size: CGSize) {
+        guard !elements.isEmpty, size.width > 0 else { return }
+        let all = elements.map(\.bounds).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -40, dy: -40)
+        zoom = max(0.15, min(2, min(size.width / max(all.width, 1), (size.height - 120) / max(all.height, 1))))
+        pan = CGSize(width: -all.minX * zoom + (size.width - all.width * zoom) / 2, height: -all.minY * zoom + 20)
+    }
+
+    // MARK: Changes
+
+    private func geometry(_ element: WBElement) -> [String: Any] {
+        var patch: [String: Any] = [:]
+        for key in ["points", "x1", "y1", "x2", "y2", "x", "y"] { if let value = element.raw[key] { patch[key] = value } }
+        return patch
+    }
+
+    /// A patch and the patch that undoes it. With `applied`, the change is already on screen and `element` holds the old values.
+    private func patchPair(_ element: WBElement, _ patch: [String: Any], applied: Bool = false) -> (BoardOp, BoardOp) {
+        var before: [String: Any] = [:]
+        for key in patch.keys { before[key] = element.raw[key] ?? NSNull() }
+        return (BoardOp(kind: "element.patch", payload: ["id": element.id, "patch": patch]),
+                BoardOp(kind: "element.patch", payload: ["id": element.id, "patch": before]))
+    }
+
+    private func create(_ element: WBElement) {
+        commit([(BoardOp(kind: "element.create", payload: ["element": element.raw]), BoardOp(kind: "element.delete", payload: ["id": element.id]))])
+    }
+
+    private func remove(_ element: WBElement) {
+        if selectedId == element.id { selectedId = nil }
+        commit([(BoardOp(kind: "element.delete", payload: ["id": element.id]), BoardOp(kind: "element.create", payload: ["element": element.raw]))])
+    }
+
+    private func duplicate(_ element: WBElement) {
+        var copy = element.moved(by: CGSize(width: 24, height: 24))
+        copy.raw["id"] = Delivery.newId("wb")
+        copy.raw["locked"] = nil
+        create(copy)
+        selectedId = copy.id
+    }
+
+    private func recolor(_ element: WBElement, _ hex: String) {
+        guard !element.locked else { return }
+        let patch: [String: Any] = element.type == "card" ? ["accent": hex] : element.type == "sticky" ? ["fill": hex] : ["stroke": hex]
+        commit([patchPair(element, patch)])
+    }
+
+    /// Apply locally, remember how to undo it, and send it.
+    private func commit(_ pairs: [(BoardOp, BoardOp)], applied: Bool = false) {
+        if !applied { for pair in pairs { apply(pair.0) } }
+        undoStack.append(pairs)
+        if undoStack.count > 100 { undoStack.removeFirst() }
+        redoStack.removeAll()
+        send(pairs.map(\.0))
+    }
+
+    private func undo() {
+        guard let last = undoStack.popLast() else { return }
+        let back = last.reversed().map(\.1)
+        back.forEach(apply)
+        redoStack.append(last)
+        send(back)
+    }
+
+    private func redo() {
+        guard let last = redoStack.popLast() else { return }
+        let forward = last.map(\.0)
+        forward.forEach(apply)
+        undoStack.append(last)
+        send(forward)
+    }
+
+    private func apply(_ op: BoardOp) {
+        let payload = op.payload
+        switch op.kind {
+        case "element.create":
+            guard let raw = payload["element"] as? [String: Any], let id = raw["id"] as? String, !elements.contains(where: { $0.id == id }) else { return }
+            elements.append(WBElement(raw: raw))
+        case "element.delete":
+            elements.removeAll { $0.id == payload["id"] as? String }
+        case "element.move", "element.resize":
+            guard let index = elements.firstIndex(where: { $0.id == payload["id"] as? String }) else { return }
+            if op.kind == "element.move", payload["x"] == nil {
+                elements[index] = elements[index].moved(by: CGSize(width: (payload["dx"] as? NSNumber)?.doubleValue ?? 0, height: (payload["dy"] as? NSNumber)?.doubleValue ?? 0))
+            } else {
+                for key in ["x", "y", "width", "height"] where payload[key] != nil { elements[index].raw[key] = payload[key] }
+            }
+        case "element.patch":
+            guard let index = elements.firstIndex(where: { $0.id == payload["id"] as? String }), let patch = payload["patch"] as? [String: Any] else { return }
+            for (key, value) in patch where key != "id" {
+                if value is NSNull { elements[index].raw.removeValue(forKey: key) } else { elements[index].raw[key] = value }
+            }
+        case "batch.transform":
+            let ids = Set(payload["ids"] as? [String] ?? [])
+            let delta = CGSize(width: (payload["dx"] as? NSNumber)?.doubleValue ?? 0, height: (payload["dy"] as? NSNumber)?.doubleValue ?? 0)
+            for index in elements.indices where ids.contains(elements[index].id) { elements[index].raw["x"] = (elements[index].number("x") ?? 0) + delta.width; elements[index].raw["y"] = (elements[index].number("y") ?? 0) + delta.height }
+        case "group.set":
+            let ids = Set(payload["ids"] as? [String] ?? [])
+            for index in elements.indices where ids.contains(elements[index].id) { elements[index].raw["groupId"] = payload["groupId"] ?? NSNull() }
+        default:
+            break
+        }
+    }
+
+    // MARK: Server
+
+    private func send(_ ops: [BoardOp]) {
+        sending.append(contentsOf: ops.map { ["id": Delivery.newId("op"), "kind": $0.kind, "payload": $0.payload] })
+        Task { await flush() }
+    }
+
+    private func flush() async {
+        guard !busy, !sending.isEmpty else { return }
+        busy = true
+        let batch = sending
+        sending.removeAll()
+        struct Result: Decodable { let currentSequence: Int? }
+        do {
+            let result = try await model.client.call("POST", "/api/whiteboards/\(whiteboardId)/operations",
+                                                     ["clientId": clientId, "baseSequence": sequence, "operations": batch], as: Result.self)
+            if let next = result.currentSequence { sequence = next }
+            busy = false
+            if !sending.isEmpty { await flush() }
+        } catch let failure as APIError where failure.status == 409 {
+            busy = false
+            sending.removeAll()
+            undoStack.removeAll()
+            redoStack.removeAll()
+            notice = failure.code == "WHITEBOARD_ELEMENT_LOCKED" ? "That object is locked." : "Someone else changed that object at the same time, so the board was refreshed."
+            await load()
+        } catch {
+            busy = false
+            sending.insert(contentsOf: batch, at: 0)
+            notice = "Not saved yet: \(error.localizedDescription). Tap to dismiss; it tries again with your next change."
+        }
+    }
+
+    private func load() async {
+        do {
+            let raw = try await model.client.json("/api/whiteboards/\(whiteboardId)")
+            elements = (raw["elements"] as? [[String: Any]] ?? []).map(WBElement.init(raw:))
+            sequence = (raw["operationSequence"] as? NSNumber)?.intValue ?? 0
+            background = (raw["backgroundColor"] as? String) ?? ((raw["settings"] as? [String: Any])?["backgroundColor"] as? String) ?? "#ffffff"
+            if let selectedId, !elements.contains(where: { $0.id == selectedId }) { self.selectedId = nil }
+            loaded = true
+        } catch {
+            if !loaded { loadError = error.localizedDescription }
+        }
+    }
+
+    /// Other people's changes since the last one this board knows.
+    private func pull() async {
+        guard let feed = try? await model.client.json("/api/whiteboards/\(whiteboardId)/operations?after=\(sequence)&limit=250") else { return }
+        if feed["resetRequired"] as? Bool == true { await load(); return }
+        let ops = feed["operations"] as? [[String: Any]] ?? []
+        guard !busy, sending.isEmpty else { return }
+        for op in ops where (op["clientId"] as? String) != clientId {
+            if let kind = op["kind"] as? String, let payload = op["payload"] as? [String: Any] {
+                if kind == "snapshot.restore" || kind == "history.restore" { await load(); return }
+                apply(BoardOp(kind: kind, payload: payload))
+            }
+        }
+        if let through = (feed["returnedThroughSequence"] as? NSNumber)?.intValue { sequence = max(sequence, through) }
+    }
+}
+
+/// The words on an object; a card has a title and a body.
+private struct WBTextSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let element: WBElement
+    let save: ([String: Any]) -> Void
+
+    @State private var title: String
+    @State private var text: String
+    @State private var size: Double
+
+    init(element: WBElement, save: @escaping ([String: Any]) -> Void) {
+        self.element = element
+        self.save = save
+        _title = State(initialValue: element.text("title") ?? "")
+        _text = State(initialValue: element.text("text") ?? "")
+        _size = State(initialValue: element.number("fontSize") ?? (element.type == "text" ? 22 : 14))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if element.type == "card" { TextField("Title", text: $title) }
+                TextField(element.isConnector ? "Label" : "Text", text: $text, axis: .vertical).lineLimit(2...10)
+                if !element.isConnector {
+                    Stepper("Text size \(Int(size))", value: $size, in: 10...72, step: 2)
+                }
+            }
+            .navigationTitle("Edit text")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        var patch: [String: Any] = ["text": text]
+                        if element.type == "card" { patch["title"] = title }
+                        if !element.isConnector { patch["fontSize"] = size }
+                        save(patch)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+// MARK: New whiteboard
+
+struct NewWhiteboardView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    var presetProjectId: String = ""
+    var created: () async -> Void = {}
+
+    @State private var projects: [Project] = []
+    @State private var projectId = ""
+    @State private var name = ""
+    @State private var details = ""
+    @State private var busy = false
+    @State private var error: String?
+    @State private var opened: OpenedBoard?
+
+    struct OpenedBoard: Hashable { let id: String; let name: String }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Whiteboard name", text: $name).font(.cHeadline)
+                    TextField("What it's for", text: $details, axis: .vertical).lineLimit(1...4)
+                    Picker("Project", selection: $projectId) {
+                        Text("No project").tag("")
+                        ForEach(projects) { Text($0.name).tag($0.id) }
+                    }
+                }
+                if let error { Section { Text(error).font(.cFootnote).foregroundStyle(.red) } }
+            }
+            .clusterScreen()
+            .navigationTitle("New whiteboard")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(busy ? "Creating…" : "Create") { Task { await create() } }.disabled(busy || name.nonEmpty == nil)
+                }
+            }
+            .task {
+                projects = ((try? await model.client.get("/api/projects", as: [Project].self)) ?? []).filter { $0.archived != true }
+                if projectId.isEmpty { projectId = presetProjectId }
+            }
+            .navigationDestination(item: $opened) { board in WhiteboardEditor(whiteboardId: board.id, name: board.name) }
+        }
+    }
+
+    private func create() async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        struct Created: Decodable { let id: String; let name: String }
+        var body: [String: Any] = ["name": name.trimmingCharacters(in: .whitespaces), "elements": [Any]()]
+        body["projectId"] = projectId.isEmpty ? NSNull() : projectId as Any
+        body["description"] = details.nonEmpty.map { $0 as Any } ?? NSNull()
+        do {
+            let board = try await model.client.call("POST", "/api/whiteboards", body, as: Created.self)
+            await created()
+            opened = OpenedBoard(id: board.id, name: board.name)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
