@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-var version = "2.6.0-dev"
+var version = "2.7.0-dev"
 
 const privateNodeVersion = "24.20.0"
 
