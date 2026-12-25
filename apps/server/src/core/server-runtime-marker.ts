@@ -27,6 +27,17 @@ export function serverRuntimeMarkerPath(runtimeRoot: string, nodeId = currentSer
   return path.join(serverRuntimeMarkerDirectory(runtimeRoot), `${safeNodeSegment(nodeId)}.json`);
 }
 
+// A running server touches its marker every minute. One left by a crash or a
+// power cut goes quiet, and its process number can belong to anything by now.
+const REFRESH_MS = 60_000;
+const QUIET_MS = 10 * 60_000;
+
+async function markerAlive(markerPath: string, marker: ClusterServerRuntimeMarker, localHost: boolean) {
+  const touched = (await fs.stat(markerPath)).mtimeMs;
+  if (Date.now() - touched > QUIET_MS) return false;
+  return localHost ? processAppearsAlive(marker.pid) : true;
+}
+
 function processAppearsAlive(pid: number) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (error: any) { return error?.code === "EPERM"; }
@@ -42,7 +53,7 @@ export async function readServerRuntimeMarkers(runtimeRoot: string) {
       const parsed = JSON.parse(await fs.readFile(markerPath, "utf8")) as ClusterServerRuntimeMarker;
       if (!parsed || parsed.schemaVersion !== 2 || !Number.isInteger(parsed.pid) || !parsed.nodeId) return null;
       const localHost = String(parsed.hostname || "").toLowerCase() === os.hostname().toLowerCase();
-      return { markerPath, marker: parsed, alive: localHost ? processAppearsAlive(parsed.pid) : true, foreignHost: !localHost };
+      return { markerPath, marker: parsed, alive: await markerAlive(markerPath, parsed, localHost), foreignHost: !localHost };
     } catch { return null; }
   }));
   return markers.filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
@@ -54,7 +65,7 @@ export async function readServerRuntimeMarker(runtimeRoot: string, nodeId = curr
     const parsed = JSON.parse(await fs.readFile(markerPath, "utf8")) as ClusterServerRuntimeMarker;
     if (!parsed || parsed.schemaVersion !== 2 || !Number.isInteger(parsed.pid)) return { markerPath, marker: null, alive: false };
     const localHost = String(parsed.hostname || "").toLowerCase() === os.hostname().toLowerCase();
-    return { markerPath, marker: parsed, alive: localHost ? processAppearsAlive(parsed.pid) : true, foreignHost: !localHost };
+    return { markerPath, marker: parsed, alive: await markerAlive(markerPath, parsed, localHost), foreignHost: !localHost };
   } catch { return { markerPath, marker: null, alive: false }; }
 }
 
@@ -73,6 +84,7 @@ export async function writeServerRuntimeMarker(runtimeRoot: string, version?: st
   await fs.writeFile(temporary, `${JSON.stringify(marker, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   await fs.rename(temporary, markerPath);
   await fs.chmod(markerPath, 0o600).catch(() => undefined);
+  setInterval(() => { const now = new Date(); void fs.utimes(markerPath, now, now).catch(() => undefined); }, REFRESH_MS).unref();
   return marker;
 }
 
