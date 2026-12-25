@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -84,24 +85,30 @@ func TestServerManagerCanCheckTheUpdateBrokerButNeverChangeIt(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil { t.Fatal(err) }
 	broker := updateBrokerExecutable(root)
 
-	// The permissions releases up to 2.8.0 set, and what they did to the Manager.
-	if out, err := exec.Command("icacls.exe", dir, "/inheritance:r", "/grant:r",
-		"*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-19:(OI)(CI)RX").CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
 	if err := os.WriteFile(broker, []byte("broker"), 0600); err != nil { t.Fatal(err) }
-	var refusal, readRefusal, listRefusal error
-	asOrdinaryUser(t, func() {
-		refusal = checkServiceProvisionPath(broker, false)
-		_, readRefusal = os.ReadFile(broker)
-		_, listRefusal = os.ReadDir(dir)
-	})
-	if !isAccessDenied(refusal) {
-		t.Errorf("the old permissions should reproduce the refusal, got: %v (read: %v, list: %v)%s", refusal, readRefusal, listRefusal, accessReport(dir, broker))
+	icacls := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("icacls.exe", args...).CombinedOutput(); err != nil { t.Fatalf("icacls %v: %v: %s", args, err, out) }
 	}
+
+	// The permissions releases up to 2.8.0 left, and what they did to the Manager.
+	me, err := user.Current()
+	if err != nil { t.Fatal(err) }
+	icacls(dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-19:(OI)(CI)RX")
+	icacls(dir, "/remove:g", "*"+me.Uid)
+	icacls(broker, "/reset")
+	var refusal error
+	asOrdinaryUser(t, func() { refusal = checkServiceProvisionPath(broker, false) })
+	if !isAccessDenied(refusal) { t.Fatalf("the old permissions should reproduce the refusal, got: %v%s", refusal, accessReport(dir, broker)) }
+
+	// A folder made somewhere permissive can keep full control for others, on
+	// itself and on the code in it.
+	icacls(dir, "/grant", "*"+me.Uid+":(OI)(CI)F", "*S-1-1-0:(OI)(CI)F")
+	icacls(broker, "/grant", "*"+me.Uid+":F", "*S-1-1-0:F")
 
 	// The broker repairs an existing folder, including what's already in it.
 	if err := secureUpdateBrokerDirectory(dir); err != nil { t.Fatal(err) }
+	defer func() { if t.Failed() { t.Log(accessReport(dir, broker)) } }()
 	asOrdinaryUser(t, func() {
 		if err := checkServiceProvisionPath(dir, true); err != nil { t.Fatal(err) }
 		if err := checkServiceProvisionPath(broker, false); err != nil { t.Fatal(err) }

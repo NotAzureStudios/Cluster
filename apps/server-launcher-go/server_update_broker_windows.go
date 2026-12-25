@@ -241,17 +241,53 @@ func stopUpdateBroker(service uintptr) error {
 	}
 }
 
-// secureUpdateBrokerDirectory removes inherited write permissions: LocalService
-// and ordinary users may submit an authorized request, but must never replace
-// the privileged code. Both can read the folder, and have to: the Server
-// Manager and its updater window run without administrator rights and check the
-// broker before asking it for anything. Nothing in here is secret.
+// The complete permission list for the broker folder. LocalService and ordinary
+// users may submit an authorized request, but must never replace the privileged
+// code. Both can read the folder, and have to: the Server Manager and its
+// updater window run without administrator rights and check the broker before
+// asking it for anything. Nothing in here is secret.
+const updateBrokerDirectorySDDL = "O:BAD:P" +
+	"(A;OICI;FA;;;SY)" + // LocalSystem
+	"(A;OICI;FA;;;BA)" + // Administrators
+	"(A;OICI;0x1200a9;;;LS)" + // LocalService: read
+	"(A;OICI;0x1200a9;;;BU)" // Signed-in users: read
+
+var (
+	apiSecurityDescriptorOwner = serviceDLL.NewProc("GetSecurityDescriptorOwner")
+	apiSecurityDescriptorDACL  = serviceDLL.NewProc("GetSecurityDescriptorDacl")
+	apiTreeResetSecurity       = serviceDLL.NewProc("TreeResetNamedSecurityInfoW")
+)
+
+// secureUpdateBrokerDirectory replaces every permission on the folder and what's
+// in it. Adding to the list isn't enough: whoever created the folder, or anyone
+// its parent let in, can be left on it as a permission of the folder's own,
+// which turning inheritance off doesn't remove.
 func secureUpdateBrokerDirectory(dir string) error {
-	acl := hideChildWindow(exec.Command("icacls.exe", dir, "/inheritance:r", "/grant:r",
-		"*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-19:(OI)(CI)RX", "*S-1-5-32-545:(OI)(CI)RX"))
-	if output, err := acl.CombinedOutput(); err != nil {
-		return fmt.Errorf("cannot secure broker directory: %w (%s)", err, strings.TrimSpace(string(output)))
+	const (
+		fileObject               = 1
+		ownerSecurityInformation = 0x00000001
+		protectedDACL            = 0x80000000
+		progressNever            = 1
+	)
+	sddl := syscall.StringToUTF16Ptr(updateBrokerDirectorySDDL)
+	var descriptor, owner, dacl uintptr
+	var present, defaulted int32
+	ok, _, callErr := apiConvertSDDL.Call(uintptr(unsafe.Pointer(sddl)), sddlRevision1, uintptr(unsafe.Pointer(&descriptor)), 0)
+	runtime.KeepAlive(sddl)
+	if ok == 0 { return serviceError("build broker folder permissions", callErr) }
+	defer kernelLocalFree.Call(descriptor)
+	if ok, _, callErr = apiSecurityDescriptorOwner.Call(descriptor, uintptr(unsafe.Pointer(&owner)), uintptr(unsafe.Pointer(&defaulted))); ok == 0 {
+		return serviceError("read broker folder owner", callErr)
 	}
+	if ok, _, callErr = apiSecurityDescriptorDACL.Call(descriptor, uintptr(unsafe.Pointer(&present)), uintptr(unsafe.Pointer(&dacl)), uintptr(unsafe.Pointer(&defaulted))); ok == 0 || present == 0 || dacl == 0 {
+		return serviceError("read broker folder permissions", callErr)
+	}
+	path, err := syscall.UTF16PtrFromString(dir)
+	if err != nil { return err }
+	code, _, _ := apiTreeResetSecurity.Call(uintptr(unsafe.Pointer(path)), fileObject,
+		ownerSecurityInformation|daclSecurityInformation|protectedDACL, owner, 0, dacl, 0, 0, 0, progressNever, 0)
+	runtime.KeepAlive(path)
+	if code != 0 { return fmt.Errorf("cannot secure broker directory %s: %w", dir, syscall.Errno(code)) }
 	return nil
 }
 
