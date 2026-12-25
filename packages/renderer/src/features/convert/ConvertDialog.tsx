@@ -10,11 +10,12 @@ import { runtimeStyle } from "../../core/runtime-style";
 import "./convert-dialog.css";
 
 export type ConvertSource = { kind: MediaConversionSourceKind; id: string; name: string };
-export type ConvertedOutput = { kind: MediaConversionSourceKind; id: string; projectId: string | null; title: string };
+export type ConvertedOutput = { kind: MediaConversionSourceKind; id: string; projectId: string | null; title: string; inPlace?: boolean };
 
-type PresetRow = MediaConversionPreset & { available: boolean; runOnUpload: boolean };
-type PresetPayload = { presets: PresetRow[]; groups: MediaConversionGroup[]; gpu: { encoders: string[] }; canConvert: boolean; canManageUploadRules: boolean };
-type JobPayload = { operation: { id: string; status: string; progress: number; progressMessage?: string | null; lastError?: string | null }; result: { output?: ConvertedOutput; acceleration?: string | null; notes?: string[]; stale?: boolean } | null };
+type PresetRow = MediaConversionPreset & { available: boolean; runOnUpload: boolean; uploadInPlace: boolean };
+type PresetPayload = { presets: PresetRow[]; groups: MediaConversionGroup[]; gpu: { encoders: string[] }; canConvert: boolean; canReplace: boolean; canManageUploadRules: boolean };
+type UploadRule = { presetId: string; inPlace: boolean };
+type JobPayload = { operation: { id: string; status: string; progress: number; progressMessage?: string | null; lastError?: string | null }; result: { output?: ConvertedOutput; inPlace?: boolean; acceleration?: string | null; notes?: string[]; stale?: boolean } | null };
 
 const GROUP_LABELS: Record<string, string> = { video: "Video", audio: "Audio", image: "Image", "3d": "3D" };
 const ENCODER_LABELS: Record<string, string> = { nvenc: "NVIDIA GPU", qsv: "Intel Quick Sync", amf: "AMD GPU", videotoolbox: "Apple GPU", software: "CPU" };
@@ -51,6 +52,7 @@ export function ConvertDialog({ source, onClose, onConverted, onOpen, attachHint
   const [error, setError] = useState("");
   const [job, setJob] = useState<JobPayload | null>(null);
   const [ruleBusy, setRuleBusy] = useState("");
+  const [inPlace, setInPlace] = useState(false);
   const reported = useRef(false);
 
   useEffect(() => {
@@ -96,7 +98,7 @@ export function ConvertDialog({ source, onClose, onConverted, onOpen, attachHint
     try {
       const response = await api<{ operation: { id: string; status: string } }>("/api/media/conversions", {
         method: "POST",
-        body: JSON.stringify({ source: { kind: source.kind, id: source.id }, presetId: preset.id, ...(preset.supportsRange ? { startSeconds, endSeconds } : {}) }),
+        body: JSON.stringify({ source: { kind: source.kind, id: source.id }, presetId: preset.id, inPlace, ...(preset.supportsRange ? { startSeconds, endSeconds } : {}) }),
       });
       setJob({ operation: { id: response.operation.id, status: "queued", progress: 0, progressMessage: "Waiting to start" }, result: null });
     } catch (reason) {
@@ -106,12 +108,15 @@ export function ConvertDialog({ source, onClose, onConverted, onOpen, attachHint
     }
   }
 
-  async function setRunOnUpload(entry: PresetRow, enabled: boolean) {
+  async function setRunOnUpload(entry: PresetRow, enabled: boolean, replaceUpload = false) {
     setRuleBusy(entry.id);
     setError("");
     try {
-      const result = await api<{ presetIds: string[] }>(`/api/media/conversions/upload-rules/${encodeURIComponent(entry.id)}`, { method: "PUT", body: JSON.stringify({ enabled }) });
-      setPayload((current) => current ? { ...current, presets: current.presets.map((row) => ({ ...row, runOnUpload: result.presetIds.includes(row.id) })) } : current);
+      const result = await api<{ rules: UploadRule[] }>(`/api/media/conversions/upload-rules/${encodeURIComponent(entry.id)}`, { method: "PUT", body: JSON.stringify({ enabled, inPlace: replaceUpload }) });
+      setPayload((current) => current ? { ...current, presets: current.presets.map((row) => {
+        const rule = result.rules.find((item) => item.presetId === row.id);
+        return { ...row, runOnUpload: Boolean(rule), uploadInPlace: Boolean(rule?.inPlace) };
+      }) } : current);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn't change the upload setting.");
     } finally {
@@ -150,13 +155,18 @@ export function ConvertDialog({ source, onClose, onConverted, onOpen, attachHint
         <small>{rangeInvalid ? "Use minutes:seconds, with the end after the start." : "Optional. Leave empty to convert the whole file."}</small>
       </div> : null}
 
-      {preset && payload.canManageUploadRules ? <ClusterToggle className="convert-dialog__auto" checked={preset.runOnUpload} disabled={ruleBusy === preset.id} onCheckedChange={(checked) => void setRunOnUpload(preset, checked)}
-        label="Also run on upload" description={`Every new ${GROUP_LABELS[preset.group]?.toLowerCase() || ""} file that fits gets this copy too.`} /> : null}
+      {preset && payload.canReplace ? <ClusterToggle className="convert-dialog__auto" checked={inPlace} onCheckedChange={setInPlace}
+        label="Replace the original" description="The converted file becomes the current version. Links, comments and history stay, and the old file goes to Trash." /> : null}
+
+      {preset && payload.canManageUploadRules ? <ClusterToggle className="convert-dialog__auto" checked={preset.runOnUpload} disabled={ruleBusy === preset.id} onCheckedChange={(checked) => void setRunOnUpload(preset, checked, inPlace)}
+        label="Also run on upload" description={preset.runOnUpload
+          ? preset.uploadInPlace ? "New files that fit are replaced with this format. Their originals go to Trash." : "New files that fit get this copy too."
+          : inPlace ? "Replace every new file that fits with this format, too." : `Every new ${GROUP_LABELS[preset.group]?.toLowerCase() || ""} file that fits gets this copy too.`} /> : null}
 
       {error ? <p className="convert-dialog__error" role="alert">{error}</p> : null}
       <footer className="convert-dialog__foot">
-        <small>{preset?.group === "video" ? gpuNote : "The original stays as it is. The copy is saved next to it."}</small>
-        <ClusterButton variant="primary" busy={busy} disabled={!preset || !preset.available || !payload.canConvert || rangeInvalid} onClick={() => void convert()} title={payload.canConvert ? undefined : "You need permission to add files here."}>Convert</ClusterButton>
+        <small>{preset?.group === "video" ? gpuNote : inPlace ? "The old file stays in Trash for the usual Trash period." : "The original stays as it is. The copy is saved next to it."}</small>
+        <ClusterButton variant={inPlace ? "danger" : "primary"} busy={busy} disabled={!preset || !preset.available || (inPlace ? !payload.canReplace : !payload.canConvert) || rangeInvalid} onClick={() => void convert()} title={payload.canConvert ? undefined : "You need permission to add files here."}>{inPlace ? "Convert and replace" : "Convert"}</ClusterButton>
       </footer>
     </> : null}
   </ClusterModal>;
@@ -167,7 +177,7 @@ function ConvertProgress({ job, onOpen, attaches }: { job: JobPayload; onOpen?: 
   const output = job.result?.output;
   if (status === "succeeded" && job.result?.stale) return <p className="convert-dialog__muted">The file changed before it could be converted. Try again on the new version.</p>;
   if (status === "succeeded" && output) return <div className="convert-dialog__done">
-    <p><b>Saved as {output.title}</b>{job.result?.acceleration ? <span> · {ENCODER_LABELS[job.result.acceleration] || job.result.acceleration}</span> : null}</p>
+    <p><b>{job.result?.inPlace ? `Replaced. ${output.title} is now the converted file, and the original is in Trash.` : `Saved as ${output.title}`}</b>{job.result?.acceleration ? <span> · {ENCODER_LABELS[job.result.acceleration] || job.result.acceleration}</span> : null}</p>
     {job.result?.notes?.length ? <small>{job.result.notes.join(" · ")}</small> : null}
     {onOpen ? <ClusterButton variant="secondary" size="compact" onClick={() => onOpen(output)}>Open</ClusterButton> : null}
   </div>;
