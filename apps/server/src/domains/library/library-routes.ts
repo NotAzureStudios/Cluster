@@ -65,6 +65,7 @@ import { inspectLibraryBulkGovernance, libraryBulkGovernanceSchema, commitLibrar
 import { inspectLibraryHierarchyGovernance, libraryHierarchyGovernanceSchema } from "./library-hierarchy-governance.js";
 import { createLibraryItemSerializer, parseJsonArray, parseModelBundle, parseYouTubeLink } from "./library-item-serialization.js";
 import { registerMountedLibraryRoutes } from "./mounted-library-routes.js";
+import { registerLibraryPictureSearchRoutes } from "./library-picture-search.js";
 import { PERSONAL_PALETTE_SOURCE, registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
 import { scheduleCommittedLibraryStorageRepair } from "./library-storage-scheduling.js";
 import { syncLinkedLibraryItems } from "./library-linked-items.js";
@@ -968,6 +969,11 @@ export function registerLibraryRoutes({
   registerLibraryPaletteRoutes({
     app, prisma, accessContext, visibleFor, findAccessibleItem, assertValidParent, itemInclude, serializeLibraryItem,
     clearLibraryContextCache: () => clearLibraryContextCache(), logActivity, hasToolPermission,
+  });
+
+  registerLibraryPictureSearchRoutes({
+    app, prisma, dataLayout, jobQueue, requireLibraryTool, accessContext, visibleFor, itemInclude, serializeLibraryItem: (item: any) => serializeLibraryItem(item),
+    workspaceQuerySchema: libraryWorkspaceQuerySchema, workspaceWhere: (query, context) => libraryWorkspaceWhere(query, context),
   });
 
   app.get("/api/library/summary", async (request, reply) => {

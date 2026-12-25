@@ -17,6 +17,7 @@ import type { DurableJobWorker } from "../jobs/job-worker.js";
 import { BackgroundJobDeferredError } from "../jobs/job-types.js";
 import { createLibraryVersionSnapshot } from "./library-governance.js";
 import { queueUploadConversions } from "../media/media-conversion-service.js";
+import { queueLibraryPictureIndex } from "./library-picture-search.js";
 import {
   derivativeCachePath,
   libraryDerivativeIdentity,
@@ -124,7 +125,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
     await updateProgress(100, "Transfer complete; previews queued"); return { receipt: { transferCompleted: true, postProcessing: "queued", reusedExisting: false, itemId: item.id, checksumSha256: checksum, conflictPolicy: parsed.conflictPolicy, derivativeOperationId: derivativeJob.id } };
   });
 
-  input.worker.register("library.derivative.build", async ({ job, payload, updateProgress, throwIfToolUnavailable, signal }) => {
+  input.worker.register("library.derivative.build", async ({ job, payload, updateProgress, throwIfToolUnavailable, signal, enqueue }) => {
     await throwIfToolUnavailable();
     const parsed = derivativePayloadSchema.parse(payload || {}); const item = await input.prisma.libraryItem.findUnique({ where: { id: parsed.itemId } }); if (!item || item.type !== "file" || !item.fileName) throw Object.assign(new Error("Library derivative source no longer exists."), { code: "LIBRARY_DERIVATIVE_SOURCE_MISSING" });
     if (String(item.checksumSha256 || "").toLowerCase() !== parsed.sourceChecksumSha256.toLowerCase()) return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, currentChecksumSha256: item.checksumSha256 || null };
@@ -198,6 +199,8 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
         return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, completedBeforeSourceChange: results };
       }
       const row = await input.prisma.libraryDerivative.upsert({ where: { itemId_kind_variantKey_sourceChecksumSha256: { itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256 } }, create: { ...base, status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), builtAt: status === "ready" ? new Date() : null }, update: { status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), generatedByJobId: job.id, builtAt: status === "ready" ? new Date() : null, invalidatedAt: null } }); results.push({ id: row.id, kind, status, mimeType, sizeBytes });
+      // Picture search reads the thumbnail, so it can start as soon as that is built.
+      if (kind === "thumbnail" && (status === "ready" || String(item.mimeType || "").startsWith("image/"))) await queueLibraryPictureIndex(enqueue, item, parsed.actorId, parsed.sourceChecksumSha256, job.workspaceId || null).catch(() => undefined);
     }
     // Facts ride on the item so lists can show them without another query.
     if (Object.keys(facts).length) {

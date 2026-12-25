@@ -303,7 +303,10 @@ function TestPrebuiltRuntime([string]$source) {
     'bin/runtime/whisper/cuda/whisper-cli.exe',
     'tools/scripts/cluster-rc-preflight.mjs',
     'tools/scripts/cluster-rc-smoke.mjs',
-    'tools/scripts/cluster-rc-runtime-admission.mjs'
+    'tools/scripts/cluster-rc-runtime-admission.mjs',
+    'bin/runtime/basisu/basisu.exe',
+    'bin/runtime/basisu/LICENSE.txt',
+    'bin/runtime/basisu/NOTICE.txt'
   )
   if ($null -eq $metadata.requiredArtifacts) { Fail 'Prebuilt runtime has no artifact integrity record.' }
   foreach ($relative in $required) {

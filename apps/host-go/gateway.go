@@ -187,7 +187,9 @@ func applyWebSecurityHeaders(response http.ResponseWriter, secure bool) {
 	response.Header().Set("X-Permitted-Cross-Domain-Policies", "none")
 	response.Header().Set("X-DNS-Prefetch-Control", "off")
 	response.Header().Set("Origin-Agent-Cluster", "?1")
-	response.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https:; connect-src 'self'; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com; manifest-src 'self'")
+	// 'wasm-unsafe-eval' lets the 3D viewer's KTX2 texture transcoder (a
+	// WebAssembly module shipped with the app) compile. It allows no eval().
+	response.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https:; connect-src 'self'; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com; manifest-src 'self'")
 	if secure {
 		response.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}

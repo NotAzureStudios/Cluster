@@ -30,6 +30,8 @@ const mocks = {
   '../../core/library-pdf-snapshot.js': { readLibraryPdfSnapshot: async () => new Uint8Array(0) },
   '../../core/uploads.js': { safeFileName: name => name },
   '../jobs/job-types.js': { BackgroundJobDeferredError: class extends Error {} },
+  './library-picture-search.js': { queueLibraryPictureIndex: async () => null },
+  '../media/media-conversion-service.js': { queueUploadConversions: async () => null },
   './library-governance.js': { createLibraryVersionSnapshot: async (tx, item) => tx.libraryVersion.create({ itemId: item.id }) },
   './library-platform-9e2.js': {
     sanitizeLibraryRelativePath: name => ({ directories: [], fileName: name }),
