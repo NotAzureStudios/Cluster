@@ -51,6 +51,8 @@ export type SharedWorkEvidenceMetadata = {
   title: string;
   context?: string | null;
   mimeType?: string | null;
+  /** The stored file name, so clients can tell the format (and offer Convert). */
+  originalName?: string | null;
   sizeBytes?: number | null;
   status?: string | null;
   reviewState?: string | null;

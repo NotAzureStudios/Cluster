@@ -323,21 +323,21 @@ async function hydrateEvidenceMetadata(prisma: any, projectId: string, resources
 
   const fileIds = [...(byKind.get("file") || [])];
   if (fileIds.length) {
-    const rows = await prisma.projectFile.findMany({ where: { projectId, id: { in: fileIds }, archived: false }, select: { id: true, title: true, fileName: true, mimeType: true, sizeBytes: true, status: true, versionLabel: true, uploadedById: true, createdAt: true, updatedAt: true } });
+    const rows = await prisma.projectFile.findMany({ where: { projectId, id: { in: fileIds }, archived: false }, select: { id: true, title: true, fileName: true, originalName: true, mimeType: true, sizeBytes: true, status: true, versionLabel: true, uploadedById: true, createdAt: true, updatedAt: true } });
     for (const row of rows) {
       const key = evidenceKey("file", row.id);
-      metadata.set(key, { title: row.title || row.fileName, context: "Project asset", mimeType: row.mimeType || null, sizeBytes: Number(row.sizeBytes || 0), status: row.status || null, reviewState: row.status || null, versionLabel: row.versionLabel || null, uploadedById: row.uploadedById || null, uploadedAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) });
+      metadata.set(key, { title: row.title || row.fileName, context: "Project asset", mimeType: row.mimeType || null, originalName: row.originalName || null, sizeBytes: Number(row.sizeBytes || 0), status: row.status || null, reviewState: row.status || null, versionLabel: row.versionLabel || null, uploadedById: row.uploadedById || null, uploadedAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) });
       if (row.uploadedById) { uploaderIds.add(row.uploadedById); pendingUploader.set(key, row.uploadedById); }
     }
   }
 
   const libraryIds = [...(byKind.get("library") || [])];
   if (libraryIds.length) {
-    const rows = await prisma.libraryItem.findMany({ where: { id: { in: libraryIds }, status: { not: "archived" }, OR: [{ projectId }, { projectId: null }] }, select: { id: true, title: true, type: true, mimeType: true, sizeBytes: true, status: true, versionLabel: true, ownerId: true, reviewerId: true, approvedAt: true, createdAt: true, updatedAt: true } });
+    const rows = await prisma.libraryItem.findMany({ where: { id: { in: libraryIds }, status: { not: "archived" }, OR: [{ projectId }, { projectId: null }] }, select: { id: true, title: true, type: true, originalName: true, mimeType: true, sizeBytes: true, status: true, versionLabel: true, ownerId: true, reviewerId: true, approvedAt: true, createdAt: true, updatedAt: true } });
     for (const row of rows) {
       const key = evidenceKey("library", row.id);
       const actorId = row.ownerId || row.reviewerId || null;
-      metadata.set(key, { title: row.title, context: row.type ? `Library · ${row.type}` : "Library", mimeType: row.mimeType || null, sizeBytes: row.sizeBytes == null ? null : Number(row.sizeBytes), status: row.status || null, reviewState: row.approvedAt ? "approved" : row.reviewerId ? "review" : row.status || null, versionLabel: row.versionLabel || null, uploadedById: actorId, uploadedAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) });
+      metadata.set(key, { title: row.title, context: row.type ? `Library · ${row.type}` : "Library", mimeType: row.mimeType || null, originalName: row.type === "file" ? row.originalName || null : null, sizeBytes: row.sizeBytes == null ? null : Number(row.sizeBytes), status: row.status || null, reviewState: row.approvedAt ? "approved" : row.reviewerId ? "review" : row.status || null, versionLabel: row.versionLabel || null, uploadedById: actorId, uploadedAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) });
       if (actorId) { uploaderIds.add(actorId); pendingUploader.set(key, actorId); }
     }
   }

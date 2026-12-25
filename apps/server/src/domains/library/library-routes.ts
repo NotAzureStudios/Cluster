@@ -36,6 +36,7 @@ import {
 import { decodeDataUrl, detectedMimeType, normalizeMimeType, safeFileName, untrustedFileResponseHeaders, uploadContentDisposition } from "../../core/uploads.js";
 import { createBlendPreview, ModelPreviewBusyError } from "../../core/blender-preview.js";
 import { validateManagedDerivativePath } from "./library-derivative-file-safety.js";
+import { queueUploadConversions } from "../media/media-conversion-service.js";
 import { ManagedPreviewIOError, openManagedPreviewStream, saveManagedModelThumbnail } from "./library-managed-preview-io.js";
 import { LibraryModelPreviewError, modelPreviewAuthorizationSnapshot, modelPreviewFingerprint, resolveAuthorizedModelCompanions } from "./library-model-preview-security.js";
 import { libraryFileRoot, libraryFolderRelativePath, type ClusterDataLayout } from "../../core/data-layout.js";
@@ -1670,6 +1671,8 @@ export function registerLibraryRoutes({
     } catch (error) {
       request.log.warn({ error, itemId: item.id }, "Library upload committed, but Activity projection failed");
     }
+    void queueUploadConversions({ source: { kind: "library", id: item.id, projectId: item.projectId, checksumSha256, mimeType: item.mimeType, originalName: item.originalName, originKind: item.originKind }, actorId: user.id,
+      log: (error) => request.log.warn({ error, itemId: item.id }, "Upload conversions could not be queued") });
     return serializeLibraryItem(item, true);
   });
 

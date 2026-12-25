@@ -30,6 +30,8 @@ import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCa
 import { libraryCardFact } from "./library-facts";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { LibraryDuplicatesDialog } from "./LibraryDuplicatesDialog";
+import { ConvertDialog, type ConvertSource } from "../convert/ConvertDialog";
+import { canConvertFile } from "../convert/convert-source";
 import { LibraryTagDots, LibraryTagFilterChips } from "./LibraryTags";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
@@ -434,6 +436,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   }, []);
   const [viewerItem, setViewerItem] = useState<LibraryItem | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [convertSource, setConvertSource] = useState<ConvertSource | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const selectedIdsLiveRef = useRef(selectedIds);
@@ -862,6 +865,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", separatorBefore: !many, disabled: inTrash, onSelect: () => setMoveTargets(targets) },
       ...(mine.length ? [{ id: "collection", label: "Add to collection", icon: "list", items: mine.map((collection) => ({ id: collection.id, label: collection.name, onSelect: () => void addSelectedToCollection(collection, ids) })) } as ClusterActionMenuItem] : []),
       ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many && !inTrash && item.type === "file" && item.hasFile && canConvertFile(item) ? [{ id: "convert-media", label: "Convert…", icon: "sync", onSelect: () => setConvertSource({ kind: "library", id: item.id, name: item.originalName || item.title }) } as ClusterActionMenuItem] : []),
       ...(!many && conversions.length ? [{ id: "convert", label: "Export and convert", icon: "note", items: [
         { id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) },
         ...conversions.map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: "note", onSelect: () => void convertItem(item, conversion.path) })),
@@ -2300,6 +2304,8 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       </div>
     </ClusterModal>}
     {formOpenId ? <FormItemModal formId={formOpenId} targetSubmissionId={formSubmissionTarget} onClose={() => { setFormOpenId(null); setFormSubmissionTarget(null); void loadWorkspace(true, true); }} /> : null}
+    {convertSource ? <ConvertDialog source={convertSource} onClose={() => setConvertSource(null)} onConverted={() => void loadWorkspace(true, true, true)}
+      onOpen={(output) => { setConvertSource(null); void api<LibraryItem>(`/api/library/${encodeURIComponent(output.id)}`).then((item) => selectItem(item)).catch(() => undefined); }} /> : null}
     {duplicatesOpen ? <LibraryDuplicatesDialog onClose={() => setDuplicatesOpen(false)} onOpen={(item) => { setDuplicatesOpen(false); void selectItem(item); }} onChanged={() => void loadWorkspace(true, true)} /> : null}
     {noteOpenId ? <NoteWindow id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
       onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}

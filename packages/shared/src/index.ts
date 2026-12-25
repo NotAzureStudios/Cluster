@@ -191,6 +191,7 @@ export * from "./kiosk-contracts.js";
 export * from "./review-domain.js";
 
 export * from "./viewable-resource.js";
+export * from "./media-conversion-presets.js";
 
 export * from "./viewer-hardening.js";
 

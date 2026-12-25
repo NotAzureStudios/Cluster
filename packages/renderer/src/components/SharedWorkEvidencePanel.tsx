@@ -20,6 +20,8 @@ import { openClusterWorkNavigation } from "../features/workflow/work-navigation"
 import { clusterResourceNavigation } from "../features/workflow/resource-navigation";
 import "../features/workflow/linked-work.css";
 import { ClusterSearchField } from "./ClusterSearchField";
+import { ConvertDialog, type ConvertSource } from "../features/convert/ConvertDialog";
+import { canConvertFile } from "../features/convert/convert-source";
 
 const ROLE_RELATIONSHIP: Record<SharedWorkAttachmentRole, ClusterWorkflowRelationship> = {
   attachment: "references",
@@ -85,6 +87,7 @@ export function SharedWorkEvidencePanel({
   const [candidates, setCandidates] = useState<SharedWorkEvidenceCandidatePayload["candidates"]>([]);
   const [candidateLoading, setCandidateLoading] = useState(false);
   const requestSequence = useRef(0);
+  const [converting, setConverting] = useState<{ source: ConvertSource; role: SharedWorkAttachmentRole } | null>(null);
 
   const load = useCallback(async () => {
     const requestId = ++requestSequence.current;
@@ -258,8 +261,14 @@ export function SharedWorkEvidencePanel({
           <span><strong>{item.metadata.title}</strong><small>{evidenceContext(item)}</small>{evidenceByline(item) ? <em>{evidenceByline(item)}</em> : null}</span>
           {navigation ? <ClusterIcon name="chevron-right" /> : null}
         </ClusterButton>
+        {payload?.canEdit && (item.resource.kind === "library" || item.resource.kind === "file") && item.metadata.originalName && canConvertFile({ mimeType: item.metadata.mimeType, originalName: item.metadata.originalName })
+          ? <ClusterButton unstyled className="linked-work-edit-trigger-v491" type="button" disabled={busy} aria-label={`Convert ${item.metadata.title}`} title="Convert to another format"
+            onClick={() => setConverting({ source: { kind: item.resource.kind as "library" | "file", id: item.resource.id, name: item.metadata.originalName || item.metadata.title }, role: item.role })}><ClusterIcon name="sync" /></ClusterButton> : null}
         {payload?.canEdit ? <ClusterButton unstyled className="linked-work-edit-trigger-v491" type="button" disabled={busy} aria-label={`Detach ${item.metadata.title}`} title="Detach without deleting the source asset" onClick={() => void detach(item)}><ClusterIcon name="trash" /></ClusterButton> : null}
       </div>;
     })}</div> : null}
+    {/* The converted copy joins this item's files with the same role as the original. */}
+    {converting ? <ConvertDialog source={converting.source} attachHint onClose={() => setConverting(null)}
+      onConverted={(output) => attach({ kind: output.kind, id: output.id, projectId: output.projectId || projectId || null, label: output.title }, converting.role, true)} /> : null}
   </section>;
 }
