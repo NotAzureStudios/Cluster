@@ -129,6 +129,7 @@
     "techdebt:td2:check": "node tools/scripts/cluster-td2-durable-ownership-tests.mjs",
     "techdebt:td1td2:closeout": "node tools/scripts/cluster-td1-td2-closeout-tests.mjs",
     "techdebt:td2:library": "node tools/scripts/cluster-td2-library-ownership-tests.mjs",
+    "media:upscale:check": "node --disable-warning=ExperimentalWarning tools/scripts/cluster-image-upscale-tests.mjs",
     "techdebt:td2:subscriptions": "node tools/scripts/cluster-td2-owned-subscription-tests.mjs",
     "techdebt:td2:retention": "node tools/scripts/cluster-td2-upload-retention-tests.mjs",
     "techdebt:td2:execution-gate": "node tools/scripts/cluster-td2-authoritative-job-gate-tests.mjs",

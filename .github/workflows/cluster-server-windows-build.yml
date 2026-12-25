@@ -133,6 +133,26 @@ jobs:
           # basisu (Apache-2.0) compresses 3D model textures to KTX2. Built from a
           # pinned commit into bin/runtime/basisu with its license files.
           ./tools/scripts/build-basisu-runtime.ps1
+      - name: Download hash-verified Real-ESRGAN image upscaler
+        shell: pwsh
+        run: |
+          # GPU picture upscaling for the Library (Vulkan; any NVIDIA, AMD or Intel GPU).
+          # Shipped in bin/runtime/realesrgan: the program, its OpenMP runtime and two models.
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip'
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP/realesrgan.zip"
+          if ((Get-FileHash "$env:RUNNER_TEMP/realesrgan.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d') { throw 'Real-ESRGAN publisher hash mismatch' }
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/realesrgan.zip" -DestinationPath "$env:RUNNER_TEMP/realesrgan-unpacked"
+          $unpacked = "$env:RUNNER_TEMP/realesrgan-unpacked"
+          New-Item -ItemType Directory -Force -Path 'bin/runtime/realesrgan/models' | Out-Null
+          # The release also carries vcomp140d.dll (a debug runtime that isn't redistributable) and demo files; leave them out.
+          foreach ($name in @('realesrgan-ncnn-vulkan.exe', 'vcomp140.dll')) { Copy-Item -LiteralPath (Join-Path $unpacked $name) -Destination "bin/runtime/realesrgan/$name" }
+          foreach ($model in @('realesrgan-x4plus', 'realesrgan-x4plus-anime')) {
+            foreach ($ext in @('param', 'bin')) { Copy-Item -LiteralPath (Join-Path $unpacked "models/$model.$ext") -Destination "bin/runtime/realesrgan/models/$model.$ext" }
+          }
+          Copy-Item -LiteralPath 'config/third-party/realesrgan-ncnn-vulkan-NOTICE.txt' -Destination 'bin/runtime/realesrgan/THIRD_PARTY_NOTICES.txt'
+          $exe = [IO.File]::ReadAllBytes((Resolve-Path 'bin/runtime/realesrgan/realesrgan-ncnn-vulkan.exe'))
+          if ($exe.Length -lt 1048576 -or $exe[0] -ne 77 -or $exe[1] -ne 90) { throw 'Real-ESRGAN executable is not a Windows program' }
       - name: Build complete precompiled Windows Server installer
         shell: pwsh
         env:

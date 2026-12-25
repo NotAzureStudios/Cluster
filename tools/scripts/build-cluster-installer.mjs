@@ -25,6 +25,7 @@ const requiredRuntime=[
  'bin/Cluster Server.exe','bin/cluster-host.exe','bin/cluster-update-helper.exe',
  'bin/cluster-workstation-service.exe','bin/runtime/git/cmd/git.exe','bin/runtime/git-lfs/git-lfs.exe',
  'bin/runtime/whisper/cpu/whisper-cli.exe','bin/runtime/whisper/cuda/whisper-cli.exe',
+ 'bin/runtime/realesrgan/realesrgan-ncnn-vulkan.exe','bin/runtime/realesrgan/vcomp140.dll','bin/runtime/realesrgan/models/realesrgan-x4plus.param','bin/runtime/realesrgan/models/realesrgan-x4plus.bin','bin/runtime/realesrgan/models/realesrgan-x4plus-anime.param','bin/runtime/realesrgan/models/realesrgan-x4plus-anime.bin',
  'tools/scripts/cluster-rc-preflight.mjs',
  'tools/scripts/cluster-rc-smoke.mjs','tools/scripts/cluster-rc-runtime-admission.mjs',
  // Basis Universal texture encoder (Apache-2.0) for KTX2 model textures.
