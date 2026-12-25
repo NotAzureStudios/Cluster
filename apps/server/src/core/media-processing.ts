@@ -6,6 +6,7 @@ import path from "node:path";
 import { hostname } from "node:os";
 import { projectStorageDirectory } from "./data-layout.js";
 import { createModelGlbDerivative } from "./blender-preview.js";
+import { MODEL_TEXTURE_RECIPE, compressGlbTextures, resolveBasisuTool } from "./model-texture-compression.js";
 import { normalizedMetadataExportSelection, sanitizedExportExtension, writeSanitizedMediaDerivative } from "./media-sanitized-export.js";
 import { storyboardManifest } from "./media-storyboard.js";
 import { audioLoudnessArgs, encodeArgs as videoEncodeArgs, hdrTransferOf, renderVideoThumbnail, storyboardArgs, storyboardUsesKeyframes, supportsCudaThumbnail, supportsHdrTonemap, videoAnalysisArgs, vulkanDeviceIsGpu } from "./media-gpu-pipeline.js";
@@ -828,7 +829,11 @@ export async function executeMediaJob(input: {
       if (kind !== "model_optimize") throw new Error(`MEDIA_PROCESSING_JOB_UNIMPLEMENTED: ${kind} is not a model executor path.`);
       await pruneProjectCache(prisma, asset.projectId, Math.min(mediaResourceBudgets().maxModelSourceBytes, 512 * 1024 * 1024));
       const outputPath = await mediaArtifactFilePath(prisma, asset, "model_optimized", "runtime-glb", "glb");
-      const modelRecipeKey = recipeKey("model_optimized", "runtime-glb", { maxSourceBytes: mediaResourceBudgets().maxModelSourceBytes });
+      // Textures are compressed to KTX2 when basisu is available; the recipe
+      // records it so a server that gains (or loses) the tool rebuilds.
+      const textureTool = await resolveBasisuTool();
+      const textureRecipe = textureTool ? `${MODEL_TEXTURE_RECIPE}:${textureTool.version || "unknown"}` : "none";
+      const modelRecipeKey = recipeKey("model_optimized", "runtime-glb", { maxSourceBytes: mediaResourceBudgets().maxModelSourceBytes, textures: textureRecipe });
       const reused = await reusableArtifact(prisma, {
         reviewAssetId: asset.id, kind: "model_optimized", variantKey: "runtime-glb",
         recipeKey: modelRecipeKey, outputPath, mimeType: "model/gltf-binary", metadataPolicy: "preserve",
@@ -842,8 +847,22 @@ export async function executeMediaJob(input: {
       }
       await update(30, "Converting model to bounded runtime GLB");
       await createModelGlbDerivative({ sourcePath, sourceRelativeName: asset.originalName, outputPath, maxSourceBytes: mediaResourceBudgets().maxModelSourceBytes });
+      let textureCompression: Awaited<ReturnType<typeof compressGlbTextures>> | { status: "failed"; reason: string } | null = null;
+      if (textureTool) {
+        await update(70, "Compressing model textures");
+        try {
+          textureCompression = await compressGlbTextures({
+            inputPath: outputPath, outputPath, tool: textureTool, signal: input.cancellationRequested.signal, cancellationRequested: input.cancellationRequested,
+            onProgress: (fraction) => update(70 + fraction * 22, "Compressing model textures"),
+          });
+        } catch (error) {
+          if (String((error as Error)?.message || "").startsWith("MEDIA_JOB_CANCELLED")) throw error;
+          // The uncompressed GLB is still a complete, viewable model.
+          textureCompression = { status: "failed", reason: String((error as Error)?.message || error).slice(0, 240) };
+        }
+      }
       const optimized = await parseModelMetadata(outputPath, "runtime.glb");
-      const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "model_optimized", variantKey: "runtime-glb", fileName: outputPath, mimeType: "model/gltf-binary", metadataPolicy: "preserve", recipeKey: modelRecipeKey, metadata: { model: optimized.measured }, ...artifactContext });
+      const artifact = await upsertArtifact(prisma, { reviewAssetId: asset.id, kind: "model_optimized", variantKey: "runtime-glb", fileName: outputPath, mimeType: "model/gltf-binary", metadataPolicy: "preserve", recipeKey: modelRecipeKey, metadata: { model: optimized.measured, textureCompression }, ...artifactContext });
       await prisma.reviewAsset.update({ where: { id: asset.id }, data: { metadata: JSON.stringify({ ...nextMetadata, derived: { ...safeJson(nextMetadata.derived), optimizedModel: optimized.measured, lastModelOptimizeAt: new Date().toISOString() } }) } });
       await update(96, "Optimized model ready");
       await updateControl(prisma, payload.controlRecordId, { status: "complete", progress: 100, completedAt: new Date(), payload: { artifactId: artifact.id, completedAt: new Date().toISOString() } });
