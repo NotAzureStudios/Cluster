@@ -267,8 +267,8 @@ export function SharedWorkEvidencePanel({
         {payload?.canEdit ? <ClusterButton unstyled className="linked-work-edit-trigger-v491" type="button" disabled={busy} aria-label={`Detach ${item.metadata.title}`} title="Detach without deleting the source asset" onClick={() => void detach(item)}><ClusterIcon name="trash" /></ClusterButton> : null}
       </div>;
     })}</div> : null}
-    {/* The converted copy joins this item's files with the same role as the original. */}
+    {/* A converted copy joins this item's files with the same role as the original; a replaced file is already here. */}
     {converting ? <ConvertDialog source={converting.source} attachHint onClose={() => setConverting(null)}
-      onConverted={(output) => attach({ kind: output.kind, id: output.id, projectId: output.projectId || projectId || null, label: output.title }, converting.role, true)} /> : null}
+      onConverted={(output) => output.inPlace ? load() : attach({ kind: output.kind, id: output.id, projectId: output.projectId || projectId || null, label: output.title }, converting.role, true)} /> : null}
   </section>;
 }
