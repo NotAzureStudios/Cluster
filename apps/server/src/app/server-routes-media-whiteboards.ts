@@ -11,6 +11,7 @@ import { projectFileViewableResource } from "../domains/media/viewable-resource.
 import { sendStorageResource, sendStoredResource } from "../domains/media/resource-delivery.js";
 import { serializeProjectAsset } from "../domains/projects/project-asset-routes.js";
 import { finalizeProjectAssetRecord } from "../domains/projects/project-asset-finalization.js";
+import { queueUploadConversions } from "../domains/media/media-conversion-service.js";
 import { registerEntityCommentRoutes } from "../domains/comments/entity-comment-routes.js";
 import { registerSharedWorkRoutes } from "../domains/comments/shared-work-routes.js";
 import { createEntityCommentAccess } from "../domains/comments/entity-comment-access.js";
@@ -272,6 +273,8 @@ export function registerMediaWhiteboardRoutes(deps: ServerRouteRegistrationDeps)
     if (finalized.duplicateRejected) return reply.code(409).send({ code: "DUPLICATE_ASSET", message: "This exact file already exists in the project.", duplicate: serializeProjectAsset(finalized.file) });
     if (finalized.duplicateReused) return { ...serializeProjectAsset(finalized.file), duplicateReused: true };
     await logActivity({ userId: user?.id, projectId: params.projectId, type: "uploaded", entityType: "file", entityId: finalized.file.id, title: "File uploaded", message: finalized.file.title });
+    void queueUploadConversions({ source: { kind: "file", id: finalized.file.id, projectId: params.projectId, checksumSha256: finalized.file.checksumSha256, mimeType: finalized.file.mimeType, originalName: finalized.file.originalName },
+      actorId: user.id, log: (error) => request.log.warn({ error, fileId: finalized.file.id }, "Upload conversions could not be queued") });
     return serializeProjectAsset(finalized.file);
   });
 

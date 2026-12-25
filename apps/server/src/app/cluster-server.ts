@@ -33,6 +33,9 @@ import { registerAdminToolRoutes } from "../domains/admin/admin-tool-routes.js";
 import { registerLibraryRoutes } from "../domains/library/library-routes.js";
 import { registerLibrary9E2Routes } from "../domains/library/library-9e2-routes.js";
 import { registerLibrary9E2JobHandlers } from "../domains/library/library-9e2-jobs.js";
+import { registerMediaConversionJobHandler } from "../domains/media/media-conversion-jobs.js";
+import { registerMediaConversionRoutes } from "../domains/media/media-conversion-routes.js";
+import { configureMediaConversions } from "../domains/media/media-conversion-service.js";
 import { registerLibraryBulkJobHandler } from "../domains/library/library-bulk-jobs.js";
 import { registerLibraryHierarchyMoveJob } from "../domains/library/library-hierarchy-move.js";
 import { registerLibraryHierarchyLifecycleJob } from "../domains/library/library-hierarchy-lifecycle.js";
@@ -899,6 +902,8 @@ registerStudioAutomationRoutes({ app, authorization, getCurrentUser, service: st
 registerAuditRoutes({ app, authorization, parseJsonObject, auditService, logSecurityEvent });
 configureBackgroundJobExecutionAuthorization({ worker: jobWorker, prisma, authorization, decorateUserForClient, libraryAccess });
 registerLibrary9E2JobHandlers({ worker: jobWorker, prisma, dataLayout: DATA_LAYOUT, storeCompletedUpload, consumeUploadSession, logActivity });
+registerMediaConversionJobHandler({ worker: jobWorker, prisma, dataLayout: DATA_LAYOUT, storageRuntime, libraryAccess, logActivity });
+configureMediaConversions({ prisma, enqueue: (input) => operationRuntime.enqueue(input) });
 registerLibraryBulkJobHandler({ worker: jobWorker, prisma, libraryAccess });
 registerLibraryHierarchyMoveJob({ worker: jobWorker, prisma, access: libraryAccess, coordination: coordinationBus });
 registerLibraryHierarchyLifecycleJob({ worker: jobWorker, prisma, access: libraryAccess, coordination: coordinationBus });
@@ -1048,6 +1053,7 @@ registerShareRoutes({
   app, prisma, authorization, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, libraryFiles, dataLayout: DATA_LAYOUT, rateLimitKey,
 });
 registerLibrary9E2Routes({ app, prisma, operationRuntime, collaborationRuntime, libraryAccess, dataLayout: DATA_LAYOUT, storageRuntime, getCurrentUser, decorateUserForClient, hasToolPermission, logActivity });
+registerMediaConversionRoutes({ app, prisma, operationRuntime, libraryAccess, authorization, getCurrentUser, decorateUserForClient });
 registerPersonnelRecordsRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, decorateUserForClient, hasToolPermission, logActivity, logSecurityEvent, dataLayout: DATA_LAYOUT });
 registerSyncRoutes({
   app,
