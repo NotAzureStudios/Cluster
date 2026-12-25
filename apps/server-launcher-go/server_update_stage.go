@@ -24,7 +24,6 @@ const maxServerManifestBytes = 256 * 1024
 
 func serverUpdateClient(feed *url.URL) *http.Client {
  return &http.Client{
-  Timeout: 5 * time.Minute,
   CheckRedirect: func(req *http.Request, via []*http.Request) error {
    if len(via) > 4 || !serverUpdateRedirectAllowed(feed, req.URL) { return errors.New("server update redirected outside signed feed origin or approved official GitHub asset CDN") }
    return nil
@@ -32,22 +31,24 @@ func serverUpdateClient(feed *url.URL) *http.Client {
  }
 }
 
-func stageServerUpdate(root, feedText, channel string) (string,error) {
+func stageServerUpdate(root, feedText, channel string, report func(percent int)) (string,error) {
  block,rest:=pem.Decode([]byte(serverUpdatePublicKeyPEM))
  if block==nil || len(strings.TrimSpace(string(rest)))>0 { return "",errors.New("invalid pinned server update trust root") }
  public,err:=x509.ParsePKIXPublicKey(block.Bytes)
  if err!=nil {return "",err}
  key,ok:=public.(ed25519.PublicKey)
  if !ok {return "",errors.New("update trust root is not Ed25519")}
- return stageServerUpdateWithKey(root,feedText,channel,key)
+ return stageServerUpdateWithKey(root,feedText,channel,key,report)
 }
 
-func stageServerUpdateWithKey(root,feedText,channel string,key ed25519.PublicKey) (string,error) {
+func stageServerUpdateWithKey(root,feedText,channel string,key ed25519.PublicKey,report func(percent int)) (string,error) {
  if channel!="main" && channel!="development" {return "",errors.New("invalid Windows Server update channel")}
  feed,err:=url.Parse(feedText)
  if err!=nil || !allowedServerUpdateURL(feed) {return "",errors.New("unsafe server update feed")}
  client:=serverUpdateClient(feed)
- manifestResponse,err:=client.Get(feed.String())
+ feedClient:=*client
+ feedClient.Timeout=time.Minute
+ manifestResponse,err:=feedClient.Get(feed.String())
  if err!=nil {return "",fmt.Errorf("retrieve signed feed: %w",err)}
  defer manifestResponse.Body.Close()
  if manifestResponse.StatusCode!=http.StatusOK {return "",fmt.Errorf("server update feed returned HTTP %d",manifestResponse.StatusCode)}
@@ -69,6 +70,7 @@ func stageServerUpdateWithKey(root,feedText,channel string,key ed25519.PublicKey
   return "",errors.New("unsafe server update staging directory")
  }
  target:=filepath.Join(staging,manifest.Artifact.Filename)
+ clearAbandonedDownloads(staging)
  partial,err:=os.CreateTemp(staging,".cluster-update-*.partial")
  if err!=nil{return "",err}
  tempName:=partial.Name()
@@ -76,15 +78,9 @@ func stageServerUpdateWithKey(root,feedText,channel string,key ed25519.PublicKey
  defer partial.Close()
  if err=partial.Chmod(0600);err!=nil{return "",err}
 
- response,err:=client.Get(artifactURL.String())
- if err!=nil{return "",fmt.Errorf("download signed Server installer: %w",err)}
- defer response.Body.Close()
- if response.StatusCode!=http.StatusOK {return "",fmt.Errorf("installer download returned HTTP %d",response.StatusCode)}
- if response.ContentLength>=0 && response.ContentLength!=manifest.Artifact.Size {return "",errors.New("installer Content-Length differs from signed size")}
  digest:=sha256.New()
- // Enforce signed exact byte limit even when the server streams indefinitely.
- written,err:=io.Copy(io.MultiWriter(partial,digest),io.LimitReader(response.Body,manifest.Artifact.Size+1))
- if err!=nil{return "",err}
+ written,err:=downloadUpdate(client,artifactURL.String(),manifest.Artifact.Size,io.MultiWriter(partial,digest),report)
+ if err!=nil{return "",fmt.Errorf("download signed Server installer: %w",err)}
  if written!=manifest.Artifact.Size {return "",fmt.Errorf("installer size mismatch: got %d, signed %d",written,manifest.Artifact.Size)}
  if !strings.EqualFold(hex.EncodeToString(digest.Sum(nil)),manifest.Artifact.SHA256) {return "",errors.New("installer SHA-256 differs from signed manifest")}
  if _,err=partial.Seek(0,io.SeekStart);err!=nil{return "",err}

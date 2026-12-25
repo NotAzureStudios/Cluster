@@ -139,6 +139,7 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
   const tone = state === "installed" ? "success" : state === "recovered" && status?.wentBack ? "neutral" : state === "recovered" || state === "blocked" || state === "failed" ? "warning" : "neutral";
   const wentBack = state === "recovered" && status?.wentBack;
   const label = restarting ? "Restarting" : wentBack ? "Went back" : ({ installed: "Up to date", installing: "Installing", queued: "Starting", verified: "Ready to install", staging: "Downloading", recovered: "Rolled back", blocked: "Needs attention", failed: "Failed" } as Record<string, string>)[state] || "Updates";
+  const downloading = state === "staging" && Boolean(status?.progress);
   const percent = restarting ? 85 : status?.progress || (state === "queued" ? 2 : 0);
 
   return (
@@ -151,10 +152,12 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
         <SettingsStateChip tone={tone}>{label}</SettingsStateChip>
       </header>
 
-      {installing ? <div className="server-update__progress" aria-live="polite">
+      {installing || downloading ? <div className="server-update__progress" aria-live="polite">
         <div className="server-update__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={runtimeStyle({ width: `${percent}%` })} /></div>
-        <p><strong>{restarting ? "Restarting Cluster" : status?.step || "Starting"}</strong> · updating to {status?.release}</p>
-        <p className="muted tight">This page reloads by itself when the update finishes.</p>
+        {downloading ? <p><strong>Downloading {status?.release}</strong> · {percent}%</p> : <>
+          <p><strong>{restarting ? "Restarting Cluster" : status?.step || "Starting"}</strong> · updating to {status?.release}</p>
+          <p className="muted tight">This page reloads by itself when the update finishes.</p>
+        </>}
       </div> : status?.message && state !== "idle" ? <p className={state === "recovered" || state === "blocked" || state === "failed" ? "server-update__note is-warn" : "server-update__note"} aria-live="polite">{status.message}</p> : null}
 
       {!installing ? <div className="button-row">

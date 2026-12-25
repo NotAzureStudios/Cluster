@@ -54,8 +54,8 @@ func publishWebUpdateStatus(root string, state webServerUpdateStatus) error {
  if err=tmp.Sync();err!=nil{return err}
  if err=tmp.Close();err!=nil{return err}
  dest:=webUpdateRuntimeFile(root,"cluster-web-update-stage.json")
- // Advisory state only, never an executable authorization record.
- if err=os.Remove(dest);err!=nil && !errors.Is(err,os.ErrNotExist){return err}
+ // Advisory state only, never an executable authorization record. The rename
+ // replaces the old one in one step, so a reader never finds it missing.
  return os.Rename(tmp.Name(),dest)
 }
 func printWebUpdateStatus(status webServerUpdateStatus)error{
@@ -183,7 +183,7 @@ func runWebServerUpdateAction(root,action string)error{
       state.SHA256=""
       state.Message="The staged signed installer is missing or no longer verified."
     }else if state.State=="staging" {
-      if _,lockErr:=os.Lstat(webUpdateRuntimeFile(root,"cluster-web-update-stage.lock"));errors.Is(lockErr,os.ErrNotExist){
+      if !stageLockHeld(webUpdateRuntimeFile(root,"cluster-web-update-stage.lock")){
         state.State="failed"
         state.OK=false
         state.Available=false
@@ -201,6 +201,7 @@ func runWebServerUpdateAction(root,action string)error{
  case "stage":
   lockFile:=webUpdateRuntimeFile(root,"cluster-web-update-stage.lock")
   if err:=os.MkdirAll(filepath.Dir(lockFile),0700);err!=nil{return err}
+  if !stageLockHeld(lockFile) {_=os.Remove(lockFile)}
   lock,err:=os.OpenFile(lockFile,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600)
   if err!=nil{return fmt.Errorf("another Web Server update stage is active or recovery is required: %w",err)}
   lock.Close()
@@ -218,7 +219,12 @@ func runWebServerUpdateAction(root,action string)error{
   }
   feed:=strings.TrimSpace(configuredUpdateManifestURL(root))
   if feed=="" {return errors.New("signed Server update feed missing")}
-  if _,err:=stageServerUpdate(root,feed,"main");err!=nil{
+  downloading:=func(percent int){
+   now:=time.Now()
+   _=os.Chtimes(lockFile,now,now)
+   _=publishWebUpdateStatus(root,webServerUpdateStatus{OK:true,State:"staging",Release:result.Release,Sequence:result.Sequence,Progress:percent,Message:fmt.Sprintf("Downloading, %d%%.",percent)})
+  }
+  if _,err:=stageServerUpdate(root,feed,"main",downloading);err!=nil{
    _=publishWebUpdateStatus(root,webServerUpdateStatus{OK:false,State:"failed",Message:"Signed Server download or verification failed. Review native Server logs."})
    return err
   }

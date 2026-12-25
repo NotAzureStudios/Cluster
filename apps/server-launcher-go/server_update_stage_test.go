@@ -17,6 +17,7 @@ import (
 )
 
 func TestServerUpdateStagingVerifiesBytesAndKeepsInstallerInert(t *testing.T) {
+ quickDownloads(t)
  public,private,err:=ed25519.GenerateKey(rand.Reader)
  if err!=nil {t.Fatal(err)}
  source:=[]byte("MZ" + strings.Repeat("signed-server-test",128))
@@ -49,7 +50,7 @@ func TestServerUpdateStagingVerifiesBytesAndKeepsInstallerInert(t *testing.T) {
  defer server.Close()
  serverURL=server.URL
  root:=t.TempDir()
- target,err:=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public)
+ target,err:=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public,nil)
  if err!=nil {t.Fatalf("valid signed artifact rejected: %v",err)}
  if filepath.Base(target)!="Cluster-Installer.exe" {t.Fatalf("unexpected staged filename %s",target)}
  bytes,err:=os.ReadFile(target)
@@ -58,16 +59,16 @@ func TestServerUpdateStagingVerifiesBytesAndKeepsInstallerInert(t *testing.T) {
  if err!=nil {t.Fatal(err)}
  var evidence struct {Product string `json:"product"`; Channel string `json:"channel"`; Executed bool `json:"executed"`}
  if err=json.Unmarshal(receipt,&evidence);err!=nil||evidence.Product!="cluster-server"||evidence.Channel!=channel||evidence.Executed {t.Fatal("incorrect staged receipt")}
- if _,err=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public);err==nil {t.Fatal("staging must not overwrite an existing installer")}
+ if _,err=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public,nil);err==nil {t.Fatal("staging must not overwrite an existing installer")}
  if err=os.Remove(target);err!=nil {t.Fatal(err)}
  artifact=append([]byte(nil),source...)
  artifact[len(artifact)-1]^=0xff
- if _,err=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public);err==nil||!strings.Contains(err.Error(),"SHA-256") {t.Fatalf("tampered file was not rejected: %v",err)}
+ if _,err=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public,nil);err==nil||!strings.Contains(err.Error(),"SHA-256") {t.Fatalf("tampered file was not rejected: %v",err)}
  if _,err=os.Stat(target);!os.IsNotExist(err){t.Fatal("tampered file was committed")}
  artifact=source
  redirect=true
- if _,err=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public);err==nil {t.Fatal("cross-origin redirect must fail")}
+ if _,err=stageServerUpdateWithKey(root,serverURL+"/feed",channel,public,nil);err==nil {t.Fatal("cross-origin redirect must fail")}
  redirect=false
  channel="main"
- if _,err=stageServerUpdateWithKey(root,serverURL+"/feed","development",public);err==nil {t.Fatal("wrong signed channel must fail")}
+ if _,err=stageServerUpdateWithKey(root,serverURL+"/feed","development",public,nil);err==nil {t.Fatal("wrong signed channel must fail")}
 }

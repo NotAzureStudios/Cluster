@@ -1087,7 +1087,7 @@ func (c *windowsServerController) stageServerUpdate() (problem, release string) 
 		return "No update feed is set up for the " + channel + " channel.", ""
 	}
 	c.reportServerUpdateProgress("Downloading the update")
-	if _, err := stageServerUpdate(c.options.root, feed, channel); err != nil {
+	if _, err := stageServerUpdate(c.options.root, feed, channel, func(percent int) { c.reportServerUpdateProgress(fmt.Sprintf("Downloading the update, %d%%", percent)) }); err != nil {
 		return fmt.Sprintf("The update couldn't be downloaded or verified: %v", err), ""
 	}
 	candidate, err := inspectStagedServerUpdate(c.options.root, channel)
