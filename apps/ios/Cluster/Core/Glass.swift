@@ -33,11 +33,6 @@ extension View {
         }
     }
 
-    @ViewBuilder
-    func minimizingTabBar() -> some View {
-        if #available(iOS 26.0, *) { tabBarMinimizeBehavior(.onScrollDown) } else { self }
-    }
-
     /// The ambient backdrop behind a screen's lists and scroll views.
     func clusterScreen() -> some View {
         scrollContentBackground(.hidden).background(ClusterBackdrop())

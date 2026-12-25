@@ -69,7 +69,6 @@ struct MainTabView: View {
             ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
                 .badge(model.chatUnread + model.ticketsWaiting)
         }
-        .minimizingTabBar()
         .task { model.startSession() }
         // A link opens in the first window to take it.
         .onChange(of: model.tab, initial: true) { if let asked = model.tab { model.tab = nil; deepLink = nil; tab = asked } }
