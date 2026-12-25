@@ -65,6 +65,7 @@ struct SplitStack<List: View, Placeholder: View>: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .background(ClusterBackdrop())
     }
 }
 

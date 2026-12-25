@@ -296,7 +296,8 @@ final class AppModel {
         guard phase == .ready, let api else { return }
         if let chat = try? await api.get("/api/chat/summary", as: ChatSummary.self) { if chatUnread != chat.total { chatUnread = chat.total } }
         if let summary = try? await api.get("/api/notifications/summary", as: NotificationSummary.self) {
-            try? await UNUserNotificationCenter.current().setBadgeCount(summary.summary.unread)
+            // Not waited for: without permission to show badges this can never answer.
+            Task { try? await UNUserNotificationCenter.current().setBadgeCount(summary.summary.unread) }
         }
         do {
             let tickets = try await api.get("/api/studio/tickets/summary", as: TicketSummary.self)
