@@ -9,9 +9,9 @@ import (
     "testing"
 )
 
-func TestPerformanceDashboardDefaultsVisibleAndRemembersChoice(t *testing.T) {
-    if !nativePerformanceEnabled(nativePanelPreferences{}) {
-        t.Fatal("performance panel must be visible on first run")
+func TestPerformanceStaysOutOfTheWayAndRemembersChoice(t *testing.T) {
+    if nativePerformanceEnabled(nativePanelPreferences{}) {
+        t.Fatal("performance must be hidden until it's asked for")
     }
     disabled := false
     enabled := true
@@ -22,8 +22,8 @@ func TestPerformanceDashboardDefaultsVisibleAndRemembersChoice(t *testing.T) {
         t.Fatal("explicitly enabled dashboard must remain visible")
     }
     root := t.TempDir()
-    if !nativePerformanceEnabled(loadNativePanelPreferences(root)) {
-        t.Fatal("missing native preferences should show dashboard")
+    if nativePerformanceEnabled(loadNativePanelPreferences(root)) {
+        t.Fatal("missing native preferences should leave performance hidden")
     }
     for _, visible := range []bool{false, true} {
         prefs := nativePanelPreferences{Configured: true, PerformanceView: &visible}
@@ -40,10 +40,4 @@ func TestPerformanceDashboardDefaultsVisibleAndRemembersChoice(t *testing.T) {
             t.Fatalf("persisted preference mismatch, got %#v", fields["performanceView"])
         }
     }
-}
-
-func TestPerformancePreferenceLegacyMissingFieldDefaultsVisible(t *testing.T) {
-    var prefs nativePanelPreferences
-    if err := json.Unmarshal([]byte(`{"configured":true,"darkMode":true}`), &prefs); err != nil { t.Fatal(err) }
-    if !nativePerformanceEnabled(prefs) { t.Fatal("legacy preferences should receive visible dashboard") }
 }

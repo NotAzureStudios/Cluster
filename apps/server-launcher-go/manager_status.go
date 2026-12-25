@@ -325,7 +325,7 @@ func formatBytesCompact(value uint64) string {
 // serviceFailure is why Cluster's last start failed, in the log's own words, or
 // "" when it was stopped on purpose or the log doesn't say.
 func serviceFailure(logPath string) string {
-	file, err := os.Open(logPath)
+	file, err := openShared(logPath)
 	if err != nil { return "" }
 	defer file.Close()
 	if info, err := file.Stat(); err == nil && info.Size() > 64*1024 { _, _ = file.Seek(info.Size()-64*1024, 0) }

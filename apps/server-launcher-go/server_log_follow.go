@@ -26,7 +26,7 @@ func followServerLog(path string, stop <-chan struct{}, emit func(string)) {
 	defer closeFile()
 	for {
 		if file == nil {
-			if opened, err := os.Open(path); err == nil {
+			if opened, err := openShared(path); err == nil {
 				file, offset, partial = opened, 0, ""
 				if info, err := file.Stat(); err == nil && first && info.Size() > followStartBytes {
 					offset, _ = file.Seek(info.Size()-followStartBytes, io.SeekStart)
