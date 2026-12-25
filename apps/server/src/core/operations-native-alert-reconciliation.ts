@@ -19,11 +19,11 @@ export async function findUnreconciledNativeEvents(prisma: any, events: readonly
 }
 
 const TITLE: Record<string, string> = {
-  gateway: "Native web gateway failure",
-  "api-process": "Native API process failure",
-  "api-dependencies": "Native API dependency readiness failure",
-  "native-host": "Native Cluster host failure",
-  "network-deployment": "Native network deployment requires attention",
+  gateway: "The web address stopped answering",
+  "api-process": "Part of Cluster stopped and was restarted",
+  "api-dependencies": "The database or storage stopped answering",
+  "native-host": "Cluster stopped unexpectedly",
+  "network-deployment": "A network change needs a look",
 };
 
 export async function reconcileNativeEmergencyEvents(input: {

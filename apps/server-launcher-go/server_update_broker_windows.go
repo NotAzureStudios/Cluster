@@ -452,7 +452,7 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 			}
 			current := readWebUpdateStatus(root)
 			if current.State != "recovered" && current.State != "blocked" {
-				_ = publishWebUpdateStatus(root, webServerUpdateStatus{OK:false, State:"failed",
+				_ = publishWebUpdateStatus(root, webServerUpdateStatus{OK:false, State:"failed", Step:"Starting",
 					Message:"The update could not start: " + err.Error()})
 			}
 		}

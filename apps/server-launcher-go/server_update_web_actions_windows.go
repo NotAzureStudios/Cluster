@@ -26,9 +26,14 @@ type webServerUpdateStatus struct {
  SHA256 string `json:"sha256,omitempty"`
  ManualReleaseURL string `json:"manualReleaseUrl,omitempty"`
  InstallSupported bool `json:"installSupported"`
+ // InstallBlocker says why a downloaded update can't install, before the night
+ // it was meant to.
+ InstallBlocker string `json:"installBlocker,omitempty"`
  Step string `json:"step,omitempty"`
  Progress int `json:"progress,omitempty"`
  FailedSequence int `json:"failedSequence,omitempty"`
+ // WentBack marks a version someone chose to go back from, not a failed update.
+ WentBack bool `json:"wentBack,omitempty"`
  UpdatedAt string `json:"updatedAt"`
 }
 func webUpdateRuntimeFile(root,name string)string{
@@ -119,6 +124,18 @@ func queueBrokerSignedServerUpdate(root string) (webServerUpdateStatus,error) {
 	return status,nil
 }
 
+// updateInstallBlocker checks everything an install needs without starting one:
+// the updater service, the Cluster service, room for the backup, and nothing
+// left over from an earlier update.
+func updateInstallBlocker(root string)string{
+ if err:=requireOwnedUpdateBroker(root);err!=nil{return "The updater isn't set up on this server. Open Cluster Server there and choose Fix it."}
+ if err:=requireOwnedClusterUpdateService(root);err!=nil{return "Cluster isn't running as this server's Windows service."}
+ if _,err:=os.Lstat(updateBrokerDispatchPath(root));err==nil{return "An earlier update never finished. Open Cluster Server on the server and choose Fix it."}
+ if candidate,err:=inspectStagedServerUpdate(root,"main");err==nil{
+  if err:=ensureNativeServerUpdateDiskSpace(root,candidate.Size);err!=nil{return strings.ToUpper(err.Error()[:1])+err.Error()[1:]+"."}
+ }
+ return ""
+}
 func runWebServerUpdateAction(root,action string)error{
  if action!="check" && action!="stage" && action!="status" && action!="install"{return fmt.Errorf("unsupported Web Server update action")}
  if err:=validateManagedRepairRoot(root);err!=nil{return err}
@@ -177,13 +194,8 @@ func runWebServerUpdateAction(root,action string)error{
   if pending && state.State!="installing" && state.State!="blocked" && state.State!="recovered" {state.State="queued";state.Message="Signed update awaits native broker claim or is being applied."}
   state.InstallSupported=false
   if !pending && (state.State=="verified" || state.State=="recovered") {
-    if err:=requireOwnedUpdateBroker(root);err==nil {
-      if err:=requireOwnedClusterUpdateService(root);err==nil{
-        state.InstallSupported=true
-      }
-    } else {
-      state.Message+=" Protected Update Broker is not provisioned or running."
-    }
+    state.InstallBlocker=updateInstallBlocker(root)
+    state.InstallSupported=state.InstallBlocker==""
   }
   return printWebUpdateStatus(state)
  case "stage":

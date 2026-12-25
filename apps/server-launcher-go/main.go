@@ -65,6 +65,8 @@ func main() {
  brokerRemove := flag.Bool("update-broker-remove", false, "remove stopped protected Windows Update Broker")
  brokerService := flag.Bool("update-broker-service", false, "internal: run privileged broker under Windows SCM")
 	clearUpdate := flag.Bool("update-clear", false, "clear an update that never finished, with administrator approval")
+	goBack := flag.Bool("go-back", false, "go back to the version before the last update, with administrator approval")
+	goBackApply := flag.Bool("go-back-apply", false, "internal: go back a version from the updater's folder")
 	serviceControl := flag.String("service-control", "", "start, stop or restart the Windows Service with administrator approval")
 	updateChannel := flag.String("update-channel", "main", "signed Server update channel to inspect (main or development)")
 	webUpdateAction := flag.String("web-server-update", "", "internal: authenticated Web update check/stage/status; never install")
@@ -89,6 +91,17 @@ func main() {
 		if err != nil { fatal(err) }
 		if relaunched { return }
 		if err := clearStaleServerUpdate(root); err != nil { fatal(err) }
+		return
+	}
+	if *goBack || *goBackApply {
+		if *goBackApply {
+			if err := runGoBack(root); err != nil { fatal(err) }
+			return
+		}
+		relaunched, err := ensureWindowsAdministrator()
+		if err != nil { fatal(err) }
+		if relaunched { return }
+		if err := beginGoBack(root); err != nil { fatal(err) }
 		return
 	}
 	if *brokerInstall || *brokerRemove || *brokerService {

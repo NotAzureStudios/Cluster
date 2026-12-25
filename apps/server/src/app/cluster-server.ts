@@ -50,6 +50,7 @@ import { registerNoteLiveRoutes } from "../domains/library/note-live-routes.js";
 import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-routes.js";
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
 import { registerMetaDiagnosticsRoutes } from "../domains/admin/meta-diagnostics-routes.js";
+import { registerServerOverviewRoutes } from "../domains/admin/server-overview-routes.js";
 import { registerDataRetentionRoutes } from "../domains/legal/data-retention-routes.js";
 import { registerPublicLegalRoutes } from "../domains/legal/public-legal-routes.js";
 import { registerStudioSystemsRoutes } from "../domains/studio-systems/studio-systems-routes.js";
@@ -175,7 +176,8 @@ import { ClusterAccelerationRuntime, type ClusterAccelerationMode } from "../cor
 import { runtimeAccessModeFromEnvironment } from "../core/runtime-access-state.js";
 import { mayRunBackgroundMutation } from "../core/operations-background-mode.js";
 import { createMediaWorkerSupervisor } from "./media-worker-supervisor.js";
-import { serverAutoUpdateTick } from "../core/server-auto-update.js";
+import { latestServerUpdateStatus, serverAutoUpdateTick, serverUpdateNotice } from "../core/server-auto-update.js";
+import { createServerOverviewRuntime, serverInUse } from "../core/server-overview.js";
 import { removeEmptyProjectFolders } from "../domains/library/library-empty-project-folders.js";
 const RUNTIME_CONFIG = loadRuntimeConfig();
 const { clusterVersion: CLUSTER_VERSION, runtimeProfile: RUNTIME_PROFILE, bootWorkspaceRoot: BOOT_WORKSPACE_ROOT, bootConfigFilePath: BOOT_CONFIG_FILE_PATH, bootSettings: BOOT_SETTINGS, webOrigin: WEB_ORIGIN, configuredCorsOrigins: CONFIGURED_CORS_ORIGINS, sessionCookie: SESSION_COOKIE, sessionDays: SESSION_DAYS, sessionSecure: SESSION_SECURE, rateLimitEnabled: RATE_LIMIT_ENABLED, authRequired: AUTH_REQUIRED, devLoginEnabled: DEV_LOGIN_ENABLED, requestTimeoutMs: REQUEST_TIMEOUT_MS, apiRateLimitMax: API_RATE_LIMIT_MAX, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, authRateLimitMax: AUTH_RATE_LIMIT_MAX, sessionIdleHours: SESSION_IDLE_HOURS, sessionMaxPerUser: SESSION_MAX_PER_USER, securityHeadersEnabled: SECURITY_HEADERS_ENABLED, requireMutationOrigin: REQUIRE_MUTATION_ORIGIN, requireDiscordLink: REQUIRE_DISCORD_LINK, uploadLimitBytes: UPLOAD_LIMIT_BYTES, avatarUploadLimitBytes: AVATAR_UPLOAD_LIMIT_BYTES, allowExecutableUploads: ALLOW_EXECUTABLE_UPLOADS, backupVerifyAfterCreate: BACKUP_VERIFY_AFTER_CREATE, sessionSecret: SESSION_SECRET, authSecret: AUTH_SECRET } = RUNTIME_CONFIG;
@@ -648,6 +650,19 @@ await registerServerRequestInfrastructure({
   requestUserAgent,
 });
 registerIdempotencyHooks(app, prisma as any);
+function publishIncidentNotifications(records: any[]) {
+  for (const userId of new Set(records.map((record) => String(record.userId)))) notificationService.invalidateSummary(userId);
+  notificationService.publishRecords(records);
+}
+const serverOverview = createServerOverviewRuntime({
+  prisma, dataRoot: DATA_ROOT, version: CLUSTER_VERSION,
+  drives: () => [DATA_ROOT, DATA_LAYOUT.libraryRoot, DATA_LAYOUT.backupsRoot],
+  readSettings: () => readSettings(),
+  recoveryReadiness: () => recoveryReadiness(),
+  updateNotice: async () => serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings()),
+  requestErrors: () => runtimeTelemetry.snapshot().requests.errors,
+});
+registerServerOverviewRoutes({ app, authorization, overview: serverOverview, clusterVersion: CLUSTER_VERSION });
 registerMetaDiagnosticsRoutes({
   app,
   clusterVersion: CLUSTER_VERSION,
@@ -1482,12 +1497,7 @@ export async function startClusterServer() {
             // Failure of the durable write is visible to the BackgroundTaskRegistry,
             // which backs off and retries. No duplicate event or inbox on retry.
             await reconcileDependencyIncidents({ prisma, candidates,
-              onCommitted: (records) => {
-                for (const userId of new Set(records.map((record: any) => String(record.userId)))) {
-                  notificationService.invalidateSummary(userId);
-                }
-                notificationService.publishRecords(records);
-              },
+              onCommitted: publishIncidentNotifications,
             });
           }
         }
@@ -1503,12 +1513,7 @@ export async function startClusterServer() {
       backgroundTasks.scheduleAdaptive("operations-incident-alert-escalation", 120_000, async () => {
         const nextDelayMs = operationsCadenceMilliseconds("operationsEscalationIntervalMinutes", (await readSettings()).operationsEscalationIntervalMinutes);
         if (!backgroundMutationPermitted()) return { nextDelayMs };
-        await reconcileIncidentEscalations({ prisma, onCommitted: (records) => {
-          for (const userId of new Set(records.map((record: any) => String(record.userId)))) {
-            notificationService.invalidateSummary(userId);
-          }
-          notificationService.publishRecords(records);
-        } });
+        await reconcileIncidentEscalations({ prisma, onCommitted: publishIncidentNotifications });
         return { nextDelayMs };
       }, { runImmediately: false, maxBackoffMs: 15 * 60_000, slowTaskMs: 15_000, workloadClass: "maintenance" });
       // Native Host and Launcher write this spool even while the database or
@@ -1525,12 +1530,7 @@ export async function startClusterServer() {
           // from permanently starving newer events behind old duplicates.
           const pending = await findUnreconciledNativeEvents(prisma, journal.events);
           if (pending.length) await reconcileNativeEmergencyEvents({ prisma, events: pending,
-            onCommitted: (records) => {
-              for (const userId of new Set(records.map((record: any) => String(record.userId)))) {
-                notificationService.invalidateSummary(userId);
-              }
-              notificationService.publishRecords(records);
-            },
+            onCommitted: publishIncidentNotifications,
           });
         }
         await resolveSelfEvidentNativeIncidents({ prisma, processStartedAt: new Date(Date.now() - process.uptime() * 1000) });
@@ -1563,7 +1563,14 @@ export async function startClusterServer() {
       backgroundTasks.scheduleAdaptive("server-auto-update", 5 * 60 * 1000, async () => !backgroundMutationPermitted() ? { nextDelayMs: 15 * 60 * 1000 } : serverAutoUpdateTick({
         dataRoot: DATA_ROOT, readSettings: () => readSettings(), log: app.log,
         logSecurityEvent: (event) => logSecurityEvent(event),
+        inUse: () => serverInUse(prisma),
+        report: (problem) => reconcileDependencyIncidents({ prisma,
+          candidates: [{ key: "server-update", status: problem ? "failed" : "recovered", summary: (problem || "").slice(0, 300) }],
+          onCommitted: publishIncidentNotifications }),
       }), { runImmediately: false, maxBackoffMs: 6 * 60 * 60 * 1000, slowTaskMs: 30_000, workloadClass: "maintenance" });
+      // The one status the Server Manager, web and iPhone app share.
+      backgroundTasks.scheduleAdaptive("server-overview", 60_000, async () => { await serverOverview.refresh(); return { nextDelayMs: 60_000 }; },
+        { runImmediately: true, maxBackoffMs: 10 * 60_000, slowTaskMs: 30_000, workloadClass: "maintenance" });
       backgroundTasks.scheduleAdaptive("storage-browser-upload-probe", 15 * 60 * 1000, async () => {
         if (!backgroundMutationPermitted()) return { nextDelayMs: 15 * 60 * 1000 };
         await storageRuntime.browserDirectUploadCapability(WEB_ORIGIN);

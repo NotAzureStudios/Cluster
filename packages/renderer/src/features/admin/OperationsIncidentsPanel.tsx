@@ -45,6 +45,7 @@ type DurableIncidentsPayload = { ok: boolean; incidents: OperationsIncident[]; c
 const ALERT_POLICY_LABELS: Record<string, string> = {
   "cluster:dependency:storage": "Storage dependency",
   "cluster:dependency:background-tasks": "Background tasks",
+  "cluster:dependency:server-update": "Server updates",
   "cluster:native:gateway": "Native web gateway",
   "cluster:native:api-process": "Native API process",
   "cluster:native:api-dependencies": "Native API dependencies",

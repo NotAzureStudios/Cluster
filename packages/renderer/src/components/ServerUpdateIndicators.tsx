@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { describeInstallTime, useServerUpdateNotice, type ServerUpdateNotice } from "../core/server-update-notice";
+import { APP_VERSION } from "../core/version";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterIcon } from "./ClusterIcon";
 import "./server-update-indicators.css";
@@ -30,11 +31,27 @@ export function ServerUpdateLine({ onOpenUpdates }: { onOpenUpdates?: () => void
     : <span className="cl-update-line" data-state={updating ? "installing" : notice.state} role="status">{body}</span>;
 }
 
+const SEEN_VERSION = "cluster.server.seenVersion";
+
+/** True once per browser after the version changes, for admins to see what's new. */
+function useJustUpdated() {
+  const [updated, setUpdated] = useState(() => {
+    try {
+      const seen = localStorage.getItem(SEEN_VERSION);
+      if (!seen) localStorage.setItem(SEEN_VERSION, APP_VERSION);
+      return Boolean(seen && seen !== APP_VERSION);
+    } catch { return false; }
+  });
+  const dismiss = () => { try { localStorage.setItem(SEEN_VERSION, APP_VERSION); } catch { /* private window */ } setUpdated(false); };
+  return [updated, dismiss] as const;
+}
+
 /** Across the top when Cluster is about to go offline, or is installing. */
 export function ServerUpdateStrip({ onOpenUpdates }: { onOpenUpdates?: () => void }) {
   const { notice, updating } = useServerUpdateNotice();
   const now = useNow();
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [justUpdated, dismissUpdated] = useJustUpdated();
   if (!notice || updating) return null;
   if (notice.state === "installing") return <div className="cl-update-strip" data-state="installing" role="status">
     <span className="cl-update-strip__spin" aria-hidden="true" />
@@ -51,6 +68,12 @@ export function ServerUpdateStrip({ onOpenUpdates }: { onOpenUpdates?: () => voi
     <span><strong>The Server update needs attention.</strong> {notice.message || ""}</span>
     <ClusterButton variant="secondary" size="compact" onClick={onOpenUpdates}>Open updates</ClusterButton>
     <ClusterButton variant="quiet" size="compact" onClick={() => setDismissed("attention")}>Later</ClusterButton>
+  </div>;
+  if (justUpdated && notice.admin && onOpenUpdates) return <div className="cl-update-strip" data-state="updated" role="status">
+    <ClusterIcon name="check" />
+    <span><strong>Cluster is now {APP_VERSION}.</strong></span>
+    <ClusterButton variant="secondary" size="compact" onClick={() => { dismissUpdated(); onOpenUpdates(); }}>What's new</ClusterButton>
+    <ClusterButton variant="quiet" size="compact" onClick={dismissUpdated}>Got it</ClusterButton>
   </div>;
   return null;
 }

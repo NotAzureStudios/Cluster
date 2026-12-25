@@ -11,7 +11,7 @@ import { deliverIncidentAlert } from "./operations-incident-alert-routing.js";
  * be committed while the authoritative database is available.
  */
 export type DependencyIncidentCandidate = {
-  key: "storage" | "background-tasks";
+  key: "storage" | "background-tasks" | "server-update";
   status: "failed" | "recovered";
   summary: string;
 };
@@ -49,8 +49,9 @@ export class SustainedDependencyIncidentDetector {
 }
 
 const descriptions = {
-  storage: { title: "Critical storage dependency failure", severity: "critical" },
-  "background-tasks": { title: "Background task execution is degraded", severity: "high" },
+  storage: { title: "Cluster can't write to its storage", severity: "critical" },
+  "background-tasks": { title: "Background work is failing", severity: "high" },
+  "server-update": { title: "Cluster couldn't update", severity: "high" },
 } as const;
 
 /** Serialized in the caller's scheduler; DB uniqueness still fences cross-process races. */
@@ -76,7 +77,7 @@ export async function reconcileDependencyIncidents(input: {
           if (!existing || !["open", "monitoring"].includes(existing.status)) return { action: "unchanged", notices: [] };
           const claim = await tx.operationsIncident.updateMany({ where: { id: existing.id, status: { in: ["open", "monitoring"] } }, data: { status: "resolved", resolvedAt: now } });
           if (claim.count !== 1) return { action: "unchanged", notices: [] };
-          await tx.operationsIncidentTimeline.create({ data: { incidentId: existing.id, kind: "resolution", message: "The dependency returned to healthy status in two consecutive checks. Verify recovery before closing.", correlationId: key } });
+          await tx.operationsIncidentTimeline.create({ data: { incidentId: existing.id, kind: "resolution", message: candidate.key === "server-update" ? "Updates are working again." : "The dependency returned to healthy status in two consecutive checks. Verify recovery before closing.", correlationId: key } });
           return { action: "resolved", notices: [] };
         }
         if (existing && !["resolved", "closed"].includes(existing.status)) return { action: "unchanged", notices: [] };

@@ -1539,6 +1539,7 @@ func (c *windowsServerController) startWorker(ctx context.Context, forceRepair b
 		return
 	}
 	c.setActivity("Preparing application dependencies")
+	applyRequestedRestore(ctx, options.root, node, env, func(message string) { fmt.Println(message) })
 	if err := prepareApplicationContext(ctx, options.root, node, npm, env, forceRepair); err != nil {
 		cleanupRuntimes()
 		if ctx.Err() != nil {

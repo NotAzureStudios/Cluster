@@ -461,34 +461,21 @@ func runWindowsService(root string) error {
 }
 var errServiceHostUnexpectedExit = errors.New("Cluster Host exited without an SCM stop request")
 
-// Retry only AFTER a fully ready Host unexpectedly exits. Startup failures,
-// migration errors, network setup failures and deliberate stops never qualify.
-func serviceHostRecoveryDelay(err error, retries int) (time.Duration, bool) {
-	if !errors.Is(err, errServiceHostUnexpectedExit) {
-		return 0, false
-	}
-	switch retries {
-	case 0:
-		return 5 * time.Second, true
-	case 1:
-		return 20 * time.Second, true
-	default:
-		return 0, false
-	}
-}
-
 func runServiceManaged(ctx context.Context, root string, onReady func()) error {
-	reachedReady := false
+	var readyAt time.Time
 	notifyReady := func() {
-		reachedReady = true
+		readyAt = time.Now()
+		_ = os.Remove(serviceRecoveryPath(root))
 		if onReady != nil {
 			onReady()
 		}
 	}
+	defer os.Remove(serviceRecoveryPath(root))
+	_ = os.Remove(serviceRecoveryPath(root))
 	err := runServiceManagedOnce(ctx, root, notifyReady)
 	// Only a failed FIRST BOOT can trigger network-config rollback, never a
 	// later crash and never an intentional SCM stop. One guarded retry maximum.
-	if err != nil && !reachedReady && ctx.Err() == nil {
+	if err != nil && readyAt.IsZero() && ctx.Err() == nil {
 		restored, rollbackErr := rollbackNativeNetworkDeployment(root)
 		if rollbackErr != nil {
 			recordLauncherEmergency(root, nativealerts.NetworkRollbackBlocked)
@@ -499,15 +486,19 @@ func runServiceManaged(ctx context.Context, root string, onReady func()) error {
 			err = runServiceManagedOnce(ctx, root, notifyReady)
 		}
 	}
-	// Only a previously ready Host can qualify for crash recovery. The budget
-	// is fixed for this entire service lifetime, not reset by short uptimes.
-	for retries := 0; reachedReady && err != nil && ctx.Err() == nil; retries++ {
-		delay, allowed := serviceHostRecoveryDelay(err, retries)
-		if !allowed {
-			break
+	// A Server that never came up fails the service, so an update or a bad
+	// setting is reported rather than retried. One that was running and
+	// crashed is started again until it stays up or someone stops it.
+	crashedAt := time.Now()
+	for attempt := 0; !readyAt.IsZero() && err != nil && ctx.Err() == nil; attempt++ {
+		if readyAt.After(crashedAt) {
+			if time.Since(readyAt) >= serviceRecoverySettled { attempt = 0 }
+			crashedAt = time.Now()
 		}
+		delay := serviceRecoveryDelay(attempt)
 		recordLauncherEmergency(root, nativealerts.HostUnexpectedExit)
-		fmt.Fprintf(os.Stderr, "Cluster Host crashed after readiness; recovery attempt %d/2 in %s.\n", retries+1, delay)
+		writeServiceRecovery(root, serviceRecoveryState{Attempt: attempt + 1, Since: crashedAt, NextAt: time.Now().Add(delay)})
+		serviceLogNote(root, fmt.Sprintf("Cluster stopped unexpectedly (%v). Starting it again in %s, attempt %d.", err, delay, attempt+1))
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -515,15 +506,17 @@ func runServiceManaged(ctx context.Context, root string, onReady func()) error {
 			return nil
 		case <-timer.C:
 		}
-		reachedReady = false
 		err = runServiceManagedOnce(ctx, root, notifyReady)
-		// No loops for repeated boot failures, migration errors, or a host
-		// that never confirmed API and web readiness after this attempt.
-		if !reachedReady {
-			return err
-		}
 	}
 	return err
+}
+
+// serviceLogNote adds a line to the service's log while no Host is running.
+func serviceLogNote(root, message string) {
+	file, err := openNativeLineLogWriter(filepath.Join(root, "data", "system", "logs", "windows-service.log"), 32*1024*1024, 4)
+	if err != nil { return }
+	defer file.Close()
+	fmt.Fprintf(file, "%s %s\n", time.Now().Format(time.RFC3339), redactNativeLogLine(message))
 }
 
 func runServiceManagedOnce(ctx context.Context, root string, onReady func()) error {
@@ -575,6 +568,7 @@ func runServiceManagedOnce(ctx context.Context, root string, onReady func()) err
 		return err
 	}
 	defer cleanupRuntimes()
+	applyRequestedRestore(ctx, root, node, env, write)
 	if err = prepareApplicationContext(ctx, root, node, npm, env, false); err != nil {
 		write("Application preparation failed: " + err.Error())
 		return err

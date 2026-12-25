@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const out = mkdtempSync(path.join(tmpdir(), 'cluster-auto-update-'));
 const built = buildSync({ entryPoints: [path.join(root, 'apps/server/src/core/server-auto-update.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
 writeFileSync(path.join(out, 'auto-update.mjs'), built.outputFiles[0].text);
-const { inServerUpdateWindow, serverAutoUpdateTick, serverUpdateNotice } = await import(pathToFileURL(path.join(out, 'auto-update.mjs')).href);
+const { inServerUpdateWindow, serverAutoUpdateTick, serverUpdateNotice, serverUpdateProblem } = await import(pathToFileURL(path.join(out, 'auto-update.mjs')).href);
 rmSync(out, { recursive: true, force: true });
 
 let n = 0;
@@ -99,7 +99,8 @@ await check('the notice names each state', () => {
   assert.equal(scheduled.installAt, '2026-11-23T08:00:00.000Z');
   assert.equal(at({ state: 'verified' }, studio, night).installAt, new Date(night).toISOString());
   assert.equal(at({ state: 'verified' }, { ...studio, serverAutoUpdate: false }).state, 'ready');
-  assert.equal(at({ state: 'verified', installSupported: false }).state, 'ready');
+  assert.equal(at({ state: 'verified', installSupported: false }).state, 'attention');
+  assert.equal(at({ state: 'recovered', wentBack: true }).state, 'none');
   for (const state of ['blocked', 'failed', 'recovered']) assert.equal(at({ state }).state, 'attention');
 });
 await check('the launcher, route and app shell carry the notice', () => {
@@ -110,6 +111,45 @@ await check('the launcher, route and app shell carry the notice', () => {
   assert.match(shell, /<ServerUpdateStrip /);
   assert.match(shell, /<ServerUpdatingScreen \/>/);
   assert.match(read('packages/renderer/src/components/AppVersionFooter.tsx'), /<ServerUpdateLine /);
+});
+await check('the install waits while people are working, but not for more than three nights', async () => {
+  const waiting = harness({ state: 'verified', sequence: 10, updatedAt: new Date(night - HOUR).toISOString() }, { latest: { sequence: 10 } });
+  waiting.deps.inUse = async () => 'Someone is working.';
+  assert.deepEqual(await serverAutoUpdateTick(waiting.deps), { nextDelayMs: 5 * MIN });
+  assert.deepEqual(waiting.calls, ['status', 'check']);
+  const quiet = harness({ state: 'verified', sequence: 10, updatedAt: new Date(night - HOUR).toISOString() }, { latest: { sequence: 10 } });
+  quiet.deps.inUse = async () => null;
+  await serverAutoUpdateTick(quiet.deps);
+  assert.deepEqual(quiet.calls, ['status', 'check', 'install']);
+  const overdue = harness({ state: 'verified', sequence: 10, updatedAt: new Date(night - 73 * HOUR).toISOString() }, { latest: { sequence: 10 } });
+  overdue.deps.inUse = async () => 'Someone is working.';
+  await serverAutoUpdateTick(overdue.deps);
+  assert.deepEqual(overdue.calls, ['status', 'check', 'install']);
+});
+await check('admins hear why an update failed or cannot install, and when it is fine again', async () => {
+  const problem = (status, failingFor) => serverUpdateProblem({ ok: true, message: 'why', installSupported: true, release: '2.8.1', ...status }, failingFor);
+  for (const state of ['blocked', 'recovered']) assert.equal(problem({ state }), 'why');
+  assert.equal(problem({ state: 'recovered', wentBack: true }), null, 'choosing to go back is not a failure');
+  assert.equal(problem({ state: 'failed', step: 'Starting' }), 'why', 'a failed install is reported at once');
+  assert.equal(problem({ state: 'failed' }), null, 'a failed download retries first');
+  assert.equal(problem({ state: 'failed' }, 7 * HOUR), 'why');
+  assert.match(problem({ state: 'verified', installSupported: false, installBlocker: 'No space.' }), /2\.8\.1 is downloaded but can't install\. No space\./);
+  for (const state of ['installed', 'verified', 'idle']) assert.equal(problem({ state }), null);
+  const heard = [];
+  for (const status of [{ state: 'blocked', message: 'stuck' }, { state: 'installed' }, { state: 'installing' }]) {
+    const { deps } = harness(status);
+    deps.report = async (value) => { heard.push(value); };
+    await serverAutoUpdateTick(deps);
+  }
+  assert.deepEqual(heard, ['stuck', null], 'nothing is reported while an install is moving');
+});
+await check('a release someone went back from is not downloaded again', async () => {
+  const same = harness({ state: 'recovered', wentBack: true, failedSequence: 12 }, { latest: { sequence: 12 } });
+  await serverAutoUpdateTick(same.deps);
+  assert.deepEqual(same.calls, ['status', 'check']);
+  const newer = harness({ state: 'recovered', wentBack: true, failedSequence: 12 }, { latest: { sequence: 13 } });
+  await serverAutoUpdateTick(newer.deps);
+  assert.deepEqual(newer.calls, ['status', 'check', 'stage']);
 });
 await check('a blocked install waits for a person', async () => {
   const { deps, calls } = harness({ state: 'blocked' });

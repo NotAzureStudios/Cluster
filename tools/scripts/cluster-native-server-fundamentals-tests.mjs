@@ -45,10 +45,10 @@ assert.match(logging, /func scanBoundedNativeLines/);
 assert.match(panel, /openNativeLineLogWriter\(logPath, 32\*1024\*1024, 4\)/);
 assert.match(service, /openNativeLineLogWriter\(logPath, 32\*1024\*1024, 4\)/);
 assert.match(service, /errServiceHostUnexpectedExit/);
-assert.match(service, /serviceHostRecoveryDelay\(err, retries\)/);
-assert.match(service, /case 0:[\s\S]*?5 \* time.Second/);
-assert.match(service, /case 1:[\s\S]*?20 \* time.Second/);
-assert.match(service, /if !reachedReady \{/);
+// A Server that was running and crashed is always started again; one that never
+// came up fails the service, so the updater can put the previous version back.
+assert.match(service, /for attempt := 0; !readyAt\.IsZero\(\) && err != nil && ctx\.Err\(\) == nil; attempt\+\+/);
+assert.match(service, /serviceRecoveryDelay\(attempt\)/);
 
 const offline = source("apps/server-launcher-go/offline_diagnostics.go");
 const provision = source("apps/server-launcher-go/service_provision_windows.go");

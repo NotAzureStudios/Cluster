@@ -7,3 +7,7 @@
 .server-update__bar > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
 .server-update__note { margin: 0; }
 .server-update__note.is-warn { color: var(--warning, #f5a524); }
+.server-update__notes summary { cursor: pointer; font-weight: 600; }
+.server-update__notes h3 { margin: 10px 0 2px; font-size: var(--cluster-font-size-sm, 13px); }
+.server-update__notes ul { margin: 6px 0 0; padding-left: 18px; }
+.server-update__notes li { margin: 2px 0; }

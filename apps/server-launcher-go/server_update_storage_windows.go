@@ -56,7 +56,7 @@ func ensureNativeServerUpdateDiskSpace(root string,installerBytes int64)error{
  )
  if ok==0{return fmt.Errorf("cannot verify update recovery space: %w",winErr)}
  if available<uint64(required){
-  return fmt.Errorf("not enough free space for verified native Server recovery: require at least %d MiB, available %d MiB",required/(1024*1024),available/(1024*1024))
+  return fmt.Errorf("updating needs %.1f GB free for its backup, and there's %.1f GB",float64(required)/(1<<30),float64(available)/(1<<30))
  }
  return nil
 }

@@ -15,12 +15,35 @@ type ServerUpdateStatus = {
   release?: string;
   sequence?: number;
   installSupported?: boolean;
+  installBlocker?: string;
+  wentBack?: boolean;
   step?: string;
   progress?: number;
   updatedAt?: string;
 };
 
 const ACTIVE = ["staging", "queued", "installing"];
+
+type ReleaseNotes = { version: string; publishedAt: string | null; changes: string[] };
+
+/** What a waiting update brings, or what this version brought. */
+function WhatsNew({ to }: { to?: string }) {
+  const [releases, setReleases] = useState<ReleaseNotes[]>([]);
+  useEffect(() => {
+    let live = true;
+    void api<{ releases: ReleaseNotes[] }>(`/api/admin/server-updates/notes${to ? `?to=${encodeURIComponent(to)}` : ""}`)
+      .then((data) => { if (live) setReleases(data.releases); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [to]);
+  if (!releases.length) return null;
+  return <details className="server-update__notes" open={Boolean(to)}>
+    <summary>What's new{to ? "" : ` in ${releases[0].version}`}</summary>
+    {releases.map((release) => <div key={release.version}>
+      {releases.length > 1 ? <h3>{release.version}</h3> : null}
+      <ul>{release.changes.map((change) => <li key={change}>{change}</li>)}</ul>
+    </div>)}
+  </details>;
+}
 
 async function authorize(title: string, pinConfigured: boolean) {
   return pinConfigured
@@ -112,9 +135,10 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
 
   const state = status?.state || "idle";
   const installing = state === "queued" || state === "installing" || restarting;
-  const ready = (state === "verified" || state === "recovered") && status?.installSupported;
-  const tone = state === "installed" ? "success" : state === "recovered" || state === "blocked" || state === "failed" ? "warning" : "neutral";
-  const label = restarting ? "Restarting" : ({ installed: "Up to date", installing: "Installing", queued: "Starting", verified: "Ready to install", staging: "Downloading", recovered: "Rolled back", blocked: "Needs attention", failed: "Failed" } as Record<string, string>)[state] || "Updates";
+  const ready = (state === "verified" || (state === "recovered" && !status?.wentBack)) && status?.installSupported;
+  const tone = state === "installed" ? "success" : state === "recovered" && status?.wentBack ? "neutral" : state === "recovered" || state === "blocked" || state === "failed" ? "warning" : "neutral";
+  const wentBack = state === "recovered" && status?.wentBack;
+  const label = restarting ? "Restarting" : wentBack ? "Went back" : ({ installed: "Up to date", installing: "Installing", queued: "Starting", verified: "Ready to install", staging: "Downloading", recovered: "Rolled back", blocked: "Needs attention", failed: "Failed" } as Record<string, string>)[state] || "Updates";
   const percent = restarting ? 85 : status?.progress || (state === "queued" ? 2 : 0);
 
   return (
@@ -144,9 +168,10 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
         </ClusterButton> : <ClusterButton variant="secondary" busy={busy} disabled={busy || state === "staging"} onClick={() => void check()}>
           Check for updates
         </ClusterButton>}
-        {(state === "verified" || state === "recovered") && !status?.installSupported ? <span className="muted">One-time setup: on the server, open Cluster Server and choose Yes when it offers to finish setting up updates. After that, Install works from here.</span> : null}
+        {state === "verified" && status?.installBlocker ? <span className="muted">{status.installBlocker}</span> : null}
       </div> : null}
       {error ? <p className="muted tight" role="status">{error}</p> : null}
+      {!installing ? <WhatsNew to={available?.release || (state === "verified" ? status?.release : undefined)} /> : null}
     </section>
   );
 }

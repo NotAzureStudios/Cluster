@@ -252,7 +252,9 @@ func (w *updateProgressWindow) tick() {
 		w.lastKey = key
 		w.lastChange = time.Now()
 	}
-	if status.Release != "" {
+	if status.WentBack && status.State == "installing" {
+		w.setText(w.title, "Going back to "+status.Release)
+	} else if status.Release != "" && !status.WentBack {
 		w.setText(w.title, "Updating Cluster to "+status.Release)
 	}
 	switch status.State {
@@ -260,6 +262,10 @@ func (w *updateProgressWindow) tick() {
 		w.finish(firstNonEmpty(status.Message, "Cluster "+status.Release+" is installed and running."), true)
 		return
 	case "blocked", "failed", "recovered":
+		if status.WentBack && status.State == "recovered" {
+			w.finish(status.Message, true)
+			return
+		}
 		w.finish(firstNonEmpty(status.Message, "The update stopped. Cluster kept its backup."), false)
 		return
 	case "queued":

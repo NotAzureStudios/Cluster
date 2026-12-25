@@ -4,7 +4,7 @@
  * Department does not, on its own, grant privileged incident access.
  * Notification Inbox state and incident acknowledgement are separate.
  */
-export const SYSTEM_ALERT_KEYS = ["cluster:dependency:storage", "cluster:dependency:background-tasks", "cluster:native:gateway", "cluster:native:api-process", "cluster:native:api-dependencies", "cluster:native:native-host", "cluster:native:network-deployment"] as const;
+export const SYSTEM_ALERT_KEYS = ["cluster:dependency:storage", "cluster:dependency:background-tasks", "cluster:dependency:server-update", "cluster:native:gateway", "cluster:native:api-process", "cluster:native:api-dependencies", "cluster:native:native-host", "cluster:native:network-deployment"] as const;
 export type SystemAlertKey = typeof SYSTEM_ALERT_KEYS[number];
 export type AlertTargetType = "admins" | "user" | "team" | "department";
 export type AlertRoutingPolicy = {
@@ -21,10 +21,13 @@ const INACTIVE_STATES = ["SUSPENDED", "DISABLED", "LOCKED", "PRIVACY_ERASED"];
 export const ACTIVE_INCIDENT_STATUSES = ["open", "investigating", "mitigating", "monitoring"] as const;
 
 export function defaultAlertPolicy(key: string): AlertRoutingPolicy {
+  // Cluster keeps running on the version it has, so this can wait for morning:
+  // one reminder a day instead of one every ten minutes.
+  const daily = key === "cluster:dependency:server-update";
   return {
     key, enabled: true, recipientType: "admins", recipientId: null,
     escalationType: "admins", escalationId: null,
-    acknowledgeMinutes: 15, reminderMinutes: 10,
+    acknowledgeMinutes: daily ? 1440 : 15, reminderMinutes: daily ? 1440 : 10,
   };
 }
 
@@ -112,7 +115,8 @@ export async function deliverIncidentAlert(tx: any, incident: any, stage: string
     delivered.push(await tx.notificationInboxItem.create({ data: {
       userId, category: "system", priority: incident.severity === "critical" ? "critical" : "high",
       title: stage === "initial" ? incident.title : `${stage === "severity-upgrade" ? "Critical escalation" : stage.startsWith("escalation") ? "Escalation" : "Reminder"}: ${incident.title}`,
-      message: `${stage === "initial" ? "New incident" : stage === "severity-upgrade" ? "Native supervisor reported increased severity" : "Incident remains unacknowledged"}. Review Operations → Incidents.`,
+      // Diagnostics stay out of notifications; the updater's reason is written for people.
+      message: incident.automationKey === "cluster:dependency:server-update" ? String(incident.summary) : `${stage === "severity-upgrade" ? "Native supervisor reported increased severity" : stage === "initial" ? "New incident" : "Incident remains unacknowledged"}. Review Operations → Incidents.`,
       entityType: "operations_incident", entityId: incident.id,
       resourceKind: "operations_incident", resourceId: incident.id,
       tool: "system", signal: "dependency_failure", requiresAction: true,

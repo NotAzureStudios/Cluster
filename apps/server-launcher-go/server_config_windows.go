@@ -188,12 +188,7 @@ type clusterConfigDisk struct {
 	Settings        map[string]any `json:"settings"`
 }
 
-func serverConfigPath(root string) string {
-	if explicit := strings.TrimSpace(os.Getenv("CLUSTER_CONFIG_FILE")); explicit != "" {
-		return explicit
-	}
-	return filepath.Join(root, "data", "system", "config", "cluster.config.json")
-}
+func serverConfigPath(root string) string { return clusterConfigFile(root) }
 
 func loadServerConfig(root string) (clusterConfigDisk, error) {
 	path := serverConfigPath(root)

@@ -12,6 +12,12 @@ export type NativeUpdateStatus = {
   release?: string; sequence?: number; sha256?: string;
   manualReleaseUrl?: string; installSupported: boolean; updatedAt?: string;
   step?: string; progress?: number;
+  /** The release that failed, or that someone went back from. */
+  failedSequence?: number;
+  /** Someone chose to go back a version; nothing failed. */
+  wentBack?: boolean;
+  /** Why the downloaded update can't be installed yet. */
+  installBlocker?: string;
 };
 
 // The native Windows binary owns publisher-signature verification, staging
@@ -85,9 +91,27 @@ export type ServerAutoUpdateDeps = {
   stage?: () => Promise<boolean>;
   /** When the feed was last asked about a release newer than the staged one. */
   feed?: { checkedAt: number };
+  /** Why an overnight restart should wait, or null when nobody would notice. */
+  inUse?: () => Promise<string | null>;
+  /** Tell admins what's wrong with updates, or that nothing is (null). */
+  report?: (problem: string | null) => Promise<unknown>;
+  trouble?: { since: number };
 };
 
 const feedChecks = { checkedAt: 0 };
+const trouble = { since: 0 };
+// People come first, but not forever: after three nights the update installs.
+const LONGEST_WAIT = 3 * 24 * HOUR;
+
+/** What an admin has to hear about, in the updater's own words. Downloads that
+ *  fail are retried on their own, so they count only after six hours of it. */
+export function serverUpdateProblem(status: NativeUpdateStatus, failingFor = 0): string | null {
+  const release = status.release ? `Cluster ${status.release}` : "The update";
+  if (status.state === "blocked" || (status.state === "recovered" && !status.wentBack)) return status.message;
+  if (status.state === "failed" && (status.step || failingFor >= 6 * HOUR)) return status.message;
+  if (status.state === "verified" && !status.installSupported) return `${release} is downloaded but can't install. ${status.installBlocker || "Open Cluster Server on the server and choose Fix it."}`;
+  return null;
+}
 
 // Check the signed main feed, download what's newer, and hand a verified
 // installer to the protected update broker inside the window. The broker
@@ -112,13 +136,16 @@ async function autoUpdateStep(deps: ServerAutoUpdateDeps): Promise<{ nextDelayMs
   const status = await native("status");
   if (!status) return { nextDelayMs: HOUR };
   rememberServerUpdateStatus(status, now);
+  const failing = deps.trouble ?? trouble;
+  failing.since = status.state === "failed" ? failing.since || now : 0;
+  if (!["staging", "queued", "installing"].includes(status.state)) await deps.report?.(serverUpdateProblem(status, failing.since ? now - failing.since : 0));
   if (["staging", "queued", "installing"].includes(status.state)) return { nextDelayMs: 5 * MINUTE };
   // Blocked waits for a person. A rolled-back release is never retried
   // automatically, but a newer release still downloads and installs.
   if (status.state === "blocked") return { nextDelayMs: HOUR };
   if (status.state === "recovered") {
     const newer = await native("check");
-    if (newer?.available) await (deps.stage ?? (() => startNativeUpdateStage(deps.dataRoot)))();
+    if (newer?.available && newer.sequence !== status.failedSequence) await (deps.stage ?? (() => startNativeUpdateStage(deps.dataRoot)))();
     return { nextDelayMs: 6 * HOUR };
   }
   if (status.state === "failed" && now - Date.parse(status.updatedAt || "") < HOUR) return { nextDelayMs: HOUR };
@@ -138,6 +165,11 @@ async function autoUpdateStep(deps: ServerAutoUpdateDeps): Promise<{ nextDelayMs
       }
     }
     if (!status.installSupported || !inServerUpdateWindow(settings, now)) return { nextDelayMs: 5 * MINUTE };
+    const waiting = now - Date.parse(status.updatedAt || "") < LONGEST_WAIT ? await deps.inUse?.() : null;
+    if (waiting) {
+      deps.log.info({ release: status.release, reason: waiting }, "The Server update waits until nobody is working");
+      return { nextDelayMs: 5 * MINUTE };
+    }
     const queued = await native("install");
     if (queued) rememberServerUpdateStatus(queued, now);
     deps.log.info({ release: queued?.release }, "Automatic Server update queued for installation");
@@ -196,11 +228,13 @@ export function serverUpdateNotice(status: (NativeUpdateStatus & { step?: string
   if (status.state === "staging") return { ...base, state: "downloading" };
   if (status.state === "queued" || status.state === "installing") return { ...base, state: "installing", installAt: new Date(now).toISOString() };
   if (status.state === "verified") {
-    if (!status.installSupported || settings.serverAutoUpdate === false) return { ...base, state: "ready" };
+    if (!status.installSupported) return { ...base, state: "attention", message: serverUpdateProblem(status) };
+    if (settings.serverAutoUpdate === false) return { ...base, state: "ready" };
     const window = nextServerUpdateWindow(settings, now);
     if (!window) return { ...base, state: "ready" };
     return { ...base, state: "scheduled", installAt: window.active ? new Date(now).toISOString() : window.startAt };
   }
+  if (status.wentBack && status.state === "recovered") return { ...base, state: "none" };
   if (["blocked", "failed", "recovered", "unavailable", "unknown"].includes(status.state)) return { ...base, state: "attention" };
   return { ...base, state: "none" };
 }
