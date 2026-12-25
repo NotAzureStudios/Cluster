@@ -320,9 +320,11 @@ struct StudioTimelineView: View {
     @Environment(AppModel.self) private var model
     var projectId: String? = nil
     @State private var showPast = false
+    @State private var editing: TimelineItem?
+    @State private var creating = false
 
     var body: some View {
-        Loader(load: { try await model.client.get("/api/timeline/items", as: [TimelineItem].self) }) { items, _ in
+        Loader(load: { try await model.client.get("/api/timeline/items", as: [TimelineItem].self) }) { items, reload in
             let today = Calendar.current.startOfDay(for: .now)
             let scoped = items.filter { projectId == nil || $0.project?.id == projectId }
             let upcoming = scoped.filter { ($0.endsAt ?? $0.startsAt) >= today }.sorted { $0.startsAt < $1.startsAt }
@@ -332,19 +334,28 @@ struct StudioTimelineView: View {
                 if upcoming.isEmpty { EmptyNote(text: "Nothing coming up") }
                 ForEach(months.keys.sorted(), id: \.self) { month in
                     Section(month.formatted(.dateTime.month(.wide).year())) {
-                        ForEach(months[month] ?? []) { TimelineRow(item: $0, showProject: projectId == nil) }
+                        ForEach(months[month] ?? []) { item in
+                            Button { editing = item } label: { TimelineRow(item: item, showProject: projectId == nil) }.tint(.primary)
+                        }
                     }
                 }
                 if showPast && !past.isEmpty {
-                    Section("Past") { ForEach(past.prefix(50)) { TimelineRow(item: $0, showProject: projectId == nil) } }
+                    Section("Past") {
+                        ForEach(past.prefix(50)) { item in
+                            Button { editing = item } label: { TimelineRow(item: item, showProject: projectId == nil) }.tint(.primary)
+                        }
+                    }
                 }
             }
+            .sheet(item: $editing) { item in TimelineItemEditor(itemId: item.id) { await reload() } }
+            .sheet(isPresented: $creating) { TimelineItemEditor(presetProjectId: projectId) { await reload() } }
         }
         .navigationTitle("Timeline")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu { Toggle("Show past", isOn: $showPast) } label: { Image(systemName: "line.3.horizontal.decrease") }
+                Button("New timeline item", systemImage: "plus") { creating = true }
             }
         }
     }

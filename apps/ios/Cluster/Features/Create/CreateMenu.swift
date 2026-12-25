@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Everything the web's Create menu makes, from one button.
 enum CreateKind: String, Identifiable, CaseIterable {
-    case project, card, ticket, bug, event
+    case project, card, ticket, bug, event, timeline, schedule, meeting
 
     var id: String { rawValue }
 
@@ -13,6 +13,9 @@ enum CreateKind: String, Identifiable, CaseIterable {
         case .ticket: "Ticket"
         case .bug: "Bug"
         case .event: "Calendar event"
+        case .timeline: "Timeline item"
+        case .schedule: "Schedule block"
+        case .meeting: "Planning session"
         }
     }
 
@@ -23,11 +26,14 @@ enum CreateKind: String, Identifiable, CaseIterable {
         case .ticket: "ticket"
         case .bug: "ladybug"
         case .event: "calendar.badge.plus"
+        case .timeline: "flag.pattern.checkered"
+        case .schedule: "clock.badge"
+        case .meeting: "person.3"
         }
     }
 
-    static let plan: [CreateKind] = [.project]
-    static let coordinate: [CreateKind] = [.event]
+    static let plan: [CreateKind] = [.project, .timeline]
+    static let coordinate: [CreateKind] = [.event, .schedule, .meeting]
     static let deliver: [CreateKind] = [.card, .ticket, .bug]
 }
 
@@ -65,11 +71,42 @@ struct CreateSheet: View {
         case .ticket: NewTicketView(bug: false)
         case .bug: NewTicketView(bug: true)
         case .event: NewEventView { }
+        case .timeline: TimelineItemEditor()
+        case .schedule: ScheduleBlockEditor()
+        case .meeting: ProjectFirst(title: "New planning session") { projectId in
+            PlanningSessionEditor(projectId: projectId, session: nil) {}
+        }
         }
     }
 }
 
 // MARK: Where new work goes
+
+/// Pick a project, then fill in what needs one.
+struct ProjectFirst<Content: View>: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    @ViewBuilder let content: (String) -> Content
+    @State private var picked: String?
+
+    var body: some View {
+        if let picked {
+            content(picked)
+        } else {
+            NavigationStack {
+                Loader(load: { try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true } }) { projects, _ in
+                    List(projects) { project in
+                        Button(project.name) { picked = project.id }.tint(.primary)
+                    }
+                }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            }
+        }
+    }
+}
 
 /// A project, one of its boards and a column, chosen in that order.
 struct BoardDestination: View {
@@ -378,6 +415,32 @@ private struct ProjectSettingsData: Decodable {
     let tags: [String]?
     let healthNote: String?
     let revision: Int?
+
+    private enum Keys: String, CodingKey { case id, name, description, objective, clientName, status, priority, startDate, targetDate, color, tags, healthNote, revision }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        description = try? c.decodeIfPresent(String.self, forKey: .description)
+        objective = try? c.decodeIfPresent(String.self, forKey: .objective)
+        clientName = try? c.decodeIfPresent(String.self, forKey: .clientName)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        priority = try? c.decodeIfPresent(String.self, forKey: .priority)
+        startDate = try? c.decodeIfPresent(Date.self, forKey: .startDate)
+        targetDate = try? c.decodeIfPresent(Date.self, forKey: .targetDate)
+        color = try? c.decodeIfPresent(String.self, forKey: .color)
+        healthNote = try? c.decodeIfPresent(String.self, forKey: .healthNote)
+        revision = try? c.decodeIfPresent(Int.self, forKey: .revision)
+        // Older servers send tags as a JSON string.
+        if let list = try? c.decodeIfPresent([String].self, forKey: .tags) {
+            tags = list
+        } else if let text = try? c.decodeIfPresent(String.self, forKey: .tags), let data = text.data(using: .utf8) {
+            tags = (try? JSONDecoder().decode([String].self, from: data)) ?? []
+        } else {
+            tags = nil
+        }
+    }
 }
 
 /// A project's name, status, dates, color and notes.
