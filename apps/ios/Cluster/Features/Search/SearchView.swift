@@ -21,7 +21,7 @@ struct SearchView: View {
                 Section(group.title) {
                     ForEach(group.items) { result in
                         if let route = Self.route(result) {
-                            NavigationLink(value: route) { SearchRow(result: result) }
+                            RouteLink(value: route) { SearchRow(result: result) }
                         } else {
                             SearchRow(result: result).opacity(0.6)
                         }

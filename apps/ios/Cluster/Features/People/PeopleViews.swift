@@ -23,7 +23,7 @@ struct PeopleView: View {
                     if let members = groups[key] {
                         Section(key) {
                             ForEach(members.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }) { person in
-                                NavigationLink(value: Route.person(id: person.id)) { PersonRow(person: person) }
+                                RouteLink(value: Route.person(id: person.id)) { PersonRow(person: person) }
                             }
                         }
                     }

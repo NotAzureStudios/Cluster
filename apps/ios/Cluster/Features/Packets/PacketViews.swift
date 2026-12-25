@@ -37,7 +37,7 @@ struct PacketRow: View {
     let packet: Packet
 
     var body: some View {
-        NavigationLink(value: Route.packet(id: packet.id, title: packet.title)) {
+        RouteLink(value: Route.packet(id: packet.id, title: packet.title)) {
             HStack(spacing: 12) {
                 Image(systemName: "shippingbox.fill")
                     .foregroundStyle(Color(hex: packet.metadata?.folderColor) ?? .clusterAccent)
@@ -194,7 +194,7 @@ struct PacketView: View {
                             Label("Complete with your form response", systemImage: "checkmark.seal")
                         }
                     } else if let form = packet.completionForm {
-                        NavigationLink(value: Route.form(key: form.key)) { Label("Fill in \(form.title)", systemImage: "doc.text") }
+                        RouteLink(value: Route.form(key: form.key)) { Label("Fill in \(form.title)", systemImage: "doc.text") }
                     } else {
                         Text("This packet's form isn't available.").font(.cFootnote).foregroundStyle(.secondary)
                     }

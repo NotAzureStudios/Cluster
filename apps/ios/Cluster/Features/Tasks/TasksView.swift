@@ -34,9 +34,10 @@ struct TasksView: View {
     @State private var mode = "tasks"
     @State private var addingEvent = false
     @State private var calendarVersion = 0
+    @State private var path = SplitPath()
 
     var body: some View {
-        NavigationStack {
+        SplitStack(path: $path) {
             Group {
                 if mode == "tasks" { taskList } else { CalendarList().id(calendarVersion) }
             }
@@ -53,22 +54,18 @@ struct TasksView: View {
             .toolbar {
                 if mode == "calendar" {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { Task { await subscribeInCalendar() } } label: { Image(systemName: "calendar.badge.plus") }
-                            .accessibilityLabel("Add to Apple Calendar")
+                        Button("Add to Apple Calendar", systemImage: "calendar.badge.plus") { Task { await subscribeInCalendar() } }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { addingEvent = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel("New event")
+                        Button("New event", systemImage: "plus") { addingEvent = true }
                     }
                 }
                 if mode == "tasks" {
                     ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink(value: Route.time) { Image(systemName: "clock") }
-                            .accessibilityLabel("Time")
+                        RouteButton(title: "Time", symbol: "clock", route: .time)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink(value: Route.forms) { Image(systemName: "doc.text") }
-                            .accessibilityLabel("Forms")
+                        RouteButton(title: "Forms", symbol: "doc.text", route: .forms)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
@@ -81,7 +78,9 @@ struct TasksView: View {
             }
             .sheet(isPresented: $addingEvent) { NewEventView { calendarVersion += 1 } }
             .onChange(of: model.calendarRequested, initial: true) { _, asked in if asked { model.calendarRequested = false; mode = "calendar" } }
-            .clusterRoutes()
+        } placeholder: {
+            // Beside the list there's room for the next two weeks.
+            if mode == "tasks" { CalendarList().id(calendarVersion).navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline) } else { NothingOpen(text: "No event open", symbol: "calendar") }
         }
     }
 
@@ -120,7 +119,7 @@ struct TasksView: View {
                 ForEach(groups) { group in
                     Section(group.title) {
                         ForEach(group.cards) { card in
-                            NavigationLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
+                            RouteLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
                         }
                     }
                 }
@@ -155,11 +154,11 @@ private struct CalendarList: View {
                     Section(calendar.isDateInToday(day) || calendar.isDateInTomorrow(day) ? Format.due(day) : day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) {
                         ForEach(days[day]!.sorted { ($0.allDay ? 0 : 1, $0.date) < ($1.allDay ? 0 : 1, $1.date) }) { entry in
                             if let card = entry.cardId {
-                                NavigationLink(value: Route.card(id: card)) { row(entry) }
+                                RouteLink(value: Route.card(id: card)) { row(entry) }
                             } else if let event = entry.eventId, let occurrence = entry.occurrence {
-                                NavigationLink(value: Route.calendarOccurrence(id: event, startsAt: occurrence)) { row(entry) }
+                                RouteLink(value: Route.calendarOccurrence(id: event, startsAt: occurrence)) { row(entry) }
                             } else if let event = entry.eventId {
-                                NavigationLink(value: Route.calendarEvent(id: event)) { row(entry) }
+                                RouteLink(value: Route.calendarEvent(id: event)) { row(entry) }
                             } else {
                                 row(entry)
                             }

@@ -3,12 +3,12 @@ import SwiftUI
 struct ProjectsView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
-    @State private var path = NavigationPath()
+    @State private var path = SplitPath()
     @State private var creating = false
     @State private var version = 0
 
     var body: some View {
-        NavigationStack(path: $path) {
+        SplitStack(path: $path, nothing: "No project open", symbol: "folder") {
             // Channels loads with the projects: a separate task could be cancelled while the tab settles.
             Loader(load: {
                 async let channels = try? model.client.get("/api/youtube/overview", as: ChannelOverview.self)
@@ -22,7 +22,7 @@ struct ProjectsView: View {
                     if query.isEmpty {
                         Section {
                             if let channels {
-                                NavigationLink(value: Route.channels) {
+                                RouteLink(value: Route.channels) {
                                     LabeledContent {
                                         Text(channels == 1 ? "1 channel" : "\(channels) channels")
                                     } label: {
@@ -30,20 +30,20 @@ struct ProjectsView: View {
                                     }
                                 }
                             }
-                            NavigationLink(value: Route.timeline(projectId: nil)) {
+                            RouteLink(value: Route.timeline(projectId: nil)) {
                                 Label("Timeline", systemImage: "flag.pattern.checkered")
                             }
-                            NavigationLink(value: Route.codeReviews) {
+                            RouteLink(value: Route.codeReviews) {
                                 Label("Code reviews", systemImage: "arrow.triangle.pull")
                             }
-                            NavigationLink(value: Route.trends) {
+                            RouteLink(value: Route.trends) {
                                 Label("Trends", systemImage: "chart.xyaxis.line")
                             }
                         }
                     }
                     if shown.isEmpty { EmptyNote(text: query.isEmpty ? "No projects yet" : "No matches") }
                     ForEach(shown.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }) { project in
-                        NavigationLink(value: Route.project(id: project.id, name: project.name)) { ProjectRow(project: project) }
+                        RouteLink(value: Route.project(id: project.id, name: project.name)) { ProjectRow(project: project) }
                     }
                 }
                 .searchable(text: $query, prompt: "Search projects")
@@ -53,18 +53,16 @@ struct ProjectsView: View {
             .toolbar {
                 if model.user?.isAdmin == true {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { creating = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel("New project")
+                        Button("New project", systemImage: "plus") { creating = true }
                     }
                 }
             }
             .sheet(isPresented: $creating) {
                 NewProjectView { project in
                     version += 1
-                    path.append(Route.project(id: project.id, name: project.name))
+                    path.open(.project(id: project.id, name: project.name))
                 }
             }
-            .clusterRoutes()
         }
     }
 }
@@ -147,22 +145,22 @@ struct ProjectDetailView: View {
                     }
                 }
                 Section {
-                    NavigationLink(value: Route.projectHealth(id: projectId)) { Label("Health", systemImage: "heart.text.square") }
-                    NavigationLink(value: Route.projectTickets(id: projectId)) { Label("Tickets", systemImage: "ticket") }
-                    NavigationLink(value: Route.builds(projectId: projectId)) { Label("Builds and QA", systemImage: "hammer") }
-                    NavigationLink(value: Route.projectCodeReviews(id: projectId)) { Label("Code reviews", systemImage: "arrow.triangle.pull") }
-                    NavigationLink(value: Route.reviews(projectId: projectId)) { Label("Review", systemImage: "film") }
-                    NavigationLink(value: Route.timeline(projectId: projectId)) { Label("Timeline", systemImage: "flag.pattern.checkered") }
-                    NavigationLink(value: Route.planningSessions(projectId: projectId)) { Label("Planning sessions", systemImage: "person.3") }
-                    NavigationLink(value: Route.projectFiles(id: projectId)) { Label("Files", systemImage: "folder") }
-                    NavigationLink(value: Route.projectWhiteboards(id: projectId)) { Label("Whiteboards", systemImage: "scribble.variable") }
+                    RouteLink(value: Route.projectHealth(id: projectId)) { Label("Health", systemImage: "heart.text.square") }
+                    RouteLink(value: Route.projectTickets(id: projectId)) { Label("Tickets", systemImage: "ticket") }
+                    RouteLink(value: Route.builds(projectId: projectId)) { Label("Builds and QA", systemImage: "hammer") }
+                    RouteLink(value: Route.projectCodeReviews(id: projectId)) { Label("Code reviews", systemImage: "arrow.triangle.pull") }
+                    RouteLink(value: Route.reviews(projectId: projectId)) { Label("Review", systemImage: "film") }
+                    RouteLink(value: Route.timeline(projectId: projectId)) { Label("Timeline", systemImage: "flag.pattern.checkered") }
+                    RouteLink(value: Route.planningSessions(projectId: projectId)) { Label("Planning sessions", systemImage: "person.3") }
+                    RouteLink(value: Route.projectFiles(id: projectId)) { Label("Files", systemImage: "folder") }
+                    RouteLink(value: Route.projectWhiteboards(id: projectId)) { Label("Whiteboards", systemImage: "scribble.variable") }
                 }
                 CustomFieldsSection(entity: "project", entityId: projectId)
                 Section("Boards") {
                     let boards = snapshot.project?.boards ?? []
                     if boards.isEmpty { EmptyNote(text: "No boards") }
                     ForEach(boards) { board in
-                        NavigationLink(value: Route.board(id: board.id, name: board.name)) {
+                        RouteLink(value: Route.board(id: board.id, name: board.name)) {
                             Label { Text(board.name) } icon: { Symbol(name: "cluster.board") }
                         }
                     }

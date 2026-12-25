@@ -1,0 +1,139 @@
+import SwiftUI
+
+/// Where a tab is: the screen beside its list, and what's open above that.
+/// Folding iPhone Duo or resizing an iPad window changes how it's shown, not this.
+struct SplitPath {
+    private(set) var first: Route?
+    /// Bumped on every open, so opening the same screen again starts it afresh.
+    private(set) var visit = 0
+    var above: [Route] = []
+    var compactColumn = NavigationSplitViewColumn.sidebar
+
+    mutating func open(_ route: Route) {
+        if first != route || !above.isEmpty { visit += 1 }
+        first = route
+        above = []
+        compactColumn = .detail
+    }
+
+    /// Leaves the screen beside the list, after it was deleted for example.
+    mutating func close() {
+        first = nil
+        above = []
+        compactColumn = .sidebar
+    }
+}
+
+/// A tab's list with the open screen beside it. Narrow screens show one at a
+/// time, as a navigation stack does. The system folds, unfolds and keeps clear
+/// of the hinge without losing sheets, drafts or the place in either column.
+struct SplitStack<List: View, Placeholder: View>: View {
+    @Binding var path: SplitPath
+    @ViewBuilder var list: List
+    @ViewBuilder var placeholder: Placeholder
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: $path.compactColumn) {
+            list
+                .environment(\.openRoute, OpenRoute(current: path.first) { path.open($0) })
+                .listStyle(.insetGrouped)
+                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 440)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            NavigationStack(path: $path.above) {
+                Group {
+                    if let first = path.first {
+                        RouteView(route: first).id("\(path.visit)")
+                    } else {
+                        placeholder
+                    }
+                }
+                .environment(\.closeDetail) { path.close() }
+                .clusterRoutes()
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+}
+
+extension SplitStack where Placeholder == NothingOpen {
+    init(path: Binding<SplitPath>, nothing: String, symbol: String, @ViewBuilder list: () -> List) {
+        self.init(path: path, list: list) { NothingOpen(text: nothing, symbol: symbol) }
+    }
+}
+
+struct NothingOpen: View {
+    let text: String
+    let symbol: String
+    var body: some View {
+        ContentUnavailableView(text, systemImage: symbol)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ClusterBackdrop())
+    }
+}
+
+struct OpenRoute {
+    let current: Route?
+    let open: (Route) -> Void
+}
+
+private struct OpenRouteKey: EnvironmentKey { static let defaultValue: OpenRoute? = nil }
+private struct CloseDetailKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
+
+extension EnvironmentValues {
+    /// Set inside a split's list, where links open beside it instead of on top.
+    var openRoute: OpenRoute? {
+        get { self[OpenRouteKey.self] }
+        set { self[OpenRouteKey.self] = newValue }
+    }
+    /// Call with `dismiss()` when the screen's subject is gone: beside a list there's nothing to go back to.
+    var closeDetail: () -> Void {
+        get { self[CloseDetailKey.self] }
+        set { self[CloseDetailKey.self] = newValue }
+    }
+}
+
+/// A link to a screen. In a split's list it opens beside the list and stays
+/// marked; anywhere else it pushes.
+struct RouteLink<Label: View>: View {
+    @Environment(\.openRoute) private var split
+    @Environment(\.horizontalSizeClass) private var width
+    let value: Route
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        if let split {
+            let open = width == .regular && split.current == value
+            Button { split.open(value) } label: {
+                HStack(spacing: 8) {
+                    label.frame(maxWidth: .infinity, alignment: .leading)
+                    if width != .regular {
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .foregroundStyle(.primary)
+            .listRowBackground(open ? Color.clusterAccent.opacity(0.22) : nil)
+            .accessibilityAddTraits(open ? .isSelected : [])
+        } else {
+            NavigationLink(value: value) { label }
+        }
+    }
+}
+
+/// The same for a toolbar: only an icon.
+struct RouteButton: View {
+    @Environment(\.openRoute) private var split
+    let title: String
+    let symbol: String
+    let route: Route
+
+    var body: some View {
+        if let split {
+            Button(title, systemImage: symbol) { split.open(route) }
+        } else {
+            NavigationLink(value: route) { Label(title, systemImage: symbol) }
+        }
+    }
+}

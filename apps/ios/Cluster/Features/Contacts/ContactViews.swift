@@ -32,7 +32,7 @@ struct ContactsView: View {
                 ForEach(groups.keys.sorted { $0 == "#" ? false : $1 == "#" ? true : $0 < $1 }, id: \.self) { key in
                     Section(key) {
                         ForEach(groups[key] ?? []) { contact in
-                            NavigationLink(value: Route.contact(id: contact.id)) { ContactRow(contact: contact) }
+                            RouteLink(value: Route.contact(id: contact.id)) { ContactRow(contact: contact) }
                         }
                     }
                 }
@@ -105,6 +105,7 @@ struct ContactRow: View {
 struct ContactDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeDetail) private var closeDetail
     let contactId: String
     @State private var editing: ContactDraft?
     @State private var error: String?
@@ -188,7 +189,7 @@ struct ContactDetailView: View {
             .confirmationDialog("Delete \(contact.name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     Task {
-                        do { try await model.client.call("DELETE", "/api/contacts/\(contact.id)"); dismiss() }
+                        do { try await model.client.call("DELETE", "/api/contacts/\(contact.id)"); dismiss(); closeDetail() }
                         catch { self.error = error.localizedDescription }
                     }
                 }

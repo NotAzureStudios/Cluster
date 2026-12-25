@@ -56,9 +56,12 @@ struct RootView: View {
 
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
+    // Each window has its own place: two can sit side by side on iPhone Duo and iPad.
+    @State private var tab = "home"
+    @State private var deepLink: DeepLink?
 
     var body: some View {
-        TabView(selection: Bindable(model).tab) {
+        TabView(selection: $tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag("home")
             TasksView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
             ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
@@ -67,16 +70,14 @@ struct MainTabView: View {
                 .badge(model.chatUnread + model.ticketsWaiting)
         }
         .minimizingTabBar()
-        // One live connection for chat, tickets and notifications while signed in.
-        .task { await model.runLive() }
-        .task { await model.refreshBadges() }
-        .task { await model.keepPresence() }
-        .task { await model.enablePush() }
-        .task { await model.watchLiveActivities() }
-        .sheet(item: Bindable(model).deepLink) { link in
+        .task { model.startSession() }
+        // A link opens in the first window to take it.
+        .onChange(of: model.tab, initial: true) { if let asked = model.tab { model.tab = nil; deepLink = nil; tab = asked } }
+        .onChange(of: model.deepLink?.id, initial: true) { if let asked = model.deepLink { model.deepLink = nil; deepLink = asked } }
+        .sheet(item: $deepLink) { link in
             NavigationStack {
                 RouteView(route: link.route)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.deepLink = nil } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { deepLink = nil } } }
                     .clusterRoutes()
             }
         }

@@ -18,9 +18,10 @@ struct HomeView: View {
     @State private var showingMe = false
     @State private var scanning = false
     @State private var unreadNotifications = 0
+    @State private var path = SplitPath()
 
     var body: some View {
-        NavigationStack {
+        SplitStack(path: $path) {
             Loader(load: load) { home, reload in
                 List {
                     Section {
@@ -41,17 +42,17 @@ struct HomeView: View {
                     if home.timeTracking {
                         Section {
                             TimeClockRow(active: home.active, reload: reload)
-                            NavigationLink(value: Route.time) {
+                            RouteLink(value: Route.time) {
                                 Label("Hours, breaks and schedule", systemImage: "calendar.badge.clock")
                             }
                         }
                     }
                     if model.user?.isAdmin == true {
                         Section {
-                            NavigationLink(value: Route.approvals) {
+                            RouteLink(value: Route.approvals) {
                                 Label("Approvals", systemImage: "checkmark.seal")
                             }
-                            NavigationLink(value: Route.server) {
+                            RouteLink(value: Route.server) {
                                 Label("Server", systemImage: "server.rack")
                             }
                         }
@@ -61,7 +62,7 @@ struct HomeView: View {
                     }
                     if home.unread > 0 {
                         Section {
-                            NavigationLink(value: Route.announcements) {
+                            RouteLink(value: Route.announcements) {
                                 Label(home.unread == 1 ? "1 unread announcement" : "\(home.unread) unread announcements", systemImage: "megaphone.fill")
                                     .font(.cHeadline)
                             }
@@ -79,7 +80,7 @@ struct HomeView: View {
                             EmptyNote(text: "No open tasks")
                         } else {
                             ForEach(home.upNext) { card in
-                                NavigationLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
+                                RouteLink(value: Route.card(id: card.id)) { TaskRow(card: card) }
                             }
                         }
                     }
@@ -90,11 +91,9 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarLeading) { StudioMark(height: 22) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     CreateMenuButton()
-                    NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
-                        .accessibilityLabel("Search")
-                    Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
-                        .accessibilityLabel("Scan an inventory label")
-                    NavigationLink(value: Route.notifications) {
+                    RouteButton(title: "Search", symbol: "magnifyingglass", route: .search)
+                    Button("Scan an inventory label", systemImage: "qrcode.viewfinder") { scanning = true }
+                    Button { path.open(.notifications) } label: {
                         Image(systemName: unreadNotifications > 0 ? "bell.badge" : "bell")
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(unreadNotifications > 0 ? Color.red : Color.primary, Color.primary)
@@ -115,7 +114,8 @@ struct HomeView: View {
             .sheet(isPresented: $showingMe) { MeView() }
             .fullScreenCover(isPresented: $scanning) { ScanView() }
             .onChange(of: model.scanRequested, initial: true) { _, asked in if asked { model.scanRequested = false; scanning = true } }
-            .clusterRoutes()
+        } placeholder: {
+            NotificationsView()
         }
     }
 

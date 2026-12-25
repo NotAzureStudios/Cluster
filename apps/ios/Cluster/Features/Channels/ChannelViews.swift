@@ -10,7 +10,7 @@ struct ChannelsView: View {
             List {
                 if overview.channels.isEmpty { EmptyNote(text: "No channels connected. Connect one in Cluster on the web.") }
                 ForEach(overview.channels) { channel in
-                    NavigationLink(value: Route.channel(id: channel.id, title: channel.title)) { ChannelRow(channel: channel) }
+                    RouteLink(value: Route.channel(id: channel.id, title: channel.title)) { ChannelRow(channel: channel) }
                 }
             }
         }
@@ -56,7 +56,7 @@ struct ChannelView: View {
                 }
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 8) {
                         StatTile(label: "Views", value: Metric.short(data.totals.current.views), change: Metric.change(data.totals.current.views, data.totals.previous.views))
                         StatTile(label: "Watch hours", value: Metric.short(Int(data.totals.current.watchHours.rounded())), change: Metric.change(data.totals.current.watchHours, data.totals.previous.watchHours))
                         StatTile(label: "Subscribers", value: Metric.signed(data.totals.current.subscribers), change: Metric.change(data.totals.current.subscribers, data.totals.previous.subscribers))
@@ -91,14 +91,14 @@ struct ChannelView: View {
                     .accessibilityLabel("\(metricLabel) per day")
                 }
                 Section {
-                    NavigationLink(value: Route.channelComments(id: channelId)) { Label("Comments", systemImage: "bubble.left.and.bubble.right") }
-                    NavigationLink(value: Route.channelPlans(id: channelId)) { Label("Upload plan", systemImage: "calendar.badge.clock") }
-                    NavigationLink(value: Route.sponsors) { Label("Sponsors", systemImage: "dollarsign.circle") }
+                    RouteLink(value: Route.channelComments(id: channelId)) { Label("Comments", systemImage: "bubble.left.and.bubble.right") }
+                    RouteLink(value: Route.channelPlans(id: channelId)) { Label("Upload plan", systemImage: "calendar.badge.clock") }
+                    RouteLink(value: Route.sponsors) { Label("Sponsors", systemImage: "dollarsign.circle") }
                 }
                 Section("Videos") {
                     if data.videos.isEmpty { EmptyNote(text: "No videos yet") }
                     ForEach(data.videos) { video in
-                        NavigationLink(value: Route.channelVideo(id: video.videoId, title: video.title)) { VideoRow(video: video) }
+                        RouteLink(value: Route.channelVideo(id: video.videoId, title: video.title)) { VideoRow(video: video) }
                             .contextMenu {
                                 if let url = URL(string: "https://youtu.be/\(video.videoId)") {
                                     Link(destination: url) { Label("Open on YouTube", systemImage: "play.rectangle") }

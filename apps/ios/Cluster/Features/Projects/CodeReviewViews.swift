@@ -122,7 +122,7 @@ private struct QueuedReviewRow: View {
     let review: QueuedReview
 
     var body: some View {
-        NavigationLink(value: Route.sourceReview(projectId: review.projectId, id: review.id)) {
+        RouteLink(value: Route.sourceReview(projectId: review.projectId, id: review.id)) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(review.title).font(.cBody).lineLimit(2)
@@ -164,7 +164,7 @@ struct ProjectCodeReviewsView: View {
     }
 
     private func row(_ review: SourceReview) -> some View {
-        NavigationLink(value: Route.sourceReview(projectId: projectId, id: review.id)) {
+        RouteLink(value: Route.sourceReview(projectId: projectId, id: review.id)) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(review.title).font(.cBody).lineLimit(2)
                 Text("\(review.sourceBranch) to \(review.targetBranch) · \(review.status == "open" ? ReviewState.label(review.eligibilityState) : review.status.capitalized)")

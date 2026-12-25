@@ -7,33 +7,33 @@ private struct ChatSnapshot {
 
 struct ChatView: View {
     @Environment(AppModel.self) private var model
-    @State private var path = NavigationPath()
+    @State private var path = SplitPath()
     @State private var composing = false
 
     var body: some View {
-        NavigationStack(path: $path) {
+        SplitStack(path: $path, nothing: "No conversation open", symbol: "bubble.left.and.bubble.right") {
             Loader(load: load) { chat, reload in
                 List {
                     Section {
-                        NavigationLink(value: Route.announcements) {
+                        RouteLink(value: Route.announcements) {
                             ChannelRow(title: "Announcements", icon: "megaphone.fill", detail: chat.feed.announcements.first?.title, badge: chat.feed.unread.count)
                         }
                         if model.ticketsAvailable {
-                            NavigationLink(value: Route.tickets) {
+                            RouteLink(value: Route.tickets) {
                                 ChannelRow(title: "Tickets", icon: "ticket.fill", detail: "Players and clients", badge: model.ticketsWaiting)
                             }
                         }
-                        NavigationLink(value: Route.contacts) {
+                        RouteLink(value: Route.contacts) {
                             ChannelRow(title: "Contacts", icon: "person.text.rectangle.fill", detail: "Clients, vendors, talent and press", badge: 0)
                         }
-                        NavigationLink(value: Route.people) {
+                        RouteLink(value: Route.people) {
                             ChannelRow(title: "People", icon: "person.2.fill", detail: "Your studio, contractors and clients", badge: 0)
                         }
                     }
                     Section("Messages") {
                         if chat.conversations.isEmpty { EmptyNote(text: "No messages yet") }
                         ForEach(chat.conversations) { conversation in
-                            NavigationLink(value: Route.conversation(id: conversation.id, title: conversation.title)) {
+                            RouteLink(value: Route.conversation(id: conversation.id, title: conversation.title)) {
                                 ConversationRow(conversation: conversation)
                             }
                         }
@@ -48,14 +48,12 @@ struct ChatView: View {
             .navigationTitle("Chat")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { composing = true } label: { Image(systemName: "square.and.pencil") }
-                        .accessibilityLabel("New message")
+                    Button("New message", systemImage: "square.and.pencil") { composing = true }
                 }
             }
             .sheet(isPresented: $composing) {
-                NewConversationView { id, title in path.append(Route.conversation(id: id, title: title)) }
+                NewConversationView { id, title in path.open(.conversation(id: id, title: title)) }
             }
-            .clusterRoutes()
         }
     }
 

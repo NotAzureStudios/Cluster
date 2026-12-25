@@ -29,10 +29,16 @@ final class AppModel {
 
     var phase: Phase = .launching {
         // A link that arrived during launch (quick action, widget) opens once signed in.
-        didSet { if phase == .ready, let link = pendingLink { pendingLink = nil; open(url: link) } }
+        didSet {
+            guard phase == .ready else { session?.cancel(); session = nil; return }
+            if let link = pendingLink { pendingLink = nil; open(url: link) }
+        }
     }
     private var pendingLink: URL?
-    var tab = "home"
+    /// A tab a link or shortcut asked for, until a window opens it.
+    var tab: String?
+    /// The live connection, presence and push, shared by every window while signed in.
+    private var session: Task<Void, Never>?
     var user: User?
     private(set) var api: ClusterAPI?
 
@@ -50,7 +56,7 @@ final class AppModel {
     private(set) var ticketsChanged = 0
     private(set) var notificationsChanged = 0
     private var liveSequence = 0
-    /// A screen opened from a notification, shown over the tabs.
+    /// A screen opened from a notification, until a window shows it over its tabs.
     var deepLink: DeepLink?
     private let pushTokenKey = "cluster.pushToken"
 
@@ -331,7 +337,20 @@ final class AppModel {
         }
     }
 
-    func runLive() async {
+    func startSession() {
+        guard session == nil else { return }
+        session = Task {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await self.runLive() }
+                group.addTask { await self.refreshBadges() }
+                group.addTask { await self.keepPresence() }
+                group.addTask { await self.enablePush() }
+                group.addTask { await self.watchLiveActivities() }
+            }
+        }
+    }
+
+    private func runLive() async {
         #if DEBUG
         if Demo.isOn { return }
         #endif
@@ -419,6 +438,7 @@ final class AppModel {
         SharedStore.save(server: nil)
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
         deepLink = nil
+        tab = nil
         user = nil
         chatUnread = 0
         ticketsWaiting = 0

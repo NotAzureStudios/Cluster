@@ -5,7 +5,10 @@ import XCTest
 final class ScreenshotTour: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUpWithError() throws {
+        // The other simulators have a tour of their own: WideTour.
+        let device = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? ""
+        try XCTSkipIf(device.contains("iPad") || device.contains("Duo"))
         continueAfterFailure = true
         app = XCUIApplication()
         app.launchArguments = ["-demo"]

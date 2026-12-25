@@ -23,7 +23,7 @@ struct TicketsView: View {
                 .listRowInsets(EdgeInsets())
                 if tickets.isEmpty { EmptyNote(text: done ? "Nothing finished here yet" : "Nothing waiting here") }
                 ForEach(tickets) { ticket in
-                    NavigationLink(value: Route.ticket(id: ticket.id)) { TicketRowView(ticket: ticket) }
+                    RouteLink(value: Route.ticket(id: ticket.id)) { TicketRowView(ticket: ticket) }
                 }
             }
             .onChange(of: model.ticketsChanged) { Task { await reload() } }
@@ -182,7 +182,7 @@ struct TicketDetailView: View {
                 .controlSize(.small)
                 Spacer()
                 if let card = ticket.cardId {
-                    NavigationLink(value: Route.card(id: card)) { Label("Card", systemImage: "rectangle.on.rectangle") }
+                    RouteLink(value: Route.card(id: card)) { Label("Card", systemImage: "rectangle.on.rectangle") }
                         .font(.cCaption)
                 } else {
                     Button("Add card", systemImage: "plus.rectangle.on.rectangle") { addingCard = true }

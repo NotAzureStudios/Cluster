@@ -315,6 +315,7 @@ struct RouteView: View {
 
 extension View {
     func clusterRoutes() -> some View {
-        navigationDestination(for: Route.self) { RouteView(route: $0) }
+        navigationDestination(for: Route.self) { RouteView(route: $0).environment(\.closeDetail) {} }
+            .environment(\.openRoute, nil)
     }
 }

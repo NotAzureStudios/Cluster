@@ -42,6 +42,7 @@ struct CalendarEventDetail: Decodable, Identifiable {
 struct CalendarEventView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeDetail) private var closeDetail
     let eventId: String
     /// The date opened, for one date of a repeating event.
     var occurrence: Date? = nil
@@ -73,7 +74,7 @@ struct CalendarEventView: View {
                         Label(place, systemImage: "mappin.and.ellipse")
                     }
                     if let project = event.project {
-                        NavigationLink(value: Route.project(id: project.id, name: project.name)) {
+                        RouteLink(value: Route.project(id: project.id, name: project.name)) {
                             Label(project.name, systemImage: "folder")
                         }
                     }
@@ -146,7 +147,7 @@ struct CalendarEventView: View {
             }
             .sheet(item: $moving) { event in
                 if let occurrence {
-                    MoveOccurrenceSheet(event: event, occurrence: occurrence) { dismiss() }
+                    MoveOccurrenceSheet(event: event, occurrence: occurrence) { dismiss(); closeDetail() }
                 }
             }
             .confirmationDialog(event.repeats ? "Delete every date of this event?" : "Delete this event?", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -186,7 +187,7 @@ struct CalendarEventView: View {
         error = nil
         do {
             try await model.client.call("DELETE", "/api/calendar/events/\(event.id)?expectedRevision=\(event.revision ?? 1)")
-            dismiss()
+            dismiss(); closeDetail()
         } catch {
             self.error = error.localizedDescription
         }
@@ -199,7 +200,7 @@ struct CalendarEventView: View {
             try await model.client.call("PATCH", "/api/calendar/events/\(event.id)/occurrence", [
                 "occurrenceStartsAt": Delivery.iso(occurrence), "action": "cancel", "expectedRevision": event.revision ?? 1,
             ])
-            dismiss()
+            dismiss(); closeDetail()
         } catch {
             self.error = error.localizedDescription
         }

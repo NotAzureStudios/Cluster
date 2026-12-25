@@ -44,7 +44,7 @@ struct BoardView: View {
                     let cards = current?.openCards ?? []
                     if cards.isEmpty { EmptyNote(text: "No cards in \(current?.title ?? "this list")") }
                     ForEach(cards) { card in
-                        NavigationLink(value: Route.card(id: card.id)) { BoardCardRow(card: card) }
+                        RouteLink(value: Route.card(id: card.id)) { BoardCardRow(card: card) }
                             .contextMenu {
                                 Menu("Move to") {
                                     ForEach(lists.filter { $0.id != card.listId }) { target in

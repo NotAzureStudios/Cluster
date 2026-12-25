@@ -13,36 +13,41 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: xcode-27
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: apps/ios
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Use Xcode 26 (Liquid Glass SDK)
+      - name: Use the newest Xcode 27 (iPhone Duo SDK from 27.1)
         run: |
           ls -d /Applications/Xcode*.app
-          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          [ -n "$xcode" ] || { echo "Xcode 26 is not installed on this runner"; exit 1; }
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          [ -n "$xcode" ] || { echo "Xcode 27 is not installed on this runner"; exit 1; }
           sudo xcode-select -s "$xcode"
           xcodebuild -version
-      - name: Pick a simulator
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i duo || echo "::notice::No iPhone Duo simulator in this Xcode"
+      - name: Pick simulators
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c "
+          # An ordinary iPhone, an iPad for the wide layout, and an iPhone Duo where there is one.
+          xcrun simctl list devices available -j | python3 -c "
           import json, re, sys
           devices = json.load(sys.stdin)['devices']
           version = lambda key: [int(n) for n in re.findall(r'\d+', key.split('iOS')[-1])]
-          runtime = max((k for k in devices if 'iOS' in k and any(d['name'].startswith('iPhone') for d in devices[k])), key=version)
-          print(next(d['udid'] for d in devices[runtime] if d['name'].startswith('iPhone')))
-          print(runtime, file=sys.stderr)
-          ")
-          echo "SIM=$udid" >> "$GITHUB_ENV"
+          runtimes = sorted((k for k in devices if 'iOS' in k), key=version, reverse=True)
+          def pick(wanted):
+              return next((d for k in runtimes for d in devices[k] if wanted(d['name'])), None)
+          chosen = [pick(lambda n: n.startswith('iPhone') and 'Duo' not in n), pick(lambda n: n.startswith('iPad mini')) or pick(lambda n: n.startswith('iPad')), pick(lambda n: 'Duo' in n)]
+          print([d['name'] for d in chosen if d], file=sys.stderr)
+          print('DESTINATIONS=' + ' '.join('-destination id=' + d['udid'] for d in chosen if d))
+          " >> "$GITHUB_ENV"
       - name: Build and test
         run: |
           set -o pipefail
           xcodebuild -project Cluster.xcodeproj -scheme Cluster -configuration Debug \
-            -destination "id=$SIM" -derivedDataPath build -resultBundlePath build/Results.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*Cluster/|Test Case|TEST|BUILD" || true
+            $DESTINATIONS -derivedDataPath build -resultBundlePath build/Results.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*Cluster/|Test Case|TEST|BUILD" || true
           grep -q "TEST SUCCEEDED" xcodebuild.log
       - name: Collect screenshots
         if: always()

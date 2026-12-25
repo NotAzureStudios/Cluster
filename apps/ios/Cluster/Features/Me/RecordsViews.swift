@@ -284,9 +284,9 @@ struct OnboardingView: View {
         if step.complete {
             label
         } else if let action = step.action, action.kind == "packet", let packet = action.packetId {
-            NavigationLink(value: Route.packet(id: packet, title: step.resourceLabel)) { label }
+            RouteLink(value: Route.packet(id: packet, title: step.resourceLabel)) { label }
         } else if let action = step.action, action.kind == "form", let key = action.document?.form.key {
-            NavigationLink(value: Route.form(key: key)) { label }
+            RouteLink(value: Route.form(key: key)) { label }
         } else if let action = step.action, action.kind == "policy", let policy = action.policy, let version = action.version {
             NavigationLink {
                 PolicyDetail(entry: PolicyEntry(policy: policy, version: version, accepted: false, acceptance: nil), reload: reload)
@@ -338,7 +338,7 @@ struct MyRecordsView: View {
             List {
                 if records.isEmpty { EmptyNote(text: "No records") }
                 ForEach(records) { record in
-                    NavigationLink(value: Route.record(id: record.id)) {
+                    RouteLink(value: Route.record(id: record.id)) {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(record.classification == "restricted" ? "Restricted record" : record.title).font(.cBody)

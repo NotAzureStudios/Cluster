@@ -41,13 +41,13 @@ struct NotificationsView: View {
         let content = NotificationRow(item: item)
         Group {
             if let route = Self.route(item) {
-                NavigationLink(value: route) { content }
+                RouteLink(value: route) { content }
                     .simultaneousGesture(TapGesture().onEnded { if !item.read { Task { await mark([item.id], reload: reload) } } })
             } else if let card = item.cardId {
-                NavigationLink(value: Route.card(id: card)) { content }
+                RouteLink(value: Route.card(id: card)) { content }
                     .simultaneousGesture(TapGesture().onEnded { if !item.read { Task { await mark([item.id], reload: reload) } } })
             } else if let project = item.projectId {
-                NavigationLink(value: Route.project(id: project, name: item.projectName ?? "Project")) { content }
+                RouteLink(value: Route.project(id: project, name: item.projectName ?? "Project")) { content }
                     .simultaneousGesture(TapGesture().onEnded { if !item.read { Task { await mark([item.id], reload: reload) } } })
             } else {
                 Button { if !item.read { Task { await mark([item.id], reload: reload) } } } label: { content }

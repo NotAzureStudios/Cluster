@@ -149,7 +149,7 @@ struct AttentionRow: View {
     var body: some View {
         switch item.destination {
         case let .route(route):
-            NavigationLink(value: route) { label }
+            RouteLink(value: route) { label }
         case let .web(address):
             Button {
                 if let url = URL(string: address) { UIApplication.shared.open(url) }

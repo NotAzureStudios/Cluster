@@ -145,7 +145,7 @@ struct AccountDetailView: View {
                 if let ends = account.accessExpiresAt.flatMap(ClusterDate.parse) {
                     LabeledContent("Access ends", value: ends.formatted(date: .abbreviated, time: .omitted))
                 }
-                NavigationLink(value: Route.person(id: account.id)) { Label("Profile", systemImage: "person.crop.circle") }
+                RouteLink(value: Route.person(id: account.id)) { Label("Profile", systemImage: "person.crop.circle") }
             }
             if !isMe && !account.archived {
                 Section {

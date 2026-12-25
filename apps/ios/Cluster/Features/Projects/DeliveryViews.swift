@@ -164,14 +164,14 @@ struct BuildsView: View {
         Loader(load: { try await Delivery.list(model, projectId, "build", as: DeliveryBuild.self) }) { builds, reload in
             List {
                 Section {
-                    NavigationLink(value: Route.qaSessions(projectId: projectId)) { Label("QA sessions", systemImage: "checklist") }
-                    NavigationLink(value: Route.qaPlans(projectId: projectId)) { Label("QA plans", systemImage: "list.bullet.clipboard") }
-                    NavigationLink(value: Route.releases(projectId: projectId)) { Label("Releases", systemImage: "shippingbox") }
+                    RouteLink(value: Route.qaSessions(projectId: projectId)) { Label("QA sessions", systemImage: "checklist") }
+                    RouteLink(value: Route.qaPlans(projectId: projectId)) { Label("QA plans", systemImage: "list.bullet.clipboard") }
+                    RouteLink(value: Route.releases(projectId: projectId)) { Label("Releases", systemImage: "shippingbox") }
                 }
                 Section("Builds") {
                     if builds.isEmpty { EmptyNote(text: "No builds yet") }
                     ForEach(builds) { build in
-                        NavigationLink(value: Route.build(projectId: projectId, id: build.id)) { BuildRow(build: build) }
+                        RouteLink(value: Route.build(projectId: projectId, id: build.id)) { BuildRow(build: build) }
                     }
                 }
             }
@@ -258,7 +258,7 @@ struct BuildDetailView: View {
                     let sessions = loaded.sessions
                     if sessions.isEmpty { EmptyNote(text: "No QA sessions on this build") }
                     ForEach(sessions) { session in
-                        NavigationLink(value: Route.qaSession(projectId: projectId, id: session.id)) { QaSessionRow(session: session) }
+                        RouteLink(value: Route.qaSession(projectId: projectId, id: session.id)) { QaSessionRow(session: session) }
                     }
                     Button("Start a QA session", systemImage: "play.circle") { starting = build }
                 }
@@ -351,14 +351,14 @@ struct QaSessionsView: View {
                 if !running.isEmpty {
                     Section("Running") {
                         ForEach(running) { session in
-                            NavigationLink(value: Route.qaSession(projectId: projectId, id: session.id)) { QaSessionRow(session: session) }
+                            RouteLink(value: Route.qaSession(projectId: projectId, id: session.id)) { QaSessionRow(session: session) }
                         }
                     }
                 }
                 if !finished.isEmpty {
                     Section("Finished") {
                         ForEach(finished.prefix(40)) { session in
-                            NavigationLink(value: Route.qaSession(projectId: projectId, id: session.id)) { QaSessionRow(session: session) }
+                            RouteLink(value: Route.qaSession(projectId: projectId, id: session.id)) { QaSessionRow(session: session) }
                         }
                     }
                 }
@@ -632,7 +632,7 @@ struct ReleasesView: View {
             List {
                 if releases.isEmpty { EmptyNote(text: "No releases yet") }
                 ForEach(releases) { release in
-                    NavigationLink(value: Route.release(projectId: projectId, id: release.id)) {
+                    RouteLink(value: Route.release(projectId: projectId, id: release.id)) {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(release.title).font(.cBody).lineLimit(2)
@@ -674,7 +674,7 @@ struct ReleaseView: View {
                     Pill(text: release.statusLabel, color: release.status == "published" ? .green : release.status == "review" ? .orange : .secondary)
                     if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
-                NavigationLink(value: Route.build(projectId: projectId, id: release.buildId)) { Label("Open the build", systemImage: "hammer") }
+                RouteLink(value: Route.build(projectId: projectId, id: release.buildId)) { Label("Open the build", systemImage: "hammer") }
                 if !release.features.isEmpty { Section("New") { ForEach(release.features, id: \.self) { Text($0).font(.cCallout) } } }
                 if !release.fixes.isEmpty { Section("Fixed") { ForEach(release.fixes, id: \.self) { Text($0).font(.cCallout) } } }
                 if !release.knownIssues.isEmpty { Section("Known issues") { ForEach(release.knownIssues, id: \.self) { Text($0).font(.cCallout) } } }

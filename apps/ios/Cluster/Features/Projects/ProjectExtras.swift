@@ -71,7 +71,7 @@ struct ProjectReviewsView: View {
             List {
                 if current.isEmpty { EmptyNote(text: "Nothing sent for review") }
                 ForEach(current) { asset in
-                    NavigationLink(value: Route.reviewAsset(id: asset.id, title: asset.title)) {
+                    RouteLink(value: Route.reviewAsset(id: asset.id, title: asset.title)) {
                         HStack(spacing: 12) {
                             Image(systemName: asset.medium == "video" ? "film" : asset.medium == "image" ? "photo" : asset.medium == "audio" ? "waveform" : "doc")
                                 .frame(width: 28).foregroundStyle(Color.clusterAccent)
@@ -404,7 +404,7 @@ struct ProjectFilesView: View {
             List {
                 if items.isEmpty { EmptyNote(text: "No files in this project") }
                 ForEach(items) { item in
-                    NavigationLink(value: item.isFolder ? Route.folder(id: item.id, title: item.title) : Route.libraryItem(id: item.id)) {
+                    RouteLink(value: item.isFolder ? Route.folder(id: item.id, title: item.title) : Route.libraryItem(id: item.id)) {
                         LibraryRow(item: item)
                     }
                 }
@@ -447,7 +447,7 @@ struct ProjectTicketsView: View {
     }
 
     private func row(_ row: Row) -> some View {
-        NavigationLink(value: Route.card(id: row.card.id)) {
+        RouteLink(value: Route.card(id: row.card.id)) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.card.title).font(.cBody).lineLimit(2).strikethrough(row.done)
                 HStack(spacing: 8) {
@@ -497,7 +497,7 @@ struct ProjectWhiteboardsView: View {
             List {
                 if boards.isEmpty { EmptyNote(text: "No whiteboards in this project") }
                 ForEach(boards) { board in
-                    NavigationLink(value: Route.whiteboard(id: board.id, name: board.name)) {
+                    RouteLink(value: Route.whiteboard(id: board.id, name: board.name)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(board.name).font(.cBody)
                             Text([board.description?.nonEmpty, board.updatedAt.map { "Edited \(Format.relative($0))" }].compactMap { $0 }.joined(separator: " · "))

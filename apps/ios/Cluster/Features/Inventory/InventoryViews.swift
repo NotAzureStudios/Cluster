@@ -106,7 +106,7 @@ struct InventoryView: View {
                 Section("Checked out to you") {
                     if data.mine.isEmpty { EmptyNote(text: "Nothing checked out to you") }
                     ForEach(data.mine) { allocation in
-                        NavigationLink(value: Route.asset(id: allocation.asset.id)) { AllocationRow(allocation: allocation) }
+                        RouteLink(value: Route.asset(id: allocation.asset.id)) { AllocationRow(allocation: allocation) }
                             .swipeActions {
                                 if allocation.idleNoticeAt != nil {
                                     Button("Still using") { Task { await markInUse(allocation, reload) } }.tint(.clusterAccent)
@@ -122,7 +122,7 @@ struct InventoryView: View {
                 if let all = data.all {
                     if data.pending > 0 {
                         Section {
-                            NavigationLink(value: Route.inventoryApprovals) {
+                            RouteLink(value: Route.inventoryApprovals) {
                                 LabeledContent("Approvals") { Pill(text: "\(data.pending) waiting", color: .orange) }
                             }
                         }
@@ -136,9 +136,9 @@ struct InventoryView: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                         let shown = catalogue(all)
                         if shown.isEmpty { EmptyNote(text: query.isEmpty ? "Nothing here" : "No matches") }
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                             ForEach(shown) { asset in
-                                NavigationLink(value: Route.asset(id: asset.id)) { AssetCard(asset: asset) }.buttonStyle(.plain)
+                                RouteLink(value: Route.asset(id: asset.id)) { AssetCard(asset: asset) }.buttonStyle(.plain)
                             }
                         }
                         .listRowBackground(Color.clear)

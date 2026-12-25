@@ -82,14 +82,14 @@ struct ApprovalsView: View {
                 Section("Waiting") {
                     if waiting.isEmpty { EmptyNote(text: "Nothing waiting for approval") }
                     ForEach(waiting) { request in
-                        NavigationLink(value: Route.approval(id: request.id)) { ApprovalRow(request: request) }
+                        RouteLink(value: Route.approval(id: request.id)) { ApprovalRow(request: request) }
                     }
                 }
                 Section {
-                    NavigationLink(value: Route.formReviews) {
+                    RouteLink(value: Route.formReviews) {
                         Label("Form responses", systemImage: "doc.text.magnifyingglass")
                     }
-                    NavigationLink(value: Route.inventoryApprovals) {
+                    RouteLink(value: Route.inventoryApprovals) {
                         Label("Inventory requests", systemImage: "shippingbox")
                     }
                 }
@@ -97,7 +97,7 @@ struct ApprovalsView: View {
                     Section("Decided") {
                         if decided.isEmpty { EmptyNote(text: "No past decisions") }
                         ForEach(decided.prefix(50)) { request in
-                            NavigationLink(value: Route.approval(id: request.id)) { ApprovalRow(request: request) }
+                            RouteLink(value: Route.approval(id: request.id)) { ApprovalRow(request: request) }
                         }
                     }
                 }
@@ -296,7 +296,7 @@ struct FormReviewsView: View {
                 ForEach(waiting) { form in
                     Section(form.title) {
                         ForEach(queue.rows[form.id] ?? []) { row in
-                            NavigationLink(value: Route.formResponse(formId: form.id, responseId: row.id)) {
+                            RouteLink(value: Route.formResponse(formId: form.id, responseId: row.id)) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack {
                                         Text(row.respondentName ?? "Response").font(.cBody)

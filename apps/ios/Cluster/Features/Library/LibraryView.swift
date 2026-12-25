@@ -5,10 +5,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+    @State private var path = SplitPath()
+
     var body: some View {
-        NavigationStack {
+        SplitStack(path: $path, nothing: "No folder open", symbol: "books.vertical") {
             LibraryFolderView(folderId: nil, title: "Library")
-                .clusterRoutes()
         }
     }
 }
@@ -50,7 +51,7 @@ struct LibraryFolderView: View {
                 if folderId == nil, query.isEmpty {
                     Section {
                         if let packets {
-                            NavigationLink(value: Route.packets) {
+                            RouteLink(value: Route.packets) {
                                 HStack {
                                     Label("Packets", systemImage: "shippingbox")
                                     Spacer()
@@ -58,7 +59,7 @@ struct LibraryFolderView: View {
                                 }
                             }
                         }
-                        NavigationLink(value: Route.inventory) { Label("Inventory", systemImage: "camera.on.rectangle") }
+                        RouteLink(value: Route.inventory) { Label("Inventory", systemImage: "camera.on.rectangle") }
                     }
                 }
                 if items.isEmpty { EmptyNote(text: query.isEmpty ? "This folder is empty" : "No matches") }
@@ -67,7 +68,7 @@ struct LibraryFolderView: View {
                 if !folders.isEmpty {
                     Section {
                         ForEach(folders) { folder in
-                            NavigationLink(value: Route.folder(id: folder.id, title: folder.title)) { LibraryRow(item: folder) }
+                            RouteLink(value: Route.folder(id: folder.id, title: folder.title)) { LibraryRow(item: folder) }
                                 .contextMenu { manageMenu(folder) }
                         }
                     }

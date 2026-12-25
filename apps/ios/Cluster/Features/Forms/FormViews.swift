@@ -31,7 +31,7 @@ struct FormRow: View {
     let form: AvailableForm
 
     var body: some View {
-        NavigationLink(value: Route.form(key: form.form.key)) {
+        RouteLink(value: Route.form(key: form.form.key)) {
             HStack(spacing: 12) {
                 Image(systemName: form.canSubmit ? "doc.text" : "checkmark.circle.fill")
                     .foregroundStyle(form.canSubmit ? Color.clusterAccent : .green)

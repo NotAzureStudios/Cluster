@@ -456,7 +456,7 @@ struct ChannelPlansView: View {
         let channelId: String
 
         var body: some View {
-            NavigationLink(value: Route.channelPlan(projectId: plan.projectId, name: plan.name)) {
+            RouteLink(value: Route.channelPlan(projectId: plan.projectId, name: plan.name)) {
                 HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: 2).fill(Color(hex: plan.color) ?? .clusterAccent).frame(width: 4, height: 36)
                     VStack(alignment: .leading, spacing: 3) {
@@ -500,7 +500,7 @@ struct ChannelPlanView: View {
                             Task { await put(plan.channelId, ["plannedAt": ClusterDate.string(date)], reload) }
                         }), displayedComponents: .date)
                         .disabled(!editable)
-                        NavigationLink(value: Route.project(id: projectId, name: name)) { Label("Open project", systemImage: "folder") }
+                        RouteLink(value: Route.project(id: projectId, name: name)) { Label("Open project", systemImage: "folder") }
                         if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                     }
                     Section("Steps") {
@@ -623,7 +623,7 @@ struct SponsorsView: View {
             List {
                 if list.sponsors.isEmpty { EmptyNote(text: "No sponsors yet") }
                 ForEach(list.sponsors) { sponsor in
-                    NavigationLink(value: Route.sponsor(id: sponsor.id, name: sponsor.name)) {
+                    RouteLink(value: Route.sponsor(id: sponsor.id, name: sponsor.name)) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(sponsor.name).font(.cBody)
                             let open = sponsor.deals.filter { !["complete", "cancelled"].contains($0.status) }
