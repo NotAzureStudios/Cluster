@@ -104,11 +104,6 @@ final class ScreenshotTour: XCTestCase {
             snap("37 Inventory")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Camera kit A'")).firstMatch) { snap("38 Item"); back() }
             if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Approvals'")).firstMatch) { snap("39 Approvals"); back() }
-            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Server'")).firstMatch) {
-                snap("40 Server")
-                if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Updates'")).firstMatch) { snap("41 Server update"); back() }
-                back()
-            }
             back()
         }
         if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Level design notes'")).firstMatch) {
@@ -138,6 +133,11 @@ final class ScreenshotTour: XCTestCase {
             // Notifications sits under Account in the menu, below the first screen.
             app.collectionViews.firstMatch.swipeUp()
             if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
+            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Server'")).firstMatch) {
+                snap("40 Server")
+                if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Updates'")).firstMatch) { snap("41 Server update"); back() }
+                back()
+            }
             _ = tap(app.buttons["Done"])
         }
     }
