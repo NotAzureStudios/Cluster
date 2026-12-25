@@ -26,7 +26,9 @@ const requiredRuntime=[
  'bin/cluster-workstation-service.exe','bin/runtime/git/cmd/git.exe','bin/runtime/git-lfs/git-lfs.exe',
  'bin/runtime/whisper/cpu/whisper-cli.exe','bin/runtime/whisper/cuda/whisper-cli.exe',
  'tools/scripts/cluster-rc-preflight.mjs',
- 'tools/scripts/cluster-rc-smoke.mjs','tools/scripts/cluster-rc-runtime-admission.mjs'
+ 'tools/scripts/cluster-rc-smoke.mjs','tools/scripts/cluster-rc-runtime-admission.mjs',
+ // Basis Universal texture encoder (Apache-2.0) for KTX2 model textures.
+ 'bin/runtime/basisu/basisu.exe','bin/runtime/basisu/LICENSE.txt','bin/runtime/basisu/NOTICE.txt'
 ];
 const excludedFolders=new Set(prebuilt?['.git','.cache','__pycache__']:['node_modules','.git','.cache','dist','build','.next','coverage','__pycache__']);
 function omit(rel) {
