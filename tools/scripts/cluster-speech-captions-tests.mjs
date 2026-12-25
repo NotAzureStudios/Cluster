@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chapterListText, descriptionDraft, openingLines, parseVtt, parseWhisperJson, phraseTitle, refineChaptersWithTranscript, snapChaptersToSpeech, titleChaptersFromTranscript, transcriptToVtt } from "../../apps/server/src/core/media-transcript.ts";
@@ -125,5 +126,51 @@ assert.equal(settings.mode, "on");
 process.env = saved;
 assert.ok(whisperArgs({ modelPath: "m", audioPath: "a", outputBase: "o", language: "auto", threads: 4, gpu: false }).includes("-ng"));
 assert.ok(!whisperArgs({ modelPath: "m", audioPath: "a", outputBase: "o", language: "auto", threads: 4, gpu: true }).includes("-ng"));
+
+// The NVIDIA build is far too big for the installer (one DLL alone is over its
+// 256 MB file limit), so it's downloaded once and checked before it's used.
+const { WHISPER_GPU_BUILD, ensureWhisperGpuBuild, resolveWhisperBinaries } = await import("../../apps/server/src/core/transcription-runtime.ts");
+const source = (file) => readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+for (const file of ["tools/scripts/build-cluster-installer.mjs", "tools/installer/Install-Cluster.ps1", ".github/workflows/cluster-server-windows-build.yml"]) {
+  assert.doesNotMatch(await source(file), /whisper[/\\]cuda|cublas/, `${file} doesn't ship the NVIDIA build`);
+}
+assert.match(WHISPER_GPU_BUILD.sha256, /^[0-9a-f]{64}$/);
+assert.ok(WHISPER_GPU_BUILD.url.includes(`/${WHISPER_GPU_BUILD.version}/`));
+{
+  const dir = await mkdtemp(path.join(tmpdir(), "cluster-speech-gpu-"));
+  const realFetch = globalThis.fetch;
+  try {
+    let fetched = 0;
+    let body = Buffer.from("not the build");
+    globalThis.fetch = async () => { fetched++; await new Promise((resolve) => setTimeout(resolve, 20)); return new Response(body); };
+    const off = { ...transcriptionSettings(), download: false };
+    assert.equal(await ensureWhisperGpuBuild(dir, off), false, "downloads can be turned off");
+    if (process.platform !== "win32") assert.equal(await ensureWhisperGpuBuild(dir), false, "it's a Windows build");
+    else {
+      await assert.rejects(ensureWhisperGpuBuild(dir), /TRANSCRIPTION_GPU_DOWNLOAD_FAILED/);
+      assert.deepEqual(await readdir(path.join(dir, "speech-tools")), [], "a bad download leaves nothing behind");
+      // A stand-in archive laid out like the release's.
+      const release = path.join(dir, "Release");
+      await mkdir(release);
+      const program = process.execPath;
+      await copyFile(program, path.join(release, "whisper-cli.exe"));
+      await writeFile(path.join(release, "ggml-cuda.dll"), "dll");
+      await writeFile(path.join(release, "bench.exe"), "extra");
+      await exec(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", path.join(dir, "build.zip"), "-C", dir, "Release"]);
+      body = await readFile(path.join(dir, "build.zip"));
+      const build = { ...WHISPER_GPU_BUILD, size: body.length, sha256: createHash("sha256").update(body).digest("hex") };
+      await mkdir(path.join(dir, "speech-tools", "cuda-v1.0.0"), { recursive: true });
+      fetched = 0;
+      const both = await Promise.all([1, 2].map(() => ensureWhisperGpuBuild(dir, undefined, undefined, undefined, build)));
+      assert.deepEqual(both, [true, true]);
+      assert.equal(fetched, 1, "two jobs share one download");
+      assert.deepEqual(await readdir(path.join(dir, "speech-tools")), ["cuda-v1.7.6"], "the older version is gone");
+      assert.deepEqual((await readdir(path.join(dir, "speech-tools", "cuda-v1.7.6"))).sort(), ["ggml-cuda.dll", "whisper-cli.exe"]);
+      assert.equal((await resolveWhisperBinaries(dir)).gpu, path.join(dir, "speech-tools", "cuda-v1.7.6", "whisper-cli.exe"));
+      await ensureWhisperGpuBuild(dir);
+      assert.equal(fetched, 1, "never downloaded twice");
+    }
+  } finally { globalThis.fetch = realFetch; await rm(dir, { recursive: true, force: true }); }
+}
 
 console.log("Speech captions tests: PASS");

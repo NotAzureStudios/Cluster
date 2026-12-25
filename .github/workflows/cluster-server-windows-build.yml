@@ -98,39 +98,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Bundled FFmpeg download or build check failed' }
       - name: Download verified whisper.cpp for speech captions
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # whisper.cpp (MIT) for speech-to-captions: a CUDA build for NVIDIA GPUs and a CPU build as fallback.
-          # The speech model is not shipped; the Server downloads it on first use.
-          # Each zip must match the SHA-256 GitHub publishes for the release asset, or a hash pinned here.
+          # whisper.cpp (MIT) for speech-to-captions, CPU build. The NVIDIA build (640 MB unpacked) and
+          # the speech model aren't shipped; the Server downloads them on first use (transcription-runtime.ts).
           $ErrorActionPreference = 'Stop'
           $tag = 'v1.7.6'
-          $builds = @(
-            @{ Name = 'cuda'; Asset = 'whisper-cublas-12.4.0-bin-x64.zip'; Sha256 = '' },
-            @{ Name = 'cpu'; Asset = 'whisper-bin-x64.zip'; Sha256 = '' }
-          )
-          $release = gh api "repos/ggml-org/whisper.cpp/releases/tags/$tag" | ConvertFrom-Json
-          foreach ($build in $builds) {
-            $asset = $release.assets | Where-Object { $_.name -eq $build.Asset } | Select-Object -First 1
-            if ($null -eq $asset) { throw "whisper.cpp $tag has no $($build.Asset)" }
-            $expected = $build.Sha256
-            if (-not $expected) { $expected = "$($asset.digest)" -replace '^sha256:', '' }
-            if ($expected -notmatch '^[0-9a-f]{64}$') { throw "No published SHA-256 for $($build.Asset); pin one in this step" }
-            $zip = "$env:RUNNER_TEMP/whisper-$($build.Name).zip"
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip
-            $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actual -ne $expected) { throw "whisper.cpp $($build.Asset) hash mismatch" }
-            Write-Host "whisper.cpp $tag $($build.Asset) sha256 $actual"
-            $unpacked = "$env:RUNNER_TEMP/whisper-$($build.Name)"
-            Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
-            $cli = Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter whisper-cli.exe | Select-Object -First 1
-            if ($null -eq $cli) { throw "whisper-cli.exe not found in $($build.Asset)" }
-            $target = "bin/runtime/whisper/$($build.Name)"
-            New-Item -ItemType Directory -Force -Path $target | Out-Null
-            # The executable and the DLLs next to it (ggml, whisper and, for CUDA, the CUDA runtime).
-            Get-ChildItem -LiteralPath $cli.DirectoryName -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Copy-Item -Destination $target
-          }
+          $zip = "$env:RUNNER_TEMP/whisper-cpu.zip"
+          $unpacked = "$env:RUNNER_TEMP/whisper-cpu"
+          Invoke-WebRequest -Uri "https://github.com/ggml-org/whisper.cpp/releases/download/$tag/whisper-bin-x64.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '0d2eca299c248f965bd0341bcb219db4b433c7f0c0ce2200d4df85765e8156a9') { throw 'whisper.cpp hash mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+          New-Item -ItemType Directory -Force -Path 'bin/runtime/whisper/cpu' | Out-Null
+          Copy-Item -Path "$unpacked/Release/whisper-cli.exe", "$unpacked/Release/*.dll" -Destination 'bin/runtime/whisper/cpu'
           Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/whisper.cpp/$tag/LICENSE" -OutFile 'bin/runtime/whisper/LICENSE.txt'
           Set-Content -LiteralPath 'bin/runtime/whisper/SOURCE.txt' -Value "whisper.cpp $tag, MIT License. Source: https://github.com/ggml-org/whisper.cpp/tree/$tag"
           & 'bin/runtime/whisper/cpu/whisper-cli.exe' --help | Out-Null

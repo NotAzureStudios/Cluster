@@ -42,6 +42,10 @@ jobs:
         run: node tools/scripts/cluster-people-admin-editor-tests.mjs
       - name: Role-based password minimum and authentication policy
         run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-password-role-policy-tests.mjs
+      - name: A crash's leftover marker can't block a restore
+        run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-runtime-marker-tests.mjs
+      - name: Speech tools download, check and unpack
+        run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-speech-captions-tests.mjs
       - name: Server update signature, download and staging tests
         working-directory: apps/server-launcher-go
         run: go test ./...

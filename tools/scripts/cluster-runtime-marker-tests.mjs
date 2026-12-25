@@ -1,17 +1,12 @@
 // Recovery refuses to run while a server is up. A marker left by a crash must
 // not count, even when its process number now belongs to something else.
 import assert from 'node:assert/strict';
-import { buildSync } from 'esbuild';
 import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assertServerOffline, serverRuntimeMarkerPath, writeServerRuntimeMarker } from '../../apps/server/src/core/server-runtime-marker.ts';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const out = mkdtempSync(path.join(os.tmpdir(), 'cluster-marker-'));
-const built = buildSync({ entryPoints: [path.join(root, 'apps/server/src/core/server-runtime-marker.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
-writeFileSync(path.join(out, 'marker.mjs'), built.outputFiles[0].text);
-const { assertServerOffline, serverRuntimeMarkerPath, writeServerRuntimeMarker } = await import(pathToFileURL(path.join(out, 'marker.mjs')).href);
 const age = (file, minutes) => { const at = new Date(Date.now() - minutes * 60_000); utimesSync(file, at, at); };
 
 await writeServerRuntimeMarker(out, '2.8.1');

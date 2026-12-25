@@ -9,7 +9,7 @@ import path from "node:path";
 import { mediaArtifactFilePath, mediaDataLayout, pruneProjectCache, reusableArtifact, upsertArtifact } from "./media-artifact-cache.js";
 import { runMediaProcess, type MediaCancellationCheck } from "./media-process-runtime.js";
 import { openingLines, parseVtt, parseWhisperJson, refineChaptersWithTranscript, transcriptToVtt, type TranscriptSegment } from "./media-transcript.js";
-import { ensureWhisperModel, resolveWhisperBinaries, speechAudioArgs, transcriptionSettings, whisperArgs } from "./transcription-runtime.js";
+import { ensureWhisperGpuBuild, ensureWhisperModel, resolveWhisperBinaries, speechAudioArgs, transcriptionSettings, whisperArgs } from "./transcription-runtime.js";
 
 type PrismaLike = any;
 export const SPEECH_CAPTIONS_VARIANT = "speech";
@@ -42,7 +42,16 @@ export async function makeSpeechCaptions(input: {
   if (input.audioStreamIndex === null) return { status: "skipped", reason: "no-audio-stream" };
   if (input.durationSeconds && input.durationSeconds > settings.maxSeconds) return { status: "skipped", reason: "longer-than-transcription-limit" };
   if (settings.mode === "gpu" && !input.gpu) return { status: "skipped", reason: "no-free-gpu" };
-  const binaries = await resolveWhisperBinaries();
+  const { runtimeRoot } = mediaDataLayout();
+  let binaries = await resolveWhisperBinaries(runtimeRoot);
+  if (input.gpu && !binaries.gpu) {
+    try {
+      if (await ensureWhisperGpuBuild(runtimeRoot, settings, (message, fraction) => input.update(20 + (fraction ?? 0) * 6, message), input.cancellationRequested.signal)) binaries = await resolveWhisperBinaries(runtimeRoot);
+    } catch (error) {
+      if (await input.cancellationRequested()) throw error;
+      input.onGpuFallback?.(String(error instanceof Error ? error.message : error).slice(0, 300));
+    }
+  }
   const useGpu = input.gpu && Boolean(binaries.gpu);
   const command = useGpu ? binaries.gpu! : binaries.cpu || binaries.gpu;
   if (!command) return { status: "skipped", reason: "whisper-not-installed" };
@@ -68,7 +77,7 @@ export async function makeSpeechCaptions(input: {
   }
 
   await input.update(26, "Getting the speech model ready");
-  const modelPath = await ensureWhisperModel(mediaDataLayout().runtimeRoot, settings, (message, fraction) => input.update(26 + (fraction ?? 0) * 14, message), input.cancellationRequested.signal);
+  const modelPath = await ensureWhisperModel(runtimeRoot, settings, (message, fraction) => input.update(26 + (fraction ?? 0) * 14, message), input.cancellationRequested.signal);
 
   // 16 kHz mono PCM is 32 KB a second.
   await pruneProjectCache(input.prisma, input.asset.projectId, Math.max(8 * 1024 * 1024, Math.ceil((input.durationSeconds || 600) * 32_000) + 4 * 1024 * 1024));

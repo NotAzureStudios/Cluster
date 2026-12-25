@@ -300,7 +300,6 @@ function TestPrebuiltRuntime([string]$source) {
     'bin/runtime/git/cmd/git.exe',
     'bin/runtime/git-lfs/git-lfs.exe',
     'bin/runtime/whisper/cpu/whisper-cli.exe',
-    'bin/runtime/whisper/cuda/whisper-cli.exe',
     'bin/runtime/realesrgan/realesrgan-ncnn-vulkan.exe',
     'bin/runtime/realesrgan/vcomp140.dll',
     'bin/runtime/realesrgan/models/realesrgan-x4plus.param',
