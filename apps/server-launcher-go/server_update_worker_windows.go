@@ -44,7 +44,7 @@ func identifyOwnedNativeServiceExecutable(root string)(string,error){
  if err!=nil{return "",err}
  if !state.Installed{return "",errors.New("automatic Server installation requires the managed ClusterStudioServer Windows Service")}
  script:=`$s = Get-CimInstance Win32_Service -Filter "Name='ClusterStudioServer'" -ErrorAction Stop; if (!$s) { exit 2 }; Write-Output $s.PathName`
- output,err:=exec.Command("powershell.exe","-NoProfile","-NonInteractive","-Command",script).Output()
+ output,err:=hideChildWindow(exec.Command("powershell.exe","-NoProfile","-NonInteractive","-Command",script)).Output()
  if err!=nil{return "",fmt.Errorf("cannot independently verify Windows Service ownership: %w",err)}
  command:=strings.TrimSpace(string(output))
  for _,candidate:=range nativeServerServicePaths(root){

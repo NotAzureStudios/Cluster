@@ -113,6 +113,7 @@ func runUpdateProgressWindow() error {
 	if root == "" {
 		return fmt.Errorf("the updater was started without a Server folder")
 	}
+	launcherRoot = root // where an administrator step leaves its reason if it fails
 	w := &updateProgressWindow{root: root, relaunch: os.Getenv(updateProgressRelaunchEnv), started: time.Now(), lastChange: time.Now()}
 	activeUpdateProgress = w
 	commonControls := winInitCommonControls{dwSize: uint32(unsafe.Sizeof(winInitCommonControls{})), dwICC: 0x20}
@@ -188,7 +189,12 @@ func (w *updateProgressWindow) queue() {
 			w.finish("The update was not started.", false)
 			return
 		}
-		if err = clearStaleServerUpdate(w.root); err == nil {
+		err = clearStaleServerUpdate(w.root)
+		if isAccessDenied(err) {
+			// Part of what's left belongs to the updater service.
+			err = runElevatedAndWait(w.hwnd, w.relaunch, "--root", w.root, "--update-clear")
+		}
+		if err == nil {
 			_, err = queueBrokerSignedServerUpdate(w.root)
 		}
 	}

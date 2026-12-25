@@ -214,6 +214,18 @@ func installedBrokerSource(root string) (string, error) {
 	return "", errors.New("the installed Server Manager is missing from bin; run the Cluster installer again")
 }
 
+// setUpUpdateBroker installs or repairs the broker through one administrator
+// prompt, then checks it from here: this process is the one that has to be able
+// to use it, and the elevated step can't tell whether it can.
+func setUpUpdateBroker(owner uintptr, root string) error {
+	if err := runSelfElevatedAndWait(owner, "--root", root, "--update-broker-install"); err != nil { return err }
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(500 * time.Millisecond) {
+		// Windows reports a service as starting for a moment after it's told to start.
+		err := requireOwnedUpdateBroker(root)
+		if err == nil || time.Now().After(deadline) { return err }
+	}
+}
+
 func stopUpdateBroker(service uintptr) error {
 	var status windowsServiceStatus
 	if ok, _, callErr := apiControlService.Call(service, serviceControlStop, uintptr(unsafe.Pointer(&status))); ok == 0 &&
@@ -229,19 +241,27 @@ func stopUpdateBroker(service uintptr) error {
 	}
 }
 
+// secureUpdateBrokerDirectory removes inherited write permissions: LocalService
+// and ordinary users may submit an authorized request, but must never replace
+// the privileged code. Both can read the folder, and have to: the Server
+// Manager and its updater window run without administrator rights and check the
+// broker before asking it for anything. Nothing in here is secret.
+func secureUpdateBrokerDirectory(dir string) error {
+	acl := hideChildWindow(exec.Command("icacls.exe", dir, "/inheritance:r", "/grant:r",
+		"*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-19:(OI)(CI)RX", "*S-1-5-32-545:(OI)(CI)RX"))
+	if output, err := acl.CombinedOutput(); err != nil {
+		return fmt.Errorf("cannot secure broker directory: %w (%s)", err, strings.TrimSpace(string(output)))
+	}
+	return nil
+}
+
 // placeUpdateBrokerBinary secures the broker directory (creating it or
 // reusing one left by an interrupted setup) and swaps in verified code.
 func placeUpdateBrokerBinary(root, source string) error {
 	dir := updateBrokerDirectory(root)
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) { return err }
 	if err := checkServiceProvisionPath(dir, true); err != nil { return err }
-	// Remove inherited write permissions: LocalService and ordinary users may
-	// submit an authorized request, but must never replace the privileged code.
-	acl := exec.Command("icacls.exe", dir, "/inheritance:r", "/grant:r",
-		"*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-19:(OI)(CI)RX")
-	if output, err := acl.CombinedOutput(); err != nil {
-		return fmt.Errorf("cannot secure broker directory: %w (%s)", err, strings.TrimSpace(string(output)))
-	}
+	if err := secureUpdateBrokerDirectory(dir); err != nil { return err }
 	current := updateBrokerExecutable(root)
 	next := strings.TrimSuffix(current, ".exe") + ".next.exe"
 	_ = os.Remove(next)
@@ -377,6 +397,11 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 	ticker := time.NewTicker(brokerPollInterval)
 	defer ticker.Stop()
 	_ = os.Remove(updateBrokerExecutable(root) + ".old")
+	// Earlier releases kept the Server Manager from reading this folder, so it
+	// could never start an update. Put that right without anyone being asked.
+	if err := secureUpdateBrokerDirectory(updateBrokerDirectory(root)); err != nil {
+		fmt.Fprintln(os.Stderr, "Update Broker folder permissions:", err)
+	}
 	for {
 		if refreshed, err := swapInRefreshedBroker(root); err != nil {
 			fmt.Fprintln(os.Stderr, "Update Broker refresh failed:", err)

@@ -671,7 +671,7 @@ func runWindowsControlPanel(options launcherOptions) error {
 		go func() {
 			time.Sleep(1500 * time.Millisecond)
 			if messageBox(hwnd, "Cluster Server", "Finish setting up automatic updates? After this, updates install from Admin › Updates or overnight with no prompts.\r\n\r\nWindows will ask for administrator approval once.", mbYesNo|mbIconQuestion) != idYes { return }
-			if err := runSelfElevatedAndWait(hwnd, "--root", options.root, "--update-broker-install"); err != nil {
+			if err := setUpUpdateBroker(hwnd, options.root); err != nil {
 				controller.reportServerUpdateResult("The updater was not set up: " + err.Error())
 				return
 			}
@@ -2081,7 +2081,7 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
   c.ui.postState()
   go func(){
    c.reportServerUpdateProgress("Setting up the updater… approve the administrator prompt.")
-   if err:=runSelfElevatedAndWait(c.ui.hwnd,"--root",c.options.root,"--update-broker-install");err!=nil{
+   if err:=setUpUpdateBroker(c.ui.hwnd,c.options.root);err!=nil{
     c.mu.Lock(); c.updateInFlight=false; c.mu.Unlock()
     c.reportServerUpdateResult("The updater was not set up: "+err.Error())
     return

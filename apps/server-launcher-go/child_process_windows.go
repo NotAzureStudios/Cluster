@@ -123,6 +123,13 @@ func configureChildProcess(cmd *exec.Cmd) {
 	cmd.Stdin = nil
 }
 
+// hideChildWindow is for helpers whose output is read rather than shown: from a
+// process without a console they would otherwise flash one open.
+func hideChildWindow(cmd *exec.Cmd) *exec.Cmd {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+	return cmd
+}
+
 func ensureWindowsConsole() error {
 	console, _, _ := procGetConsoleWindow.Call()
 	if console == 0 {
