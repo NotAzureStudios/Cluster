@@ -4,9 +4,10 @@ import SwiftUI
 /// Packets shared with you. Ones waiting on you come first.
 struct PacketsView: View {
     @Environment(AppModel.self) private var model
+    @State private var creating = false
 
     var body: some View {
-        Loader(load: { try await model.client.get("/api/packets", as: PacketList.self).packets }) { packets, _ in
+        Loader(load: { try await model.client.get("/api/packets", as: PacketList.self).packets }) { packets, reload in
             let waiting = packets.filter(\.needsAction)
             let rest = packets.filter { !$0.needsAction }
             List {
@@ -18,6 +19,14 @@ struct PacketsView: View {
                     Section(waiting.isEmpty ? "" : "All packets") { ForEach(rest) { PacketRow(packet: $0) } }
                 }
             }
+            .toolbar {
+                if model.user?.isAdmin == true || packets.contains(where: { $0.canAuthor == true }) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel("New packet")
+                    }
+                }
+            }
+            .sheet(isPresented: $creating) { PacketEditor(packet: nil) { _ in await reload() } }
         }
         .navigationTitle("Packets")
         .navigationBarTitleDisplayMode(.inline)
@@ -113,6 +122,7 @@ struct PacketView: View {
                 }
             }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { PacketAuthorMenu(packetId: packetId) { await reload() } }
                 if let catalog = loaded.catalog, catalog.contents.contains(where: \.downloadable) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { downloadAll(catalog) } label: { Image(systemName: opening == "all" ? "ellipsis" : "square.and.arrow.down") }

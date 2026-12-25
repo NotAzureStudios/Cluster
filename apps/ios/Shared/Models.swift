@@ -766,6 +766,7 @@ struct Packet: Decodable, Identifiable, Hashable {
     let completion: Completion?
     let completionState: String?
     let completionForm: FormRef?
+    var canAuthor: Bool? = nil
     let completionFormSubmissionId: String?
     let metadata: Metadata?
 
