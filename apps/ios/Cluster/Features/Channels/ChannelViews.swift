@@ -90,12 +90,19 @@ struct ChannelView: View {
                     .frame(height: 180)
                     .accessibilityLabel("\(metricLabel) per day")
                 }
+                Section {
+                    NavigationLink(value: Route.channelComments(id: channelId)) { Label("Comments", systemImage: "bubble.left.and.bubble.right") }
+                    NavigationLink(value: Route.channelPlans(id: channelId)) { Label("Upload plan", systemImage: "calendar.badge.clock") }
+                    NavigationLink(value: Route.sponsors) { Label("Sponsors", systemImage: "dollarsign.circle") }
+                }
                 Section("Videos") {
                     if data.videos.isEmpty { EmptyNote(text: "No videos yet") }
                     ForEach(data.videos) { video in
-                        Link(destination: URL(string: "https://youtu.be/\(video.videoId)")!) { VideoRow(video: video) }
-                            .tint(.primary)
+                        NavigationLink(value: Route.channelVideo(id: video.videoId, title: video.title)) { VideoRow(video: video) }
                             .contextMenu {
+                                if let url = URL(string: "https://youtu.be/\(video.videoId)") {
+                                    Link(destination: url) { Label("Open on YouTube", systemImage: "play.rectangle") }
+                                }
                                 Button("Link to project", systemImage: "folder") { linking = video }
                                 if video.projectId != nil {
                                     Button("Unlink project", systemImage: "folder.badge.minus") { Task { await link(video, to: nil, reload) } }
