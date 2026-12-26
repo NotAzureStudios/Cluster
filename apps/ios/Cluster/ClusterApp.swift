@@ -61,13 +61,16 @@ struct MainTabView: View {
     @State private var deepLink: DeepLink?
 
     var body: some View {
-        TabView(selection: $tab) {
-            HomeView().tabItem { Label("Home", systemImage: "house") }.tag("home")
-            TasksView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
-            ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
-            LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag("library")
-            ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
-                .badge(model.chatUnread + model.ticketsWaiting)
+        VStack(spacing: 0) {
+            OfflineBar()
+            TabView(selection: $tab) {
+                HomeView().tabItem { Label("Home", systemImage: "house") }.tag("home")
+                TasksView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
+                ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
+                LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag("library")
+                ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
+                    .badge(model.chatUnread + model.ticketsWaiting)
+            }
         }
         .task { model.startSession() }
         // A link opens in the first window to take it.

@@ -524,6 +524,8 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     let pendingAttachments: Int?
 
     var important: Bool { priority == "high" && !deleted }
+    /// Written without a connection, not sent yet.
+    var isWaiting: Bool { id.hasPrefix("waiting-") }
 }
 
 struct ChatThread: Decodable {

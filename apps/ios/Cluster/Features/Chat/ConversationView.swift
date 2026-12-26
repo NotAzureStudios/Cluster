@@ -103,6 +103,7 @@ struct ConversationView: View {
         }
         .task { await load() }
         .onChange(of: model.chatLog.last?.id) { applyLive() }
+        .onChange(of: model.cameBack) { Task { await refresh() } }
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { link in StreamingVideo(path: link.id) }
     }
@@ -143,6 +144,8 @@ struct ConversationView: View {
     /// The latest page again, after a change made here (the live stream may be down).
     private func refresh() async {
         if let thread = try? await model.client.get("/api/chat/conversations/\(conversationId)/messages", as: ChatThread.self) {
+            // Ones that waited are here under their own id now, or still waiting.
+            messages.removeAll(where: \.isWaiting)
             merge(thread.messages)
             seen = thread.seen
         }
@@ -317,6 +320,7 @@ private struct MessageBubble: View {
                     }
                 }
                 if message.editedAt != nil && !message.deleted { Text("Edited").font(.cCaption).foregroundStyle(.tertiary) }
+                if message.isWaiting { Label("Sends when you're back online", systemImage: "clock").font(.cCaption).foregroundStyle(.secondary) }
                 if let seenBy { Text(seenBy).font(.cCaption).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
@@ -593,6 +597,7 @@ private struct ChatComposer: View {
                     if let replying { payload["replyToId"] = replying.id }
                     let result = try await model.client.call("POST", "/api/chat/conversations/\(conversationId)/messages", payload, as: ChatSent.self)
                     sent(result.message)
+                    model.refreshWaiting()
                     let uploading = files
                     replying = nil
                     files = []

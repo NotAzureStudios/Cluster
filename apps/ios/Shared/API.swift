@@ -20,6 +20,11 @@ struct APIError: LocalizedError, Equatable {
 final class ClusterAPI: @unchecked Sendable {
     let baseURL: URL
     var onSignedOut: (@Sendable () -> Void)?
+    /// What's kept for working offline, while someone's signed in. Widgets keep nothing.
+    var offline: OfflineStore?
+    /// Called when the server stops answering, and when it's back.
+    var onReach: (@Sendable (Bool) -> Void)?
+    private var reachable = true
     private let session: URLSession
     private let lock = NSLock()
     private var csrfToken: String?
@@ -99,6 +104,11 @@ final class ClusterAPI: @unchecked Sendable {
         try decode(try await send("GET", path, nil), as: T.self)
     }
 
+    /// Straight from the server, never a kept copy.
+    func fresh<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
+        try decode(try await deliver("GET", path, nil), as: T.self)
+    }
+
     func call<T: Decodable>(_ method: String, _ path: String, _ body: [String: Any]? = nil, as type: T.Type) async throws -> T {
         try decode(try await send(method, path, body), as: T.self)
     }
@@ -138,8 +148,65 @@ final class ClusterAPI: @unchecked Sendable {
         return request
     }
 
+    /// Reads fall back to the last copy, and changes that can wait do, when the server can't be reached.
     private func send(_ method: String, _ path: String, _ body: [String: Any]?, raw: Data? = nil,
-                      headers: [String: String] = [:], retried: Bool = false) async throws -> Data {
+                      headers: [String: String] = [:]) async throws -> Data {
+        guard let offline, raw == nil else { return try await deliver(method, path, body, raw: raw, headers: headers) }
+        let keeps = method == "GET" && OfflineStore.keeps(path)
+        let waits = OfflineStore.canWait(method, path, body)
+        let key = UUID().uuidString.lowercased()
+        do {
+            let data = try await deliver(method, path, body, headers: headers, key: key, timeout: waits || (keeps && offline.has(path)) ? 12 : nil)
+            reached(true)
+            guard keeps else { return data }
+            offline.save(path, data)
+            return offline.withWaiting(path, data)
+        } catch let failure as APIError {
+            guard failure.unreachable else {
+                if failure.status != 0 { reached(true) }
+                if keeps, [403, 404].contains(failure.status) { offline.drop(path) }
+                throw failure
+            }
+            reached(false)
+            if keeps, let copy = offline.copy(path) { return offline.withWaiting(path, copy) }
+            if waits { return offline.wait(method, path, body ?? [:], key: key) }
+            throw failure
+        }
+    }
+
+    private func reached(_ answer: Bool) {
+        guard lock.withLock({ let changed = reachable != answer; reachable = answer; return changed }) else { return }
+        onReach?(answer)
+    }
+
+    /// Sends what waited, oldest first. Stops if the server goes away again.
+    func sendWaiting() async {
+        guard let offline, offline.startSending() else { return }
+        defer { offline.stopSending() }
+        for row in offline.waiting where row.problem == nil {
+            do {
+                _ = try await deliver(row.method, row.path, row.fields, key: row.id)
+                offline.sent(row.id)
+            } catch let failure as APIError {
+                if failure.unreachable || [401, 408, 429].contains(failure.status) { return }
+                // The first try did arrive; only its answer was lost.
+                if ["IDEMPOTENCY_KEY_REUSED", "IDEMPOTENCY_ALREADY_COMMITTED"].contains(failure.code) { offline.sent(row.id) }
+                else { offline.refuse(row.id, failure.message) }
+            } catch { return }
+        }
+        for note in offline.closedDrafts {
+            guard let draft = offline.draft(note), let now = try? await fresh("/api/library/\(note)/live", as: NoteSnapshot.self) else { continue }
+            let text = TextOT.merge(base: draft.base, local: draft.text, server: now.text)
+            var body: [String: Any] = ["clientId": "ios-" + UUID().uuidString.lowercased(), "baseSeq": now.seq]
+            if text != now.text { body["op"] = TextOT.json(TextOT.diff(now.text, text)) }
+            if draft.title != draft.baseTitle { body["title"] = draft.title }
+            if body.count > 2, (try? await deliver("POST", "/api/library/\(note)/live", body)) == nil { continue }
+            offline.keep(nil, for: note)
+        }
+    }
+
+    private func deliver(_ method: String, _ path: String, _ body: [String: Any]?, raw: Data? = nil, headers: [String: String] = [:],
+                         key: String = UUID().uuidString.lowercased(), timeout: TimeInterval? = nil, retried: Bool = false) async throws -> Data {
         let route = String(path.split(separator: "?", maxSplits: 1).first ?? "")
         var request = makeRequest(method, path)
         if method != "GET" {
@@ -153,11 +220,11 @@ final class ClusterAPI: @unchecked Sendable {
                 request.setValue(try await csrf(), forHTTPHeaderField: "X-Cluster-CSRF")
             }
             if !route.hasPrefix("/api/auth/") {
-                request.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: "X-Cluster-Idempotency-Key")
+                request.setValue(key, forHTTPHeaderField: "X-Cluster-Idempotency-Key")
             }
         }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        if raw != nil { request.timeoutInterval = 120 }
+        if raw != nil { request.timeoutInterval = 120 } else if let timeout { request.timeoutInterval = timeout }
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: request) }
@@ -169,7 +236,7 @@ final class ClusterAPI: @unchecked Sendable {
         let status = http?.statusCode ?? 0
         if status == 403, !retried, http?.value(forHTTPHeaderField: "x-cluster-csrf-invalid") == "1" {
             setCSRF(nil)
-            return try await send(method, path, body, raw: raw, headers: headers, retried: true)
+            return try await deliver(method, path, body, raw: raw, headers: headers, key: key, timeout: timeout, retried: true)
         }
         if Self.sessionChanging.contains(route) { setCSRF(nil) }
         guard (200..<300).contains(status) else {
@@ -293,7 +360,7 @@ final class ClusterAPI: @unchecked Sendable {
     private func csrf() async throws -> String {
         if let token = lock.withLock({ csrfToken }) { return token }
         struct Token: Decodable { let token: String }
-        let token = try decode(try await send("GET", "/api/auth/csrf", nil), as: Token.self).token
+        let token = try decode(try await deliver("GET", "/api/auth/csrf", nil), as: Token.self).token
         setCSRF(token)
         return token
     }

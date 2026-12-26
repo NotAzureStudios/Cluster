@@ -79,6 +79,54 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(TextOT.merge(base: "", local: "A", server: "B"), "AB")
     }
 
+    func testLineMerge() {
+        // Written offline while someone else changed lines above and below: all three survive.
+        XCTAssertEqual(TextOT.merge(base: "one\ntwo\nthree\nfour", local: "one\ntwo\nthree and a half\nfour", server: "ONE\ntwo\nthree\nFOUR"), "ONE\ntwo\nthree and a half\nFOUR")
+        for (from, to) in [("a\nb\nc", "a\nx\nc\n"), ("", "a\nb"), ("a\nb\n", ""), ("a\n\nb", "b\n\na"), ("x", "x\n"), ("a\nb\na\nb", "b\na")] {
+            XCTAssertEqual(TextOT.apply(from, TextOT.diffByLine(from, to)), to)
+        }
+    }
+
+    func testOffline() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = URL(string: "https://studio.example.com")!
+        let store = OfflineStore(server: server, person: "u1", root: root)
+
+        XCTAssertTrue(OfflineStore.keeps("/api/chat/conversations?limit=2") && OfflineStore.keeps("/api/me"))
+        for path in ["/api/admin/users", "/api/me/inventory", "/api/library/f1/permissions", "/api/search?q=a"] { XCTAssertFalse(OfflineStore.keeps(path), path) }
+        XCTAssertTrue(OfflineStore.canWait("PATCH", "/api/checklist/i1", ["completed": true]))
+        XCTAssertFalse(OfflineStore.canWait("PATCH", "/api/checklist/waiting-1", ["completed": true]))
+        XCTAssertFalse(OfflineStore.canWait("POST", "/api/time/start", [:]))
+        XCTAssertFalse(OfflineStore.canWait("POST", "/api/admin/approvals/a1/decision", [:]))
+        XCTAssertFalse(OfflineStore.canWait("POST", "/api/chat/conversations/c1/messages", ["body": "", "attachments": [["name": "a.jpg"]]]))
+
+        store.save("/api/me", Data(#"{"user":{"id":"u1","username":"alex","displayName":"Alex"}}"#.utf8))
+        store.save("/api/cards/k1", Data(#"{"id":"k1","listId":"todo","title":"Dock","checklistItems":[{"id":"i1","text":"Planks","completed":false}],"comments":[]}"#.utf8))
+        _ = store.wait("PATCH", "/api/checklist/i1", ["completed": true], key: "a")
+        _ = store.wait("POST", "/api/cards/k1/checklist", ["text": "Rope"], key: "b")
+        _ = store.wait("POST", "/api/cards/k1/move", ["listId": "done", "expectedRevision": 4], key: "c")
+        let reply = store.wait("POST", "/api/chat/conversations/c1/messages", ["body": "On my way", "attachments": [Any]()], key: "d")
+        XCTAssertEqual(try JSONDecoder.cluster.decode(ChatSent.self, from: reply).message.author.name, "Alex")
+
+        // The card reads as it will be once they're sent, also after a restart.
+        let again = OfflineStore(server: server, person: "u1", root: root)
+        let card = try JSONDecoder.cluster.decode(CardDetail.self, from: again.withWaiting("/api/cards/k1", try XCTUnwrap(again.copy("/api/cards/k1"))))
+        XCTAssertEqual(card.checklistItems?.map(\.completed), [true, false])
+        XCTAssertEqual(card.listId, "done")
+        XCTAssertNil(again.waiting[2].fields["expectedRevision"])
+        let thread = try JSONDecoder.cluster.decode(ChatThread.self, from: again.withWaiting("/api/chat/conversations/c1/messages", Data(#"{"basic":false,"seen":[],"messages":[],"more":false}"#.utf8)))
+        XCTAssertTrue(thread.messages.first?.isWaiting == true)
+        let board = again.withWaiting("/api/boards/b1", Data(#"{"id":"b1","name":"Raft","lists":[{"id":"todo","title":"To do","cards":[{"id":"k1","listId":"todo","title":"Dock"}]},{"id":"done","title":"Done","cards":[]}]}"#.utf8))
+        XCTAssertEqual(try JSONDecoder.cluster.decode(Board.self, from: board).lists.map { $0.cards?.count }, [0, 1])
+
+        // Signing out removes what was read, not what's unsent; someone else sees neither.
+        again.forget()
+        XCTAssertNil(again.copy("/api/cards/k1"))
+        XCTAssertEqual(again.waiting.count, 4)
+        XCTAssertTrue(OfflineStore(server: server, person: "u2", root: root).waiting.isEmpty)
+    }
+
     func testSearch() throws {
         let found = try decode("""
         {"users":[],"results":[{"id":"c1","kind":"comment","title":"second probe","detail":"Azure · Island","projectId":"p1",

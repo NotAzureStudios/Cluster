@@ -22,7 +22,6 @@ struct NoteEditor: View {
     @State private var sending = false
     @State private var clientId = "ios-" + UUID().uuidString.lowercased()
 
-    private struct Snapshot: Decodable { let text: String; let title: String; let seq: Int }
     private struct Saved: Decodable { let seq: Int }
     private var path: String { "/api/library/\(itemId)/live" }
     private var dirty: Bool { text != serverText || title != serverTitle }
@@ -75,14 +74,21 @@ struct NoteEditor: View {
         }
         .interactiveDismissDisabled(dirty)
         .task { await run() }
+        .onDisappear { offline?.noteClosed(itemId) }
     }
 
     private func run() async {
         do {
-            let snapshot = try await model.client.get(path, as: Snapshot.self)
+            offline?.noteOpened(itemId)
+            let snapshot = try await model.client.get(path, as: NoteSnapshot.self)
             title = snapshot.title; serverTitle = snapshot.title
             text = snapshot.text; serverText = snapshot.text
             seq = snapshot.seq
+            // Typing from last time that never reached the server, on top of what it has now.
+            if let draft = offline?.draft(itemId) {
+                text = TextOT.merge(base: draft.base, local: draft.text, server: snapshot.text)
+                if draft.title != draft.baseTitle { title = draft.title }
+            }
             loaded = true
         } catch {
             self.error = error.localizedDescription
@@ -117,21 +123,37 @@ struct NoteEditor: View {
                 await pull(base: sentText)
             }
             status = "Saved"
+            keep()
         } catch let failure as APIError where failure.status == 409 {
             await pull()
         } catch let failure as APIError where failure.status == 403 {
             readOnly = true
             text = serverText; title = serverTitle
             status = "View only"
+            offline?.keep(nil, for: itemId)
         } catch {
-            status = "Offline, will retry"
+            status = "Offline, kept here"
+            keep()
+        }
+    }
+
+    private var offline: OfflineStore? { model.api?.offline }
+
+    /// Keeps what isn't sent yet on this device; once it all is, the note itself.
+    private func keep() {
+        guard loaded, let offline else { return }
+        if dirty {
+            offline.keep(OfflineStore.NoteDraft(base: serverText, baseTitle: serverTitle, text: text, title: title), for: itemId)
+        } else {
+            offline.keep(nil, for: itemId)
+            if let data = try? JSONSerialization.data(withJSONObject: ["text": serverText, "title": serverTitle, "seq": seq]) { offline.save(path, data) }
         }
     }
 
     /// Brings in the server's text, keeping anything typed here since `base`.
     private func pull(base: String? = nil) async {
-        guard let snapshot = try? await model.client.get(path, as: Snapshot.self) else { return }
-        guard snapshot.seq != seq || base != nil else { return }
+        guard let snapshot = try? await model.client.fresh(path, as: NoteSnapshot.self) else { return }
+        guard snapshot.seq != seq || snapshot.text != serverText || base != nil else { return }
         text = TextOT.merge(base: base ?? serverText, local: text, server: snapshot.text)
         if title == serverTitle { title = snapshot.title }
         serverText = snapshot.text
@@ -140,7 +162,8 @@ struct NoteEditor: View {
     }
 
     private func close() async {
-        if dirty && !readOnly { await send() }
+        keep()
+        if dirty && !readOnly && !model.offline { await send() }
         dismiss()
     }
 }

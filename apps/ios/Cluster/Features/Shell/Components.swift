@@ -9,6 +9,7 @@ struct Loader<Value, Content: View>: View {
     @State private var value: Value?
     @State private var error: String?
     @State private var loading: Task<Void, Never>?
+    @Environment(AppModel.self) private var model: AppModel?
 
     var body: some View {
         Group {
@@ -34,6 +35,7 @@ struct Loader<Value, Content: View>: View {
             await loading?.value
         }
         .refreshable { await Task { await reload() }.value }
+        .onChange(of: model?.cameBack) { Task { await reload() } }
     }
 
     private func reload() async {

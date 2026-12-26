@@ -65,6 +65,7 @@ struct CardDetailView: View {
                                     .foregroundStyle(item.completed ? Color.clusterAccent : Color.secondary)
                             }
                         }
+                        .disabled(item.id.hasPrefix("waiting-"))
                         .sensoryFeedback(.selection, trigger: item.completed)
                     }
                     TextField("Add an item", text: $newItem)

@@ -56,6 +56,12 @@ final class AppModel {
     private(set) var ticketsChanged = 0
     private(set) var notificationsChanged = 0
     private var liveSequence = 0
+
+    /// The server can't be reached: screens show the last copy, and changes wait.
+    private(set) var offline = false
+    private(set) var waiting: [OfflineStore.Waiting] = []
+    /// Bumped when the server is back and has what waited, so open screens reload.
+    private(set) var cameBack = 0
     /// A screen opened from a notification, until a window shows it over its tabs.
     var deepLink: DeepLink?
     private let pushTokenKey = "cluster.pushToken"
@@ -346,6 +352,7 @@ final class AppModel {
                 group.addTask { await self.runLive() }
                 group.addTask { await self.refreshBadges() }
                 group.addTask { await self.keepPresence() }
+                group.addTask { await self.watchConnection() }
                 group.addTask { await self.enablePush() }
                 group.addTask { await self.watchLiveActivities() }
             }
@@ -399,8 +406,46 @@ final class AppModel {
         }
     }
 
+    /// Follows the connection while signed in, and sends what waited.
+    private func watchConnection() async {
+        await sendWaiting()
+        while !Task.isCancelled, phase == .ready {
+            try? await Task.sleep(for: .seconds(offline ? 10 : 30))
+            // Any answer marks the server as reachable again.
+            if offline { await refreshUser() }
+            refreshWaiting()
+        }
+    }
+
+    private func reached(_ answer: Bool) async {
+        offline = !answer
+        refreshWaiting()
+        if answer { await sendWaiting(); cameBack += 1; await refreshBadges() }
+    }
+
+    private func sendWaiting() async {
+        await api?.sendWaiting()
+        refreshWaiting()
+    }
+
+    func refreshWaiting() {
+        let rows = api?.offline?.waiting ?? []
+        if rows != waiting { waiting = rows }
+    }
+
+    func discard(_ row: OfflineStore.Waiting) {
+        api?.offline?.sent(row.id)
+        refreshWaiting()
+        cameBack += 1
+    }
+
     private func use(_ url: URL) {
         let api = ClusterAPI(baseURL: url)
+        api.offline = OfflineStore.last(on: url)
+        offline = false
+        api.onReach = { [weak self, weak api] answer in
+            Task { @MainActor in if let self, let api, self.api === api { await self.reached(answer) } }
+        }
         api.onSignedOut = { [weak self] in
             Task { @MainActor in if self?.phase == .ready { self?.endSession() } }
         }
@@ -411,7 +456,12 @@ final class AppModel {
 
     private func restoreSession() async {
         do { try accept(user: try await client.get("/api/me", as: MeResponse.self).user, nextStep: nil) }
-        catch { phase = .signIn }
+        catch {
+            // The session ended, so what it had read goes too.
+            if (error as? APIError)?.unreachable != true { api?.offline?.forget() }
+            api?.offline = nil
+            phase = .signIn
+        }
     }
 
     private func accept(_ result: LoginResponse) throws {
@@ -428,6 +478,12 @@ final class AppModel {
         } else if let type = user.accountType, type != "employee" {
             phase = .blocked("This account uses the Cluster portal. Open it in your browser to continue.")
         } else {
+            if let api {
+                let store = OfflineStore(server: api.baseURL, person: user.id)
+                OfflineStore.remember(server: api.baseURL, person: user.id)
+                api.offline = store
+                if !store.has("/api/me") { Task { await refreshUser() } }
+            }
             phase = .ready
             SharedStore.save(server: api?.baseURL)
         }
@@ -438,6 +494,10 @@ final class AppModel {
             cookies.forEach(HTTPCookieStorage.shared.deleteCookie)
         }
         SharedStore.save(server: nil)
+        api?.offline?.forget()
+        api?.offline = nil
+        offline = false
+        waiting = []
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
         deepLink = nil
         tab = nil

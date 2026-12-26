@@ -48,6 +48,49 @@ enum TextOT {
         return op
     }
 
+    /// Like `diff`, but unchanged lines between two changes stay unchanged.
+    static func diffByLine(_ before: String, _ after: String) -> Op {
+        func lines(_ text: String) -> [ArraySlice<UInt16>] { Array(text.utf16).split(separator: 10, omittingEmptySubsequences: false) }
+        let a = lines(before), b = lines(after)
+        var start = 0
+        while start < min(a.count, b.count), a[start] == b[start] { start += 1 }
+        var endA = a.count, endB = b.count
+        while endA > start, endB > start, a[endA - 1] == b[endB - 1] { endA -= 1; endB -= 1 }
+        let rows = endA - start, columns = endB - start
+        guard rows * columns <= 1_000_000 else { return diff(before, after) }
+        // Longest run of shared lines, filled from the end.
+        var shared = [[Int]](repeating: [Int](repeating: 0, count: columns + 1), count: rows + 1)
+        for i in stride(from: rows - 1, through: 0, by: -1) {
+            for j in stride(from: columns - 1, through: 0, by: -1) {
+                shared[i][j] = a[start + i] == b[start + j] ? shared[i + 1][j + 1] + 1 : max(shared[i + 1][j], shared[i][j + 1])
+            }
+        }
+        // A line keeps its newline, except the last one.
+        func text(_ all: [ArraySlice<UInt16>], _ from: Int, _ to: Int) -> [UInt16] {
+            var out: [UInt16] = []
+            for index in from..<max(from, to) { out += all[index]; if index < all.count - 1 { out.append(10) } }
+            return out
+        }
+        var op: Op = []
+        func change(_ fromA: Int, _ toA: Int, _ fromB: Int, _ toB: Int) {
+            let old = text(a, fromA, toA), new = text(b, fromB, toB)
+            for part in diff(String(utf16CodeUnits: old, count: old.count), String(utf16CodeUnits: new, count: new.count)) { push(&op, part) }
+        }
+        var i = 0, j = 0, fromA = 0, fromB = 0
+        // The last line has no newline, so it only matches the other text's last line.
+        func same(_ i: Int, _ j: Int) -> Bool { a[start + i] == b[start + j] && (start + i == a.count - 1) == (start + j == b.count - 1) }
+        change(0, start, 0, start)
+        while i < rows, j < columns {
+            if same(i, j) {
+                change(start + fromA, start + i, start + fromB, start + j)
+                push(&op, .keep(text(a, start + i, start + i + 1).count))
+                i += 1; j += 1; fromA = i; fromB = j
+            } else if shared[i + 1][j] >= shared[i][j + 1] { i += 1 } else { j += 1 }
+        }
+        change(start + fromA, a.count, start + fromB, b.count)
+        return op
+    }
+
     static func apply(_ text: String, _ op: Op) -> String? {
         let units = Array(text.utf16)
         var index = 0
@@ -105,7 +148,7 @@ enum TextOT {
     static func merge(base: String, local: String, server: String) -> String {
         guard local != base else { return server }
         guard server != base else { return local }
-        guard let mine = transform(diff(base, local), over: diff(base, server)), let merged = apply(server, mine) else { return server }
+        guard let mine = transform(diffByLine(base, local), over: diffByLine(base, server)), let merged = apply(server, mine) else { return server }
         return merged
     }
 }
