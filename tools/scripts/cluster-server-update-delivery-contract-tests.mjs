@@ -88,5 +88,5 @@ ok(build.includes("branches: [main]") && !build.includes("  push:\n    branches:
 // The panel asks once: Update now downloads and verifies, then installs
 // through the updater service.
 ok(/c\.ui\.installAfterStage = true; c\.StageServerUpdate\(\)/.test(ui),"one Update now answer downloads, verifies and installs");
-ok(ui.includes("Cluster backs up, installs and restarts, which takes a few minutes."),"the one question says what updating does");
+ok(ui.includes("Cluster is offline for a few minutes."),"the one question says what updating does");
 console.log(`Cluster Server signed update delivery contracts: ${checks}/${checks} passed`);
