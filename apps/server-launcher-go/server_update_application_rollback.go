@@ -76,19 +76,24 @@ func captureServerApplicationRollback(root,id string)error{
  if err=file.Sync();err!=nil{file.Close();return err}
  return file.Close()
 }
-func inspectServerApplicationRollback(root,id string)(string,serverApplicationRollbackBaseline,error){
+func readServerApplicationBaseline(root,id string)(serverApplicationRollbackBaseline,error){
  var baseline serverApplicationRollbackBaseline
  baselinePath,err:=serverApplicationRollbackBaselinePath(root,id)
- if err!=nil{return "",baseline,err}
+ if err!=nil{return baseline,err}
  fi,err:=os.Lstat(baselinePath)
- if err!=nil{return "",baseline,err}
- if !fi.Mode().IsRegular() || fi.Size()<1 || fi.Size()>16384{return "",baseline,errors.New("invalid application rollback baseline")}
+ if err!=nil{return baseline,err}
+ if !fi.Mode().IsRegular() || fi.Size()<1 || fi.Size()>16384{return baseline,errors.New("invalid application rollback baseline")}
  data,err:=os.ReadFile(baselinePath)
- if err!=nil{return "",baseline,err}
- if err=json.Unmarshal(data,&baseline);err!=nil{return "",baseline,err}
+ if err!=nil{return baseline,err}
+ if err=json.Unmarshal(data,&baseline);err!=nil{return baseline,err}
  if baseline.Schema!=1 || baseline.TransactionID!=id || len(baseline.PreviousReleaseSHA256)!=64 || len(baseline.PreviousOwnerSHA256)!=64 {
-  return "",baseline,errors.New("application rollback baseline identity mismatch")
+  return baseline,errors.New("application rollback baseline identity mismatch")
  }
+ return baseline,nil
+}
+func inspectServerApplicationRollback(root,id string)(string,serverApplicationRollbackBaseline,error){
+ baseline,err:=readServerApplicationBaseline(root,id)
+ if err!=nil{return "",baseline,err}
  current,err:=serverRollbackExisting(root)
  if err!=nil{return "",baseline,err}
  seen:=make(map[string]bool,len(baseline.Existing))
@@ -112,12 +117,42 @@ func inspectServerApplicationRollback(root,id string)(string,serverApplicationRo
  }
  return candidate,baseline,nil
 }
+// keptServerApplication finds the application one update replaced, also after
+// later updates added copies of their own: by the exact release marker it had.
+func keptServerApplication(root,id string)(string,serverApplicationRollbackBaseline,error){
+ baseline,err:=readServerApplicationBaseline(root,id)
+ if err!=nil{return "",baseline,err}
+ names,err:=serverRollbackExisting(root)
+ if err!=nil{return "",baseline,err}
+ earlier:=make(map[string]bool,len(baseline.Existing))
+ for _,name:=range baseline.Existing{earlier[name]=true}
+ found:=""
+ for _,name:=range names{
+  if earlier[name]{continue}
+  candidate:=filepath.Join(filepath.Dir(root),"Rollback",name)
+  digest,err:=serverMarkerDigest(filepath.Join(candidate,"CLUSTER_RELEASE.json"))
+  if err!=nil||!strings.EqualFold(digest,baseline.PreviousReleaseSHA256){continue}
+  if _,err=os.Lstat(filepath.Join(candidate,"bin","ClusterServer.exe"));err!=nil{continue}
+  if found!=""{return "",baseline,errors.New("two kept copies of that version; cannot tell which one this update made")}
+  found=candidate
+ }
+ if found==""{return "",baseline,errors.New("the version this update replaced is no longer here")}
+ return found,baseline,nil
+}
+func restoreKeptServerApplication(root,id string)error{
+ previous,baseline,err:=keptServerApplication(root,id)
+ if err!=nil{return err}
+ return restoreServerApplication(root,id,previous,baseline)
+}
 // Restore application files only while the independent updater has stopped
 // the candidate and retained the native write hold. No PostgreSQL/Library,
 // data/runtime or owner marker may be selected from the candidate.
 func restorePreviousServerApplication(root,id string)error{
  previous,baseline,err:=inspectServerApplicationRollback(root,id)
  if err!=nil{return err}
+ return restoreServerApplication(root,id,previous,baseline)
+}
+func restoreServerApplication(root,id,previous string,baseline serverApplicationRollbackBaseline)error{
  recovery,err:=coldServerUpdateRecoveryPath(root,id)
  if err!=nil{return err}
  quarantine:=filepath.Join(recovery,"failed-application")

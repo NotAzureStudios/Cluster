@@ -26,6 +26,8 @@ const (
 	wmDpiChanged    = 0x02E0
 	wmAppNotice     = wmApp + 7
 	wmAppMenu       = wmApp + 8
+	wmAppMoveOut    = wmApp + 9
+	wmAppNewVersion = wmApp + 10
 	nifInfo         = 0x10
 	mfChecked       = 0x8
 	swpNoZOrder     = 0x0004
@@ -39,7 +41,6 @@ const (
 	idLogProblems  = 1053
 	idAutostart    = 1054
 	idRestore      = 1055
-	idGoBack       = 1056
 	idResetSignIn  = 1057
 	idPicked       = 1100 // first item of a pick-one menu
 
@@ -108,7 +109,17 @@ type windowsControlPanel struct {
 	lastAuthorizedRestartCheckAt time.Time
 	lastFactsAt                  time.Time
 	factsBusy                    bool
-	updateHandoff                bool
+
+	// update is the install under way, however it was started.
+	update         *webServerUpdateStatus
+	updateKey      string
+	updateSince    time.Time
+	updateNudged   bool
+	updateNotice   string
+	installAskedAt time.Time
+	installedSeen  string
+	leaving        bool
+	afterwards     func() // once this window has closed
 
 	updateMu               sync.Mutex
 	updateResult           updateCheckResult
@@ -136,6 +147,7 @@ type panelLogLine struct {
 type panelPlaces struct {
 	notice      winRect
 	rows        [managerRowCount]winRect
+	band        winRect
 	performance winRect
 	log         winRect
 	bottom      int32
@@ -145,6 +157,8 @@ func (ui *windowsControlPanel) snapshotRows() ([managerRowCount]managerRow, mana
 	ui.mu.Lock()
 	facts := ui.facts
 	facts.Working = ui.working
+	facts.Band = bandForDownload(ui.working)
+	if ui.update != nil { band := bandForUpdate(*ui.update); facts.Band = &band }
 	ui.mu.Unlock()
 	facts.Now = time.Now()
 	if ui.lastResourceSnapshot.DiskTotalBytes > 0 { facts.DiskFree, facts.DiskTotal = ui.lastResourceSnapshot.DiskFreeBytes, ui.lastResourceSnapshot.DiskTotalBytes }
@@ -176,7 +190,7 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 		{&ui.openWeb, idOpenWeb, buttonNormal, "Open Cluster", "Open Cluster"}, {&ui.start, idStart, buttonNormal, "Start", "Start Cluster"},
 		{&ui.restart, idRestart, buttonNormal, "Restart", "Restart Cluster"}, {&ui.stop, idStop, buttonNormal, "Stop", "Stop Cluster"},
 		{&ui.fix, idFix, buttonNormal, "Fix it", "Check everything and fix it"}, {&ui.more, idMore, buttonNormal, "More", "More"},
-		{&ui.rowAction[rowUpdates], idRowAction + int(rowUpdates), buttonNormal, "", ""}, {&ui.rowAction[rowBackup], idRowAction + int(rowBackup), buttonLink, "", ""},
+		{&ui.rowAction[rowUpdates], idRowAction + int(rowUpdates), buttonNormal, "", ""}, {&ui.rowAction[rowVersions], idRowAction + int(rowVersions), buttonLink, "", ""}, {&ui.rowAction[rowBackup], idRowAction + int(rowBackup), buttonLink, "", ""},
 		{&ui.rowAction[rowStorage], idRowAction + int(rowStorage), buttonLink, "", ""}, {&ui.rowAction[rowAccess], idRowAction + int(rowAccess), buttonLink, "", ""},
 		{&ui.rowAction[rowProblems], idRowAction + int(rowProblems), buttonLink, "", ""},
 		{&ui.logProblems, idLogProblems, buttonToggle, "Problems only", "Show problems only"}, {&ui.copyLogs, idCopyLogs, buttonToggle, "Copy", "Copy the log"}, {&ui.openFolder, idOpenLogs, buttonToggle, "Folder", "Open the log folder"},
@@ -226,7 +240,7 @@ func (ui *windowsControlPanel) currentNotice() *panelNotice {
 // arrange places everything for a window this wide, and reports how tall the
 // content is. Rows grow when what they have to say doesn't fit on one line.
 func (ui *windowsControlPanel) arrange(width, height int32) int32 {
-	rows, _ := ui.snapshotRows()
+	rows, facts := ui.snapshotRows()
 	notice := ui.currentNotice()
 	state, _ := ui.controller.snapshot()
 	place := func(handle uintptr, visible bool, x, y, w, h int32) {
@@ -259,6 +273,12 @@ func (ui *windowsControlPanel) arrange(width, height int32) int32 {
 		}
 		if notice == nil { place(ui.noticeClose, false, 0, 0, 0, 0) }
 		if notice == nil || notice.accept == "" { place(ui.noticeAccept, false, 0, 0, 0, 0); place(ui.noticeCancel, false, 0, 0, 0, 0) }
+
+		ui.places.band = winRect{}
+		if facts.Band != nil {
+			ui.places.band = winRect{managerMargin, y, right, y + 86}
+			y += 98
+		}
 
 		ui.places.performance = winRect{}
 		if ui.performanceVisible {
@@ -356,6 +376,10 @@ func (ui *windowsControlPanel) setButton(handle uintptr, label, name string) {
 
 func (ui *windowsControlPanel) headline(rows [managerRowCount]managerRow) (string, rowTone) {
 	state, _ := ui.controller.snapshot()
+	ui.mu.Lock()
+	updating := ui.update != nil
+	ui.mu.Unlock()
+	if updating { return "Updating", toneBusy }
 	switch state {
 	case panelStarting: return "Starting", toneBusy
 	case panelStopping: return "Stopping", toneBusy
@@ -423,6 +447,16 @@ func (ui *windowsControlPanel) draw(c *canvas, width, height int32) {
 		if notice.accept == "" { textRightEdge -= 34 }
 		c.text(ui.fonts.body, winRect{r.left + 14, r.top + 13, textRightEdge, r.bottom}, t.text, textLeft|textWrap, notice.text)
 	}
+	if band := facts.Band; band != nil && ui.places.band.bottom > 0 {
+		r := ui.places.band
+		c.fillRound(r, 4, t.surface)
+		c.strokeRound(r, 4, t.border, 1)
+		line(ui.fonts.strong, r.left+14, r.top+10, r.right-70, t.text, band.Title+"  ·  "+band.Step)
+		c.text(ui.fonts.strong, winRect{r.right - 70, r.top + 10, r.right - 14, r.top + 30}, t.text, textRight|textMiddle|textOneLine, fmt.Sprintf("%d%%", band.Percent))
+		c.fill(winRect{r.left + 14, r.top + 38, r.right - 14, r.top + 46}, t.border)
+		if filled := (r.right - r.left - 28) * int32(band.Percent) / 100; filled > 0 { c.fill(winRect{r.left + 14, r.top + 38, r.left + 14 + filled, r.top + 46}, t.accent) }
+		line(ui.fonts.small, r.left+14, r.top+56, r.right-14, t.muted, band.Note)
+	}
 	for i, row := range rows {
 		r := ui.places.rows[i]
 		c.toneIcon(r.left, r.top+6, 14, row.Tone, t)
@@ -447,6 +481,7 @@ func (ui *windowsControlPanel) draw(c *canvas, width, height int32) {
 // stateDetail is the line under the state: what the service and Cluster say.
 func (ui *windowsControlPanel) stateDetail(facts managerFacts, lastError, activity string) string {
 	switch {
+	case facts.Band != nil && !facts.Band.Online && !facts.Running: return "Offline until the update finishes"
 	case facts.Running && facts.Service: return "Windows Service running  ·  " + firstText(ui.controller.serviceReadinessSummary(), "checking application readiness")
 	case facts.Running: return "Running in this window"
 	case facts.Starting: return firstText(activity, "Starting")
@@ -607,6 +642,7 @@ func (ui *windowsControlPanel) refreshFacts() {
 		facts.Failure = ui.controller.lastError
 		ui.controller.mu.Unlock()
 		if facts.Service {
+			facts.Previous = previousVersions(root)
 			facts.UpdaterReady = requireOwnedUpdateBroker(root) == nil && !updateBrokerStale(root)
 			if recovery, waiting := readServiceRecovery(root); waiting && !stopped { facts.Recovery = &recovery }
 			if stopped { facts.Failure = serviceFailure(filepath.Join(root, "data", "system", "logs", "windows-service.log")) }
@@ -768,9 +804,6 @@ func (ui *windowsControlPanel) showMoreMenu() {
 		{id: idFix, title: "Check everything", disabled: busy || !settled},
 		{id: idRestore, title: "Restore a backup…", disabled: busy || !settled},
 	}
-	if target, err := previousVersion(ui.controller.options.root); err == nil {
-		items = append(items, menuItem{id: idGoBack, title: "Go back to " + target.Release + "…", disabled: busy || !settled})
-	}
 	items = append(items,
 		menuItem{id: idResetSignIn, title: "Reset an owner's sign-in…", disabled: busy || state != panelRunning},
 		menuItem{},
@@ -911,6 +944,12 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		ui.fit()
 		if notice := ui.currentNotice(); notice != nil && notice.accept != "" { ui.restoreWindow() }
 		return 0
+	case wmAppMoveOut:
+		ui.moveOutside(managerActionInstall)
+		return 0
+	case wmAppNewVersion:
+		ui.openInstalledVersion()
+		return 0
 	case wmAppMenu:
 		ui.showPicks()
 		return 0
@@ -983,13 +1022,9 @@ func (ui *windowsControlPanel) tick() {
 	if ui.lastAuthorizedRestartCheckAt.IsZero() || time.Since(ui.lastAuthorizedRestartCheckAt) >= 2*time.Second {
 		ui.lastAuthorizedRestartCheckAt = time.Now()
 		go ui.controller.pollAuthorizedRestart()
-		// An install started elsewhere (Admin › Updates, overnight): hand over
-		// to the updater window and close, so nothing runs from the Server folder.
-		if !ui.updateHandoff && updateHandoffDue(readWebUpdateStatus(ui.controller.options.root)) {
-			ui.updateHandoff = true
-			if launchUpdateProgressWindow(ui.controller.options.root, false) == nil { procPostMessageW.Call(ui.hwnd, wmAppExit, 0, 0) }
-		}
 	}
+	ui.followUpdate()
+	ui.followInstalledVersion()
 	before := ui.lastResourceAt
 	ui.sampleResources()
 	if visible, _, _ := user32.NewProc("IsWindowVisible").Call(ui.hwnd); visible != 0 && ui.lastResourceAt != before { ui.fit() }
@@ -1023,11 +1058,11 @@ func (ui *windowsControlPanel) command(id int) {
 	case idSettings: c.OpenSettings()
 	case idFix: c.FixEverything()
 	case idRestore, idRowAction + int(rowBackup): ui.chooseBackup()
-	case idGoBack: c.ConfirmGoBack()
 	case idResetSignIn: c.ChooseOwnerToReset()
 	case idNoticeAccept: ui.answerNotice(true)
 	case idNoticeCancel, idNoticeClose, 2: ui.answerNotice(false) // 2 is Escape
 	case idRowAction + int(rowUpdates): c.UpdateAction()
+	case idRowAction + int(rowVersions): c.ConfirmGoBack()
 	case idRowAction + int(rowStorage): c.OpenWeb("storage")
 	case idRowAction + int(rowAccess): c.TestOutsideAccess()
 	case idRowAction + int(rowProblems):
@@ -1071,12 +1106,27 @@ func runWindowsControlPanel(options launcherOptions) error {
 	// A window belongs to the thread that made it, so this one stays put.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	mutex, _, mutexErr := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(utf16("Local\\ClusterServerControlPanel"))))
+	handed := map[string]string{}
+	for _, name := range []string{managerActionEnv, managerNoticeEnv, managerReplaceEnv, managerPlaceEnv} { handed[name] = os.Getenv(name); _ = os.Unsetenv(name) }
+	var ui *windowsControlPanel
+	defer func() { if ui != nil && ui.afterwards != nil { ui.afterwards() } }()
+	takeMutex := func() (uintptr, bool, error) {
+		handle, _, err := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(utf16("Local\\ClusterServerControlPanel"))))
+		errno, ok := err.(syscall.Errno)
+		return handle, ok && errno == 183, err
+	}
+	mutex, taken, mutexErr := takeMutex()
+	// The window this one takes over from needs a moment to close.
+	for wait := time.Now().Add(20 * time.Second); taken && handed[managerReplaceEnv] != "" && time.Now().Before(wait); {
+		procCloseHandle.Call(mutex)
+		time.Sleep(200 * time.Millisecond)
+		mutex, taken, mutexErr = takeMutex()
+	}
 	if mutex == 0 { return fmt.Errorf("could not create Cluster Server control-panel mutex: %v", mutexErr) }
 	defer procCloseHandle.Call(mutex)
 	className := utf16("ClusterServerNativeControlPanel")
-	if errno, ok := mutexErr.(syscall.Errno); ok && errno == 183 {
-		if options.tray || options.startup { return nil }
+	if taken {
+		if options.tray { return nil }
 		// Opening it again brings the open one back, from the tray too.
 		if existing, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(className)), 0); existing != 0 {
 			procShowWindow.Call(existing, swRestore)
@@ -1088,7 +1138,7 @@ func runWindowsControlPanel(options launcherOptions) error {
 	}
 
 	prefs := loadNativePanelPreferences(options.root)
-	ui := &windowsControlPanel{darkMode: prefs.DarkMode, performanceVisible: nativePerformanceEnabled(prefs), dpi: 96}
+	ui = &windowsControlPanel{darkMode: prefs.DarkMode, performanceVisible: nativePerformanceEnabled(prefs), dpi: 96}
 	controller := &windowsServerController{options: options, ui: ui, state: panelStopped, controlFile: filepath.Join(options.root, "data", "system", "runtime", "windows-server.control")}
 	ui.controller = controller
 	controller.refreshServiceState()
@@ -1113,6 +1163,10 @@ func runWindowsControlPanel(options launcherOptions) error {
 	w, h := scaled(managerWidth, ui.dpi), scaled(managerHeight, ui.dpi)
 	if screen.right > screen.left { w, h = min(w, screen.right-screen.left), min(h, screen.bottom-screen.top) }
 	procSetWindowPos.Call(hwnd, 0, uintptr(screen.left+max(0, (screen.right-screen.left-w)/2)), uintptr(screen.top+max(0, (screen.bottom-screen.top-h)/2)), uintptr(w), uintptr(h), swpNoZOrder|swpNoActivate)
+	var x, y, wide, high int32
+	if n, _ := fmt.Sscan(handed[managerPlaceEnv], &x, &y, &wide, &high); n == 4 && wide > 0 && high > 0 {
+		procSetWindowPos.Call(hwnd, 0, uintptr(x), uintptr(y), uintptr(wide), uintptr(high), swpNoZOrder|swpNoActivate)
+	}
 	taskbarID, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16("TaskbarCreated"))))
 	ui.taskbarCreatedMessage = uint32(taskbarID)
 	if ui.windowIcon != 0 {
@@ -1144,6 +1198,8 @@ func runWindowsControlPanel(options launcherOptions) error {
 	if !options.noAutostart && !controller.serviceManaged { procPostMessageW.Call(hwnd, wmAppAutostart, 0, 0) }
 	controller.watchForUpdates(stopFollowing)
 	controller.reportLastRestore()
+	if notice := handed[managerNoticeEnv]; notice != "" { ui.say(toneOK, notice) }
+	if handed[managerActionEnv] == managerActionInstall { controller.BeginSignedServerInstallation() }
 
 	var msg winMsg
 	for {

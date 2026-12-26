@@ -398,7 +398,7 @@ func syncWindowsStartupRegistration(enabled bool) error {
 		_ = cmd.Run() // Missing task is already the desired state.
 		return nil
 	}
-	executable, err := os.Executable()
+	executable, err := trustedManager()
 	if err != nil {
 		return fmt.Errorf("could not resolve ClusterServer.exe for Windows startup: %w", err)
 	}

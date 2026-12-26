@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const keptUpdateRecoveries = 2
+const keptUpdateRecoveries = 3
 
 func updateBrokerDirectory(root string) string {
 	return filepath.Join(filepath.Dir(root), "UpdateBroker")

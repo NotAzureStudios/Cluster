@@ -73,12 +73,8 @@ func main() {
 	serviceControl := flag.String("service-control", "", "start, stop or restart the Windows Service with administrator approval")
 	updateChannel := flag.String("update-channel", "main", "signed Server update channel to inspect (main or development)")
 	webUpdateAction := flag.String("web-server-update", "", "internal: authenticated Web update check/stage/status; never install")
-	updateProgress := flag.Bool("update-progress", false, "internal: the updater window, run from a copy outside the Server folder")
+	goBackTo := flag.String("go-back-version", "", "internal: which kept version to go back to; the newest when empty")
 	flag.Parse()
-	if *updateProgress {
-		if err := runUpdateProgressWindow(); err != nil { fatal(err) }
-		return
-	}
 
 	root, err := resolveRoot(*rootFlag)
 	if err != nil {
@@ -105,13 +101,13 @@ func main() {
 	}
 	if *goBack || *goBackApply {
 		if *goBackApply {
-			if err := runGoBack(root); err != nil { fatal(err) }
+			if err := runGoBack(root, *goBackTo); err != nil { fatal(err) }
 			return
 		}
 		relaunched, err := ensureWindowsAdministrator()
 		if err != nil { fatal(err) }
 		if relaunched { return }
-		if err := beginGoBack(root); err != nil { fatal(err) }
+		if err := beginGoBack(root, *goBackTo); err != nil { fatal(err) }
 		return
 	}
 	if *brokerInstall || *brokerRemove || *brokerService {
@@ -325,6 +321,11 @@ func managedHostCommand(options launcherOptions, node string, env map[string]str
 func resolveRoot(value string) (string, error) {
 	if strings.TrimSpace(value) != "" {
 		return filepath.Abs(value)
+	}
+	// The Server Manager's copy outside the Server folder.
+	if moved := os.Getenv(managerRootEnv); moved != "" {
+		_ = os.Unsetenv(managerRootEnv)
+		return filepath.Abs(moved)
 	}
 	exe, err := os.Executable()
 	if err != nil {

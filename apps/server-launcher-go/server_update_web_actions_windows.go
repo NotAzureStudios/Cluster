@@ -16,26 +16,6 @@ import (
  "strings"
  "time"
 )
-type webServerUpdateStatus struct {
- OK bool `json:"ok"`
- State string `json:"state"`
- Available bool `json:"available"`
- Message string `json:"message"`
- Release string `json:"release,omitempty"`
- Sequence int `json:"sequence,omitempty"`
- SHA256 string `json:"sha256,omitempty"`
- ManualReleaseURL string `json:"manualReleaseUrl,omitempty"`
- InstallSupported bool `json:"installSupported"`
- // InstallBlocker says why a downloaded update can't install, before the night
- // it was meant to.
- InstallBlocker string `json:"installBlocker,omitempty"`
- Step string `json:"step,omitempty"`
- Progress int `json:"progress,omitempty"`
- FailedSequence int `json:"failedSequence,omitempty"`
- // WentBack marks a version someone chose to go back from, not a failed update.
- WentBack bool `json:"wentBack,omitempty"`
- UpdatedAt string `json:"updatedAt"`
-}
 func webUpdateRuntimeFile(root,name string)string{
  return filepath.Join(root,"data","system","runtime",name)
 }

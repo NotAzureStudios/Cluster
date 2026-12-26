@@ -362,6 +362,10 @@ func runPlatformLauncher(options launcherOptions) error {
 	if options.headless {
 		return runServerHeadless(options)
 	}
+	if !options.repair && shouldMoveOutside(options.root) {
+		// Keeps going from inside the folder when a copy can't be made.
+		if err := openManagerOutside(options.root, options); err == nil { return nil }
+	}
 	if options.startup {
 		options.noAutostart = false
 	} else if !prefs.StartServerOnLaunch {
@@ -952,9 +956,8 @@ func (c *windowsServerController) runtimeDetails() (serverPanelState, string, in
 	return c.state, c.lastError, pid, c.startedAt, c.activity
 }
 
-// BeginSignedServerInstallation starts a separate elevated, explicitly
-// authorized worker and exits this UI. It never launches an installer inside
-// the API or replaceable Server directory.
+// BeginSignedServerInstallation has the updater install what was downloaded.
+// It never launches an installer inside the API or replaceable Server directory.
 func (c *windowsServerController) BeginSignedServerInstallation(){
  c.refreshServiceState()
  c.mu.Lock()
@@ -971,6 +974,7 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
   return
  }
  if loadNativePanelPreferences(c.options.root).UpdateChannel=="development" {
+  if !managerRunsOutside(c.options.root) { procPostMessageW.Call(c.ui.hwnd,wmAppMoveOut,0,0); return }
   c.launchSignedServerInstall()
   return
  }
@@ -995,18 +999,11 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
  go c.installViaBroker()
 }
 
-// installViaBroker opens the updater window, a separate process running from
-// outside the Server folder, and closes this panel: the panel runs from the
-// files being replaced. The updater window queues the install, shows its
-// progress and reopens the panel when it's done.
+// installViaBroker hands the install to the updater service. This window stays
+// open and shows it, from a copy outside the files being replaced.
 func (c *windowsServerController) installViaBroker() {
- if err:=launchUpdateProgressWindow(c.options.root,true);err!=nil{
-  c.mu.Lock(); c.updateInFlight=false; c.mu.Unlock()
-  c.ui.postState()
-  c.reportServerUpdateResult("The updater couldn't open: "+err.Error())
-  return
- }
- procPostMessageW.Call(c.ui.hwnd,wmAppExit,0,0)
+ if !managerRunsOutside(c.options.root) { procPostMessageW.Call(c.ui.hwnd,wmAppMoveOut,0,0); return }
+ c.installNow()
 }
 
 // switchToService stops the interactive Server, installs the
@@ -1054,8 +1051,8 @@ func (c *windowsServerController) launchSignedServerInstall() {
   c.reportServerUpdateResult("The updater couldn't open, so nothing changed: "+err.Error())
   return
  }
- // The SCM owner remains alive until the independent worker stops it.
- procPostMessageW.Call(c.ui.hwnd,wmAppExit,0,0)
+ c.mu.Lock(); c.updateInFlight=true; c.mu.Unlock()
+ c.installAsked(nil)
 }
 
 // StageServerUpdate downloads a signed, hash-verified Server installer only.

@@ -43,7 +43,7 @@ func publishUpdateFailure(root string, candidate inspectedStagedServerUpdate, re
 	if step == "" {
 		step = string(result.Phase)
 	}
-	reason := strings.TrimSpace(fmt.Sprint(result.Err))
+	reason := plainUpdateReason(strings.TrimSpace(fmt.Sprint(result.Err)))
 	if len(reason) > 300 {
 		reason = reason[:300] + "…"
 	}

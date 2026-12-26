@@ -605,13 +605,14 @@ func swapInRefreshedBroker(root string) (bool, error) {
 }
 
 // updateBrokerStale reports whether the broker runs older updater code than
-// this installation's own launcher.
+// the installed Server Manager.
 func updateBrokerStale(root string) bool {
-	self, err := os.Executable()
-	if err != nil { return false }
-	a, errA := serverFileSHA256(self)
+	a, errA := serverFileSHA256(installedManager(root))
 	b, errB := serverFileSHA256(updateBrokerExecutable(root))
-	return errA == nil && errB == nil && !strings.EqualFold(a, b)
+	if errA != nil || errB != nil || strings.EqualFold(a, b) { return false }
+	// Right after an update the matching one is there, waiting to be swapped in.
+	next, err := serverFileSHA256(filepath.Join(updateBrokerDirectory(root), "ClusterUpdateBroker.next.exe"))
+	return err != nil || !strings.EqualFold(a, next)
 }
 
 

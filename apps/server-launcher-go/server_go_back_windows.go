@@ -15,10 +15,10 @@ import (
 // beginGoBack runs with administrator approval from the installed Manager. The
 // files being replaced include this program, so the work itself runs from a copy
 // in the updater's protected folder.
-func beginGoBack(root string) error {
+func beginGoBack(root, version string) error {
 	if err := requireOwnedClusterUpdateService(root); err != nil { return err }
 	if err := requireOwnedUpdateBroker(root); err != nil { return err }
-	target, err := previousVersion(root)
+	target, err := previousVersion(root, version)
 	if err != nil { return err }
 	id, err := newNativeServerUpdateID()
 	if err != nil { return err }
@@ -27,7 +27,7 @@ func beginGoBack(root string) error {
 	worker := filepath.Join(updateBrokerDirectory(root), "Cluster-Update-Worker-"+id+".exe")
 	if err := copyBrokerWorkerExecutable(self, worker); err != nil { return err }
 	publishGoBack(root, target, "Preparing", 2)
-	command := exec.Command(worker, "--go-back-apply", "--root", root)
+	command := exec.Command(worker, "--go-back-apply", "--root", root, "--go-back-version", target.ID)
 	command.Dir = filepath.Dir(root)
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x00000200} // detached, own group
 	if err := command.Start(); err != nil {
@@ -42,13 +42,13 @@ func publishGoBack(root string, target previousServerVersion, step string, progr
 		Step: step, Progress: progress, Message: step + " · going back to " + target.Release})
 }
 
-func runGoBack(root string) error {
+func runGoBack(root, version string) error {
 	if elevated, err := windowsProcessElevated(); err != nil || !elevated { return errors.Join(errors.New("going back a version needs administrator approval"), err) }
 	self, err := os.Executable()
 	if err != nil { return err }
 	if !strings.EqualFold(filepath.Dir(self), updateBrokerDirectory(root)) { return errors.New("going back a version runs only from the updater's folder") }
 	if err := validateManagedRepairRoot(root); err != nil { return err }
-	target, err := previousVersion(root)
+	target, err := previousVersion(root, version)
 	if err != nil { return err }
 	left, leftSequence := serverReleaseName(root), installedServerReleaseSequence(root)
 	changed, err := goBackToPreviousVersion(root, target, goBackSteps{

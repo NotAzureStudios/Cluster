@@ -75,6 +75,7 @@ type rowKind int
 
 const (
 	rowUpdates rowKind = iota
+	rowVersions
 	rowBackup
 	rowStorage
 	rowAccess
@@ -106,6 +107,8 @@ type managerFacts struct {
 	UpdaterReady  bool
 	Service       bool
 	Working       string // the update or repair step under way
+	Band          *updateBand // an update or download under way
+	Previous      []previousServerVersion
 	AvailableName string // a newer release the feed offers, not downloaded yet
 
 	DiskFree  uint64
@@ -122,15 +125,20 @@ type webUpdateFacts struct {
 }
 
 func managerRows(f managerFacts) [managerRowCount]managerRow {
-	return [managerRowCount]managerRow{
-		rowUpdates: updatesRow(f), rowBackup: backupRow(f), rowStorage: storageRow(f), rowAccess: accessRow(f), rowProblems: problemsRow(f),
+	rows := [managerRowCount]managerRow{
+		rowUpdates: updatesRow(f), rowVersions: versionsRow(f), rowBackup: backupRow(f), rowStorage: storageRow(f), rowAccess: accessRow(f), rowProblems: problemsRow(f),
 	}
+	// Nothing else touches the server while a version is being replaced.
+	if f.Band != nil && !f.Band.Online { rows[rowBackup].Action, rows[rowStorage].Action = "", "" }
+	return rows
 }
 
 func updatesRow(f managerFacts) managerRow {
 	row := managerRow{Title: "Updates", Detail: "Up to date", Action: "Check"}
 	name := firstText(f.Update.Release, "The update")
 	switch {
+	case f.Band != nil:
+		return managerRow{Title: row.Title, Detail: f.Band.Title, Tone: toneBusy}
 	case f.Working != "":
 		return managerRow{Title: row.Title, Detail: f.Working, Tone: toneBusy}
 	case f.Update.State == "blocked":
@@ -149,6 +157,19 @@ func updatesRow(f managerFacts) managerRow {
 	case f.AvailableName != "":
 		row.Detail, row.Action = f.AvailableName+" is available", "Update"
 	}
+	return row
+}
+
+// versionsRow says which versions this server can return to. Only ones an
+// update replaced here count: a version needs its own copy of the database.
+func versionsRow(f managerFacts) managerRow {
+	if len(f.Previous) == 0 {
+		return managerRow{Title: "Go back to", Detail: "Nothing kept yet. The next update keeps the version it replaces", Tone: toneOff}
+	}
+	names := []string{}
+	for _, version := range f.Previous { names = append(names, version.Release+" ("+lowerFirst(dayAndTime(version.SavedAt, f.Now))+")") }
+	row := managerRow{Title: "Go back to", Detail: strings.Join(names, ", "), Tone: toneOK}
+	if f.Service && f.Band == nil && f.Working == "" { row.Action = "Go back" }
 	return row
 }
 
@@ -209,6 +230,8 @@ func accessRow(f managerFacts) managerRow {
 
 func problemsRow(f managerFacts) managerRow {
 	row := managerRow{Title: "Problems", Detail: "None today"}
+	// An update stops Cluster on purpose.
+	if f.Band != nil { return row }
 	if f.Recovery != nil {
 		row.Tone, row.Action = toneBad, "Show in log"
 		row.Detail = fmt.Sprintf("Cluster stopped unexpectedly. Try %d, starting it again ", f.Recovery.Attempt)

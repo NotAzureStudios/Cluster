@@ -38,7 +38,7 @@ func updatedServerFixture(t *testing.T) (string, string) {
 
 func TestGoingBackReturnsTheVersionAndDatabaseFromBeforeTheUpdate(t *testing.T) {
 	root, id := updatedServerFixture(t)
-	target, err := previousVersion(root)
+	target, err := previousVersion(root, "")
 	if err != nil || target.ID != id || target.Release != "1.0.3" { t.Fatalf("%+v %v", target, err) }
 	var done []string
 	changed, err := goBackToPreviousVersion(root, target, goBackSteps{
@@ -50,12 +50,12 @@ func TestGoingBackReturnsTheVersionAndDatabaseFromBeforeTheUpdate(t *testing.T) 
 	if data, err := os.ReadFile(filepath.Join(root, "data", "postgresql", "base", "1")); err != nil || string(data) != "before the update" { t.Fatalf("%q %v", data, err) }
 	if data, err := os.ReadFile(filepath.Join(filepath.Dir(root), "UpdateRecovery", id, "postgresql-after-failed-update", "base", "1")); err != nil || string(data) != "after the update" { t.Fatalf("the newer database must be kept: %q %v", data, err) }
 	if _, err := os.Lstat(nativeServerUpdateHoldPath(root)); !os.IsNotExist(err) { t.Fatal("Cluster is still paused") }
-	if _, err := previousVersion(root); err == nil { t.Fatal("the same step back was offered twice") }
+	if _, err := previousVersion(root, ""); err == nil { t.Fatal("the same step back was offered twice") }
 }
 
 func TestGoingBackChangesNothingWhenItCannotFinish(t *testing.T) {
 	root, id := updatedServerFixture(t)
-	target, err := previousVersion(root)
+	target, err := previousVersion(root, "")
 	if err != nil { t.Fatal(err) }
 	steps := goBackSteps{Stop: func() error { return errors.New("busy") }, Start: func() error { return nil }, Progress: func(string, int) {}}
 	if changed, err := goBackToPreviousVersion(root, target, steps); err == nil || changed || serverReleaseName(root) != "1.0.4" { t.Fatal("a Server that wouldn't stop was changed") }
@@ -68,5 +68,5 @@ func TestGoingBackChangesNothingWhenItCannotFinish(t *testing.T) {
 
 func TestNoEarlierVersionIsOfferedOnAFreshInstall(t *testing.T) {
 	root, _ := appRollbackFixture(t)
-	if target, err := previousVersion(root); err == nil { t.Fatalf("%+v", target) }
+	if target, err := previousVersion(root, ""); err == nil { t.Fatalf("%+v", target) }
 }

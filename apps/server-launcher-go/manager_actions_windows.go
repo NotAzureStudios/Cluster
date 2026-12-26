@@ -191,20 +191,25 @@ func (c *windowsServerController) reportServerUpdateProgress(message string) { c
 /* ---- Going back a version ---- */
 
 func (c *windowsServerController) ConfirmGoBack() {
-	target, err := previousVersion(c.options.root)
-	if err != nil { c.ui.say(toneWarn, "There's no earlier version on this server to go back to."); return }
+	kept := previousVersions(c.options.root)
+	if len(kept) == 0 { c.ui.say(toneWarn, "There's no earlier version on this server to go back to."); return }
+	if len(kept) == 1 { c.confirmGoBackTo(kept[0]); return }
+	titles := make([]string, len(kept))
+	for i, version := range kept { titles[i] = version.Release + "  ·  as it was " + lowerFirst(dayAndTime(version.SavedAt, time.Now())) }
+	c.ui.pick(c.ui.rowAction[rowVersions], titles, func(i int) { c.confirmGoBackTo(kept[i]) })
+}
+
+func (c *windowsServerController) confirmGoBackTo(target previousServerVersion) {
 	when := lowerFirst(dayAndTime(target.SavedAt, time.Now()))
 	c.ui.ask(fmt.Sprintf("Go back to %s? Cluster returns to how it was %s. Anything added since then is set aside, not kept in Cluster. %s", target.Release, when, c.peopleWarning()), "Go back", true, func() {
 		c.setBusy(true)
 		go func() {
 			c.ui.setWorking("Going back to " + target.Release + ", approve the Windows prompt")
-			err := runSelfElevatedAndWait(c.ui.hwnd, "--root", c.options.root, "--go-back")
-			if err == nil { err = launchUpdateProgressWindow(c.options.root, false) }
+			err := runSelfElevatedAndWait(c.ui.hwnd, "--root", c.options.root, "--go-back", "--go-back-version", target.ID)
 			c.ui.setWorking("")
 			c.setBusy(false)
 			if errors.Is(err, errElevationDeclined) { c.ui.say(toneOff, "Nothing changed. Windows needs administrator approval for that."); return }
-			if err != nil { c.ui.say(toneWarn, "Cluster didn't go back: "+err.Error()); return }
-			procPostMessageW.Call(c.ui.hwnd, wmAppExit, 0, 0)
+			if err != nil { c.ui.say(toneWarn, "Cluster didn't go back: "+err.Error()) }
 		}()
 	})
 }

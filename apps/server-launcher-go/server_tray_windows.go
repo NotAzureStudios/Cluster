@@ -93,7 +93,7 @@ func openTrayIn(session uint32, root string) error {
 	return nil
 }
 
-// updateUnderWay: the Manager runs from the files an update replaces.
+// updateUnderWay: nothing new should start from the files an update replaces.
 func updateUnderWay(root string) bool {
 	for _, path := range []string{nativeBrokerServerUpdateRequestPath(root), nativeBrokerServerUpdateRequestPath(root) + ".claimed", updateBrokerDispatchPath(root)} {
 		if _, err := os.Lstat(path); err == nil { return true }

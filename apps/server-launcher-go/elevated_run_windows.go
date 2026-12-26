@@ -54,7 +54,7 @@ var errElevationDeclined = errors.New("administrator approval was declined")
 // UAC prompt and waits for it to finish, returning an error for a non-zero
 // exit or a declined prompt.
 func runSelfElevatedAndWait(owner uintptr, args ...string) error {
-	executable, err := os.Executable()
+	executable, err := trustedManager()
 	if err != nil {
 		return err
 	}

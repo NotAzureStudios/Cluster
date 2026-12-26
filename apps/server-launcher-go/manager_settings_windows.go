@@ -61,7 +61,7 @@ func openWindowsServerSettings(controller *windowsServerController) error {
 		if errno, ok := err.(syscall.Errno); !ok || errno != 1410 { return fmt.Errorf("could not register the settings window: %v", err) }
 	}
 	dpi := controller.ui.dpi
-	hwnd, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(utf16("Cluster Server settings"))), wsUpdateDialog|wsClipChildren, 200, 130, uintptr(scaled(settingsWidth, dpi)), uintptr(scaled(560, dpi)), controller.ui.hwnd, 0, instance, 0)
+	hwnd, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(utf16("Cluster Server settings"))), 0x00CA0000|wsClipChildren, 200, 130, uintptr(scaled(settingsWidth, dpi)), uintptr(scaled(560, dpi)), controller.ui.hwnd, 0, instance, 0)
 	if hwnd == 0 { return fmt.Errorf("could not open the settings window: %v", err) }
 	w := &windowsSettingsWindow{hwnd: hwnd, controller: controller, instance: instance, dpi: windowDPI(hwnd), names: nativeSettingSections(), buttons: map[uintptr]*panelButton{}}
 	activeSettingsWindow = w
