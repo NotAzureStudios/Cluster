@@ -104,3 +104,11 @@ assert.equal(await requireBoundary({ ...request, method: "PATCH" }, reply, { ...
 assert.equal(calls.at(-1)?.minimum, "edit");
 
 console.log("PASS: Desktop version isolation, browser-to-native auth safety and verified database rollback contracts");
+
+// The desktop app signs in through the browser with a code only it can use.
+const authRoutes = file("apps/server/src/domains/auth/auth-core-routes.ts");
+assert.match(authRoutes, /claim\.challenge && crypto\.createHash\("sha256"\)\.update\(body\.verifier \|\| ""\)\.digest\("base64url"\) !== claim\.challenge/, "a code in a link needs the app's secret");
+assert.match(authRoutes, /authMethod: `desktop:\$\{String\(source\.authMethod/, "the app's session is as strong as the browser's, and no stronger");
+assert.match(file("apps/server/src/app/server-request-infrastructure.ts"), /!\/\^\(\?:reauth\|desktop\):\//, "it never counts as having just signed in");
+assert.doesNotMatch(file("apps/desktop/Features/SignIn/SignInView.axaml"), /Password/, "the app never asks for a password");
+console.log("PASS: desktop sign-in through the browser");

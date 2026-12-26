@@ -535,7 +535,8 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
       // Adding a passkey right after signing in shouldn't ask for the password again.
       const passkeyEnrollment = ["/api/auth/mfa/passkeys/enroll/start", "/api/auth/mfa/passkeys/enroll/verify"].includes(policy.pathname);
       const freshLogin = (requestedVerificationPolicy.freshLoginSatisfies || passkeyEnrollment)
-        && !String(session.authMethod || "password").startsWith("reauth:")
+        // Neither one is a sign-in: the desktop app's session comes from a browser that may have signed in long ago.
+        && !/^(?:reauth|desktop):/.test(String(session.authMethod || "password"))
         && sessionRecentlyAuthenticated(session.createdAt, Date.now(), requestedVerificationPolicy.freshLoginSatisfies ? REAUTH_WINDOW_MS : 5 * 60 * 1000);
       const scopedGrant = freshLogin ? true : await hasValidSecurityVerification(prisma, {
         sessionId: session.id,

@@ -21,8 +21,6 @@ public sealed record User(string Id, string Username, string? DisplayName, strin
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
 }
 
-public sealed record SignInResult(User? User, string? MfaChallenge);
-
 /// <summary>The server's Git address and your live tokens, by id, with when each expires (null: never).</summary>
 public sealed record GitAccess(string BaseUrl, string Username, IReadOnlyDictionary<string, DateTimeOffset?> Tokens);
 
@@ -33,7 +31,7 @@ public sealed record GitAccess(string BaseUrl, string Username, IReadOnlyDiction
 public sealed class ServerClient : IDisposable
 {
     public const string ClientProtocol = "2";
-    static readonly HashSet<string> SignInRoutes = ["/api/auth/login", "/api/auth/mfa/challenge", "/api/auth/passkeys/login/start", "/api/auth/passkeys/login/verify", "/api/auth/mfa/passkeys/challenge"];
+    const string RedeemRoute = "/api/auth/desktop-session-redeem";
 
     readonly HttpClient _http;
     readonly CookieContainer _cookies = new();
@@ -82,11 +80,12 @@ public sealed class ServerClient : IDisposable
         return me?["user"] is JsonObject user ? user.Deserialize(Json.Shared.GetTypeInfo<User>()) : null;
     }
 
-    public async Task<SignInResult> SignInAsync(string identifier, string password, CancellationToken ct = default)
-        => Accept(await SendAsync(HttpMethod.Post, "/api/auth/login", new JsonObject { ["identifier"] = identifier, ["password"] = password }, ct));
-
-    public async Task<SignInResult> VerifyCodeAsync(string challenge, string code, bool recovery, CancellationToken ct = default)
-        => Accept(await SendAsync(HttpMethod.Post, "/api/auth/mfa/challenge", new JsonObject { ["challenge"] = challenge, [recovery ? "recoveryCode" : "code"] = code }, ct));
+    /// <summary>Trades the one-time code from your browser, and the secret only this app has, for a session.</summary>
+    public async Task<User> RedeemAsync(string code, string verifier, CancellationToken ct = default)
+    {
+        await SendAsync(HttpMethod.Post, RedeemRoute, new JsonObject { ["code"] = code, ["verifier"] = verifier }, ct);
+        return await CurrentUserAsync(ct) ?? throw new ApiException(0, "SIGN_IN_INCOMPLETE", "Sign-in didn't finish. Try again.");
+    }
 
     public async Task SignOutAsync(CancellationToken ct = default)
     {
@@ -94,13 +93,6 @@ public sealed class ServerClient : IDisposable
         catch (ApiException) { }
         foreach (Cookie cookie in _cookies.GetCookies(BaseUrl)) cookie.Expired = true;
         _csrf = null;
-    }
-
-    static SignInResult Accept(JsonNode? reply)
-    {
-        if (reply?["mfaRequired"]?.GetValue<bool>() == true) return new SignInResult(null, reply["challenge"]?.GetValue<string>());
-        var user = reply?["user"]?.Deserialize(Json.Shared.GetTypeInfo<User>());
-        return user is null ? throw new ApiException(0, "SIGN_IN_INCOMPLETE", "Sign-in didn't finish. Try again.") : new SignInResult(user, null);
     }
 
     public async Task<GitAccess> GitAccessAsync(CancellationToken ct = default)
@@ -160,7 +152,7 @@ public sealed class ServerClient : IDisposable
         if (method != HttpMethod.Get)
         {
             request.Content = content;
-            if (route.StartsWith("/api/", StringComparison.Ordinal) && !SignInRoutes.Contains(route))
+            if (route.StartsWith("/api/", StringComparison.Ordinal) && route != RedeemRoute)
                 request.Headers.Add("X-Cluster-CSRF", await CsrfAsync(ct));
             if (!route.StartsWith("/api/auth/", StringComparison.Ordinal))
                 request.Headers.Add("X-Cluster-Idempotency-Key", Guid.NewGuid().ToString("D"));
@@ -212,7 +204,7 @@ public sealed class ServerClient : IDisposable
                 _csrf = null;
                 return await SendAsync(method, path, body, ct, retried: true);
             }
-            if (SignInRoutes.Contains(route) || route == "/api/auth/logout") _csrf = null;
+            if (route is RedeemRoute or "/api/auth/logout") _csrf = null;
             if (!response.IsSuccessStatusCode) throw await ErrorAsync(response, route, ct);
             var text = await response.Content.ReadAsStringAsync(ct);
             try { return text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { return null; }

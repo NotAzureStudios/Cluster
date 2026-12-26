@@ -85,6 +85,9 @@
 .portal__studio { color: var(--portal-accent); font-size: .78rem; }
 .portal__notice-actions { display: flex; gap: 8px; margin-top: 6px; }
 .portal__link-button { display: inline-grid; place-items: center; min-height: 36px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: #04141f; font-weight: 700; text-decoration: none; }
+button.portal__link-button { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+.portal__link-button.is-quiet { background: var(--cluster-surface-1, var(--panel)); color: var(--text); }
+.portal__notice-logo { max-width: 96px; max-height: 56px; object-fit: contain; }
 @media (max-width: 760px) {
   /* Phones: the portal's sections move to a bottom tab bar. The top bar
      drops its blur so the tab bar can be fixed to the screen, not the bar. */

@@ -176,6 +176,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>Opens a link in the web screens, once you're signed in.</summary>
     public void OpenLink(string link)
     {
+        if (link.StartsWith("cluster://sign-in", StringComparison.OrdinalIgnoreCase))
+        {
+            if (DeepLink.SignInCode(link) is { } code) _ = SignIn.CompleteAsync(code);
+            return;
+        }
         if (!Ready || LinkOpened is null) { _pendingLink = link; return; }
         ShowWebScreen();
         LinkOpened.Invoke(link);

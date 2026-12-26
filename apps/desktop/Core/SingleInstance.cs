@@ -102,6 +102,15 @@ public static class DeepLink
 
     public static string? Find(IEnumerable<string> args) => args.Select(a => a.Trim()).FirstOrDefault(IsLink);
 
+    /// <summary>The one-time code your browser sends back to finish signing in.</summary>
+    public static string? SignInCode(string link)
+    {
+        const string prefix = "cluster://sign-in/";
+        if (!link.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var code = link[prefix.Length..].TrimEnd('/');
+        return code.Length is >= 32 and <= 256 && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? code : null;
+    }
+
     /// <summary>A web app route ("project/abc") as a link that opens it.</summary>
     public static string ForRoute(string route) => "cluster://open/" + route.Trim().TrimStart('/');
 

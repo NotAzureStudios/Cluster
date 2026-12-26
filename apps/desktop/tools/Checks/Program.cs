@@ -48,9 +48,26 @@ var gate = new Gate();
 using (var client = new Cluster.Desktop.Core.ServerClient(new Uri("https://cluster.test/"), "device", gate))
 {
     var said = "";
-    try { await client.SignInAsync("alex", "x"); } catch (Cluster.Desktop.Core.ApiException refusal) { said = refusal.Message; }
+    try { await client.RedeemAsync("code", "verifier"); } catch (Cluster.Desktop.Core.ApiException refusal) { said = refusal.Message; }
     Check("the app says what it is", gate.Agent.StartsWith("Cluster-Desktop/", StringComparison.Ordinal));
     Check("a refusal from Cloudflare says so", said == "Cloudflare blocked this app before it reached Cluster (403).");
+}
+
+// Signing in goes through the browser: only a hash of this app's secret leaves it.
+{
+    var folder = Path.Combine(Path.GetTempPath(), $"signin-{Guid.NewGuid():N}");
+    var opened = new List<string>();
+    var signIn = new Cluster.Desktop.Features.SignIn.SignInViewModel(Cluster.Desktop.Core.AppStore.Open(folder), (_, _) => Task.CompletedTask) { OpenBrowser = opened.Add, Address = "cluster.test" };
+    signIn.SignInCommand.Execute(null);
+    signIn.SignInCommand.Execute(null);
+    Check("sign-in opens the server in the browser", opened.All(url => System.Text.RegularExpressions.Regex.IsMatch(url, "^https://cluster\\.test/#desktop-sign-in/[A-Za-z0-9_-]{43}$")) && signIn.Waiting);
+    Check("every attempt has its own secret", opened.Count == 2 && opened[0] != opened[1]);
+    signIn.Start("cluster.test", canCancel: false);
+    await signIn.CompleteAsync(new string('a', 43));
+    Check("a code nobody asked for is ignored", signIn.Error is null && !signIn.Busy);
+    var code = new string('b', 43);
+    Check("the browser's code is found in its link", Cluster.Desktop.Core.DeepLink.SignInCode($"cluster://sign-in/{code}") == code && Cluster.Desktop.Core.DeepLink.SignInCode("cluster://open/projects") is null);
+    if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
 }
 
 await TransferChecks.RunAsync(Check);

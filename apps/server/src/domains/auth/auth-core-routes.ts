@@ -31,7 +31,7 @@ export function registerAuthCoreRoutes(deps: AuthRouteDependencies) {
   const WEB_ORIGIN = deps.webOrigin;
   const DISCORD_LINK_STATE_LIFETIME_MS = deps.discordLinkStateLifetimeMs;
 
-  const desktopSessionCodes = new Map<string, { userId: string; sourceSessionId: string; expiresAt: number }>();
+  const desktopSessionCodes = new Map<string, { userId: string; sourceSessionId: string; expiresAt: number; challenge: string | null }>();
   const DESKTOP_SESSION_CODE_TTL_MS = 60_000;
   const DESKTOP_SESSION_CODE_LIMIT = 512;
 
@@ -113,6 +113,9 @@ app.get("/api/auth/config", async () => buildClusterAuthConfig({
 }));
 
 app.post("/api/auth/desktop-session-code", async (request, reply) => {
+  // The desktop app's own secret, hashed. A code that travels through a link is
+  // useless to anything but the app that asked for it.
+  const { challenge } = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional() }).parse(request.body || {});
   const session = await getCurrentSession(request);
   if (!session) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
   const security = await mfaPolicyForUser(String(session.userId));
@@ -126,7 +129,7 @@ app.post("/api/auth/desktop-session-code", async (request, reply) => {
   // The code is single-use and references the authenticated browser SESSION,
   // not just its user. A subsequent logout, revocation, credential rotation,
   // or offboarding must invalidate the handoff before redemption.
-  desktopSessionCodes.set(hashToken(code), { userId: String(session.userId), sourceSessionId: String(session.id), expiresAt: Date.now() + DESKTOP_SESSION_CODE_TTL_MS });
+  desktopSessionCodes.set(hashToken(code), { userId: String(session.userId), sourceSessionId: String(session.id), expiresAt: Date.now() + DESKTOP_SESSION_CODE_TTL_MS, challenge: challenge || null });
   reply.header("Cache-Control", "no-store");
   await logSecurityEvent({ event: "desktop.session_code_issued", actorUserId: session.userId, targetUserId: session.userId, result: "SUCCESS", reasonCode: "DESKTOP_NATIVE_SESSION", request });
   return { ok: true, code, expiresInSeconds: Math.floor(DESKTOP_SESSION_CODE_TTL_MS / 1000) };
@@ -134,13 +137,13 @@ app.post("/api/auth/desktop-session-code", async (request, reply) => {
 
 app.post("/api/auth/desktop-session-redeem", async (request, reply) => {
   pruneDesktopSessionCodes();
-  const body = z.object({ code: z.string().min(32).max(256) }).parse(request.body || {});
+  const body = z.object({ code: z.string().min(32).max(256), verifier: z.string().min(32).max(256).optional() }).parse(request.body || {});
   const digest = hashToken(body.code);
   const claim = desktopSessionCodes.get(digest);
   desktopSessionCodes.delete(digest);
-  if (!claim || claim.expiresAt <= Date.now()) {
+  if (!claim || claim.expiresAt <= Date.now() || (claim.challenge && crypto.createHash("sha256").update(body.verifier || "").digest("base64url") !== claim.challenge)) {
     await logSecurityEvent({ event: "desktop.session_code_rejected", actorUserId: null, targetUserId: null, result: "FAILURE", reasonCode: "DESKTOP_SESSION_CODE_INVALID", request });
-    return reply.code(401).send({ ok: false, code: "DESKTOP_SESSION_CODE_INVALID", error: "The Desktop session handoff expired or was already used." });
+    return reply.code(401).send({ ok: false, code: "DESKTOP_SESSION_CODE_INVALID", error: "That sign-in expired. Try again." });
   }
   const source = await (prisma as any).session.findUnique({ where: { id: claim.sourceSessionId }, include: { user: true } });
   const security = source?.userId === claim.userId ? await mfaPolicyForUser(claim.userId) : null;
@@ -150,10 +153,10 @@ app.post("/api/auth/desktop-session-redeem", async (request, reply) => {
     sessionDays: security.policy.sessionDays, sessionIdleHours: security.policy.sessionIdleHours,
   })) {
     await logSecurityEvent({ event: "desktop.session_code_rejected", actorUserId: null, targetUserId: null, result: "FAILURE", reasonCode: "DESKTOP_SOURCE_SESSION_REVOKED", request });
-    return reply.code(401).send({ ok: false, code: "DESKTOP_SESSION_CODE_INVALID", error: "The source login is no longer eligible to open Desktop." });
+    return reply.code(401).send({ ok: false, code: "DESKTOP_SESSION_CODE_INVALID", error: "Your browser was signed out. Try again." });
   }
   const user = source.user;
-  const nativeSession = await createSession(user.id, reply, request, { authMethod: "desktop-native" });
+  const nativeSession = await createSession(user.id, reply, request, { authMethod: `desktop:${String(source.authMethod || "password").replace(/^desktop:/, "")}` });
   clearCurrentSessionCache(request);
   reply.header("Cache-Control", "no-store");
   await logSecurityEvent({ event: "desktop.session_redeemed", actorUserId: user.id, targetUserId: user.id, result: "SUCCESS", reasonCode: "DESKTOP_NATIVE_SESSION", request });
