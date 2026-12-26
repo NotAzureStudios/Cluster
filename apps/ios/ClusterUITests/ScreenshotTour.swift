@@ -102,7 +102,8 @@ final class ScreenshotTour: XCTestCase {
         if folderRow.waitForExistence(timeout: 3) {
             folderRow.press(forDuration: 1.2)
             snap("28b Folder menu")
-            app.tap()
+            // Away from the menu, which can sit over the middle of the screen.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.08)).tap()
         }
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Inventory'")).firstMatch) {
             snap("37 Inventory")
