@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, stat } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -104,6 +105,15 @@ await check("loudness presets level with loudnorm and always set a sample rate",
   assert.ok(podcast.includes("loudnorm=I=-16:TP=-1.5:LRA=11") && podcast.includes("-ar") && podcast.includes("-ac"));
   const opus = conversionAudioArgs({ sourcePath: "in.wav", outputPath: "out.ogg", options: { codec: "libopus", bitrate: "999999k" } });
   assert.ok(opus.includes("48000") && opus.includes("160k"), "Opus needs 48 kHz; odd bitrates fall back");
+});
+
+await check("Library playback copies never ask the bounded runner for more than an hour", () => {
+  const jobs = readFileSync(new URL("../../apps/server/src/domains/library/library-9e2-jobs.ts", import.meta.url), "utf8");
+  // runManagedSubprocess rejects limits over 60 minutes, which made every playback copy fail at once.
+  for (const match of jobs.matchAll(/runProcess\(tools\.ffmpegPath, args, signal, ([^)]+)\)/g)) {
+    assert.ok(!/60 \* 60_000/.test(match[1]) || /^1 \* /.test(match[1]), `runProcess limit too long: ${match[1]}`);
+  }
+  assert.match(jobs, /isProxy \? runLongMediaProcess\(tools\.ffmpegPath, args, signal, 4 \* 60 \* 60_000\)/);
 });
 
 let ffmpeg = true;
