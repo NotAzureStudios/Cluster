@@ -164,7 +164,12 @@ func (ui *windowsControlPanel) snapshotRows() ([managerRowCount]managerRow, mana
 	if ui.lastResourceSnapshot.DiskTotalBytes > 0 { facts.DiskFree, facts.DiskTotal = ui.lastResourceSnapshot.DiskFreeBytes, ui.lastResourceSnapshot.DiskTotalBytes }
 	state, _ := ui.controller.snapshot()
 	facts.Running, facts.Starting = state == panelRunning, state == panelStarting
-	return managerRows(facts), facts
+	rows := managerRows(facts)
+	// The notice already says it, with the same button.
+	if notice := ui.currentNotice(); notice != nil && notice.text == rows[rowUpdates].Detail {
+		rows[rowUpdates].Detail, rows[rowUpdates].Action = firstText(facts.Update.Release, "The update")+" didn't install", ""
+	}
+	return rows, facts
 }
 
 /* ---- Creating ---- */
@@ -276,14 +281,14 @@ func (ui *windowsControlPanel) arrange(width, height int32) int32 {
 
 		ui.places.band = winRect{}
 		if facts.Band != nil {
-			ui.places.band = winRect{managerMargin, y, right, y + 86}
-			y += 98
+			ui.places.band = winRect{managerMargin, y, right, y + 58}
+			y += 70
 		}
 
 		ui.places.performance = winRect{}
 		if ui.performanceVisible {
-			ui.places.performance = winRect{managerMargin, y, right, y + 148}
-			y += 158
+			ui.places.performance = winRect{managerMargin, y, right, y + 96}
+			y += 106
 		}
 
 		x := int32(managerMargin)
@@ -451,11 +456,10 @@ func (ui *windowsControlPanel) draw(c *canvas, width, height int32) {
 		r := ui.places.band
 		c.fillRound(r, 4, t.surface)
 		c.strokeRound(r, 4, t.border, 1)
-		line(ui.fonts.strong, r.left+14, r.top+10, r.right-70, t.text, band.Title+"  ·  "+band.Step)
+		line(ui.fonts.strong, r.left+14, r.top+10, r.right-70, t.text, strings.TrimSuffix(band.Title+"  ·  "+band.Step, "  ·  "))
 		c.text(ui.fonts.strong, winRect{r.right - 70, r.top + 10, r.right - 14, r.top + 30}, t.text, textRight|textMiddle|textOneLine, fmt.Sprintf("%d%%", band.Percent))
 		c.fill(winRect{r.left + 14, r.top + 38, r.right - 14, r.top + 46}, t.border)
 		if filled := (r.right - r.left - 28) * int32(band.Percent) / 100; filled > 0 { c.fill(winRect{r.left + 14, r.top + 38, r.left + 14 + filled, r.top + 46}, t.accent) }
-		line(ui.fonts.small, r.left+14, r.top+56, r.right-14, t.muted, band.Note)
 	}
 	for i, row := range rows {
 		r := ui.places.rows[i]
@@ -481,8 +485,8 @@ func (ui *windowsControlPanel) draw(c *canvas, width, height int32) {
 // stateDetail is the line under the state: what the service and Cluster say.
 func (ui *windowsControlPanel) stateDetail(facts managerFacts, lastError, activity string) string {
 	switch {
-	case facts.Band != nil && !facts.Band.Online && !facts.Running: return "Offline until the update finishes"
-	case facts.Running && facts.Service: return "Windows Service running  ·  " + firstText(ui.controller.serviceReadinessSummary(), "checking application readiness")
+	case facts.Band != nil && !facts.Band.Online && !facts.Running: return "Offline during the update"
+	case facts.Running && facts.Service: return "Windows service  ·  " + serviceAnswer(ui.controller.serviceReadinessSummary())
 	case facts.Running: return "Running in this window"
 	case facts.Starting: return firstText(activity, "Starting")
 	case lastError != "": return lastError
@@ -490,11 +494,20 @@ func (ui *windowsControlPanel) stateDetail(facts managerFacts, lastError, activi
 	return firstText(activity, "Server is stopped")
 }
 
+func serviceAnswer(readiness string) string {
+	switch {
+	case readiness == "": return "checking"
+	case strings.Contains(readiness, "verified"): return "answering"
+	}
+	return readiness
+}
+
 func (ui *windowsControlPanel) summary(facts managerFacts, started time.Time) string {
 	parts := []string{}
 	if facts.Running { if up := upFor(started, facts.Now); up != "" { parts = append(parts, "Up "+strings.TrimPrefix(up, "up ")) } }
 	if sample := ui.lastResourceSnapshot; sample.DiskTotalBytes > 0 {
-		parts = append(parts, fmt.Sprintf("CPU %d%%", int(sample.CPUPercent+0.5)), fmt.Sprintf("Memory %d%%", int(sample.MemoryPercent)), formatBytesCompact(sample.DiskFreeBytes)+" free")
+		// The meters show these when they're open.
+		if !ui.performanceVisible { parts = append(parts, fmt.Sprintf("CPU %d%%", int(sample.CPUPercent+0.5)), fmt.Sprintf("Memory %d%%", int(sample.MemoryPercent)), formatBytesCompact(sample.DiskFreeBytes)+" free") }
 		if sample.ServerMemoryBytes > 0 { parts = append(parts, "Cluster uses "+formatBytesCompact(sample.ServerMemoryBytes)) }
 	}
 	if facts.Running && facts.Overview != nil { parts = append(parts, fmt.Sprintf("%d online", facts.Overview.People)) }
@@ -513,7 +526,6 @@ func (ui *windowsControlPanel) drawPerformance(c *canvas, r winRect) {
 		c.fill(winRect{left, y, left + width, y + 10}, t.border)
 		if filled := width * int32(min(max(percent, 0), 100)) / 100; filled > 0 { c.fill(winRect{left, y, left + filled, y + 10}, t.accent) }
 	}
-	line(r.left, r.top, r.right, t.muted, "PERFORMANCE  ·  CPU / memory / disk every 5s  ·  GPU every 30s")
 	diskUsed, disk := 0, "--"
 	if sample.DiskTotalBytes > 0 {
 		diskUsed = int(float64(sample.DiskTotalBytes-sample.DiskFreeBytes)*100/float64(sample.DiskTotalBytes) + 0.5)
@@ -525,17 +537,12 @@ func (ui *windowsControlPanel) drawPerformance(c *canvas, r winRect) {
 		percent int
 	}{{fmt.Sprintf("CPU  %d%%", int(sample.CPUPercent+0.5)), int(sample.CPUPercent + 0.5)}, {fmt.Sprintf("System memory  %d%%", int(sample.MemoryPercent)), int(sample.MemoryPercent)}, {"Disk  " + disk, diskUsed}} {
 		x := r.left + int32(i)*(column+16)
-		line(x, r.top+22, x+column, t.text, meter.label)
-		bar(x, r.top+44, column, meter.percent)
+		line(x, r.top, x+column, t.text, meter.label)
+		bar(x, r.top+22, column, meter.percent)
 	}
-	memory := "--"
-	if sample.ServerMemoryBytes > 0 { memory = formatBytesCompact(sample.ServerMemoryBytes) }
-	line(r.left, r.top+62, r.right, t.text, "Cluster process memory  "+memory)
-	line(r.left, r.top+82, r.right, t.text, ui.lastPortsSummary)
-	line(r.left, r.top+102, r.right, t.text, ui.gpuSampler.snapshot())
-	gpu, known := ui.gpuSampler.usageSnapshot()
-	if !known { gpu = 0 }
-	bar(r.left, r.top+126, r.right-r.left, gpu)
+	line(r.left, r.top+40, r.right, t.text, ui.lastPortsSummary)
+	line(r.left, r.top+60, r.right, t.text, ui.gpuSampler.snapshot())
+	if gpu, known := ui.gpuSampler.usageSnapshot(); known { bar(r.left, r.top+82, r.right-r.left, gpu) }
 }
 
 func (ui *windowsControlPanel) drawButton(lParam uintptr) bool {

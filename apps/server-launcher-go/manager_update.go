@@ -2,7 +2,6 @@ package main
 
 // What an install means for the Server Manager, worked out from plain values.
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -82,7 +81,6 @@ type updateBand struct {
 	Title   string
 	Step    string
 	Percent int
-	Note    string
 	Online  bool // only downloading
 }
 
@@ -91,8 +89,6 @@ func bandForUpdate(status webServerUpdateStatus) updateBand {
 	if status.Release != "" { band.Title = "Updating to " + status.Release }
 	if status.WentBack { band.Title = "Going back to " + status.Release }
 	if status.State == "queued" { band.Step, band.Percent = "Waiting for the updater", 2 }
-	band.Note = "This window stays open. The previous version comes back by itself if this fails."
-	if status.WentBack { band.Note = "This window stays open. Nothing newer is deleted, only set aside." }
 	return band
 }
 
@@ -100,7 +96,7 @@ func bandForUpdate(status webServerUpdateStatus) updateBand {
 func bandForDownload(working string) *updateBand {
 	step, percent := splitPercent(working)
 	if step != "Downloading the update" { return nil }
-	return &updateBand{Title: step, Step: fmt.Sprintf("%d%% downloaded", percent), Percent: percent, Note: "Cluster stays online until it installs.", Online: true}
+	return &updateBand{Title: "Downloading the update", Percent: percent, Online: true}
 }
 
 var trailingPercent = regexp.MustCompile(`,? (\d{1,3})%$`)

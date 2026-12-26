@@ -75,7 +75,7 @@ func (c *windowsServerController) UpdateAction() {
 	switch rows[rowUpdates].Action {
 	case "Set up":
 		if !facts.Service { c.offerService(); return }
-		c.ui.ask("Set up automatic updates? They install overnight, or whenever you choose. Windows asks for administrator approval once.", "Set up", false, func() { go c.setUpUpdater() })
+		c.ui.ask("Set up automatic updates? They install overnight.", "Set up", false, func() { go c.setUpUpdater() })
 	case "Fix it": c.FixEverything()
 	case "Install": c.offerUpdate(facts.Update.Release, c.BeginSignedServerInstallation)
 	case "Update": c.offerUpdate(facts.AvailableName, func() { c.ui.installAfterStage = true; c.StageServerUpdate() })
@@ -84,7 +84,7 @@ func (c *windowsServerController) UpdateAction() {
 }
 
 func (c *windowsServerController) offerService() {
-	c.ui.ask("Run Cluster as a Windows service? It starts with Windows, keeps running when you sign out, and updates by itself. Windows asks for administrator approval once.", "Set up", false, func() {
+	c.ui.ask("Run Cluster as a Windows service? It starts with Windows and stays on when you sign out.", "Set up", false, func() {
 		c.mu.Lock(); c.updateInFlight = true; c.mu.Unlock()
 		go c.switchToService(false)
 	})
@@ -106,7 +106,7 @@ func (c *windowsServerController) offerUpdate(release string, install func()) {
 	c.setBusy(true)
 	go func() {
 		installed := strings.TrimPrefix(displayReleaseVersion(c.options.root), "v")
-		text := fmt.Sprintf("Update to %s? Cluster backs up, installs and restarts, which takes a few minutes. %s", release, c.peopleWarning())
+		text := fmt.Sprintf("Update to %s? Cluster is offline for a few minutes. %s", release, c.peopleWarning())
 		if changes := releaseChanges(installed, release); len(changes) > 0 { text += "\r\n\r\n•  " + strings.Join(changes, "\r\n•  ") }
 		c.setBusy(false)
 		c.ui.ask(text, "Update", false, install)
@@ -201,14 +201,14 @@ func (c *windowsServerController) ConfirmGoBack() {
 
 func (c *windowsServerController) confirmGoBackTo(target previousServerVersion) {
 	when := lowerFirst(dayAndTime(target.SavedAt, time.Now()))
-	c.ui.ask(fmt.Sprintf("Go back to %s? Cluster returns to how it was %s. Anything added since then is set aside, not kept in Cluster. %s", target.Release, when, c.peopleWarning()), "Go back", true, func() {
+	c.ui.ask(fmt.Sprintf("Go back to %s? Cluster returns to how it was %s. Anything newer is set aside. %s", target.Release, when, c.peopleWarning()), "Go back", true, func() {
 		c.setBusy(true)
 		go func() {
 			c.ui.setWorking("Going back to " + target.Release + ", approve the Windows prompt")
 			err := runSelfElevatedAndWait(c.ui.hwnd, "--root", c.options.root, "--go-back", "--go-back-version", target.ID)
 			c.ui.setWorking("")
 			c.setBusy(false)
-			if errors.Is(err, errElevationDeclined) { c.ui.say(toneOff, "Nothing changed. Windows needs administrator approval for that."); return }
+			if errors.Is(err, errElevationDeclined) { c.ui.say(toneOff, "Nothing changed. It needs administrator approval."); return }
 			if err != nil { c.ui.say(toneWarn, "Cluster didn't go back: "+err.Error()) }
 		}()
 	})
@@ -233,7 +233,7 @@ func (ui *windowsControlPanel) chooseBackup() {
 
 func (c *windowsServerController) confirmRestore(backup serverBackup) {
 	when := lowerFirst(dayAndTime(backup.CreatedAt, time.Now()))
-	c.ui.ask(fmt.Sprintf("Restore the backup from %s? Everything added or changed since then is replaced. Cluster restarts, and puts today's data back if the restore fails. %s", when, c.peopleWarning()), "Restore", true, func() {
+	c.ui.ask(fmt.Sprintf("Restore the backup from %s? Everything newer is replaced. %s", when, c.peopleWarning()), "Restore", true, func() {
 		if err := requestServerRestore(c.options.root, backup.File); err != nil { c.ui.say(toneWarn, "The restore couldn't be started: "+err.Error()); return }
 		c.ui.setWorking("")
 		if state, _ := c.snapshot(); state == panelRunning { c.Restart() } else { c.Start(false) }
@@ -292,12 +292,12 @@ func (c *windowsServerController) ChooseOwnerToReset() {
 		}
 		c.ui.pick(c.ui.more, titles, func(i int) {
 			name := accounts[i].Username
-			c.ui.ask(fmt.Sprintf("Reset sign-in for %s? They're signed out everywhere and get a temporary password, shown once. Windows asks for administrator approval.", name), "Reset", true, func() {
+			c.ui.ask(fmt.Sprintf("Reset sign-in for %s? They're signed out everywhere and get a temporary password, shown once.", name), "Reset", true, func() {
 				c.setBusy(true)
 				go func() {
 					err := runSelfElevatedAndWait(c.ui.hwnd, "--root", c.options.root, "--reset-sign-in", name)
 					c.setBusy(false)
-					if errors.Is(err, errElevationDeclined) { c.ui.say(toneOff, "Nothing changed. Windows needs administrator approval for that.") } else if err != nil { c.ui.say(toneWarn, "The sign-in wasn't reset: "+err.Error()) }
+					if errors.Is(err, errElevationDeclined) { c.ui.say(toneOff, "Nothing changed. It needs administrator approval.") } else if err != nil { c.ui.say(toneWarn, "The sign-in wasn't reset: "+err.Error()) }
 				}()
 			})
 		})

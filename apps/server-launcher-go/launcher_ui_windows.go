@@ -967,7 +967,7 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
  if busy { c.ui.say(toneWarn,"Something else is still running. Try again when it's done."); return }
  if !managed {
   // Updates install through the Windows service's own updater, so switch first.
-  c.ui.ask("Updating needs Cluster to run as a Windows service, which also starts it with Windows. Switch and update now? Windows asks for administrator approval.","Switch and update",false,func(){
+  c.ui.ask("Updating needs Cluster to run as a Windows service. Switch and update now?","Switch and update",false,func(){
    c.mu.Lock(); c.updateInFlight=true; c.mu.Unlock()
    go c.switchToService(true)
   })

@@ -60,7 +60,7 @@ func runGoBack(root, version string) error {
 		status := webServerUpdateStatus{State: "failed", Release: target.Release, WentBack: true, Message: fmt.Sprintf("Cluster didn't go back to %s: %v. Nothing changed.", target.Release, err)}
 		if changed {
 			status.State = "blocked"
-			status.Message = fmt.Sprintf("Going back to %s stopped partway: %v. Cluster is paused and nothing was deleted; send this message to support.", target.Release, err)
+			status.Message = fmt.Sprintf("Going back to %s stopped partway: %v. Cluster is paused and nothing was deleted.", target.Release, err)
 		} else {
 			_ = startClusterService()
 		}

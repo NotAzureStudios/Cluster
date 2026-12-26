@@ -50,10 +50,10 @@ func publishUpdateFailure(root string, candidate inspectedStagedServerUpdate, re
 	status := webServerUpdateStatus{OK: false, Release: candidate.Release, Sequence: candidate.Sequence, Step: step, FailedSequence: candidate.Sequence}
 	if result.Recovered {
 		status.State = "recovered"
-		status.Message = fmt.Sprintf("Update to %s failed while %s: %s. The previous version was restored and is running.", candidate.Release, strings.ToLower(step), reason)
+		status.Message = fmt.Sprintf("%s failed while %s: %s. The previous version is running.", candidate.Release, strings.ToLower(step), reason)
 	} else {
 		status.State = "blocked"
-		status.Message = fmt.Sprintf("Update to %s failed while %s and could not be undone automatically: %s. Cluster is paused; send this message to support.", candidate.Release, strings.ToLower(step), reason)
+		status.Message = fmt.Sprintf("%s failed while %s and couldn't be undone: %s. Cluster is paused.", candidate.Release, strings.ToLower(step), reason)
 	}
 	_ = publishWebUpdateStatus(root, status)
 }

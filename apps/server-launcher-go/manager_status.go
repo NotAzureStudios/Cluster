@@ -164,7 +164,7 @@ func updatesRow(f managerFacts) managerRow {
 // update replaced here count: a version needs its own copy of the database.
 func versionsRow(f managerFacts) managerRow {
 	if len(f.Previous) == 0 {
-		return managerRow{Title: "Go back to", Detail: "Nothing kept yet. The next update keeps the version it replaces", Tone: toneOff}
+		return managerRow{Title: "Go back to", Detail: "No earlier version yet", Tone: toneOff}
 	}
 	names := []string{}
 	for _, version := range f.Previous { names = append(names, version.Release+" ("+lowerFirst(dayAndTime(version.SavedAt, f.Now))+")") }
