@@ -161,6 +161,7 @@ export type UserActivitySummary = {
   profileBio?: string;
   profileWebsite?: string;
   profileBanner?: string;
+  profilePicturesLocked?: boolean;
   profileLinks?: Array<{ label: string; url: string }>;
   joinedAt?: string | null;
   profileDiscordUsername?: string;

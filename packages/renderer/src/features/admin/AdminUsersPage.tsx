@@ -16,6 +16,7 @@ import { PeopleAccountProvisioningWizard } from "../people/PeopleAccountProvisio
 import { useAccountProvisioning } from "../people/use-account-provisioning";
 import "./admin-users.css";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { requestEdit } from "../people/edit-intent";
 import { requestOffboarding } from "../settings/offboarding-intent";
 import { PersonPicture } from "../../components/PersonAvatar";
 
@@ -179,6 +180,7 @@ export function AdminUsersPage({ currentUser, onOpenPerson, startCreating = fals
     const self = account.id === currentUser.id;
     return [
       { id: "open", label: "Open profile", icon: "user", onSelect: () => onOpenPerson(account.id) },
+      ...(!account.archived ? [{ id: "edit", label: "Edit", icon: "note" as const, onSelect: () => { requestEdit(account.id); onOpenPerson(account.id); } }] : []),
       ...(!self && !account.archived ? [
         { id: "reset", label: "Reset password", icon: "lock" as const, separatorBefore: true, onSelect: () => void resetPassword(account) },
         { id: "sign-out", label: "Sign out everywhere", icon: "lock" as const, onSelect: () => void signOutEverywhere(account) },

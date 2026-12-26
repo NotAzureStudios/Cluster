@@ -368,3 +368,9 @@
 .pp-invites li:not([data-status="pending"]) b { color: var(--muted); font-weight: 500; }
 .pp-invites li[data-status="pending"] b { color: var(--accent); }
 .pp-invites small { flex: 1; color: var(--muted); font-size: .7rem; }
+.people-user-editor-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:10px; align-items:start; }
+.people-user-editor-card { padding:0 0 12px; overflow:hidden; }
+.people-user-editor-card > .people-user-editor-grid-v106 { padding:0 12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.people-user-editor-grid-v106 > .is-wide { grid-column:1 / -1; }
+.people-user-editor-lock { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:var(--cluster-font-size-sm); }
+.people-user-editor-v106 .people-user-editor-field-v106 textarea { min-height:0; height:auto; field-sizing:content; }

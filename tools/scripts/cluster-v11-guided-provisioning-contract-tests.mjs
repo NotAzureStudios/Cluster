@@ -114,8 +114,8 @@ check("Existing role editor requires fresh matching review before Apply",()=>{
   assert.ok(roleEditor.includes('!reviewed?.canApply'));
   assert.ok(roleEditor.includes('reviewed.profileRevision !== (person.profileRevision || 1)'));
   assert.ok(roleEditor.includes('requestId !== previewSequenceRef.current || key !== currentKeyRef.current'));
-  assert.ok(roleEditor.includes('Review role impact'));
-  assert.ok(roleEditor.includes('Apply reviewed role'));
+  assert.ok(roleEditor.includes('void reviewRoleChange()'));
+  assert.ok(roleEditor.includes('Apply role'));
   assert.ok(roleCss.includes('.people-role-impact-v11'));
 });
 console.log(`Guided provisioning contracts: ${passed} checks passed.`);

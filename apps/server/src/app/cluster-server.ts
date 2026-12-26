@@ -915,7 +915,7 @@ registerSessionRoutes({
 });
 registerPresenceRoutes({ app, prisma, getCurrentUser, logActivity, decorateUserForClient, authorization });
 registerAccessRoutes({ app, prisma, getCurrentUser, cursorSecret: AUTH_SECRET, getStudioPermissionSettings: () => studioPermissionSettings, authorization, serializeAccessRule, logActivity, canAccessLibraryItem: (request, item, minimum) => libraryAccess.canAccessItem(request, item, minimum) });
-registerUserAvatarRoutes({ app, prisma, getCurrentUser, getWorkspaceRole, writeUpload, logActivity, resolveAvatarStoredFile, serializeUserLite });
+registerUserAvatarRoutes({ app, prisma, getCurrentUser, getWorkspaceRole, writeUpload, logActivity, resolveAvatarStoredFile, serializeUserLite, normalizePersonalAccent });
 registerStudioAccessRenewalRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerScopedGrantRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerUserDirectoryRoutes({

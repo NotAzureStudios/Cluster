@@ -63,6 +63,7 @@ import { CompanyGraphPanel } from "./CompanyGraphPanel";
 import { PersonEffectiveAccessPanel } from "./PersonEffectiveAccessPanel";
 import { PersonAddedToPanel } from "./PersonAddedToPanel";
 import { PeopleUserEditor } from "./PeopleUserEditor";
+import { takeEditRequest } from "./edit-intent";
 import { AccountCredentialHandoff } from "./AccountCredentialHandoff";
 import { AccountInvitationHandoff } from "./AccountInvitationHandoff";
 import { PersonInvitations } from "./PersonInvitations";
@@ -564,7 +565,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
     setProfile(null);
     setSelectedUserId(userId);
     setAdminActionFeedback(null);
-    setProfileViewState("overview");
+    setProfileViewState(takeEditRequest(userId) ? "edit" : "overview");
     setLoadStatus("Loading profile...");
     try {
       // Render the profile as soon as its authorized payload arrives. The legacy
@@ -1030,7 +1031,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
         detail={<main className="panel people-detail-v244">
           {profile ? (
             <>
-              <ProfileHero
+              {profileView === "edit" ? null : <ProfileHero
                 person={profile as any}
                 isSelf={profile.id === currentUser.id}
                 onSaved={() => void selectProfile(profile.id)}
@@ -1046,7 +1047,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                 ]}
                 actions={<>
                   {profile.id !== currentUser.id && !profile.archived && <ClusterButton size="compact" variant="secondary" onClick={() => void messagePerson(profile.id)}><ClusterIcon name="comment" />Message</ClusterButton>}
-                  {effectiveAdminMode && !profile.archived && <ClusterButton size="compact" variant={profileView === "edit" ? "primary" : "secondary"} onClick={() => setProfileView("edit")}>Edit</ClusterButton>}
+                  {effectiveAdminMode && !profile.archived && <ClusterButton size="compact" variant="secondary" onClick={() => setProfileView("edit")}>Edit</ClusterButton>}
                   {!(adminMode && onBack) && (profileExpanded
                     ? <ClusterIconButton size="compact" label="Show in directory" onClick={() => setProfileExpanded(false)}><ClusterIcon name="minimize" /></ClusterIconButton>
                     : <ClusterButton size="compact" variant="secondary" onClick={() => setProfileExpanded(true)}><ClusterIcon name="fullscreen" />Full page</ClusterButton>)}
@@ -1058,7 +1059,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                     ...(currentUser.isAdmin && profile.id !== currentUser.id ? [{ id: "manage-access", resourceKinds: ["user"] as const, allowed: () => true, label: effectiveAdminMode ? "Manage access" : "View access", icon: "lock" as const, separatorBefore: true, onSelect: () => setProfileView("access") }] : []),
                   ])} />
                 </>}
-              />
+              />}
 
               <div className="pp-tabs"><ClusterSegmentedControl label="Profile views" value={profileView} onChange={setProfileView} options={([
                 ["overview", "Overview"],
@@ -1248,7 +1249,7 @@ export function ProfilesPage({ currentUser, projects, onReloadProjects, onOpenPr
                   onCancel={() => { setEditorDirty(false); setProfileViewState("overview"); }}
                   onOpenAccess={() => setProfileView("access")}
                   onSave={async (changes) => {
-                    await api(`/api/users/${encodeURIComponent(profile.id)}`, { method: "PATCH", body: JSON.stringify(changes) });
+                    if (changes) await api(`/api/users/${encodeURIComponent(profile.id)}`, { method: "PATCH", body: JSON.stringify(changes) });
                     setDirectoryRefresh((current) => current + 1);
                     const refreshed = await loadProfile(profile.id, true);
                     if (!refreshed) throw new Error("User details were saved, but the profile could not be refreshed. Reopen this person before continuing.");

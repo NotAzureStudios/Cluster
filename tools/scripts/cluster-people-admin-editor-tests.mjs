@@ -23,7 +23,7 @@ const checks = [
   [editor.includes('openedRevision.current = refreshed.profileRevision!') && editor.includes('setInitial(latest);') && editor.includes('setDraft(latest);'), "save rebases edited values and revision before role confirmation"],
   [draft.includes('Minimum hours cannot exceed capacity hours.'), "hours constraints validated locally"],
   [editor.includes('<ClusterNativeSelect value={draft.department}') && editor.includes('departmentOptions.map('), "departments remain controlled selections"],
-  [editor.includes('onOpenAccess}>Open access settings') && editor.includes('<PeopleRoleAssignmentPanel'), "governed access/lifecycle remain separate"],
+  [editor.includes('onOpenAccess}>Password, sign-in and access') && editor.includes('<PeopleRoleAssignmentPanel'), "governed access/lifecycle remain separate"],
   [!editor.includes('projectPermissions:') && !editor.includes('toolPermissions:') && !editor.includes('accessExpiresAt:'), "admin profile patch does not send elevated grant or expiry fields"],
   [api.includes('PROFILE_REVISION_CONFLICT') && api.includes('ACCESS_RENEWAL_GOVERNED') && api.includes('SCOPED_GRANT_REVIEW_REQUIRED'), "server retains profile concurrency and governed-grant rules"],
   [css.includes('.people-user-editor-grid-v106') && css.includes('@media(max-width:700px)'), "responsive editor styles present"],

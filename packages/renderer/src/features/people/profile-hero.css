@@ -44,3 +44,8 @@
 
 .ph__open { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .ph__open:hover { text-decoration:underline; text-underline-offset:3px; }
+.ph-edit__clear { position: absolute; left: 84px; bottom: 62px; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--cluster-surface-1, var(--panel)); color: var(--text); cursor: pointer; }
+.ph-edit__clear svg { width: 14px; height: 14px; }
+.ph-edit__media .ph-edit__over button, .ph-edit__media .ph-edit__clear { padding: 0; border-radius: 50% !important; }
+.ph-edit__media .ph-edit__clear { min-width: 0; min-height: 0; background: rgb(0 0 0 / .7); color: #fff; }
+.ph-edit__media .ph-edit__clear svg { flex: none; width: 14px !important; height: 14px !important; }

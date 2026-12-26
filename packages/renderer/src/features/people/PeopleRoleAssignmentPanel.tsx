@@ -99,6 +99,10 @@ export function PeopleRoleAssignmentPanel({
   const reviewed = preview?.key === previewKey ? preview.data : null;
   const disabled = cannotReview || !reviewed?.canApply || reviewed.profileRevision !== (person.profileRevision || 1);
 
+  // Picking a role checks it straight away, so what changes is shown before Apply can be pressed.
+  const canReview = !cannotReview;
+  useEffect(() => { if (canReview && !reviewed && !previewError) void reviewRoleChange(); }, [canReview, previewKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function reviewRoleChange() {
     if (cannotReview || !next) return;
     const key = previewKey;
@@ -124,8 +128,8 @@ export function PeopleRoleAssignmentPanel({
   async function apply() {
     if (disabled || !next || !reviewed) return;
     if (!(await confirmCluster({
-      title: "Apply reviewed workspace role?",
-      message: `Change ${person.displayName || person.username} from ${reviewed.from.label} to ${next.label}? The Server preview found ${reviewed.changedToolCount} role-policy tool difference${reviewed.changedToolCount === 1 ? "" : "s"}. Effective access and scoped grants remain independently enforced.`,
+      title: `Make ${person.displayName || person.username} ${next.label}?`,
+      message: `${reviewed.changedToolCount ? `${reviewed.changedToolCount} tool${reviewed.changedToolCount === 1 ? "" : "s"} change for them` : "Their tools stay the same"}. Access given to them directly stays.`,
       confirmLabel: "Apply role change",
       tone: "danger",
     }))) return;
@@ -149,10 +153,9 @@ export function PeopleRoleAssignmentPanel({
   }
 
   return <section className="people-user-editor-section-v106 people-role-assignment-v11" aria-label="Workspace role assignment">
-    <h4>Workspace role</h4>
+    <h4>Role</h4>
     <div className="people-role-assignment-actions-v11">
       <label className="people-user-editor-field-v106">
-        <span>Assigned role</span>
         <ClusterNativeSelect value={draftRole} disabled={busy || loading || self || !catalog || checking}
           onChange={(event) => { setDraftRole(event.target.value); setError(""); setSuccess(""); }}>
           {!catalog?.roles.some((role) => role.id === draftRole) && <option value={draftRole} disabled>{draftRole} (unavailable)</option>}
@@ -162,30 +165,25 @@ export function PeopleRoleAssignmentPanel({
         </ClusterNativeSelect>
       </label>
       <div className="people-role-assignment-buttons-v11">
-        {roleDirty && <ClusterButton type="button" size="compact" variant="quiet" disabled={busy || checking} onClick={() => { setDraftRole(savedRole); setError(""); }}>Revert selection</ClusterButton>}
-        {roleDirty && <ClusterButton type="button" size="compact" variant="secondary" disabled={cannotReview}
-          onClick={() => void reviewRoleChange()}>{checking ? "Checking…" : "Review role impact"}</ClusterButton>}
+        {roleDirty && <ClusterButton type="button" size="compact" variant="quiet" disabled={busy || checking} onClick={() => { setDraftRole(savedRole); setError(""); }}>Undo</ClusterButton>}
         <ClusterButton type="button" size="compact" variant="primary" disabled={disabled}
-          onClick={() => void apply()}>{busy ? "Updating…" : "Apply reviewed role"}</ClusterButton>
+          onClick={() => void apply()}>{busy ? "Updating…" : "Apply role"}</ClusterButton>
       </div>
     </div>
     {(self || ownerRequired || (profileDirty && roleDirty)) && <small role="status">{self
-      ? "You cannot change your own role. Another authorized administrator must do it."
+      ? "Another admin has to change your role."
       : ownerRequired
-        ? "Only a workspace owner can change administrator or owner roles."
-        : "Save profile details first. Your role selection will remain here."}</small>}
-    {roleDirty && !reviewed && !checking && !previewError && !error && !self && <small role="status">Review the role change with the Server before applying it.</small>}
-    {checking && <p className="people-role-impact-note-v11" role="status">Checking current role policy and owner protections…</p>}
+        ? "Only an owner can change admins and owners."
+        : "Save the changes above first."}</small>}
+    {checking && <p className="people-role-impact-note-v11" role="status">Checking what changes…</p>}
     {previewError && <p className="people-user-editor-error-v106" role="alert">{previewError}</p>}
     {reviewed && <div className="people-role-impact-v11" aria-label="Role change policy comparison">
-      <div className="people-role-impact-heading-v11"><strong>{reviewed.canApply ? "Review passed" : "Role change blocked"}</strong><small>{reviewed.from.label} → {reviewed.to?.label || draftRole} · {reviewed.changedToolCount} tool differences</small></div>
+      <div className="people-role-impact-heading-v11"><strong>{reviewed.canApply ? "Tools that change" : "Can't change the role"}</strong><small>{reviewed.from.label} → {reviewed.to?.label || draftRole} · {reviewed.changedToolCount || "none"}</small></div>
       {reviewed.blockers.map((blocker) => <p key={blocker.code} className="people-user-editor-error-v106" role="alert">{blocker.message}</p>)}
-      {reviewed.changedToolCount > 0 && <details><summary>Inspect {reviewed.changedToolCount} role-policy tool differences</summary>
+      {reviewed.changedToolCount > 0 && <details><summary>See them</summary>
         <ul>{reviewed.roleTools.filter((entry) => entry.before !== entry.after).map((entry) =>
           <li key={entry.tool}><span>{toolLabel(entry.tool)}</span><small>{entry.before} → {entry.after}</small></li>)}</ul>
       </details>}
-      <p className="people-role-impact-note-v11">{reviewed.warning}</p>
-      <small>{reviewed.commitPolicy}</small>
     </div>}
     {error && <p className="people-user-editor-error-v106" role="alert">{error}</p>}
     {success && <p className="people-user-editor-status-v11" role="status">{success}</p>}
