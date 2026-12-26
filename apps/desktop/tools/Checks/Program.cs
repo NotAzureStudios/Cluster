@@ -70,6 +70,21 @@ using (var client = new Cluster.Desktop.Core.ServerClient(new Uri("https://clust
     if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
 }
 
+// Opening without a connection: who you were is kept until you sign out.
+{
+    var folder = Path.Combine(Path.GetTempPath(), $"offline-{Guid.NewGuid():N}");
+    const string url = "https://cluster.test/";
+    var alex = new Cluster.Desktop.Core.User("u1", "alex", "Alex", null, null, true);
+    var store = Cluster.Desktop.Core.AppStore.Open(folder);
+    store.SetSession(url, "cluster_session=x");
+    store.SetLastUser(url, alex);
+    Check("who you were survives a restart", Cluster.Desktop.Core.AppStore.Open(folder).LastUser(url) == alex);
+    store.SetSession(url, null);
+    Check("signing out forgets who you were", Cluster.Desktop.Core.AppStore.Open(folder).LastUser(url) is null);
+    Check("only an unreachable server opens offline", new Cluster.Desktop.Core.ApiException(0, "OFFLINE", "").Retryable && new Cluster.Desktop.Core.ApiException(530, "HTTP_530", "").Retryable && !new Cluster.Desktop.Core.ApiException(401, "AUTH_REQUIRED", "").Retryable);
+    Directory.Delete(folder, recursive: true);
+}
+
 await TransferChecks.RunAsync(Check);
 await UpdateChecks.RunAsync(Check);
 

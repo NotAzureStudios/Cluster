@@ -51,7 +51,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         App = app;
         _store = app.Store;
         _host = host;
-        SignIn = new SignInViewModel(_store, OnSignedInAsync, ReturnToServer);
+        SignIn = new SignInViewModel(_store, (client, user) => { Offline = false; return OnSignedInAsync(client, user); }, ReturnToServer);
     }
 
     /// <summary>Every server you've signed in to here; switching keeps each one signed in.</summary>
@@ -120,7 +120,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         RefreshServers();
     }
 
-    /// <summary>Picks up a saved session; false if the server wants you to sign in again.</summary>
+    /// <summary>
+    /// Picks up a saved session; false if the server wants you to sign in again. A server
+    /// that can't be reached opens as you left it.
+    /// </summary>
     async Task<bool> ResumeAsync(AppStore.Server server)
     {
         if (_store.Session(server.Url) is not { } session || ServerClient.ParseAddress(server.Url) is not { } url) return false;
@@ -130,10 +133,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             if (await client.CurrentUserAsync() is { } user)
             {
+                Offline = false;
                 _store.Remember(server);
                 await OnSignedInAsync(client, user);
                 return true;
             }
+        }
+        catch (ApiException e) when (e.Retryable && _store.LastUser(server.Url) is not null)
+        {
+            _store.Remember(server);
+            Offline = true;
+            await OnSignedInAsync(client, _store.LastUser(server.Url)!);
+            return true;
         }
         catch (ApiException) { }
         client.Dispose();
@@ -233,7 +244,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SignedIn), nameof(Loading))] bool _ready;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Loading))] bool _needsSignIn;
     [ObservableProperty] User? _user;
-    [ObservableProperty] string? _serverName;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ServerLine))] string? _serverName;
+    /// <summary>The server can't be reached: screens show the last copy, and changes wait.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ServerLine))] bool _offline;
+    public string? ServerLine => Offline ? "Offline" : ServerName;
     [ObservableProperty] RepoItem? _selectedRepo;
     [ObservableProperty] SourceControlViewModel? _repo;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChanges), nameof(ShowHistory), nameof(ShowLocks), nameof(ShowReviews))] Page _page = Page.Changes;
@@ -305,10 +319,41 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         client.SignedOut += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { Ready = false; NeedsSignIn = true; });
         await UseTransfersAsync(client);
         await EnterAsync(user, client.BaseUrl.Host);
-        await ApplyStudioToolsAsync(client);
-        await SignInGitAsync(client);
+        _ = WatchConnectionAsync(client);
+        if (!Offline)
+        {
+            _store.SetLastUser(client.BaseUrl.ToString(), user);
+            await ApplyStudioToolsAsync(client);
+            await SignInGitAsync(client);
+        }
         await StartLibraryAsync();
         _ = KeepGitSignedInAsync(client);
+    }
+
+    /// <summary>Notices the server going away and coming back, for the Offline mark and what waited for it.</summary>
+    async Task WatchConnectionAsync(ServerClient client)
+    {
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Offline ? 10 : 30));
+            if (Server != client) return;
+            if (!Ready) continue;
+            try
+            {
+                if (!Offline) { await client.GetAsync("/api/meta/compatibility"); continue; }
+                // A session that ended meanwhile raises SignedOut here.
+                if (await client.CurrentUserAsync() is not { } user) { Ready = false; NeedsSignIn = true; Offline = false; continue; }
+                if (Server != client) return;
+                Offline = false;
+                User = user;
+                _store.SetLastUser(client.BaseUrl.ToString(), user);
+                _ = LoadUserPictureAsync(user);
+                await ApplyStudioToolsAsync(client);
+                await SignInGitAsync(client);
+                if (_drive is not null) await _drive.SyncAsync();
+            }
+            catch (ApiException e) { Offline = e.Retryable && Server == client; }
+        }
     }
 
     /// <summary>Re-checks this computer's Git token twice a day while Cluster stays open on this server.</summary>

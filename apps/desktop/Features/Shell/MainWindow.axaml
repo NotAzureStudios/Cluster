@@ -103,7 +103,10 @@
               <Image Source="avares://Cluster/Assets/cluster.png" Width="22" Height="22" />
               <StackPanel Grid.Column="1" Margin="8,0,6,0">
                 <TextBlock Classes="heading" Text="Cluster" />
-                <TextBlock Classes="muted small" Text="{Binding ServerName}" TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <ui:Icon Kind="cloud-off" Width="12" Height="12" Foreground="{StaticResource Brush.Warning}" IsVisible="{Binding Offline}" />
+                  <TextBlock Classes="muted small" Text="{Binding ServerLine}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
               </StackPanel>
               <ui:Icon Grid.Column="2" Kind="chevron-down" Foreground="{StaticResource Brush.Muted}" />
             </Grid>

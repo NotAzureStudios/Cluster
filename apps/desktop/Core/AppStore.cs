@@ -16,6 +16,8 @@ public sealed partial class AppStore
         public string? LastServer { get; set; }
         /// <summary>Session cookies by server URL, protected for this Windows user.</summary>
         public Dictionary<string, string> Sessions { get; set; } = [];
+        /// <summary>Who you were on each server, so Cluster opens when it can't be reached.</summary>
+        public Dictionary<string, User> Users { get; set; } = [];
         /// <summary>This computer's Git token for each server ("id token"), protected the same way.</summary>
         public Dictionary<string, string> GitTokens { get; set; } = [];
         /// <summary>Per server: whether the Library is on this PC, and its drive letter ("" for none).</summary>
@@ -64,6 +66,7 @@ public sealed partial class AppStore
     {
         _state.Servers.RemoveAll(s => s.Url == serverUrl);
         _state.Sessions.Remove(serverUrl);
+        _state.Users.Remove(serverUrl);
         _state.GitTokens.Remove(serverUrl);
         _state.LibraryDrives.Remove(serverUrl);
         if (_state.LastServer == serverUrl) _state.LastServer = _state.Servers.FirstOrDefault()?.Url;
@@ -83,8 +86,18 @@ public sealed partial class AppStore
 
     public void SetSession(string serverUrl, string? cookies)
     {
-        if (string.IsNullOrEmpty(cookies)) _state.Sessions.Remove(serverUrl);
+        if (string.IsNullOrEmpty(cookies)) { _state.Sessions.Remove(serverUrl); _state.Users.Remove(serverUrl); }
         else _state.Sessions[serverUrl] = Secret.Protect(cookies);
+        Save();
+    }
+
+    /// <summary>Who was signed in here last; gone once you sign out.</summary>
+    public User? LastUser(string serverUrl) => _state.Users.GetValueOrDefault(serverUrl);
+
+    public void SetLastUser(string serverUrl, User user)
+    {
+        if (_state.Users.GetValueOrDefault(serverUrl) == user) return;
+        _state.Users[serverUrl] = user;
         Save();
     }
 

@@ -124,6 +124,9 @@ public partial class WebPane : UserControl, IWebHost
     void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ShellViewModel.Server)) UseProfile();
+        else if (e.PropertyName == nameof(ShellViewModel.Offline) && _shell is { Offline: false } && _loadedFor is not null)
+            // Nothing was kept on this computer yet, so the page never opened.
+            _ = _web?.InvokeScript("document.getElementById('root') || location.reload()");
         else if (e.PropertyName == nameof(ShellViewModel.Current) && FixedRoute is null && _shell?.Current?.Route is { } route && _loadedFor is not null)
             _ = _web?.InvokeScript($"location.hash = {Js(route)}");
     }
@@ -151,8 +154,12 @@ public partial class WebPane : UserControl, IWebHost
             foreach (var cookie in server.Cookies) cookies.AddOrUpdateCookie(cookie);
 
         // The server ties a session to one device; the web app must use this app's device ID.
-        await NavigateAsync(new Uri(server.BaseUrl, "api/meta/compatibility"));
-        await Web.InvokeScript($"localStorage.setItem('cluster-installation-device-id', {Js(_shell.DeviceId)})");
+        // Offline, the web app kept on this computer already has it.
+        if (!_shell.Offline)
+        {
+            await NavigateAsync(new Uri(server.BaseUrl, "api/meta/compatibility"));
+            await Web.InvokeScript($"localStorage.setItem('cluster-installation-device-id', {Js(_shell.DeviceId)})");
+        }
 
         var route = FixedRoute ?? _shell.Current?.Route ?? "dashboard";
         await NavigateAsync(new Uri(server.BaseUrl, $"?embed=desktop&clusterDesktop=1#{route}"));
