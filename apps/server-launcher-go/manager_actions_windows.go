@@ -217,15 +217,21 @@ func (c *windowsServerController) confirmGoBackTo(target previousServerVersion) 
 /* ---- Restoring a backup ---- */
 
 func (ui *windowsControlPanel) chooseBackup() {
+	// A second copy on a NAS that's off can take a while to say so.
+	go ui.listBackups()
+}
+
+func (ui *windowsControlPanel) listBackups() {
 	c := ui.controller
 	settings, err := readServerSettings(c.options.root)
 	if err != nil { ui.say(toneWarn, "Cluster's settings couldn't be read: "+err.Error()); return }
-	backups := listServerBackups(serverBackupsDirectory(c.options.root, settings))
+	backups := allServerBackups(c.options.root, settings)
 	if len(backups) == 0 { ui.say(toneWarn, "There are no backups on this server yet."); return }
 	backups = backups[:min(len(backups), 15)]
 	titles := make([]string, len(backups))
 	for i, backup := range backups {
 		titles[i] = strings.Join([]string{dayAndTime(backup.CreatedAt, time.Now()), "Cluster " + backup.Version, formatBytesCompact(uint64(backup.SizeBytes))}, "  ·  ")
+		if backup.SecondCopy { titles[i] += "  ·  second copy" }
 		if backup.Tested { titles[i] += "  ·  tested" }
 	}
 	ui.pick(ui.rowAction[rowBackup], titles, func(i int) { c.confirmRestore(backups[i]) })

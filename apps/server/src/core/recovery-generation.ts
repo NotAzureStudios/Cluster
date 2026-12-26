@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { verifyBackupManifestSignature } from "./backup-manifest.js";
 import { decryptClusterFile } from "./crypto-service.js";
 import { sha256File, verifyDatabaseBackup } from "./database-backup.js";
 import { databaseRecoverySnapshot, replaceDatabaseFromBackup } from "./database-recovery.js";
+import { BACKUP_INDEX_FORMAT, readIndex, restoreIndex, verifyIndex } from "./backup-store.js";
+import { backupFileDomains, FILE_DOMAINS, readManifest, type FileDomain } from "./backup-generations.js";
 import { drillFilesystemRestore, verifyFilesystemBackup } from "./filesystem-backup.js";
 
 export type RecoveryGeneration = {
@@ -24,16 +25,12 @@ function inside(directory: string, filePath: string) {
 export async function loadRecoveryGeneration(manifestPath: string, env: NodeJS.ProcessEnv = process.env): Promise<RecoveryGeneration> {
   const resolved = path.resolve(manifestPath);
   const directory = path.dirname(resolved);
-  const manifest = JSON.parse(await fs.readFile(resolved, "utf8"));
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error("Recovery manifest must contain a JSON object.");
-  const schemaVersion = Number(manifest.schemaVersion);
-  if (schemaVersion !== 3) throw new Error(`Cluster only supports recovery manifest schema 3; received ${manifest.schemaVersion}.`);
-  if (!verifyBackupManifestSignature(manifest, env)) throw new Error("Recovery manifest signature is invalid or its Cluster secret key is unavailable.");
+  const { manifest, schemaVersion } = await readManifest(directory, path.basename(resolved), env);
 
   const materialized = structuredClone(manifest) as Record<string, any>;
   const encryption = manifest.artifactEncryption && typeof manifest.artifactEncryption === "object" ? manifest.artifactEncryption : {};
   const cacheRoot = path.join(directory, ".cluster-recovery-cache", String(manifest.generationId || path.basename(resolved, ".json")));
-  for (const key of ["database", "config", "uploads", "branding", "projects", "library", "users"]) {
+  for (const key of ["database", "config", ...FILE_DOMAINS]) {
     const metadata = materialized.files?.[key];
     const sourceName = metadata?.fileName ? String(metadata.fileName) : "";
     const protectedMetadata = sourceName ? encryption[sourceName] : null;
@@ -79,7 +76,9 @@ function filesystemExpectation(metadata: any) {
   return { files: optionalCount(metadata?.contentFiles), bytes: optionalCount(metadata?.contentBytes), sha256: metadata?.sha256 || null };
 }
 
-export async function verifyRecoveryGeneration(generation: RecoveryGeneration, databaseUrl: string) {
+/** `deep` opens every stored file. Applying doesn't need it: restoring checks
+ *  each one as it's written, before anything live is touched. */
+export async function verifyRecoveryGeneration(generation: RecoveryGeneration, databaseUrl: string, deep = false) {
   const manifest = generation.manifest;
   const databasePath = recoveryArtifactPath(generation, manifest.files?.database?.fileName);
   if (!databasePath) throw new Error("Recovery generation has no PostgreSQL dump.");
@@ -89,17 +88,19 @@ export async function verifyRecoveryGeneration(generation: RecoveryGeneration, d
   const configHash = await sha256File(configPath);
   const configOk = Boolean(manifest.files?.config?.sha256) && configHash === manifest.files.config.sha256;
   const filesystem: Record<string, any> = {};
-  for (const key of ["uploads", "branding", "projects", "library", "users"]) {
+  for (const key of backupFileDomains(manifest)) {
     const metadata = fsMetadata(generation, key);
     const archive = recoveryArtifactPath(generation, metadata?.fileName);
     if (!archive) { filesystem[key] = { ok: false, missing: true }; continue; }
-    filesystem[key] = await verifyFilesystemBackup(archive, filesystemExpectation(metadata));
+    filesystem[key] = metadata.format === BACKUP_INDEX_FORMAT
+      ? await verifyIndex(await readIndex(archive), generation.directory, filesystemExpectation(metadata), { deep })
+      : await verifyFilesystemBackup(archive, filesystemExpectation(metadata));
   }
   const ok = database.ok && configOk && Object.values(filesystem).every((row: any) => row.ok !== false);
   return { ok, databasePath, database, configPath, configOk, filesystem };
 }
 
-export type RecoveryFilesystemRoots = Partial<Record<"uploads" | "branding" | "projects" | "library" | "users", string>>;
+export type RecoveryFilesystemRoots = Partial<Record<FileDomain, string>>;
 
 export function recoveryTargets(
   generation: RecoveryGeneration,
@@ -112,8 +113,8 @@ export function recoveryTargets(
   const layoutRecovery = generation.manifest.layoutRecovery || {};
   const targets = layoutRecovery.targets || {};
   const externalRoots = layoutRecovery.externalRoots || {};
-  const defaults: Record<"uploads" | "branding" | "projects" | "library" | "users", string> = {
-    uploads: "Uploads", branding: "Branding", projects: "Projects", library: "Library", users: "Users",
+  const defaults: Record<FileDomain, string> = {
+    uploads: "Uploads", branding: "Branding", projects: "Projects", library: "Library", archive: "Archive", users: "Users",
   };
   const supplied: RecoveryFilesystemRoots = { ...filesystemRoots, ...(uploadRoot ? { uploads: uploadRoot } : {}) };
   const resolveTarget = (key: keyof typeof defaults) => {
@@ -135,6 +136,7 @@ export function recoveryTargets(
     branding: resolveTarget("branding"),
     projects: resolveTarget("projects"),
     library: resolveTarget("library"),
+    archive: resolveTarget("archive"),
     users: resolveTarget("users"),
     config: path.resolve(configFile || path.join(path.dirname(root), "cluster.config.json")),
   };
@@ -142,7 +144,7 @@ export function recoveryTargets(
 
 async function stageFilesystem(generation: RecoveryGeneration, targets: ReturnType<typeof recoveryTargets>, token: string) {
   const staged: Array<{ key: string; target: string; stage: string; rollback: string }> = [];
-  for (const key of ["uploads", "branding", "projects", "library", "users"] as const) {
+  for (const key of FILE_DOMAINS) {
     const metadata = fsMetadata(generation, key);
     const archive = recoveryArtifactPath(generation, metadata?.fileName);
     if (!archive) continue;
@@ -150,7 +152,9 @@ async function stageFilesystem(generation: RecoveryGeneration, targets: ReturnTy
     const stage = `${target}.cluster-restore-stage-${token}`;
     const rollback = `${target}.cluster-restore-rollback-${token}`;
     await fs.rm(stage, { recursive: true, force: true });
-    const result = await drillFilesystemRestore(archive, stage, filesystemExpectation(metadata));
+    const result = metadata.format === BACKUP_INDEX_FORMAT
+      ? await restoreIndex(await readIndex(archive), generation.directory, stage, filesystemExpectation(metadata))
+      : await drillFilesystemRestore(archive, stage, filesystemExpectation(metadata));
     if (!result.ok) throw new Error(`Failed to stage ${key} recovery archive: ${(result.mismatches || []).join(", ")}`);
     staged.push({ key, target, stage, rollback });
   }
@@ -224,7 +228,6 @@ async function assertRecoveryApplyJournalClear(checkpointRoot: string, acknowled
 async function commitRecoveredConfig(
   configSource: string,
   target: string,
-  generationId: string,
   settingsPatch: Record<string, unknown> = {},
 ) {
   const parsed = JSON.parse(await fs.readFile(configSource, "utf8"));
@@ -235,8 +238,6 @@ async function commitRecoveredConfig(
     settings: {
       ...settings,
       serverDataEpoch: randomUUID(),
-      lastRecoveryGenerationId: generationId,
-      lastRecoveryAppliedAt: new Date().toISOString(),
       ...settingsPatch,
     },
   };
@@ -281,7 +282,7 @@ export async function applyRecoveryGeneration(input: {
     if (configSource) {
       await fs.mkdir(path.dirname(targets.config), { recursive: true });
       if (await fs.stat(targets.config).catch(() => null)) await fs.copyFile(targets.config, configRollback);
-      await commitRecoveredConfig(configSource, targets.config, generationId, input.configSettingsPatch);
+      await commitRecoveredConfig(configSource, targets.config, input.configSettingsPatch);
       await writeRecoveryApplyJournal(input.checkpointRoot, { schemaVersion: 1, state: "config-committed", generationId, updatedAt: new Date().toISOString(), safetyDumpPath });
     }
     for (const item of swapped) await fs.rm(item.rollback, { recursive: true, force: true }).catch(() => undefined);

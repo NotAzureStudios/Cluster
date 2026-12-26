@@ -20,6 +20,7 @@ export const NATIVE_EVENT_DEFINITIONS = {
   launcher_startup_failed: { severity: "critical", message: "The native Cluster launcher could not finish starting the server.", category: "native-host", type: "failed" },
   host_readiness_timeout: { severity: "critical", message: "The native Cluster host failed to report readiness before its watchdog expired.", category: "native-host", type: "failed" },
   host_unexpected_exit: { severity: "critical", message: "The native Cluster host terminated unexpectedly.", category: "native-host", type: "failed" },
+  host_recovered: { severity: "info", message: "The native Cluster host is running again after it terminated.", category: "native-host", type: "recovered" },
   network_rollback_restored: { severity: "warning", message: "The Cluster Windows Service restored the previous network configuration after failed startup. Review the staged change.", category: "network-deployment", type: "failed" },
   network_rollback_blocked: { severity: "critical", message: "The Cluster Windows Service could not safely restore a staged network change. Inspect the protected deployment record and service logs.", category: "network-deployment", type: "failed" },
 } as const;

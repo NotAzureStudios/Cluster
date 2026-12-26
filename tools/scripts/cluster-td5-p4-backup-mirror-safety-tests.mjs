@@ -159,7 +159,9 @@ test('failed mirrors and manual deletion require durable deferral before local c
  const manual=server.slice(server.indexOf('  async function deleteBackupGeneration('),server.indexOf('  async function listBackupManifests('));
  assert(manual.indexOf('await deferMirroredBackup(')<manual.indexOf('await fs.rm('));
  const prune=server.slice(server.indexOf('  async function pruneOldBackups('),server.indexOf('  async function runBackupSchedulerTick('));
- assert(prune.indexOf('await deferMirroredBackup(manifest, "retention-expired")')<prune.indexOf('await fs.rm(manifestPath'));
+ assert(prune.includes('beforeRemove: async (manifest, name) => {\n          await deferMirroredBackup(manifest, "retention-expired")'));
+ const generations=readFileSync(path.resolve(here,'../../apps/server/src/core/backup-generations.ts'),'utf8');
+ assert(generations.indexOf('await options.beforeRemove?.(manifest, name)')<generations.indexOf('await fs.rm('));
 });
 
 test('mirror size mismatch does not trigger unfenced remote cleanup',async()=>{

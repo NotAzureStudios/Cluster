@@ -37,6 +37,7 @@ const (
 	LauncherStartupFailed   Code = "launcher_startup_failed"
 	HostReadinessTimeout    Code = "host_readiness_timeout"
 	HostUnexpectedExit      Code = "host_unexpected_exit"
+	HostRecovered           Code = "host_recovered"
 	NetworkRollbackRestored Code = "network_rollback_restored"
 	NetworkRollbackBlocked  Code = "network_rollback_blocked"
 )
@@ -57,11 +58,33 @@ var nativeAlertCatalog = map[Code]struct {
 	LauncherStartupFailed:   {"critical", "The native Cluster launcher could not finish starting the server."},
 	HostReadinessTimeout:    {"critical", "The native Cluster host failed to report readiness before its watchdog expired."},
 	HostUnexpectedExit:      {"critical", "The native Cluster host terminated unexpectedly."},
+	HostRecovered:           {"info", "The native Cluster host is running again after it terminated."},
 	NetworkRollbackRestored: {"warning", "The Cluster Windows Service restored the previous network configuration after failed startup. Review the staged change."},
 	NetworkRollbackBlocked:  {"critical", "The Cluster Windows Service could not safely restore a staged network change. Inspect the protected deployment record and service logs."},
 }
 
+// What Discord says. The journal keeps the exact wording above.
+var plainAlerts = map[Code]string{
+	GatewayBindFailed:       "is down: its web port is in use or blocked.",
+	GatewayServeFailed:      "is down: it stopped answering.",
+	APIStartFailed:          "is down: it didn't start.",
+	APIReadinessFailed:      "is down: it didn't finish starting.",
+	APICrashed:              "stopped unexpectedly and is starting again.",
+	APIRecovered:            "is back.",
+	APIRecoveryFailed:       "is down: it kept stopping and needs you.",
+	APIReadinessLost:        "is having trouble with its database or storage.",
+	APIReadinessRestored:    "is back to normal.",
+	LauncherStartupFailed:   "is down: it didn't start.",
+	HostReadinessTimeout:    "is down: it took too long to start.",
+	HostUnexpectedExit:      "stopped unexpectedly and is starting again.",
+	HostRecovered:           "is back.",
+	NetworkRollbackRestored: "didn't start with its new network settings, so the old ones are back.",
+	NetworkRollbackBlocked:  "is down: its new network settings don't work and couldn't be undone.",
+}
+
 const (
+	// Older news isn't sent, like what was waiting before an address was set.
+	nativeAlertStale         = 6 * time.Hour
 	nativeAlertMaxPending    = 256
 	nativeAlertMaxSent       = 256
 	nativeAlertMaxFileBytes  = 4096
@@ -80,7 +103,8 @@ type RecordData struct {
 
 type Spool struct {
 	root       string
-	webhookURL string
+	webhookURL string // set from the environment; otherwise the file is read each time
+	configFile string
 	client     *http.Client
 	now        func() time.Time
 	mu         sync.Mutex
@@ -123,9 +147,30 @@ func New(root, webhook string) (*Spool, error) {
 		webhookURL: validated,
 		now:        time.Now,
 	}
+	spool.configFile = filepath.Join(root, "data", "system", "config", "cluster.config.json")
 	spool.client = &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	spool.send = spool.sendDiscord
 	return spool, err
+}
+
+// webhook is where alerts go now. Admin › Server saves it as a plain file here,
+// so it's readable when the database isn't, and takes effect without a restart.
+func (s *Spool) webhook() string {
+	if s.webhookURL != "" { return s.webhookURL }
+	raw, err := os.ReadFile(filepath.Join(s.root, "discord-webhook.txt"))
+	if err != nil || len(raw) > 1024 { return "" }
+	valid, err := validateNativeAlertWebhook(string(raw))
+	if err != nil { return "" }
+	return valid
+}
+
+func (s *Spool) serverName() string {
+	var config struct{ Settings struct{ Name string `json:"serverDisplayName"` } `json:"settings"` }
+	raw, err := os.ReadFile(s.configFile)
+	if err != nil || json.Unmarshal(raw, &config) != nil { return "Cluster" }
+	name := strings.TrimSpace(config.Settings.Name)
+	if name == "" || len(name) > 80 { return "Cluster" }
+	return name
 }
 
 func (s *Spool) Record(code Code) (bool, error) {
@@ -239,7 +284,7 @@ func (s *Spool) read(path string) (RecordData, error) {
 // A crash after receipt but before moving to .sent remains at-least-once;
 // downstream event IDs allow duplicate notifications to be correlated.
 func (s *Spool) Drain(ctx context.Context, limit int) (int, error) {
-	if s.webhookURL == "" || limit <= 0 {
+	if s.webhook() == "" || limit <= 0 {
 		return 0, nil
 	}
 	if limit > 4 {
@@ -282,6 +327,10 @@ func (s *Spool) Drain(ctx context.Context, limit int) (int, error) {
 				return delivered, renameErr
 			}
 			invalidEntry = errors.New("invalid native emergency event quarantined for operator review")
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339Nano, item.OccurredAt); err == nil && s.now().Sub(at) > nativeAlertStale {
+			if err := os.Rename(claimed, strings.TrimSuffix(path, ".pending")+".sent"); err != nil { return delivered, err }
 			continue
 		}
 		if err := s.send(ctx, item); err != nil {
@@ -347,9 +396,11 @@ func (s *Spool) pruneSent() error {
 }
 
 func (s *Spool) sendDiscord(ctx context.Context, event RecordData) error {
-	text := fmt.Sprintf("Cluster native supervisor [%s] (%s)\n%s\nIncident ID: %s\nUTC: %s", event.Severity, event.Code, event.Message, event.ID, event.OccurredAt)
+	mark := map[string]string{"critical": "🔴", "warning": "🟠", "info": "🟢"}[event.Severity]
+	text := strings.TrimSpace(fmt.Sprintf("%s **%s** %s", mark, s.serverName(), plainAlerts[event.Code]))
+	if at, err := time.Parse(time.RFC3339Nano, event.OccurredAt); err == nil { text += fmt.Sprintf(" <t:%d:t>", at.Unix()) }
 	payload, _ := json.Marshal(map[string]any{"content": text, "allowed_mentions": map[string]any{"parse": []string{}}})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.webhookURL, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.webhook(), bytes.NewReader(payload))
 	if err != nil {
 		return errors.New("invalid native alert request")
 	}
@@ -368,9 +419,6 @@ func (s *Spool) sendDiscord(ctx context.Context, event RecordData) error {
 }
 
 func (s *Spool) Start(ctx context.Context) {
-	if s.webhookURL == "" {
-		return
-	}
 	go func() {
 		ticker := time.NewTicker(nativeAlertDrainInterval)
 		defer ticker.Stop()
@@ -394,7 +442,7 @@ func (s *Spool) Emit(code Code) error {
 	if err != nil {
 		return err
 	}
-	if !added || s.webhookURL == "" {
+	if !added || s.webhook() == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

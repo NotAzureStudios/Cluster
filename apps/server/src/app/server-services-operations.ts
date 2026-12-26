@@ -6,8 +6,10 @@ import { syncEditableDataMirrors } from "../core/data-layout.js";
 
 import { backupProviderFromPath, createDatabaseBackup, verifyDatabaseBackup } from "../core/database-backup.js";
 import { databaseRecoverySnapshot, runDatabaseRestoreDrill } from "../core/database-recovery.js";
-import { createFilesystemBackup, drillFilesystemRestore, verifyFilesystemBackup } from "../core/filesystem-backup.js";
-import { signBackupManifest, verifyBackupManifestSignature } from "../core/backup-manifest.js";
+import { drillFilesystemRestore, verifyFilesystemBackup } from "../core/filesystem-backup.js";
+import { BACKUP_INDEX_FORMAT, contentKey, contentPath, indexFolder, readIndex, restoreIndex, verifyIndex, type BackupIndex } from "../core/backup-store.js";
+import { backupFileDomains, FILE_DOMAINS, isManifestName, manifestArtifacts, manifestNames, pruneGenerations, readManifest, readManifestIndexes, type FileDomain } from "../core/backup-generations.js";
+import { signBackupManifest } from "../core/backup-manifest.js";
 import { deleteRecoveryEvidence, readRecoveryEvidence, recordRecoveryEvidence } from "../core/recovery-evidence.js";
 import { encryptionKeyId, previousEncryptionKeyIds } from "../core/setting-crypto.js";
 import { decryptClusterFile, encryptClusterFile } from "../core/crypto-service.js";
@@ -42,6 +44,14 @@ export function createOperationsServices(deps: Record<string, any>) {
   } = deps;
   
   
+  /** What a backup holds besides the database and the config. */
+  const fileRoots = (): Record<FileDomain, string> => ({
+    uploads: UPLOAD_ROOT, branding: DATA_LAYOUT.brandingRoot, projects: DATA_LAYOUT.projectsRoot,
+    library: DATA_LAYOUT.libraryRoot, archive: DATA_LAYOUT.libraryArchiveRoot, users: DATA_LAYOUT.usersRoot,
+  });
+  const byDomain = <T,>(domains: readonly FileDomain[], value: (key: FileDomain) => T) => Object.fromEntries(domains.map((key) => [key, value(key)])) as Record<FileDomain, T>;
+
+
   async function countFolderEntries(folderPath: string) {
     try {
       const entries = await fs.readdir(folderPath);
@@ -146,6 +156,7 @@ export function createOperationsServices(deps: Record<string, any>) {
       provider: provider.id,
       tier: "archive",
       prefix: `system/backups/${fileBase}`,
+      sharedContents: true,
       objects: filePaths.map((filePath) => ({
         fileName: path.basename(filePath),
         key: `system/backups/${fileBase}/${path.basename(filePath)}`,
@@ -169,6 +180,43 @@ export function createOperationsServices(deps: Record<string, any>) {
       mirrored += 1;
     }
     return { enabled: true, mirrored };
+  }
+
+  // What's already in the cloud, so each backup only sends what's new.
+  function mirroredContentsPath(provider: string) {
+    return path.join(DATA_LAYOUT.backupsRoot, `.mirrored-contents-${provider}.txt`);
+  }
+
+  async function mirrorContents(plan: any, indexes: readonly BackupIndex[], signal?: AbortSignal) {
+    if (!plan) return;
+    const ledger = mirroredContentsPath(plan.provider);
+    const sent = new Set((await fs.readFile(ledger, "utf8").catch(() => "")).split("\n"));
+    for (const index of indexes) for (const entry of index.entries) for (const piece of entry.pieces) {
+      const key = contentKey(index.keyId, piece);
+      if (sent.has(key)) continue;
+      throwIfAborted(signal);
+      const source = contentPath(DATA_LAYOUT.backupsRoot, index.keyId, piece);
+      const remote = await storageRuntime.putFile({ provider: plan.provider, tier: "archive", key }, source, signal);
+      if (remote.size !== (await fs.stat(source)).size) throw new Error("A backed up file didn't arrive in cloud storage completely.");
+      await fs.appendFile(ledger, `${key}\n`, { mode: 0o600 });
+      sent.add(key);
+    }
+  }
+
+  /** Brings back stored files this server no longer has from the cloud copy. */
+  async function fetchMissingContents(manifest: any, index: BackupIndex, signal?: AbortSignal) {
+    if (!manifest?.storageMirror?.sharedContents) return;
+    for (const entry of index.entries) for (const piece of entry.pieces) {
+      const target = contentPath(DATA_LAYOUT.backupsRoot, index.keyId, piece);
+      if (await fs.stat(target).then((row) => row.isFile(), () => false)) continue;
+      throwIfAborted(signal);
+      await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+      const partial = `${target}.partial-${process.pid}`;
+      try {
+        await pipeline(await storageRuntime.openRead({ provider: String(manifest.storageMirror.provider), tier: "archive", key: contentKey(index.keyId, piece) }), createWriteStream(partial, { flags: "w", mode: 0o600 }));
+        await fs.rename(partial, target);
+      } finally { await fs.rm(partial, { force: true }).catch(() => undefined); }
+    }
   }
 
   async function deferMirroredBackup(manifest: any, reason: "failed-generation" | "manual-backup-removal" | "retention-expired") {
@@ -248,33 +296,47 @@ export function createOperationsServices(deps: Record<string, any>) {
   }
 
 
-  async function filesystemArtifact(filePath: string | null, metadata: any, required: boolean, signal?: AbortSignal) {
-    if (!filePath) {
-      return { ok: !required, files: 0, bytes: 0, sha256: null, mismatches: required ? ["filesystem archive missing"] : [] };
-    }
-    return verifyFilesystemBackup(filePath, {
-      files: Number.isFinite(Number(metadata?.contentFiles)) ? Number(metadata.contentFiles) : undefined,
-      bytes: Number.isFinite(Number(metadata?.contentBytes)) ? Number(metadata.contentBytes) : undefined,
-      sha256: metadata?.sha256 || null,
-    }, signal);
+  async function filesystemArtifact(filePath: string | null, manifest: any, key: string, signal?: AbortSignal) {
+    const metadata = manifest.files?.[key];
+    if (!filePath) return { ok: false, files: 0, bytes: 0, mismatches: ["filesystem archive missing"] };
+    const expected = { files: Number(metadata?.contentFiles), bytes: Number(metadata?.contentBytes) };
+    if (metadata?.format !== BACKUP_INDEX_FORMAT) return verifyFilesystemBackup(filePath, { ...expected, sha256: metadata?.sha256 || null }, signal);
+    const index = await readIndex(filePath);
+    await fetchMissingContents(manifest, index, signal);
+    return verifyIndex(index, DATA_LAYOUT.backupsRoot, expected, { deep: true, signal });
   }
 
 
-  async function createFilesystemArtifact(root: string, destination: string, signal?: AbortSignal) {
-    throwIfAborted(signal);
-    const archive = await createFilesystemBackup(root, destination, signal);
-    const stat = await fs.stat(destination);
-    const verified = await verifyFilesystemBackup(destination, archive, signal);
-    if (!verified.ok) throw new Error(`Filesystem backup verification failed for ${path.basename(destination)}: ${verified.mismatches.join(", ")}`);
+  async function createFilesystemArtifact(root: string, destination: string, previous: BackupIndex | null | undefined, signal?: AbortSignal) {
+    const { index, summary } = await indexFolder({ root, backupsRoot: DATA_LAYOUT.backupsRoot, previous, leaveOut: [DATA_LAYOUT.backupsRoot], signal });
+    await fs.writeFile(destination, JSON.stringify(index), { encoding: "utf8", mode: 0o600, flag: "wx" });
     return {
-      exists: true,
-      fileName: path.basename(destination),
-      sizeBytes: stat.size,
-      sha256: archive.sha256,
-      contentFiles: archive.files,
-      contentBytes: archive.bytes,
-      formatValid: true,
+      index,
+      artifact: {
+        exists: true,
+        format: BACKUP_INDEX_FORMAT,
+        fileName: path.basename(destination),
+        sizeBytes: summary.bytes,
+        contentFiles: summary.files,
+        contentBytes: summary.bytes,
+        addedFiles: summary.addedFiles,
+        addedBytes: summary.addedBytes,
+        skippedFiles: summary.skipped,
+        skippedExamples: index.skipped.slice(0, 5),
+        formatValid: true,
+      },
     };
+  }
+
+  /** The file lists of the newest backup, so unchanged files aren't read again. */
+  async function newestIndexes() {
+    try {
+      const [newest] = await manifestNames(DATA_LAYOUT.backupsRoot);
+      return newest ? await readManifestIndexes(DATA_LAYOUT.backupsRoot, (await readManifest(DATA_LAYOUT.backupsRoot, newest)).manifest) : {};
+    } catch (error) {
+      app.log.warn({ error }, "the last backup's file lists couldn't be read; everything is read again");
+      return {};
+    }
   }
 
 
@@ -300,18 +362,7 @@ export function createOperationsServices(deps: Record<string, any>) {
   }
 
 
-  async function readBackupManifest(fileName: string) {
-    const safeName = path.basename(fileName);
-    if (!safeName.startsWith("cluster-backup-") || !safeName.endsWith(".json") || safeName.endsWith(".config.json")) throw new Error("Invalid backup manifest name.");
-    const manifestPath = path.join(DATA_LAYOUT.backupsRoot, safeName);
-    const parsed = JSON.parse(await fs.readFile(manifestPath, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Backup manifest must contain a JSON object.");
-    const manifest = parsed as Record<string, any>;
-    const schemaVersion = Number(manifest.schemaVersion);
-    if (schemaVersion !== 3) throw new Error(`Cluster only supports backup manifest schema 3; received ${manifest.schemaVersion}.`);
-    if (!verifyBackupManifestSignature(manifest)) throw new Error("Backup manifest signature is invalid or requires an unavailable Cluster secret key.");
-    return { manifestPath, manifest, schemaVersion };
-  }
+  const readBackupManifest = (fileName: string) => readManifest(DATA_LAYOUT.backupsRoot, fileName);
 
 
   async function verifyBackupManifest(fileName: string, signal?: AbortSignal) {
@@ -319,25 +370,20 @@ export function createOperationsServices(deps: Record<string, any>) {
     const { manifestPath, manifest, schemaVersion } = await readBackupManifest(fileName);
     const databasePath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.database?.fileName || null, signal);
     const configPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.config?.fileName || null, signal);
-    const uploadsPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.uploads?.fileName || null, signal);
-    const brandingPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.branding?.fileName || null, signal);
-    const projectsPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.projects?.fileName || null, signal);
-    const libraryPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.library?.fileName || null, signal);
-    const usersPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.users?.fileName || null, signal);
     const database = await backupArtifactInfo(databasePath, "database", signal);
     const config = await backupArtifactInfo(configPath, "config", signal);
     const expectedDatabaseChecksum = manifest.files?.database?.sha256 || null;
     const expectedConfigChecksum = manifest.files?.config?.sha256 || null;
     const databaseChecksumValid = !expectedDatabaseChecksum || expectedDatabaseChecksum === database.sha256;
     const configChecksumValid = !expectedConfigChecksum || expectedConfigChecksum === config.sha256;
-    const uploads = await filesystemArtifact(uploadsPath, manifest.files?.uploads, true, signal);
-    const branding = await filesystemArtifact(brandingPath, manifest.files?.branding, true, signal);
-    const projects = await filesystemArtifact(projectsPath, manifest.files?.projects, true, signal);
-    const library = await filesystemArtifact(libraryPath, manifest.files?.library, true, signal);
-    const users = await filesystemArtifact(usersPath, manifest.files?.users, true, signal);
+    const filesystem: Record<string, any> = {};
+    for (const key of backupFileDomains(manifest)) {
+      const listPath = await materializeManifestArtifact(manifestPath, manifest, manifest.files?.[key]?.fileName || null, signal);
+      filesystem[key] = await filesystemArtifact(listPath, manifest, key, signal);
+    }
     const ok = database.exists && database.formatValid && databaseChecksumValid
       && config.exists && config.formatValid && configChecksumValid
-      && uploads.ok && branding.ok && projects.ok && library.ok && users.ok;
+      && Object.values(filesystem).every((row: any) => row.ok);
     const result = {
       ok,
       schemaVersion,
@@ -349,11 +395,7 @@ export function createOperationsServices(deps: Record<string, any>) {
       verifiedAt: new Date().toISOString(),
       database: { ...database, checksumValid: databaseChecksumValid },
       config: { ...config, checksumValid: configChecksumValid },
-      uploads,
-      branding,
-      projects,
-      library,
-      users,
+      ...filesystem,
       counts: manifest.recovery?.counts || {},
       migrations: manifest.recovery?.migrations || [],
       reason: manifest.reason || "unknown",
@@ -383,7 +425,7 @@ export function createOperationsServices(deps: Record<string, any>) {
       expected: { counts: expectedCounts, migrations: expectedMigrations },
       signal,
     });
-    const filesystemArtifacts = ["uploads", "branding", "projects", "library", "users"].map((key) => ({ key, required: true }));
+    const filesystemArtifacts = backupFileDomains(manifest).map((key) => ({ key }));
     const filesystem: Record<string, any> = {};
     for (const artifact of filesystemArtifacts) {
       throwIfAborted(signal);
@@ -395,11 +437,10 @@ export function createOperationsServices(deps: Record<string, any>) {
       }
       const drillRoot = path.join(DATA_LAYOUT.backupsRoot, "drills", `${path.basename(manifestPath, ".json")}-${artifact.key}-${Date.now()}`);
       try {
-        filesystem[artifact.key] = await drillFilesystemRestore(archivePath, drillRoot, {
-          files: Number(metadata?.contentFiles),
-          bytes: Number(metadata?.contentBytes),
-          sha256: metadata?.sha256 || null,
-        }, signal);
+        const expected = { files: Number(metadata?.contentFiles), bytes: Number(metadata?.contentBytes) };
+        filesystem[artifact.key] = metadata?.format === BACKUP_INDEX_FORMAT
+          ? await restoreIndex(await readIndex(archivePath), DATA_LAYOUT.backupsRoot, drillRoot, expected, { signal })
+          : await drillFilesystemRestore(archivePath, drillRoot, { ...expected, sha256: metadata?.sha256 || null }, signal);
       } finally {
         await fs.rm(drillRoot, { recursive: true, force: true }).catch(() => undefined);
       }
@@ -426,15 +467,8 @@ export function createOperationsServices(deps: Record<string, any>) {
 
   async function deleteBackupGeneration(fileName: string) {
     const { manifestPath, manifest } = await readBackupManifest(fileName);
-    const artifacts = [
-      manifest.files?.database?.fileName,
-      manifest.files?.config?.fileName,
-      manifest.files?.uploads?.fileName,
-      manifest.files?.branding?.fileName,
-      manifest.files?.projects?.fileName,
-      manifest.files?.library?.fileName,
-      manifest.files?.users?.fileName,
-    ].filter(Boolean);
+    if (backupInFlight) throw new Error("A backup is running. Try again when it's done.");
+    const artifacts = manifestArtifacts(manifest);
     // Persist remote cleanup evidence before removing local recovery material.
     // An unavailable journal leaves the backup intact instead of losing remote pointers.
     await deferMirroredBackup(manifest, "manual-backup-removal");
@@ -444,6 +478,7 @@ export function createOperationsServices(deps: Record<string, any>) {
     }
     await fs.rm(manifestPath, { force: true });
     await deleteRecoveryEvidence(DATA_LAYOUT.backupsRoot, manifest.generationId || path.basename(manifestPath, ".json"));
+    await pruneOldBackups(await readSettings());
     return { ok: true, deletedArtifacts: artifacts.length + 1, remoteMirrorsRetained: Boolean(manifest.storageMirror) };
   }
 
@@ -451,10 +486,7 @@ export function createOperationsServices(deps: Record<string, any>) {
   async function listBackupManifests() {
     const backupDir = DATA_LAYOUT.backupsRoot;
     try {
-      const names = (await fs.readdir(backupDir))
-        .filter((name) => name.startsWith("cluster-backup-") && name.endsWith(".json") && !name.endsWith(".config.json"))
-        .sort()
-        .reverse();
+      const names = await manifestNames(backupDir);
       const rows = await Promise.all(
         names.slice(0, 100).map(async (name) => {
           try {
@@ -470,15 +502,15 @@ export function createOperationsServices(deps: Record<string, any>) {
               reason: manifest.reason || "unknown",
               createdAt: manifest.createdAt || null,
               sourceInstance: manifest.sourceInstance || null,
+              mirrored: Boolean(manifest.storageMirror),
               counts: manifest.recovery?.counts || {},
               recovery: manifest.recovery || null,
               files: {
                 database: manifest.files?.database ? { exists: manifest.files.database.exists, sizeBytes: manifest.files.database.sizeBytes } : null,
-                uploads: manifest.files?.uploads ? { exists: manifest.files.uploads.exists, sizeBytes: manifest.files.uploads.sizeBytes, contentFiles: manifest.files.uploads.contentFiles, contentBytes: manifest.files.uploads.contentBytes } : null,
-                branding: manifest.files?.branding ? { exists: manifest.files.branding.exists, sizeBytes: manifest.files.branding.sizeBytes, contentFiles: manifest.files.branding.contentFiles, contentBytes: manifest.files.branding.contentBytes } : null,
-                projects: manifest.files?.projects ? { exists: manifest.files.projects.exists, sizeBytes: manifest.files.projects.sizeBytes, contentFiles: manifest.files.projects.contentFiles, contentBytes: manifest.files.projects.contentBytes } : null,
-                library: manifest.files?.library ? { exists: manifest.files.library.exists, sizeBytes: manifest.files.library.sizeBytes, contentFiles: manifest.files.library.contentFiles, contentBytes: manifest.files.library.contentBytes } : null,
-                users: manifest.files?.users ? { exists: manifest.files.users.exists, sizeBytes: manifest.files.users.sizeBytes, contentFiles: manifest.files.users.contentFiles, contentBytes: manifest.files.users.contentBytes } : null,
+                ...Object.fromEntries(FILE_DOMAINS.map((key) => {
+                  const file = manifest.files?.[key];
+                  return [key, file ? { exists: file.exists, sizeBytes: file.sizeBytes, contentFiles: file.contentFiles, contentBytes: file.contentBytes, addedBytes: file.addedBytes, skippedFiles: file.skippedFiles } : null];
+                })),
               },
               verification: manifest.verification || null,
               evidence,
@@ -693,7 +725,7 @@ export function createOperationsServices(deps: Record<string, any>) {
     try {
       const backupDir = DATA_LAYOUT.backupsRoot;
       const entries = await fs.readdir(backupDir);
-      return entries.some((entry) => entry.startsWith("cluster-backup-") && entry.endsWith(".json") && !entry.endsWith(".config.json") && entry.includes(windowKey));
+      return entries.some((entry) => isManifestName(entry) && entry.includes(windowKey));
     } catch {
       return false;
     }
@@ -719,11 +751,7 @@ export function createOperationsServices(deps: Record<string, any>) {
         manifestPath,
         path.join(backupDir, `${fileBase}.dump`),
         path.join(backupDir, `${fileBase}.config.json`),
-        path.join(backupDir, `${fileBase}.uploads.tar`),
-        path.join(backupDir, `${fileBase}.branding.tar`),
-        path.join(backupDir, `${fileBase}.projects.tar`),
-        path.join(backupDir, `${fileBase}.library.tar`),
-        path.join(backupDir, `${fileBase}.users.tar`),
+        ...FILE_DOMAINS.map((key) => path.join(backupDir, `${fileBase}.${key}.index`)),
       ];
       let mirrorPlanForCleanup: any = null;
       const linked = linkedAbortController(signal);
@@ -747,22 +775,15 @@ export function createOperationsServices(deps: Record<string, any>) {
       await fs.chmod(configTemp, 0o600).catch(() => undefined);
       await fs.rename(configTemp, configCopyPath);
 
-      const uploadsCopyPath = path.join(backupDir, `${fileBase}.uploads.tar`);
-      const brandingCopyPath = path.join(backupDir, `${fileBase}.branding.tar`);
-      const projectsCopyPath = path.join(backupDir, `${fileBase}.projects.tar`);
-      const libraryCopyPath = path.join(backupDir, `${fileBase}.library.tar`);
-      const usersCopyPath = path.join(backupDir, `${fileBase}.users.tar`);
-      const artifactTasks = [
-        createFilesystemArtifact(UPLOAD_ROOT, uploadsCopyPath, linked.controller.signal),
-        createFilesystemArtifact(DATA_LAYOUT.brandingRoot, brandingCopyPath, linked.controller.signal),
-        createFilesystemArtifact(DATA_LAYOUT.projectsRoot, projectsCopyPath, linked.controller.signal),
-        createFilesystemArtifact(DATA_LAYOUT.libraryRoot, libraryCopyPath, linked.controller.signal),
-        createFilesystemArtifact(DATA_LAYOUT.usersRoot, usersCopyPath, linked.controller.signal),
-      ];
-      const [uploadsArtifact, brandingArtifact, projectsArtifact, libraryArtifact, usersArtifact] = await Promise.all(artifactTasks).catch((error) => {
-        if (!linked.controller.signal.aborted) linked.controller.abort(error instanceof Error ? error : new Error(String(error)));
-        throw error;
-      });
+      // One folder at a time: a backup shouldn't fight itself, or anyone working, for the drive.
+      const previous = await newestIndexes();
+      const indexes: BackupIndex[] = [];
+      const fileArtifacts = {} as Record<FileDomain, Awaited<ReturnType<typeof createFilesystemArtifact>>["artifact"]>;
+      for (const key of FILE_DOMAINS) {
+        const { index, artifact } = await createFilesystemArtifact(fileRoots()[key], path.join(backupDir, `${fileBase}.${key}.index`), previous[key], linked.controller.signal);
+        indexes.push(index);
+        fileArtifacts[key] = artifact;
+      }
       const databaseArtifact = await backupArtifactInfo(databaseCopyPath, "database", linked.controller.signal);
       const configArtifact = await backupArtifactInfo(configCopyPath, "config", linked.controller.signal);
       const databaseSnapshotAfter = await databaseRecoverySnapshot(DATABASE_URL, linked.controller.signal);
@@ -774,19 +795,14 @@ export function createOperationsServices(deps: Record<string, any>) {
         databaseQuickCheck,
         database: databaseArtifact,
         config: configArtifact,
-        uploads: { ok: true, ...uploadsArtifact },
-        branding: { ok: true, ...brandingArtifact },
-        projects: { ok: true, ...projectsArtifact },
-        library: { ok: true, ...libraryArtifact },
-        users: { ok: true, ...usersArtifact },
+        ...byDomain(FILE_DOMAINS, (key) => ({ ok: true, ...fileArtifacts[key] })),
         sourceSnapshotStable: snapshotStable,
       };
       if (!verification.ok) throw new Error("Cluster backup artifacts failed immediate verification; manifest was not committed.");
 
       const artifactEncryption: Record<string, any> = {};
       for (const [kind, filePath] of [
-        ["database", databaseCopyPath], ["config", configCopyPath], ["uploads", uploadsCopyPath], ["branding", brandingCopyPath],
-        ["projects", projectsCopyPath], ["library", libraryCopyPath], ["users", usersCopyPath],
+        ["database", databaseCopyPath], ["config", configCopyPath], ...FILE_DOMAINS.map((key) => [key, path.join(backupDir, `${fileBase}.${key}.index`)] as const),
       ] as const) {
         artifactEncryption[path.basename(filePath)] = await protectBackupArtifact(fileBase, kind, filePath, linked.controller.signal);
       }
@@ -800,16 +816,10 @@ export function createOperationsServices(deps: Record<string, any>) {
         if (resolved === dataRoot) return ".";
         return resolved.startsWith(prefix) ? path.relative(dataRoot, resolved).replaceAll("\\", "/") : null;
       };
-      const layoutRecoveryTargets = {
-        uploads: recoveryRelativeTarget(UPLOAD_ROOT),
-        branding: recoveryRelativeTarget(DATA_LAYOUT.brandingRoot),
-        projects: recoveryRelativeTarget(DATA_LAYOUT.projectsRoot),
-        library: recoveryRelativeTarget(DATA_LAYOUT.libraryRoot),
-        users: recoveryRelativeTarget(DATA_LAYOUT.usersRoot),
-      };
+      const layoutRecoveryTargets = byDomain(FILE_DOMAINS, (key) => recoveryRelativeTarget(fileRoots()[key]));
       const layoutExternalRoots = Object.fromEntries(Object.entries(layoutRecoveryTargets).map(([key, value]) => [key, value === null]));
       const unsignedManifest = {
-        schemaVersion: 3,
+        schemaVersion: 4,
         generationId: fileBase,
         ok: true,
         version: CLUSTER_VERSION,
@@ -858,11 +868,7 @@ export function createOperationsServices(deps: Record<string, any>) {
         files: {
           database: { ...databaseArtifact, fileName: path.basename(databaseCopyPath) },
           config: { ...configArtifact, fileName: path.basename(configCopyPath) },
-          uploads: uploadsArtifact,
-          branding: brandingArtifact,
-          projects: projectsArtifact,
-          library: libraryArtifact,
-          users: usersArtifact,
+          ...fileArtifacts,
         },
         verification: (settings.backupVerifyAfterCreate ?? BACKUP_VERIFY_AFTER_CREATE) ? verification : { ok: null, verifiedAt: null, skipped: true },
         counts: databaseSnapshotBefore.counts,
@@ -872,6 +878,7 @@ export function createOperationsServices(deps: Record<string, any>) {
       await fs.writeFile(tempManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
       // Mirror from the staged, signed manifest. Do not advertise a committed
       // generation until *all* configured mirror objects have been uploaded.
+      await mirrorContents(mirrorPlan, indexes, linked.controller.signal);
       await mirrorBackupGeneration(mirrorPlan, generationPaths.map((filePath) => ({
         fileName: path.basename(filePath),
         filePath: filePath === manifestPath ? tempManifestPath : filePath,
@@ -881,7 +888,7 @@ export function createOperationsServices(deps: Record<string, any>) {
       // Post-commit evidence projection failure is not a failed backup.
       await recordRecoveryEvidence({
         backupsRoot: DATA_LAYOUT.backupsRoot, generationId: fileBase, manifestFileName: path.basename(manifestPath),
-        verification: { checkedAt: verification.verifiedAt, ok: verification.ok, schemaVersion: 3 },
+        verification: { checkedAt: verification.verifiedAt, ok: verification.ok, schemaVersion: 4 },
       }).catch((error) => app.log.warn({ error, generationId: fileBase }, "backup committed; recovery evidence projection failed"));
       await pruneOldBackups(settings);
       return manifest;
@@ -911,7 +918,6 @@ export function createOperationsServices(deps: Record<string, any>) {
 
   async function pruneOldBackups(settings: SettingPayload) {
     const retentionDays = Number(settings.backupRetentionDays || 14);
-    const cutoff = retentionDays >= 1 ? Date.now() - retentionDays * 24 * 60 * 60 * 1000 : null;
     const orphanCutoff = Date.now() - 24 * 60 * 60 * 1000;
     const backupDir = DATA_LAYOUT.backupsRoot;
     try {
@@ -924,50 +930,25 @@ export function createOperationsServices(deps: Record<string, any>) {
         if (stat && stat.mtime.getTime() < orphanCutoff) await fs.rm(cached, { recursive: true, force: true });
       }
       const allEntries = await fs.readdir(backupDir);
-      const manifests = allEntries
-        .filter((name) => name.startsWith("cluster-backup-") && name.endsWith(".json") && !name.endsWith(".config.json"))
-        .sort()
-        .reverse();
-      const protectedManifests = new Set(manifests.slice(0, 3));
-      const committedBases = new Set(manifests.map((name) => name.slice(0, -".json".length)));
+      const committedBases = new Set(allEntries.filter(isManifestName).map((name) => name.slice(0, -".json".length)));
       for (const entry of allEntries) {
-        if (!entry.startsWith("cluster-backup-") || entry.endsWith(".json") && !entry.endsWith(".config.json")) continue;
-        const base = entry.replace(/(?:\.config\.json|\.uploads\.tar|\.branding\.tar|\.projects\.tar|\.library\.tar|\.users\.tar|\.dump)(?:\.partial-.*)?$/, "").replace(/\.partial-.*$/, "");
+        if (!entry.startsWith("cluster-backup-") || isManifestName(entry)) continue;
+        const base = entry.replace(/(?:\.config\.json|\.(?:uploads|branding|projects|library|archive|users)\.(?:index|tar)|\.dump)(?:\..*)?$/, "").replace(/\.partial-.*$/, "");
         if (committedBases.has(base)) continue;
         const filePath = path.join(backupDir, entry);
         const stat = await fs.stat(filePath).catch(() => null);
         if (stat && stat.mtime.getTime() < orphanCutoff) await fs.rm(filePath, { force: true });
       }
-      if (cutoff === null) return;
-      for (const manifestName of manifests) {
-        if (protectedManifests.has(manifestName)) continue;
-        const manifestPath = path.join(backupDir, manifestName);
-        const stat = await fs.stat(manifestPath);
-        if (stat.mtime.getTime() >= cutoff) continue;
-        try {
-          const { manifest } = await readBackupManifest(manifestName);
-          const artifacts = [
-            manifest.files?.database?.fileName,
-            manifest.files?.config?.fileName,
-            manifest.files?.uploads?.fileName,
-            manifest.files?.branding?.fileName,
-            manifest.files?.projects?.fileName,
-            manifest.files?.library?.fileName,
-            manifest.files?.users?.fileName,
-          ].filter(Boolean);
-          // Retain remote copies until provider fencing + recovery is certified.
-          // Never discard the only pointer manifest if evidence journaling fails.
+      await pruneGenerations(backupDir, {
+        retentionDays,
+        // Retain remote copies until provider fencing + recovery is certified.
+        // Never discard the only pointer manifest if evidence journaling fails.
+        beforeRemove: async (manifest, name) => {
           await deferMirroredBackup(manifest, "retention-expired");
-          for (const artifact of artifacts) {
-            const resolved = resolveManifestArtifact(manifestPath, artifact);
-            if (resolved) await fs.rm(resolved, { force: true });
-          }
-          await fs.rm(manifestPath, { force: true });
-          await deleteRecoveryEvidence(DATA_LAYOUT.backupsRoot, manifest.generationId || path.basename(manifestPath, ".json"));
-        } catch (error) {
-          app.log.warn({ error, manifestName }, "backup generation prune skipped unreadable manifest");
-        }
-      }
+          await deleteRecoveryEvidence(backupDir, manifest.generationId || path.basename(name, ".json"));
+        },
+        onProblem: (manifestName, error) => app.log.warn({ error, manifestName }, "backup generation prune skipped unreadable manifest"),
+      });
     } catch (error) {
       app.log.warn(error, "backup prune failed");
     }
@@ -1373,6 +1354,7 @@ export function createOperationsServices(deps: Record<string, any>) {
   }
 
   return {
+    backupRunning: () => Boolean(backupInFlight),
     backupIsDue,
     backupWindowKey,
     countFolderEntries,

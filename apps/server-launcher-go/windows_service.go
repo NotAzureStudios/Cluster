@@ -506,7 +506,10 @@ func runServiceManaged(ctx context.Context, root string, onReady func()) error {
 			return nil
 		case <-timer.C:
 		}
-		err = runServiceManagedOnce(ctx, root, notifyReady)
+		err = runServiceManagedOnce(ctx, root, func() {
+			notifyReady()
+			go recordLauncherEmergency(root, nativealerts.HostRecovered)
+		})
 	}
 	return err
 }

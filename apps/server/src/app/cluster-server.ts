@@ -171,6 +171,9 @@ import { createRequestDomainServices } from "./server-services-request-domain.js
 import { registerServerRequestInfrastructure } from "./server-request-infrastructure.js";
 import { createPersistenceServices } from "./server-services-persistence.js";
 import { createSettingsIntegrationServices } from "./server-services-settings-integrations.js";
+import { encryptionKeyId } from "../core/setting-crypto.js";
+import { createBackupCopyRuntime, sameDrive } from "../core/backup-copy.js";
+import { registerServerSafetyRoutes } from "../domains/admin/server-safety-routes.js";
 import { createOperationsServices } from "./server-services-operations.js";
 import { createPrismaClient } from "../core/prisma-client.js";
 import { databaseResourceBudget } from "../core/database-resource-budget.js";
@@ -659,16 +662,39 @@ function publishIncidentNotifications(records: any[]) {
   for (const userId of new Set(records.map((record) => String(record.userId)))) notificationService.invalidateSummary(userId);
   notificationService.publishRecords(records);
 }
+const backupCopy = createBackupCopyRuntime({
+  dataRoot: DATA_ROOT, backupsRoot: DATA_LAYOUT.backupsRoot,
+  serverInstanceId: async () => String((await readSettings()).serverInstanceId || ""),
+  retentionDays: async () => Number((await readSettings()).backupRetentionDays || 14),
+  secretKeyId: () => encryptionKeyId(),
+  backupRunning: () => backupRunning(),
+  onProblem: (backup, error) => app.log.warn({ backup, error }, "a backup was left out of the second copy"),
+});
+const isOwnerRequest = async (request: any) => (await decorateUserForClient(await getCurrentUser(request)))?.workspaceRole === "owner";
 const serverOverview = createServerOverviewRuntime({
   prisma, dataRoot: DATA_ROOT, version: CLUSTER_VERSION,
   drives: () => [DATA_ROOT, DATA_LAYOUT.libraryRoot, DATA_LAYOUT.backupsRoot],
   readSettings: () => readSettings(),
   recoveryReadiness: () => recoveryReadiness(),
+  backupSafety: async (latest) => {
+    const copy = await backupCopy.status();
+    return {
+      onlyOnThisDrive: !copy.path && !latest?.mirrored && await sameDrive(DATA_ROOT, DATA_LAYOUT.backupsRoot),
+      copyError: copy.error,
+      recoveryKeySaved: copy.recoveryKeySaved || !encryptionKeyId(),
+    };
+  },
   updateNotice: async () => serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings()),
   requestErrors: () => runtimeTelemetry.snapshot().requests.errors,
 });
 registerServerOverviewRoutes({ app, authorization, overview: serverOverview, clusterVersion: CLUSTER_VERSION,
-  isOwner: async (request) => (await decorateUserForClient(await getCurrentUser(request)))?.workspaceRole === "owner" });
+  isOwner: isOwnerRequest });
+registerServerSafetyRoutes({
+  app, dataRoot: DATA_ROOT, authorization, isOwner: isOwnerRequest, verifyUserPin, logSecurityEvent, copy: backupCopy,
+  serverName: async () => String((await readSettings()).serverDisplayName || "").trim() || "Cluster",
+  secretKey: () => { const id = encryptionKeyId(); return id ? { id, value: String(process.env.CLUSTER_SECRET_KEY).trim() } : null; },
+  changed: () => { void serverOverview.refresh().catch(() => undefined); },
+});
 registerMetaDiagnosticsRoutes({
   app,
   clusterVersion: CLUSTER_VERSION,
@@ -743,6 +769,7 @@ const {
   seedProductionDemoWorkspace,
   sha256File,
   stabilizationCounts,
+  backupRunning,
   startBackgroundTasks,
   verifyBackupManifest
 } = createOperationsServices({
@@ -1579,6 +1606,8 @@ export async function startClusterServer() {
           candidates: [{ key: "server-update", status: problem ? "failed" : "recovered", summary: (problem || "").slice(0, 300) }],
           onCommitted: publishIncidentNotifications }),
       }), { runImmediately: false, maxBackoffMs: 6 * 60 * 60 * 1000, slowTaskMs: 30_000, workloadClass: "maintenance" });
+      backgroundTasks.scheduleAdaptive("backup-copy", 60_000, async () => { await backupCopy.tick(); return { nextDelayMs: 60_000 }; },
+        { runImmediately: false, maxBackoffMs: 60 * 60_000, slowTaskMs: 60 * 60_000, workloadClass: "maintenance" });
       // The one status the Server Manager, web and iPhone app share.
       backgroundTasks.scheduleAdaptive("server-overview", 60_000, async () => { await serverOverview.refresh(); return { nextDelayMs: 60_000 }; },
         { runImmediately: true, maxBackoffMs: 10 * 60_000, slowTaskMs: 30_000, workloadClass: "maintenance" });

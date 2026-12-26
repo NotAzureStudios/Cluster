@@ -28,6 +28,8 @@ type serverBackup struct {
 	Reason    string
 	SizeBytes int64
 	Tested    bool
+	// SecondCopy: only the second copy still has it.
+	SecondCopy bool
 }
 
 type restoreRequest struct {
@@ -57,6 +59,33 @@ func serverBackupsDirectory(root string, settings map[string]any) string {
 		return filepath.Join(root, "data", custom)
 	}
 	return filepath.Join(root, "data", "Backups")
+}
+
+// secondCopyDirectory is where Cluster keeps this server's second copy, or "".
+// The names match apps/server/src/core/backup-copy.ts.
+func secondCopyDirectory(root string, settings map[string]any) string {
+	var copy struct{ Path string `json:"path"` }
+	data, err := os.ReadFile(filepath.Join(root, "data", "system", "operations", "backup-copy.json"))
+	if err != nil || json.Unmarshal(data, &copy) != nil || strings.TrimSpace(copy.Path) == "" { return "" }
+	id, _ := settings["serverInstanceId"].(string)
+	id = regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(id, "")
+	if len(id) > 8 { id = id[:8] }
+	if id == "" { id = "server" }
+	return filepath.Join(copy.Path, "Cluster backups "+id)
+}
+
+// allServerBackups adds the ones only the second copy still has.
+func allServerBackups(root string, settings map[string]any) []serverBackup {
+	backups := listServerBackups(serverBackupsDirectory(root, settings))
+	second := secondCopyDirectory(root, settings)
+	if second == "" { return backups }
+	have := map[string]bool{}
+	for _, backup := range backups { have[backup.File] = true }
+	for _, backup := range listServerBackups(second) {
+		if !have[backup.File] { backup.SecondCopy = true; backups = append(backups, backup) }
+	}
+	sort.Slice(backups, func(i, j int) bool { return backups[i].CreatedAt.After(backups[j].CreatedAt) })
+	return backups
 }
 
 // listServerBackups reads the backup folder directly, newest first, so the list
@@ -160,7 +189,12 @@ func restoreServerBackup(ctx context.Context, root, node string, env map[string]
 	settings, err := readServerSettings(root)
 	if err != nil { return err }
 	manifest := filepath.Join(serverBackupsDirectory(root, settings), backup)
-	if !fileExists(manifest) { return errors.New("the backup is no longer in the backup folder") }
+	if !fileExists(manifest) {
+		second := secondCopyDirectory(root, settings)
+		if second == "" { return errors.New("the backup is no longer in the backup folder") }
+		// On a NAS the recovery tool signs in before it looks.
+		manifest = filepath.Join(second, backup)
+	}
 	script := filepath.Join(root, "apps", "server", "dist", "scripts", "recovery.js")
 	if !fileExists(script) { return errors.New("the recovery tool is missing from this installation") }
 	cmd := exec.CommandContext(ctx, node, script, "apply", "--manifest="+manifest, "--confirm=RESTORE_CLUSTER", "--clear-stale-marker", "--acknowledge-interrupted-recovery")

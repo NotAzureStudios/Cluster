@@ -26,7 +26,7 @@ check(journal.includes('func (s *Spool) reclaimStaleClaims'), 'crash recovery fo
 check(journal.includes('".sending"'), 'cross-process delivery claim');
 check(journal.includes('".invalid"'), 'malformed events quarantined');
 check(journal.includes('nativeAlertDedupInterval'), 'duplicate suppression');
-check(journal.includes('s.webhookURL == ""'), 'outbound delivery opt-in');
+check(journal.includes('s.webhook() == ""'), 'outbound delivery opt-in');
 check(journal.includes('u.Hostname() != "discord.com"'), 'transport allowlist');
 check(journal.includes('u.Scheme != "https"'), 'HTTPS required');
 check(journal.includes('http.ErrUseLastResponse'), 'webhook redirects disabled');

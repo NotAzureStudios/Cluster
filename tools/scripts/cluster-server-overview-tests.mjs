@@ -43,6 +43,14 @@ await check('backups warn when off, missing, old or damaged', () => {
   assert.match(backupOverview({ latest: null }, true, now).problem, /No backup/);
   assert.match(backupOverview(latest(9), true, now).problem, /week/);
   assert.match(backupOverview(latest(1, { evidence: { verification: { ok: false } } }), true, now).problem, /check/);
+  // Then whether losing this PC would lose the backups too.
+  const good = latest(1, { files: { library: { skippedFiles: 0 }, config: null } });
+  const safe = { onlyOnThisDrive: false, copyError: null, recoveryKeySaved: true };
+  assert.equal(backupOverview(good, true, now, safe).problem, null);
+  assert.match(backupOverview(good, true, now, { ...safe, onlyOnThisDrive: true }).problem, /second copy/);
+  assert.match(backupOverview(good, true, now, { ...safe, copyError: 'E:\\ is full.' }).problem, /failed: E:/);
+  assert.match(backupOverview(good, true, now, { ...safe, recoveryKeySaved: false }).problem, /recovery key/);
+  assert.match(backupOverview(latest(1, { files: { library: { skippedFiles: 2 } } }), true, now, safe).problem, /2 files/);
 });
 await check('outside access tells a wrong server, a bad certificate and no answer apart', async () => {
   const answer = (body, ok = true) => async () => ({ ok, json: async () => body });

@@ -20,3 +20,13 @@
 .sl-move .cl-space-meter { grid-column: 1 / -1; }
 .sl-move[data-phase="failed"] { background: color-mix(in srgb, var(--danger, #e5484d) 12%, transparent); }
 .sl-foot { margin-top: 8px; }
+.sl-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.sl-pair > section { display: grid; gap: 10px; align-content: start; }
+.sl-path-strong { overflow-wrap: anywhere; }
+.sl-form { display: grid; gap: 10px; }
+.sl-form label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+.sl-form-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.sl-key { flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border); }
+.sl-key span:not([class]) { margin-left: 0; font-size: 12px; white-space: normal; flex: 1 1 140px; }
+.sl-key button { margin-left: auto; }
+.sl-key strong, .sl-path-strong { font-size: 14px; }

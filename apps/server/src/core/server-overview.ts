@@ -85,14 +85,22 @@ async function recordStorageSample(file: string, now: number, usedBytes: number)
 
 /* ---- Backups ------------------------------------------------------------ */
 
-export function backupOverview(readiness: any, enabled: boolean, now = Date.now()): ServerOverview["backup"] {
+/** Everything about the second copy that's worth a warning. */
+export type BackupSafety = { onlyOnThisDrive: boolean; copyError: string | null; recoveryKeySaved: boolean };
+
+export function backupOverview(readiness: any, enabled: boolean, now = Date.now(), safety: BackupSafety | null = null): ServerOverview["backup"] {
   const latest = readiness?.latest || null;
   const lastAt = latest?.createdAt ? new Date(latest.createdAt).toISOString() : null;
+  const unread = Object.values(latest?.files || {}).reduce((sum: number, file: any) => sum + (Number(file?.skippedFiles) || 0), 0);
   const tested = Boolean(latest?.evidence?.restoreDrill?.ok);
   const problem = !enabled ? "Automatic backups are off."
     : !lastAt ? "No backup yet."
     : latest?.evidence?.verification && !latest.evidence.verification.ok ? "The last backup didn't pass its check."
     : now - Date.parse(lastAt) > 8 * DAY ? "The last backup is over a week old."
+    : safety?.copyError ? `The second copy failed: ${safety.copyError}`
+    : unread ? unread === 1 ? "A file couldn't be read, so it isn't in the last backup." : `${unread} files couldn't be read, so they aren't in the last backup.`
+    : safety?.onlyOnThisDrive ? "Only on this server's drive. Add a second copy."
+    : safety && !safety.recoveryKeySaved ? "Save the recovery key, or these can't be opened anywhere else."
     : null;
   return { state: problem ? "warn" : "ok", lastAt, tested, problem };
 }
@@ -180,6 +188,7 @@ export function createServerOverviewRuntime(deps: {
   drives: () => string[];
   readSettings: () => Promise<any>;
   recoveryReadiness: () => Promise<any>;
+  backupSafety: (latest: any) => Promise<BackupSafety>;
   updateNotice: () => Promise<{ state: string; release: string | null; installAt: string | null; message: string | null }>;
   requestErrors: () => number;
 }) {
@@ -221,7 +230,7 @@ export function createServerOverviewRuntime(deps: {
       address: address || null,
       people: await peopleOnline(deps.prisma, now),
       updates: { state: notice.state === "attention" ? "warn" : "ok", release: notice.release, installAt: notice.installAt, problem: notice.state === "attention" ? notice.message || "The update needs attention." : null },
-      backup: backupOverview(backup.value, Boolean(settings.backupEnabled), now),
+      backup: backupOverview(backup.value, Boolean(settings.backupEnabled), now, await deps.backupSafety(backup.value?.latest)),
       storage: storageOverview(space, samples),
       access: access.value,
       problems: await recentProblems(deps.prisma, requestFailures(now), now),

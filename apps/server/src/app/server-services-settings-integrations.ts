@@ -132,6 +132,8 @@ export function createSettingsIntegrationServices(deps: Record<string, any>) {
     return result;
   }
 
+  const unknownSettingsNoted = new Set<string>();
+
   async function readConfigFileSettings(): Promise<ConfigReadResult> {
     try {
       const raw = await fs.readFile(CONFIG_FILE_PATH, "utf8");
@@ -145,7 +147,9 @@ export function createSettingsIntegrationServices(deps: Record<string, any>) {
         let needsCompaction = false;
         for (const [key, value] of Object.entries(source)) {
           if (!(SERVER_MANAGED_SETTING_KEYS as Set<string>).has(key)) {
-            throw new Error(`Unsupported setting ${key} in Cluster server config.`);
+            // From another version, by a restore or by going back. It must never keep Cluster from starting.
+            if (!unknownSettingsNoted.has(key)) { unknownSettingsNoted.add(key); app.log.warn({ key }, "a setting this version doesn't have was left out"); }
+            continue;
           }
           if (SENSITIVE_SETTING_KEYS.has(key)) throw new Error(`Sensitive setting ${key} must be stored through Cluster's protected settings store, not cluster.config.json.`);
           if (BOOT_SECRET_SETTING_KEYS.has(key) && typeof value === "string" && value) {

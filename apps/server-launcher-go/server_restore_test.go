@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,4 +41,23 @@ func TestARestoreRunsOnceAndOnlyWhenItWasJustAskedFor(t *testing.T) {
 func TestBackupFolderFollowsTheSetting(t *testing.T) {
 	if got := serverBackupsDirectory("/srv/Server", nil); got != filepath.Join("/srv/Server", "data", "Backups") { t.Fatal(got) }
 	if got := serverBackupsDirectory("/srv/Server", map[string]any{"backupsRootOverride": "Safe"}); got != filepath.Join("/srv/Server", "data", "Safe") { t.Fatal(got) }
+}
+
+func TestABackupOnlyTheSecondCopyHasCanBeRestored(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Server")
+	drive := t.TempDir()
+	settings := map[string]any{"serverInstanceId": "37d5746c-f0a1-4c11"}
+	second := filepath.Join(drive, "Cluster backups 37d5746c")
+	put := func(path, text string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil { t.Fatal(err) }
+	}
+	if got := allServerBackups(root, settings); len(got) != 0 { t.Fatalf("%+v", got) }
+	location, _ := json.Marshal(map[string]string{"path": drive})
+	put(filepath.Join(root, "data", "system", "operations", "backup-copy.json"), string(location))
+	put(filepath.Join(root, "data", "Backups", "cluster-backup-b.json"), `{"createdAt":"2026-12-02T03:00:00Z"}`)
+	put(filepath.Join(second, "cluster-backup-b.json"), `{"createdAt":"2026-12-02T03:00:00Z"}`)
+	put(filepath.Join(second, "cluster-backup-a.json"), `{"createdAt":"2026-12-01T03:00:00Z"}`)
+	got := allServerBackups(root, settings)
+	if len(got) != 2 || got[0].File != "cluster-backup-b.json" || got[0].SecondCopy || !got[1].SecondCopy { t.Fatalf("%+v", got) }
 }

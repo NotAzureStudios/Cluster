@@ -14,7 +14,7 @@ let count=0;function ok(cond,message){assert.ok(cond,message);count++}function e
 const { NATIVE_EVENT_DEFINITIONS,validateNativeJournalEvent,readNativeJournal,nativeEventKey } = load('apps/server/src/core/operations-native-alert-reader.ts');
 const { reconcileNativeEmergencyEvents,findUnreconciledNativeEvents } = load('apps/server/src/core/operations-native-alert-reconciliation.ts');
 const codes=Object.keys(NATIVE_EVENT_DEFINITIONS);
-eq(codes.length,14,'fourteen allowlisted native event codes including network rollback');
+eq(codes.length,15,'fifteen allowlisted native event codes including network rollback');
 const go=read('apps/native-alerts-go/alerts.go');
 for(const [code,desc] of Object.entries(NATIVE_EVENT_DEFINITIONS)){
   ok(go.includes(`Code = "${code}"`),`${code} exactly supported by native Go`);

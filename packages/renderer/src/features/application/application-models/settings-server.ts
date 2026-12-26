@@ -541,5 +541,6 @@ export type ServerBackupRecord = {
   reason: string;
   createdAt?: string | null;
   counts?: Record<string, number>;
+  files?: Record<string, { sizeBytes?: number; addedBytes?: number; skippedFiles?: number } | null>;
   verification?: ServerBackupVerification | null;
 };

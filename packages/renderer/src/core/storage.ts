@@ -68,7 +68,11 @@ export function parseCsvObjects(input: string): Record<string, string>[] {
 }
 
 export function downloadJsonFile(name: string, payload: unknown) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  downloadTextFile(name, JSON.stringify(payload, null, 2), "application/json");
+}
+
+export function downloadTextFile(name: string, text: string, type = "text/plain") {
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

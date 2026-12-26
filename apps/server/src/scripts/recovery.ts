@@ -1,6 +1,8 @@
 import "dotenv/config";
+import fs from "node:fs/promises";
 import path from "node:path";
 
+import { openShareForRestore } from "../core/backup-copy.js";
 import { createClusterDataLayout, storageOverridesFromSettings } from "../core/data-layout.js";
 import { loadRuntimeConfig } from "../core/runtime-config.js";
 import { applyRecoveryGeneration, loadRecoveryGeneration, readRecoveryApplyJournal, recoveryTargets, verifyRecoveryGeneration } from "../core/recovery-generation.js";
@@ -48,6 +50,7 @@ const filesystemRoots = {
   branding: typeof options.get("branding-root") === "string" ? path.resolve(String(options.get("branding-root"))) : layout.brandingRoot,
   projects: typeof options.get("projects-root") === "string" ? path.resolve(String(options.get("projects-root"))) : layout.projectsRoot,
   library: typeof options.get("library-root") === "string" ? path.resolve(String(options.get("library-root"))) : layout.libraryRoot,
+  archive: typeof options.get("archive-root") === "string" ? path.resolve(String(options.get("archive-root"))) : layout.libraryArchiveRoot,
   users: typeof options.get("users-root") === "string" ? path.resolve(String(options.get("users-root"))) : layout.usersRoot,
 };
 const configFile = path.resolve(String(options.get("config") || runtime.bootConfigFilePath));
@@ -71,8 +74,10 @@ for (const [settingKey, optionKey] of storageSettingKeys) {
     : runtime.bootSettings[settingKey];
 }
 
+try {
+await openShareForRestore(dataRoot, manifestPath);
 const generation = await loadRecoveryGeneration(manifestPath);
-const verification = await verifyRecoveryGeneration(generation, databaseUrl);
+const verification = await verifyRecoveryGeneration(generation, databaseUrl, command === "verify");
 const targets = recoveryTargets(generation, dataRoot, uploadRoot, filesystemRoots, configFile);
 
 if (command === "verify") {
@@ -91,5 +96,9 @@ if (command === "verify") {
   console.log(JSON.stringify({ command, ...result, targets, note: "Generation restored over the offline Cluster targets." }, null, 2));
 } else {
   throw new Error(`Unknown recovery command ${command}. Use status, plan, verify, or apply.`);
+}
+} finally {
+  // The opened copies of an encrypted backup don't stay behind.
+  await fs.rm(path.join(path.dirname(manifestPath), ".cluster-recovery-cache"), { recursive: true, force: true }).catch(() => undefined);
 }
 }

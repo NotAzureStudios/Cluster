@@ -22,6 +22,8 @@ import { ServerConnectionGuide } from "./ServerConnectionGuide";
 import { ServerUpdateControls } from "./ServerUpdateControls";
 import { ServerMaintenanceTools } from "./ServerMaintenanceTools";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
+import { formatBytes } from "../../components/SpaceMeter";
+import { ServerSafetyPanel } from "./ServerSafetyPanel";
 import { StorageLocationsPanel } from "./StorageLocationsPanel";
 import { ServerNetworkTopology } from "./ServerNetworkTopology";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
@@ -642,6 +644,18 @@ const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
   backupVerifyAfterCreate: "Read and validate each backup immediately after creation so corrupt archives are detected early.",
 
 };
+/** What it holds, and what it cost: backups share whatever hasn't changed. */
+function backupSize(backup: ServerBackupRecord) {
+  const files = Object.values(backup.files || {}).filter((file) => file != null);
+  const total = files.reduce((sum, file) => sum + (file?.sizeBytes || 0), 0);
+  const added = files.reduce((sum, file) => sum + (file?.addedBytes || 0), 0);
+  if (!total) return "";
+  return files.some((file) => file?.addedBytes != null) ? `${formatBytes(total)}, ${formatBytes(added)} new` : formatBytes(total);
+}
+function backupSkipped(backup: ServerBackupRecord) {
+  const count = Object.values(backup.files || {}).reduce((sum, file) => sum + (file?.skippedFiles || 0), 0);
+  return count ? `${count} unreadable file${count === 1 ? "" : "s"} left out` : "";
+}
 export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionChange, currentUser, onOpenOperationsCenter }: ServerConfigPageProps) {
   const [settings, setSettings] = useState<Settings>({});
   const [savedSettings, setSavedSettings] = useState<Settings>({});
@@ -1602,6 +1616,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
         </>
       )}
       {section === "storage" && <StorageLocationsPanel />}
+      {section === "storage" && <ServerSafetyPanel owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />}
       {section === "storage" && (
         <div className="server-config-contained-v241 server-config-backups-v241">
           <div className="server-config-contained-settings-v241">{renderSectionFields("storage", SERVER_CONFIG_FIELDS.map((field) => String(field.key)).filter((key) => !BACKUP_FIELD_KEYS.includes(key)))}</div>
@@ -1621,18 +1636,18 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
                 Refresh
               </ClusterButton>
             </div>
-            {recoveryReadiness && <div className={`hint-box recovery-readiness-v495 is-${recoveryReadiness.state}`}><strong>Recovery readiness · {recoveryReadiness.state}</strong><span>{recoveryReadiness.checks.completeSchema ? "schema 3 complete generation" : "incomplete generation"} · verification {recoveryReadiness.checks.verificationPassed ? "passed" : "missing/failed"} · restore drill {recoveryReadiness.checks.restoreDrillPassed ? "passed" : "missing/failed"} · secret key {recoveryReadiness.checks.secretKeyAvailable === false ? "unavailable" : "available"}</span><em>{recoveryReadiness.note}</em></div>}
+            {recoveryReadiness && <div className={`hint-box recovery-readiness-v495 is-${recoveryReadiness.state}`}><strong>Recovery readiness · {recoveryReadiness.state}</strong><span>{recoveryReadiness.checks.completeSchema ? "complete backup" : "incomplete backup"} · verification {recoveryReadiness.checks.verificationPassed ? "passed" : "missing/failed"} · restore drill {recoveryReadiness.checks.restoreDrillPassed ? "passed" : "missing/failed"} · secret key {recoveryReadiness.checks.secretKeyAvailable === false ? "unavailable" : "available"}</span><em>{recoveryReadiness.note}</em></div>}
             <div className="server-backup-list-v238 server-config-contained-list-v241">
               {serverBackups.length ? (
                 serverBackups.map((backup) => (
                   <article key={backup.fileName}>
                     <div>
-                      <strong>{backup.fileName}</strong>
+                      <strong title={backup.fileName}>{backup.createdAt ? compactDateTime(backup.createdAt) : backup.fileName}</strong>
                       <span>
-                        {backup.version} · {backup.reason}
+                        {[backupSize(backup), backup.version, backup.reason].filter(Boolean).join(" · ")}
                       </span>
                       <em>
-                        {backup.createdAt ? compactDateTime(backup.createdAt) : "Unknown date"} · {backup.verification?.ok === true ? "Verified" : backup.verification?.ok === false ? "Failed" : "Not verified"}
+                        {[backup.verification?.ok === true ? "Verified" : backup.verification?.ok === false ? "Failed" : "Not verified", backupSkipped(backup)].filter(Boolean).join(" · ")}
                       </em>
                     </div>
                     <div className="button-row compact">

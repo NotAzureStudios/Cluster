@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { appendFile, open, rm, stat, writeFile } from "node:fs/promises";
+import type { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const ENCRYPTION_PREFIX = "enc:v2:";
@@ -97,6 +98,11 @@ export function clusterEncryptionKeyId(env: NodeJS.ProcessEnv = process.env) {
   return clusterEncryptionKeyConfigured(env) ? keyId(normalizeSecret(env.CLUSTER_SECRET_KEY)) : null;
 }
 
+/** The key new files are encrypted with, also in development without one set. */
+export function activeClusterKeyId(env: NodeJS.ProcessEnv = process.env) {
+  return keyId(currentSecret(env));
+}
+
 export function previousClusterEncryptionKeyIds(env: NodeJS.ProcessEnv = process.env) {
   return splitPreviousSecrets(env).filter((secret) => byteLength(secret) >= MIN_SECRET_BYTES).map(keyId);
 }
@@ -184,7 +190,7 @@ type ClusterEncryptedFileHeader = {
   purpose: string;
 };
 
-export async function encryptClusterFile(purpose: string, inputPath: string, outputPath: string, env: NodeJS.ProcessEnv = process.env) {
+export async function encryptClusterFile(purpose: string, inputPath: string, outputPath: string, env: NodeJS.ProcessEnv = process.env, range: { start?: number; end?: number } = {}) {
   const secret = currentSecret(env);
   const iv = crypto.randomBytes(12);
   const header: ClusterEncryptedFileHeader = { format: "cluster-aes256gcm-file-v1", keyId: keyId(secret), iv: iv.toString("base64url"), purpose };
@@ -193,7 +199,7 @@ export async function encryptClusterFile(purpose: string, inputPath: string, out
   cipher.setAAD(Buffer.from(purpose, "utf8"));
   await writeFile(outputPath, headerLine, { encoding: "utf8", mode: 0o600, flag: "wx" });
   try {
-    await pipeline(createReadStream(inputPath), cipher, createWriteStream(outputPath, { flags: "a", mode: 0o600 }));
+    await pipeline(createReadStream(inputPath, range), cipher, createWriteStream(outputPath, { flags: "a", mode: 0o600 }));
     const tag = cipher.getAuthTag();
     await appendFile(outputPath, tag);
     return { format: header.format, keyId: header.keyId, purpose, headerBytes: Buffer.byteLength(headerLine), tagBytes: tag.length };
@@ -203,7 +209,9 @@ export async function encryptClusterFile(purpose: string, inputPath: string, out
   }
 }
 
-export async function decryptClusterFile(purpose: string, inputPath: string, outputPath: string, env: NodeJS.ProcessEnv = process.env) {
+/** Decrypts into any stream. The content counts only once this resolves: the
+ *  seal at the end of the file is what proves the rest of it. */
+export async function decryptClusterFileTo(purpose: string, inputPath: string, output: Writable, env: NodeJS.ProcessEnv = process.env) {
   const handle = await open(inputPath, "r");
   try {
     const prefix = Buffer.alloc(4096);
@@ -227,18 +235,19 @@ export async function decryptClusterFile(purpose: string, inputPath: string, out
     const decipher = crypto.createDecipheriv("aes-256-gcm", storageKey(secret), Buffer.from(header.iv, "base64url"));
     decipher.setAAD(Buffer.from(purpose, "utf8"));
     decipher.setAuthTag(tag);
-    try {
-      await pipeline(
-        createReadStream(inputPath, { start: headerBytes, end: info.size - tag.length - 1 }),
-        decipher,
-        createWriteStream(outputPath, { flags: "wx", mode: 0o600 }),
-      );
-    } catch (error) {
-      await rm(outputPath, { force: true }).catch(() => undefined);
-      throw error;
-    }
-    return { format: header.format, keyId: header.keyId, purpose, plaintextBytes: (await stat(outputPath)).size };
+    await pipeline(createReadStream(inputPath, { start: headerBytes, end: info.size - tag.length - 1 }), decipher, output);
+    return { format: header.format, keyId: header.keyId, purpose };
   } finally {
     await handle.close();
+  }
+}
+
+export async function decryptClusterFile(purpose: string, inputPath: string, outputPath: string, env: NodeJS.ProcessEnv = process.env) {
+  try {
+    const result = await decryptClusterFileTo(purpose, inputPath, createWriteStream(outputPath, { flags: "wx", mode: 0o600 }), env);
+    return { ...result, plaintextBytes: (await stat(outputPath)).size };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") await rm(outputPath, { force: true }).catch(() => undefined);
+    throw error;
   }
 }

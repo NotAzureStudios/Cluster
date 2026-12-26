@@ -174,7 +174,7 @@ func TestNativeDiscordPayloadContainsNoMentionsOrSensitiveLogs(t *testing.T) {
 	if !ok {
 		t.Fatal("missing content")
 	}
-	if !strings.Contains(content, "api_recovery_exhausted") || strings.Contains(content, "ABCdef0123456789_Token") {
+	if !strings.Contains(content, "**Cluster** is down: it kept stopping") || strings.Contains(content, "ABCdef0123456789_Token") {
 		t.Fatal("unsafe Discord message")
 	}
 	if _, ok := captured["allowed_mentions"]; !ok {
@@ -323,4 +323,26 @@ func TestNativeAlertDeduplicatesAlreadyDeliveredOutage(t *testing.T) {
 	if ok, err := s.Record(HostUnexpectedExit); err != nil || !ok {
 		t.Fatalf("cooldown did not expire: %v %v", ok, err)
 	}
+}
+
+func TestTheSavedAddressIsUsedWithoutARestartAndOldNewsIsntSent(t *testing.T) {
+	root := t.TempDir()
+	s, err := New(root, "")
+	if err != nil { t.Fatal(err) }
+	var sent []Code
+	s.send = func(_ context.Context, event RecordData) error { sent = append(sent, event.Code); return nil }
+	now := time.Now()
+	s.now = func() time.Time { return now.Add(-7 * time.Hour) }
+	if err := s.Emit(HostUnexpectedExit); err != nil || len(sent) != 0 { t.Fatalf("%v %v", err, sent) }
+	s.now = func() time.Time { return now }
+	if err := os.WriteFile(filepath.Join(s.root, "discord-webhook.txt"), []byte(safeDiscordWebhook+"\n"), 0o600); err != nil { t.Fatal(err) }
+	if err := s.Emit(HostRecovered); err != nil { t.Fatal(err) }
+	if _, err := s.Drain(context.Background(), 4); err != nil { t.Fatal(err) }
+	if len(sent) != 1 || sent[0] != HostRecovered { t.Fatalf("%v", sent) }
+	if err := os.WriteFile(filepath.Join(s.root, "discord-webhook.txt"), []byte("https://example.com/hook"), 0o600); err != nil { t.Fatal(err) }
+	if s.webhook() != "" { t.Fatal("only Discord addresses are used") }
+}
+
+func TestEveryAlertHasPlainWords(t *testing.T) {
+	for code := range nativeAlertCatalog { if plainAlerts[code] == "" { t.Errorf("%s says nothing", code) } }
 }
