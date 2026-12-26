@@ -36,6 +36,7 @@ const SAFE_BATCH_PREFIXES = [
   "/api/boards/",
   "/api/lists/",
   "/api/cards/",
+  "/api/checklist/",
   "/api/whiteboards/",
   "/api/timeline/items",
   "/api/library/",
@@ -44,6 +45,9 @@ const SAFE_BATCH_PREFIXES = [
   "/api/client-state/",
   "/api/me/presence",
 ];
+
+// Writing to people: only these exact actions wait on a device.
+const SAFE_BATCH_PATHS = /^\/api\/(?:chat\/conversations\/[\w-]+\/messages|studio\/tickets\/[\w-]+\/messages|entity-comments)$/;
 
 const STREAMS = ["project", "board", "list", "card", "whiteboard", "timeline", "tombstone"] as const;
 type StreamName = (typeof STREAMS)[number];
@@ -65,10 +69,17 @@ type SyncInjectResponse = {
 const EPOCH_POSITION: CursorPosition = { at: "1970-01-01T00:00:00.000Z", id: "" };
 
 
+// Each change runs as the person and installation that sent the batch: same
+// session, request token, device and address. The body and its proof are its own.
+const BATCH_ONLY_HEADERS = /^(?:accept-encoding|connection|content-.*|expect|if-.*|transfer-encoding|upgrade|x-request-id|x-client-request-id|x-cluster-(?:base-revision|idempotency-key|device-proof-.*))$/;
+function senderHeaders(headers: Record<string, string | string[] | undefined>) {
+  return Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => value === undefined || BATCH_ONLY_HEADERS.test(name) ? [] : [[name, Array.isArray(value) ? value.join(", ") : value]]));
+}
+
 function safeBatchPath(value: string) {
   const canonical = canonicalSyncMutationPath(value);
   if (!canonical || canonical.startsWith("/api/sync/") || canonical.startsWith("/api/auth/")) return null;
-  return SAFE_BATCH_PREFIXES.some((prefix) => canonical === prefix || canonical.startsWith(prefix)) ? canonical : null;
+  return SAFE_BATCH_PATHS.test(canonical) || SAFE_BATCH_PREFIXES.some((prefix) => canonical === prefix || canonical.startsWith(prefix)) ? canonical : null;
 }
 
 function parsePayload(payload: string) {
@@ -242,8 +253,8 @@ export function registerSyncRoutes({
       mutationSchemaVersion: body.mutationSchemaVersion,
     });
     if (device.ownershipConflict) return reply.code(409).send({ ok: false, code: "SYNC_DEVICE_OWNERSHIP_CONFLICT", error: "This sync device identifier belongs to another account. Generate a new device identity." });
-    const cookie = String(request.headers.cookie || "");
-    const origin = typeof request.headers.origin === "string" ? request.headers.origin : undefined;
+    const sender = senderHeaders(request.headers);
+    const remoteAddress = request.socket.remoteAddress;
     const results: Array<Record<string, unknown>> = [];
     const resultById = new Map<string, Record<string, unknown>>();
 
@@ -307,20 +318,19 @@ export function registerSyncRoutes({
       }
 
       const headers: Record<string, string> = {
-        cookie, "content-type": "application/json",
+        ...sender, "content-type": "application/json",
         "x-cluster-idempotency-key": mutation.idempotencyKey,
         "x-cluster-sync-batch": "1",
-        "x-cluster-device-id": deviceId,
         "x-cluster-mutation-schema-version": String(mutation.schemaVersion),
       };
       if (mutation.baseRevision) headers["x-cluster-base-revision"] = String(mutation.baseRevision);
-      if (origin) headers.origin = origin;
       Object.assign(headers, sanitizeSyncHeaders(mutation.headers));
 
       let response = (await app.inject({
         method: mutation.method,
         url: canonicalPath,
         headers,
+        remoteAddress,
         ...(mutation.body === undefined ? {} : { payload: mutation.body as any }),
       })) as unknown as SyncInjectResponse;
       let payload = parsePayload(response.payload);
@@ -329,12 +339,12 @@ export function registerSyncRoutes({
       // deterministic resolution: fetch the latest revision and retry this local value once.
       // Studio-scoped state is deliberately excluded because it may contain another person's work.
       if (mutation.method === "PUT" && canonicalPath.startsWith("/api/client-state/user/") && response.statusCode === 409 && String((payload as any)?.code || "") === "REVISION_CONFLICT" && mutation.body && typeof mutation.body === "object" && Object.prototype.hasOwnProperty.call(mutation.body, "payload")) {
-        const current = (await app.inject({ method: "GET", url: canonicalPath, headers: { cookie, ...(origin ? { origin } : {}) } })) as unknown as SyncInjectResponse;
+        const current = (await app.inject({ method: "GET", url: canonicalPath, headers: sender, remoteAddress })) as unknown as SyncInjectResponse;
         const currentPayload = parsePayload(current.payload) as any;
         if (current.statusCode >= 200 && current.statusCode < 300) {
           const expectedRevision = Number(currentPayload?.record?.revision || 0);
           const retryBody = { ...(mutation.body as Record<string, unknown>), expectedRevision };
-          response = (await app.inject({ method: mutation.method, url: canonicalPath, headers, payload: retryBody as any })) as unknown as SyncInjectResponse;
+          response = (await app.inject({ method: mutation.method, url: canonicalPath, headers: { ...headers, "x-cluster-idempotency-key": `${mutation.idempotencyKey.slice(0, 190)}-rebased` }, remoteAddress, payload: retryBody as any })) as unknown as SyncInjectResponse;
           payload = parsePayload(response.payload);
           autoRebased = response.statusCode >= 200 && response.statusCode < 300;
         }
