@@ -171,7 +171,8 @@ result=await call('PATCH','/api/studio-systems/forms/:formId/submissions/:submis
 check(result.value===undefined,'Non-admin cannot decide a review');
 const contracts=['/api/forms/available','/api/studio-systems/forms/:formId/submissions','/versions/:versionId','Serializable','FORM_REVIEW_STALE'];
 for(const x of contracts)check(routeSource.includes(x),`Server contract retains ${x}`);
-for(const x of ['StudioFormSubmissionsPanel','Publish changes','Move up','Move down','Who can fill it'])check(jsx[0].includes(x),`Form authoring UI contains ${x}`);
+for(const x of ['StudioFormSubmissionsPanel','Publish changes','Who can fill it'])check(jsx[0].includes(x),`Form authoring UI contains ${x}`);
+for(const x of ['Drag to move','ArrowUp','ArrowDown'])check(fs.readFileSync('packages/renderer/src/features/forms/FormBuilder.tsx','utf8').includes(x),`Form questions can be reordered: ${x}`);
 for(const x of ['To do','StudioFormRunner','lastSubmission','canSubmit'])check(jsx[1].includes(x),`Member form UI contains ${x}`);
 check(jsx[2].includes('expectedUpdatedAt')&&jsx[2].includes('Record decision'),'Review UI binds reviewed revision and decision');
 check(jsx[3].includes('submissionLock.current'),'Form runner guards repeated intent before state update');

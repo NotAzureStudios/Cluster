@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterInput, ClusterNativeSelect, ClusterTextarea } from "../../components/ClusterNativeControls";
 import { api, ApiError } from "../../core/api";
+import "./studio-form-runner.css";
 import { visibleStudioFormFieldIds, projectVisibleStudioFormAnswers } from "@cluster/shared";
 
 type StudioFormField = {
@@ -163,7 +164,7 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
 
   const fieldsDisabled = disabled || pending || draftPhase === "loading" || draftPhase === "stale";
   return <form className="settings-card-v092 studio-form-runner" onSubmit={onSubmit}>
-    {showHeading && <div><p className="eyebrow">Form</p><h3>{document.form.title}</h3>{document.form.description && <p className="muted tight">{document.form.description}</p>}</div>}
+    {showHeading && <div><p className="eyebrow">Form</p><h3>{document.form.title}</h3>{document.form.description && <p className="studio-form-runner__intro">{document.form.description}</p>}</div>}
     {activeFields.map((field) => {
       const value = answers[field.id];
       if (field.type === "long_text") return <label className="field" key={field.id}><span>{field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}<ClusterTextarea value={typeof value === "string" ? value : ""} onChange={(event) => patch(field.id, event.target.value)} disabled={fieldsDisabled} /></label>;
@@ -171,9 +172,9 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
       if (field.type === "select") return <label className="field" key={field.id}><span>{field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}<ClusterNativeSelect value={typeof value === "string" ? value : ""} onChange={(event) => patch(field.id, event.target.value)} disabled={fieldsDisabled}><option value="">Select…</option>{(field.options || []).map((option) => <option value={option} key={option}>{option}</option>)}</ClusterNativeSelect></label>;
       if (field.type === "multi_select") {
         const selected = Array.isArray(value) ? value.map(String) : [];
-        return <fieldset className="settings-card-v092" key={field.id}><legend>{field.label}{field.required ? " *" : ""}</legend>{field.description && <small>{field.description}</small>}{(field.options || []).map((option) => <label key={option}><ClusterInput type="checkbox" checked={selected.includes(option)} disabled={fieldsDisabled} onChange={(event) => patch(field.id, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /><span>{option}</span></label>)}</fieldset>;
+        return <fieldset className="field form-choice" key={field.id} disabled={fieldsDisabled}><legend>{field.label}{field.required ? " *" : ""}</legend>{field.description && <small>{field.description}</small>}{(field.options || []).map((option) => <label key={option} className="form-choice__option"><input type="checkbox" checked={selected.includes(option)} onChange={(event) => patch(field.id, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /> {option}</label>)}</fieldset>;
       }
-      if (field.type === "checkbox" || field.type === "acknowledgement") return <label className="field" key={field.id}><span><ClusterInput type="checkbox" checked={value === true} disabled={fieldsDisabled} onChange={(event) => patch(field.id, event.target.checked)} /> {field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}</label>;
+      if (field.type === "checkbox" || field.type === "acknowledgement") return <div className="field form-choice" key={field.id}><label className="form-choice__option form-choice__option--alone"><input type="checkbox" checked={value === true} disabled={fieldsDisabled} onChange={(event) => patch(field.id, event.target.checked)} /> {field.label}{field.required ? " *" : ""}</label>{field.description && <small>{field.description}</small>}</div>;
       const type = field.type === "number" ? "number" : field.type === "email" ? "email" : field.type === "url" ? "url" : field.type === "date" ? "date" : "text";
       return <label className="field" key={field.id}><span>{field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}<ClusterInput type={type} value={typeof value === "number" || typeof value === "string" ? value : ""} disabled={fieldsDisabled} onChange={(event) => patch(field.id, field.type === "number" && event.target.value !== "" ? Number(event.target.value) : event.target.value)} /></label>;
     })}
@@ -186,7 +187,7 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
       {["error", "conflict", "stale"].includes(draftPhase) && <ClusterButton type="button" size="compact" variant="secondary" onClick={() => reloadDraft((x) => x + 1)}>Reload server draft</ClusterButton>}
       {["ready", "saved", "error", "conflict", "stale"].includes(draftPhase) && draftRevision.current !== null && <ClusterButton type="button" size="compact" variant="quiet" onClick={() => void discardDraft()}>Discard saved draft</ClusterButton>}
     </div>}
-    {document.version.settings?.privacyNotice && <p className="muted tight">{document.version.settings.privacyNotice}</p>}
+    {document.version.settings?.privacyNotice && <p className="studio-form-runner__intro">{document.version.settings.privacyNotice}</p>}
     {error && <div role="alert" className="studio-explanation-v272">{error}</div>}
     {beforeSubmit}
     <div className="button-row"><ClusterButton type="submit" variant="primary" disabled={fieldsDisabled || draftPhase === "conflict" || !fields.length}>{pending ? "Submitting…" : submitLabel}</ClusterButton></div>

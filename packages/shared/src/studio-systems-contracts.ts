@@ -40,7 +40,44 @@ export type PacketCompletionInput = z.infer<typeof packetCompletionInputSchema>;
 
 export const STUDIO_FORM_PURPOSES = ["general", "policy", "application", "onboarding", "access_request", "equipment", "incident", "completion", "release_signoff"] as const;
 export const STUDIO_FORM_TEMPLATES = [
-  { key: "application-basic", title: "Application", description: "General studio application with explicit People profile mapping candidates.", purpose: "application", fields: [
+  { key: "application-studio", title: "Join the studio", description: "Thanks for your interest. Fill this in and we'll get back to you.", purpose: "application", fields: [
+    { id: "display_name", label: "What should we call you?", description: "", type: "short_text", required: true, options: [], profileMappingKey: "displayName" },
+    { id: "email", label: "Email", description: "", type: "email", required: true, options: [], profileMappingKey: "email" },
+    { id: "discord", label: "Discord username", description: "", type: "short_text", required: false, options: [], profileMappingKey: null },
+    { id: "timezone", label: "Time zone", description: "A city works too.", type: "short_text", required: true, options: [], profileMappingKey: "timezone" },
+    { id: "role", label: "What do you want to do?", description: "", type: "multi_select", required: true, options: ["Programming", "Art", "Animation", "Level design", "Sound and music", "Writing", "Testing", "Community", "Something else"], profileMappingKey: null },
+    { id: "experience", label: "How much experience do you have?", description: "", type: "radio", required: true, options: ["Just starting", "A year or two", "Three years or more", "It's my job"], profileMappingKey: null },
+    { id: "portfolio", label: "Link to your work", description: "", type: "url", required: false, options: [], profileMappingKey: null },
+    { id: "hours", label: "Hours a week you can give", description: "", type: "radio", required: true, options: ["Under 5", "5 to 10", "10 to 20", "More than 20"], profileMappingKey: null },
+    { id: "why", label: "Why do you want to join?", description: "", type: "long_text", required: true, options: [], profileMappingKey: null },
+  ] },
+  { key: "playtest-feedback", title: "Playtest feedback", description: "Tell us how it went. Be honest, it helps.", purpose: "general", fields: [
+    { id: "build", label: "Which version did you play?", description: "", type: "short_text", required: true, options: [], profileMappingKey: null },
+    { id: "played", label: "How long did you play?", description: "", type: "radio", required: true, options: ["Under 15 minutes", "15 to 60 minutes", "1 to 3 hours", "Longer"], profileMappingKey: null },
+    { id: "fun", label: "How fun was it?", description: "", type: "radio", required: true, options: ["1, not at all", "2", "3", "4", "5, loved it"], profileMappingKey: null },
+    { id: "best", label: "What did you like most?", description: "", type: "long_text", required: false, options: [], profileMappingKey: null },
+    { id: "worst", label: "What frustrated you?", description: "", type: "long_text", required: false, options: [], profileMappingKey: null },
+    { id: "stuck", label: "Did you get stuck?", description: "", type: "radio", required: true, options: ["No", "Yes"], profileMappingKey: null },
+    { id: "bugs", label: "Any bugs?", description: "", type: "long_text", required: false, options: [], profileMappingKey: null },
+    { id: "again", label: "Would you play it again?", description: "", type: "radio", required: true, options: ["Yes", "Maybe", "No"], profileMappingKey: null },
+  ] },
+  { key: "bug-report", title: "Bug report", description: "One bug per report, please.", purpose: "general", fields: [
+    { id: "summary", label: "What went wrong?", description: "", type: "short_text", required: true, options: [], profileMappingKey: null },
+    { id: "steps", label: "How do you make it happen?", description: "Step by step.", type: "long_text", required: true, options: [], profileMappingKey: null },
+    { id: "expected", label: "What should have happened?", description: "", type: "long_text", required: false, options: [], profileMappingKey: null },
+    { id: "often", label: "How often does it happen?", description: "", type: "radio", required: true, options: ["Every time", "Sometimes", "Once"], profileMappingKey: null },
+    { id: "severity", label: "How bad is it?", description: "", type: "radio", required: true, options: ["Crash or lost progress", "Can't continue", "Annoying", "Cosmetic"], profileMappingKey: null },
+    { id: "build", label: "Version", description: "", type: "short_text", required: false, options: [], profileMappingKey: null },
+    { id: "clip", label: "Link to a clip or screenshot", description: "", type: "url", required: false, options: [], profileMappingKey: null },
+  ] },
+  { key: "time-off", title: "Time off request", description: "For planned days away.", purpose: "general", fields: [
+    { id: "from", label: "First day off", description: "", type: "date", required: true, options: [], profileMappingKey: null },
+    { id: "to", label: "Last day off", description: "", type: "date", required: true, options: [], profileMappingKey: null },
+    { id: "kind", label: "What kind?", description: "", type: "radio", required: true, options: ["Holiday", "Sick", "Personal", "Other"], profileMappingKey: null },
+    { id: "cover", label: "Who covers your work?", description: "", type: "short_text", required: false, options: [], profileMappingKey: null },
+    { id: "note", label: "Anything we should know?", description: "", type: "long_text", required: false, options: [], profileMappingKey: null },
+  ] },
+  { key: "application-basic", title: "Quick application", description: "Tell us about yourself.", purpose: "application", fields: [
     { id: "display_name", label: "Name", description: "Name you want the studio to use.", type: "short_text", required: true, options: [], profileMappingKey: "displayName" },
     { id: "email", label: "Email", description: "Primary contact email.", type: "email", required: true, options: [], profileMappingKey: "email" },
     { id: "preferred_name", label: "Preferred name", description: "Optional preferred name.", type: "short_text", required: false, options: [], profileMappingKey: "preferredName" },

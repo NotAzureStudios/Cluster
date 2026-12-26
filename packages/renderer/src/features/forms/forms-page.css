@@ -20,11 +20,11 @@
 .fe-q { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 10px; align-items: center; }
 .fe .fe-card select.fe-q__type { height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--cluster-surface-2); color: var(--text); font: inherit; font-size: .74rem; }
 .fe-opts { display: grid; gap: 4px; }
-.fe-opt { display: grid; grid-template-columns: 16px minmax(0, 1fr) 24px; align-items: center; gap: 8px; }
+.fe-opt { display: grid; grid-template-columns: 16px minmax(0, 1fr) 24px; align-items: center; gap: 2px; }
 .fe-opt__mark { width: 13px; height: 13px; border: 1.5px solid var(--muted); border-radius: 50%; }
 .fe-opt__mark[data-type="multi_select"] { border-radius: 3px; }
 .fe-opt__mark[data-type="select"] { border: 0; }
-.fe.fe.fe .fe-opt.fe-opt input { height: 28px; padding: 0 2px; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--text); font: inherit; font-size: .78rem; }
+.fe.fe.fe .fe-opt.fe-opt input { height: 28px; padding: 0 8px; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--text); font: inherit; font-size: .78rem; }
 .fe-opt button, .fe-q__foot button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .fe-opt button svg, .fe-q__foot button svg { width: 14px; height: 14px; }
 .fe-opt button:hover, .fe-q__foot button:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
@@ -59,3 +59,51 @@
 }
 .fw .fe-card { background: #1b1e23; }
 :root[data-theme="light"] .fw .fe-card { background: #fff; }
+
+/* Questions: the list to drag from on the left, the form in the middle. */
+.fb { display: grid; grid-template-columns: 220px minmax(0, 860px) 220px; justify-content: center; gap: 24px; align-items: start; }
+.fb > .fe-doc { width: 100%; }
+.fb[data-dragging], .fb[data-dragging] * { cursor: grabbing !important; user-select: none; }
+.fb-palette { position: sticky; top: 0; display: grid; gap: 1px; max-height: calc(100dvh - 104px); overflow: auto; padding: 8px; border-radius: 12px; background: #1b1e23; scrollbar-width: thin; }
+:root[data-theme="light"] .fb-palette { background: #fff; }
+.fb-palette > small, .fb-start > small { padding: 8px 8px 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.fb-palette > small:first-child { padding-top: 2px; }
+.fb-item { display: flex; align-items: center; border-radius: 8px; }
+.fb-item:hover, .fb-item[data-dragging] { background: var(--cluster-button-fill); }
+.fb-item > button { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 30px; padding: 0 8px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: grab; touch-action: manipulation; }
+.fb-item > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-item svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.fb-item > .fb-item__x { flex: none; padding: 0 6px; cursor: pointer; opacity: 0; }
+.fb-item:hover > .fb-item__x, .fb-item > .fb-item__x:focus-visible { opacity: 1; }
+.fb-start { display: grid; gap: 4px; }
+.fb-start > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.fb-start button { display: grid; gap: 2px; padding: 12px 14px; border: 0; border-radius: 12px; background: #1b1e23; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+:root[data-theme="light"] .fb-start button { background: #fff; }
+.fb-start button:hover { background: color-mix(in srgb, var(--accent) 14%, #1b1e23); }
+:root[data-theme="light"] .fb-start button:hover { background: color-mix(in srgb, var(--accent) 14%, #fff); }
+.fb-start b { font-size: 14px; font-weight: 600; }
+.fb-start span { color: var(--muted); font-size: 12px; }
+.fb-list { display: grid; gap: 10px; min-height: 12px; }
+.fb-list > div { position: relative; min-width: 0; }
+.fb-drop { display: block; height: 3px; margin: 0 0 7px; border-radius: 2px; background: var(--accent); }
+.fb-list > .fb-drop { margin: 0; }
+.fb-card { position: relative; padding-top: 20px; }
+.fb-card[data-dragging] { opacity: .35; }
+.fb-card:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); }
+.fb-grip { position: absolute; top: 0; left: 50%; display: grid; place-items: center; width: 64px; height: 20px; padding: 0; translate: -50% 0; border: 0; background: none; color: var(--muted); opacity: .55; cursor: grab; touch-action: none; }
+.fb-grip svg { width: 14px; height: 14px; rotate: 90deg; }
+.fb-card:hover .fb-grip, .fb-grip:focus-visible { opacity: 1; }
+.fb-ghost { display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 320px; padding: 8px 14px; overflow: hidden; border-radius: 10px; background: var(--accent); color: #06131c; font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 10px 28px rgb(0 0 0 / .4); }
+.fb-ghost svg { flex: none; width: 14px; height: 14px; }
+.fb-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.fe .fb-when select { width: auto; max-width: 260px; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: var(--cluster-surface-2); color: var(--text); font: inherit; }
+.fb-when button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.fb-when button svg { width: 13px; height: 13px; }
+.fb-when em { color: var(--danger); font-style: normal; }
+.fe-q__foot .fb-ask { width: auto; margin-right: auto; padding: 0 6px; color: var(--accent); font: inherit; font-size: 13px; }
+.fe-q__foot button[aria-pressed="true"] { color: var(--accent); }
+.fe-try > * { padding: 20px 22px !important; border: 0 !important; border-radius: 12px; background: #1b1e23 !important; }
+:root[data-theme="light"] .fe-try > * { background: #fff !important; }
+.fe-try .eyebrow { display: none; }
+@media (max-width: 1340px) { .fb { grid-template-columns: 220px minmax(0, 860px); } }
+@media (max-width: 860px) { .fb { grid-template-columns: minmax(0, 1fr); } .fb-palette { display: none; } }

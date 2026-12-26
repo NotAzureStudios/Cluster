@@ -8,7 +8,7 @@ const { pageScale } = await tsImport("../../packages/renderer/src/features/notes
 assert.equal(pageScale(390), 1); assert.equal(pageScale(1400), 1); assert.equal(pageScale(1920), 1.37); assert.equal(pageScale(5120), 1.7);
 
 const form = read("forms/FormEditor.tsx"), page = read("library/OpenItemPage.tsx"), note = read("notes/NoteDocument.tsx");
-assert.match(form, /className="library-note-window fw"/);
+assert.match(form, /id=\{`form-window-\$\{formId\}`\} className="library-note-window fw"/, "menus attach to a window by its id");
 assert.doesNotMatch(form, /ClusterModal/);
 assert.match(form, /if \(dirty && !\(await confirmCluster\(/, "unsaved questions aren't dropped by the back button");
 assert.match(form, /addEventListener\("beforeunload"/);
