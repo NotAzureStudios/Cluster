@@ -1,8 +1,8 @@
 .sl-stack { display: grid; gap: 12px; }
 .sl ul { list-style: none; margin: 0; padding: 0; display: grid; }
-.sl-drives { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.sl-drives { grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 16px 32px; }
 .sl-drives li, .sl-locations li { display: grid; gap: 6px; min-width: 0; }
-.sl-locations li { padding: 8px 0; border-top: 1px solid var(--border); }
+.sl-locations li { padding: 3px 0; border-top: 1px solid var(--border); }
 .sl-locations li:first-child { border-top: 0; }
 .sl-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sl-row-head strong { font-weight: 600; }
@@ -40,3 +40,8 @@
 /* Settings that rarely change, folded under what the server is doing. */
 .server-config-settings > summary { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
 .server-config-settings > .cl-disc__body { gap: var(--space-3); padding: var(--space-3) 0 0; }
+.sl { font-size: var(--cluster-font-size-sm); }
+.sl-locations .sl-row-head > strong { flex: 0 0 150px; }
+.sl-locations .sl-row-head > .sl-path { flex: 1; min-width: 0; }
+.sl-locations .sl-row-head { min-height: 34px; }
+@media (max-width: 700px) { .sl-locations .sl-row-head { flex-wrap: wrap; } .sl-locations .sl-row-head > .sl-path { order: 3; flex: 1 0 100%; } }

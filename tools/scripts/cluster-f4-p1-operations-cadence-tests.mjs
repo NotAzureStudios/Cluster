@@ -54,7 +54,7 @@ try {
  const expected=['"api-tool-dependency-readiness"','"operations-incident-alert-escalation"','"native-emergency-incident-reconcile"','"data-integrity-reconcile"'];
  for(const name of expected)eq(scheduler.split(`scheduleAdaptive(${name}`).length-1,1,`${name} one scheduled job`);
  ok(!moduleSource.includes('restartService')&&!moduleSource.includes('executeUpdate')&&!moduleSource.includes('deleteMany'), 'cadence cannot grant recovery authority');
- ok(ui.includes('section === "maintenance"')&&ui.includes('renderSectionFields("maintenance")'), 'maintenance navigation connected');
+ ok(ui.includes('section === "maintenance"')&&ui.includes('renderSectionFields("maintenance"'), 'maintenance navigation connected');
  ok(ui.includes('requestSecurityPin(') && ui.includes('await api("/api/server-config"'), 'one protected server config flow reused');
  ok(managed.includes('const databasePayload = stripServerManagedSettings(payload'), 'database settings persisted transactionally');
  ok(!managed.includes('"operationsReadinessIntervalMinutes",'), 'cadence not assigned to boot config');

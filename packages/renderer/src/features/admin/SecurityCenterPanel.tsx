@@ -78,6 +78,7 @@ export function SecurityCenterPanel({ posture: suppliedPosture }: { posture?: Se
   const [status, setStatus] = useState("Loading security evidence...");
   const [eventsLoaded, setEventsLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [allEvents, setAllEvents] = useState(false);
   const loadingRef = useRef(false);
 
   async function load(silent = false) {
@@ -156,7 +157,7 @@ export function SecurityCenterPanel({ posture: suppliedPosture }: { posture?: Se
         <section className="ao-card" aria-label="Security events">
           <h3 className="ao-card__title">Recent events {failures ? <span className="ao-pill" data-tone="warning">{failures} failed</span> : null}</h3>
           {events.length ? <ul className="ao-rows">
-            {events.slice(0, 20).map((event) => {
+            {events.slice(0, allEvents ? 40 : 8).map((event) => {
               const failed = String(event.result).toUpperCase() === "FAILURE";
               return <li key={event.id} className="ao-row" data-tone={failed ? "danger" : "good"}>
                 <i className="ao-dot" aria-hidden="true" />
@@ -165,6 +166,7 @@ export function SecurityCenterPanel({ posture: suppliedPosture }: { posture?: Se
               </li>;
             })}
           </ul> : <p className="ao-empty">{eventsLoaded ? "No events yet." : status}</p>}
+          {events.length > 8 ? <ClusterButton type="button" size="compact" variant="quiet" onClick={() => setAllEvents((all) => !all)}>{allEvents ? "Show fewer" : `Show ${Math.min(events.length, 40)}`}</ClusterButton> : null}
         </section>
       </div>
     </section>

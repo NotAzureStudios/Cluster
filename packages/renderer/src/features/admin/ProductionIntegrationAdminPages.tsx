@@ -5,25 +5,24 @@ import { confirmCluster } from "../../components/cluster-dialog-service";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
 import { SettingsStateChip, type SettingsStateTone } from "../../components/SettingsStateChip";
-import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterDataTable, type ClusterDataTableColumn } from "../../components/ClusterDataTable";
 import { ClusterMetricStrip } from "../../components/ClusterMetricStrip";
 import { ClusterVisualComposition } from "../../components/ClusterVisualMetrics";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
-import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { api, formatApiError, queryApi } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh";
 import { useVisibleRefresh } from "../../core/visible-refresh";
-import { IntegrationProvidersPanel } from "./IntegrationProvidersPanel";
 import { PushNotificationsPanel } from "./PushNotificationsPanel";
 import { IntegrationEmailPanel } from "./IntegrationEmailPanel";
 import { IntegrationWebhooksPanel } from "./IntegrationWebhooksPanel";
+import { YouTubeConnectionAdmin } from "../youtube/YouTubeConnectionAdmin";
 import "./admin.css";
 import "./source-control-admin.css";
 import "./admin-ops.css";
+import "../settings/settings-pages.css";
 import { useGitCloneUrl } from "../projects/git-clone-url";
 import { SECRET_INPUT_PROPS } from "../../components/secret-input";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
@@ -83,31 +82,8 @@ type DiscordDeliverySummary = {
   lastCheckedAt?: string | null;
 };
 
-function connectionStateLabel(value: string | null | undefined) {
-  const state = String(value || "").toLowerCase();
-  if (["healthy", "connected", "configured"].includes(state)) return state === "configured" ? PRODUCT_CONNECTION_STATES.configured : state === "connected" ? PRODUCT_CONNECTION_STATES.connected : PRODUCT_CONNECTION_STATES.healthy;
-  if (["failed", "degraded", "warning", "missing"].includes(state)) return PRODUCT_CONNECTION_STATES.needsAttention;
-  if (["disabled"].includes(state)) return PRODUCT_CONNECTION_STATES.disabled;
-  if (["unavailable"].includes(state)) return PRODUCT_CONNECTION_STATES.unavailable;
-  return PRODUCT_CONNECTION_STATES.notConfigured;
-}
 
-function integrationStateTone(value: string | null | undefined): SettingsStateTone {
-  const state = String(value || "").toLowerCase();
-  if (state === "healthy") return "success";
-  if (state === "failed") return "danger";
-  if (["warning", "degraded", "missing"].includes(state)) return "warning";
-  if (["connected", "configured", "checking", "running"].includes(state)) return "info";
-  return "neutral";
-}
 
-function integrationStateIcon(value: string | null | undefined) {
-  const state = String(value || "").toLowerCase();
-  return state === "healthy" ? "check" as const :
-    ["failed", "warning", "degraded", "missing"].includes(state) ? "warning" as const :
-    ["connected", "configured", "running", "checking"].includes(state) ? "activity" as const :
-    "minus" as const;
-}
 
 function repositoryStateLabel(repository: Repository) {
   const syncState = String(repository.syncState || "").toLowerCase();
@@ -151,18 +127,6 @@ type VersionPolicy = {
   isDefault: boolean;
 };
 
-function AdminSurface({ title, description, status, children, embedded = false }: { title: string; description?: string; status?: string; children: ReactNode; embedded?: boolean }) {
-  if (embedded) return <section className="admin-embedded-surface-v535" aria-label={title}>{children}</section>;
-  return (
-    <section className="page admin-page-v243">
-      <header className="page-header-v243">
-        <div><span className="eyebrow">Administration</span><h1>{title}</h1>{description ? <p>{description}</p> : null}</div>
-        {status ? <span className="soft-pill">{status}</span> : null}
-      </header>
-      {children}
-    </section>
-  );
-}
 
 /* Admin → Repositories. Repositories (list + detail) and provider
    connections, styled only by source-control-admin.css (scm-*). */
@@ -211,10 +175,10 @@ export function SourceControlAdminPage(_props: { embedded?: boolean } = {}) {
     ? (b.lastSyncedAt || "").localeCompare(a.lastSyncedAt || "") || a.name.localeCompare(b.name)
     : a.name.localeCompare(b.name)), [repositories, repositoryQuery, repositoryScope, repositorySort]);
   const selectedRepository = repositories.find((repository) => repository.id === selectedRepositoryId) || null;
+  const providerLabel = (id: string) => sourceProviders.find((provider) => provider.id === id)?.label || id.replace(/^source\./, "");
   const sourceProviders = useMemo(() => providers.filter((provider) => provider.category === "source-control"), [providers]);
   const activeProviders = useMemo(() => sourceProviders.filter((provider) => provider.implementation === "active"), [sourceProviders]);
   const providerOptions = useMemo(() => activeProviders.map((provider) => ({ value: provider.id, label: provider.label })), [activeProviders]);
-  const providerLabel = (id: string) => sourceProviders.find((provider) => provider.id === id)?.label || id.replace(/^source\./, "");
 
   function resetConnectionForm(nextProviderId = providerOptions[0]?.value || "source.gitea") {
     setEditingConnectionId("");
@@ -526,24 +490,15 @@ type DiscordSetup = {
   servers: Array<{ id: string; name: string; iconUrl: string | null; approved: boolean; primary: boolean }>;
 };
 
-/* Admin → Integrations is the one place integrations are set up. Each page
-   is a route section (#integrations/<section>), so links land on it. */
-export const INTEGRATION_SECTIONS = ["connected", "catalog", "discord", "email", "push", "webhooks"] as const;
+/* Admin → Integrations is one page: every service is a row, and the ones with
+   something to set up open in place. #integrations/<service> opens that row. */
+export const INTEGRATION_SECTIONS = ["discord", "youtube", "email", "push", "webhooks"] as const;
 export type IntegrationSection = typeof INTEGRATION_SECTIONS[number];
-const INTEGRATION_SECTION_ITEMS: Array<{ id: IntegrationSection; label: string; icon: ClusterIconName }> = [
-  { id: "connected", label: "Connected", icon: "link" },
-  { id: "catalog", label: "Catalog", icon: "grid" },
-  { id: "discord", label: "Discord", icon: "comment" },
-  { id: "email", label: "Email", icon: "mail" },
-  { id: "push", label: "iPhone", icon: "phone" },
-  { id: "webhooks", label: "Webhooks & API", icon: "code" },
-];
-export function normalizeIntegrationSection(value?: string | null): IntegrationSection {
-  return (INTEGRATION_SECTIONS as readonly string[]).includes(value || "") ? value as IntegrationSection : "connected";
+export function normalizeIntegrationSection(value?: string | null): IntegrationSection | null {
+  return (INTEGRATION_SECTIONS as readonly string[]).includes(value || "") ? value as IntegrationSection : null;
 }
 
-export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConfigured = false }: { initialSection?: string | null; onSectionChange?: (section: IntegrationSection) => void; pinConfigured?: boolean } = {}) {
-  const [providers, setProviders] = useState<Provider[]>([]);
+export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConfigured = false }: { initialSection?: string | null; onSectionChange?: (section: IntegrationSection | null) => void; pinConfigured?: boolean } = {}) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [displayName, setDisplayName] = useState("Studio Discord");
   const [credentialError, setCredentialError] = useState("");
@@ -569,16 +524,15 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [integrationView, setIntegrationView] = useState<IntegrationSection>(() => normalizeIntegrationSection(initialSection));
-  useEffect(() => { if (initialSection) setIntegrationView(normalizeIntegrationSection(initialSection)); }, [initialSection]);
-  function selectView(next: IntegrationSection) {
+  const [integrationView, setIntegrationView] = useState<IntegrationSection | null>(() => normalizeIntegrationSection(initialSection));
+  useEffect(() => { setIntegrationView(normalizeIntegrationSection(initialSection)); }, [initialSection]);
+  function selectView(next: IntegrationSection | null) {
     setIntegrationView(next);
     onSectionChange?.(next);
   }
   const [discordBotState, setDiscordBotState] = useState<{ state: string; managed: boolean; message: string | null } | null>(null);
   const [discordGuilds, setDiscordGuilds] = useState<Array<{ id: string; primary: boolean; name?: string | null; iconUrl?: string | null; reachable?: boolean }>>([]);
   const [discordLinkCoverage, setDiscordLinkCoverage] = useState<{ active: number; linked: number; unlinked: number } | null>(null);
-  const [newDiscordGuild, setNewDiscordGuild] = useState("");
   const [selectedRoleGuild, setSelectedRoleGuild] = useState("");
   const [discordRoleStatus, setDiscordRoleStatus] = useState<DiscordRoleStatus | null>(null);
   const [discordRolePreview, setDiscordRolePreview] = useState<DiscordRolePreview | null>(null);
@@ -596,10 +550,8 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
 
       ]);
       const nextProviders = providerResult.providers || [];
-      setProviders(nextProviders);
       const integrationProviderIds = new Set(nextProviders.filter((provider) => provider.category !== "source-control").map((provider) => provider.id));
       const externalConnections = (connectionResult.connections || []).filter((connection) => integrationProviderIds.has(connection.providerId));
-      const discord = externalConnections.filter((connection) => connection.providerId === "communication.discord");
       setConnections(externalConnections);
       setDisplayName(configurationResult.connection?.displayName || "Studio Discord");
       setGuildId(configurationResult.configuration?.guildId || "");
@@ -624,6 +576,14 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
     } catch (error) { setStatus(formatApiError(error)); }
   }
 
+  const [states, setStates] = useState<{ email?: { configured: boolean; fromAddress?: string }; push?: { configured: boolean; devices?: number }; webhooks?: number; youtube?: number }>({});
+  async function loadStates() {
+    const read = <T,>(path: string) => api<T>(path).catch(() => null);
+    const [mail, push, hooks, channels] = await Promise.all([read<{ mail: { configured: boolean; fromAddress?: string } }>("/api/admin/mail/status"), read<{ configured: boolean; devices?: number }>("/api/admin/push"), read<{ endpoints: Array<{ enabled: boolean }> }>("/api/admin/integrations/webhooks"), read<{ channels: unknown[] }>("/api/youtube/overview")]);
+    setStates({ email: mail?.mail, push: push || undefined, webhooks: hooks?.endpoints.filter((endpoint) => endpoint.enabled).length, youtube: channels?.channels?.length });
+  }
+  // A row closing may have changed what it says.
+  useEffect(() => { void loadStates(); }, [integrationView]);
   useEffect(() => { void load(); }, []);
   function loadDiscordRuntime() {
     void queryApi<{ bot: { state: string; managed: boolean; message: string | null } }>("/api/admin/integrations/discord/bot", { force: true, tags: ["discord-bot"] })
@@ -645,7 +605,6 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
   useEffect(() => { if (integrationView === "discord" && discordWorkspaceView === "roles") { void loadDiscordRoles(); void previewDiscordRoles(); } }, [integrationView, discordWorkspaceView]);
   async function useDiscordServer(id: string) {
     if (!guildId) return saveDiscordConfiguration({ guildId: id, chatChannelId: "", forumChannelId: "", adminRoleId: "" });
-    setNewDiscordGuild(id);
     setBusy(true);
     try {
       const result = await api<{ guilds: typeof discordGuilds }>("/api/admin/integrations/discord/guilds", { method: "POST", body: JSON.stringify({ guildId: id }) });
@@ -657,9 +616,6 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
   // One-shot reads on opening the dashboard, not background polling on every admin page.
   useEffect(() => { if (integrationView === "discord") loadDiscordRuntime(); }, [integrationView]);
 
-  const discordProvider = providers.find((provider) => provider.id === "communication.discord");
-  const integrationProviders = providers.filter((provider) => provider.category !== "source-control");
-  const providerLabel = (providerId: string) => providers.find((provider) => provider.id === providerId)?.label || providerId;
 
   async function saveDiscordConfiguration(overrides: Partial<{ guildId: string; chatChannelId: string; forumChannelId: string; adminRoleId: string }> = {}) {
     const next = { guildId, chatChannelId, forumChannelId, adminRoleId, ...overrides };
@@ -695,16 +651,6 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
     finally { setBusy(false); }
   }
 
-  async function approveDiscordGuild() {
-    if (!/^\d{8,24}$/.test(newDiscordGuild.trim())) return;
-    setBusy(true);
-    try {
-      const result = await api<{ guilds: Array<{ id: string; primary: boolean; name?: string | null; iconUrl?: string | null; reachable?: boolean }> }>("/api/admin/integrations/discord/guilds", { method: "POST", body: JSON.stringify({ guildId: newDiscordGuild.trim() }) });
-      setDiscordGuilds(result.guilds);
-      setNewDiscordGuild("");
-      setStatus("Discord server approved. Configure its Project routes to enable actions.");
-    } catch (error) { setStatus(formatApiError(error)); } finally { setBusy(false); }
-  }
   async function revokeDiscordGuild(guildId: string) {
     setBusy(true);
     try {
@@ -815,12 +761,6 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
     } catch (error) { setStatus(formatApiError(error)); } finally { setBusy(false); }
   }
 
-  const connectedIntegrationColumns = useMemo<ClusterDataTableColumn<Connection>[]>(() => [
-    { id: "connection", header: "Connection", hideable: false, pinnable: true, defaultWidth: 240, sortValue: (connection) => connection.displayName, cell: (connection) => <strong>{connection.displayName}</strong> },
-    { id: "provider", header: "Provider", defaultWidth: 190, sortValue: (connection) => providerLabel(connection.providerId), cell: (connection) => providerLabel(connection.providerId) },
-    { id: "status", header: "Status", defaultWidth: 160, sortValue: (connection) => connection.status, cell: (connection) => <SettingsStateChip tone={integrationStateTone(connection.status)} icon={integrationStateIcon(connection.status)}>{connectionStateLabel(connection.status)}</SettingsStateChip> },
-    { id: "health", header: "Health", defaultWidth: 260, sortValue: (connection) => connection.healthState, cell: (connection) => <span className="admin-integration-health-cell-v103"><SettingsStateChip tone={integrationStateTone(connection.healthState)} icon={integrationStateIcon(connection.healthState)}>{connection.healthState === "healthy" ? "Last check healthy" : connectionStateLabel(connection.healthState)}</SettingsStateChip><small>{connection.healthMessage || "No connection health message"}</small>{connection.lastCheckedAt && <small>Checked {new Date(connection.lastCheckedAt).toLocaleString()}</small>}</span> },
-  ], [providers]);
   const discordFailureColumns = useMemo<ClusterDataTableColumn<DiscordDeliveryFailure>[]>(() => [
     { id: "failure", header: "Failure", hideable: false, pinnable: true, defaultWidth: 360, sortValue: (failure) => failure.error, cell: (failure) => <span><strong>{failure.error}</strong><small>{failure.channelId ? `Destination ${failure.channelId}` : "No destination recorded"}</small></span> },
     { id: "attempts", header: "Attempts", defaultWidth: 120, sortValue: (failure) => failure.attempts, cell: (failure) => failure.attempts },
@@ -829,43 +769,37 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
     { id: "actions", header: "Actions", hideable: false, pinnable: false, defaultWidth: 150, cell: (failure) => <ClusterButton variant="secondary" size="compact" disabled={busy} onClick={() => void retryDiscordDelivery(failure.id)}>Retry delivery</ClusterButton> },
   ], [busy]);
 
-  const ownsToolbar = integrationView === "connected" || integrationView === "discord";
+  const discord = connections.find((connection) => connection.providerId === "communication.discord");
+  const failedDeliveries = deliverySummary?.deliveries.failed || 0;
+  const row = (id: IntegrationSection, icon: ClusterIconName, label: string, detail: string, state: [string, SettingsStateTone], body: () => ReactNode) => {
+    const open = integrationView === id;
+    return <li className="in-row" key={id} data-open={open || undefined}>
+      <button type="button" aria-expanded={open} onClick={() => selectView(open ? null : id)}>
+        <ClusterIcon name={icon} aria-hidden="true" /><span><b>{label}</b><small>{detail}</small></span>
+        <SettingsStateChip tone={state[1]}>{state[0]}</SettingsStateChip><ClusterIcon name={open ? "chevron-up" : "chevron-down"} aria-hidden="true" />
+      </button>
+      {open ? body() : null}
+    </li>;
+  };
+  const off: [string, SettingsStateTone] = ["Not set up", "neutral"], on: [string, SettingsStateTone] = ["On", "success"];
   return (
-    <SettingsWorkspaceShell
-      className="admin-integrations-shell"
-      title="Integrations"
-      navLabel="Integrations"
-      activeId={integrationView}
-      onChange={selectView}
-      items={INTEGRATION_SECTION_ITEMS.map((item) => item.id === "connected" && connections.length ? { ...item, detail: `${connections.length} connected` } : item)}
-    >
-    <section className="ao admin-integrations" aria-label="Integrations">
-      {ownsToolbar ? <div className="ao-bar">
-        {integrationView === "discord" ? <ClusterSegmentedControl value={discordWorkspaceView} onChange={(next) => setDiscordWorkspaceView(next as typeof discordWorkspaceView)} label="Discord management views" options={[
-          { value: "setup", label: "Setup" }, { value: "roles", label: "Roles" }, { value: "delivery", label: deliverySummary?.deliveries.failed ? `Deliveries ${deliverySummary.deliveries.failed}` : "Deliveries" },
-        ]} /> : null}
-        <span className="ao-bar__end">
-          {status ? <span className="ao-msg" role="status">{status}</span> : null}
-          <ClusterIconButton size="compact" label="Refresh" disabled={busy} onClick={() => void load(true)}><ClusterIcon name="refresh" /></ClusterIconButton>
-        </span>
-      </div> : null}
-      {integrationView === "connected" ? <section className="ao-card" aria-label="Connected integrations">
-        {connections.length ? <ul className="ao-rows">{connections.map((connection) => <li key={connection.id}>
-          <button type="button" className="ao-row ao-row--button" data-tone={connection.healthState === "healthy" ? "good" : connection.healthState === "failed" || connection.healthState === "degraded" ? "danger" : "warning"} onClick={() => { if (connection.providerId === "communication.discord") selectView("discord"); }}>
-            <i className="ao-dot" aria-hidden="true" />
-            <span className="ao-row__main"><b>{connection.displayName}</b><small>{providerLabel(connection.providerId)}{connection.healthMessage ? ` · ${connection.healthMessage}` : ""}</small></span>
-            <span className="ao-row__end"><small>{connection.lastCheckedAt ? `Checked ${new Date(connection.lastCheckedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "Not checked"}</small><span className="ao-pill" data-tone={connection.status === "active" ? "good" : "warning"}>{connectionStateLabel(connection.status)}</span></span>
-          </button>
-        </li>)}</ul> : <div className="ao-row ao-row--plain">
-          <span className="ao-row__main"><b>No integrations</b><small>Discord, delivery providers and more are in the catalog.</small></span>
-          <span className="ao-row__end"><ClusterButton size="compact" variant="secondary" onClick={() => selectView("catalog")}>Catalog</ClusterButton><ClusterButton size="compact" variant="primary" onClick={() => selectView("discord")}>Set up Discord</ClusterButton></span>
-        </div>}
-      </section> : null}
-      {integrationView === "catalog" ? <IntegrationProvidersPanel excludeCategories={["source-control"]} /> : null}
-      {integrationView === "push" ? <PushNotificationsPanel /> : null}
-      {integrationView === "email" ? <IntegrationEmailPanel currentUser={{ pinConfigured }} /> : null}
-      {integrationView === "webhooks" ? <IntegrationWebhooksPanel /> : null}
-      {integrationView === "discord" ? <>
+    <SettingsWorkspaceShell className="admin-integrations-shell" title="Integrations" navLabel="Integrations" activeId="all" onChange={() => undefined} items={[]} status={status}
+      actions={<ClusterIconButton size="compact" label="Refresh" disabled={busy} onClick={() => { void load(true); void loadStates(); }}><ClusterIcon name="refresh" /></ClusterIconButton>}>
+      <ul className="in-list" aria-label="Integrations">
+        {row("discord", "comment", "Discord", discord ? `${discord.displayName}${failedDeliveries ? ` · ${failedDeliveries} failed to send` : ""}` : "Notifications, tickets and roles in your server", !discord ? off : discord.healthState === "failed" || discord.healthState === "degraded" || failedDeliveries ? ["Needs a look", "warning"] : on, discordBody)}
+        {row("email", "mail", "Email", states.email?.fromAddress || "Verification links, password resets and digests", states.email?.configured ? on : off, () => <IntegrationEmailPanel currentUser={{ pinConfigured }} />)}
+        {row("push", "phone", "iPhone notifications", states.push?.configured ? `${states.push.devices || 0} device${states.push.devices === 1 ? "" : "s"}` : "Alerts on the Cluster iPhone app", states.push?.configured ? on : off, () => <PushNotificationsPanel />)}
+        {row("webhooks", "code", "Webhooks & API", states.webhooks ? `${states.webhooks} sending` : "Tell other services when something happens", states.webhooks ? on : off, () => <IntegrationWebhooksPanel />)}
+        {row("youtube", "video", "YouTube", states.youtube ? `${states.youtube} channel${states.youtube === 1 ? "" : "s"}` : "Channel stats, comments and uploads", states.youtube ? on : off, () => <div className="in-body"><YouTubeConnectionAdmin /></div>)}
+      </ul>
+    </SettingsWorkspaceShell>
+  );
+
+  function discordBody() {
+    return <div className="in-body">
+      <div className="sp-bar"><ClusterSegmentedControl value={discordWorkspaceView} onChange={(next) => setDiscordWorkspaceView(next as typeof discordWorkspaceView)} label="Discord" options={[
+        { value: "setup", label: "Setup" }, { value: "roles", label: "Roles" }, { value: "delivery", label: failedDeliveries ? `Deliveries ${failedDeliveries}` : "Deliveries" },
+      ]} /></div>
       {discordWorkspaceView === "setup" ? (() => {
         const bot = discordSetup?.bot;
         const servers = discordSetup?.servers || [];
@@ -974,10 +908,9 @@ export function IntegrationsAdminPage({ initialSection, onSectionChange, pinConf
   { label: "Failed", value: deliverySummary.deliveries.failed, tone: "danger" },
 ]} />}
 {deliverySummary?.deliveries.failed ? <p role="alert" className="warning">{deliverySummary.deliveries.failed} failed deliveries. {deliverySummary.healthMessage || "Review the failures below."}</p> : null}
-<details className="cluster-visual-advanced"><summary>Exact delivery counts</summary><div className="cluster-visual-advanced__body"><ClusterMetricStrip label="Discord delivery summary" items={[{ label: PRODUCT_OPERATION_STATES.completed, value: deliverySummary?.deliveries.completed || 0, detail: "deliveries completed", tone: "good" }, { label: PRODUCT_OPERATION_STATES.queued, value: deliverySummary?.deliveries.pending || 0, detail: "waiting for worker" }, { label: PRODUCT_OPERATION_STATES.running, value: deliverySummary?.deliveries.running || 0, detail: "attempts in progress" }, { label: PRODUCT_OPERATION_STATES.failed, value: deliverySummary?.deliveries.failed || 0, detail: deliverySummary?.healthMessage || "No connection health message", tone: deliverySummary?.deliveries.failed ? "warning" : "good" }]} /></div></details><ClusterDataTable rows={deliverySummary?.recentFailures || []} columns={discordFailureColumns} rowKey={(failure) => failure.id} rowLabel={(failure) => failure.error} label="Recent Discord delivery failures" configurableColumns persistKey="admin-discord-delivery-failures" empty={<p className="muted">No failed deliveries.</p>} /></section> : null}</> : null}
-    </section>
-    </SettingsWorkspaceShell>
-  );
+<details className="cluster-visual-advanced"><summary>Exact delivery counts</summary><div className="cluster-visual-advanced__body"><ClusterMetricStrip label="Discord delivery summary" items={[{ label: PRODUCT_OPERATION_STATES.completed, value: deliverySummary?.deliveries.completed || 0, detail: "deliveries completed", tone: "good" }, { label: PRODUCT_OPERATION_STATES.queued, value: deliverySummary?.deliveries.pending || 0, detail: "waiting for worker" }, { label: PRODUCT_OPERATION_STATES.running, value: deliverySummary?.deliveries.running || 0, detail: "attempts in progress" }, { label: PRODUCT_OPERATION_STATES.failed, value: deliverySummary?.deliveries.failed || 0, detail: deliverySummary?.healthMessage || "No connection health message", tone: deliverySummary?.deliveries.failed ? "warning" : "good" }]} /></div></details><ClusterDataTable rows={deliverySummary?.recentFailures || []} columns={discordFailureColumns} rowKey={(failure) => failure.id} rowLabel={(failure) => failure.error} label="Recent Discord delivery failures" configurableColumns persistKey="admin-discord-delivery-failures" empty={<p className="muted">No failed deliveries.</p>} /></section> : null}
+    </div>;
+  }
 }
 
 const DEFAULT_VERSION_FORMATS: Record<string, string> = {
@@ -989,13 +922,14 @@ const DEFAULT_VERSION_FORMATS: Record<string, string> = {
   custom: "{major}.{minor}.{patch}",
 };
 
-export function VersioningAdminPage({ embedded = false }: { embedded?: boolean } = {}) {
+export function VersioningAdminPage() {
   const [policies, setPolicies] = useState<VersionPolicy[]>([]);
   const [presets, setPresets] = useState<string[]>([]);
   const [name, setName] = useState("Studio game version");
   const [presetKey, setPresetKey] = useState("game-development");
   const [formatTemplate, setFormatTemplate] = useState(DEFAULT_VERSION_FORMATS["game-development"]);
-  const [status, setStatus] = useState("Loading version policies…");
+  const [status, setStatus] = useState("Loading…");
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function load(force = false) {
@@ -1003,7 +937,7 @@ export function VersioningAdminPage({ embedded = false }: { embedded?: boolean }
       const result = await queryApi<{ policies: VersionPolicy[]; presets: string[] }>("/api/admin/versioning/policies", { force, staleMs: 5_000, tags: ["versioning"] });
       setPolicies(result.policies || []);
       setPresets(result.presets || []);
-      setStatus(`${result.policies?.length || 0} version polic${result.policies?.length === 1 ? "y" : "ies"}`);
+      setStatus("");
     } catch (error) { setStatus(formatApiError(error)); }
   }
 
@@ -1015,7 +949,7 @@ export function VersioningAdminPage({ embedded = false }: { embedded?: boolean }
     try {
       await api("/api/admin/versioning/policies", { method: "POST", body: JSON.stringify({ name: name.trim(), presetKey, formatTemplate: formatTemplate.trim(), isDefault: policies.length === 0, projectOverrideAllowed: true }) });
       await load(true);
-      setStatus("Version policy created.");
+      setAdding(false);
     } catch (error) { setStatus(formatApiError(error)); }
     finally { setBusy(false); }
   }
@@ -1029,52 +963,15 @@ export function VersioningAdminPage({ embedded = false }: { embedded?: boolean }
     .replaceAll("{year}", "2026")
     .replaceAll("{month}", "10"), [formatTemplate]);
 
-  const policyColumns = useMemo<ClusterDataTableColumn<VersionPolicy>[]>(() => [
-    { id: "name", header: "Policy", minWidth: 180, cell: (policy) => <div><strong>{policy.name}</strong>{policy.isDefault ? <span className="soft-pill good">Default</span> : null}</div> },
-    { id: "preset", header: "Preset", minWidth: 130, cell: (policy) => <span>{policy.presetKey.replace(/-/g, " ")}</span> },
-    { id: "format", header: "Format", minWidth: 200, cell: (policy) => <code>{policy.formatTemplate}</code> },
-    { id: "overrides", header: "Project overrides", minWidth: 130, cell: (policy) => <span>{policy.projectOverrideAllowed ? "Allowed" : "Locked"}</span> },
-  ], []);
-
-  return (
-    <AdminSurface title="Versioning" description="Studio version rules." status={busy ? "Saving…" : status} embedded={embedded}>
-      <ClusterMetricStrip
-        label="Versioning summary"
-        items={[
-          { label: "Policies", value: policies.length, detail: "configured" },
-          { label: "Default", value: policies.find((policy) => policy.isDefault)?.name || "None", detail: "studio fallback" },
-          { label: "Overrides", value: policies.filter((policy) => policy.projectOverrideAllowed).length, detail: "policies allow project override" },
-        ]}
-      />
-      <div className="versioning-workspace-v532">
-        <section className="admin-panel-v243 versioning-policies-v532">
-          <div className="admin-section-heading-v243">
-            <div><h3>Policies</h3></div>
-            <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void load(true)}>Refresh</ClusterButton>
-          </div>
-          <ClusterDataTable
-            rows={policies}
-            columns={policyColumns}
-            rowKey={(policy) => policy.id}
-            rowLabel={(policy) => policy.name}
-            label="Version policies"
-            configurableColumns
-            persistKey="admin-version-policies"
-            empty={<div className="versioning-empty-v532"><strong>No version policy yet</strong><span>Create the studio default on the right.</span></div>}
-          />
-        </section>
-
-        <section className="admin-panel-v243 versioning-create-v532">
-          <div className="admin-section-heading-v243"><div><h3>New policy</h3></div></div>
-          <div className="versioning-preview-v532"><span>Preview</span><strong>{previewVersion || "—"}</strong><code>{formatTemplate || "No format"}</code></div>
-          <div className="versioning-form-v532">
-            <label><span>Name</span><ClusterTextInput value={name} onChange={(event) => setName(event.target.value)} /></label>
-            <label><span>Preset</span><ClusterSelect ariaLabel="Version policy preset" value={presetKey} onChange={(value) => { setPresetKey(value); setFormatTemplate(DEFAULT_VERSION_FORMATS[value] || DEFAULT_VERSION_FORMATS.custom); }} options={presets.map((preset) => ({ value: preset, label: preset.replace(/-/g, " ") }))} /></label>
-            <label className="versioning-format-field-v532"><span>Format</span><ClusterTextInput value={formatTemplate} onChange={(event) => setFormatTemplate(event.target.value)} placeholder="{stage}.{major}.{minor}.{patch}" /></label>
-          </div>
-          <div className="button-row"><ClusterButton variant="primary" disabled={busy || !name.trim() || !formatTemplate.trim()} onClick={() => void createPolicy()}>Create policy</ClusterButton></div>
-        </section>
-      </div>
-    </AdminSurface>
-  );
+  const words = (key: string) => { const text = key.replace(/-/g, " "); return text[0].toUpperCase() + text.slice(1); };
+  return <section className="sp-card">
+    <header><h2>How versions are numbered</h2><ClusterButton size="compact" variant={adding ? "quiet" : "primary"} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add a scheme"}</ClusterButton></header>
+    {adding ? <div className="in-fields in-edit">
+      <label className="is-wide"><span>Name</span><ClusterTextInput value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label><span>Based on</span><ClusterSelect ariaLabel="Based on" value={presetKey} onChange={(value) => { setPresetKey(value); if (DEFAULT_VERSION_FORMATS[value]) setFormatTemplate(DEFAULT_VERSION_FORMATS[value]); }} options={presets.map((preset) => ({ value: preset, label: words(preset) }))} /></label>
+      <label className="is-wide"><span>Format, like {previewVersion}</span><ClusterTextInput value={formatTemplate} onChange={(event) => setFormatTemplate(event.target.value)} /></label>
+      <ClusterButton variant="primary" busy={busy} disabled={!name.trim() || !formatTemplate.trim()} onClick={() => void createPolicy()}>Add</ClusterButton>
+    </div> : null}
+    {policies.length ? <ul className="ao-rows">{policies.map((policy) => <li key={policy.id}><div className="ao-row ao-row--plain"><span className="ao-row__main"><b>{policy.name}</b><small>{words(policy.presetKey)} · <code>{policy.formatTemplate}</code></small></span><span className="ao-row__end">{policy.isDefault ? <span className="ao-pill" data-tone="good">Default</span> : null}</span></div></li>)}</ul> : <p className="sp-note">{status || "None yet. The first one you add becomes the default."}</p>}
+  </section>;
 }

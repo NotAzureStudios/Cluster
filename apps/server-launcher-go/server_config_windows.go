@@ -599,7 +599,7 @@ func checkUpdateManifestWithTransport(root string, transport http.RoundTripper, 
 	if manifest.Sequence == current {
 		return updateCheckResult{Message: fmt.Sprintf("%s Windows Server channel is current (%s).", channel, displayReleaseVersion(root)), Release: manifest.Release, Sequence: manifest.Sequence}
 	}
-	return updateCheckResult{Message: fmt.Sprintf("Selected %s release %s is older than installed %s; automatic downgrades are disabled.", channel, manifest.Release, displayReleaseVersion(root))}
+	return updateCheckResult{Message: fmt.Sprintf("Selected %s release %s is older than installed %s; automatic downgrades are disabled.", channel, manifest.Release, displayReleaseVersion(root)), Release: manifest.Release, Sequence: manifest.Sequence}
 }
 
 func firstManifestString(m map[string]any, keys ...string) string {

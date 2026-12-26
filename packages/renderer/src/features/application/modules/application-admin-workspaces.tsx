@@ -3,7 +3,6 @@ import { CLUSTER_ACCOUNT_TYPES, CLUSTER_ACCOUNT_TYPE_INFO } from "@cluster/share
 import "../styles/tool-infrastructure.css";
 import "../styles/template-management.css";
 import { CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS, CLUSTER_TOOL_PERMISSION_MANIFEST, type ClusterToolPermissionKey } from "@cluster/shared";
-import { BUILTIN_TOOL_DIRECTORY } from "../../admin/ToolDirectoryPanel";
 import { openClusterWorkNavigation } from "../../workflow/work-navigation";
 import "../../admin/tool-infrastructure.css";
 import { ClusterNativeSelect, ClusterInput } from "../../../components/ClusterNativeControls";
@@ -36,7 +35,6 @@ import { recoverClusterDetailNavigation } from "../../workflow/work-navigation";
 import { openTicketWorkspace } from "../../tickets/ticket-navigation";
 
 import { ClusterSelect } from "../../../components/ClusterSelect";
-import { AdminToolControls, type ToolKey } from "../../admin/AdminToolControls";
 import type { AdminPageDependencies } from "../../admin/AdminWorkspacePage";
 import { LazyLibraryWorkspacePage, LazyPacketsPage, LazyTimeWorkspacePage } from "../application-entrypoints";
 import { CardSelect } from "./application-utility-workspaces";
@@ -679,39 +677,9 @@ export function ImportToolsPanel({ projects, users, onReloadProjects }: { projec
   );
 }
 
-export const TOOL_INFRASTRUCTURE_CATALOG: Array<{
-  key: ToolKey;
-  label: string;
-  group: "Planning" | "Workflow" | "Content";
-  description: string;
-}> = CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS.map((key) => {
-  const definition = CLUSTER_TOOL_PERMISSION_MANIFEST[key];
-  return {
-    key,
-    label: definition.label,
-    group: definition.adminGroup || "Workflow",
-    description: definition.description,
-  };
-});
-
-export const TOOL_INFRASTRUCTURE_LABELS = Object.fromEntries(TOOL_INFRASTRUCTURE_CATALOG.map((tool) => [tool.key, tool.label])) as Record<ToolKey, string>;
-
-/* Repositories live in the tool list as Source Control, so old
-   "source-control" links land on that tool inside this page. */
-const LazySourceControlPanel = lazy(() => import("../../admin/ProductionIntegrationAdminPages").then((module) => ({ default: module.SourceControlAdminPage })));
-function toolFromSection(section?: string | null): ClusterToolPermissionKey | null {
-  if (section === "source-control") return "sourceControl";
-  return CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS.includes(section as ToolKey) ? section as ToolKey : null;
-}
-
-export function ToolInfrastructurePage({ projects, settings, initialSection }: { projects: Project[]; settings?: Settings; initialSection?: string | null }) {
-  const [activeTool, setActiveTool] = useState<ToolKey>("timeline");
-  const [toolBrowseMode, setToolBrowseMode] = useState<"configure" | "directory">("directory");
-  const [toolSettingsOpen, setToolSettingsOpen] = useState(false);
-  const [users, setUsers] = useState<UserActivitySummary[]>([]);
-  const [snapshots, setSnapshots] = useState<ToolInfrastructureSnapshot[]>([]);
+/** Recorded hours, for corrections and manual entries. */
+export function RecordedHoursAdmin({ projects, users }: { projects: Project[]; users: UserActivitySummary[] }) {
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(true);
   const [hoursWeek, setHoursWeek] = useState(() => startOfWeek(new Date()));
   const [hoursUserId, setHoursUserId] = useState("");
   const [hoursProjectId, setHoursProjectId] = useState("");
@@ -748,25 +716,6 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
   const hoursBillableMinutes = useMemo(() => hoursEntries.reduce((total, entry) => total + (entry.billable ? entry.computedDurationMinutes || 0 : 0), 0), [hoursEntries]);
   const hoursRunningCount = useMemo(() => hoursEntries.filter((entry) => entry.running).length, [hoursEntries]);
   const hoursUnlinkedCount = useMemo(() => hoursEntries.filter((entry) => !entry.projectId && !entry.cardId).length, [hoursEntries]);
-  async function loadUsers() {
-    const result = await api<UserActivitySummary[]>("/api/users");
-    setUsers(result);
-  }
-  async function loadSnapshots() {
-    const result = await api<{ tools: ToolInfrastructureSnapshot[] }>("/api/admin/tools");
-    setSnapshots(result.tools || []);
-  }
-  async function refreshInfrastructure() {
-    setLoading(true);
-    setStatus("");
-    try {
-      await Promise.all([loadUsers(), loadSnapshots()]);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Tool infrastructure could not be loaded.");
-    } finally {
-      setLoading(false);
-    }
-  }
   async function loadHours() {
     try {
       const [entries, summary] = await Promise.all([api<TimeEntry[]>(`/api/time/entries?${hoursQuery}`), api<TimeSummary>(`/api/time/summary?${hoursQuery}`)]);
@@ -809,10 +758,9 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
     URL.revokeObjectURL(url);
     setStatus("Scheduler hours exported.");
   }
-  useEffect(() => { void refreshInfrastructure(); }, []);
   useEffect(() => {
-    if (activeTool === "scheduler") void loadHours();
-  }, [activeTool, hoursQuery]);
+    void loadHours();
+  }, [hoursQuery]);
   function resetHoursEditor() {
     setHoursEntry({
       ...newHoursEntry(),
@@ -890,57 +838,7 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
       setStatus(error instanceof Error ? error.message : "Time entry could not be deleted.");
     }
   }
-  const [toolQuery, setToolQuery] = useState("");
-  const [selectedToolId, setSelectedToolId] = useState<ClusterToolPermissionKey>(() => toolFromSection(initialSection) || "timeline");
-  useEffect(() => { const tool = toolFromSection(initialSection); if (tool) setSelectedToolId(tool); }, [initialSection]);
-  const selectedTool = BUILTIN_TOOL_DIRECTORY.find((tool) => tool.id === selectedToolId) || BUILTIN_TOOL_DIRECTORY[0];
-  const configurable = CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS.includes(selectedTool.id as ToolKey);
-  const sourceControl = selectedTool.id === "sourceControl";
-  useEffect(() => { if (configurable && activeTool !== selectedTool.id) setActiveTool(selectedTool.id as ToolKey); }, [configurable, selectedTool.id]);
-  const activeSnapshot = configurable ? snapshots.find((snapshot) => snapshot.key === selectedTool.id) : undefined;
-  const toolSearch = toolQuery.trim().toLowerCase();
-  const toolRows = BUILTIN_TOOL_DIRECTORY.filter((tool) => !toolSearch || `${tool.label} ${tool.description} ${tool.group}`.toLowerCase().includes(toolSearch));
-  const toolTone = (id: string) => {
-    const snapshot = snapshots.find((item) => item.key === id);
-    if (!snapshot) return "";
-    return snapshot.enabled === false || snapshot.status === "disabled" ? "" : snapshot.status === "operational" ? "good" : "warning";
-  };
-  void toolBrowseMode; void setToolBrowseMode; void toolSettingsOpen; void setToolSettingsOpen;
   return (
-    <div className="ao tool-infrastructure-page">
-      <div className="ti-split">
-        <nav className="ti-list" aria-label="Tools">
-          <ClusterSearchField className="ao-search" value={toolQuery} onChange={(event) => setToolQuery(event.target.value)} placeholder="Find a tool" aria-label="Search built-in tools" />
-          {Array.from(new Set(toolRows.map((tool) => tool.group))).map((group) => <section key={group}>
-            <h3>{group}</h3>
-            {toolRows.filter((tool) => tool.group === group).map((tool) => <button key={tool.id} type="button" className="ti-tool" aria-current={selectedTool.id === tool.id || undefined} onClick={() => setSelectedToolId(tool.id)}>
-              <ClusterIcon name={tool.icon} aria-hidden="true" />
-              <span>{tool.label}</span>
-              {tool.configurable ? <i className="ao-dot" data-tone={toolTone(tool.id) || undefined} aria-hidden="true" /> : null}
-            </button>)}
-          </section>)}
-          {!toolRows.length ? <p className="ao-empty">No matches.</p> : null}
-        </nav>
-        <main className="ti-detail tool-infrastructure-detail">
-          {!configurable && !sourceControl ? <header className="ao-card ti-head">
-            <span className="ti-head__icon"><ClusterIcon name={selectedTool.icon} aria-hidden="true" /></span>
-            <span className="ao-row__main"><b>{selectedTool.label}</b><small className="ao-wrap">{selectedTool.description}</small></span>
-            <span className="ao-row__end">
-              {activeSnapshot ? <>
-                <small>{activeSnapshot.runtime?.records ?? 0} records · {activeSnapshot.runtime?.active ?? 0} active</small>
-                <span className="ao-pill" data-tone={activeSnapshot.enabled === false ? undefined : activeSnapshot.status === "operational" ? "good" : "warning"}>{activeSnapshot.enabled === false ? "Off" : activeSnapshot.status}</span>
-              </> : null}
-              {status ? <span className="ao-msg" role="status">{status}</span> : null}
-              <ClusterIconButton size="compact" label="Refresh" disabled={loading} onClick={() => void refreshInfrastructure()}><ClusterIcon name="refresh" /></ClusterIconButton>
-              {selectedTool.route ? <ClusterButton size="compact" variant="secondary" onClick={() => openClusterWorkNavigation({ screen: selectedTool.route! })}>Open</ClusterButton> : null}
-            </span>
-          </header> : null}
-          {sourceControl ? <LazyFeatureBoundary label="Repositories"><LazySourceControlPanel /></LazyFeatureBoundary> : !configurable ? <p className="ao-empty ti-none">No studio-wide settings. {selectedTool.route ? "Configure it inside its workspace." : "It is managed by its parent workspace."}</p> : <>
-          <AdminToolControls tool={activeTool} settings={settings as Record<string, any>} projects={projects} users={users} onUsersChanged={loadUsers} />
-
-          {activeTool === "scheduler" && (
-            <details className="panel admin-consolidated-details-v15 tool-infrastructure-time-admin-v15">
-              <summary><span><strong>Advanced time administration</strong><small>Corrections, manual entries, export, and record-level cleanup. Routine scheduling stays in the Scheduler workspace.</small></span></summary>
               <section className="management-panel admin-hours-panel-v105 tool-infrastructure-hours">
               <div className="management-header-row">
                 <div>
@@ -1224,13 +1122,8 @@ export function ToolInfrastructurePage({ projects, settings, initialSection }: {
                   <div className="empty-state compact-empty">No entries.</div>
                 )}
               </div>
+                {status ? <p className="sp-note" role="status">{status}</p> : null}
               </section>
-            </details>
-          )}
-          </>}
-        </main>
-      </div>
-    </div>
   );
 }
 
@@ -1551,4 +1444,4 @@ export function AdminReportsPanel({ projects, users, onOpenProject }: { projects
   );
 }
 
-export const ADMIN_PAGE_DEPENDENCIES: AdminPageDependencies = { PersistenceBridgePanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason };
+export const ADMIN_PAGE_DEPENDENCIES: AdminPageDependencies = { PersistenceBridgePanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, AdminReportsPanel, getProjectPermission, projectPermissionReason };

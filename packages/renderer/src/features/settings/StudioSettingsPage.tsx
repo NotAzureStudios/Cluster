@@ -6,11 +6,10 @@ import { ClusterNativeSelect, ClusterInput, ClusterTextarea } from "../../compon
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, queryApi } from "../../core/api";
-import { clusterProjectBundleCap, CLUSTER_PROJECT_TOOL_IDS, CLUSTER_PROJECT_TOOL_MANIFEST, setClusterProjectToolState, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, CLUSTER_PROJECT_TYPE_TEMPLATES, CLUSTER_PROJECT_TYPE_STARTERS, CLUSTER_TOOL_PERMISSION_KEYS, type ClusterProjectToolId, resolveAssignedPermissionBundles, type ClusterPermissionBundle, CLUSTER_PROFILE_FIELD_TYPES, CLUSTER_PROFILE_FIELD_VISIBILITIES, DEFAULT_CLUSTER_KIOSK_PROFILES } from "@cluster/shared";
+import { clusterProjectBundleCap, CLUSTER_PROJECT_TOOL_IDS, CLUSTER_PROJECT_TOOL_MANIFEST, setClusterProjectToolState, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, CLUSTER_PROJECT_TYPE_TEMPLATES, CLUSTER_PROJECT_TYPE_STARTERS, CLUSTER_TOOL_PERMISSION_KEYS, resolveAssignedPermissionBundles, type ClusterPermissionBundle, CLUSTER_PROFILE_FIELD_TYPES, CLUSTER_PROFILE_FIELD_VISIBILITIES, DEFAULT_CLUSTER_KIOSK_PROFILES } from "@cluster/shared";
 import { clearOfflineDraft, readOfflineDraft, saveOfflineDraft } from "../../core/offline-storage";
 import { DEFAULT_MEMBER_TOOL_PERMISSIONS, TOOL_PERMISSION_OPTIONS, type ToolPermissionKey, type ToolPermissionLevel } from "../../core/permissions";
 import { unique } from "../../core/storage";
-import { NumberStepper } from "../../components/NumberStepper";
 import { ColorField } from "../../components/ColorField";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
 import { ClusterSettingsRow } from "../../components/ClusterSettingsPrimitives";
@@ -23,7 +22,6 @@ import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { DepartmentIdentityMark } from "../../components/DepartmentIdentityMark";
 import { ClusterFileButton } from "../../components/ClusterFileButton";
-import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterToggle } from "../../components/ClusterToggle";
@@ -31,13 +29,11 @@ import "./roles-permissions.css";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { DataRetentionAdminPanel } from "../legal/DataRetentionAdminPanel";
 import { BUILD_PLATFORM_PROFILES } from "../projects/ProjectBuildsPanel";
-import { PROJECT_STATUS_OPTIONS } from "../projects/projects-utils";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
-import type { DashboardWidgetKey, Priority, ProjectStatus, ProjectTypePreset, Settings, StudioDepartmentDefinition, StudioRoleDefinition, StudioSettingsSection } from "../application/application-models";
+import type { DashboardWidgetKey, ProjectTypePreset, Settings, StudioDepartmentDefinition, StudioRoleDefinition, StudioSettingsSection } from "../application/application-models";
 import "./settings-workspace.css";
 import "./people-management-layout-v11.css";
 import { WorkforceDepartmentManager } from "./WorkforceDepartmentManager";
-import { StudioTemplatesPanel } from "./StudioTemplatesPanel";
 import { RoleMembershipReviewPanel, type RoleMemberSnapshot } from "./RoleMembershipReviewPanel";
 import { ClusterEntityPicker } from "../../components/ClusterEntityPicker";
 import { ClusterEffectiveAccessInspector, type ClusterEffectiveAccessPreview } from "../../components/ClusterEffectiveAccessInspector";
@@ -48,8 +44,12 @@ import { STUDIO_SETTINGS_DEPENDENCIES } from "./studio-settings-dependencies";
 import { SettingsLoadingState } from "../../components/LoadingState";
 import { RequestErrorState } from "../../components/RequestState";
 import { StudioKioskSettingsSection } from "./StudioKioskSettingsSection";
-import { StudioSystemsSettingsSection } from "./StudioSystemsSettingsSection";
-import { DASHBOARD_WIDGETS, parseHomeWidgetKeyCsv } from "../home-widgets/home-widget-model";
+import { StudioPoliciesPanel } from "./StudioPoliciesPanel";
+import { StudioManagedPackagesPanel } from "./StudioManagedPackagesPanel";
+import { TemporaryAccessPanel } from "./TemporaryAccessPanel";
+import { StudioProjectDefaults } from "./StudioProjectDefaults";
+import { StudioHomeDefaults } from "./StudioHomeDefaults";
+import { parseHomeWidgetKeyCsv } from "../home-widgets/home-widget-model";
 import { studioSettingsSections, STUDIO_ACTION_RULES } from "./studio-settings-state";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { confirmCluster } from "../../components/cluster-dialog-service";
@@ -61,10 +61,9 @@ import { PeopleLifecyclePanel } from "./PeopleLifecyclePanel";
 
 /** Navigation is the single section locator; avoid a second numbered progress rail. */
 const STUDIO_SETTINGS_NAV_ICONS: Record<StudioSettingsSection, import("../../components/ClusterIcon").ClusterIconName> = {
-  identity: "user", privacy: "lock", kiosk: "fullscreen", studioSystems: "file",
+  identity: "user", privacy: "lock", kiosk: "fullscreen", policies: "file", home: "home", packages: "archive", access: "clock",
   departments: "users", roles: "lock", lifecycle: "check", defaults: "settings", projectTypes: "project",
-  customFields: "list", whiteboards: "whiteboard",
-  builds: "code", versioning: "timeline", qa: "check", automations: "sync",
+  customFields: "list", versioning: "timeline", automations: "sync",
 };
 
 const ROLE_DIRECTORY_FILTER_OPTIONS: readonly { value: RoleDirectoryFilter; label: string; needsCounts?: boolean }[] = [
@@ -76,7 +75,7 @@ const ROLE_DIRECTORY_FILTER_OPTIONS: readonly { value: RoleDirectoryFilter; labe
 ];
 
 export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSection, initialSubsection, onSubsectionChange, onSectionChange, scope = "studio" }: StudioSettingsPageProps) {
-  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, roleLabelFromId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
+  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
   const [settings, setSettings] = useState<Settings>({});
   const [heldStudioDraft, setHeldStudioDraft] = useState<{ settings?: Settings; section?: StudioSettingsSection } | null>(null);
   const [projectBundleTarget, setProjectBundleTarget] = useState("");
@@ -88,22 +87,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   const loadedRawSettingsRef = useRef<Settings>({});
   const studioSettingsBaseDigestRef = useRef<string | null>(null);
   const conflictDraftRef = useRef<Partial<Settings> | null>(null);
-  const [studioResource, setStudioResource] = useState<{ scope: string; id: string } | null>(() => {
-    const inspect = new URLSearchParams(window.location.search).get("inspect") || "";
-    const separator = inspect.indexOf(":");
-    return separator > 0 && ["studio-form", "form-submission", "studio-application", "studio-announcement", "studio-announcement-new", "studio-announcement-list"].includes(inspect.slice(0, separator))
-      ? { scope: inspect.slice(0, separator), id: inspect.slice(separator + 1) } : null;
-  });
-  useEffect(() => {
-    const onInspector = (event: Event) => {
-      const selection = (event as CustomEvent<{ scope: string; id: string | null }>).detail;
-      if (selection && ["studio-form", "form-submission", "studio-application", "studio-announcement", "studio-announcement-new", "studio-announcement-list"].includes(selection.scope)) {
-        setStudioResource(selection.id ? { scope: selection.scope, id: selection.id } : null);
-      }
-    };
-    window.addEventListener("cluster:inspector-state-changed", onInspector);
-    return () => window.removeEventListener("cluster:inspector-state-changed", onInspector);
-  }, []);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -132,8 +115,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   const [newDepartmentLabel, setNewDepartmentLabel] = useState("");
   const [newDepartmentTeam, setNewDepartmentTeam] = useState("");
   const [selectedRoleId, setSelectedRoleId] = useState("member");
-  const [homeRecommendationRoleId, setHomeRecommendationRoleId] = useState("member");
-  const [homeRecommendationDepartmentId, setHomeRecommendationDepartmentId] = useState("studio");
   const [selectedDepartmentId, setSelectedDepartmentId] = useState("studio");
   const [roleEditorTab, setRoleEditorTab] = useState<"details" | "permissions" | "actions">("details");
   const [departmentEditorTab, setDepartmentEditorTab] = useState<"details" | "permissions" | "roles">("details");
@@ -217,7 +198,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           studioWorkdayEnd: "17:00",
           studioExternalProjectOwnerRequired: true,
           studioExternalOwnerFieldLabel: "External project owner",
-          studioProjectCodePrefix: "CLST",
           studioDefaultMilestoneCadence: "biweekly",
           studioStatusReportCadence: "weekly",
           tagPresetCsv: "bug, feature, polish, art, design, audio, ui, backend, docs, question",
@@ -773,24 +753,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
     patch("projectTypePresets", [...projectTypePresets, next]);
     setSelectedProjectTypeId(next.id);
   }
-  function projectTypeToolMode(preset: ProjectTypePreset, toolId: ClusterProjectToolId): "included" | "optional" | "hidden" {
-    if ((preset.hiddenTools || []).includes(toolId)) return "hidden";
-    if ((preset.optionalTools || []).includes(toolId)) return "optional";
-    return (preset.defaultTools || []).includes(toolId) ? "included" : "hidden";
-  }
-  function setProjectTypeToolMode(preset: ProjectTypePreset, toolId: ClusterProjectToolId, mode: "included" | "optional" | "hidden") {
-    const without = (items?: ClusterProjectToolId[]) => (items || []).filter((item) => item !== toolId);
-    updateProjectTypePreset(preset.id, {
-      defaultTools: mode === "included" ? [...without(preset.defaultTools), toolId] : without(preset.defaultTools),
-      optionalTools: mode === "optional" ? [...without(preset.optionalTools), toolId] : without(preset.optionalTools),
-      hiddenTools: mode === "hidden" ? [...without(preset.hiddenTools), toolId] : without(preset.hiddenTools),
-    });
-  }
-  function toggleSpecializedProductionProfile(profileId: string) {
-    const current = new Set<string>(settings.studioEnabledProductionProfileIds || []);
-    if (current.has(profileId)) current.delete(profileId); else current.add(profileId);
-    patch("studioEnabledProductionProfileIds", Array.from(current));
-  }
   function reviewHeldStudioDraft() {
     if (!heldStudioDraft) return;
     const draft = heldStudioDraft.settings || {};
@@ -906,8 +868,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
     setLoadAttempt((attempt) => attempt + 1);
   }
   const settingsConflict = saveError instanceof ApiError && saveError.code === "STUDIO_SETTINGS_CONFLICT";
-  const defaultPreset = projectTypePresets.find((preset) => preset.id === (settings.defaultProjectTypeId || "general")) || projectTypePresets[0];
-  const defaultBuildProfile = BUILD_PLATFORM_PROFILES.find((profile) => profile.key === (settings.defaultBuildProfileKey || defaultPreset?.buildProfileKey || "generic"));
   const studioDepartments = mergeStudioDepartments(settings.studioDepartmentDefinitions);
   const studioRoles = mergeStudioRoles(settings);
   const studioBundles = settings.studioPermissionBundles || [];
@@ -926,13 +886,11 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
     ...department,
     roles: enabledStudioRoles.filter((role) => role.departmentId === department.id),
   }));
-  const roleLabel = (id: string) => studioRoles.find((role) => role.id === normalizeRoleId(id))?.label || roleLabelFromId(normalizeRoleId(id));
   const selectedProjectTypePreset = projectTypePresets.find((preset) => preset.id === selectedProjectTypeId) || projectTypePresets[0];
   useEffect(() => {
     if (projectTypePresets.length && !projectTypePresets.some((preset) => preset.id === selectedProjectTypeId)) setSelectedProjectTypeId(projectTypePresets[0].id);
   }, [projectTypePresets, selectedProjectTypeId]);
   const enabledPresetCount = projectTypePresets.filter((preset) => preset.enabled !== false).length;
-  const starterCount = [settings.defaultCreateStarterBoard, settings.defaultCreateStarterWhiteboard].filter((value) => value !== false).length;
   const roleDepartmentLabels = Object.fromEntries(studioDepartments.map((department) => [department.id, department.label]));
   const visibleStudioRoles = filterRoleDirectory(studioRoles, {
     search: roleDirectorySearch,
@@ -994,8 +952,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
       actions={
         <>
           {heldStudioDraft && <SettingsStateChip tone="warning" icon="note">Stored draft requires review</SettingsStateChip>}
-          {dirty ? <SettingsStateChip tone="warning" icon="note">Unsaved studio changes</SettingsStateChip> : null}
-          {dirty || section !== "lifecycle" ? <ClusterButton type="button" variant={dirty ? "primary" : "secondary"} onClick={() => void save()} disabled={!dirty || saving} busy={saving} busyLabel="Saving…">
+          {dirty ? <ClusterButton type="button" variant="primary" onClick={() => void save()} disabled={!dirty || saving} busy={saving} busyLabel="Saving…">
             <ClusterIcon name="check" aria-hidden="true" /> Save changes
           </ClusterButton> : null}
         </>
@@ -1072,9 +1029,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
                         applyCustomization({ ...settings, studioSecondaryColor: value });
                       }}
                     />
-                    <ClusterSettingsRow label="Project code prefix" controlId="studio-code-prefix-field-v11" help="Used when generating new project codes. Existing project identities are not renamed.">
-                      <ClusterInput id="studio-code-prefix-field-v11" value={settings.studioProjectCodePrefix || "CLST"} onChange={(e) => patch("studioProjectCodePrefix", e.target.value.toUpperCase())} placeholder="CLST" />
-                    </ClusterSettingsRow>
                     <ClusterSettingsRow label="Studio timezone" controlId="studio-timezone-field-v11">
                       <ClusterTimezoneSelect ariaLabel="Studio timezone" value={settings.studioTimezone || "America/New_York"} onChange={(value) => patch("studioTimezone", value)} />
                     </ClusterSettingsRow>
@@ -1093,28 +1047,19 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {/* The compliance centre hosted six panels built for public users;
               data retention is the one a self-hosted studio actually runs. */}
-          {section === "privacy" && currentUser.isAdmin && <><LegalPagesEditor /><DataRetentionAdminPanel /></>}
+          {section === "privacy" && currentUser.isAdmin && <div className="sp"><LegalPagesEditor /><DataRetentionAdminPanel /></div>}
 
           {section === "kiosk" && currentUser.isAdmin && <StudioKioskSettingsSection settings={settings} patch={patch} />}
 
           {section === "lifecycle" && currentUser.isAdmin && <PeopleLifecyclePanel tab={initialSubsection} onTabChange={onSubsectionChange} />}
-          {section === "studioSystems" && currentUser.isAdmin && <StudioSystemsSettingsSection
-            initialTab={initialSubsection} onTabChange={onSubsectionChange}
-            targetFormId={studioResource?.scope === "studio-form" ? studioResource.id : null}
-            targetSubmissionId={studioResource?.scope === "form-submission" ? studioResource.id : null}
-            targetApplicationId={studioResource?.scope === "studio-application" ? studioResource.id : null}
-          />}
+          {section === "policies" && currentUser.isAdmin && <StudioPoliciesPanel />}
+          {section === "packages" && currentUser.isAdmin && <StudioManagedPackagesPanel />}
+          {section === "access" && currentUser.isAdmin && <TemporaryAccessPanel tab={initialSubsection} onTabChange={onSubsectionChange} />}
+          {section === "defaults" && <StudioProjectDefaults settings={settings} patch={patch} presets={projectTypePresets} buildProfiles={availableBuildProfiles} onOpenTypes={() => setSection("projectTypes")} />}
+          {section === "home" && <StudioHomeDefaults settings={settings} roles={enabledStudioRoles} departments={enabledStudioDepartments} onPolicy={toggleHomeWidgetPolicy} onRole={toggleRoleHomeRecommendation} onDepartment={toggleDepartmentHomeRecommendation} />}
 
           {section === "departments" && (
             <div className="settings-section-v092 studio-settings-section-v272 studio-people-management-v11 studio-departments-management-v11">
-              <div className="settings-panel-head-v092 studio-section-intro-v272">
-                <div>
-                  <h2>Departments</h2>
-                </div>
-                <div className="studio-people-manager-head-actions-v11">
-                  <span className="studio-section-count-v272">{enabledStudioDepartments.length} access templates</span>
-                </div>
-              </div>
 
               <WorkforceDepartmentManager key={currentUser.id} canEdit={Boolean(currentUser.isAdmin)} onRowsLoaded={setWorkforceDepartmentRows} />
 
@@ -1399,9 +1344,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
               <details className="studio-advanced-access-v11">
                 <summary><strong>Advanced access policies</strong><span>Workspace defaults, reusable bundles and project access ceilings</span></summary>
               <div className="studio-policy-strip-v272">
-                <div className="field"><label>Access model</label><ClusterNativeSelect value={settings.studioRolePermissionMode || "role-based"} onChange={(event) => patch("studioRolePermissionMode", event.target.value as Settings["studioRolePermissionMode"])}><option value="open">Open defaults</option><option value="role-based">Role-based access</option><option value="locked">Explicit access only</option></ClusterNativeSelect><small>Role-based access is recommended for normal studio use.</small></div>
                 <div className="field"><label>Default role</label><ClusterNativeSelect value={settings.studioDefaultWorkspaceRole || "member"} onChange={(event) => patch("studioDefaultWorkspaceRole", event.target.value)}>{enabledStudioRoles.map((role) => <option key={role.id} value={role.id}>{role.label}</option>)}</ClusterNativeSelect><small>Preselected when administrators create a user.</small></div>
-                <div className="field"><label>External access</label><ClusterNativeSelect value={settings.studioExternalAccessDefault || "viewer"} onChange={(event) => patch("studioExternalAccessDefault", event.target.value as Settings["studioExternalAccessDefault"])}><option value="none">No access</option><option value="viewer">Viewer</option><option value="commenter">Commenter</option><option value="reviewer">Reviewer</option></ClusterNativeSelect><small>Applied before explicit project permissions.</small></div>
               </div>
 
               <section className="studio-editor-panel-v272" aria-label="Permission bundle library">
@@ -1444,594 +1387,25 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             </div>
           )}
 
-          {section === "defaults" && (
-            <div className="settings-section-v092 studio-settings-section-v272">
-              <div className="settings-panel-head-v092 studio-section-intro-v272">
-                <div>
-                  <h2><ClusterIcon name="project" aria-hidden="true" /> Project defaults</h2>
-                </div>
-                <ClusterButton type="button" variant="secondary" onClick={() => setSection("projectTypes")}><ClusterIcon name="settings" aria-hidden="true" /> Manage project types</ClusterButton>
-              </div>
+          {section === "customFields" && <div className="sp">
+            <CustomFieldDefinitionsPanel />
+            <section className="sp-card">
+              <header><h2>Fields on people's profiles</h2><ClusterButton type="button" size="compact" variant="secondary" onClick={addPeopleProfileField} disabled={profileFieldDefinitions.length >= 30}>Add field</ClusterButton></header>
+              {profileFieldDefinitions.map((field) => <div className="in-fields in-profile" key={field.id}>
+                <label className="is-wide"><span>Name</span><ClusterInput value={field.label} onChange={(event) => updatePeopleProfileField(field.id, { label: event.target.value })} /></label>
+                <label><span>Kind</span><ClusterNativeSelect value={field.type} onChange={(event) => updatePeopleProfileField(field.id, { type: event.target.value as typeof field.type })}>{CLUSTER_PROFILE_FIELD_TYPES.map((type) => <option key={type} value={type}>{type === "multi_select" ? "Multi-select" : type === "url" ? "Link" : `${type.slice(0, 1).toUpperCase()}${type.slice(1)}`}</option>)}</ClusterNativeSelect></label>
+                <label><span>Who sees it</span><ClusterNativeSelect value={field.visibility || "studio"} onChange={(event) => updatePeopleProfileField(field.id, { visibility: event.target.value as NonNullable<typeof field.visibility> })}>{CLUSTER_PROFILE_FIELD_VISIBILITIES.map((visibility) => <option key={visibility} value={visibility}>{visibility === "studio" ? "The studio" : visibility === "managers" ? "Managers" : "Only them"}</option>)}</ClusterNativeSelect></label>
+                {["select", "multi_select"].includes(field.type) ? <label className="is-wide"><span>Choices, separated by commas</span><ClusterInput value={(field.options || []).join(", ")} onChange={(event) => updatePeopleProfileField(field.id, { options: event.target.value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 40) })} placeholder="Option A, Option B" /></label> : null}
+                <span className="in-check"><ClusterInput type="checkbox" aria-label={`${field.label} required`} checked={Boolean(field.required)} onChange={(event) => updatePeopleProfileField(field.id, { required: event.target.checked })} /> Required</span>
+                <ClusterButton type="button" size="compact" variant="quiet" onClick={() => removePeopleProfileField(field.id)}>Remove</ClusterButton>
+              </div>)}
+              {profileFieldDefinitions.length ? null : <p className="sp-note">None yet.</p>}
+            </section>
+          </div>}
 
-              <details className="studio-settings-disclosure-v112"><summary>Project creation preview</summary>
-              <div className="studio-systems-status-overview-v103 studio-project-defaults-preview-v103" aria-label="New project configuration preview">
-                <article><div><ClusterIcon name="project" aria-hidden="true" /><span>Project type</span></div><strong>{projectTypePresets.find((preset) => preset.id === (settings.defaultProjectTypeId || projectTypePresets[0]?.id))?.label || "General"}</strong><SettingsStateChip tone="info" icon="settings">{settings.defaultProjectSource === "external" ? "External project source" : "Internal project source"}</SettingsStateChip></article>
-                <article><div><ClusterIcon name="lock" aria-hidden="true" /><span>Initial visibility</span></div><strong>{settings.defaultProjectVisibility === "private" ? "Private" : settings.defaultProjectVisibility === "external_review" ? "External review" : "Studio"}</strong><SettingsStateChip tone="neutral" icon="lock">Permissions apply separately</SettingsStateChip></article>
-                <article><div><ClusterIcon name="list" aria-hidden="true" /><span>Starter board</span></div><strong>{settings.defaultCreateStarterBoard !== false ? "Included" : "Skipped"}</strong><SettingsStateChip tone={settings.defaultCreateStarterBoard !== false ? "info" : "neutral"} icon={settings.defaultCreateStarterBoard !== false ? "check" : "minus"}>{settings.defaultCreateStarterBoard !== false ? "Created by default" : "Opted out"}</SettingsStateChip></article>
-                <article><div><ClusterIcon name="whiteboard" aria-hidden="true" /><span>Starter whiteboard</span></div><strong>{settings.defaultCreateStarterWhiteboard !== false ? "Included" : "Skipped"}</strong><SettingsStateChip tone={settings.defaultCreateStarterWhiteboard !== false ? "info" : "neutral"} icon={settings.defaultCreateStarterWhiteboard !== false ? "check" : "minus"}>{settings.defaultCreateStarterWhiteboard !== false ? "Created by default" : "Opted out"}</SettingsStateChip></article>
-                <article><div><ClusterIcon name="folder" aria-hidden="true" /><span>Library folder</span></div><strong>Included</strong><SettingsStateChip tone="neutral" icon="lock">Protected project folder</SettingsStateChip></article>
-              </div>
-              <p className="muted tight studio-project-defaults-disclaimer-v103">Preview only. Presets, permissions and creation rules decide the final project.</p>
-                </details>
-              <div className="studio-defaults-layout-v272">
-                <section className="studio-settings-block-v272">
-                  <header><div><strong>Creation defaults</strong></div></header>
-                  <div className="studio-form-grid-v272">
-                    <div className="field"><label>Project type</label><ClusterNativeSelect value={settings.defaultProjectTypeId || projectTypePresets[0]?.id || "general"} onChange={(event) => patch("defaultProjectTypeId", event.target.value)}>{projectTypePresets.filter((preset) => preset.enabled !== false).map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</ClusterNativeSelect></div>
-                    <div className="field"><label>Status</label><ClusterNativeSelect value={settings.defaultProjectStatus || "active"} onChange={(event) => patch("defaultProjectStatus", event.target.value as ProjectStatus)}>{PROJECT_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</ClusterNativeSelect></div>
-                    <div className="field"><label>Source</label><ClusterNativeSelect value={settings.defaultProjectSource || "internal"} onChange={(event) => patch("defaultProjectSource", event.target.value as Settings["defaultProjectSource"])}><option value="internal">Internal studio project</option><option value="external">External or partner project</option></ClusterNativeSelect><small>External projects can require additional ownership information.</small></div>
-                    <div className="field"><label>Visibility</label><ClusterNativeSelect value={settings.defaultProjectVisibility || "studio"} onChange={(event) => patch("defaultProjectVisibility", event.target.value as Settings["defaultProjectVisibility"])}><option value="private">Private until shared</option><option value="studio">Visible to studio members</option><option value="external_review">Prepared for external review</option></ClusterNativeSelect><small>Folder and user permissions still determine actual access.</small></div>
-                  </div>
-                </section>
+          {section === "automations" && <AutomationRulesPanel />}
 
-                <section className="studio-settings-block-v272">
-                  <header><div><strong>Starter workspace</strong></div></header>
-                  <div className="studio-toggle-grid-v272">
-                    <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={settings.defaultCreateStarterBoard !== false} onChange={(event) => patch("defaultCreateStarterBoard", event.target.checked)} /><span><strong>Starter board</strong><small>Create the board defined by the project type preset.</small></span></label>
-                    <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={settings.defaultCreateStarterWhiteboard !== false} onChange={(event) => patch("defaultCreateStarterWhiteboard", event.target.checked)} /><span><strong>Starter whiteboard</strong><small>Create a planning canvas linked to the project.</small></span></label>
-                    <div className="studio-setting-toggle-v272 locked"><ClusterInput type="checkbox" checked readOnly /><span><strong>Library folder</strong><small>Always included</small></span></div>
-                  </div>
-                  <div className="studio-form-grid-v272 compact">
-                    <div className="field"><label>Board naming</label><ClusterNativeSelect value={settings.defaultProjectBoardNameMode || "type"} onChange={(event) => patch("defaultProjectBoardNameMode", event.target.value as Settings["defaultProjectBoardNameMode"])}><option value="type">Use the preset board name</option><option value="project">Use the project name</option></ClusterNativeSelect></div>
-                    <div className="field"><label>Template policy</label><ClusterNativeSelect value={settings.studioTemplatePolicy || "recommended"} onChange={(event) => patch("studioTemplatePolicy", event.target.value as Settings["studioTemplatePolicy"])}><option value="optional">Optional</option><option value="recommended">Recommended</option><option value="required">Required</option></ClusterNativeSelect></div>
-                  </div>
-                </section>
-
-                <section className="studio-settings-block-v272">
-                  <header><div><strong>Home</strong><span>The widgets a new Home starts with, which every Home must keep, and which no Home can show.</span></div></header>
-                  <details className="studio-settings-disclosure-v112"><summary>Widgets · {parseHomeWidgetKeyCsv(settings.studioHomeRecommendedWidgetsCsv).length} default · {parseHomeWidgetKeyCsv(settings.studioHomeRequiredWidgetsCsv).length} required · {parseHomeWidgetKeyCsv(settings.studioHomeUnavailableWidgetsCsv).length} hidden</summary><div className="studio-home-governance-grid-v486">
-                    {DASHBOARD_WIDGETS.map((widget) => {
-                      const required = parseHomeWidgetKeyCsv(settings.studioHomeRequiredWidgetsCsv).includes(widget.key);
-                      const unavailable = parseHomeWidgetKeyCsv(settings.studioHomeUnavailableWidgetsCsv).includes(widget.key);
-                      const recommended = parseHomeWidgetKeyCsv(settings.studioHomeRecommendedWidgetsCsv).includes(widget.key);
-                      return <article key={widget.key}><div><strong>{widget.label}</strong><span>{widget.detail}</span></div><div className="studio-home-policy-actions-v486"><ClusterButton variant={recommended ? "secondary" : "quiet"} size="compact" disabled={unavailable} aria-pressed={recommended} onClick={() => toggleHomeWidgetPolicy("studioHomeRecommendedWidgetsCsv", widget.key, !recommended)}>Default</ClusterButton><ClusterButton variant={required ? "secondary" : "quiet"} size="compact" aria-pressed={required} onClick={() => toggleHomeWidgetPolicy("studioHomeRequiredWidgetsCsv", widget.key, !required)}>Require</ClusterButton><ClusterButton variant={unavailable ? "danger" : "quiet"} size="compact" aria-pressed={unavailable} onClick={() => toggleHomeWidgetPolicy("studioHomeUnavailableWidgetsCsv", widget.key, !unavailable)}>Hidden</ClusterButton></div></article>;
-                    })}
-                  </div>
-                  <div className="studio-home-role-recommendations-v487">
-                    <header><div><strong>Role-aware recommendations</strong><span>Give each Studio role a useful starting widget set. Roles without one inherit the Studio-wide recommendation.</span></div><ClusterSelect ariaLabel="Home recommendation role" value={homeRecommendationRoleId} options={enabledStudioRoles.map((role) => ({ value: role.id, label: role.label }))} onChange={setHomeRecommendationRoleId} /></header>
-                    {(() => {
-                      const role = enabledStudioRoles.find((item) => item.id === homeRecommendationRoleId) || enabledStudioRoles[0];
-                      if (!role) return <ClusterEmptyState compact kind="empty" title="No active Studio roles" description="Create or enable a role before configuring role-based recommendations." />;
-                      const roleRecommended = new Set(parseHomeWidgetKeyCsv(role.homeRecommendedWidgetsCsv));
-                      const unavailable = new Set(parseHomeWidgetKeyCsv(settings.studioHomeUnavailableWidgetsCsv));
-                      return <div className="studio-home-role-widget-grid-v487">{DASHBOARD_WIDGETS.map((widget) => <ClusterButton key={`${role.id}-${widget.key}`} variant={roleRecommended.has(widget.key) ? "secondary" : "quiet"} size="compact" disabled={unavailable.has(widget.key)} aria-pressed={roleRecommended.has(widget.key)} onClick={() => toggleRoleHomeRecommendation(role.id, widget.key, !roleRecommended.has(widget.key))}>{widget.label}</ClusterButton>)}</div>;
-                    })()}
-                  </div>
-                  <div className="studio-home-department-recommendations-v488">
-                    <header><div><strong>Department-aware recommendations</strong><span>Departments provide the middle fallback between role-specific and Studio-wide Home recommendations.</span></div><ClusterSelect ariaLabel="Home recommendation department" value={homeRecommendationDepartmentId} options={enabledStudioDepartments.map((department) => ({ value: department.id, label: department.label }))} onChange={setHomeRecommendationDepartmentId} /></header>
-                    {(() => {
-                      const department = enabledStudioDepartments.find((item) => item.id === homeRecommendationDepartmentId) || enabledStudioDepartments[0];
-                      if (!department) return <ClusterEmptyState compact kind="empty" title="No active Studio departments" description="Create or enable a department before configuring department defaults." />;
-                      const departmentRecommended = new Set(parseHomeWidgetKeyCsv(department.homeRecommendedWidgetsCsv));
-                      const unavailable = new Set(parseHomeWidgetKeyCsv(settings.studioHomeUnavailableWidgetsCsv));
-                      return <div className="studio-home-department-widget-grid-v488">{DASHBOARD_WIDGETS.map((widget) => <ClusterButton key={`${department.id}-${widget.key}`} variant={departmentRecommended.has(widget.key) ? "secondary" : "quiet"} size="compact" disabled={unavailable.has(widget.key)} aria-pressed={departmentRecommended.has(widget.key)} onClick={() => toggleDepartmentHomeRecommendation(department.id, widget.key, !departmentRecommended.has(widget.key))}>{widget.label}</ClusterButton>)}</div>;
-                    })()}
-                  </div>
-                </details>
-                </section>
-
-
-                <section className="studio-settings-block-v272">
-                  <header><div><strong>Work item defaults</strong><span>Applied when a card or task is created without an explicit value.</span></div></header>
-                  <div className="studio-form-grid-v272">
-                    <div className="field"><label>Card priority</label><ClusterNativeSelect value={settings.defaultCardPriority || "medium"} onChange={(event) => patch("defaultCardPriority", event.target.value as Priority)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></ClusterNativeSelect></div>
-                    <div className="field"><label>Default tags</label><ClusterInput value={settings.defaultCardLabels || ""} onChange={(event) => patch("defaultCardLabels", event.target.value)} placeholder="triage, todo" /><small>Comma-separated tags added to new cards.</small></div>
-                    <div className="field"><label>Milestone cadence</label><ClusterNativeSelect value={settings.studioDefaultMilestoneCadence || "biweekly"} onChange={(event) => patch("studioDefaultMilestoneCadence", event.target.value as Settings["studioDefaultMilestoneCadence"])}><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option><option value="custom">Custom by project</option></ClusterNativeSelect></div>
-                    <div className="field"><label>Status report cadence</label><ClusterNativeSelect value={settings.studioStatusReportCadence || "weekly"} onChange={(event) => patch("studioStatusReportCadence", event.target.value as Settings["studioStatusReportCadence"])}><option value="off">Off</option><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option></ClusterNativeSelect></div>
-                  </div>
-                </section>
-
-                <section className="studio-settings-block-v272">
-                  <header><div><strong>Delivery fallback</strong><span>Used when a project type does not define a more specific build profile.</span></div></header>
-                  <div className="studio-form-grid-v272">
-                    <div className="field"><label>Build profile</label><ClusterNativeSelect value={settings.defaultBuildProfileKey || "generic"} onChange={(event) => patch("defaultBuildProfileKey", event.target.value)}>{availableBuildProfiles.map((profile) => <option key={profile.key} value={profile.key}>{profile.label}</option>)}</ClusterNativeSelect></div>
-                    <div className="field"><label>Release channel</label><ClusterNativeSelect value={settings.studioReleaseChannel || "internal"} onChange={(event) => patch("studioReleaseChannel", event.target.value as Settings["studioReleaseChannel"])}><option value="internal">Internal</option><option value="alpha">Alpha</option><option value="beta">Beta</option><option value="public">Public</option></ClusterNativeSelect></div>
-                  </div>
-                </section>
-              </div>
-              <section className="studio-settings-block-v272 studio-templates-block">
-                <header><div><strong>Templates</strong><span>Starting text and checklists for new cards, tickets, builds and more.</span></div></header>
-                <StudioTemplatesPanel />
-              </section>
-            </div>
-          )}
-
-          {section === "defaults" && (
-            <div className="settings-section-v092 studio-settings-create-fields-v167">
-              <div className="settings-panel-head-v092">
-                <h2>Field builder</h2>
-                <ClusterButton type="button" variant="secondary" onClick={() => setSection("projectTypes")}>
-                  Edit per-type fields
-                </ClusterButton>
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Global project creation fields</h3>
-                    <span>Shown before preset-specific fields</span>
-                  </div>
-                  <div className="field">
-                    <label>Project fields</label>
-                    <ClusterTextarea value={settings.studioCreateProjectFieldsCsv || DEFAULT_CREATE_PROJECT_FIELDS.join(", ")} onChange={(e) => patch("studioCreateProjectFieldsCsv", e.target.value)} placeholder="name, project type, status, source" />
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Global build creation fields</h3>
-                    <span>Used by Create → Build</span>
-                  </div>
-                  <div className="field">
-                    <label>Build fields</label>
-                    <ClusterTextarea value={settings.studioCreateBuildFieldsCsv || DEFAULT_CREATE_BUILD_FIELDS.join(", ")} onChange={(e) => patch("studioCreateBuildFieldsCsv", e.target.value)} placeholder="project, platform, version, lane" />
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Required fields</h3>
-                    <span>Validation rules</span>
-                  </div>
-                  <div className="field">
-                    <label>Always required</label>
-                    <ClusterTextarea value={settings.studioCreateRequiredFieldsCsv || "name, project type, project, version"} onChange={(e) => patch("studioCreateRequiredFieldsCsv", e.target.value)} placeholder="name, project type, project, version" />
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Conditional rules</h3>
-                    <span>Preset-specific prompts</span>
-                  </div>
-                  <div className="field">
-                    <label>Conditional field rules</label>
-                    <ClusterTextarea value={settings.studioCreateConditionalFieldsCsv || ""} onChange={(e) => patch("studioCreateConditionalFieldsCsv", e.target.value)} placeholder="external project: external project owner; regulated: compliance owner" />
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Field preview</h3>
-                    <span>{defaultPreset?.label || "Default preset"}</span>
-                  </div>
-                  <div className="studio-policy-chip-grid-v167">
-                    {(settings.studioCreateProjectFieldsCsv || DEFAULT_CREATE_PROJECT_FIELDS.join(", "))
-                      .split(",")
-                      .map((item) => item.trim())
-                      .filter(Boolean)
-                      .map((item) => (
-                        <span className="soft-pill" key={`project-${item}`}>
-                          Project: {item}
-                        </span>
-                      ))}
-                    {(defaultPreset?.createFields || []).map((item) => (
-                      <span className="soft-pill" key={`preset-${item}`}>
-                        Preset: {item}
-                      </span>
-                    ))}
-                    {(settings.studioCreateRequiredFieldsCsv || "")
-                      .split(",")
-                      .map((item) => item.trim())
-                      .filter(Boolean)
-                      .map((item) => (
-                        <span className="soft-pill danger-soft" key={`required-${item}`}>
-                          Required: {item}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section === "customFields" && (
-            <div className="settings-section-v092 studio-settings-section-v272 people-profile-fields-admin-v495">
-              <div className="settings-panel-head-v092 studio-section-intro-v272"><div><h2>People profile fields</h2></div><ClusterButton type="button" variant="secondary" onClick={addPeopleProfileField} disabled={profileFieldDefinitions.length >= 30}>Add field</ClusterButton></div>
-              <div className="people-profile-field-list-v495">
-                {profileFieldDefinitions.map((field) => <div className="settings-card-v092 people-profile-field-row-v495" key={field.id}><div className="field"><label>Label</label><ClusterInput value={field.label} onChange={(event) => updatePeopleProfileField(field.id, { label: event.target.value })} /></div><div className="field"><label>Key</label><ClusterInput value={field.id} onChange={(event) => updatePeopleProfileField(field.id, { id: studioSlug(event.target.value, field.id) })} /></div><div className="field"><label>Type</label><ClusterNativeSelect value={field.type} onChange={(event) => updatePeopleProfileField(field.id, { type: event.target.value as typeof field.type })}>{CLUSTER_PROFILE_FIELD_TYPES.map((type) => <option key={type} value={type}>{type === "multi_select" ? "Multi-select" : type === "url" ? "URL" : `${type.slice(0, 1).toUpperCase()}${type.slice(1)}`}</option>)}</ClusterNativeSelect></div><div className="field"><label>Visibility</label><ClusterNativeSelect value={field.visibility || "studio"} onChange={(event) => updatePeopleProfileField(field.id, { visibility: event.target.value as NonNullable<typeof field.visibility> })}>{CLUSTER_PROFILE_FIELD_VISIBILITIES.map((visibility) => <option key={visibility} value={visibility}>{visibility === "studio" ? "Studio" : visibility === "managers" ? "Managers" : "Private"}</option>)}</ClusterNativeSelect></div>{["select", "multi_select"].includes(field.type) && <div className="field span-2"><label>Options</label><ClusterInput value={(field.options || []).join(", ")} onChange={(event) => updatePeopleProfileField(field.id, { options: event.target.value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 40) })} placeholder="Option A, Option B" /></div>}<label className="studio-inline-check-v272"><ClusterInput type="checkbox" checked={Boolean(field.required)} onChange={(event) => updatePeopleProfileField(field.id, { required: event.target.checked })} /> Required</label><ClusterButton type="button" size="compact" onClick={() => removePeopleProfileField(field.id)}>Remove</ClusterButton></div>)}
-                {!profileFieldDefinitions.length && <div className="settings-card-v092"><strong>No Studio-specific profile fields</strong></div>}
-              </div>
-            </div>
-          )}
-
-
-          {section === "customFields" && (
-            <div className="settings-section-v092 studio-custom-fields-v195">
-              <div className="settings-panel-head-v092">
-                <h2>Custom fields</h2>
-                
-              </div>
-              <CustomFieldDefinitionsPanel />
-            </div>
-          )}
-
-          {section === "automations" && (
-            <div className="settings-section-v092 studio-automations-v195">
-              <div className="settings-panel-head-v092">
-                <h2>Automation rules</h2>
-              </div>
-              <AutomationRulesPanel />
-            </div>
-          )}
-
-          {section === "versioning" && <div className="settings-section-v092 studio-versioning-v535"><VersioningAdminPage embedded /></div>}
-
-          {section === "automations" && (
-            <div className="settings-section-v092 studio-settings-workflow-v166">
-              <div className="settings-panel-head-v092">
-                <h2>Workflow policy</h2>
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Project governance</h3>
-                    <span>studio-owned by default</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <div className="hint-box slim">Internal projects belong to the studio. External projects require a named owner for client or partner accountability.</div>
-                    <div className="field">
-                      <label>External owner field label</label>
-                      <ClusterInput value={settings.studioExternalOwnerFieldLabel || "External project owner"} onChange={(e) => patch("studioExternalOwnerFieldLabel", e.target.value)} placeholder="External project owner" />
-                    </div>
-                    <div className="info-row">
-                      <span>External owner requirement</span>
-                      <strong>{settings.studioExternalProjectOwnerRequired !== false ? "Always required" : "Required"}</strong>
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>External review</h3>
-                    <span>Partner handoff tag</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <div className="field">
-                      <label>External review label</label>
-                      <ClusterInput value={settings.studioExternalReviewLabel || "external-review"} onChange={(e) => patch("studioExternalReviewLabel", e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>Archive after days</label>
-                      <NumberStepper min={30} max={730} value={settings.studioArchiveAfterDays || 180} onValueChange={(value) => patch("studioArchiveAfterDays", Number(value || 180))} ariaLabel="Archive after days" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section === "builds" && (
-            <div className="settings-section-v092 studio-settings-builds-v166">
-              <div className="settings-panel-head-v092">
-                <h2>Builds & releases</h2>
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Release defaults</h3>
-                    <span>{settings.studioReleaseChannel || "internal"}</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Release channel</label>
-                      <ClusterNativeSelect value={settings.studioReleaseChannel || "internal"} onChange={(e) => patch("studioReleaseChannel", e.target.value as Settings["studioReleaseChannel"])}>
-                        <option value="internal">Internal</option>
-                        <option value="alpha">Alpha</option>
-                        <option value="beta">Beta</option>
-                        <option value="public">Public</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Versioning scheme</label>
-                      <ClusterNativeSelect value={settings.studioVersioningScheme || "semver"} onChange={(e) => patch("studioVersioningScheme", e.target.value as Settings["studioVersioningScheme"])}>
-                        <option value="semver">Semantic versioning</option>
-                        <option value="date">Date-based</option>
-                        <option value="milestone">Milestone-based</option>
-                        <option value="custom">Custom</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Default build profile</label>
-                      <ClusterNativeSelect value={settings.defaultBuildProfileKey || "generic"} onChange={(e) => patch("defaultBuildProfileKey", e.target.value)}>
-                        {BUILD_PLATFORM_PROFILES.map((profile) => (
-                          <option key={profile.key} value={profile.key}>
-                            {profile.label}
-                          </option>
-                        ))}
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Retention days</label>
-                      <NumberStepper min={1} max={365} value={settings.studioBuildRetentionDays || 30} onValueChange={(value) => patch("studioBuildRetentionDays", Number(value || 30))} ariaLabel="Build retention days" />
-                    </div>
-                    <div className="field span-2">
-                      <label>Artifact naming pattern</label>
-                      <ClusterInput value={settings.studioArtifactNamingPattern || "{project}-{version}-{platform}"} onChange={(e) => patch("studioArtifactNamingPattern", e.target.value)} placeholder="{project}-{version}-{platform}" />
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Profile preview</h3>
-                    <span>{defaultBuildProfile?.label || "Generic"}</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <div className="info-row">
-                      <span>Fallback</span>
-                      <strong>{settings.defaultBuildProfileKey || "generic"}</strong>
-                    </div>
-                    <div className="info-row">
-                      <span>Channel</span>
-                      <strong>{settings.studioReleaseChannel || "internal"}</strong>
-                    </div>
-                    <div className="info-row">
-                      <span>Pattern</span>
-                      <strong>{settings.studioArtifactNamingPattern || "{project}-{version}-{platform}"}</strong>
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Release discipline</h3>
-                    <span>Keep project folders consistent and easy to identify</span>
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Build status pipeline</h3>
-                    <span>Studio-wide statuses</span>
-                  </div>
-                  <div className="field">
-                    <label>Status list</label>
-                    <ClusterTextarea value={settings.studioBuildStatusesCsv || DEFAULT_BUILD_STATUSES.join(", ")} onChange={(e) => patch("studioBuildStatusesCsv", e.target.value)} />
-                  </div>
-                  <div className="chip-row">
-                    {(settings.studioBuildStatusesCsv || DEFAULT_BUILD_STATUSES.join(", "))
-                      .split(",")
-                      .map((item) => item.trim())
-                      .filter(Boolean)
-                      .map((item) => (
-                        <span className="soft-pill" key={item}>
-                          {item}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Build numbering & checklist</h3>
-                    <span>Keep project artifacts organized and traceable</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Build number pattern</label>
-                      <ClusterInput value={settings.studioBuildNumberPattern || "{project}-{date}-{count}"} onChange={(e) => patch("studioBuildNumberPattern", e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>Failure policy</label>
-                      <ClusterNativeSelect value={settings.studioBuildFailurePolicy || "auto-ticket"} onChange={(e) => patch("studioBuildFailurePolicy", e.target.value as Settings["studioBuildFailurePolicy"])}>
-                        <option value="manual-review">Manual review</option>
-                        <option value="auto-ticket">Auto-create ticket</option>
-                        <option value="block-release">Block release</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Artifact storage</label>
-                      <ClusterNativeSelect value={settings.studioArtifactStoragePolicy || "hybrid"} onChange={(e) => patch("studioArtifactStoragePolicy", e.target.value as Settings["studioArtifactStoragePolicy"])}>
-                        <option value="local">Local uploads</option>
-                        <option value="linked">Linked artifacts</option>
-                        <option value="external">External storage</option>
-                        <option value="hybrid">Hybrid</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>CI provider</label>
-                      <ClusterNativeSelect value={settings.studioCiProvider || "none"} onChange={(e) => patch("studioCiProvider", e.target.value as Settings["studioCiProvider"])}>
-                        <option value="none">None</option>
-                        <option value="github">GitHub Actions</option>
-                        <option value="gitea">Gitea</option>
-                        <option value="jenkins">Jenkins</option>
-                        <option value="custom">Custom</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field span-2">
-                      <label>Build checklist</label>
-                      <ClusterTextarea value={settings.studioBuildChecklistCsv || ""} onChange={(e) => patch("studioBuildChecklistCsv", e.target.value)} placeholder="Branch selected, Version set, Artifact attached" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section === "qa" && (
-            <div className="settings-section-v092 studio-settings-qa-v166">
-              <div className="settings-panel-head-v092">
-                <h2>QA gates</h2>
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Release gate policy</h3>
-                    <span>{settings.studioQaGateMode || "blocking"}</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Gate mode</label>
-                      <ClusterNativeSelect value={settings.studioQaGateMode || "blocking"} onChange={(e) => patch("studioQaGateMode", e.target.value as Settings["studioQaGateMode"])}>
-                        <option value="advisory">Advisory</option>
-                        <option value="blocking">Blocking</option>
-                        <option value="release-only">Release only</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field">
-                      <label>Default bug severity</label>
-                      <ClusterNativeSelect value={settings.studioBugSeverityDefault || "medium"} onChange={(e) => patch("studioBugSeverityDefault", e.target.value as Settings["studioBugSeverityDefault"])}>
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="critical">Critical</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <label className="tool-check">
-                      <ClusterInput type="checkbox" checked={settings.studioQaRequired ?? true} onChange={(e) => patch("studioQaRequired", e.target.checked)} /> Require QA before release
-                    </label>
-                    <label className="tool-check">
-                      <ClusterInput type="checkbox" checked={settings.studioApprovalRequired ?? true} onChange={(e) => patch("studioApprovalRequired", e.target.checked)} /> Require approval sign-off
-                    </label>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Risk threshold</h3>
-                    <span>{settings.studioRiskThreshold || "medium"}</span>
-                  </div>
-                  <div className="field">
-                    <label>Default release risk threshold</label>
-                    <ClusterNativeSelect value={settings.studioRiskThreshold || "medium"} onChange={(e) => patch("studioRiskThreshold", e.target.value as Settings["studioRiskThreshold"])}>
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                    </ClusterNativeSelect>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Gate summary</h3>
-                    <span>{settings.studioQaRequired ? "QA required" : "QA optional"}</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <div className="info-row">
-                      <span>Approval</span>
-                      <strong>{settings.studioApprovalRequired ? "Required" : "Optional"}</strong>
-                    </div>
-                    <div className="info-row">
-                      <span>Severity</span>
-                      <strong>{settings.studioBugSeverityDefault || "medium"}</strong>
-                    </div>
-                    <div className="info-row">
-                      <span>Mode</span>
-                      <strong>{settings.studioQaGateMode || "blocking"}</strong>
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>QA checklist templates</h3>
-                    <span>Release verification steps</span>
-                  </div>
-                  <div className="field">
-                    <label>Default checklist</label>
-                    <ClusterTextarea value={settings.studioQaChecklistCsv || DEFAULT_QA_CHECKLIST.join(", ")} onChange={(e) => patch("studioQaChecklistCsv", e.target.value)} />
-                  </div>
-                  <div className="chip-row">
-                    {(settings.studioQaChecklistCsv || DEFAULT_QA_CHECKLIST.join(", "))
-                      .split(",")
-                      .map((item) => item.trim())
-                      .filter(Boolean)
-                      .map((item) => (
-                        <span className="soft-pill" key={item}>
-                          {item}
-                        </span>
-                      ))}
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Severity, categories, and matrix</h3>
-                    <span>{settings.studioQaRequiredPasses || 1} pass minimum</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Severity levels</label>
-                      <ClusterTextarea value={settings.studioQaSeverityLevelsCsv || DEFAULT_QA_SEVERITIES.join(", ")} onChange={(e) => patch("studioQaSeverityLevelsCsv", e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>Bug categories</label>
-                      <ClusterTextarea value={settings.studioQaBugCategoriesCsv || DEFAULT_QA_CATEGORIES.join(", ")} onChange={(e) => patch("studioQaBugCategoriesCsv", e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>Required QA passes</label>
-                      <NumberStepper min={0} max={10} value={settings.studioQaRequiredPasses || 1} onValueChange={(value) => patch("studioQaRequiredPasses", Number(value || 1))} ariaLabel="Required QA passes" />
-                    </div>
-                    <div className="field">
-                      <label>Known issue policy</label>
-                      <ClusterNativeSelect value={settings.studioQaKnownIssuePolicy || "requires-waiver"} onChange={(e) => patch("studioQaKnownIssuePolicy", e.target.value as Settings["studioQaKnownIssuePolicy"])}>
-                        <option value="allow-with-note">Allow with note</option>
-                        <option value="requires-waiver">Requires waiver</option>
-                        <option value="block-release">Block release</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="field span-2">
-                      <label>Default test matrix</label>
-                      <ClusterTextarea value={settings.studioQaTestMatrixCsv || "Windows, Linux, Server, Client, Multiplayer, Install"} onChange={(e) => patch("studioQaTestMatrixCsv", e.target.value)} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section === "defaults" && (
-            <div className="settings-section-v092">
-              <div className="settings-panel-head-v092">
-                <h2>Starter assets</h2>
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Created with each project</h3>
-                    <span>{starterCount}/2 enabled</span>
-                  </div>
-                  <div className="studio-toggle-stack-v163">
-                    <label className="tool-check">
-                      <ClusterInput type="checkbox" checked={settings.defaultCreateStarterBoard ?? true} onChange={(e) => patch("defaultCreateStarterBoard", e.target.checked)} /> Starter board
-                    </label>
-                    <label className="tool-check">
-                      <ClusterInput type="checkbox" checked={settings.defaultCreateStarterWhiteboard ?? true} onChange={(e) => patch("defaultCreateStarterWhiteboard", e.target.checked)} /> Starter whiteboard
-                    </label>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Starter naming</h3>
-                    <span>Project setup behavior</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <div className="field">
-                      <label>Starter board naming</label>
-                      <ClusterNativeSelect value={settings.defaultProjectBoardNameMode || "type"} onChange={(e) => patch("defaultProjectBoardNameMode", e.target.value as Settings["defaultProjectBoardNameMode"])}>
-                        <option value="type">Use preset board name</option>
-                        <option value="project">Use project name</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <div className="info-row">
-                      <span>Current preset board</span>
-                      <strong>{defaultPreset?.starterBoardName || "Starter board"}</strong>
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2">
-                  <div className="settings-card-head-v092">
-                    <h3>Default board columns</h3>
-                    <span>{defaultPreset?.label || "Generic"}</span>
-                  </div>
-                  <div className="chip-row">
-                    {(defaultPreset?.boardColumns || []).map((column) => (
-                      <span className="soft-pill" key={column}>
-                        {column}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          {section === "versioning" && <div className="settings-section-v092 studio-versioning-v535"><VersioningAdminPage /></div>}
 
           {section === "projectTypes" && (
             <div className="settings-section-v092 studio-project-types-v470">
@@ -2112,52 +1486,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             </div>
           )}
 
-          {section === "whiteboards" && (
-            <div className="settings-section-v092">
-              <div className="settings-panel-head-v092">
-                <h2>Whiteboard defaults</h2>
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Autosave</h3>
-                    <span>Draft persistence</span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Autosave seconds</label>
-                      <NumberStepper min={5} max={120} value={settings.whiteboardAutosaveSeconds || 20} onValueChange={(value) => patch("whiteboardAutosaveSeconds", Number(value || 20))} ariaLabel="Autosave seconds" />
-                    </div>
-                    <div className="field">
-                      <label>Notify on saves</label>
-                      <ClusterNativeSelect value={String(settings.notifyWhiteboardUpdates ?? false)} onChange={(e) => patch("notifyWhiteboardUpdates", e.target.value === "true")}>
-                        <option value="false">No</option>
-                        <option value="true">Yes</option>
-                      </ClusterNativeSelect>
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Default board size</h3>
-                    <span>
-                      {settings.whiteboardDefaultWidth || 1800} × {settings.whiteboardDefaultHeight || 950}
-                    </span>
-                  </div>
-                  <div className="two-col compact-fields-v092">
-                    <div className="field">
-                      <label>Width</label>
-                      <NumberStepper min={600} max={4000} value={settings.whiteboardDefaultWidth || 1800} onValueChange={(value) => patch("whiteboardDefaultWidth", Number(value || 1800))} ariaLabel="Default whiteboard width" />
-                    </div>
-                    <div className="field">
-                      <label>Height</label>
-                      <NumberStepper min={400} max={2400} value={settings.whiteboardDefaultHeight || 950} onValueChange={(value) => patch("whiteboardDefaultHeight", Number(value || 950))} ariaLabel="Default whiteboard height" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </SettingsWorkspaceShell>

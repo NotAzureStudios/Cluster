@@ -12,6 +12,7 @@ import { writePreferenceStorage } from "../../core/preference-storage";
 import { configureClusterSounds, installClusterUiSoundInteractions } from "../../core/cluster-sounds";
 import { setToastPosition } from "../../core/toasts";
 import { configureDateTimePreferences } from "../../core/date-time-preferences";
+import { PeopleFrame } from "../people/PeopleFrame";
 import { AdminFrame, ADMIN_FRAME_SCREENS } from "../admin/AdminFrame";
 import { isPeopleSettingsSection } from "../settings/studio-settings-state";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -73,7 +74,7 @@ import { PublicClusterCover } from "../auth/PublicClusterCover";
 import type { AuthConfig } from "../auth/AuthScreens";
 import { authenticatedEntryScreen, entryStepFor } from "../auth/AuthenticatedEntryGate";
 import { StudioPolicyGate } from "../legal/StudioPolicyGate";
-import { type ToolKey } from "../admin/AdminToolControls";
+import type { ClusterAdminConfigurableToolId as ToolKey } from "@cluster/shared";
 import { isStandaloneToolRoute, StandaloneToolRoute } from "./modules/application-standalone-tool-registry";
 import { CalendarPage, ChangelogPage, PublicLegalPage, PublicSharePage } from "./application-entrypoints";
 import { publicLegalDocument } from "../legal/public-legal-path";
@@ -86,7 +87,7 @@ import { canUseProject, getProjectPermission } from "../projects/project-access-
 import { MAX_PROJECT_TABS, THEME_STORAGE_KEY, applyCustomization, applyTheme, getStoredTheme, userPreferencesFromUser } from "./modules/application-shell-runtime";
 import { openSharedCreate } from "../create/shared-create-handoff";
 import { clearIncompatibleRouteContext, clearProjectSwitchRouteContext, nextOpenProjectTabs } from "./modules/project-tab-workspace";
-import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyMyRecordsPage, LazyDownloadsPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyChatDock, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolInfrastructurePage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
+import { LazyAccountSettingsPage, LazyActivityPage, LazyAdminPage, LazyBoardPage, LazyBuildsFoldedIntoProjectsPage, LazyCommandPalette, LazyClusterHelpDialog, LazyDesktopPresencePublisher, LazyDesktopWorkspacePage, LazyTransfersPage, LazyMyRecordsPage, LazyDownloadsPage, LazyDashboard, LazyLibraryPage, LazyMyWorkPage, LazyChatPage, LazyChatDock, LazyContactsPage, LazyNotificationCenterPage, LazyPacketsPage, LazyProfilesPage, LazyAdminUsersPage, LazyProjectDetailRoute, LazyProjectTabsBar, LazyProjectsRoute, LazyQAFoldedIntoProjectsPage, LazyQuickCreateDrawer, LazyServerConfigPage, LazySetupWizard, LazySignedOutKioskPage, LazyStudioSettingsPage, LazyTicketsPage, LazyTicketSystemPage, LazyTimePage, LazyTimelinePage, LazyToolsAdminPage, LazyWhiteboardPage } from "./modules/application-lazy-workspaces";
 import { toolConfigSettingsPatch } from "./modules/tool-config-settings";
 import { Sidebar } from "./modules/ApplicationSidebar";
 
@@ -154,6 +155,10 @@ export default function App() {
   function adminFramed(node: ReactNode, framed = true) {
     if (!framed || !user?.isAdmin) return node;
     return <AdminFrame screen={screen} section={routeSection} onNavigate={(next, section) => void setScreen(next as AppScreen, section ? { section } : {})}>{node}</AdminFrame>;
+  }
+  function peopleFramed(node: ReactNode) {
+    if (!user?.isAdmin || resourceWindow) return node;
+    return <PeopleFrame section={routeSection} onNavigate={(section) => void setScreen("people", { section })}>{node}</PeopleFrame>;
   }
   async function setScreen(next: AppScreen, options: { section?: string | null; subsection?: string | null } = {}) {
     // Explicit navigation supersedes any outstanding asynchronous Back/Forward
@@ -1443,7 +1448,7 @@ export default function App() {
             if (!await copyClusterText(window.location.href)) throw new Error("Clipboard access was denied.");
           }} workingLabel="Copying…" successLabel="Copied" errorLabel="Copy failed">Copy link</ClusterActionButton>
         </nav>}
-        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || (screen === "people" && (routeSection === "admin" || routeSection === "account" || isPeopleSettingsSection(routeSection))))) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
+        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || screen === "people")) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
           <ClusterButton type="button" className="" onClick={openContextualParent} variant="quiet" size="compact">
             <ClusterIcon name="chevron-left" />
             <span>{contextualParentLabel}</span>
@@ -1473,7 +1478,7 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={<ScreenLoadingState screen={screen} />}>
-        {screen === "people" && isPeopleSettingsSection(routeSection) && activeUser.isAdmin ? adminFramed(
+        {screen === "people" && isPeopleSettingsSection(routeSection) && activeUser.isAdmin ? peopleFramed(
           <LazyStudioSettingsPage
             scope="people"
             currentUser={user}
@@ -1500,12 +1505,12 @@ export default function App() {
               applyCustomization(settings, user.personalAccentColor);
             }}
           />
-        ) : screen === "people" && routeSection === "admin" && activeUser.isAdmin ? adminFramed(<LazyFeatureBoundary label="Users"><LazyAdminUsersPage currentUser={activeUser} startCreating={routeSubsection === "create"} onOpenPerson={(id) => {
+        ) : screen === "people" && routeSection === "admin" && activeUser.isAdmin ? peopleFramed(<LazyFeatureBoundary label="Users"><LazyAdminUsersPage currentUser={activeUser} startCreating={routeSubsection === "create"} onOpenPerson={(id) => {
           const url = new URL(window.location.href);
           url.searchParams.set("inspect", `person:${id}`);
           window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
           void setScreen("people", { section: "account" });
-        }} /></LazyFeatureBoundary>) : screen === "people" && adminFramed(<LazyFeatureBoundary label="People"><section className={`people-unified-workspace-v535 ${routeSection === "account" && activeUser.isAdmin ? "is-admin-mode" : "is-directory-mode"}`}><LazyProfilesPage currentUser={activeUser} projects={visibleProjects} onReloadProjects={() => loadProjects(true)} onOpenProject={openProject} onEditProfile={() => { setSettingsInitialSection("profile"); void setScreen("settings", { section: "profile" }); }} adminMode={routeSection === "account" && activeUser.isAdmin} onBack={routeSection === "account" ? () => { const url = new URL(window.location.href); url.searchParams.delete("inspect"); window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`); void setScreen("people", { section: "admin" }); } : undefined} onCreateAccount={activeUser.isAdmin ? () => void setScreen("people", { section: "admin", subsection: "create" }) : undefined} /></section></LazyFeatureBoundary>, routeSection === "account")}
+        }} /></LazyFeatureBoundary>) : screen === "people" && peopleFramed(<LazyFeatureBoundary label="People"><section className={`people-unified-workspace-v535 ${routeSection === "account" && activeUser.isAdmin ? "is-admin-mode" : "is-directory-mode"}`}><LazyProfilesPage currentUser={activeUser} projects={visibleProjects} onReloadProjects={() => loadProjects(true)} onOpenProject={openProject} onEditProfile={() => { setSettingsInitialSection("profile"); void setScreen("settings", { section: "profile" }); }} adminMode={routeSection === "account" && activeUser.isAdmin} onBack={routeSection === "account" ? () => { const url = new URL(window.location.href); url.searchParams.delete("inspect"); window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`); void setScreen("people", { section: "admin" }); } : undefined} onCreateAccount={activeUser.isAdmin ? () => void setScreen("people", { section: "admin", subsection: "create" }) : undefined} /></section></LazyFeatureBoundary>)}
         {screen === "dashboard" && (
           <LazyDashboard
             key={activeUser.id}
@@ -1699,7 +1704,7 @@ export default function App() {
           section: routeSection,
           onSectionChange: (section) => { if (section !== routeSection) void setScreen(screen, { section }); },
         }} />, ADMIN_FRAME_SCREENS.includes(screen))}
-        {screen === "toolInfrastructure" && user.isAdmin && adminFramed(<LazyToolInfrastructurePage projects={projects} settings={appSettings} initialSection={routeSection} />)}
+        {screen === "toolInfrastructure" && user.isAdmin && adminFramed(<LazyToolsAdminPage projects={projects} section={routeSection} onSectionChange={(next) => void setScreen("toolInfrastructure", { section: next })} />)}
         {screen === "admin" && user.isAdmin && adminFramed(
           <LazyAdminPage
             projects={projects}

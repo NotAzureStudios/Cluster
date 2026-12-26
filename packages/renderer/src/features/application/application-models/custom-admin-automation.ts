@@ -68,7 +68,7 @@ export type VersionSnapshotRecord = {
 
 export type CustomFieldValueRecord = ClusterCustomFieldValue & { updatedAt: string };
 
-export type StudioSettingsSection = "identity" | "privacy" | "kiosk" | "studioSystems" | "departments" | "roles" | "lifecycle" | "defaults" | "projectTypes" | "customFields" | "whiteboards" | "builds" | "versioning" | "qa" | "automations";
+export type StudioSettingsSection = "identity" | "home" | "policies" | "privacy" | "kiosk" | "departments" | "roles" | "access" | "lifecycle" | "defaults" | "projectTypes" | "customFields" | "versioning" | "automations" | "packages";
 
 export type ServerConfigSection = "network" | "domains" | "security" | "storage" | "performance" | "maintenance";
 

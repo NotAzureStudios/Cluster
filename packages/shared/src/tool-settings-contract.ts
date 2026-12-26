@@ -1,5 +1,6 @@
 /**
- * Canonical persisted Studio setting keys for the six Tool Infrastructure editors.
+ * Canonical persisted Studio setting keys for the Tools page. Every field here is
+ * read by something: a setting nothing reads isn't offered.
  * Tool-level controls that share Studio authority are explicitly named here.
  * A tool must never dynamically synthesize storage keys from user input.
  */
@@ -7,14 +8,15 @@ import type { ClusterAdminConfigurableToolId } from "./cluster-manifest.js";
 
 export type ClusterSettingPrecondition = { exists: boolean; value?: unknown };
 export const CLUSTER_TOOL_SETTING_KEYS: Readonly<Record<ClusterAdminConfigurableToolId, Readonly<Record<string, string>>>> = {
-      timeline: { enabled: "timelineEnabled", defaultView: "timelineDefaultView", includeCalendar: "timelineIncludeCalendar", includeDueDates: "timelineIncludeDueDates", includeSchedule: "timelineIncludeSchedule", allowManualItems: "timelineAllowManualItems", allowComments: "timelineAllowComments", allowExports: "timelineAllowExports", defaultRangeDays: "timelineDefaultRangeDays", maxRangeDays: "timelineMaxRangeDays", maxItemsPerPage: "timelineMaxItemsPerPage", milestoneCadence: "studioDefaultMilestoneCadence", statusReportCadence: "studioStatusReportCadence" },
-      tickets: { enabled: "ticketsEnabled", defaultQueue: "ticketsDefaultQueue", requireProject: "ticketsRequireProject", autoAssignCreator: "ticketsAutoAssignCreator", allowAttachments: "ticketsAllowAttachments", attachmentLimitMb: "ticketsAttachmentLimitMb", requireAssigneeOnClose: "ticketsRequireAssigneeOnClose", defaultPriority: "ticketsDefaultPriority", slaHours: "ticketsSlaHours", autoArchiveDays: "ticketsAutoArchiveDays" },
-      calendar: { enabled: "calendarEnabled", defaultView: "calendarDefaultView", weekStartsMonday: "calendarWeekStartsMonday", includeDueCards: "calendarIncludeDueCards", allowRecurring: "calendarAllowRecurring", conflictWarnings: "calendarConflictWarnings", allowExternalGuests: "calendarAllowExternalGuests", defaultDurationMinutes: "calendarDefaultDurationMinutes", maximumDurationHours: "calendarMaximumDurationHours", minimumNoticeMinutes: "calendarMinimumNoticeMinutes" },
-      scheduler: { enabled: "schedulerEnabled", defaultView: "schedulerDefaultView", defaultBillable: "schedulerDefaultBillable", billableProjectIds: "schedulerBillableProjectIds", billableCategories: "schedulerBillableCategories", overtimeHours: "schedulerOvertimeHours", autoCloseHours: "schedulerAutoCloseHours", allowSelfEdits: "schedulerAllowSelfEdits", allowSelfDelete: "schedulerAllowSelfDelete", allowManualEntries: "schedulerAllowManualEntries", allowScheduleSelfEdits: "schedulerAllowScheduleSelfEdits", allowScheduleSelfDelete: "schedulerAllowScheduleSelfDelete", resourcePlanningEnabled: "schedulerResourcePlanningEnabled", conflictWarnings: "schedulerConflictWarnings", calendarMirrorDefault: "schedulerCalendarMirrorDefault", requireProject: "schedulerRequireProject", editWindowDays: "schedulerEditWindowDays", lockAfterDays: "schedulerLockAfterDays", roundingMinutes: "schedulerRoundingMinutes", minimumBreakMinutes: "schedulerMinimumBreakMinutes", timezone: "studioTimezone", workingDaysCsv: "studioWorkingDaysCsv", workdayStart: "studioWorkdayStart", workdayEnd: "studioWorkdayEnd" },
-      library: { enabled: "libraryEnabled", defaultLayout: "libraryDefaultLayout", showFilesInTree: "libraryShowFilesInTree", rootName: "studioLibraryRootName", createStarterFolder: "defaultCreateStarterLibrary", defaultLicense: "studioDefaultLicense", templatePolicy: "studioTemplatePolicy", tagPresetCsv: "tagPresetCsv", previewLimitMb: "libraryPreviewLimitMb", maxUploadMb: "libraryMaxUploadMb", modelPreviewMaxMb: "libraryModelPreviewMaxMb", thumbnailWidth: "libraryThumbnailWidth", thumbnailQuality: "libraryThumbnailQuality", allowExternalLinks: "libraryAllowExternalLinks", allowYoutube: "libraryAllowYoutube", allowModelPreviews: "libraryAllowModelPreviews", allowBlendPreviews: "libraryAllowBlendPreviews", desktopMountPolicy: "libraryDesktopMountPolicy", desktopMountIsolation: "libraryDesktopMountIsolation", sensitiveOfflineCachePolicy: "librarySensitiveOfflineCachePolicy", crossServerTransferPolicy: "libraryCrossServerTransferPolicy", desktopMountReadOnly: "libraryDesktopMountReadOnly" },
+      timeline: { enabled: "timelineEnabled", includeCalendar: "timelineIncludeCalendar", includeDueDates: "timelineIncludeDueDates", includeSchedule: "timelineIncludeSchedule" },
+      tickets: { enabled: "ticketsEnabled", requireProject: "ticketsRequireProject", autoAssignCreator: "ticketsAutoAssignCreator" },
+      calendar: { enabled: "calendarEnabled", defaultView: "calendarDefaultView", weekStartsMonday: "calendarWeekStartsMonday", includeDueCards: "calendarIncludeDueCards" },
+      scheduler: { enabled: "schedulerEnabled", defaultBillable: "schedulerDefaultBillable", billableProjectIds: "schedulerBillableProjectIds", billableCategories: "schedulerBillableCategories", autoCloseHours: "schedulerAutoCloseHours", allowManualEntries: "schedulerAllowManualEntries", resourcePlanningEnabled: "schedulerResourcePlanningEnabled", conflictWarnings: "schedulerConflictWarnings", calendarMirrorDefault: "schedulerCalendarMirrorDefault", requireProject: "schedulerRequireProject", timezone: "studioTimezone" },
+      library: { enabled: "libraryEnabled", tagPresetCsv: "tagPresetCsv", maxUploadMb: "libraryMaxUploadMb", modelPreviewMaxMb: "libraryModelPreviewMaxMb", allowExternalLinks: "libraryAllowExternalLinks", allowYoutube: "libraryAllowYoutube", allowModelPreviews: "libraryAllowModelPreviews", allowBlendPreviews: "libraryAllowBlendPreviews", desktopMountPolicy: "libraryDesktopMountPolicy", desktopMountIsolation: "libraryDesktopMountIsolation", sensitiveOfflineCachePolicy: "librarySensitiveOfflineCachePolicy", crossServerTransferPolicy: "libraryCrossServerTransferPolicy", desktopMountReadOnly: "libraryDesktopMountReadOnly" },
       packets: { enabled: "packetsEnabled", rootName: "packetsRootName", defaultView: "packetsDefaultView", showDescriptions: "packetsShowDescriptions", allowYoutube: "packetsAllowYoutube", allowPdf: "packetsAllowPdf", allowExternalLinks: "packetsAllowExternalLinks", featuredLimit: "packetsFeaturedLimit" },
-      youtube: { enabled: "youtubeEnabled", defaultDays: "youtubeDefaultDays" },
-      contacts: { enabled: "contactsEnabled", allowShared: "contactsAllowShared" }
+      youtube: { enabled: "youtubeEnabled" },
+      contacts: { enabled: "contactsEnabled", allowShared: "contactsAllowShared" },
+      whiteboards: { enabled: "whiteboardsEnabled", defaultWidth: "whiteboardDefaultWidth", defaultHeight: "whiteboardDefaultHeight" }
     };
 
 export function clusterToolSettingsPatch(tool: ClusterAdminConfigurableToolId, config: Record<string, unknown>): Record<string, unknown> {
@@ -35,21 +37,8 @@ export function clusterToolSettingKeys(tool: ClusterAdminConfigurableToolId): st
  * Keep this explicit until independently scoped overrides are implemented.
  */
 export const CLUSTER_LINKED_STUDIO_TOOL_FIELDS: Readonly<Partial<Record<ClusterAdminConfigurableToolId, Readonly<Record<string, string>>>>> = {
-  timeline: {
-    milestoneCadence: "Studio milestone cadence (Projects and reporting)",
-    statusReportCadence: "Studio status report cadence",
-  },
   scheduler: {
     timezone: "Studio timezone (Calendar and time reporting)",
-    workingDaysCsv: "Studio working days",
-    workdayStart: "Studio workday start",
-    workdayEnd: "Studio workday end",
-  },
-  library: {
-    rootName: "Studio Library root naming",
-    createStarterFolder: "Studio project starter Library policy",
-    defaultLicense: "Studio default content license",
-    templatePolicy: "Studio template policy",
   },
 };
 
@@ -133,83 +122,39 @@ export type ClusterToolFieldSpec =
 export const CLUSTER_TOOL_CONFIG_FIELDS = {
   timeline: {
     enabled: { kind: "boolean" },
-    defaultView: { kind: "enum", values: ["roadmap", "calendar", "list"] },
     includeCalendar: { kind: "boolean" },
     includeDueDates: { kind: "boolean" },
     includeSchedule: { kind: "boolean" },
-    allowManualItems: { kind: "boolean" },
-    allowComments: { kind: "boolean" },
-    allowExports: { kind: "boolean" },
-    defaultRangeDays: { kind: "number", integer: true, min: 1, max: 365 },
-    maxRangeDays: { kind: "number", integer: true, min: 7, max: 730 },
-    maxItemsPerPage: { kind: "number", integer: true, min: 50, max: 5000 },
-    milestoneCadence: { kind: "enum", values: ["weekly", "biweekly", "monthly", "custom"] },
-    statusReportCadence: { kind: "enum", values: ["off", "weekly", "biweekly", "monthly"] },
   },
   tickets: {
     enabled: { kind: "boolean" },
-    defaultQueue: { kind: "enum", values: ["all", "open", "urgent", "review"] },
     requireProject: { kind: "boolean" },
     autoAssignCreator: { kind: "boolean" },
-    allowAttachments: { kind: "boolean" },
-    attachmentLimitMb: { kind: "number", integer: true, min: 1, max: 2048 },
-    requireAssigneeOnClose: { kind: "boolean" },
-    defaultPriority: { kind: "enum", values: ["low", "normal", "high", "urgent"] },
-    slaHours: { kind: "number", integer: true, min: 1, max: 8760 },
-    autoArchiveDays: { kind: "number", integer: true, min: 0, max: 3650 },
   },
   calendar: {
     enabled: { kind: "boolean" },
     defaultView: { kind: "enum", values: ["agenda", "week", "month", "day"] },
     weekStartsMonday: { kind: "boolean" },
     includeDueCards: { kind: "boolean" },
-    allowRecurring: { kind: "boolean" },
-    conflictWarnings: { kind: "boolean" },
-    allowExternalGuests: { kind: "boolean" },
-    defaultDurationMinutes: { kind: "number", integer: true, min: 5, max: 1440 },
-    maximumDurationHours: { kind: "number", integer: true, min: 1, max: 720 },
-    minimumNoticeMinutes: { kind: "number", integer: true, min: 0, max: 10080 },
   },
   scheduler: {
     enabled: { kind: "boolean" },
-    defaultView: { kind: "enum", values: ["week", "schedule", "team"] },
     defaultBillable: { kind: "boolean" },
     billableProjectIds: { kind: "string-array", max: 5000 },
     billableCategories: { kind: "string-array", max: 100 },
-    overtimeHours: { kind: "number", min: 1, max: 168 },
     autoCloseHours: { kind: "number", min: 1, max: 72 },
-    allowSelfEdits: { kind: "boolean" },
-    allowSelfDelete: { kind: "boolean" },
     allowManualEntries: { kind: "boolean" },
-    allowScheduleSelfEdits: { kind: "boolean" },
-    allowScheduleSelfDelete: { kind: "boolean" },
     resourcePlanningEnabled: { kind: "boolean" },
     conflictWarnings: { kind: "boolean" },
     calendarMirrorDefault: { kind: "boolean" },
     requireProject: { kind: "boolean" },
-    editWindowDays: { kind: "number", integer: true, min: 0, max: 3650 },
-    lockAfterDays: { kind: "number", integer: true, min: 0, max: 3650 },
-    roundingMinutes: { kind: "number", integer: true, min: 1, max: 60 },
-    minimumBreakMinutes: { kind: "number", integer: true, min: 0, max: 240 },
     timezone: { kind: "string", min: 1, max: 100 },
-    workingDaysCsv: { kind: "string", min: 1, max: 200 },
-    workdayStart: { kind: "string", format: "HH:mm" },
-    workdayEnd: { kind: "string", format: "HH:mm" },
   },
   library: {
     enabled: { kind: "boolean" },
-    defaultLayout: { kind: "enum", values: ["grid", "list"] },
-    showFilesInTree: { kind: "boolean" },
-    rootName: { kind: "string", min: 1, max: 100 },
-    createStarterFolder: { kind: "boolean" },
-    defaultLicense: { kind: "string", max: 200 },
-    templatePolicy: { kind: "enum", values: ["optional", "recommended", "required"] },
     tagPresetCsv: { kind: "string", max: 5000 },
-    previewLimitMb: { kind: "number", integer: true, min: 8, max: 512 },
     maxUploadMb: { kind: "number", integer: true, min: 1, max: 4096 },
     modelPreviewMaxMb: { kind: "number", integer: true, min: 8, max: 4096 },
-    thumbnailWidth: { kind: "number", integer: true, min: 240, max: 1600 },
-    thumbnailQuality: { kind: "number", integer: true, min: 30, max: 100 },
     allowExternalLinks: { kind: "boolean" },
     allowYoutube: { kind: "boolean" },
     allowModelPreviews: { kind: "boolean" },
@@ -232,11 +177,15 @@ export const CLUSTER_TOOL_CONFIG_FIELDS = {
   },
   youtube: {
     enabled: { kind: "boolean" },
-    defaultDays: { kind: "enum", values: ["7", "28", "90"] },
   },
   contacts: {
     enabled: { kind: "boolean" },
     allowShared: { kind: "boolean" },
+  },
+  whiteboards: {
+    enabled: { kind: "boolean" },
+    defaultWidth: { kind: "number", integer: true, min: 600, max: 4000 },
+    defaultHeight: { kind: "number", integer: true, min: 400, max: 2400 },
   },
 } as const satisfies Readonly<Record<ClusterAdminConfigurableToolId, Readonly<Record<string, ClusterToolFieldSpec>>>>;
 
@@ -252,76 +201,45 @@ export function clusterToolNumericRange(tool: ClusterAdminConfigurableToolId, fi
 export function clusterResolveToolConfig(tool: ClusterAdminConfigurableToolId, settings: Record<string, any>): Record<string, any> {
     if (tool === "timeline") return {
       enabled: settings.timelineEnabled !== false,
-      defaultView: settings.timelineDefaultView || "roadmap",
       includeCalendar: settings.timelineIncludeCalendar !== false,
       includeDueDates: settings.timelineIncludeDueDates !== false,
-      includeSchedule: settings.timelineIncludeSchedule !== false,
-      allowManualItems: settings.timelineAllowManualItems !== false,
-      allowComments: settings.timelineAllowComments !== false,
-      allowExports: settings.timelineAllowExports !== false,
-      defaultRangeDays: settings.timelineDefaultRangeDays || 30,
-      maxRangeDays: settings.timelineMaxRangeDays || 180,
-      maxItemsPerPage: settings.timelineMaxItemsPerPage || 500,
-      milestoneCadence: settings.studioDefaultMilestoneCadence || "biweekly",
-      statusReportCadence: settings.studioStatusReportCadence || "weekly"
+      includeSchedule: settings.timelineIncludeSchedule !== false
     };
     if (tool === "tickets") return {
       enabled: settings.ticketsEnabled !== false,
-      defaultQueue: settings.ticketsDefaultQueue || "all",
       requireProject: Boolean(settings.ticketsRequireProject),
-      autoAssignCreator: settings.ticketsAutoAssignCreator !== false,
-      allowAttachments: settings.ticketsAllowAttachments !== false,
-      attachmentLimitMb: settings.ticketsAttachmentLimitMb || 64,
-      requireAssigneeOnClose: Boolean(settings.ticketsRequireAssigneeOnClose),
-      defaultPriority: settings.ticketsDefaultPriority || "normal",
-      slaHours: settings.ticketsSlaHours || 72,
-      autoArchiveDays: settings.ticketsAutoArchiveDays ?? 90
+      autoAssignCreator: settings.ticketsAutoAssignCreator !== false
     };
     if (tool === "calendar") return {
       enabled: settings.calendarEnabled !== false,
       defaultView: settings.calendarDefaultView || "agenda",
       weekStartsMonday: settings.calendarWeekStartsMonday !== false,
-      includeDueCards: settings.calendarIncludeDueCards !== false,
-      allowRecurring: settings.calendarAllowRecurring !== false,
-      conflictWarnings: settings.calendarConflictWarnings !== false,
-      allowExternalGuests: Boolean(settings.calendarAllowExternalGuests),
-      defaultDurationMinutes: settings.calendarDefaultDurationMinutes || 60,
-      maximumDurationHours: settings.calendarMaximumDurationHours || 24,
-      minimumNoticeMinutes: settings.calendarMinimumNoticeMinutes || 0
+      includeDueCards: settings.calendarIncludeDueCards !== false
     };
     if (tool === "scheduler") return {
       enabled: settings.schedulerEnabled !== false,
-      defaultView: settings.schedulerDefaultView || "week",
       defaultBillable: Boolean(settings.schedulerDefaultBillable),
       billableProjectIds: settings.schedulerBillableProjectIds || [],
       billableCategories: settings.schedulerBillableCategories || [],
-      overtimeHours: settings.schedulerOvertimeHours || 40,
       autoCloseHours: settings.schedulerAutoCloseHours || 16,
-      allowSelfEdits: settings.schedulerAllowSelfEdits === true,
-      allowSelfDelete: settings.schedulerAllowSelfDelete === true,
       allowManualEntries: settings.schedulerAllowManualEntries === true,
-      allowScheduleSelfEdits: settings.schedulerAllowScheduleSelfEdits === true,
-      allowScheduleSelfDelete: settings.schedulerAllowScheduleSelfDelete === true,
       resourcePlanningEnabled: settings.schedulerResourcePlanningEnabled !== false,
       conflictWarnings: settings.schedulerConflictWarnings !== false,
       calendarMirrorDefault: settings.schedulerCalendarMirrorDefault === true,
       requireProject: Boolean(settings.schedulerRequireProject),
-      editWindowDays: settings.schedulerEditWindowDays ?? 14,
-      lockAfterDays: settings.schedulerLockAfterDays ?? 30,
-      roundingMinutes: settings.schedulerRoundingMinutes || 1,
-      minimumBreakMinutes: settings.schedulerMinimumBreakMinutes || 0,
-      timezone: settings.studioTimezone || "America/New_York",
-      workingDaysCsv: settings.studioWorkingDaysCsv || "Mon, Tue, Wed, Thu, Fri",
-      workdayStart: settings.studioWorkdayStart || "09:00",
-      workdayEnd: settings.studioWorkdayEnd || "17:00"
+      timezone: settings.studioTimezone || "America/New_York"
     };
     if (tool === "contacts") return {
       enabled: settings.contactsEnabled !== false,
       allowShared: settings.contactsAllowShared !== false,
     };
+    if (tool === "whiteboards") return {
+      enabled: settings.whiteboardsEnabled !== false,
+      defaultWidth: settings.whiteboardDefaultWidth || 1800,
+      defaultHeight: settings.whiteboardDefaultHeight || 950,
+    };
     if (tool === "youtube") return {
-      enabled: settings.youtubeEnabled !== false,
-      defaultDays: String(settings.youtubeDefaultDays || "28"),
+      enabled: settings.youtubeEnabled !== false
     };
     if (tool === "packets") return {
       enabled: settings.packetsEnabled !== false,
@@ -335,18 +253,9 @@ export function clusterResolveToolConfig(tool: ClusterAdminConfigurableToolId, s
     };
     return {
       enabled: settings.libraryEnabled !== false,
-      defaultLayout: settings.libraryDefaultLayout || "grid",
-      showFilesInTree: Boolean(settings.libraryShowFilesInTree),
-      rootName: settings.studioLibraryRootName || "Studio Library",
-      createStarterFolder: settings.defaultCreateStarterLibrary !== false,
-      defaultLicense: settings.studioDefaultLicense || "Internal use",
-      templatePolicy: settings.studioTemplatePolicy || "recommended",
       tagPresetCsv: settings.tagPresetCsv || "",
-      previewLimitMb: settings.libraryPreviewLimitMb || 64,
       maxUploadMb: settings.libraryMaxUploadMb || settings.uploadLimitMb || 512,
       modelPreviewMaxMb: settings.libraryModelPreviewMaxMb || 512,
-      thumbnailWidth: settings.libraryThumbnailWidth || 480,
-      thumbnailQuality: settings.libraryThumbnailQuality ?? 84,
       allowExternalLinks: settings.libraryAllowExternalLinks !== false,
       allowYoutube: settings.libraryAllowYoutube !== false,
       allowModelPreviews: settings.libraryAllowModelPreviews !== false,

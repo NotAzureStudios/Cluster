@@ -31,11 +31,8 @@ await test('linked Studio settings explicitly name owner and saved key', () => {
       assert.equal(clusterToolSettingAuthority(tool,name).scope,'studio');
     }
 });
-await test('Tool Configuration warns about settings shared across the Studio',()=>{
-  const ui=src('packages/renderer/src/features/admin/AdminToolControls.tsx');
-  assert.match(ui,/linkedStudioSettings/);
-  assert.match(ui,/Studio-wide change:/);
-  assert.match(ui,/Linked Studio defaults:/);
+await test('Tools says which settings reach past the tool',()=>{
+  assert.match(src('packages/renderer/src/features/admin/ToolsAdminPage.tsx'),/Used everywhere, not just here\./);
 });
 await test('database changes notify owned runtime regardless of tool or Studio settings writer',()=>{
   const service=src('apps/server/src/app/server-services-settings-integrations.ts');

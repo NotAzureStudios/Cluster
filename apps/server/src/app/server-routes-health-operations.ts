@@ -356,7 +356,7 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
 
   const performanceHistory = createPerformanceHistory(() => {
     const requests = runtimeTelemetry.snapshot().requests, queries = databaseDiagnostics.snapshot();
-    return { requestP95Ms: requests?.p95Ms, databaseP95Ms: queries?.p95Ms, totalRequests: requests?.total };
+    return { requestP95Ms: runtimeTelemetry.recent().p95Ms, databaseP95Ms: queries?.p95Ms, totalRequests: requests?.total };
   });
   app.addHook("onClose", async () => performanceHistory.stop());
   app.get("/api/admin/operations/performance", async (request, reply) => {
@@ -383,6 +383,7 @@ export function registerHealthOperationsRoutes(deps: ServerRouteRegistrationDeps
       version: CLUSTER_VERSION,
       generatedAt: new Date().toISOString(),
       history: performanceHistory.points(),
+      recent: runtimeTelemetry.recent(),
       runtime,
       databaseQueries,
       gpu,

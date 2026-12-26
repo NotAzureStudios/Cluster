@@ -368,7 +368,6 @@ export type Settings = {
   studioWorkdayEnd?: string;
   studioExternalProjectOwnerRequired?: boolean;
   studioExternalOwnerFieldLabel?: string;
-  studioProjectCodePrefix?: string;
   studioDefaultMilestoneCadence?: "weekly" | "biweekly" | "monthly" | "custom";
   studioStatusReportCadence?: "off" | "weekly" | "biweekly" | "monthly";
   studioReleaseChannel?: "internal" | "alpha" | "beta" | "public";

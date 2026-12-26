@@ -12,7 +12,6 @@ const shared = read('packages/shared/src/cluster-manifest.ts');
 const application = read('packages/renderer/src/features/application/ClusterApplication.tsx');
 const settings = read('packages/renderer/src/features/settings/StudioSettingsPage.tsx');
 const state = read('packages/renderer/src/features/settings/studio-settings-state.ts');
-const systems = read('packages/renderer/src/features/settings/StudioSystemsSettingsSection.tsx');
 const gallery = read('packages/renderer/src/features/projects/ProjectsPage.tsx');
 const card = read('packages/renderer/src/features/projects/ProjectPortfolioItem.tsx');
 const overview = read('packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx');
@@ -22,14 +21,10 @@ assert.match(shared, /ClusterAppNavigationIcon[^\n]*"inventory"/);
 // The sidebar has one Admin entry; Studio Settings owns its section list.
 assert.match(sidebar, /section\.id === "administration"[\s\S]*?navigate\("admin"\)/);
 // Studio settings pages are listed once, by group, in STUDIO_SETTINGS_GROUPS. Domains live in Server settings.
-for (const section of ['customFields','projectTypes','automations','studioSystems']) assert.match(state, new RegExp(`STUDIO_SETTINGS_GROUPS[\\s\\S]*?sections: \\[[^\\]]*"${section}"`));
-for (const tab of ['policies']) assert.match(systems, new RegExp(`initialTab === "${tab}"`));
+for (const section of ['customFields','projectTypes','automations','policies']) assert.match(state, new RegExp(`STUDIO_SETTINGS_GROUPS[\\s\\S]*?sections: \\[[^\\]]*"${section}"`));
 assert.match(application, /initialSubsection=\{routeSubsection\}/);
 // Section changes on Studio settings and the People pages each get a history entry.
 assert.match(application, /current !== next \|\| \(\(next === "studioSettings" \|\| peoplePageChange\)/);
-assert.match(systems, /initialTab/);
-assert.match(systems, /onTabChange\?\.\(value\)/);
-assert.match(settings, /section === "customFields" && \(\s*<div[^>]*people-profile-fields-admin/);
 assert.doesNotMatch(settings, /section === "people" && \(/);
 assert.doesNotMatch(state, /\{ key: "studioSystems", group: "Studio"/);
 assert.doesNotMatch(state, /\{ key: "people", group: "People & Access"/);
@@ -48,7 +43,7 @@ const modified = [
   'packages/renderer/src/features/application/modules/ApplicationSidebar.tsx',
   'packages/renderer/src/features/application/ClusterApplication.tsx',
   'packages/renderer/src/features/settings/StudioSettingsPage.tsx',
-  'packages/renderer/src/features/settings/StudioSystemsSettingsSection.tsx',
+  'packages/renderer/src/features/settings/StudioPoliciesPanel.tsx',
   'packages/renderer/src/features/projects/ProjectsPage.tsx',
   'packages/renderer/src/features/projects/ProjectPortfolioItem.tsx',
   'packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx',

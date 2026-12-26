@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../core/api";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
 import { ClusterButton } from "../../components/ClusterButton";
-import { SettingsStateChip } from "../../components/SettingsStateChip";
+import { SettingsStateChip, type SettingsStateTone } from "../../components/SettingsStateChip";
 import { runtimeStyle } from "../../core/runtime-style";
-import { refreshServerUpdateNotice } from "../../core/server-update-notice";
+import { formatRelativeTime } from "../../core/format";
+import { describeInstallTime, refreshServerUpdateNotice } from "../../core/server-update-notice";
 import "./server-update-controls.css";
 
 type ServerUpdateStatus = {
@@ -20,6 +21,11 @@ type ServerUpdateStatus = {
   step?: string;
   progress?: number;
   updatedAt?: string;
+  installed: string;
+  /** What the update feed last said; null until it's been asked. */
+  feed: { checkedAt: string; ok: boolean; newer: boolean; release: string | null; sequence: number } | null;
+  /** When a downloaded update installs by itself; null when that's off. */
+  installsAt: string | null;
 };
 
 const ACTIVE = ["staging", "queued", "installing"];
@@ -51,11 +57,21 @@ async function authorize(title: string, pinConfigured: boolean) {
     : requestSecurityPinSetup({ title: "Create security PIN", description: "Server updates need a security PIN.", purpose: "setup_for_apply_server_configuration" });
 }
 
+// Where each part of an update sits in the progress the updater reports.
+const STAGES = ["Download", "Prepare", "Back up", "Install", "Restart"];
+function stageOf(state: string, progress: number, restarting: boolean) {
+  if (restarting) return 4;
+  if (state === "queued") return 1;
+  if (state !== "installing") return state === "verified" ? 1 : 0;
+  return progress < 35 ? 1 : progress < 60 ? 2 : progress < 80 ? 3 : 4;
+}
+
+const FRESH = 10 * 60_000;
+
 /** Server updates: one action at a time, live progress, plain results.
  *  The Windows updater service verifies, backs up, installs and rolls back. */
 export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean; pinConfigured: boolean }) {
   const [status, setStatus] = useState<ServerUpdateStatus | null>(null);
-  const [available, setAvailable] = useState<ServerUpdateStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [restarting, setRestarting] = useState(false);
@@ -67,20 +83,17 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
       setRestarting(false);
       setStatus(data);
       return data;
-    } catch {
+    } catch (cause) {
       // While an install runs the Server restarts; keep waiting quietly.
       if (wasInstalling.current) setRestarting(true);
+      else setError((cause as { status?: number })?.status === 409 ? "This server is updated from the computer it runs on." : cause instanceof Error ? cause.message : "The update status couldn't be read.");
       return null;
     }
   }
 
-  // A staged release can be overtaken by a newer one: ask the feed, and offer
-  // the newer download instead of installing the old one.
+  // Opening the page asks the feed itself, so what it says is never old news.
   useEffect(() => { void refresh().then((data) => {
-    if (data?.state !== "verified") return;
-    void api<ServerUpdateStatus>("/api/admin/server-updates/check").then((latest) => {
-      if (latest.available && (latest.sequence || 0) > (data.sequence || 0)) setAvailable(latest);
-    }).catch(() => undefined);
+    if (data && !ACTIVE.includes(data.state) && (!data.feed || Date.now() - Date.parse(data.feed.checkedAt) > FRESH)) void check();
   }); }, []);
   useEffect(() => {
     const active = ACTIVE.includes(status?.state || "") || restarting;
@@ -97,13 +110,11 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
 
   async function check() {
     setBusy(true); setError("");
-    try {
-      const value = await api<ServerUpdateStatus>("/api/admin/server-updates/check");
-      setAvailable(value.available ? value : null);
-      if (!value.available) setError(value.message || "Cluster is up to date.");
-      await refresh();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Couldn't reach the update feed."); }
-    finally { setBusy(false); }
+    // The answer, or that there was none, comes back with the status.
+    try { await api("/api/admin/server-updates/check"); } catch { /* shown as "Couldn't check" */ }
+    await refresh();
+    refreshServerUpdateNotice();
+    setBusy(false);
   }
 
   async function download() {
@@ -112,8 +123,7 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
     setBusy(true); setError("");
     try {
       await api("/api/admin/server-updates/stage", { method: "POST", body: JSON.stringify({ securityPin: pin, confirmation: "DOWNLOAD SIGNED SERVER UPDATE" }) });
-      setStatus({ ok: true, state: "staging", message: "Downloading and verifying…" });
-      setAvailable(null);
+      setStatus((now) => now && { ...now, state: "staging", progress: 0, release: now.feed?.release || now.release });
       refreshServerUpdateNotice();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The download couldn't start."); }
     finally { setBusy(false); }
@@ -127,54 +137,63 @@ export function ServerUpdateControls({ owner, pinConfigured }: { owner: boolean;
     try {
       const result = await api<ServerUpdateStatus>("/api/admin/server-updates/install", { method: "POST", body: JSON.stringify({ securityPin: pin, confirmation: "INSTALL SIGNED SERVER UPDATE" }) });
       wasInstalling.current = true;
-      setStatus(result);
+      setStatus((now) => now && { ...now, ...result });
       refreshServerUpdateNotice();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The install couldn't start."); void refresh(); }
     finally { setBusy(false); }
   }
 
-  const state = status?.state || "idle";
+  if (!status) return <section className="panel server-update" aria-label="Server updates">
+    <header className="server-update__head"><h2>Server updates</h2></header>
+    <p className="server-update__note" role="status">{error || "Loading…"}</p>
+  </section>;
+  const { state, feed } = status;
   const installing = state === "queued" || state === "installing" || restarting;
-  const ready = (state === "verified" || (state === "recovered" && !status?.wentBack)) && status?.installSupported;
-  const tone = state === "installed" ? "success" : state === "recovered" && status?.wentBack ? "neutral" : state === "recovered" || state === "blocked" || state === "failed" ? "warning" : "neutral";
-  const wentBack = state === "recovered" && status?.wentBack;
-  const label = restarting ? "Restarting" : wentBack ? "Went back" : ({ installed: "Up to date", installing: "Installing", queued: "Starting", verified: "Ready to install", staging: "Downloading", recovered: "Rolled back", blocked: "Needs attention", failed: "Failed" } as Record<string, string>)[state] || "Updates";
-  const downloading = state === "staging" && Boolean(status?.progress);
-  const percent = restarting ? 85 : status?.progress || (state === "queued" ? 2 : 0);
+  const downloading = state === "staging";
+  const wentBack = state === "recovered" && status.wentBack === true;
+  const wrong = state === "blocked" || state === "failed" || (state === "recovered" && !wentBack);
+  const ready = (state === "verified" || (state === "recovered" && !wentBack)) && status.installSupported;
+  // A staged release can be overtaken by a newer one: offer that instead.
+  const newer = feed?.newer && (!["verified", "recovered"].includes(state) || feed.sequence > (status.sequence || 0)) ? feed.release : null;
+  const percent = restarting ? 85 : status.progress || 0;
+  const [label, tone]: [string, SettingsStateTone] = restarting ? ["Restarting", "info"] : installing ? ["Installing", "info"]
+    : downloading ? ["Downloading", "info"] : wrong ? [state === "recovered" ? "Rolled back" : state === "failed" ? "Failed" : "Needs attention", "warning"]
+    : wentBack ? ["Went back", "neutral"] : state === "verified" ? status.installSupported ? ["Ready to install", "info"] : ["Can't install", "warning"]
+    : newer ? ["Update available", "info"] : !feed ? [busy ? "Checking" : "Not checked", "neutral"] : feed.ok ? ["Up to date", "success"] : ["Couldn't check", "warning"];
+  const moving = installing || downloading;
+  const stage = stageOf(state, percent, restarting);
+  const facts: Array<[string, string]> = [
+    ["Installed", status.installed],
+    ["Newest", feed?.newer && feed.release ? feed.release : feed?.ok ? status.installed : "—"],
+    ["Checked", busy && !moving ? "Checking…" : feed ? formatRelativeTime(feed.checkedAt) : "—"],
+    [state === "verified" ? `Installs ${status.release}` : "Installs updates", status.installsAt ? describeInstallTime(status.installsAt) : "When you choose"],
+  ];
 
   return (
     <section className="panel server-update" aria-label="Server updates">
       <header className="server-update__head">
-        <div>
-          <h2>Server updates</h2>
-          <p className="muted tight">Installs automatically overnight. Install now any time.</p>
-        </div>
+        <h2>Server updates</h2>
         <SettingsStateChip tone={tone}>{label}</SettingsStateChip>
       </header>
+      <dl className="server-update__facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
 
-      {installing || downloading ? <div className="server-update__progress" aria-live="polite">
-        <div className="server-update__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={runtimeStyle({ width: `${percent}%` })} /></div>
-        {downloading ? <p><strong>Downloading {status?.release}</strong> · {percent}%</p> : <>
-          <p><strong>{restarting ? "Restarting Cluster" : status?.step || "Starting"}</strong> · updating to {status?.release}</p>
-          <p className="muted tight">This page reloads by itself when the update finishes.</p>
-        </>}
-      </div> : status?.message && state !== "idle" ? <p className={state === "recovered" || state === "blocked" || state === "failed" ? "server-update__note is-warn" : "server-update__note"} aria-live="polite">{status.message}</p> : null}
-
-      {!installing ? <div className="button-row">
-        {ready && available ? <>
-          <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void download()}>Download {available.release || "update"}</ClusterButton>
-          <span className="muted">Replaces {status?.release}, which is staged but older.</span>
-        </> : ready ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void install()}>
-          {state === "recovered" ? "Try again" : `Install ${status?.release || "update"}`}
-        </ClusterButton> : available && state !== "staging" ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void download()}>
-          Download {available.release || "update"}
-        </ClusterButton> : <ClusterButton variant="secondary" busy={busy} disabled={busy || state === "staging"} onClick={() => void check()}>
-          Check for updates
-        </ClusterButton>}
-        {state === "verified" && status?.installBlocker ? <span className="muted">{status.installBlocker}</span> : null}
+      {moving || state === "verified" ? <ol className="server-update__stages">{STAGES.map((name, index) =>
+        <li key={name} data-state={index < stage ? "done" : index === stage && moving ? "now" : undefined}><i><i style={index === stage && moving ? runtimeStyle({ width: `${downloading ? percent : 60}%` }) : undefined} /></i>{name}</li>)}</ol> : null}
+      {moving ? <div className="server-update__progress" aria-live="polite">
+        <p><strong>{downloading ? `Downloading ${status.release || ""}` : restarting ? "Restarting Cluster" : status.step || "Starting"}</strong> · {percent}%{installing ? ". This page reloads when it's done." : ""}</p>
       </div> : null}
-      {error ? <p className="muted tight" role="status">{error}</p> : null}
-      {!installing ? <WhatsNew to={available?.release || (state === "verified" ? status?.release : undefined)} /> : null}
+      {(wrong || wentBack) && status.message ? <p className={wrong ? "server-update__note is-warn" : "server-update__note"} aria-live="polite">{status.message}</p> : null}
+      {state === "verified" && status.installBlocker ? <p className="server-update__note is-warn">{status.installBlocker}</p> : null}
+
+      {!moving ? <div className="button-row">
+        {newer ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void download()}>Download {newer}</ClusterButton>
+          : ready ? <ClusterButton variant="primary" busy={busy} disabled={!owner || busy} onClick={() => void install()}>
+            {state === "recovered" ? "Try again" : `Install ${status.release || "update"}`}
+          </ClusterButton> : null}
+        <ClusterButton variant="secondary" disabled={busy} onClick={() => void check()}>Check for updates</ClusterButton>
+      </div> : null}
+      {error ? <p className="server-update__note is-warn" role="status">{error}</p> : null}
+      {!moving ? <WhatsNew to={newer || (state === "verified" ? status.release : undefined)} /> : null}
     </section>
   );
 }

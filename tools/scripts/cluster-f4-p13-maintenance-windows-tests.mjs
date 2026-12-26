@@ -134,9 +134,7 @@ try {
  const keys=['maintenanceWindowEnabled','maintenanceWindowTimezone','maintenanceWindowDaysCsv','maintenanceWindowStart','maintenanceWindowDurationMinutes'];
  for(const key of keys){eq((config.match(new RegExp(key+': z\\.','g'))||[]).length,2,`${key} protected config validation in both save schemas`);}
  const ui=read('packages/renderer/src/features/settings/ServerConfigPage.tsx');
- for(const key of keys) yes(ui.includes(`key: "${key}"`),`UI editable ${key}`);
- yes(ui.includes('Preview saved windows'),'explicit preview control');
- yes(ui.includes('install during the maintenance window'),'UI says what the window is used for');
+ for(const key of keys) yes(ui.includes(`"${key}"`),`UI saves ${key}`);
  yes(read('apps/server/src/core/openapi.ts').includes('"/api/admin/operations/maintenance/windows": { get:'),'OpenAPI documented');
  const model=read('apps/server/src/app/server-composition-types.ts');
  const rendererModel=read('packages/renderer/src/features/application/application-models/settings-server.ts');

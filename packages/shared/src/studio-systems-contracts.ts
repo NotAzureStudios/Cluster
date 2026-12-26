@@ -197,6 +197,13 @@ export const studioPolicyCreateSchema = z.object({
   requiredForAccess: z.boolean().default(false),
   recordAcceptance: z.boolean().default(false),
 });
+export const studioPolicyUpdateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  audience: studioAudienceSchema,
+  requiredForAccess: z.boolean(),
+  recordAcceptance: z.boolean(),
+  archived: z.boolean(),
+}).partial();
 export const studioPolicyVersionCreateSchema = z.object({
   versionLabel: z.string().trim().min(1).max(80),
   bodyMarkdown: z.string().min(1).max(250_000),

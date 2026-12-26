@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const out = mkdtempSync(path.join(tmpdir(), 'cluster-auto-update-'));
 const built = buildSync({ entryPoints: [path.join(root, 'apps/server/src/core/server-auto-update.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
 writeFileSync(path.join(out, 'auto-update.mjs'), built.outputFiles[0].text);
-const { inServerUpdateWindow, serverAutoUpdateTick, serverUpdateNotice, serverUpdateProblem } = await import(pathToFileURL(path.join(out, 'auto-update.mjs')).href);
+const { inServerUpdateWindow, serverAutoUpdateTick, serverUpdateNotice, serverUpdateProblem, feedAnswer, nextServerUpdateInstall } = await import(pathToFileURL(path.join(out, 'auto-update.mjs')).href);
 rmSync(out, { recursive: true, force: true });
 
 let n = 0;
@@ -102,6 +102,21 @@ await check('the notice names each state', () => {
   assert.equal(at({ state: 'verified', installSupported: false }).state, 'attention');
   assert.equal(at({ state: 'recovered', wentBack: true }).state, 'none');
   for (const state of ['blocked', 'failed', 'recovered']) assert.equal(at({ state }).state, 'attention');
+});
+await check('a finished update leaves "up to date", never an alarm', () => {
+  const at = (feed, state = 'idle') => serverUpdateNotice({ ok: true, message: '', installSupported: false, state }, studio, noon, feed);
+  const current = feedAnswer({ ok: true, state: 'checked', message: '', installSupported: false, release: '3.0.0', sequence: 300000000 }, noon);
+  assert.deepEqual(current, { checkedAt: new Date(noon).toISOString(), ok: true, newer: false, release: '3.0.0', sequence: 300000000 });
+  for (const state of ['idle', 'installed']) assert.equal(at(current, state).state, 'current');
+  const newer = at({ ...current, newer: true, release: '3.0.9' });
+  assert.deepEqual([newer.state, newer.release], ['available', '3.0.9']);
+  assert.equal(at(null).state, 'none');
+  assert.equal(at(feedAnswer({ ok: true, state: 'checked', message: 'feed unavailable', installSupported: false }, noon)).state, 'none');
+  assert.equal(feedAnswer(null, noon).ok, false);
+});
+await check('the next install is the window, or nobody when it is off', () => {
+  assert.equal(nextServerUpdateInstall(studio, noon), '2026-11-23T08:00:00.000Z');
+  assert.equal(nextServerUpdateInstall({ ...studio, serverAutoUpdate: false }, noon), null);
 });
 await check('the launcher, route and app shell carry the notice', () => {
   const read = (file) => readFileSync(path.join(root, file), 'utf8');

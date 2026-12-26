@@ -21,7 +21,7 @@ async function check(name,run){await run(); console.log('PASS '+name);passed++;}
 const contracts=loadTs('packages/shared/src/tool-settings-contract.ts');
 const {CLUSTER_TOOL_SETTING_KEYS,clusterToolSettingKeys,clusterToolSettingsPatch}=contracts;
 const toolRoutes=read('apps/server/src/domains/admin/admin-tool-routes.ts');
-const ui=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
+const ui=read('packages/renderer/src/features/admin/ToolsAdminPage.tsx');
 const server=read('apps/server/src/app/cluster-server.ts');
 const serviceSource=read('apps/server/src/app/server-services-settings-integrations.ts');
 await check('one shared map covers the six manifest-declared configurable tools',()=>{
@@ -64,12 +64,9 @@ await check('tool snapshot baselines come from DB truth and effective view is re
   assert.match(toolRoutes,/if \(entry\.exists\) authoritative\[key\] = entry\.value/);
   assert.match(toolRoutes,/expectedSettings: null/);
 });
-await check('editor keeps drafts and changes only touched keys',()=>{
-  assert.match(ui,/function editedToolSettings\(/);
-  assert.match(ui,/JSON\.stringify\(value\) === JSON\.stringify\(original\[field\]\)/);
-  assert.match(ui,/body: JSON\.stringify\(\{ config: draft, expectedSettings, acknowledgeStudioChanges: studioChanges\.length > 0 \}\)/);
-  assert.match(ui,/body: JSON\.stringify\(\{ config: nextConfig, expectedSettings \}\)/);
-  assert.match(ui,/setDraft\(\(current\) => \(\{ \.\.\.current, enabled: result\.config\.enabled \}\)\)/);
+await check('editor sends one field against the value it loaded',()=>{
+  assert.match(ui,/expectedSettings: \{ \[key\]: before \}/);
+  assert.match(ui,/catch \(error\) \{ await load\(\);/);
 });
 const rows=new Map([['known',JSON.stringify('original')],['storedNull',JSON.stringify(null)]]);
 const appSetting={findMany:async({where}={})=>[...rows].filter(([key])=>!where?.key?.in||where.key.in.includes(key)).map(([key,value])=>({key,value})),upsert:async({where,create,update})=>rows.set(where.key,rows.has(where.key)?update.value:create.value)};

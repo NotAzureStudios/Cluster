@@ -60,7 +60,7 @@ const sources=[
   'apps/server/src/domains/studio-systems/studio-systems-routes.ts',
   'apps/server/src/domains/studio-systems/studio-workflow-routes.ts',
   'packages/renderer/src/features/studio-systems/StudioFormRunner.tsx',
-  'packages/renderer/src/features/settings/StudioSystemsSettingsSection.tsx',
+  'packages/renderer/src/features/forms/FormEditor.tsx',
 ];
 for (const path of sources) {
   const source=read(path);

@@ -120,7 +120,6 @@ assert.match(routes, /#channels`/);
   assert.doesNotMatch(page, /Disconnect/);
   const admin = readFileSync(new URL("../../packages/renderer/src/features/youtube/YouTubeConnectionAdmin.tsx", import.meta.url), "utf8");
   assert.match(admin, /overview\.canDisconnect \? <ClusterButton[^>]*onClick=\{\(\) => void disconnect\(channel\)\}>Disconnect<\/ClusterButton>/);
-  assert.match(readFileSync(new URL("../../packages/renderer/src/features/admin/AdminToolControls.tsx", import.meta.url), "utf8"), /\{tool === "youtube" && <YouTubeConnectionAdmin \/>\}/);
 }
 
 console.log("YouTube connection tests: PASS");

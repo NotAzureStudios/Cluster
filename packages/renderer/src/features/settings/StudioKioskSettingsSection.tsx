@@ -7,6 +7,7 @@ import {
   type ClusterKioskSessionMode,
 } from "@cluster/shared";
 import { ClusterButton } from "../../components/ClusterButton";
+import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { ClusterInput, ClusterNativeSelect, ClusterTextarea } from "../../components/ClusterNativeControls";
 import { NumberStepper } from "../../components/NumberStepper";
 import { queryApi } from "../../core/api";
@@ -117,16 +118,9 @@ export function StudioKioskSettingsSection({ settings, patch }: { settings: Sett
 
   return (
     <div className="settings-section-v092 studio-settings-section-v272">
-      <div className="settings-panel-head-v092 studio-section-intro-v272">
-        <div>
-          <p className="eyebrow">Desktop policy</p>
-          <h2>Kiosk mode</h2>
-          <p className="muted tight">Build named kiosk profiles here. App Settings chooses signed-in or signed-out operation and launches the matching default profile on that Desktop.</p>
-        </div>
-      </div>
       <div className="settings-card-grid-v092">
         <div className="settings-card-v092 span-2 kiosk-profile-manager-v495">
-          <div className="settings-card-head-v092"><h3>Kiosk profiles</h3><span>{profiles.length} configured</span></div>
+          <div className="settings-card-head-v092"><h3>Kiosks</h3><span>{profiles.length} configured</span></div>
           <div className="kiosk-profile-toolbar-v495">
             <ClusterNativeSelect value={selectedProfile.id} onChange={(event) => setSelectedProfileId(event.target.value)} aria-label="Kiosk profile">
               {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.sessionMode === "signed-out" ? "Guest" : "Signed in"}</option>)}
@@ -134,8 +128,10 @@ export function StudioKioskSettingsSection({ settings, patch }: { settings: Sett
             <ClusterButton type="button" className="" onClick={() => addProfile("signed-in")} variant="secondary">Add station</ClusterButton>
             <ClusterButton type="button" className="" onClick={() => addProfile("signed-out")} variant="secondary">Add guest</ClusterButton>
             <ClusterButton type="button" className="" aria-pressed={previewOpen} onClick={() => setPreviewOpen((open) => !open)} variant="secondary">{previewOpen ? "Hide preview" : "Preview"}</ClusterButton>
-            <ClusterButton type="button" className="" disabled={profiles.length <= 1} onClick={removeProfile} variant="danger">Remove</ClusterButton>
+            <ClusterButton type="button" className="" disabled={profiles.length <= 1} onClick={removeProfile} variant="quiet">Remove</ClusterButton>
+            <ClusterActionMenu label="Start from" triggerLabel="Start from" items={[{ id: "wallboard", label: "Wallboard", icon: "grid", onSelect: () => applyPreset("wallboard") }, { id: "interactive", label: "Interactive station", icon: "users", onSelect: () => applyPreset("interactive") }, { id: "operations", label: "Operations display", icon: "activity", onSelect: () => applyPreset("operations") }]} />
           </div>
+          {healthIssues.length ? <p className="sp-error" role="status">{healthIssues.join(" ")}</p> : null}
           <div className="two-col compact-fields-v092 kiosk-profile-fields-v495">
             <div className="field"><label>Profile name</label><ClusterInput value={selectedProfile.name} maxLength={64} onChange={(event) => updateProfile({ name: event.target.value })} /></div>
             <div className="field"><label>Preset</label><ClusterNativeSelect value={selectedProfile.preset} onChange={(event) => updateProfile({ preset: event.target.value as ClusterKioskPreset })}>{Object.entries(PRESET_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</ClusterNativeSelect></div>
@@ -175,44 +171,33 @@ export function StudioKioskSettingsSection({ settings, patch }: { settings: Sett
               )}
               <div className="kiosk-profile-preview-footer-v495"><span>{selectedProfile.hideNavigation ? "Navigation hidden" : "Navigation visible"}</span><span>{selectedProfile.rotationSeconds >= 10 ? `Rotates every ${selectedProfile.rotationSeconds}s` : "Fixed screen"}</span><span>{selectedProfile.keepAwake ? "Keep-awake" : "Normal display sleep"}</span></div>
             </div>
-            <small>This is a safe settings preview, not a live kiosk session. Server permissions, monitor placement, fullscreen containment, and native shortcuts are validated separately.</small>
           </div>
         )}
 
         <div className="settings-card-v092 span-2">
-          <div className="settings-card-head-v092"><h3>Useful starting points</h3><span>Applies to {selectedProfile.name}</span></div>
-          <div className="kiosk-preset-grid-v495">
-            <article><div><strong>Wallboard</strong><span>Read-only Home/status display with hidden chrome and a short idle return.</span></div><ClusterButton type="button" className="" onClick={() => applyPreset("wallboard")} variant="secondary">Use wallboard</ClusterButton></article>
-            <article><div><strong>Interactive station</strong><span>Bounded production workstation with navigation visible.</span></div><ClusterButton type="button" className="" onClick={() => applyPreset("interactive")} variant="secondary">Use interactive</ClusterButton></article>
-            <article><div><strong>Operations display</strong><span>Status, reports, Projects, Builds, QA, and Tickets with chrome hidden.</span></div><ClusterButton type="button" className="" onClick={() => applyPreset("operations")} variant="secondary">Use operations</ClusterButton></article>
-          </div>
-        </div>
-
-        <div className="settings-card-v092 span-2">
-          <div className="settings-card-head-v092"><h3>Navigation & interaction</h3><span>{selectedProfile.readOnly ? "Read-only presentation" : "Interaction allowed"}</span></div>
+          <div className="settings-card-head-v092"><h3>How it behaves</h3><span>{selectedProfile.readOnly ? "Read-only presentation" : "Interaction allowed"}</span></div>
           <div className="studio-policy-grid-v484">
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.lockNavigation} onChange={(event) => updateProfile({ lockNavigation: event.target.checked })} /><span><strong>Lock navigation</strong><small>Redirect routes outside this profile's allowlist back to its Home screen.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.hideNavigation} onChange={(event) => updateProfile({ hideNavigation: event.target.checked })} /><span><strong>Hide app navigation</strong><small>Remove Cluster navigation chrome for wallboards and fixed displays.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.readOnly} onChange={(event) => updateProfile({ readOnly: event.target.checked })} /><span><strong>Read-only profile</strong><small>Server-enforced: unsafe data mutations are rejected while this signed-in kiosk session is active.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.managedExitRequired} onChange={(event) => updateProfile({ managedExitRequired: event.target.checked })} /><span><strong>Managed exit authentication</strong><small>Require a security PIN for signed-in exit or an administrator password/PIN for signed-out exit.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.touchMode} onChange={(event) => updateProfile({ touchMode: event.target.checked })} /><span><strong>Touch mode</strong><small>Increase minimum interactive target size and avoid pointer-only assumptions.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.keepAwake} onChange={(event) => updateProfile({ keepAwake: event.target.checked })} /><span><strong>Keep display awake</strong><small>Request the OS/browser screen wake lock while this kiosk is visible.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.lockNavigation} onChange={(event) => updateProfile({ lockNavigation: event.target.checked })} /><span><strong>Lock navigation</strong><small>Other pages go back to Home.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.hideNavigation} onChange={(event) => updateProfile({ hideNavigation: event.target.checked })} /><span><strong>Hide app navigation</strong><small>No sidebar or top bar.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.readOnly} onChange={(event) => updateProfile({ readOnly: event.target.checked })} /><span><strong>Read-only profile</strong><small>Nothing can be changed from it.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.managedExitRequired} onChange={(event) => updateProfile({ managedExitRequired: event.target.checked })} /><span><strong>Ask for a PIN to leave</strong><small>An admin's, on a guest display.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.touchMode} onChange={(event) => updateProfile({ touchMode: event.target.checked })} /><span><strong>Touch mode</strong><small>Bigger buttons.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.keepAwake} onChange={(event) => updateProfile({ keepAwake: event.target.checked })} /><span><strong>Keep display awake</strong><small>The screen doesn't sleep.</small></span></label>
           </div>
           <div className="two-col compact-fields-v092">
             <div className="field"><label>Kiosk Home screen</label><ClusterNativeSelect value={selectedProfile.homeScreen} onChange={(event) => updateProfile({ homeScreen: event.target.value as ClusterKioskProfile["homeScreen"] })}><option value="dashboard">Home</option><option value="projects">Projects</option><option value="mywork">My Work</option><option value="activity">Activity</option></ClusterNativeSelect></div>
-            <div className="field"><label>Idle reset</label><NumberStepper value={selectedProfile.idleResetMinutes} min={0} max={120} step={1} onValueChange={(value) => updateProfile({ idleResetMinutes: Number(value) || 0 })} /><small>Minutes before an unattended kiosk returns Home. Set 0 to disable.</small></div>
+            <div className="field"><label>Idle reset</label><NumberStepper value={selectedProfile.idleResetMinutes} min={0} max={120} step={1} onValueChange={(value) => updateProfile({ idleResetMinutes: Number(value) || 0 })} /><small>Minutes. 0 is never.</small></div>
           </div>
         </div>
 
         <div className="settings-card-v092 span-2">
-          <div className="settings-card-head-v092"><h3>Kiosk Home & presentation</h3><span>{selectedProfile.homeWidgetIds.length ? `${selectedProfile.homeWidgetIds.length} dedicated widgets` : "Uses normal Home layout"}</span></div>
-          <p className="muted tight">Selecting widgets creates a dedicated large-format Home for this profile without rewriting the user's normal dashboard.</p>
+          <div className="settings-card-head-v092"><h3>Home and rotation</h3><span>{selectedProfile.homeWidgetIds.length ? `${selectedProfile.homeWidgetIds.length} dedicated widgets` : "Uses normal Home layout"}</span></div>
           <div className="kiosk-screen-grid-v484">
             {DASHBOARD_WIDGETS.filter((widget) => !widget.desktopOnly).map((widget) => <label key={widget.key} className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedWidgets.has(widget.key)} onChange={(event) => { const next = new Set(selectedProfile.homeWidgetIds); if (event.target.checked) next.add(widget.key); else next.delete(widget.key); updateProfile({ homeWidgetIds: Array.from(next).slice(0, 24) }); }} /><span><strong>{widget.label}</strong><small>{widget.detail}</small></span></label>)}
           </div>
           <div className="two-col compact-fields-v092">
-            <div className="field"><label>Rotation interval</label><NumberStepper value={selectedProfile.rotationSeconds} min={0} max={600} step={5} onValueChange={(value) => updateProfile({ rotationSeconds: Number(value) || 0 })} /><small>Seconds between screens. 0 disables rotation; values under 10 do not rotate.</small></div>
-            <div className="field"><label>Hide pointer after</label><NumberStepper value={selectedProfile.hidePointerSeconds} min={0} max={120} step={1} onValueChange={(value) => updateProfile({ hidePointerSeconds: Number(value) || 0 })} /><small>Seconds of pointer inactivity. 0 keeps the pointer visible.</small></div>
+            <div className="field"><label>Rotation interval</label><NumberStepper value={selectedProfile.rotationSeconds} min={0} max={600} step={5} onValueChange={(value) => updateProfile({ rotationSeconds: Number(value) || 0 })} /><small>Seconds, 10 or more. 0 is off.</small></div>
+            <div className="field"><label>Hide pointer after</label><NumberStepper value={selectedProfile.hidePointerSeconds} min={0} max={120} step={1} onValueChange={(value) => updateProfile({ hidePointerSeconds: Number(value) || 0 })} /><small>Seconds. 0 is never.</small></div>
           </div>
           <div className="kiosk-screen-grid-v484">
             {KIOSK_POLICY_SCREEN_OPTIONS.filter((option) => selectedDestinations.has(option.value as ClusterKioskProfile["allowedScreens"][number])).map((option) => <label key={`rotation-${option.value}`} className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedRotationScreens.has(option.value as ClusterKioskProfile["rotationScreens"][number])} onChange={(event) => { const next = new Set(selectedProfile.rotationScreens); if (event.target.checked) next.add(option.value as ClusterKioskProfile["rotationScreens"][number]); else next.delete(option.value as ClusterKioskProfile["rotationScreens"][number]); updateProfile({ rotationScreens: Array.from(next).slice(0, 8) }); }} /><span><strong>{option.label}</strong><small>Include in automatic rotation</small></span></label>)}
@@ -221,7 +206,6 @@ export function StudioKioskSettingsSection({ settings, patch }: { settings: Sett
 
         <div className="settings-card-v092 span-2">
           <div className="settings-card-head-v092"><h3>Project scope</h3><span>{selectedProfile.allowedProjectIds.length ? `${selectedProfile.allowedProjectIds.length} allowed` : "All permitted projects"}</span></div>
-          <p className="muted tight">Optional extra restriction on top of the signed-in user's normal permissions. The server enforces this list for kiosk requests.</p>
           <div className="kiosk-screen-grid-v484">
             {projectOptions.map((project) => <label key={project.id} className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProjects.has(project.id)} onChange={(event) => { const next = new Set(selectedProfile.allowedProjectIds); if (event.target.checked) next.add(project.id); else next.delete(project.id); updateProfile({ allowedProjectIds: Array.from(next).slice(0, 128) }); }} /><span><strong>{project.name}</strong><small>{project.id}</small></span></label>)}
             {!projectOptions.length && <p className="muted tight">Project choices will appear when Cluster can read the project index.</p>}
@@ -229,19 +213,19 @@ export function StudioKioskSettingsSection({ settings, patch }: { settings: Sett
         </div>
 
         <div className="settings-card-v092 span-2">
-          <div className="settings-card-head-v092"><h3>Startup & schedule</h3><span>{selectedProfile.autoStart ? "Automatic" : "Manual launch"}</span></div>
+          <div className="settings-card-head-v092"><h3>Start and hours</h3><span>{selectedProfile.autoStart ? "Automatic" : "Manual launch"}</span></div>
           <div className="studio-policy-grid-v484">
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.autoStart} onChange={(event) => updateProfile({ autoStart: event.target.checked })} /><span><strong>Auto-start this default profile</strong><small>When Cluster Desktop is running, enter/leave kiosk automatically according to the profile schedule.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.scheduleEnabled} onChange={(event) => updateProfile({ scheduleEnabled: event.target.checked })} /><span><strong>Use schedule window</strong><small>Outside the active window, scheduled kiosk mode exits automatically.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.autoStart} onChange={(event) => updateProfile({ autoStart: event.target.checked })} /><span><strong>Start automatically</strong><small>Opens by itself with the desktop app.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.scheduleEnabled} onChange={(event) => updateProfile({ scheduleEnabled: event.target.checked })} /><span><strong>Set hours</strong><small>Only on between set hours.</small></span></label>
           </div>
           {selectedProfile.scheduleEnabled && <><div className="two-col compact-fields-v092"><div className="field"><label>Start</label><ClusterInput type="time" value={selectedProfile.scheduleStart} onChange={(event) => updateProfile({ scheduleStart: event.target.value })} /></div><div className="field"><label>End</label><ClusterInput type="time" value={selectedProfile.scheduleEnd} onChange={(event) => updateProfile({ scheduleEnd: event.target.value })} /></div></div><div className="kiosk-day-grid-v495">{([['mon','Mon'],['tue','Tue'],['wed','Wed'],['thu','Thu'],['fri','Fri'],['sat','Sat'],['sun','Sun']] as const).map(([value,label]) => <label key={value}><ClusterInput type="checkbox" checked={selectedProfile.scheduleDays.includes(value)} onChange={(event) => { const next = new Set(selectedProfile.scheduleDays); if (event.target.checked) next.add(value); else next.delete(value); updateProfile({ scheduleDays: Array.from(next) as ClusterKioskProfile['scheduleDays'] }); }} /><span>{label}</span></label>)}</div></>}
         </div>
 
         {selectedProfile.sessionMode === "signed-out" && (
           <div className="settings-card-v092 span-2 kiosk-publication-v495">
-            <div className="settings-card-head-v092"><h3>Published guest content</h3><span>Explicit public DTO only</span></div>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.publicEnabled} onChange={(event) => updateProfile({ publicEnabled: event.target.checked })} /><span><strong>Publish this guest profile</strong><small>When off, the public kiosk endpoint returns no profile content.</small></span></label>
-            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.publicShowServerStatus} onChange={(event) => updateProfile({ publicShowServerStatus: event.target.checked })} /><span><strong>Show server status</strong><small>Display the existing public health state beside the published content.</small></span></label>
+            <div className="settings-card-head-v092"><h3>What guests see</h3><span>Explicit public DTO only</span></div>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.publicEnabled} onChange={(event) => updateProfile({ publicEnabled: event.target.checked })} /><span><strong>Publish this guest profile</strong><small>Off shows nothing.</small></span></label>
+            <label className="studio-setting-toggle-v272"><ClusterInput type="checkbox" checked={selectedProfile.publicShowServerStatus} onChange={(event) => updateProfile({ publicShowServerStatus: event.target.checked })} /><span><strong>Show server status</strong><small>Up or down, beside the message.</small></span></label>
             <div className="two-col compact-fields-v092"><div className="field"><label>Offline fallback</label><ClusterNativeSelect value={selectedProfile.offlineBehavior} onChange={(event) => updateProfile({ offlineBehavior: event.target.value as ClusterKioskProfile["offlineBehavior"] })}><option value="last-known">Last-known published content</option><option value="status">Offline status only</option><option value="message">Custom offline message</option></ClusterNativeSelect></div><div className="field"><label>Offline message</label><ClusterTextarea value={selectedProfile.offlineMessage} maxLength={300} rows={2} onChange={(event) => updateProfile({ offlineMessage: event.target.value })} /></div></div>
             <div className="two-col compact-fields-v092">
               <div className="field"><label>Public title</label><ClusterInput value={selectedProfile.publicTitle} maxLength={80} onChange={(event) => updateProfile({ publicTitle: event.target.value })} /></div>
@@ -260,18 +244,6 @@ export function StudioKioskSettingsSection({ settings, patch }: { settings: Sett
           </div>
         )}
 
-        <div className="settings-card-v092 span-2 kiosk-runtime-readiness-v495">
-          <div className="settings-card-head-v092"><h3>Runtime safeguards</h3><span>{selectedProfile.name}</span></div>
-          <div className="kiosk-runtime-grid-v495">
-            <article data-state={healthIssues.length ? "notice" : "ready"}><strong>Configuration health</strong><span>{healthIssues.length ? healthIssues.join(" ") : "Profile passes the built-in kiosk configuration checks."}</span></article>
-            <article data-state={selectedProfile.lockNavigation ? "ready" : "notice"}><strong>Route locking</strong><span>{selectedProfile.lockNavigation ? `Restricted routes return to ${selectedProfile.homeScreen}.` : "Navigation remains unrestricted by this profile."}</span></article>
-            <article data-state={selectedProfile.idleResetMinutes > 0 ? "ready" : "notice"}><strong>Idle recovery</strong><span>{selectedProfile.idleResetMinutes > 0 ? `Returns Home after ${selectedProfile.idleResetMinutes} minute${selectedProfile.idleResetMinutes === 1 ? "" : "s"}.` : "Automatic idle reset is disabled."}</span></article>
-            <article data-state={selectedProfile.sessionMode === "signed-out" && !selectedProfile.publicEnabled ? "notice" : "ready"}><strong>Guest boundary</strong><span>{selectedProfile.sessionMode === "signed-out" ? (selectedProfile.publicEnabled ? "Only explicitly published profile fields are exposed without a session." : "Guest publishing is disabled for this profile.") : "This profile retains the signed-in account's normal permissions."}</span></article>
-            <article data-state="ready"><strong>Emergency exit</strong><span>The native Desktop escape shortcut remains available even when Cluster navigation is hidden.</span></article>
-            <article data-state="ready"><strong>Native containment</strong><span>Secondary workspaces, App Settings, Server Profiles, and accidental window close are blocked while kiosk is active.</span></article>
-          </div>
-          <small className="kiosk-runtime-note-v495">Target-OS monitor geometry, sleep/wake, task switching, reconnect, and long-running kiosk stability remain part of the Desktop runtime soak matrix.</small>
-        </div>
 
         <div className="settings-card-v092 span-2">
           <div className="settings-card-head-v092"><h3>Allowed destinations</h3><span>{selectedProfile.homeScreen} is always included</span></div>

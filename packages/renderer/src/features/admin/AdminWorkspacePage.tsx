@@ -1,3 +1,4 @@
+import { CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS } from "@cluster/shared";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { AdminDiagnosticsPanel } from "./AdminDiagnosticsPanel";
 import "../operations/operations-workspaces.css";
@@ -65,7 +66,6 @@ export type AdminPageDependencies = {
   readFileAsDataUrl: (file: File) => Promise<string>;
   UserEditorForm: React.ComponentType<any>;
   ImportToolsPanel: React.ComponentType<any>;
-  TOOL_INFRASTRUCTURE_CATALOG: any;
   AdminReportsPanel: React.ComponentType<any>;
   getProjectPermission: any;
   projectPermissionReason: any;
@@ -73,7 +73,7 @@ export type AdminPageDependencies = {
 export type AdminPageProps = { projects: Project[]; whiteboards: WhiteboardSummary[]; currentUser: User; onReloadProjects: () => Promise<void>; onReloadWhiteboards: () => Promise<void>; previewUser: User | null; onStartPreview: (user: User) => void; onStopPreview: () => void; onOpenBoard: (boardId: string) => void; onOpenWhiteboard: (whiteboardId: string) => void; settings?: Settings; scope?: AdminPageScope; initialSection?: AdminSection; onOpenUserAdmin?: () => void; onOpenProjects?: () => void; onOpenProject?: (projectId: string) => void; onOpenToolInfrastructure?: () => void; onOpenServerConfig?: () => void; onOpenServerMaintenance?: () => void; onOpenServerSecurity?: () => void; onOpenStudioSettings?: () => void; onOpenTickets?: () => void; onOpenQa?: () => void; onOpenTime?: () => void; };
 
 export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects, onReloadWhiteboards, previewUser, onStartPreview, onStopPreview, onOpenBoard, onOpenWhiteboard, settings, scope = "operations", initialSection, onOpenUserAdmin, onOpenProjects, onOpenProject, onOpenToolInfrastructure, onOpenServerConfig, onOpenServerMaintenance, onOpenServerSecurity, onOpenStudioSettings, onOpenTickets, onOpenQa, onOpenTime }: AdminPageProps) {
-  const { PersistenceBridgePanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, TOOL_INFRASTRUCTURE_CATALOG, AdminReportsPanel, getProjectPermission, projectPermissionReason } = ADMIN_PAGE_DEPENDENCIES;
+  const { PersistenceBridgePanel, PermissionMatrixControls, toDateInputValue, USER_DEPARTMENT_PRESETS, USER_TEAM_PRESETS, enabledStudioDepartmentsFromSettings, enabledStudioRolesFromSettings, rolePermissionsFromSettings, projectTypePresetsFromSettings, PROJECT_INTAKE_TEMPLATES, projectTypeBadge, readFileAsDataUrl, UserEditorForm, ImportToolsPanel, AdminReportsPanel, getProjectPermission, projectPermissionReason } = ADMIN_PAGE_DEPENDENCIES;
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [projectType, setProjectType] = useState<ProjectKind>(() => (settings?.defaultProjectTypeId || projectTypePresetsFromSettings(settings)[0]?.id || "general") as ProjectKind);
@@ -1123,7 +1123,7 @@ export function AdminPage({ projects, whiteboards, currentUser, onReloadProjects
             { id: "approvals", label: "Approvals", value: adminPendingApprovals, tone: adminPendingApprovals ? "warning" : "good", onSelect: () => setAdminSection("approvals") },
             { id: "projects", label: "Projects", value: adminActiveProjects.length, sub: adminAtRiskProjectCount ? `${adminAtRiskProjectCount} at risk` : undefined, tone: adminAtRiskProjectCount ? "warning" : "good", icon: "project", onSelect: () => onOpenProjects?.() },
             { id: "people", label: "People", value: adminActiveUserCount, sub: adminAwayUserCount ? `${adminAwayUserCount} away` : undefined, tone: "accent", icon: "users", onSelect: () => onOpenUserAdmin?.() },
-            { id: "tools", label: "Tools on", value: `${TOOL_INFRASTRUCTURE_CATALOG.length - adminDisabledToolCount}/${TOOL_INFRASTRUCTURE_CATALOG.length}`, tone: adminDisabledToolCount ? "warning" : "neutral", icon: "tools", onSelect: () => onOpenToolInfrastructure?.() },
+            { id: "tools", label: "Tools on", value: `${CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS.length - adminDisabledToolCount}/${CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS.length}`, tone: adminDisabledToolCount ? "warning" : "neutral", icon: "tools", onSelect: () => onOpenToolInfrastructure?.() },
           ]} />
           <div className="adm-dash">
             <AdminSetupChecklist

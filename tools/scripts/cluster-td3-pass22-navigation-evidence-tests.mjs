@@ -47,7 +47,6 @@ test('Real keyboard helper focuses menuitemradio nodes',()=>{
  delete globalThis.document;
 });
 for (const [file,labels] of [
- ['features/admin/AdminToolControls.tsx',['Setting sources','saved overrides','Reset saved value']],
  ['features/admin/AdminAuditStreamPanel.tsx',['Evidence / metadata','JSON.stringify(event.metadata']],
  ['features/desktop/DesktopWorkstationPanel.tsx',['Sanitized task output','Sanitized Git output']],
 ]) test(`${file} retains diagnostic evidence in shared disclosure`,()=>{

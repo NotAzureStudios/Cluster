@@ -52,7 +52,7 @@ assert.match(governor, /maximumJobConcurrency: this\.maximumJobConcurrency\(\)/)
 assert.match(governor, /recoveryHoldMs: this\.recoveryHoldMs\(\)/);
 assert.match(ui, /governorRuntime\.governor\.maximumJobConcurrency/);
 assert.match(ui, /governorRuntime\.governor\.recoveryHoldMs/);
-assert.match(ui, /Saved policy differs from active runtime/);
+assert.match(ui, /Restart to use what's saved/);
 assert.match(governor, /allowsTask\(workloadClass/);
 assert.match(server, /profile: BOOT_SETTINGS\.serverResourceProfile/);
 assert.match(server, /maximumJobConcurrency: BOOT_SETTINGS\.serverResourceWorkerCap/);
@@ -66,6 +66,5 @@ assert.match(diagnostics, /"\/api\/server-config\/performance\/runtime"/);
 assert.match(diagnostics, /"serverConfig", "manage"/);
 assert.match(diagnostics, /Cache-Control", "private, no-store"/);
 assert.match(ui, /refreshGovernorRuntime\(\)/);
-assert.match(ui, /Active resource governor/);
 
 console.log("Cluster server resource performance: profile policy, overload safety and secure configuration assertions passed.");

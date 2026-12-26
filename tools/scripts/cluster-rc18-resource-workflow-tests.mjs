@@ -16,7 +16,7 @@ const files=[
   'packages/renderer/src/features/inventory/VaultManager.tsx',
   'packages/renderer/src/features/inventory/InventoryWorkspacePage.tsx',
   'packages/renderer/src/features/admin/ProductionIntegrationAdminPages.tsx',
-  'packages/renderer/src/features/admin/ToolDirectoryPanel.tsx',
+  'packages/renderer/src/features/admin/ToolsAdminPage.tsx',
 ];
 for(const file of files){
   const source=ts.createSourceFile(file,read(file),ts.ScriptTarget.Latest,true,file.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
@@ -27,7 +27,6 @@ const inventory=read(files[1]);
 const vault=read(files[2]);
 const shell=read(files[3]);
 const repo=read(files[4]);
-const directory=read(files[5]);
 const css=read('packages/renderer/src/features/inventory/inventory.css');
 assert.match(server,/kind: z\.enum\(\["physical", "equipment", "digital", "license"\]\)\.optional\(\)/);
 assert.match(server,/status: z\.enum\(\["active", "retired"\]\)\.optional\(\)/);
@@ -57,7 +56,6 @@ assert.match(repo,/visibleRepositories\.map/);
 assert.match(repo,/aria-current=\{selectedRepositoryId === repository\.id \|\| undefined\}/);
 assert.match(repo,/syncRepository\(selectedRepository\)/);
 // Tool infrastructure: one searchable list grouped by tool group.
-assert.match(directory,/group: TOOL_GROUPS\[id\]/);
 assert.match(css,/select\.inv-filter \{/);
 assert.match(css,/\.inv-toolbar \{ display: flex; flex-wrap: wrap;/);
 assert.ok(JSON.parse(read('config/release-candidate.json')).sequence >= 18, 'RC18 regressions remain active in later candidates');

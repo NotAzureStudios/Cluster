@@ -6,8 +6,8 @@ import { APP_SIDEBAR_SECTIONS, canOpenScreen, createNavigationState, navigationH
 import { CLUSTER_OPEN_CONTEXTUAL_HELP_EVENT } from "../help/contextual-help";
 
 /** Places outside the sidebar's own lists. */
-const TOP: AppScreen[] = ["dashboard", "mywork", "chat", "contacts", "tickets", "projects"];
-const PERSONAL: AppScreen[] = ["inbox", "myRecords", "downloads", "transfers", "people", "settings"];
+const TOP: AppScreen[] = ["dashboard", "mywork", "chat", "contacts", "people", "tickets", "projects"];
+const PERSONAL: AppScreen[] = ["inbox", "myRecords", "downloads", "transfers", "settings"];
 const ICON: Partial<Record<AppScreen, ClusterIconName>> = { dashboard: "home", mywork: "check", chat: "comment", contacts: "book", tickets: "ticket", projects: "project", inbox: "bell", myRecords: "records", downloads: "download", transfers: "upload", people: "users", settings: "settings" };
 
 /** Right-clicking empty space: getting around, the page's own actions, and every tool in one list. */

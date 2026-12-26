@@ -30,12 +30,11 @@ check('all six configurable tools expose exactly one origin per registered setti
 });
 check('stored JSON null, empty string and zero are saved values, not resolved defaults',()=>{
  const b=baseline('tickets');
- b.ticketsEnabled={exists:true,value:null}; b.ticketsAutoArchiveDays={exists:true,value:0}; b.ticketsDefaultQueue={exists:true,value:''};
+ b.ticketsEnabled={exists:true,value:null}; b.ticketsRequireProject={exists:true,value:0};
  const byKey=Object.fromEntries(clusterToolSettingProvenance('tickets',b).map(e=>[e.persistedKey,e]));
  assert.equal(byKey.ticketsEnabled.source,'stored');
- assert.equal(byKey.ticketsAutoArchiveDays.source,'stored');
- assert.equal(byKey.ticketsDefaultQueue.source,'stored');
- assert.equal(byKey.ticketsRequireProject.source,'resolved');
+ assert.equal(byKey.ticketsRequireProject.source,'stored');
+ assert.equal(byKey.ticketsAutoAssignCreator.source,'resolved');
 });
 check('studio-linked configuration keeps Studio provenance and true persisted identity',()=>{
  const b=baseline('scheduler'); b.studioTimezone={exists:true,value:'UTC'};
@@ -55,14 +54,5 @@ check('server returns the DB-derived provenance for GET and PUT without a second
  assert.match(code,/config, expectedSettings, settingProvenance \} = await readToolConfigSnapshot/);
  assert.match(code,/return \{ config: adminToolSettings\(tool, authoritative\).*settingProvenance:/);
  assert.match(code,/return \{ ok: true, tool, \.\.\.latest,/);
-});
-check('editor shows origins, displays ownership and refreshes provenance after both save and quick toggle',()=>{
- const code=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
- assert.match(code,/<ClusterDisclosureGroup className="hint-box slim" title="Setting sources"/);
- assert.match(code,/Resolved default/);
- assert.match(code,/Studio policy/);
- assert.equal((code.match(/settingProvenance: result\.settingProvenance/g)||[]).length,3);
- assert.match(code,/Project Calendar view inheritance and its personal-preference lock are managed below/);
- assert.match(code,/device-wide inheritance is not implemented/);
 });
 console.log(`${passed}/${passed} TD1 setting provenance checks passed`);

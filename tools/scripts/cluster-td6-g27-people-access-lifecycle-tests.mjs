@@ -150,5 +150,5 @@ await check('corrupt pagination tokens fail with a safe 400',async()=>{
 });
 assert.match(source('apps/server/src/domains/studio-systems/studio-offboarding-routes.ts'),/closePendingAccessRenewals\(tx,/);
 assert.match(source('apps/server/src/domains/studio-systems/studio-offboarding-routes.ts'),/accessRenewalsCancelled:/);
-assert.match(source('packages/renderer/src/features/settings/StudioAccessRenewalsPanel.tsx'),/Search accounts/);
+assert.match(source('packages/renderer/src/features/settings/TemporaryAccessPanel.tsx'),/Find someone/);
 console.log(`${checks} G27 People lifecycle checks passed`);

@@ -21,12 +21,12 @@ assert.match(app, /onOpenServerMaintenance=\{\(\) => setScreen\("serverConfig", 
 assert.match(server, /\{ id: "maintenance", label: "Updates & maintenance", icon: "tools" \}/, "one menu entry, same id so old links still work");
 assert.equal((server.match(/<ServerMaintenanceTools /g) || []).length, 1);
 const section = server.slice(server.indexOf('{section === "maintenance" && ('), server.indexOf('{section === "security" && ('));
-for (const part of ["<ServerUpdateControls", 'renderSectionFields("maintenance")', "Preview saved windows", "Maintenance transition preflight", "<ServerMaintenanceTools"]) {
+for (const part of ["<ServerUpdateControls", 'renderSectionFields("maintenance"', "<ServerUpdateSchedule", "<ServerMaintenanceTools"]) {
   assert.ok(section.includes(part), `Updates & maintenance page includes ${part}`);
 }
 // What the server is doing comes first; settings are folded under it.
 assert.ok(section.indexOf("<ServerMaintenanceTools") < section.indexOf("settingsBlock("), "health is above the settings");
-assert.ok(section.indexOf("settingsBlock(") < section.indexOf('renderSectionFields("maintenance")'), "settings are folded");
+assert.ok(section.indexOf("settingsBlock(") < section.indexOf('renderSectionFields("maintenance"'), "settings are folded");
 assert.equal((server.match(/settingsBlock\(/g) || []).length, 6, "five sections use it");
 assert.match(tools, /label: "Back up nightly"/, "backups that are off can be turned on where that's shown");
 for (const action of ["search-rebuild", "storage-verify", "data-integrity", "storage-lifecycle", "backup-create", "backup-verify", "restore-drill", "retry-failed", "media-reprocess", "integration-diagnostics", "collaboration-diagnostics", "database-optimize", "history-prune", "diagnostics"]) {

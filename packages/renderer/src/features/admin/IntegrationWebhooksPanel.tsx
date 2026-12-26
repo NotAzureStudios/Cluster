@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
-import { ClusterInput } from "../../components/ClusterNativeControls";
-import { ClusterEmptyState } from "../../components/ClusterEmptyState";
+import { ClusterActionMenu } from "../../components/ClusterContextActions";
+import { ClusterIcon } from "../../components/ClusterIcon";
+import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
 import { promptCluster } from "../../components/cluster-dialog-service";
 import { api, queryApi } from "../../core/api";
 import { compactDateTime } from "../../core/date-time";
-import "../application/admin-control-center.css";
-import "../settings/settings-workspace.css";
+import "./admin-ops.css";
+import "../settings/settings-pages.css";
 
 /* Outbound webhooks, their delivery log, and the public API that machine
    clients call. The one place these are set up. API tokens themselves are
@@ -27,6 +28,9 @@ export function IntegrationWebhooksPanel() {
   const [webhookAllowHttpPrivate, setWebhookAllowHttpPrivate] = useState(false);
   const [webhookSecret, setWebhookSecret] = useState<{ name: string; value: string } | null>(null);
   const [status, setStatus] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => { void queryApi<Array<{ id: string; name: string }>>("/api/projects", { staleMs: 30_000, tags: ["projects"] }).then((list) => setProjects(Array.isArray(list) ? list : [])).catch(() => undefined); }, []);
 
   async function refreshWebhooks(force = true) {
     const result = await queryApi<{ ok: boolean; endpoints: WebhookEndpointRecord[]; deliveries: WebhookDeliveryRecord[] }>("/api/admin/integrations/webhooks", { force, staleMs: 5_000, maxAgeMs: 2 * 60_000, tags: ["webhooks", "integrations"] }).catch(() => ({ ok: false, endpoints: [], deliveries: [] }));
@@ -50,8 +54,8 @@ export function IntegrationWebhooksPanel() {
       const result = await api<{ ok: boolean; endpoint: WebhookEndpointRecord; signingSecret: string }>("/api/admin/integrations/webhooks", { method: "POST", body: JSON.stringify({ name: webhookName.trim(), url: webhookUrl.trim(), eventTypes, projectId: webhookProjectId.trim() || null, allowPrivateNetwork: webhookAllowPrivate, allowHttpPrivateNetwork: webhookAllowPrivate && webhookAllowHttpPrivate }) });
       setWebhookSecret({ name: result.endpoint.name, value: result.signingSecret });
       setWebhookEndpoints((current) => [result.endpoint, ...current.filter((item) => item.id !== result.endpoint.id)]);
-      setWebhookName(""); setWebhookUrl(""); setWebhookProjectId("");
-      setStatus("Webhook created. Copy its signing secret now; receivers use it to verify X-Cluster-Signature.");
+      setWebhookName(""); setWebhookUrl(""); setWebhookProjectId(""); setAdding(false);
+      setStatus("");
     } catch (error) { setStatus(error instanceof Error ? error.message : "Webhook could not be created."); }
   }
   async function testWebhookEndpoint(endpoint: WebhookEndpointRecord) {
@@ -71,30 +75,30 @@ export function IntegrationWebhooksPanel() {
     setStatus("Webhook delivery requeued."); await refreshWebhooks();
   }
 
-  return (
-    <div className="server-config-groups-v238 server-config-integrations-v241">
-      <section className="panel server-config-operations-v238 integration-webhooks-v495">
-        <div className="server-config-group-head-v238"><div><h2>Outbound webhooks</h2></div><span>{webhookEndpoints.filter((endpoint) => endpoint.enabled).length} active</span></div>
-        <div className="server-config-form-grid-v238">
-          <label className="field"><span>Name</span><ClusterInput value={webhookName} onChange={(event) => setWebhookName(event.target.value.slice(0, 120))} placeholder="Production automation" /></label>
-          <label className="field span-2"><span>Destination URL</span><ClusterInput value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://automation.example.com/cluster" /></label>
-          <label className="field span-2"><span>Events</span><ClusterInput value={webhookEventTypes} onChange={(event) => setWebhookEventTypes(event.target.value)} placeholder="activity.recorded, project.*" /></label>
-          <label className="field"><span>Project ID (optional)</span><ClusterInput value={webhookProjectId} onChange={(event) => setWebhookProjectId(event.target.value)} placeholder="All projects" /></label>
-          <label className="field"><span>Private network</span><ClusterInput type="checkbox" checked={webhookAllowPrivate} onChange={(event) => { setWebhookAllowPrivate(event.target.checked); if (!event.target.checked) setWebhookAllowHttpPrivate(false); }} /></label>
-          <label className="field"><span>Allow HTTP on private network</span><ClusterInput type="checkbox" checked={webhookAllowHttpPrivate} disabled={!webhookAllowPrivate} onChange={(event) => setWebhookAllowHttpPrivate(event.target.checked)} /></label>
-        </div>
-        <div className="button-row"><ClusterButton type="button" variant="primary" onClick={() => void createWebhookEndpoint()}>Create webhook</ClusterButton><span className="muted">Signature: HMAC-SHA256 over timestamp.event-id.raw-body</span>{status ? <span className="muted" role="status">{status}</span> : null}</div>
-        {webhookSecret && <div className="hint-box security-copy-once-v495"><strong>Copy once · {webhookSecret.name}</strong><code>{webhookSecret.value}</code><span>Store this secret in the receiving service. Cluster will not reveal it again.</span><ClusterCopyButton text={webhookSecret.value} size="compact" copiedLabel="Signing secret copied">Copy</ClusterCopyButton></div>}
-        <div className="server-session-list-v238">{webhookEndpoints.length ? webhookEndpoints.map((endpoint) => <article key={endpoint.id}><div><strong>{endpoint.name}{endpoint.enabled ? "" : " · disabled"}</strong><span>{endpoint.urlDisplay}</span><em>{endpoint.eventTypes.join(", ")} · {endpoint.projectId ? `project ${endpoint.projectId}` : "all projects"} · {endpoint.lastSuccessAt ? `last success ${compactDateTime(endpoint.lastSuccessAt)}` : "no successful delivery yet"}{endpoint.consecutiveFailures ? ` · ${endpoint.consecutiveFailures} consecutive failure${endpoint.consecutiveFailures === 1 ? "" : "s"}` : ""}</em></div><div className="button-row compact"><ClusterButton type="button" size="compact" onClick={() => void testWebhookEndpoint(endpoint)}>Test</ClusterButton><ClusterButton type="button" size="compact" onClick={() => void rotateWebhookSecret(endpoint)}>Rotate secret</ClusterButton><ClusterButton type="button" variant="danger" size="compact" onClick={() => void deleteWebhookEndpoint(endpoint)}>Delete</ClusterButton></div></article>) : <ClusterEmptyState compact kind="first-use" title="No outbound webhooks" description="Add a webhook when an external service needs Cluster event delivery." />}</div>
-      </section>
-      <section className="panel server-config-operations-v238 webhook-deliveries-v495">
-        <div className="server-config-group-head-v238"><div><h2>Recent webhook deliveries</h2></div><span>{webhookDeliveries.length}</span></div>
-        <div className="server-session-list-v238">{webhookDeliveries.length ? webhookDeliveries.slice(0, 40).map((delivery) => <article key={delivery.id}><div><strong>{delivery.eventType} · {delivery.status.toLowerCase().replace(/_/g, " ")}</strong><span>Event {delivery.eventId} · attempt {delivery.attempts}{delivery.lastStatusCode ? ` · HTTP ${delivery.lastStatusCode}` : ""}{delivery.latencyMs !== null && delivery.latencyMs !== undefined ? ` · ${delivery.latencyMs} ms` : ""}</span><em>{delivery.lastError || (delivery.deliveredAt ? `Delivered ${compactDateTime(delivery.deliveredAt)}` : `Queued ${compactDateTime(delivery.createdAt)}`)}</em></div>{["RETRYING", "DEAD_LETTER", "CANCELLED"].includes(delivery.status) && <ClusterButton type="button" size="compact" onClick={() => void retryWebhookDelivery(delivery)}>Retry</ClusterButton>}</article>) : <ClusterEmptyState compact kind="empty" title="No webhook deliveries" description="Delivery attempts will appear after a configured webhook receives an event." />}</div>
-      </section>
-      <section className="panel server-config-operations-v238 public-api-v495">
-        <div className="server-config-group-head-v238"><div><h2>Public API</h2><p className="muted tight">Machine clients authenticate with copy-once <code>clu_…</code> bearer credentials. Scopes are enforced per endpoint; browser sessions are never synthesized for API tokens.</p></div><span>v1</span></div>
-        <div className="hint-box"><strong>Base path</strong><code>/api/public/v1</code><span>Current scopes include projects.read, files.read, builds.read/builds.write, qa.read, tickets.read, and calendar.read. Create and rotate API tokens in Server settings → Security → Scoped credentials.</span></div>
-      </section>
+  const names = new Map(projects.map((project) => [project.id, project.name]));
+  const failed = webhookDeliveries.filter((delivery) => ["RETRYING", "DEAD_LETTER", "CANCELLED"].includes(delivery.status)).length;
+  return <div className="in-body">
+    {webhookSecret ? <div className="in-secret" role="status"><span>Signing secret for <b>{webhookSecret.name}</b>. It's shown once.</span><code>{webhookSecret.value}</code><ClusterCopyButton text={webhookSecret.value} size="compact" copiedLabel="Signing secret copied">Copy</ClusterCopyButton></div> : null}
+    {webhookEndpoints.length ? <ul className="ao-rows">{webhookEndpoints.map((endpoint) => <li key={endpoint.id}><div className="ao-row ao-row--plain">
+      <span className="ao-row__main"><b>{endpoint.name}{endpoint.enabled ? "" : " · off"}</b><small>{endpoint.urlDisplay} · {endpoint.eventTypes.join(", ")} · {endpoint.projectId ? names.get(endpoint.projectId) || "one project" : "all projects"}{endpoint.consecutiveFailures ? ` · failed ${endpoint.consecutiveFailures} in a row` : endpoint.lastSuccessAt ? ` · last sent ${compactDateTime(endpoint.lastSuccessAt)}` : ""}</small></span>
+      <span className="ao-row__end"><ClusterButton type="button" size="compact" variant="secondary" onClick={() => void testWebhookEndpoint(endpoint)}>Test</ClusterButton><ClusterActionMenu label={`${endpoint.name} actions`} iconOnly items={[{ id: "rotate", label: "New signing secret", icon: "refresh", onSelect: () => void rotateWebhookSecret(endpoint) }, { id: "delete", label: "Delete", icon: "trash", danger: true, onSelect: () => void deleteWebhookEndpoint(endpoint) }]} /></span>
+    </div></li>)}</ul> : null}
+    {adding ? <><div className="in-fields">
+      <label><span>Name</span><ClusterInput value={webhookName} onChange={(event) => setWebhookName(event.target.value.slice(0, 120))} placeholder="Build alerts" /></label>
+      <label className="is-wide"><span>Address</span><ClusterInput value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://example.com/cluster" /></label>
+      <label><span>Project</span><ClusterNativeSelect value={webhookProjectId} onChange={(event) => setWebhookProjectId(event.target.value)}><option value="">All projects</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</ClusterNativeSelect></label>
+      <label><span>Events</span><ClusterInput value={webhookEventTypes} onChange={(event) => setWebhookEventTypes(event.target.value)} placeholder="activity.recorded, project.*" /></label>
     </div>
-  );
+    <div className="sp-bar">
+      <label className="in-check"><ClusterInput type="checkbox" checked={webhookAllowPrivate} onChange={(event) => { setWebhookAllowPrivate(event.target.checked); if (!event.target.checked) setWebhookAllowHttpPrivate(false); }} /> It's on my own network</label>
+      {webhookAllowPrivate ? <label className="in-check"><ClusterInput type="checkbox" checked={webhookAllowHttpPrivate} onChange={(event) => setWebhookAllowHttpPrivate(event.target.checked)} /> Without HTTPS</label> : null}
+      <span className="sp-bar"><ClusterButton type="button" variant="quiet" onClick={() => setAdding(false)}>Cancel</ClusterButton><ClusterButton type="button" variant="primary" disabled={!webhookName.trim() || !webhookUrl.trim()} onClick={() => void createWebhookEndpoint()}>Add webhook</ClusterButton></span>
+    </div></> : <div><ClusterButton type="button" size="compact" variant={webhookEndpoints.length ? "secondary" : "primary"} onClick={() => setAdding(true)}><ClusterIcon name="plus" />New webhook</ClusterButton></div>}
+    {status ? <p className="sp-note" role="status">{status}</p> : null}
+    {webhookDeliveries.length ? <details className="in-more"><summary>Recent deliveries{failed ? ` · ${failed} failed` : ""}</summary><ul className="ao-rows">{webhookDeliveries.slice(0, 40).map((delivery) => <li key={delivery.id}><div className="ao-row ao-row--plain">
+      <span className="ao-row__main"><b>{delivery.eventType}</b><small>{delivery.lastError || (delivery.deliveredAt ? `Delivered ${compactDateTime(delivery.deliveredAt)}` : `Waiting since ${compactDateTime(delivery.createdAt)}`)}{delivery.lastStatusCode ? ` · HTTP ${delivery.lastStatusCode}` : ""}</small></span>
+      <span className="ao-row__end">{["RETRYING", "DEAD_LETTER", "CANCELLED"].includes(delivery.status) ? <ClusterButton type="button" size="compact" variant="secondary" onClick={() => void retryWebhookDelivery(delivery)}>Retry</ClusterButton> : <small>{delivery.status.toLowerCase().replace(/_/g, " ")}</small>}</span>
+    </div></li>)}</ul></details> : null}
+    <p className="sp-note">Reading Cluster from your own code: <code>/api/public/v1</code>, with a token from <a href="#serverConfig/security">Security</a>. Each webhook is signed: HMAC-SHA256 over <code>timestamp.event-id.body</code>.</p>
+  </div>;
 }

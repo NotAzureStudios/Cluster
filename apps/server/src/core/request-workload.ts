@@ -207,6 +207,8 @@ export function requestWorkPolicy(input: {
 export function isTransferRequest(pathname: string, method: string) {
   const verb = upper(method);
   if (pathname.startsWith("/git/")) return true;
+  // These wait for Server Manager to check a file or the update feed.
+  if (/^\/api\/admin\/server-updates\/(?:check|status|install)$/.test(pathname)) return true;
   if (verb === "PUT" && /^\/api\/uploads\/[^/]+\/chunks$/.test(pathname)) return true;
   if (verb === "PUT" && (/^\/api\/portal\/(?:public|client)\/requests\/[^/]+\/attachments\/[^/]+$/.test(pathname) || /^\/api\/chat\/attachments\/[^/]+$/.test(pathname))) return true;
   if (verb !== "GET" && verb !== "HEAD") return false;

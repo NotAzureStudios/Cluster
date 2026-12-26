@@ -3,7 +3,7 @@ import fs from "node:fs";
 const page=fs.readFileSync("packages/renderer/src/features/settings/StudioSettingsPage.tsx","utf8");
 const css=fs.readFileSync("packages/renderer/src/features/settings/roles-permissions.css","utf8");
 const start=page.indexOf('{section === "roles" && (');
-const end=page.indexOf('{section === "defaults" && (',start);
+const end=page.indexOf('{section === "customFields" &&',start);
 assert.ok(start>=0&&end>start);
 const roles=page.slice(start,end);
 const checks=[

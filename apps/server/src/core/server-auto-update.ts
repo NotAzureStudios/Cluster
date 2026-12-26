@@ -34,11 +34,35 @@ export function nativeUpdateBinary(dataRoot: string) {
 export async function readNativeWebUpdate(dataRoot: string, action: "check" | "status" | "install") {
   const native = nativeUpdateBinary(dataRoot);
   if (!native) return null;
-  const { stdout } = await execFileAsync(native.binary, ["--root", native.root, "--web-server-update", action],
-    // Status re-hashes a staged installer and check hits the feed; on a busy
-    // or antivirus-scanned machine either can take well over 8 s.
-    { windowsHide: true, timeout: 90_000, maxBuffer: 8 * 1024 });
-  return JSON.parse(stdout) as NativeUpdateStatus;
+  try {
+    const { stdout } = await execFileAsync(native.binary, ["--root", native.root, "--web-server-update", action],
+      // Status re-hashes a staged installer and check hits the feed; on a busy
+      // or antivirus-scanned machine either can take well over 8 s.
+      { windowsHide: true, timeout: 90_000, maxBuffer: 8 * 1024 });
+    const result = JSON.parse(stdout) as NativeUpdateStatus;
+    if (action === "check") lastFeed = feedAnswer(result);
+    return result;
+  } catch (error) {
+    if (action === "check") lastFeed = feedAnswer(null);
+    throw error;
+  }
+}
+
+/** What the update feed last said. Only a signed answer carries a sequence. */
+export type ServerUpdateFeed = { checkedAt: string; ok: boolean; newer: boolean; release: string | null; sequence: number };
+let lastFeed: ServerUpdateFeed | null = null;
+
+export function feedAnswer(result: NativeUpdateStatus | null, now = Date.now()): ServerUpdateFeed {
+  return { checkedAt: new Date(now).toISOString(), ok: Boolean(result?.sequence), newer: result?.available === true, release: result?.release || null, sequence: result?.sequence || 0 };
+}
+
+export const latestServerUpdateFeed = () => lastFeed;
+
+/** When a downloaded update installs by itself, or null when it won't. */
+export function nextServerUpdateInstall(settings: AutoUpdateSettings, now = Date.now()) {
+  if (settings.serverAutoUpdate === false) return null;
+  const window = nextServerUpdateWindow(settings, now);
+  return window ? window.active ? new Date(now).toISOString() : window.startAt : null;
 }
 
 // One detached native child downloads and verifies the signed installer and
@@ -192,9 +216,10 @@ async function autoUpdateStep(deps: ServerAutoUpdateDeps): Promise<{ nextDelayMs
  * minutes (every 15 s while something is moving).
  */
 export type ServerUpdateNotice = {
-  /** downloading, ready (waiting for an owner), scheduled (installs in the next window),
+  /** current (checked, nothing newer), available (published, not downloaded yet),
+   *  downloading, ready (waiting for an owner), scheduled (installs in the next window),
    *  installing (Cluster goes offline), attention (needs an owner), or none. */
-  state: "none" | "downloading" | "ready" | "scheduled" | "installing" | "attention";
+  state: "none" | "current" | "available" | "downloading" | "ready" | "scheduled" | "installing" | "attention";
   release: string | null;
   /** When Cluster goes offline to install: the next window's start, or now inside one. */
   installAt: string | null;
@@ -222,19 +247,18 @@ export async function latestServerUpdateStatus(dataRoot: string, now = Date.now(
   return asking;
 }
 
-export function serverUpdateNotice(status: (NativeUpdateStatus & { step?: string; progress?: number }) | null, settings: AutoUpdateSettings, now = Date.now()): ServerUpdateNotice {
+export function serverUpdateNotice(status: (NativeUpdateStatus & { step?: string; progress?: number }) | null, settings: AutoUpdateSettings, now = Date.now(), feed: ServerUpdateFeed | null = null): ServerUpdateNotice {
   const base = { release: status?.release || null, installAt: null, step: status?.step || null, progress: typeof status?.progress === "number" ? status.progress : null, message: status?.message || null };
   if (!status) return { ...base, state: "none" };
   if (status.state === "staging") return { ...base, state: "downloading" };
   if (status.state === "queued" || status.state === "installing") return { ...base, state: "installing", installAt: new Date(now).toISOString() };
   if (status.state === "verified") {
     if (!status.installSupported) return { ...base, state: "attention", message: serverUpdateProblem(status) };
-    if (settings.serverAutoUpdate === false) return { ...base, state: "ready" };
-    const window = nextServerUpdateWindow(settings, now);
-    if (!window) return { ...base, state: "ready" };
-    return { ...base, state: "scheduled", installAt: window.active ? new Date(now).toISOString() : window.startAt };
+    const installAt = nextServerUpdateInstall(settings, now);
+    return installAt ? { ...base, state: "scheduled", installAt } : { ...base, state: "ready" };
   }
   if (status.wentBack && status.state === "recovered") return { ...base, state: "none" };
   if (["blocked", "failed", "recovered", "unknown"].includes(status.state)) return { ...base, state: "attention" };
-  return { ...base, state: "none" };
+  if (feed?.newer) return { ...base, state: "available", release: feed.release };
+  return { ...base, state: feed?.ok ? "current" : "none" };
 }

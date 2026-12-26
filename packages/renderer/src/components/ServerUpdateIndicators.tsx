@@ -23,8 +23,10 @@ export function ServerUpdateLine({ onOpenUpdates }: { onOpenUpdates?: () => void
     : notice.state === "downloading" ? `Downloading${versionOf(notice)}${notice.progress ? ` · ${notice.progress}%` : ""}`
     : notice.state === "scheduled" && notice.installAt ? `${notice.release || "Update"} installs ${describeInstallTime(notice.installAt, now)}`
     : notice.state === "ready" ? `${notice.release || "Update"} ready to install`
+    : notice.state === "available" ? `${notice.release || "Update"} available`
+    : notice.state === "current" ? "Up to date"
     : "Check the update";
-  const icon = notice.state === "attention" ? "warning" : notice.state === "scheduled" || notice.state === "ready" ? "clock" : "download";
+  const icon = notice.state === "attention" ? "warning" : notice.state === "current" ? "check" : notice.state === "scheduled" || notice.state === "ready" ? "clock" : "download";
   const body = <><ClusterIcon name={icon} /><span>{text}</span></>;
   return onOpenUpdates && notice.admin
     ? <button type="button" className="cl-update-line" data-state={updating ? "installing" : notice.state} title={notice.message || text} onClick={onOpenUpdates}>{body}</button>

@@ -82,6 +82,7 @@ export type RuntimeSaturationSignals = {
   memory: Pick<RuntimeTelemetrySnapshot["memory"], "heapUsedMiB" | "heapLimitMiB">;
 };
 
+export type RecentRequests = { p95Ms: number | null; slowest: Array<{ route: string; p95Ms: number; count: number }> };
 type RouteMetric = { count: number; errors: number; rateLimited: number; totalMs: number; maxMs: number; samples: number[] };
 
 // Only server-defined bucket names are retained. Unknown header values become
@@ -130,6 +131,7 @@ export class RuntimeTelemetry {
   private maxMs = 0;
   private slow = 0;
   private readonly samples: number[] = [];
+  private readonly recentRequests: Array<{ at: number; ms: number; route: string }> = [];
   private readonly routes = new Map<string, RouteMetric>();
   private readonly eventLoop = monitorEventLoopDelay({ resolution: 20 });
   private previousElu = performance.eventLoopUtilization();
@@ -235,6 +237,8 @@ export class RuntimeTelemetry {
       this.limitedBuckets.set(bucket, (this.limitedBuckets.get(bucket) || 0) + 1);
     }
     this.pushSample(metric.samples, durationMs); this.routes.set(key, metric);
+    this.recentRequests.push({ at: Date.now(), ms: durationMs, route: key });
+    if (this.recentRequests.length > 4_000) this.recentRequests.splice(0, 1_000);
     return durationMs;
   }
 
@@ -301,6 +305,17 @@ export class RuntimeTelemetry {
           .map(([route, metric]) => ({ route, count: metric.rateLimited }))
           .sort((a, b) => b.count - a.count || a.route.localeCompare(b.route)).slice(0, 20),
       }, routes,
+    };
+  }
+
+  /** The last few minutes only, so one slow page doesn't colour the number long after it was opened. */
+  recent(windowMs = 5 * 60_000, now = Date.now()): RecentRequests {
+    const rows = this.recentRequests.filter((row) => row.at > now - windowMs);
+    const byRoute = new Map<string, number[]>();
+    for (const row of rows) { const list = byRoute.get(row.route); if (list) list.push(row.ms); else byRoute.set(row.route, [row.ms]); }
+    return {
+      p95Ms: rows.length ? round(percentile(rows.map((row) => row.ms), .95)) : null,
+      slowest: [...byRoute].map(([route, values]) => ({ route, p95Ms: round(percentile(values, .95)), count: values.length })).sort((a, b) => b.p95Ms - a.p95Ms).slice(0, 3),
     };
   }
 

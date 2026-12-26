@@ -1,7 +1,6 @@
 import type { Settings, StudioSettingsSection } from "../application/application-models";
 
-/** Studio settings render in two places: the Studio page itself, and the
-    People pages in Admin, beside Users. */
+/** Studio settings render in two places: the Studio page itself, and People. */
 export type StudioSettingsScope = "studio" | "people";
 
 export type StudioSettingsSectionDescriptor = {
@@ -13,22 +12,14 @@ export type StudioSettingsSectionDescriptor = {
 /* The one list of Studio settings pages: order, grouping and labels. Navigation
    and search both read it, so a page has one name and one place. */
 export const STUDIO_SETTINGS_GROUPS: readonly { id: string; label: string; sections: readonly StudioSettingsSection[] }[] = [
-  { id: "studio", label: "Studio", sections: ["identity", "privacy", "kiosk", "studioSystems"] },
-  { id: "projects", label: "Projects", sections: ["defaults", "projectTypes", "customFields", "whiteboards"] },
-  { id: "delivery", label: "Delivery", sections: ["builds", "versioning", "qa", "automations"] },
+  { id: "studio", label: "Studio", sections: ["identity", "home", "policies", "privacy", "kiosk"] },
+  { id: "projects", label: "Projects", sections: ["defaults", "projectTypes", "customFields"] },
+  { id: "delivery", label: "Delivery", sections: ["versioning", "automations", "packages"] },
 ];
 
-/* Everything about people lives in Admin, beside Users, not in Studio
-   settings. These are the sections the People pages render. */
-export const PEOPLE_SETTINGS_SECTIONS: readonly StudioSettingsSection[] = ["departments", "roles", "lifecycle"];
-
-/** The People pages in Admin, in order. "admin" is the Users directory. */
-export const PEOPLE_ADMIN_PAGES = [
-  { section: "admin", label: "Users" },
-  { section: "departments", label: "Departments" },
-  { section: "roles", label: "Roles & permissions" },
-  { section: "lifecycle", label: "Onboarding & offboarding" },
-] as const;
+/* Everything about people lives in People, beside Users, not in Studio
+   settings. These are the sections its tabs render. */
+export const PEOPLE_SETTINGS_SECTIONS: readonly StudioSettingsSection[] = ["departments", "roles", "access", "lifecycle"];
 
 export type PeopleLifecycleTab = "onboarding" | "offboarding";
 export function peopleLifecycleTab(value: unknown): PeopleLifecycleTab {
@@ -47,23 +38,23 @@ export function legacyStudioPeopleTarget(section: unknown): { section: string; s
   return null;
 }
 
-const STUDIO_ADMIN_ONLY_SECTIONS: readonly StudioSettingsSection[] = ["privacy", "kiosk", "studioSystems", "lifecycle"];
+const STUDIO_ADMIN_ONLY_SECTIONS: readonly StudioSettingsSection[] = ["privacy", "kiosk", "policies", "packages", "access", "lifecycle"];
 
 const STUDIO_SETTINGS_LABELS: Record<StudioSettingsSection, string> = {
   identity: "Identity & branding",
   privacy: "Privacy & data",
   kiosk: "Desktop kiosk",
-  studioSystems: "Forms & policies",
+  home: "Home page",
+  policies: "Policies",
+  packages: "Packages",
+  access: "Temporary access",
   departments: "Departments",
   roles: "Roles & permissions",
   lifecycle: "Onboarding & offboarding",
   defaults: "Project defaults",
   projectTypes: "Project types",
   customFields: "Custom fields",
-  whiteboards: "Whiteboards",
-  builds: "Builds & releases",
   versioning: "Versioning",
-  qa: "QA gates",
   automations: "Automations",
 };
 

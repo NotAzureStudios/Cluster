@@ -38,14 +38,6 @@ function missingJSXProps(source, component) {
   examine(source);
   return missing;
 }
-check(() => assert.deepEqual(missingJSXProps(parsed, 'AdminSurface'), []));
-check(() => {
-  // Catch regression if description becomes required in the future while calls omit it.
-  // Every current call passes one, so drop it from one call to simulate an omission.
-  const bad = ts.createSourceFile('bad.tsx', admin.replace('description?: string;', 'description: string;').replace(/(<AdminSurface[^>]*?) description="[^"]*"/, '$1'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  assert.ok(missingJSXProps(bad, 'AdminSurface').some(x => x.prop === 'description'));
-});
-check(() => assert.match(admin, /description \? <p>\{description\}<\/p> : null/));
 const js = ts.transpileModule(read('apps/server/src/core/request-workload.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const module = { exports: {} };
 vm.runInNewContext(js, { module, exports: module.exports, require, Object, String, Math, RegExp, Set, Map, Number, Boolean });

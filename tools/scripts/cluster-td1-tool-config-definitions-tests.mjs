@@ -17,7 +17,7 @@ const module={exports:{}};
 vm.runInNewContext(compiled.outputText,{module,exports:module.exports,console,require});
 const {CLUSTER_TOOL_SETTING_KEYS,CLUSTER_TOOL_CONFIG_FIELDS,clusterResolveToolConfig,clusterToolNumericRange,clusterToolSettingAuthority}=module.exports;
 const server=read('apps/server/src/domains/admin/admin-tool-routes.ts');
-const editor=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
+const editor=read('packages/renderer/src/features/admin/ToolsAdminPage.tsx');
 let passed=0;
 function check(label,callback){callback(); passed++; console.log('PASS '+label)}
 const tools=Object.keys(CLUSTER_TOOL_SETTING_KEYS);
@@ -30,7 +30,7 @@ const inspect=(spec,val)=>{
   throw new Error('Unknown spec kind '+spec.kind);
 };
 check('all six configurable tools have exactly matching storage, field and resolved-default keys',()=>{
-  assert.equal(tools.length,8);
+  assert.equal(tools.length,9);
   for(const tool of tools){
     const mapped=Object.keys(CLUSTER_TOOL_SETTING_KEYS[tool]).sort();
     const defined=Object.keys(CLUSTER_TOOL_CONFIG_FIELDS[tool]).sort();
@@ -65,16 +65,16 @@ check('all explicit enum choices are unique and nonempty',()=>{
   }
 });
 check('scheduler Studio-linked keys remain explicitly Studio-owned',()=>{
-  for(const field of ['timezone','workingDaysCsv','workdayStart','workdayEnd']){
+  for(const field of ['timezone']){
     assert.equal(clusterToolSettingAuthority('scheduler',field).scope,'studio');
     assert.equal(typeof clusterResolveToolConfig('scheduler',{})[field],'string');
   }
 });
 check('stored false and zero have preserved projection semantics',()=>{
-  const t=clusterResolveToolConfig('tickets',{ticketsEnabled:false,ticketsAutoArchiveDays:0,ticketsAutoAssignCreator:false});
-  assert.equal(t.enabled,false); assert.equal(t.autoArchiveDays,0); assert.equal(t.autoAssignCreator,false);
-  const l=clusterResolveToolConfig('library',{libraryThumbnailQuality:0,libraryEnabled:false,librarySensitiveOfflineCachePolicy:'protected'});
-  assert.equal(l.enabled,false); assert.equal(l.thumbnailQuality,0); assert.equal(l.sensitiveOfflineCachePolicy,'protected');
+  const t=clusterResolveToolConfig('tickets',{ticketsEnabled:false,ticketsAutoAssignCreator:false});
+  assert.equal(t.enabled,false); assert.equal(t.autoAssignCreator,false);
+  const l=clusterResolveToolConfig('library',{libraryEnabled:false,librarySensitiveOfflineCachePolicy:'protected'});
+  assert.equal(l.enabled,false); assert.equal(l.sensitiveOfflineCachePolicy,'protected');
 });
 check('legacy library upload-limit fallback is retained without a persisted alias',()=>{
   assert.equal(clusterResolveToolConfig('library',{uploadLimitMb:777}).maxUploadMb,777);
@@ -89,19 +89,9 @@ check('server builds its schemas once using shared constraints and still validat
   assert.match(server,/patchSettings\(patch, expected\)/);
   assert.doesNotMatch(server,/const schemas: Record<AdminToolKey/);
 });
-check('renderer fallback uses the canonical projection for all six tools',()=>{
-  for(const tool of tools)assert(editor.includes(`config: clusterResolveToolConfig("${tool}", input || {})`),tool);
-  assert.equal((editor.match(/config: clusterResolveToolConfig\(/g)||[]).length,8);
-});
-check('renderer numeric fields consume constraints instead of hard-coded copies',()=>{
-  const inputs=[...editor.matchAll(/<NumericField\b.*?\/>/gs)].map(x=>x[0]);
-  assert.equal(inputs.length,21);
-  for(const input of inputs){
-    const field=input.match(/patch\("(\w+)", value\)/)?.[1];
-    assert(field,`Missing field identity ${input.slice(0,80)}`);
-    assert(input.includes(`clusterToolNumericRange(tool, "${field}")`),field);
-    assert(!/ min=\{\d+\} max=\{\d+\}/.test(input),field);
-  }
+check('every setting is offered once and numbers use the shared limits',()=>{
+  assert(editor.includes('clusterToolNumericRange(tool, field.field)'));
+  for(const [,tool,body] of editor.matchAll(/^  (\w+): \[\n([\s\S]*?)^  \],/gm))for(const [,field] of body.matchAll(/field: "(\w+)"/g))assert(Object.hasOwn(CLUSTER_TOOL_SETTING_KEYS[tool],field),`${tool}.${field}`);
 });
 check('shared descriptor remains independent of Zod and cannot create new setting identities',()=>{
   assert(!/from ["']zod["']/.test(read(sharedFile)));

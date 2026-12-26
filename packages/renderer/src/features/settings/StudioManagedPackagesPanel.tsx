@@ -149,7 +149,7 @@ export function StudioManagedPackagesPanel() {
     });
   }
   return <div className="studio-systems-v34f">
-    <div className="settings-panel-head-v092"><div><p className="eyebrow">Studio distribution</p><h2>Managed Packages</h2><p>Signed immutable artifacts, rollout cohorts, release pinning and rollback policy. Native installation is held until the authenticated workstation agent is certified.</p></div><ClusterButton type="button" variant="quiet" disabled={busy} onClick={() => void mutate(async () => {})}>Refresh</ClusterButton></div>
+    <div className="settings-panel-head-v092"><p className="muted">Send your own tools to studio PCs. They download and check them; nothing installs by itself yet.</p><ClusterButton type="button" variant="quiet" disabled={busy} onClick={() => void mutate(async () => {})}>Refresh</ClusterButton></div>
     {error && <div role="alert" className="settings-card-v092">{error}</div>}
     {message && <div role="status" className="studio-explanation-v272">{message}</div>}
     {loading ? <p>Loading Packages…</p> : <div className="studio-systems-layout-v34f">

@@ -115,10 +115,10 @@ export function StorageLocationsPanel() {
         {data.locations.map((location) => <li key={location.domain}>
           <div className="sl-row-head">
             <strong>{location.label}</strong>
+            <code className="sl-path">{location.path}</code>
             <span>{location.usage ? formatBytes(location.usage.bytes) : "Measuring…"}</span>
             {location.movable ? <ClusterButton size="compact" variant="quiet" disabled={Boolean(moving) || busy} onClick={() => { setEditing(editing === location.domain ? null : location.domain); setTarget(""); setError(""); }}>{editing === location.domain ? "Cancel" : "Move"}</ClusterButton> : null}
           </div>
-          <code className="sl-path">{location.path}</code>
           {editing === location.domain ? <form className="sl-move-form" onSubmit={(event) => { event.preventDefault(); void startMove(location); }}>
             <ClusterInput value={target} autoFocus placeholder={`New folder, e.g. D:\\Cluster\\${location.label.replace(/\s+/g, "")}`} onChange={(event) => setTarget(event.target.value)} aria-label={`New ${location.label} folder`} />
             <ClusterButton size="compact" variant="primary" type="submit" disabled={busy || !target.trim()}>{busy ? "Starting…" : "Move here"}</ClusterButton>

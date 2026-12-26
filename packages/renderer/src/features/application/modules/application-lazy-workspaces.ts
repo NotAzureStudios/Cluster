@@ -31,7 +31,7 @@ export const LazyBoardPage = lazy(() => import("./application-board-routes").the
 export const LazyWhiteboardPage = lazy(() => import("./application-board-routes").then((module) => ({ default: module.WhiteboardPage })));
 export const LazyQAFoldedIntoProjectsPage = lazy(() => import("./application-project-delivery").then((module) => ({ default: module.QAFoldedIntoProjectsPage })));
 
-export const LazyToolInfrastructurePage = lazy(() => import("./application-admin-workspaces").then((module) => ({ default: module.ToolInfrastructurePage })));
+export const LazyToolsAdminPage = lazy(() => import("../../admin/ToolsAdminPage").then((module) => ({ default: module.ToolsAdminPage })));
 
 export const LazyProjectsRoute = lazy(() => import("./application-project-routes").then((module) => ({ default: module.ProjectsRoute })));
 export const LazyProjectDetailRoute = lazy(() => import("./application-project-routes").then((module) => ({ default: module.ProjectDetailRoute })));

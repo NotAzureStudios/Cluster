@@ -58,7 +58,7 @@ test("Missing or invalid counts never masquerade as zero memberships", () => {
 test("Studio UI exposes controlled filters and can restore a hidden selection", () => {
   const page = source("packages/renderer/src/features/settings/StudioSettingsPage.tsx");
   const begin = page.indexOf('{section === "roles" && (');
-  const end = page.indexOf('{section === "defaults" && (', begin);
+  const end = page.indexOf('{section === "customFields" &&', begin);
   assert.ok(begin > 0 && end > begin);
   const ui = page.slice(begin, end);
   assert.match(ui, /ROLE_DIRECTORY_FILTER_OPTIONS\.map/);

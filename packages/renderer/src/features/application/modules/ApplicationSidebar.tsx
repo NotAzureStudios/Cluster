@@ -15,7 +15,6 @@ import { useLiveCount } from "../../../core/live-events";
 
 import type { SidebarPresentationMode } from "../../shell/sidebar-presentation";
 import { ClusterStudioMark } from "../../../components/ClusterStudioMark";
-import { PEOPLE_SETTINGS_SECTIONS } from "../../settings/studio-settings-state";
 export function Sidebar({ status, screen, currentRoute, setScreen, user, settings, projects, currentProjectId, onOpenProject, onOpenChangelog, open = false, onClose }: { status?: ReactNode; screen: AppScreen; currentRoute?: string; setScreen: (screen: AppScreen, options?: { section?: string | null; subsection?: string | null }) => void; user: User; settings: Settings; projects: Project[]; currentProjectId?: string | null; onOpenProject: (projectId: string) => void; onOpenChangelog: () => void; open?: boolean; onClose?: () => void }) {
   const sidebarRef = useRef<HTMLElement | null>(null);
   const [sidebarMode, setSidebarMode] = useState<SidebarPresentationMode>(() => {
@@ -123,6 +122,7 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
             onPointerEnter={() => prefetch("mywork")} onFocus={() => prefetch("mywork")} onClick={() => navigate("mywork")} />}
           {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} hash="#chat" active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
           {canOpenScreen(user, "contacts") && <SidebarNavItem icon="book" label={screenLabel("contacts")} hash="#contacts" active={screen === "contacts"} onClick={() => navigate("contacts")} />}
+          {canOpenScreen(user, "people") && <SidebarNavItem icon="users" label={screenLabel("people")} hash="#people" active={screen === "people"} onClick={() => navigate("people")} />}
           {canSeeProjects && <SidebarNavItem icon="project" label="Projects" hash="#projects" active={screen === "projects" || screen === "project"}
             badge={visibleProjects.length || undefined} onPointerEnter={() => prefetch("projects")} onFocus={() => prefetch("projects")}
             onClick={() => navigate("projects")} />}
@@ -138,7 +138,7 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
       {/* Admin sits apart from everyday tools, just above the status footer.
           Every admin page lives in the Admin workspace (features/admin/AdminFrame). */}
       {adminSection ? <div className="cl-sb__admin">
-        <SidebarNavItem icon="settings" label="Admin" hash="#admin" active={adminSection.routes.some((entry) => entry.screen === screen) || screen === "studioSettings" || (screen === "people" && ["admin", ...PEOPLE_SETTINGS_SECTIONS].includes(currentRoute?.split("/")[1] || ""))}
+        <SidebarNavItem icon="settings" label="Admin" hash="#admin" active={adminSection.routes.some((entry) => entry.screen === screen) || screen === "studioSettings"}
           onPointerEnter={() => prefetch("admin")} onFocus={() => prefetch("admin")} onClick={() => navigate("admin")} />
       </div> : null}
       {status ? <div className="cl-sb__status">{status}</div> : null}

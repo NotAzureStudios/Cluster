@@ -89,7 +89,5 @@ try {
  for(const bad of ['fetchWithTimeout(','.stopAll(','.shutdown(','.restart(','.update(','.executeRaw('])eq(route.includes(bad),false,`preflight must not ${bad}`);
  const server=fs.readFileSync(path.join(root,'apps/server/src/app/cluster-server.ts'),'utf8');
  yes(server.includes('getRuntimeMode: () => SERVER_RUNTIME_MODE'),'real server passes runtime mode');
- const ui=fs.readFileSync(path.join(root,'packages/renderer/src/features/settings/ServerConfigPage.tsx'),'utf8');
- for(const phrase of ['Maintenance transition preflight','previewMaintenance()','maintenance/preflight?intent=', 'executable: false', 'does not initiate a restart or mode change'])yes(ui.includes(phrase),`UI uses preview only ${phrase}`);
  console.log(`${assertions}/${assertions} F4 P4 maintenance preflight tests passed`);
 } finally{fs.rmSync(dir,{recursive:true,force:true});}

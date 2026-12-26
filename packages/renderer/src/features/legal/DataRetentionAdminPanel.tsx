@@ -1,11 +1,12 @@
+import { ClusterToggle } from "../../components/ClusterToggle";
+import "../admin/admin-ops.css";
+import "../settings/settings-pages.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../core/api";
 import { promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterButton } from "../../components/ClusterButton";
 import "./data-retention-admin.css";
-import { ClusterInput } from "../../components/ClusterNativeControls";
-import { StatusNote } from "../../components/StatusNote";
 
 export type RetentionPolicyRow = {
   key: string;
@@ -73,6 +74,8 @@ export function DataRetentionAdminPanel() {
 
   const eligibleTotal = useMemo(() => policies.reduce((sum, row) => sum + Number(row.wouldDelete || 0), 0), [policies]);
 
+  const changed = policies.some((row) => { const saved = preview?.rows.find((item) => item.key === row.key); return !saved || saved.enabled !== row.enabled || saved.retentionDays !== row.retentionDays; });
+
   function patchPolicy(key: string, patch: Partial<RetentionPolicyRow>) {
     setPolicies((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row));
   }
@@ -109,68 +112,20 @@ export function DataRetentionAdminPanel() {
     }
   }
 
-  return <div className="settings-section-v092 studio-settings-section-v272 data-retention-admin-v365">
-    <div className="settings-panel-head-v092 studio-section-intro-v272">
-      <div>
-        <p className="eyebrow">Data lifecycle</p>
-        <h2>Inventory & retention</h2>
-        <p className="muted">Configure age-based cleanup only for operational data that Cluster can safely prune. Work records, legal evidence, security audit events, and project files remain outside unattended deletion.</p>
-      </div>
-      <div className="button-row compact">
-        <ClusterButton type="button" className="" onClick={() => void load()} disabled={busy} variant="secondary">Refresh dry run</ClusterButton>
-        <ClusterButton type="button" className="" onClick={savePolicies} disabled={busy || !policies.length} variant="primary">Save policy</ClusterButton>
-      </div>
-    </div>
-
-    {status && <StatusNote>{status}</StatusNote>}
-
-    <div className="retention-summary-v365">
-      <div><span>Configurable categories</span><strong>{policies.length}</strong></div>
-      <div><span>Dry-run eligible</span><strong>{preview?.totalWouldDelete ?? eligibleTotal}</strong></div>
-      <div><span>Protected/manual</span><strong>{inventory?.protected.length ?? "—"}</strong></div>
-      <div><span>Last execution</span><strong>{runs[0] ? prettyDate(runs[0].completedAt || runs[0].createdAt) : "Never"}</strong></div>
-    </div>
-
-    <div className="retention-policy-list-v365">
-      {policies.map((row) => <article key={row.key} className="settings-card-v092 retention-policy-card-v365">
-        <div className="settings-card-head-v092">
-          <div><h3>{row.label}</h3><span>{row.totalCount ?? 0} stored · {row.wouldDelete ?? 0} currently eligible</span></div>
-          <label className="retention-toggle-v365"><ClusterInput type="checkbox" checked={row.enabled} onChange={(event) => patchPolicy(row.key, { enabled: event.target.checked })} /> Automatic</label>
-        </div>
-        <p className="muted">{row.description}</p>
-        <div className="retention-policy-controls-v365">
-          <label>Retain for <ClusterTextInput type="number" min={row.minimumDays} max={row.maximumDays} value={row.retentionDays} disabled={!row.enabled} onChange={(event) => patchPolicy(row.key, { retentionDays: Math.max(row.minimumDays, Math.min(row.maximumDays, Number(event.target.value || row.defaultDays))) })} /> days</label>
-          <small>Allowed {row.minimumDays}–{row.maximumDays} days{row.cutoff ? ` · cutoff ${prettyDate(row.cutoff)}` : ""}</small>
-        </div>
-      </article>)}
-    </div>
-
-    <div className="settings-card-grid-v092 retention-inventory-grid-v365">
-      <section className="settings-card-v092">
-        <div className="settings-card-head-v092"><h3>Protected / manual data</h3><span>No unattended deletion</span></div>
-        <div className="retention-inventory-list-v365">
-          {(inventory?.protected || []).map((row) => <div key={row.key}><strong>{row.label}</strong><span>{row.count} records · {row.retention}</span><small>{row.reason}</small></div>)}
-        </div>
-      </section>
-      <section className="settings-card-v092">
-        <div className="settings-card-head-v092"><h3>Delegated lifecycle rules</h3><span>Managed elsewhere</span></div>
-        <div className="retention-inventory-list-v365">
-          {(inventory?.delegated || []).map((row) => <div key={row.key}><strong>{row.label}</strong><span>{row.retentionDays} days · {row.retention}</span><small>{row.reason}</small></div>)}
-        </div>
-      </section>
-    </div>
-
-    <section className="settings-card-v092 retention-apply-card-v365">
-      <div className="settings-card-head-v092"><h3>Apply retention</h3><span>Destructive · recent authentication required</span></div>
-      <p className="muted">The preview is recalculated server-side when the run begins. A single database transaction deletes eligible operational rows; protected/manual categories are not part of the transaction.</p>
-      <div className="button-row"><ClusterButton type="button" className="" onClick={applyRetention} disabled={busy || eligibleTotal <= 0} variant="danger">Apply current retention</ClusterButton><span className="muted">{eligibleTotal > 0 ? `${eligibleTotal} record${eligibleTotal === 1 ? "" : "s"} eligible in the current dry run.` : "Nothing is currently eligible."}</span></div>
+  const kept = [...(inventory?.protected || []).map((row) => ({ key: row.key, label: row.label, reason: row.reason, detail: `${row.count} kept` })), ...(inventory?.delegated || []).map((row) => ({ key: row.key, label: row.label, reason: row.reason, detail: `${row.retentionDays} days` }))];
+  return <>
+    <section className="sp-card">
+      <header><h2>Clear old records</h2><span className="sp-bar">{eligibleTotal > 0 ? <ClusterButton type="button" size="compact" variant="danger" onClick={() => void applyRetention()} disabled={busy}>Clear {eligibleTotal} now</ClusterButton> : null}
+        <ClusterButton type="button" size="compact" onClick={() => void savePolicies()} disabled={busy || !changed} variant={changed ? "primary" : "secondary"}>Save</ClusterButton></span></header>
+      {status ? <p className="sp-note" role="status">{status}</p> : null}
+      <ul className="ao-rows">{policies.map((row) => <li key={row.key}><div className="ao-row ao-row--plain">
+        <span className="ao-row__main"><b>{row.label}</b><small title={row.description}>{row.totalCount ?? 0} kept{row.wouldDelete ? ` · ${row.wouldDelete} old enough to clear` : ""}</small></span>
+        <span className="ao-row__end">{row.enabled ? <><ClusterTextInput className="sp-days" type="number" aria-label={`${row.label}, days kept`} title={`${row.minimumDays} to ${row.maximumDays}`} min={row.minimumDays} max={row.maximumDays} value={row.retentionDays} onChange={(event) => patchPolicy(row.key, { retentionDays: Number(event.target.value) })} onBlur={() => patchPolicy(row.key, { retentionDays: Math.max(row.minimumDays, Math.min(row.maximumDays, row.retentionDays || row.defaultDays)) })} /><small>days</small></> : <small>Kept for good</small>}
+          <ClusterToggle aria-label={`Clear old ${row.label.toLowerCase()}`} checked={row.enabled} onCheckedChange={(next) => patchPolicy(row.key, { enabled: next })} /></span>
+      </div></li>)}</ul>
+      {runs[0] ? <p className="sp-note">Last cleared {prettyDate(runs[0].completedAt || runs[0].createdAt)}, {Number(runs[0].result?.totalDeleted || 0)} removed.</p> : null}
     </section>
-
-    <section className="settings-card-v092">
-      <div className="settings-card-head-v092"><h3>Recent retention runs</h3><span>{runs.length}</span></div>
-      <div className="retention-run-list-v365">
-        {runs.length ? runs.map((run) => <div key={run.id}><strong>{run.status}</strong><span>{run.trigger} · {prettyDate(run.completedAt || run.createdAt)}</span><small>{Number(run.result?.totalDeleted || 0)} deleted · {run.id}</small></div>) : <p className="muted">No retention runs recorded yet.</p>}
-      </div>
-    </section>
-  </div>;
+    {kept.length ? <section className="sp-card"><header><h2>Never cleared here</h2></header>
+      <ul className="ao-rows">{kept.map((row) => <li key={row.key}><div className="ao-row ao-row--plain"><span className="ao-row__main"><b>{row.label}</b><small title={row.reason}>{row.reason}</small></span><span className="ao-row__end"><small>{row.detail}</small></span></div></li>)}</ul></section> : null}
+  </>;
 }

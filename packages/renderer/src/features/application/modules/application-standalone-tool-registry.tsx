@@ -38,7 +38,7 @@ export const STANDALONE_TOOL_MODULES: Readonly<Record<ClusterStandaloneToolRoute
   },
   integrations: {
     preload: integrationsLoader,
-    render: ({ pinConfigured, section, onSectionChange }) => <Integrations initialSection={section} onSectionChange={onSectionChange} pinConfigured={pinConfigured} />,
+    render: ({ pinConfigured, section, onSectionChange }) => <Integrations initialSection={section} onSectionChange={(next) => onSectionChange?.(next || "")} pinConfigured={pinConfigured} />,
   },
   channels: {
     preload: youtubeLoader,

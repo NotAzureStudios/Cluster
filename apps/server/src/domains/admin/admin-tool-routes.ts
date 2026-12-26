@@ -66,7 +66,8 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
     youtube: [
       { id: "sync-now", label: "Sync channels now" }
     ],
-    contacts: []
+    contacts: [],
+    whiteboards: []
   };
 
   // Defined once, not reconstructed for each API write. Constraint definitions
@@ -157,6 +158,10 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
         prisma.scheduleBlock.count({ where: { calendarSync: true, endsAt: { gte: new Date() } } }),
       ]);
       return { records, active: running, stale, scheduled, locked, resources, maintenanceResources, mirroredWindows, detail: `${running} running · ${scheduled} scheduled · ${resources} resources` };
+    }
+    if (tool === "whiteboards") {
+      const [records, inProjects] = await Promise.all([prisma.whiteboard.count(), prisma.whiteboard.count({ where: { projectId: { not: null } } })]);
+      return { records, active: inProjects, detail: `${records} whiteboard${records === 1 ? "" : "s"} · ${inProjects} in projects` };
     }
     if (tool === "contacts") {
       const [records, shared] = await Promise.all([prisma.contact.count(), prisma.contact.count({ where: { shared: true } })]);

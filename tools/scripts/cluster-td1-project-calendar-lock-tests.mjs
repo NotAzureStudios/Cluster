@@ -91,15 +91,14 @@ await check('Schema, SQL, API and admin editor all carry the same lock policy',a
  const schema=read('apps/server/prisma/schema.prisma');
  const sql=read('apps/server/prisma/migrations/20261011143000_td1_project_calendar_parent_lock/migration.sql');
  const routes=read('apps/server/src/domains/admin/admin-tool-routes.ts');
- const ui=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
+ const ui=read('packages/renderer/src/features/admin/ToolsAdminPage.tsx');
  const calendar=read('apps/server/src/domains/planning/calendar-routes.ts');
  assert.match(schema,/lockUserOverride Boolean @default\(false\)/);
  assert.match(sql,/ADD COLUMN "lockUserOverride" BOOLEAN NOT NULL DEFAULT FALSE/);
  assert.match(routes,/lockUserOverride: z\.boolean\(\)/);
  assert(routes.includes('body.value !== null && body.lockUserOverride === true'));
- assert(ui.includes('setCalendarProjectLockDraft'));
- assert(ui.includes('Ignore personal default-view preferences for this Project'));
- assert(ui.includes('calendarProjectLockDraft === calendarProjectDefault.lockUserOverride'));
+ assert(ui.includes('lockUserOverride: value ? lock : false'));
+ assert(ui.includes('Even if someone prefers another view'));
  assert(calendar.includes('clusterResolveEffectiveCalendarView(inherited, userView)'));
  assert(!read('apps/server/src/domains/admin/project-tool-settings.ts').includes('calendarEnabled'));
 });

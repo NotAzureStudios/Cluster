@@ -14,10 +14,10 @@ const studio = read("packages/renderer/src/features/settings/StudioSettingsPage.
 let passed = 0;
 function check(condition, label) { assert.ok(condition, label); passed += 1; }
 
-for (const id of ["connected", "catalog", "discord", "email", "push", "webhooks"]) {
+for (const id of ["discord", "email", "push", "webhooks", "youtube"]) {
   check(integrations.includes(`"${id}"`), `Integrations has a ${id} section`);
 }
-check(integrations.includes("<SettingsWorkspaceShell") && integrations.includes("onChange={selectView}"), "Integrations sections use the shared settings navigation");
+check(integrations.includes("<SettingsWorkspaceShell") && integrations.includes("onSectionChange"), "Integrations sections use the shared settings navigation");
 check(integrations.includes("<IntegrationEmailPanel") && integrations.includes("<IntegrationWebhooksPanel"), "email and webhook setup render inside Integrations");
 check(!server.includes('id: "integrations"') && !server.includes('section: "integrations"') && !server.includes("/api/admin/mail/") && !server.includes("/api/admin/integrations/webhooks"), "Server settings no longer sets up email or webhooks");
 check(!runtime.includes('"maintenance", "integrations"'), "serverConfig no longer accepts an integrations section");

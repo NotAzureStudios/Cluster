@@ -1,4 +1,4 @@
-import type { ToolKey } from "../../admin/AdminToolControls";
+import type { ClusterAdminConfigurableToolId as ToolKey } from "@cluster/shared";
 import type { Priority } from "./projects";
 
 export type SavedCommandSearch = {

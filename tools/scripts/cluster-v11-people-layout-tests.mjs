@@ -10,7 +10,7 @@ const between = (start, next) => {
   return source.slice(a, b);
 };
 const departments = between('{section === "departments" && (', '{section === "roles" && (');
-const roles = between('{section === "roles" && (', '{section === "defaults" && (');
+const roles = between('{section === "roles" && (', '{section === "customFields" &&');
 
 const contracts = [
   [source.includes("const [roleCreationOpen, setRoleCreationOpen] = useState(false)"), "role form disclosed on demand"],

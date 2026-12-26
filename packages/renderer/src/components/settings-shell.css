@@ -62,7 +62,7 @@
 .st-nav__item > i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--warning); }
 .st-nav__item > i[data-tone="danger"] { background: var(--danger); }
 
-.st-main { display: grid; align-content: start; gap: var(--space-3); min-width: 0; max-width: 1080px; }
+.st-main { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
 
 /* ---------- settings search (in the nav) ---------- */
 .st-nav__top .cluster-settings-search-v11 { position: relative; display: block; margin: 0; padding: 0; border: 0; background: transparent; }
@@ -232,3 +232,8 @@
   .st-main .server-config-groups-v238 { grid-template-columns: minmax(0, 1fr); }
 }
 .st-main .pc-health-why { margin: -4px 0 0; color: var(--muted); font-size: .72rem; line-height: 1.4; }
+
+/* Studio pages sit flush with their heading, like the Server ones. */
+.st-main .settings-content-v092.studio-settings-content-v165 { padding: 0; border: 0; background: transparent; box-shadow: none; }
+/* A toggle's box goes where every other row has its control: on the right. */
+.st-main .studio-setting-toggle-v272 > input:first-child { order: 2; margin-left: auto; }

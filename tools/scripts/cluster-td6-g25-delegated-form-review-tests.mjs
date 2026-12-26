@@ -75,7 +75,7 @@ await test('schema, privacy, UI, and scoped routing are integrated',async()=>{
  assert.ok(!retiredFileExists(new URL('../../apps/server/src/core/privacy-erasure.ts',import.meta.url)) && !retiredFileExists(new URL('../../apps/server/src/domains/legal/privacy-data-routes.ts',import.meta.url)),'retired compliance export/erasure layer stays removed; user rows cascade');
  const submissions=read('packages/renderer/src/features/settings/StudioFormSubmissionsPanel.tsx');assert.match(submissions,/delegatedReview/);assert.match(submissions,/!delegatedReview && <section/);assert.match(submissions,/detailRequestId/);assert.match(source,/queue is not a bulk export of private response answers/);
  assert.match(read('packages/renderer/src/features/settings/MyFormsPanel.tsx'),/review-assignments/);
- assert.match(read('packages/renderer/src/features/settings/StudioSystemsSettingsSection.tsx'),/StudioFormReviewersPanel/);
+ assert.match(read('packages/renderer/src/features/forms/FormEditor.tsx'),/StudioFormReviewersPanel/);
  assert.match(read('packages/renderer/src/features/settings/settings-workspace.css'),/@container \(max-width: 740px\)/);
 });
 console.log(`${count}/${count} G25 scoped delegated Form reviewer tests passed`);

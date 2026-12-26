@@ -35,12 +35,10 @@ try {
       assert.doesNotMatch(prefetch,new RegExp(`\\b${route}: \\(\\) => import`));
     }
   });
-  check('Tool directory lists canonical permission definitions and opens through authorized navigation',()=>{
-    const directory=read('packages/renderer/src/features/admin/ToolDirectoryPanel.tsx');
-    const shell=read('packages/renderer/src/features/application/modules/application-admin-workspaces.tsx');
+  check('The Tools page lists every configurable tool and search opens through authorized navigation',()=>{
+    const directory=read('packages/renderer/src/features/admin/ToolsAdminPage.tsx');
     const app=read(appPath);
-    assert.match(directory,/CLUSTER_TOOL_PERMISSION_KEYS\.map/);
-    assert.match(shell,/BUILTIN_TOOL_DIRECTORY\.find/);
+    assert.match(directory,/CLUSTER_ADMIN_CONFIGURABLE_TOOL_IDS\.map/);
     assert.match(app,/!isAppScreen\(target\.screen\)\) return;[\s\S]*?!canOpenScreen\(activeUser, target\.screen\)\) return/);
   });
   // Use a minimal copy of the exact files that the validator reads.
@@ -82,7 +80,7 @@ try {
     assert.notEqual(run('new','--id','niceTool','--label','<script>','--out',tmp).status,0);
   });
   check('Current edited TS/TSX files parse cleanly',()=>{
-    for(const f of [manifestPath,registryPath,appPath,prefetchPath,'packages/renderer/src/features/admin/ToolDirectoryPanel.tsx','packages/renderer/src/features/application/modules/application-admin-workspaces.tsx','packages/renderer/src/features/workflow/work-navigation-types.ts']){
+    for(const f of [manifestPath,registryPath,appPath,prefetchPath,'packages/renderer/src/features/admin/ToolsAdminPage.tsx','packages/renderer/src/features/application/modules/application-admin-workspaces.tsx','packages/renderer/src/features/workflow/work-navigation-types.ts']){
       const src=read(f);
       const result=ts.transpileModule(src,{fileName:f,reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}});
       const errors=(result.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error);

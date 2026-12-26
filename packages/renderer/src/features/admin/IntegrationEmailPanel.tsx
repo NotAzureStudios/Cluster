@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterInput } from "../../components/ClusterNativeControls";
-import { ClusterEmptyState } from "../../components/ClusterEmptyState";
+import { ClusterToggle } from "../../components/ClusterToggle";
 import { RequestErrorState } from "../../components/RequestState";
-import { SettingsStateChip } from "../../components/SettingsStateChip";
 import { SettingsLoadingState } from "../../components/LoadingState";
 import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard";
 import { promptCluster } from "../../components/cluster-dialog-service";
@@ -11,8 +10,7 @@ import { SECRET_INPUT_PROPS } from "../../components/secret-input";
 import { ApiError, api, queryApi } from "../../core/api";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
 import type { Settings } from "../application/application-models";
-import "../application/admin-control-center.css";
-import "../settings/settings-workspace.css";
+import "../settings/settings-pages.css";
 
 /* Outbound email (SMTP). This is the one place it is set up: the fields are
    server configuration, saved through the same protected server-config write
@@ -25,9 +23,9 @@ export const MAIL_FIELDS: readonly MailField[] = [
   { key: "mailEnabled", label: "Send outbound email", type: "boolean" },
   { key: "mailHost", label: "SMTP host", type: "text", placeholder: "smtp.gmail.com" },
   { key: "mailPort", label: "Port", type: "number", placeholder: "587" },
-  { key: "mailUsername", label: "Username (full mailbox address)", type: "text", placeholder: "no-reply@example.com", wide: true },
+  { key: "mailUsername", label: "Username", type: "text", placeholder: "no-reply@example.com", wide: true },
   { key: "mailPassword", label: "Password or app password", type: "password", placeholder: "Google requires an app password", wide: true },
-  { key: "mailFromAddress", label: "Send as (defaults to the username)", type: "text", placeholder: "no-reply@example.com", wide: true },
+  { key: "mailFromAddress", label: "Send as", type: "text", placeholder: "Same as the username", wide: true },
   { key: "mailFromName", label: "Sender name", type: "text", placeholder: "Cluster" },
 ];
 
@@ -102,7 +100,7 @@ export function IntegrationEmailPanel({ currentUser }: { currentUser: { pinConfi
       await loadConfig();
       await refreshMailStatus();
       setMailOutcome(null);
-      setStatus("Email settings saved. Verify them below.");
+      setStatus("Saved.");
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         const expected = String((error.payload as { confirmation?: string } | undefined)?.confirmation || "APPLY INSECURE CONFIG");
@@ -151,59 +149,22 @@ export function IntegrationEmailPanel({ currentUser }: { currentUser: { pinConfi
   if (loadError) return <RequestErrorState error={loadError} title="Email settings unavailable" retryLabel="Retry" onRetry={() => void loadConfig()} />;
   if (!loaded) return <SettingsLoadingState label="Loading email settings" />;
 
-  function renderField(field: MailField) {
-    const value = draft[field.key];
-    const changed = JSON.stringify(value) !== JSON.stringify(loaded?.[field.key]);
-    const inputId = `integration-mail-${field.key}`;
-    const className = "server-config-field-v238 server-config-compact-field-v11" + (field.wide ? " span-2" : "") + (changed ? " is-dirty" : "");
-    const header = <span className="server-config-field-header-v11">
-      <label htmlFor={inputId}><strong>{field.label}</strong></label>
-      <span className="server-config-field-actions-v11">{changed ? <SettingsStateChip tone="warning" icon="note">Unsaved</SettingsStateChip> : null}</span>
-    </span>;
-    if (field.type === "boolean") {
-      return <div className={className + " server-config-toggle-v238"} key={field.key}>{header}<ClusterInput id={inputId} type="checkbox" checked={Boolean(value)} onChange={(event) => patch(field.key, event.target.checked)} /></div>;
-    }
-    return <div className={className} key={field.key}>{header}<ClusterInput id={inputId} {...(field.type === "password" ? SECRET_INPUT_PROPS : { type: field.type })}
-      value={value === undefined || value === null ? "" : String(value)} placeholder={field.placeholder}
-      min={field.type === "number" ? 1 : undefined} max={field.type === "number" ? 65535 : undefined} step={field.type === "number" ? 1 : undefined}
-      onChange={(event) => patch(field.key, field.type === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} /></div>;
-  }
-
-  return (
-    <div className="server-config-groups-v238 integration-mail-v512">
-      <section className="panel server-config-group-v238">
-        <div className="server-config-group-head-v238">
-          <h2>Email (SMTP)</h2>
-          <span>{mailStatus?.mail.configured ? "configured" : "not configured"}</span>
-        </div>
-        <div className="server-config-fields-v238">{MAIL_FIELDS.map(renderField)}</div>
-        <div className="button-row">
-          <ClusterButton type="button" variant="primary" busy={saving} busyLabel="Saving…" disabled={saving || !changedKeys.length} onClick={() => void save()}>Save</ClusterButton>
-          {changedKeys.length ? <ClusterButton type="button" variant="quiet" disabled={saving} onClick={() => setDraft(loaded)}>Discard</ClusterButton> : null}
-          {status ? <span className="muted" role="status">{status}</span> : null}
-        </div>
-        {saveError ? <RequestErrorState error={saveError} title="Email settings were not saved" retryLabel="Reload" onRetry={() => { setSaveError(null); setStatus(""); void loadConfig(); }} /> : null}
-      </section>
-      <section className="panel server-config-operations-v238">
-        <div className="server-config-group-head-v238">
-          <div><h2>Check delivery</h2><p className="muted tight">Sends verification links, password resets and digests. Save, then verify.</p></div>
-        </div>
-        {mailStatus?.mail.configured
-          ? <div className="hint-box"><strong>{mailStatus.mail.host}:{mailStatus.mail.port} · {mailStatus.mail.secure ? "TLS" : "STARTTLS"}</strong><span>Sending as {mailStatus.mail.fromName} &lt;{mailStatus.mail.fromAddress}&gt;, authenticating as {mailStatus.mail.username}.</span></div>
-          : <ClusterEmptyState compact kind="first-use" title="Outbound mail is not configured" description={mailStatus?.mail.reason || "Fill in the fields above and save."} />}
-        <div className="hint-box"><strong>Google Workspace</strong><span>{mailStatus?.guidance || "Use smtp.gmail.com on port 587, the full mailbox address as the username, and an app password from an account with 2-step verification turned on. The account password will not authenticate."}</span></div>
-        <div className="server-config-form-grid-v238">
-          <label className="field span-2"><span>Send the test to (defaults to your own address)</span><ClusterInput type="email" autoComplete="off" value={mailTestTo} onChange={(event) => setMailTestTo(event.target.value.slice(0, 320))} placeholder="you@example.com" /></label>
-        </div>
-        <div className="button-row">
-          <ClusterButton type="button" variant="secondary" disabled={mailBusy !== null || !mailStatus?.mail.configured} busy={mailBusy === "verify"} busyLabel="Connecting" onClick={() => void runMailAction("verify")}>Verify credentials</ClusterButton>
-          <ClusterButton type="button" variant="primary" disabled={mailBusy !== null || !mailStatus?.mail.configured} busy={mailBusy === "test"} busyLabel="Sending" onClick={() => void runMailAction("test")}>Send test email</ClusterButton>
-          <span className="muted">Signs in without sending mail.</span>
-        </div>
-        {mailOutcome && (mailOutcome.ok
-          ? <div className="hint-box" role="status"><strong>Mail is working</strong><span>{mailOutcome.message}</span></div>
-          : <div className="error-box" role="alert">{mailOutcome.message}{mailOutcome.retryable === false ? " This will not succeed on a retry — correct the settings above." : ""}</div>)}
-      </section>
+  return <div className="in-body">
+    <div className="in-fields">{MAIL_FIELDS.map((field) => field.type === "boolean" ? null : <label key={field.key} className={field.wide ? "is-wide" : undefined}><span>{field.label}</span><ClusterInput
+      {...(field.type === "password" ? SECRET_INPUT_PROPS : { type: field.type })} value={draft[field.key] == null ? "" : String(draft[field.key])} placeholder={field.placeholder}
+      min={field.type === "number" ? 1 : undefined} max={field.type === "number" ? 65535 : undefined}
+      onChange={(event) => patch(field.key, field.type === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} /></label>)}</div>
+    <div className="sp-bar">
+      <label className="in-check"><ClusterToggle checked={Boolean(draft.mailEnabled)} aria-label="Send email" onCheckedChange={(on) => patch("mailEnabled", on)} /> Send email</label>
+      <span className="sp-bar">{changedKeys.length ? <ClusterButton type="button" variant="quiet" disabled={saving} onClick={() => setDraft(loaded)}>Discard</ClusterButton> : null}
+        <ClusterButton type="button" variant="primary" busy={saving} busyLabel="Saving…" disabled={saving || !changedKeys.length} onClick={() => void save()}>Save</ClusterButton></span>
     </div>
-  );
+    {saveError ? <RequestErrorState error={saveError} title="Email settings were not saved" retryLabel="Reload" onRetry={() => { setSaveError(null); setStatus(""); void loadConfig(); }} /> : null}
+    {mailStatus?.mail.configured ? <div className="in-fields in-test">
+      <label className="is-wide"><span>Send a test to</span><ClusterInput type="email" autoComplete="off" value={mailTestTo} onChange={(event) => setMailTestTo(event.target.value.slice(0, 320))} placeholder="Your own address" /></label>
+      <ClusterButton type="button" variant="secondary" disabled={mailBusy !== null} busy={mailBusy === "test"} busyLabel="Sending" onClick={() => void runMailAction("test")}>Send test</ClusterButton>
+      <ClusterButton type="button" variant="quiet" disabled={mailBusy !== null} busy={mailBusy === "verify"} busyLabel="Signing in" onClick={() => void runMailAction("verify")}>Only check the sign-in</ClusterButton>
+    </div> : <p className="sp-note">{mailStatus?.guidance || "For Google Workspace: smtp.gmail.com, port 587, the full address as the username, and an app password."}</p>}
+    {mailOutcome ? <p className={mailOutcome.ok ? "sp-note" : "sp-error"} role={mailOutcome.ok ? "status" : "alert"}>{mailOutcome.message}</p> : status ? <p className="sp-note" role="status">{status}</p> : null}
+  </div>;
 }

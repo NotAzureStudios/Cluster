@@ -41,7 +41,7 @@ type webServerUpdateStatus struct {
 // this release, or a newer one, is what's running, however it got here.
 func settledUpdate(state webServerUpdateStatus, installed int, release string) webServerUpdateStatus {
 	switch state.State {
-	case "verified", "unavailable", "failed", "recovered":
+	case "verified", "failed", "recovered":
 	default: return state
 	}
 	about := max(state.Sequence, state.FailedSequence)

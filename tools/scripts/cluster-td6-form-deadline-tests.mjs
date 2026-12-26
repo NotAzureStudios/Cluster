@@ -137,7 +137,7 @@ const beforeRevoking = notices.length;
 const duringRevocation = await run();
 check(duringRevocation.sent === 0 && notices.length === beforeRevoking, 'Revoked assignment is rechecked after claiming reminder');
 assignmentRows = [];
-const scanSources = ['packages/shared/src/studio-systems-contracts.ts', 'apps/server/src/domains/studio-systems/studio-systems-routes.ts', 'apps/server/src/app/server-job-runtime.ts', 'apps/server/src/app/server-automation-job-runtime.ts', 'apps/server/src/app/cluster-server.ts', 'packages/renderer/src/features/settings/StudioSystemsSettingsSection.tsx', 'packages/renderer/src/features/settings/MyFormsPanel.tsx'];
+const scanSources = ['packages/shared/src/studio-systems-contracts.ts', 'apps/server/src/domains/studio-systems/studio-systems-routes.ts', 'apps/server/src/app/server-job-runtime.ts', 'apps/server/src/app/server-automation-job-runtime.ts', 'apps/server/src/app/cluster-server.ts', 'packages/renderer/src/features/forms/FormEditor.tsx', 'packages/renderer/src/features/settings/MyFormsPanel.tsx'];
 for (const file of scanSources) {
   const ast = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   check(ast.parseDiagnostics.length === 0, `${file} parses`);

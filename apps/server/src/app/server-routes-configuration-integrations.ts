@@ -19,7 +19,7 @@ import { checkServerConfigPreconditions } from "../core/server-config-preconditi
 import { readNetworkDeploymentStatus } from "../core/server-network-deployment.js";
 import { expectedServerConfigFields } from "../core/server-config-preconditions.js";
 import { MOVABLE_STORAGE, cachedDirectoryUsage, createStorageMoves, driveSpace, requestNativeRestart, type MovableStorageDomain } from "../core/storage-moves.js";
-import { nativeUpdateBinary, readNativeWebUpdate, startNativeUpdateStage, latestServerUpdateStatus, rememberServerUpdateStatus, serverUpdateNotice } from "../core/server-auto-update.js";
+import { nativeUpdateBinary, readNativeWebUpdate, startNativeUpdateStage, latestServerUpdateFeed, latestServerUpdateStatus, nextServerUpdateInstall, rememberServerUpdateStatus, serverUpdateNotice } from "../core/server-auto-update.js";
 import { diagnoseLocalNetworkPorts } from "../core/server-network-local-diagnostics.js";
 import { NETWORK_REVIEW_KEYS, reviewBoundDomainPortDrift, reviewNetworkChange } from "../core/server-network-change-review.js";
 
@@ -354,7 +354,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
       const result = await readNativeWebUpdate(DATA_ROOT, "status");
       if (!result) return reply.code(409).send({ ok: false, code: "WINDOWS_UPDATE_SUPERVISOR_REQUIRED", error: "Installed native Windows Server required." });
       rememberServerUpdateStatus(result);
-      return result;
+      return { ...result, installed: CLUSTER_VERSION, feed: latestServerUpdateFeed(), installsAt: nextServerUpdateInstall(await readSettings()) };
     } catch {
       return reply.code(503).send({ ok: false, code: "NATIVE_UPDATE_STATUS_UNAVAILABLE", error: "Native Server update status is unavailable." });
     }
@@ -366,7 +366,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
     const user = await getCurrentUser(request);
     if (!user) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
     const decorated = await decorateUserForClient(user);
-    const notice = serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings());
+    const notice = serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings(), Date.now(), latestServerUpdateFeed());
     reply.header("Cache-Control", "private, no-store");
     if (decorated?.isAdmin) return { ok: true, admin: true, ...notice };
     const soon = notice.state === "installing" || (notice.state === "scheduled" && notice.installAt != null && Date.parse(notice.installAt) - Date.now() < 24 * 60 * 60_000);

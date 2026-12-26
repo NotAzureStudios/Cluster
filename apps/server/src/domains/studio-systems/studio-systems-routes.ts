@@ -11,6 +11,7 @@ import {
   studioFormVersionCreateSchema,
   studioPolicyAcceptanceSchema,
   studioPolicyCreateSchema,
+  studioPolicyUpdateSchema,
   studioPolicyVersionCreateSchema,
 } from "@cluster/shared";
 import { z } from "zod";
@@ -37,8 +38,8 @@ function serializePolicy(policy: any) {
   };
 }
 
-function serializePolicyVersion(version: any) {
-  return { ...version };
+function serializePolicyVersion({ _count, ...version }: any) {
+  return { ...version, accepted: _count?.acceptances ?? 0 };
 }
 
 export function registerStudioSystemsRoutes(deps: any) {
@@ -689,7 +690,7 @@ export function registerStudioSystemsRoutes(deps: any) {
 
   app.get("/api/studio-systems/policies", async (request: any, reply: any) => {
     if (!(await requireAdmin(request, reply))) return;
-    const policies = await prisma.studioPolicy.findMany({ include: { versions: { orderBy: { version: "desc" }, take: 20 } }, orderBy: { updatedAt: "desc" } });
+    const policies = await prisma.studioPolicy.findMany({ include: { versions: { orderBy: { version: "desc" }, take: 20, include: { _count: { select: { acceptances: true } } } } }, orderBy: { title: "asc" } });
     return { policies: policies.map(serializePolicy) };
   });
 
@@ -704,12 +705,32 @@ export function registerStudioSystemsRoutes(deps: any) {
     return reply.code(201).send(serializePolicy(policy));
   });
 
+  // Who a policy is for and whether it blocks access. What it says only changes
+  // with a new version, so what people agreed to is never rewritten.
+  app.patch("/api/studio-systems/policies/:policyId", async (request: any, reply: any) => {
+    if (!(await requireAdmin(request, reply))) return;
+    const { policyId } = z.object({ policyId: z.string().min(1) }).parse(request.params);
+    const { audience, archived, ...body } = studioPolicyUpdateSchema.parse(request.body || {});
+    const policy = await prisma.studioPolicy.findUnique({ where: { id: policyId }, include: { versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1 } } });
+    if (!policy) return reply.code(404).send({ ok: false, code: "POLICY_NOT_FOUND", error: "Studio policy not found." });
+    if ((body.requiredForAccess ?? policy.requiredForAccess) && policy.versions[0]?.acceptanceMode === "none") return reply.code(400).send({ ok: false, code: "POLICY_ACCEPTANCE_REQUIRED", error: "Nobody can accept a read-only policy. Publish a version people accept first." });
+    const updated = await prisma.studioPolicy.update({ where: { id: policyId }, data: {
+      ...body, ...(audience ? { audienceJson: JSON.stringify(audience) } : {}),
+      ...(archived === undefined ? {} : { status: archived ? "archived" : policy.versions.length ? "active" : "draft" }),
+    } });
+    const actor = await getCurrentUser(request);
+    await reconcileStudioKnowledgeAssignments({ prisma, logActivity, resourceKind: "policy", resourceId: policyId });
+    await logActivity?.({ userId: actor?.id, type: archived ? "archived" : "updated", entityType: "studio_policy", entityId: policyId, title: archived ? "Studio policy archived" : "Studio policy updated", message: updated.title });
+    return serializePolicy(updated);
+  });
+
   app.post("/api/studio-systems/policies/:policyId/versions", async (request: any, reply: any) => {
     if (!(await requireAdmin(request, reply))) return;
     const { policyId } = z.object({ policyId: z.string().min(1) }).parse(request.params);
     const body = studioPolicyVersionCreateSchema.parse(request.body || {});
     const policy = await prisma.studioPolicy.findUnique({ where: { id: policyId } });
     if (!policy) return reply.code(404).send({ ok: false, code: "POLICY_NOT_FOUND", error: "Studio policy not found." });
+    if (await prisma.studioPolicyVersion.count({ where: { policyId, versionLabel: body.versionLabel } })) return reply.code(409).send({ ok: false, code: "POLICY_VERSION_EXISTS", error: `There's already a version ${body.versionLabel}.` });
     if (body.acceptanceMode === "form" && !body.formVersionId) return reply.code(400).send({ ok: false, code: "POLICY_FORM_REQUIRED", error: "A form-backed policy requires a form version." });
     if (policy.requiredForAccess && body.acceptanceMode === "none") return reply.code(400).send({ ok: false, code: "POLICY_ACCEPTANCE_REQUIRED", error: "Access-blocking policies require an acceptance method." });
     if (body.formVersionId) {

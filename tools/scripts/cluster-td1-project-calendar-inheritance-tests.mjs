@@ -88,9 +88,9 @@ await check('Renderer loads effective Project view without overwriting manual ch
   const calendar=read('packages/renderer/src/features/calendar/CalendarPage.tsx');
   assert(calendar.includes('userChangedView.current'));
   assert(calendar.includes('/api/calendar/view-preference'));
-  const admin=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
-  assert(admin.includes('Project Calendar default view'));
-  assert(admin.includes('Reset to Studio default'));
+  const admin=read('packages/renderer/src/features/admin/ToolsAdminPage.tsx');
+  assert(admin.includes('A project that opens differently'));
+  assert(admin.includes('Same as the studio'));
 });
 await check('Migration uses scoped Project FK and an atomic composite identity', async () => {
   const sql=read('apps/server/prisma/migrations/20261011133000_td1_project_calendar_inheritance/migration.sql');

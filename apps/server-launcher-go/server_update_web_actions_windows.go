@@ -157,12 +157,9 @@ func runWebServerUpdateAction(root,action string)error{
       state.SHA256=candidate.SHA256
       state.Message="Signed Server installer verified and staged."
     }else if state.State=="verified" {
-      state.State="unavailable"
-      state.Available=false
-      state.Release=""
-      state.Sequence=0
-      state.SHA256=""
-      state.Message="The downloaded update is gone. Check for updates to get it again."
+      // The installer goes once it's used, and a lost one downloads again by
+      // itself: either way there's nothing for anyone to do.
+      state=webServerUpdateStatus{OK:true,State:"idle",UpdatedAt:state.UpdatedAt}
     }else if state.State=="staging" {
       if !stageLockHeld(webUpdateRuntimeFile(root,"cluster-web-update-stage.lock")){
         state.State="failed"

@@ -101,6 +101,16 @@ await check("server speed keeps a day of points, drops bad ones, and ends on now
   assert.equal(history.points().length, 289);
   history.stop();
 });
+await check("server speed covers the last five minutes and names what was slow", async () => {
+  const { RuntimeTelemetry } = await load("apps/server/src/core/runtime-telemetry.ts");
+  const telemetry = new RuntimeTelemetry(), ago = (ms) => process.hrtime.bigint() - BigInt(ms) * 1_000_000n;
+  for (let index = 0; index < 10; index += 1) telemetry.complete(ago(20), "/api/projects", 200);
+  telemetry.complete(ago(2_000), "/api/youtube/overview", 200);
+  assert.ok(telemetry.recent().p95Ms >= 2_000);
+  assert.equal(telemetry.recent().slowest[0].route, "/api/youtube/overview");
+  assert.deepEqual(telemetry.recent(5 * 60_000, Date.now() + 6 * 60_000), { p95Ms: null, slowest: [] });
+  telemetry.stop();
+});
 await check("every chart widget is offered, drawn and held to its tool's access", () => {
   const renderer = read("packages/renderer/src/features/home-widgets/ChartHomeWidgets.tsx");
   const home = read("packages/renderer/src/features/application/modules/ApplicationDashboard.tsx");

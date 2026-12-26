@@ -21,20 +21,16 @@ let count=0;
 async function test(name,fn){await fn();count++;console.log('PASS',name);}
 await test('Studio-impact resolution tracks persisted identities, excludes private fields and does not duplicate keys',()=>{
   assert.deepEqual(clusterToolStudioChangeImpact('scheduler',['studioTimezone', 'schedulerEnabled']).map(x=>x.field),['timezone']);
-  assert.deepEqual(clusterToolStudioChangeImpact('library',['libraryEnabled','studioLibraryRootName']).map(x=>x.field),['rootName']);
   assert.equal(clusterToolStudioChangeImpact('calendar',['calendarEnabled']).length,0);
-  assert.equal(clusterToolStudioChangeImpact('timeline',['studioDefaultMilestoneCadence','studioDefaultMilestoneCadence']).length,1);
 });
 await test('Tool Config API requires explicit acknowledgement for changed Studio-owned keys',()=>{
   const routes=read('apps/server/src/domains/admin/admin-tool-routes.ts');
-  const ui=read('packages/renderer/src/features/admin/AdminToolControls.tsx');
+  const ui=read('packages/renderer/src/features/admin/ToolsAdminPage.tsx');
   assert.match(routes,/clusterToolStudioChangeImpact\(tool, Object\.keys\(expected\)\)/);
   assert.match(routes,/affectedStudioFields\.length && requestBody\.acknowledgeStudioChanges !== true/);
   assert.match(routes,/code: "TOOL_CONFIG_STUDIO_CONFIRMATION_REQUIRED"/);
   assert.ok(routes.indexOf('TOOL_CONFIG_STUDIO_CONFIRMATION_REQUIRED') < routes.indexOf('await patchSettings(patch, expected)'));
-  assert.match(ui,/studioChangesAcknowledged/);
-  assert.match(ui,/affected|Studio-wide change/);
-  assert.match(ui,/acknowledgeStudioChanges: studioChanges\.length > 0/);
+  assert.match(ui,/acknowledgeStudioChanges: clusterToolStudioChangeImpact/);
 });
 await test('suspending a running owner sends its callback an abort signal',async()=>{
   const registry=new BackgroundTaskRegistry(); let release,started,resolveStarted;

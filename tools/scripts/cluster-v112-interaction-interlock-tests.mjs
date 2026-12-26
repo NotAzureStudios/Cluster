@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(path, "utf8");
 const applications = read("packages/renderer/src/features/settings/StudioApplicationsPanel.tsx");
-const scoped = read("packages/renderer/src/features/settings/StudioScopedGrantsPanel.tsx");
-const renewals = read("packages/renderer/src/features/settings/StudioAccessRenewalsPanel.tsx");
+const scoped = read("packages/renderer/src/features/settings/TemporaryAccessPanel.tsx");
 const offboarding = read("packages/renderer/src/features/settings/StudioOffboardingPanel.tsx");
 const forms = read("packages/renderer/src/features/settings/StudioFormSubmissionsPanel.tsx");
 const approvals = read("packages/renderer/src/features/admin/AdminApprovalCenter.tsx");
@@ -68,26 +67,10 @@ check("Approval decisions submit the captured matching note, not another selecti
   approvals.includes('body: JSON.stringify({ decision, note: submittedNote })') &&
   approvals.includes('delete updated[item.id]'));
 
-check("Grant creation explains a competing existing grant",
-  scoped.includes('const requestBlocker =') &&
-  scoped.includes('An active grant already exists. Choose Extend existing grant instead.') &&
-  scoped.includes('disabled={busy || loading || Boolean(requestBlocker)}'));
-check("Grant end dates and account expiration are explained before submit",
-  scoped.includes('Grant expiry cannot exceed the account') &&
-  scoped.includes('Choose a future expiration date.') &&
-  scoped.includes('role="status">{requestBlocker}</p>'));
-check("Grant review minimum is visible",
-  scoped.includes('Decision reason (8+ characters)') &&
-  scoped.includes('trim().length < 8'));
-
-check("Access renewal explains invalid dates and missing business reasons",
-  renewals.includes('const requestBlocker =') &&
-  renewals.includes('The new expiry must extend access into the future.') &&
-  renewals.includes('Enter a business reason with at least 12 characters.') &&
-  renewals.includes('disabled={busy || loading || Boolean(requestBlocker)}'));
-check("Renewal review minimum is visible",
-  renewals.includes('Review reason (8+ characters)') &&
-  renewals.includes('trim().length < 8'));
+check("Temporary access says what's stopping a request and how much reason it needs",
+  scoped.includes('const blocker =') && scoped.includes('They have more than one grant here.') &&
+  scoped.includes('Why (12+ characters)') && scoped.includes('Why (8+ characters)') &&
+  scoped.includes('const REASON = 12, REVIEW = 8;') && scoped.includes('until > new Date(account.accessExpiresAt)'));
 
 check("Offboarding previews are tied to the exact person and handoff",
   offboarding.includes('const [previewSelection, setPreviewSelection]') &&

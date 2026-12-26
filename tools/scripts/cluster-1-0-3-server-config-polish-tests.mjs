@@ -18,7 +18,7 @@ check(!page.includes("PipelineRail"), "no sequence/flow rail on Server Configura
 check(page.includes('activeId={section}') && page.includes('items={sectionLabels.map((item) => ({'), "one flat navigation selects the server settings section");
 check(!page.includes('section === "advanced"') && !page.includes('All settings'), "no All settings page duplicating the section editors");
 const integrations = read("packages/renderer/src/features/admin/ProductionIntegrationAdminPages.tsx");
-check(!page.includes('section === "integrations"') && integrations.includes('integrationView === "email" ? <IntegrationEmailPanel'), "email settings render on their own page in Admin → Integrations");
+check(!page.includes('section === "integrations"') && integrations.includes("<IntegrationEmailPanel"), "email settings render on their own page in Admin → Integrations");
 check(page.includes('onChange={(value) => selectSection(value as ServerConfigSection)}'), "the grouped navigation selects the concrete section");
 check(shell.includes("st-nav__group") && shell.includes("SettingsShellHostContext"), "grouped nav supported by the shared settings shell");
 check(page.includes('networkDeploymentPending') && page.includes('NETWORK_DEPLOYMENT_PENDING'), "409 staged rollout receives specific UI");
@@ -29,7 +29,6 @@ check(page.includes('id: item.id, label: item.label, icon: item.icon,'), "Server
 check(page.includes('SettingsStateChip tone="warning"') && page.includes('Network restart pending'), "restart-required state uses visible text and warning tone");
 check(page.includes('Local startup verified'), "network verification is explicitly local rather than public/TLS proof");
 check(!page.includes('section === "overview"') && !page.includes('{ id: "overview", label: "Overview"'), "Server settings has no Overview page; the Admin overview is the one overview");
-check(studio.includes("SettingsStateChip") && studio.includes("Unsaved studio changes"), "shared state chips work outside server configuration");
 check(stateChip.includes('SettingsStateTone') && stateChip.includes('children: ReactNode'), "shared chip has typed tone and text");
 check(stateChipStyle.includes('color-mix') && stateChipStyle.includes('.tone-warning') && stateChipStyle.includes('.tone-danger'), "chips use restrained semantic colors");
 check(layout.includes('.server-config-stat-head-v103'), "icon styling covers overview visuals");

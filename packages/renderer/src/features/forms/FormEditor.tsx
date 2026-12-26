@@ -5,6 +5,8 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { StudioAudiencePicker } from "../studio-systems/StudioAudiencePicker";
+import { StudioFormAssignmentsPanel } from "../settings/StudioFormAssignmentsPanel";
+import { StudioFormReviewersPanel } from "../settings/StudioFormReviewersPanel";
 import { StudioFormSubmissionsPanel } from "../settings/StudioFormSubmissionsPanel";
 import { StudioApplicationsPanel } from "../settings/StudioApplicationsPanel";
 import { confirmCluster } from "../../components/cluster-dialog-service";
@@ -163,6 +165,7 @@ function FormEditor({ form, onChanged, onDeleted, targetSubmissionId }: { form: 
         <ClusterButton variant="quiet" onClick={() => void remove()}><ClusterIcon name="archive" /> Archive form</ClusterButton>
       </section>
       <p className="fe-muted">Changes here apply when you Save or Publish.</p>
+      {isPublished && !application ? <><section className="fe-card fe-set"><StudioFormAssignmentsPanel formId={form.id} /></section><section className="fe-card fe-set"><StudioFormReviewersPanel formId={form.id} /></section></> : null}
     </div> : null}
   </div>;
 }

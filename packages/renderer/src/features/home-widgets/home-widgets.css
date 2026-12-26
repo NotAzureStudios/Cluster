@@ -307,3 +307,4 @@ button.hw-row { cursor: pointer; }
 @media (max-width: 640px) {
   .hw-grid[data-mode="flow"] .hw-item:has(.hw-clear) { grid-row: span 1; }
 }
+.hw-slowest { overflow: hidden; color: var(--muted); font-size: var(--cluster-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }

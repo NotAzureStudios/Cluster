@@ -10,7 +10,7 @@ import { APP_VERSION } from "./version";
  */
 export type ServerUpdateNotice = {
   admin: boolean;
-  state: "none" | "downloading" | "ready" | "scheduled" | "installing" | "attention";
+  state: "none" | "current" | "available" | "downloading" | "ready" | "scheduled" | "installing" | "attention";
   release: string | null;
   installAt: string | null;
   step: string | null;

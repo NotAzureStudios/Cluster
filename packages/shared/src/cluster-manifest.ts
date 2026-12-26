@@ -120,7 +120,7 @@ export const CLUSTER_TOOL_PERMISSION_MANIFEST = {
   contacts: { label: "Contacts", description: "People outside the studio: clients, vendors, talent and press.", lifecycle: "active", adminConfigurable: true, adminGroup: "Workflow" },
   projects: { label: PRODUCT_TERMS.projects, description: "Project directory, project workspaces, and project lifecycle context.", lifecycle: "active" },
   boards: { label: PRODUCT_TERMS.boards, description: "Boards, lists, cards, and board-level production work.", lifecycle: "active" },
-  whiteboards: { label: PRODUCT_TERMS.whiteboards, description: "Visual planning, diagrams, and collaborative whiteboards.", lifecycle: "active" },
+  whiteboards: { label: PRODUCT_TERMS.whiteboards, description: "Visual planning, diagrams, and collaborative whiteboards.", lifecycle: "active", adminConfigurable: true, adminGroup: "Planning" },
   viewer: { label: "Viewer & Review", description: "Production viewing, review, notes, approvals, and media delivery workflow.", lifecycle: "active" },
   timeline: { label: PRODUCT_TERMS.timeline, description: "Roadmaps, milestones, deadlines, and timeline planning.", lifecycle: "active", adminConfigurable: true, adminGroup: "Planning" },
   builds: { label: PRODUCT_TERMS.builds, description: "Builds, releases, changelogs, testing, and ship readiness.", lifecycle: "active" },

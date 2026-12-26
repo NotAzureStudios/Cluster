@@ -7,19 +7,23 @@ import { WORKING_DAY_OPTIONS, optionsWithCurrent } from "../../core/options";
 import { compactDateTime } from "../../core/date-time";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
 import { SecurityCenterPanel, type SecurityPosture } from "../admin/SecurityCenterPanel";
-import { confirmCluster, promptCluster } from "../../components/cluster-dialog-service";
+import { promptCluster } from "../../components/cluster-dialog-service";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { AdminConfigurationTransfer } from "../admin/AdminSetupChecklist";
 import { SettingsStateChip } from "../../components/SettingsStateChip";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
 import { ClusterSettingsChangeReview, ClusterSettingsHelp } from "../../components/ClusterSettingsPrimitives";
-import type { SecurityDiagnostics, ServerBackupRecord, ServerBackupVerification, ServerConfigField, ServerConfigSection, ServerSessionRecord, Settings } from "../application/application-models";
+import type { ServerBackupRecord, ServerBackupVerification, ServerConfigField, ServerConfigSection, ServerSessionRecord, Settings } from "../application/application-models";
 import "./settings-workspace.css";
 import { ClusterButton } from "../../components/ClusterButton";
+import { ClusterActionMenu } from "../../components/ClusterContextActions";
+import "../admin/admin-ops.css";
+import "./settings-pages.css";
 import { ClusterCopyButton } from "../../components/ClusterCopyButton";
 import { ServerAddressPanel } from "../domains/ServerAddressPanel";
 import { ServerConnectionGuide } from "./ServerConnectionGuide";
 import { ServerUpdateControls } from "./ServerUpdateControls";
+import { ServerUpdateSchedule } from "./ServerUpdateSchedule";
 import { ServerMaintenanceTools } from "./ServerMaintenanceTools";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
 import { formatBytes } from "../../components/SpaceMeter";
@@ -55,8 +59,6 @@ type NetworkReview = {
   checkedAt: string;
   boundDomainProfiles: { checked: number; mismatches: { id: string; webPortMismatch: boolean; apiPortMismatch: boolean }[]; truncated: boolean } | null;
 };
-type MaintenanceWindowPreview = { enabled: boolean; timezone: string; days: string[]; localStart: string; durationMinutes: number; checkedAt: string; windows: Array<{startAt: string; endAt: string; localDate: string; active: boolean}>; executable: false; note: string };
-type MaintenancePreflight = { ok: boolean; intent: string; checkedAt: string; blockers: Array<{code: string; detail: string; category: string}>; warnings: Array<{code: string; detail: string; category: string}>; observed: { runningTasks: number | null; runningJobs: number | null; heavyInFlight: number | null; criticalInFlight: number | null; mode: string; window: { enabled: boolean; active: boolean; nextStartAt: string | null } | null; recovery: { state: string; evidenceAt: string | null } | null }; executable: false; note: string };
 type NetworkDeploymentStatus = { ok: boolean; state: "none" | "staged" | "verified" | "rolled_back"; createdAt?: string; requiresManagedRestart: boolean; configMatch?: "candidate" | "previous" | "unexpected"; publicationPending?: boolean; advisory?: string };
 type LocalListenerDiagnostic = { configuredHost: string; port: number; probeHost: string | null; status: "tcp_open" | "tcp_closed" | "not_local" | "invalid" };
 type LocalNetworkDiagnostics = { ok: boolean; checkedAt: string; web: LocalListenerDiagnostic; api: LocalListenerDiagnostic; external: "not_checked"; note: string };
@@ -94,6 +96,8 @@ const STORAGE_OVERRIDE_DOMAINS: Record<string, string> = {
   logsRootOverride: "logs", runtimeRootOverride: "runtime", exportsRootOverride: "exports", brandingRootOverride: "branding",
 };
 
+/** Set in ServerUpdateSchedule, as days and times rather than text. */
+const UPDATE_SCHEDULE_KEYS = ["serverAutoUpdate", "maintenanceWindowEnabled", "maintenanceWindowTimezone", "maintenanceWindowDaysCsv", "maintenanceWindowStart", "maintenanceWindowDurationMinutes"];
 const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
   { key: "serverResourceProfile", label: "Resource scheduling profile", section: "performance", group: "Background worker policy", type: "select", restart: true, wide: true, options: [
     { value: "automatic", label: "Automatic (recommended)" },
@@ -107,16 +111,16 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
     ...["1", "2", "3", "4", "6", "8", "12", "16"].map((value) => ({ value, label: value })),
   ] },
   { key: "mediaQuickSyncEnabled", label: "Also encode on Intel Quick Sync", section: "performance", group: "GPU", type: "boolean", defaultValue: false, restart: true },
-  { key: "serverAutoUpdate", label: "Install updates automatically", section: "maintenance", group: "Planned service windows", type: "boolean", defaultValue: true },
-  { key: "maintenanceWindowEnabled", label: "Use a maintenance window", section: "maintenance", group: "Planned service windows", type: "boolean" },
-  { key: "maintenanceWindowTimezone", label: "Maintenance timezone", section: "maintenance", group: "Planned service windows", type: "timezone" },
-  { key: "maintenanceWindowDaysCsv", label: "Weekdays (Sun, Mon, Tue...)", section: "maintenance", group: "Planned service windows", type: "text", placeholder: "Sun" },
-  { key: "maintenanceWindowStart", label: "Local start (HH:mm)", section: "maintenance", group: "Planned service windows", type: "text", placeholder: "03:00" },
-  { key: "maintenanceWindowDurationMinutes", label: "Window duration (minutes)", section: "maintenance", group: "Planned service windows", type: "number", min: 15, max: 240 },
-  { key: "operationsReadinessIntervalMinutes", label: "Dependency checks (minutes)", section: "maintenance", group: "Health monitoring", type: "number", min: 2, max: 15 },
-  { key: "operationsEscalationIntervalMinutes", label: "Incident escalation sweep (minutes)", section: "maintenance", group: "Alert delivery", type: "number", min: 2, max: 5 },
-  { key: "operationsNativeReconcileIntervalMinutes", label: "Native emergency import (minutes)", section: "maintenance", group: "Alert delivery", type: "number", min: 2, max: 5 },
-  { key: "operationsIntegrityScanHours", label: "Integrity scan (hours)", section: "maintenance", group: "Integrity checks", type: "number", min: 1, max: 24 },
+  { key: "serverAutoUpdate", label: "Install updates automatically", section: "maintenance", group: "Updates", type: "boolean", defaultValue: true },
+  { key: "maintenanceWindowEnabled", label: "Use a maintenance window", section: "maintenance", group: "Updates", type: "boolean" },
+  { key: "maintenanceWindowTimezone", label: "Maintenance timezone", section: "maintenance", group: "Updates", type: "timezone" },
+  { key: "maintenanceWindowDaysCsv", label: "Weekdays (Sun, Mon, Tue...)", section: "maintenance", group: "Updates", type: "text", placeholder: "Sun" },
+  { key: "maintenanceWindowStart", label: "Local start (HH:mm)", section: "maintenance", group: "Updates", type: "text", placeholder: "03:00" },
+  { key: "maintenanceWindowDurationMinutes", label: "Window duration (minutes)", section: "maintenance", group: "Updates", type: "number", min: 15, max: 240 },
+  { key: "operationsReadinessIntervalMinutes", label: "Check services every (minutes)", section: "maintenance", group: "Background checks", type: "number", min: 2, max: 15 },
+  { key: "operationsEscalationIntervalMinutes", label: "Repeat unanswered alerts every (minutes)", section: "maintenance", group: "Background checks", type: "number", min: 2, max: 5 },
+  { key: "operationsNativeReconcileIntervalMinutes", label: "Collect crash alerts every (minutes)", section: "maintenance", group: "Background checks", type: "number", min: 2, max: 5 },
+  { key: "operationsIntegrityScanHours", label: "Check records every (hours)", section: "maintenance", group: "Background checks", type: "number", min: 1, max: 24 },
   {
     key: "serverDisplayName",
     label: "Server name",
@@ -583,11 +587,6 @@ const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
   operationsEscalationIntervalMinutes: "Sweep unacknowledged incident deadlines using durable notification receipts. Two to five minutes; escalation policy deadlines are separate.",
   operationsNativeReconcileIntervalMinutes: "Import bounded native supervisor emergency events into durable Incidents after recovery. Two to five minutes.",
   operationsIntegrityScanHours: "Interval for the existing data-integrity reconciliation. One to twenty-four hours. A scan still runs on normal server startup.",
-  maintenanceWindowEnabled: "Plans maintenance windows. Doesn't restart, update or drain the server.",
-  maintenanceWindowTimezone: "IANA timezone for the local maintenance clock, for example America/New_York. Daylight saving time is handled by actual local instants.",
-  maintenanceWindowDaysCsv: "Unique weekday abbreviations, comma-separated: Sun, Mon, Tue, Wed, Thu, Fri, Sat.",
-  maintenanceWindowStart: "Local 24-hour start time. A missing spring DST time is skipped; the first repeated autumn time is used.",
-  maintenanceWindowDurationMinutes: "A 15 to 240 minute advisory window. Service actions require a separate protected authorization and fresh preflight.",
   serverDisplayName: "A human-readable name shown to Cluster clients after they verify this server. The immutable server identity is generated during bootstrap.",
   lanDiscoveryEnabled: "Reply to local-network Cluster discovery probes with public connection metadata. Discovery never authenticates a client and exposes no credentials.",
   serverHost: "Managed Cluster keeps the Node API on loopback. LAN access is controlled by the gateway bind host instead.",
@@ -658,6 +657,15 @@ function backupSkipped(backup: ServerBackupRecord) {
   const count = Object.values(backup.files || {}).reduce((sum, file) => sum + (file?.skippedFiles || 0), 0);
   return count ? `${count} unreadable file${count === 1 ? "" : "s"} left out` : "";
 }
+/** The first few of a long list, and the rest when asked. */
+function SecurityRows<Item>({ items, rowKey, children }: { items: Item[]; rowKey: (item: Item) => string; children: (item: Item) => ReactNode }) {
+  const [all, setAll] = useState(false);
+  return <>
+    <ul className="ao-rows">{(all ? items : items.slice(0, 5)).map((item) => <li key={rowKey(item)}><div className="ao-row ao-row--plain">{children(item)}</div></li>)}</ul>
+    {items.length > 5 ? <ClusterButton type="button" size="compact" variant="quiet" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${items.length}`}</ClusterButton> : null}
+  </>;
+}
+
 export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionChange, currentUser, onOpenOperationsCenter }: ServerConfigPageProps) {
   const [settings, setSettings] = useState<Settings>({});
   const [savedSettings, setSavedSettings] = useState<Settings>({});
@@ -710,12 +718,12 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     }
   }
   const [networkReviewError, setNetworkReviewError] = useState("");
-  const [securityDiagnostics, setSecurityDiagnostics] = useState<SecurityDiagnostics | null>(null);
   const [serverSessions, setServerSessions] = useState<ServerSessionRecord[]>([]);
   const [serverBackups, setServerBackups] = useState<ServerBackupRecord[]>([]);
   const [recoveryReadiness, setRecoveryReadiness] = useState<RecoveryReadiness | null>(null);
   const [serverDevices, setServerDevices] = useState<AdminDeviceRecord[]>([]);
   const [serviceCredentials, setServiceCredentials] = useState<ServiceCredentialRecord[]>([]);
+  const [addingCredential, setAddingCredential] = useState(false);
   const [credentialName, setCredentialName] = useState("");
   const [credentialType, setCredentialType] = useState<ServiceCredentialRecord["credentialType"]>("api_token");
   const [credentialScopes, setCredentialScopes] = useState("projects.read");
@@ -739,13 +747,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       setGovernorRuntimeLoading(false);
     }
   }
-  const [maintenanceWindows, setMaintenanceWindows] = useState<MaintenanceWindowPreview | null>(null);
-  const [maintenanceWindowsError, setMaintenanceWindowsError] = useState("");
-  const [maintenanceWindowsLoading, setMaintenanceWindowsLoading] = useState(false);
-  const [maintenanceIntent, setMaintenanceIntent] = useState<"enter-maintenance" | "enter-read-only" | "restart" | "update">("enter-maintenance");
-  const [maintenancePreflight, setMaintenancePreflight] = useState<MaintenancePreflight | null>(null);
-  const [maintenancePreflightLoading, setMaintenancePreflightLoading] = useState(false);
-  const [maintenancePreflightError, setMaintenancePreflightError] = useState("");
   const operationsRequestSequence = useRef(0);
   const [securityPolicy, setSecurityPolicy] = useState<StudioSecurityPolicy | null>(null);
   const [securityPosture, setSecurityPosture] = useState<SecurityPosture | null>(null);
@@ -812,10 +813,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           operationsNativeReconcileIntervalMinutes: 2,
           operationsIntegrityScanHours: 6,
           maintenanceWindowEnabled: false,
-          maintenanceWindowTimezone: "America/New_York",
-          maintenanceWindowDaysCsv: "Sun",
-          maintenanceWindowStart: "03:00",
-          maintenanceWindowDurationMinutes: 60,
+                                  maintenanceWindowDurationMinutes: 60,
           backupRetentionDays: 14,
           backupScheduleDate: new Date().toISOString().slice(0, 10),
           backupScheduleTime: "03:00",
@@ -834,7 +832,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     void refreshNetworkDeployment();
   }, []);
   function patch(key: keyof Settings, value: unknown) {
-    if (String(key).startsWith("maintenanceWindow")) setMaintenanceWindows(null);
     setSettings((prev) => {
       const next: Settings = { ...prev, [key]: value };
       // Changing the local Web gateway port must also update browser-facing
@@ -871,31 +868,9 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       setNetworkReviewError("");
     }
   }
-  async function previewSavedMaintenanceWindows() {
-    setMaintenanceWindowsLoading(true);
-    setMaintenanceWindowsError("");
-    try {
-      const result = await api<MaintenanceWindowPreview>("/api/admin/operations/maintenance/windows");
-      setMaintenanceWindows(result);
-    } catch (error) {
-      setMaintenanceWindows(null);
-      setMaintenanceWindowsError(error instanceof Error ? error.message : "Maintenance calendar preview unavailable.");
-    } finally { setMaintenanceWindowsLoading(false); }
-  }
   function networkDraft() {
     return Object.fromEntries(NETWORK_REVIEW_FIELDS.filter(key => JSON.stringify(settings[key]) !== JSON.stringify(savedSettings[key]))
       .map(key => [key, settings[key]]).filter(([, value]) => value !== undefined));
-  }
-  async function previewMaintenance() {
-    setMaintenancePreflightLoading(true);
-    setMaintenancePreflight(null);
-    setMaintenancePreflightError("");
-    try {
-      const result = await api<MaintenancePreflight>(`/api/admin/operations/maintenance/preflight?intent=${encodeURIComponent(maintenanceIntent)}`);
-      setMaintenancePreflight(result);
-    } catch (error) {
-      setMaintenancePreflightError(error instanceof Error ? error.message : "Maintenance preflight failed.");
-    } finally { setMaintenancePreflightLoading(false); }
   }
   async function previewNetworkDraft() {
     const draft = networkDraft();
@@ -1023,7 +998,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           : "Server configuration saved." );
       }
       void refreshNetworkDeployment();
-      void Promise.all([fetchSecurityDiagnostics(true).then(setSecurityDiagnostics), refreshSecurityPosture(true)]);
+      void refreshSecurityPosture(true);
       return true;
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
@@ -1093,9 +1068,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       setRestartRequestPending(false);
     }
   }
-  async function fetchSecurityDiagnostics(force = false) {
-    return queryApi<SecurityDiagnostics>("/api/security/diagnostics", { force, staleMs: 8_000, maxAgeMs: 2 * 60_000, tags: ["security-diagnostics", "operations"] });
-  }
   async function fetchServerSessions(force = false) {
     return queryApi<{ ok: boolean; sessions: ServerSessionRecord[] }>("/api/admin/sessions", { force, staleMs: 5_000, maxAgeMs: 2 * 60_000, tags: ["sessions", "security"] });
   }
@@ -1133,8 +1105,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
     const sequence = ++operationsRequestSequence.current;
     setOperationsLoading(true);
     try {
-      const [diagnostics, sessionsResult, backupBundle, devicesResult, credentialsResult, policyResult, postureResult] = await Promise.all([
-        fetchSecurityDiagnostics(force),
+      const [sessionsResult, backupBundle, devicesResult, credentialsResult, policyResult, postureResult] = await Promise.all([
         fetchServerSessions(force),
         fetchServerBackups(force),
         fetchServerDevices(force),
@@ -1144,7 +1115,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       ]);
       if (sequence !== operationsRequestSequence.current) return;
       const [backupsResult, readinessResult] = backupBundle;
-      setSecurityDiagnostics(diagnostics);
       setServerSessions(sessionsResult.sessions || []);
       setServerBackups(backupsResult.backups || []);
       setRecoveryReadiness(readinessResult);
@@ -1500,215 +1470,73 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       {section === "performance" && <ServerNowPanel />}
       {section === "performance" && (
         <>
-          <section className="panel server-config-group-v238" aria-label="Resource governor runtime diagnostics">
-            <div className="server-config-group-head-v238">
-              <div><h2>Active resource governor</h2></div>
-              <ClusterButton type="button" variant="secondary" onClick={() => void refreshGovernorRuntime()} disabled={governorRuntimeLoading}>
-                {governorRuntimeLoading ? "Checking…" : "Refresh runtime"}
-              </ClusterButton>
-            </div>
-            {governorRuntimeError ? <p role="alert">{governorRuntimeError}</p> : null}
-            {governorRuntime ? <div aria-live="polite">
-              <p><strong>Observed mode:</strong> <SettingsStateChip tone={governorRuntime.governor.mode === "normal" ? "success" : governorRuntime.governor.mode === "busy" ? "warning" : "danger"}>{governorRuntime.governor.mode}</SettingsStateChip></p>
-              <p><strong>Active profile:</strong> {governorRuntime.governor.profile.replaceAll("-", " ")} · saved profile: {String(savedSettings.serverResourceProfile || "automatic").replaceAll("-", " ")}</p>
-              <p className="muted tight">
-                <strong>Active worker cap:</strong> {governorRuntime.governor.maximumJobConcurrency} · <strong>Active recovery hold:</strong> {governorRuntime.governor.recoveryHoldMs.toLocaleString()} ms
-              </p>
-              {(savedSettings.serverResourceProfile && savedSettings.serverResourceProfile !== governorRuntime.governor.profile
-                || savedSettings.serverResourceWorkerCap != null && savedSettings.serverResourceWorkerCap !== governorRuntime.governor.maximumJobConcurrency
-                || savedSettings.serverResourceRecoveryHoldMs != null && savedSettings.serverResourceRecoveryHoldMs !== governorRuntime.governor.recoveryHoldMs)
-                && <SettingsStateChip tone="warning" icon="refresh">Saved policy differs from active runtime. Managed server restart required.</SettingsStateChip>}
-              <p className="muted tight">Overload scheduling factor before profile adjustments: {Math.round(governorRuntime.governor.backgroundConcurrencyScale * 100)}%. Background work {governorRuntime.governor.allowBackgroundTasks ? "allowed" : "deferred"}; maintenance {governorRuntime.governor.allowMaintenanceTasks ? "allowed" : "deferred"}.</p>
-              <p className="muted tight">CPU: {governorRuntime.governor.runtime.cpuPercent.toFixed(1)}% · Event-loop p95: {governorRuntime.governor.runtime.eventLoopP95Ms.toFixed(1)} ms · Database utilization: {Math.round(governorRuntime.governor.runtime.databaseUtilization * 100)}% · Request p95: {governorRuntime.governor.runtime.requestP95Ms.toFixed(1)} ms</p>
-              <p className="muted tight">Measured {compactDateTime(governorRuntime.checkedAt)}. These are point-in-time readings, not a live benchmark.</p>
-            </div> : !governorRuntimeLoading ? <p className="muted tight">No runtime measurements loaded.</p> : null}
-          </section>
-          {settingsBlock(renderSectionFields("performance"))}
+          {settingsBlock(<>
+            {governorRuntimeError ? <p role="alert">{governorRuntimeError}</p> : governorRuntime ? <p className="muted">Running as {governorRuntime.governor.profile.replaceAll("-", " ")}, {governorRuntime.governor.maximumJobConcurrency} jobs at most. {(savedSettings.serverResourceProfile && savedSettings.serverResourceProfile !== governorRuntime.governor.profile
+              || savedSettings.serverResourceWorkerCap != null && savedSettings.serverResourceWorkerCap !== governorRuntime.governor.maximumJobConcurrency
+              || savedSettings.serverResourceRecoveryHoldMs != null && savedSettings.serverResourceRecoveryHoldMs !== governorRuntime.governor.recoveryHoldMs) ? <SettingsStateChip tone="warning" icon="refresh">Restart to use what's saved</SettingsStateChip> : null}</p> : null}
+            {renderSectionFields("performance")}
+          </>)}
         </>
       )}
       {section === "domains" && <><ServerAddressPanel /><PortalSettingsPanel /></>}
       {section === "maintenance" && (
         <>
           <ServerUpdateControls owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />
+          <ServerUpdateSchedule settings={settings} patch={patch} />
           <ServerMaintenanceTools onOpenOperationsCenter={onOpenOperationsCenter} onEnableBackups={currentUser.workspaceRole === "owner" ? enableNightlyBackups : undefined} />
-          {settingsBlock(<>
-          <div className="hint-box"><strong>Automatic updates</strong><span>New releases download as soon as they're published and install during the maintenance window, or nightly at 3 AM studio time if no window is set.</span></div>
-          {renderSectionFields("maintenance")}
-          <section className="panel server-config-operations-v238" aria-label="Saved maintenance window preview">
-            <div className="server-config-group-head-v238"><div><h2>Upcoming windows</h2></div></div>
-            <ClusterButton type="button" variant="secondary" busy={maintenanceWindowsLoading} busyLabel="Checking…" disabled={maintenanceWindowsLoading} onClick={() => void previewSavedMaintenanceWindows()}>Preview saved windows</ClusterButton>
-            {maintenanceWindowsError && <p role="alert">{maintenanceWindowsError}</p>}
-            {maintenanceWindows && <div aria-live="polite">
-              <p><strong>{maintenanceWindows.enabled ? "Window planning enabled" : "Window planning disabled"}</strong> · {maintenanceWindows.timezone} · {maintenanceWindows.days.join(", ")} at {maintenanceWindows.localStart} · {maintenanceWindows.durationMinutes} minutes</p>
-              {maintenanceWindows.windows.map(window => <p key={window.startAt}><strong>{window.active ? "Active window" : "Upcoming window"}:</strong> {compactDateTime(window.startAt)} to {compactDateTime(window.endAt)} (local date {window.localDate})</p>)}
-              {maintenanceWindows.enabled && !maintenanceWindows.windows.length && <p role="status">No matching window in the bounded 22-day preview. Review the timezone and daylight-saving transition.</p>}
-              <p className="muted tight">{maintenanceWindows.note}</p>
-            </div>}
-          </section>
-          <section className="panel server-config-operations-v238" aria-label="Maintenance readiness preflight">
-            <div className="server-config-group-head-v238"><div><h2>Maintenance transition preflight</h2><p className="muted tight">Read-only check. This does not initiate a restart or mode change.</p></div></div>
-            <div className="button-row compact">
-              <label className="field"><span>Proposed operation</span>
-                <ClusterNativeSelect value={maintenanceIntent} onChange={event => { setMaintenanceIntent(event.target.value as typeof maintenanceIntent); setMaintenancePreflight(null); }}>
-                  <option value="enter-maintenance">Enter maintenance</option>
-                  <option value="enter-read-only">Enter read-only</option>
-                  <option value="restart">Restart Windows Service</option>
-                  <option value="update">Apply server update</option>
-                </ClusterNativeSelect>
-              </label>
-              <ClusterButton type="button" variant="secondary" busy={maintenancePreflightLoading} busyLabel="Checking…" disabled={maintenancePreflightLoading} onClick={() => void previewMaintenance()}>Check maintenance readiness</ClusterButton>
-            </div>
-            {maintenancePreflightError && <p role="alert">{maintenancePreflightError}</p>}
-            {maintenancePreflight && <div aria-live="polite">
-              <p><strong>{maintenancePreflight.ok ? "No immediate blockers in the sampled evidence" : `${maintenancePreflight.blockers.length} maintenance blocker(s)`}</strong> · {compactDateTime(maintenancePreflight.checkedAt)}</p>
-              {maintenanceIntent === "update" && <p className="muted tight">Update recovery proof: {maintenancePreflight.observed.recovery ? `${maintenancePreflight.observed.recovery.state} · ${maintenancePreflight.observed.recovery.evidenceAt ? compactDateTime(maintenancePreflight.observed.recovery.evidenceAt) : "no evidence timestamp"}` : "Unverified"}</p>}
-              <p className="muted tight">Maintenance window: {maintenancePreflight.observed.window ? (maintenancePreflight.observed.window.enabled ? (maintenancePreflight.observed.window.active ? "Active" : "Outside window") : "Not configured") : "Unverified"}{maintenancePreflight.observed.window?.nextStartAt ? ` · Next window ${compactDateTime(maintenancePreflight.observed.window.nextStartAt)}` : ""}</p>
-              <p className="muted tight">Current mode: {maintenancePreflight.observed.mode} · Scheduled tasks: {maintenancePreflight.observed.runningTasks ?? "unknown"} · Durable jobs: {maintenancePreflight.observed.runningJobs ?? "unknown"} · Heavy/critical requests: {maintenancePreflight.observed.heavyInFlight ?? "unknown"}/{maintenancePreflight.observed.criticalInFlight ?? "unknown"}</p>
-              {maintenancePreflight.blockers.map(item => <p key={item.code} role="alert"><strong>{item.code}:</strong> {item.detail}</p>)}
-              {maintenancePreflight.warnings.map(item => <p key={item.code} className="muted"><strong>{item.code}:</strong> {item.detail}</p>)}
-              <p className="muted tight">{maintenancePreflight.note}</p>
-            </div>}
-          </section>
-          </>)}
+          {settingsBlock(renderSectionFields("maintenance", UPDATE_SCHEDULE_KEYS))}
         </>
       )}
       {section === "security" && (
         <>
           <SecurityCenterPanel posture={securityPosture} />
-          {currentUser.workspaceRole === "owner" && <section className="panel server-config-operations-v238">
-            <div className="server-config-group-head-v238"><div><h2>Owner security</h2><p className="muted tight">Owner accounts require a passkey or security key. Save the one-time recovery codes shown during authenticator enrollment. Physical-server recovery remains available to authorized host operators.</p></div></div>
-          </section>}
-          <section className="panel server-config-operations-v238 service-credentials-v495">
-            <div className="server-config-group-head-v238"><div><h2>Scoped credentials</h2></div><span>{serviceCredentials.filter((item) => !item.revokedAt).length} active</span></div>
-            <div className="server-config-form-grid-v238">
-              <label className="field"><span>Name</span><ClusterInput value={credentialName} onChange={(event) => setCredentialName(event.target.value.slice(0, 120))} placeholder="Build automation" /></label>
-              <label className="field"><span>Type</span><ClusterNativeSelect value={credentialType} onChange={(event) => setCredentialType(event.target.value as ServiceCredentialRecord["credentialType"])}><option value="api_token">API token</option><option value="webhook_signing">Webhook signing</option><option value="extension_token">Extension token</option></ClusterNativeSelect></label>
-              <label className="field"><span>Scopes</span><ClusterInput value={credentialScopes} onChange={(event) => setCredentialScopes(event.target.value)} placeholder="projects.read, files.read" /></label>
-              <label className="field"><span>Expires (optional)</span><ClusterInput type="datetime-local" value={credentialExpiry} onChange={(event) => setCredentialExpiry(event.target.value)} /></label>
-            </div>
-            <div className="button-row"><ClusterButton type="button" variant="primary" onClick={() => void createServiceCredential()}>Create credential</ClusterButton></div>
-            {credentialSecret && <div className="hint-box security-copy-once-v495"><strong>Copy now · {credentialSecret.name}</strong><code>{credentialSecret.value}</code><span>This plaintext value is intentionally shown only in this response.</span><ClusterCopyButton text={credentialSecret.value} size="compact" copiedLabel="Credential copied">Copy</ClusterCopyButton></div>}
-            <div className="server-session-list-v238">{serviceCredentials.length ? serviceCredentials.slice(0, 30).map((credential) => <article key={credential.id}><div><strong>{credential.name}{credential.revokedAt ? " · revoked" : ""}</strong><span>{credential.credentialType.replace(/_/g, " ")} · {credential.tokenPrefix || "write-only secret"}{credential.secretFingerprint ? ` · ${credential.secretFingerprint}` : ""}</span><em>{credential.scopes.join(", ") || "No scopes"} · last used {credential.lastUsedAt ? compactDateTime(credential.lastUsedAt) : "never"}{credential.expiresAt ? ` · expires ${compactDateTime(credential.expiresAt)}` : ""}{credential.rotationDue ? " · rotation due" : ""}{credential.scopePolicyCompliant === false ? " · blocked by scope policy" : ""}</em></div>{!credential.revokedAt && <div className="button-row compact"><ClusterButton type="button" size="compact" onClick={() => void rotateServiceCredential(credential)}>Rotate</ClusterButton><ClusterButton type="button" variant="danger" size="compact" onClick={() => void revokeServiceCredential(credential)}>Revoke</ClusterButton></div>}</article>) : <ClusterEmptyState compact kind="first-use" title="No scoped credentials" description="Create a scoped credential when an integration needs server access." />}</div>
+          <section className="sp-card">
+            <header><h2>Signed in now <small>{serverSessions.length}</small></h2><ClusterButton type="button" size="compact" variant="secondary" onClick={revokeOtherSessions}>Sign out my other sessions</ClusterButton></header>
+            {serverSessions.length ? <SecurityRows items={serverSessions} rowKey={(session) => session.id}>{(session) => <>
+              <span className="ao-row__main"><b>{session.user?.displayName || session.user?.username || "Unknown"}</b><small title={session.userAgent}>{[session.ipAddress, String(session.authMethod || "password").replace(/-/g, " "), `seen ${compactDateTime(session.lastSeenAt)}`, `ends ${compactDateTime(session.expiresAt)}`].filter(Boolean).join(" · ")}</small></span>
+              <span className="ao-row__end">{session.current ? <span className="ao-pill" data-tone="good">This one</span> : <ClusterButton type="button" size="compact" variant="secondary" onClick={() => revokeSession(session.id)}>Sign out</ClusterButton>}</span></>}</SecurityRows> : <p className="sp-note">Nobody.</p>}
           </section>
-          <section className="panel server-config-operations-v238 admin-devices-v495">
-            <div className="server-config-group-head-v238"><div><h2>Device inventory</h2></div><span>{serverDevices.length}</span></div>
-            <div className="server-session-list-v238">{serverDevices.length ? serverDevices.slice(0, 40).map((device) => <article key={`${device.userId}:${device.deviceId}`}><div><strong>{device.user?.displayName || device.user?.username || device.userId} · {device.label}{device.current ? " · current" : ""}</strong><span>{device.userAgent}</span><em>{device.activeSessionCount} active · seen {compactDateTime(device.lastSeenAt)} · {device.platform || "unknown platform"} · {device.cryptographicallyBound ? `proof verified${device.proofKeyFingerprint ? ` · ${device.proofKeyFingerprint}` : ""}` : "installation ID only"}</em></div><ClusterButton type="button" variant="danger" size="compact" onClick={() => void revokeAdminDevice(device)}>Revoke device</ClusterButton></article>) : <ClusterEmptyState compact kind="empty" title="No registered devices" description="Registered installation devices will appear after users connect to this server." />}</div>
+          <section className="sp-card">
+            <header><h2>Devices <small>{serverDevices.length}</small></h2></header>
+            {serverDevices.length ? <SecurityRows items={serverDevices} rowKey={(device) => `${device.userId}:${device.deviceId}`}>{(device) => <>
+              <span className="ao-row__main"><b>{device.user?.displayName || device.user?.username || device.userId} · {device.label}</b><small title={device.userAgent}>{[device.platform, `seen ${compactDateTime(device.lastSeenAt)}`, device.activeSessionCount ? `${device.activeSessionCount} signed in` : "", device.cryptographicallyBound ? "verified" : "not verified"].filter(Boolean).join(" · ")}</small></span>
+              <span className="ao-row__end">{device.current ? <span className="ao-pill" data-tone="good">This one</span> : null}<ClusterButton type="button" size="compact" variant="secondary" onClick={() => void revokeAdminDevice(device)}>Remove</ClusterButton></span></>}</SecurityRows> : <p className="sp-note">None yet.</p>}
           </section>
-          <section className="panel server-config-operations-v238">
-            <div className="server-config-group-head-v238">
-              <h2>Security operations</h2>
-              <span>{securityDiagnostics?.auditRows ?? "—"} audit rows</span>
-            </div>
-            <div className="button-row">
-              <ClusterButton type="button" variant="secondary" onClick={revokeOtherSessions}>
-                Revoke my other sessions
-              </ClusterButton>
-              <ClusterButton type="button" variant="secondary" onClick={() => setStatus("Retention is managed in Studio Settings → Privacy & data.")}>
-                Retention policy location
-              </ClusterButton>
-              <ClusterButton type="button" variant="quiet" onClick={() => void loadOperationalData()}>
-                Refresh diagnostics
-              </ClusterButton>
-            </div>
+          <section className="sp-card">
+            <header><h2>Keys for other apps <small>{serviceCredentials.filter((item) => !item.revokedAt).length || ""}</small></h2><ClusterButton type="button" size="compact" variant="secondary" onClick={() => setAddingCredential((open) => !open)}>{addingCredential ? "Cancel" : "Create a key"}</ClusterButton></header>
+            {addingCredential ? <div className="in-fields in-edit">
+              <label><span>Name</span><ClusterInput value={credentialName} onChange={(event) => setCredentialName(event.target.value.slice(0, 120))} placeholder="Build automation" /></label>
+              <label><span>Kind</span><ClusterNativeSelect value={credentialType} onChange={(event) => setCredentialType(event.target.value as ServiceCredentialRecord["credentialType"])}><option value="api_token">API token</option><option value="webhook_signing">Webhook signing</option><option value="extension_token">Extension token</option></ClusterNativeSelect></label>
+              <label><span>Can do</span><ClusterInput value={credentialScopes} onChange={(event) => setCredentialScopes(event.target.value)} placeholder="projects.read, files.read" /></label>
+              <label><span>Ends (optional)</span><ClusterInput type="datetime-local" value={credentialExpiry} onChange={(event) => setCredentialExpiry(event.target.value)} /></label>
+              <ClusterButton type="button" variant="primary" onClick={() => void createServiceCredential()}>Create</ClusterButton>
+            </div> : null}
+            {credentialSecret ? <div className="hint-box security-copy-once-v495"><strong>{credentialSecret.name}: copy it now, it isn't shown again</strong><code>{credentialSecret.value}</code><ClusterCopyButton text={credentialSecret.value} size="compact" copiedLabel="Copied">Copy</ClusterCopyButton></div> : null}
+            {serviceCredentials.length ? <SecurityRows items={serviceCredentials} rowKey={(credential) => credential.id}>{(credential) => <>
+              <span className="ao-row__main"><b>{credential.name}</b><small>{[credential.credentialType.replace(/_/g, " "), credential.tokenPrefix, credential.scopes.join(", ") || "can't do anything", credential.lastUsedAt ? `used ${compactDateTime(credential.lastUsedAt)}` : "never used", credential.expiresAt ? `ends ${compactDateTime(credential.expiresAt)}` : "", credential.scopePolicyCompliant === false ? "blocked by the security policy" : ""].filter(Boolean).join(" · ")}</small></span>
+              <span className="ao-row__end">{credential.revokedAt ? <small>Revoked</small> : <>{credential.rotationDue ? <span className="ao-pill" data-tone="warning">Replace it</span> : null}<ClusterButton type="button" size="compact" variant="secondary" onClick={() => void rotateServiceCredential(credential)}>Replace</ClusterButton><ClusterButton type="button" size="compact" variant="quiet" onClick={() => void revokeServiceCredential(credential)}>Revoke</ClusterButton></>}</span></>}</SecurityRows> : addingCredential ? null : <p className="sp-note">None yet.</p>}
           </section>
         </>
       )}
       {section === "storage" && <ServerSafetyPanel owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />}
       {section === "storage" && (
           <section className="panel server-config-operations-v238">
-            <div className="server-config-group-head-v238">
-              <h2>Backups</h2>
-              <span>{serverBackups.length}</span>
-            </div>
-            <div className="button-row compact server-config-sidecar-actions-v241">
-              <ClusterButton type="button" variant="primary" onClick={runServerBackupNow}>
-                Run backup
-              </ClusterButton>
-              <ClusterButton type="button" variant="secondary" onClick={() => void createPreUpgradeCheckpointNow()}>
-                Pre-upgrade checkpoint
-              </ClusterButton>
-              <ClusterButton type="button" variant="secondary" onClick={() => void loadOperationalData()}>
-                Refresh
-              </ClusterButton>
-            </div>
+            <div className="server-config-group-head-v238"><h2>Backups</h2><div className="button-row compact">
+              <ClusterButton type="button" size="compact" variant="primary" onClick={runServerBackupNow}>Back up now</ClusterButton>
+              <ClusterActionMenu label="More backup actions" iconOnly items={[{ id: "checkpoint", label: "Back up before an upgrade", icon: "archive", onSelect: () => void createPreUpgradeCheckpointNow() }, { id: "refresh", label: "Refresh", icon: "refresh", onSelect: () => void loadOperationalData() }]} />
+            </div></div>
             {recoveryReadiness && <div className={`hint-box recovery-readiness-v495 is-${recoveryReadiness.state}`}><strong>Recovery readiness · {recoveryReadiness.state}</strong><span>{recoveryReadiness.checks.completeSchema ? "complete backup" : "incomplete backup"} · verification {recoveryReadiness.checks.verificationPassed ? "passed" : "missing/failed"} · restore drill {recoveryReadiness.checks.restoreDrillPassed ? "passed" : "missing/failed"} · secret key {recoveryReadiness.checks.secretKeyAvailable === false ? "unavailable" : "available"}</span><em>{recoveryReadiness.note}</em></div>}
-            <div className="server-backup-list-v238 server-config-contained-list-v241">
-              {serverBackups.length ? (
-                serverBackups.map((backup) => (
-                  <article key={backup.fileName}>
-                    <div>
-                      <strong title={backup.fileName}>{backup.createdAt ? compactDateTime(backup.createdAt) : backup.fileName}</strong>
-                      <span>
-                        {[backupSize(backup), backup.version, backup.reason].filter(Boolean).join(" · ")}
-                      </span>
-                      <em>
-                        {[backup.verification?.ok === true ? "Verified" : backup.verification?.ok === false ? "Failed" : "Not verified", backupSkipped(backup)].filter(Boolean).join(" · ")}
-                      </em>
-                    </div>
-                    <div className="button-row compact">
-                      <ClusterButton type="button" size="compact" onClick={() => verifyBackup(backup.fileName)}>
-                        Verify
-                      </ClusterButton>
-                      <ClusterButton type="button" size="compact" onClick={() => runRestoreDrill(backup.fileName)}>
-                        Drill
-                      </ClusterButton>
-                      <ClusterButton type="button" variant="danger" size="compact" onClick={() => deleteServerBackup(backup.fileName)}>
-                        Delete
-                      </ClusterButton>
-                    </div>
-                  </article>
-                ))
-              ) : (
-                <ClusterEmptyState compact kind="empty" title="No backups found" description="Completed server backups will appear here with verification details." />
-              )}
-            </div>
+            {serverBackups.length ? <ul className="ao-rows">{serverBackups.map((backup) => <li key={backup.fileName}><div className="ao-row ao-row--plain">
+              <span className="ao-row__main"><b title={backup.fileName}>{backup.createdAt ? compactDateTime(backup.createdAt) : backup.fileName}</b><small>{[backup.verification?.ok === true ? "Verified" : backup.verification?.ok === false ? "Failed its check" : "Not checked", backupSize(backup), backup.version, backup.reason, backupSkipped(backup)].filter(Boolean).join(" · ")}</small></span>
+              <span className="ao-row__end"><ClusterButton type="button" size="compact" variant="secondary" onClick={() => verifyBackup(backup.fileName)}>Check</ClusterButton>
+                <ClusterActionMenu label="Backup actions" iconOnly items={[{ id: "drill", label: "Test restoring it", icon: "refresh", onSelect: () => void runRestoreDrill(backup.fileName) }, { id: "delete", label: "Delete", icon: "trash", danger: true, separatorBefore: true, onSelect: () => void deleteServerBackup(backup.fileName) }]} /></span>
+            </div></li>)}</ul> : <ClusterEmptyState compact kind="empty" title="No backups yet" />}
           </section>
       )}
       {section === "storage" && <StorageLocationsPanel />}
       {section === "storage" && <AdminConfigurationTransfer />}
       {section === "storage" && <ContextPacksPanel />}
       {section === "storage" && settingsBlock(renderSectionFields("storage", MOVED_BY_STORAGE_PANEL))}
-      {section === "security" && (
-        <section className="panel server-config-sessions-v238">
-          <div className="server-config-group-head-v238">
-            <h2>Active sessions</h2>
-            <span>{serverSessions.length}</span>
-          </div>
-          <div className="button-row compact">
-            <ClusterButton type="button" variant="secondary" onClick={() => void loadOperationalData()}>
-              Refresh
-            </ClusterButton>
-            <ClusterButton type="button" variant="quiet" onClick={revokeOtherSessions}>
-              Revoke my other sessions
-            </ClusterButton>
-          </div>
-          <div className="server-session-list-v238">
-            {serverSessions.length ? (
-              serverSessions.map((session) => (
-                <article key={session.id}>
-                  <div>
-                    <strong>
-                      {session.user?.displayName || session.user?.username || "Unknown user"}
-                      {session.current ? " · Current" : ""}
-                    </strong>
-                    <span>{session.userAgent}</span>
-                    <em>
-                      {session.ipAddress || "Unknown IP"} · {String(session.authMethod || "password").replace(/-/g, " ")} · seen {compactDateTime(session.lastSeenAt)} · expires {compactDateTime(session.expiresAt)}
-                    </em>
-                  </div>
-                  {!session.current && (
-                    <ClusterButton type="button" variant="danger" size="compact" onClick={() => revokeSession(session.id)}>
-                      Revoke
-                    </ClusterButton>
-                  )}
-                </article>
-              ))
-            ) : (
-              <ClusterEmptyState compact kind="empty" title="No active sessions" description="No authenticated server sessions are currently active." />
-            )}
-          </div>
-        </section>
-      )}
       {section === "security" && settingsBlock(<>
           {renderSectionFields("security")}
           {securityPolicy && (

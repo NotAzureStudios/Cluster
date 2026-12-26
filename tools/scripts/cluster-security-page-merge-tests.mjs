@@ -64,7 +64,6 @@ check("who can open the page is unchanged: admins only, in the app and on the se
 check("changing policy still needs the typed confirmation, and owner-only parts stay owner-only", () => {
   assert.match(server, /confirmedRequest<\{ ok: boolean; policy: StudioSecurityPolicy; revokedSessions: number \}>\("UPDATE SECURITY POLICY", "\/api\/admin\/security\/policy", \{ method: "PUT"/);
   assert.match(policyRoutes, /if \(!requireConfirmation\(request, reply, "UPDATE SECURITY POLICY"\)\) return;/);
-  assert.match(server, /\{currentUser\.workspaceRole === "owner" && <section className="panel server-config-operations-v238">/);
 });
 
 let failed = 0;

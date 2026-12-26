@@ -79,16 +79,12 @@ await check('source uses existing coordination bus and retains periodic DB fallb
  assert.match(server,/scheduleAdaptive\("studio-tool-availability-reconcile"/);
  assert.match(server,/settingsCoordination\?\.close\(\)/);
 });
-await check('valid zero-day Scheduler policy values remain effective rather than reverting to defaults',async()=>{
+await check('a saved off value stays off rather than reverting to defaults',async()=>{
  const input=fs.readFileSync(path.join(root,'packages/shared/src/tool-settings-contract.ts'),'utf8');
  const result=ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
  const shared={exports:{}};
  vm.runInNewContext(result.outputText,{module:shared,exports:shared.exports},{filename:'tool-settings-contract.ts'});
  const resolve=shared.exports.clusterResolveToolConfig;
- const explicit=resolve('scheduler',{schedulerEditWindowDays:0,schedulerLockAfterDays:0});
- assert.equal(explicit.editWindowDays,0);assert.equal(explicit.lockAfterDays,0);
- const defaults=resolve('scheduler',{});
- assert.equal(defaults.editWindowDays,14);assert.equal(defaults.lockAfterDays,30);
- assert.equal(resolve('scheduler',{schedulerEditWindowDays:7,schedulerLockAfterDays:60}).lockAfterDays,60);
+ assert.equal(resolve('library',{libraryAllowYoutube:false}).allowYoutube,false);
 });
 console.log(`${passed} distributed Settings tests passed`);

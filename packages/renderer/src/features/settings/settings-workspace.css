@@ -695,7 +695,7 @@
 
 .kiosk-profile-manager-v495,
 .kiosk-publication-v495 { gap: 14px; }
-.kiosk-profile-toolbar-v495 { display: grid; grid-template-columns: minmax(220px, 1fr) auto auto auto auto; gap: 8px; align-items: center; }
+.kiosk-profile-toolbar-v495 { display: grid; grid-template-columns: minmax(220px, 1fr) repeat(5, auto); gap: 8px; align-items: center; }
 .kiosk-profile-fields-v495 { margin-top: 2px; }
 .kiosk-public-card-head-v495 { margin-top: 4px; }
 .kiosk-public-card-list-v495 { display: grid; gap: 8px; }
@@ -1030,7 +1030,6 @@
 .studio-settings-console-v271 .cluster-sectioned-nav .compact-section-primary-v204 > button strong { flex:1; font-size:.82rem; font-weight:600; }
 .studio-settings-console-v271 .cluster-sectioned-nav .compact-section-primary-v204 > button .cluster-section-nav-glyph { flex:0 0 17px; inline-size:17px; block-size:17px; color:var(--muted); }
 .studio-settings-console-v271 .cluster-sectioned-nav .compact-section-primary-v204 > button.active .cluster-section-nav-glyph { color:var(--accent); }
-.studio-settings-console-v271 .settings-content-v092 { padding:clamp(12px,1.4vw,18px) !important; }
 .studio-settings-console-v271 .settings-panel-head-v092 { min-height:0; margin-bottom:6px; }
 .studio-settings-console-v271 .settings-card-head-v092 > span { display:none; }
 .studio-settings-console-v271 .settings-section-v092 { gap:10px; }

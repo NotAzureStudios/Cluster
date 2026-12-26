@@ -3,7 +3,7 @@ import { InlineLoadingState } from "../../components/LoadingState";
 import { compact, Delta, HourBars, LineChart, Sparkline, StackedArea, type Line } from "../../components/ClusterCharts";
 import type { DashboardWidgetKey } from "../application/application-models";
 import { hourTick, hoursLabel, trendLines, trendPath, trendSum, useReading, waitLabel, type HoursTrend, type TicketTrend, type Trend, type TrendDays, type WorkTrend } from "../trends/trend-data";
-import { performanceLines, speedLabel, type PerformancePoint } from "../trends/server-speed";
+import { performanceLines, speedLabel, type PerformancePoint, slowestLine, type RecentSpeed } from "../trends/server-speed";
 import { channelTrafficLines } from "../youtube/youtube-source-colors";
 import { VideoTimeline, type Timeline } from "../youtube/YouTubeTimeline";
 import { openChannelVideo } from "../youtube/youtube-navigation";
@@ -139,12 +139,13 @@ function SpendWidget({ id, size, actions }: Props) {
 }
 
 function ServerWidget({ id, size, actions }: Props) {
-  const reading = useReading<{ history?: PerformancePoint[]; runtime?: { requests?: { p95Ms?: number } } }>("/api/admin/operations/performance", 5 * 60_000);
+  const reading = useReading<{ history?: PerformancePoint[]; recent?: RecentSpeed }>("/api/admin/operations/performance", 5 * 60_000);
   const points = reading.data?.history || [];
-  const now = reading.data?.runtime?.requests?.p95Ms;
+  const now = reading.data?.recent?.p95Ms;
   return <Card id={id} size={size} onOpen={actions.admin}><Body reading={reading} size={size} empty={false}>{() =>
     <Figure size={size} value={now == null ? "—" : speedLabel(now)} label="95% of requests within" spark={points.flatMap((point) => point.requestP95Ms == null ? [] : [point.requestP95Ms])}>
       {points.length > 1 ? <LineChart labels={points.map((point) => new Date(point.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))} lines={performanceLines(points)} format={speedLabel} label="Response times" size="small" legend={size === "large" || size === "xlarge"} /> : <p className="hw-empty">Builds up as the server runs</p>}
+      {size !== "small" && slowestLine(reading.data?.recent) ? <small className="hw-slowest" title={slowestLine(reading.data?.recent) || undefined}>{slowestLine(reading.data?.recent)}</small> : null}
     </Figure>}</Body></Card>;
 }
 
