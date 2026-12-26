@@ -9,6 +9,7 @@
     <AssemblyName>Cluster</AssemblyName>
     <RootNamespace>Cluster.Desktop</RootNamespace>
     <ApplicationIcon>Assets/cluster.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
