@@ -78,7 +78,9 @@ jobs:
       - name: Speech captions, chapter titles and description draft regression
         run: node tools/scripts/cluster-speech-captions-tests.mjs
       - name: Backups, second copies and restoring them
-        run: node tools/scripts/cluster-shared-backup-tests.mjs
+        run: |
+          node tools/scripts/cluster-shared-backup-tests.mjs
+          node tools/scripts/cluster-server-care-tests.mjs
       - name: Assert compiled outputs exist
         shell: pwsh
         run: |

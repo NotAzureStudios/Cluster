@@ -42,6 +42,8 @@ const (
 	idAutostart    = 1054
 	idRestore      = 1055
 	idResetSignIn  = 1057
+	idReport       = 1058
+	idBringOver    = 1059
 	idPicked       = 1100 // first item of a pick-one menu
 
 	managerWidth     = 1040
@@ -197,7 +199,7 @@ func (ui *windowsControlPanel) createControls(instance uintptr) error {
 		{&ui.fix, idFix, buttonNormal, "Fix it", "Check everything and fix it"}, {&ui.more, idMore, buttonNormal, "More", "More"},
 		{&ui.rowAction[rowUpdates], idRowAction + int(rowUpdates), buttonNormal, "", ""}, {&ui.rowAction[rowVersions], idRowAction + int(rowVersions), buttonLink, "", ""}, {&ui.rowAction[rowBackup], idRowAction + int(rowBackup), buttonLink, "", ""},
 		{&ui.rowAction[rowStorage], idRowAction + int(rowStorage), buttonLink, "", ""}, {&ui.rowAction[rowAccess], idRowAction + int(rowAccess), buttonLink, "", ""},
-		{&ui.rowAction[rowProblems], idRowAction + int(rowProblems), buttonLink, "", ""},
+		{&ui.rowAction[rowPC], idRowAction + int(rowPC), buttonLink, "", ""}, {&ui.rowAction[rowProblems], idRowAction + int(rowProblems), buttonLink, "", ""},
 		{&ui.logProblems, idLogProblems, buttonToggle, "Problems only", "Show problems only"}, {&ui.copyLogs, idCopyLogs, buttonToggle, "Copy", "Copy the log"}, {&ui.openFolder, idOpenLogs, buttonToggle, "Folder", "Open the log folder"},
 	} {
 		if err := button(spec.target, spec.id, spec.kind, spec.label, spec.name); err != nil { return err }
@@ -287,8 +289,8 @@ func (ui *windowsControlPanel) arrange(width, height int32) int32 {
 
 		ui.places.performance = winRect{}
 		if ui.performanceVisible {
-			ui.places.performance = winRect{managerMargin, y, right, y + 96}
-			y += 106
+			ui.places.performance = winRect{managerMargin, y, right, y + 130}
+			y += 138
 		}
 
 		x := int32(managerMargin)
@@ -469,7 +471,7 @@ func (ui *windowsControlPanel) draw(c *canvas, width, height int32) {
 		if row.Tone == toneBad { ink = t.bad }
 		c.text(ui.fonts.small, winRect{r.left + managerRowLabel, r.top + 5, r.right - 110, r.bottom}, ink, textLeft|textWrap|textEllipsis, row.Detail)
 	}
-	if ui.performanceVisible { ui.drawPerformance(c, ui.places.performance) }
+	if ui.performanceVisible { ui.drawPerformance(c, ui.places.performance, facts) }
 	r := ui.places.log
 	c.text(ui.fonts.strong, winRect{r.left, r.top, r.right, r.top + 26}, t.text, textLeft|textMiddle|textOneLine, "Logs")
 	bottom := r.bottom
@@ -510,7 +512,10 @@ func (ui *windowsControlPanel) summary(facts managerFacts, started time.Time) st
 		if !ui.performanceVisible { parts = append(parts, fmt.Sprintf("CPU %d%%", int(sample.CPUPercent+0.5)), fmt.Sprintf("Memory %d%%", int(sample.MemoryPercent)), formatBytesCompact(sample.DiskFreeBytes)+" free") }
 		if sample.ServerMemoryBytes > 0 { parts = append(parts, "Cluster uses "+formatBytesCompact(sample.ServerMemoryBytes)) }
 	}
-	if facts.Running && facts.Overview != nil { parts = append(parts, fmt.Sprintf("%d online", facts.Overview.People)) }
+	if facts.Running && facts.Overview != nil {
+		parts = append(parts, fmt.Sprintf("%d online", facts.Overview.People))
+		if work := workLine(facts.Overview, facts.Now); work != "" { parts = append(parts, work) }
+	}
 	return strings.Join(parts, "  ·  ")
 }
 
@@ -518,7 +523,7 @@ func (ui *windowsControlPanel) noticeSurface(notice *panelNotice) uint32 {
 	return blend(ui.theme.background, ui.theme.tone(notice.tone), 0.13)
 }
 
-func (ui *windowsControlPanel) drawPerformance(c *canvas, r winRect) {
+func (ui *windowsControlPanel) drawPerformance(c *canvas, r winRect, facts managerFacts) {
 	t := ui.theme
 	sample := ui.lastResourceSnapshot
 	line := func(left, y, edge int32, ink uint32, value string) { c.text(ui.fonts.small, winRect{left, y, edge, y + 20}, ink, textLeft|textOneLine|textEllipsis, value) }
@@ -540,9 +545,19 @@ func (ui *windowsControlPanel) drawPerformance(c *canvas, r winRect) {
 		line(x, r.top, x+column, t.text, meter.label)
 		bar(x, r.top+22, column, meter.percent)
 	}
-	line(r.left, r.top+40, r.right, t.text, ui.lastPortsSummary)
-	line(r.left, r.top+60, r.right, t.text, ui.gpuSampler.snapshot())
-	if gpu, known := ui.gpuSampler.usageSnapshot(); known { bar(r.left, r.top+82, r.right-r.left, gpu) }
+	// The last 24 hours, under the reading they belong to.
+	for i, read := range []func(historyPoint) float64{func(p historyPoint) float64 { return p.CPU }, func(p historyPoint) float64 { return p.Memory }, func(p historyPoint) float64 { if p.Disk == nil { return 0 }; return *p.Disk }} {
+		x, floor := r.left+int32(i)*(column+16), r.top+68
+		c.fill(winRect{x, floor, x + column, floor + 1}, t.border)
+		for at, height := range historyColumns(facts.History, read, int(column/3), facts.Now) {
+			if height < 0 { continue }
+			tall := max(int32(height)*30/100, 1)
+			c.fill(winRect{x + int32(at)*3, floor - tall, x + int32(at)*3 + 2, floor}, blend(t.background, t.accent, 0.55))
+		}
+	}
+	line(r.left, r.top+74, r.right, t.text, ui.lastPortsSummary)
+	line(r.left, r.top+94, r.right, t.text, ui.gpuSampler.snapshot())
+	if gpu, known := ui.gpuSampler.usageSnapshot(); known { bar(r.left, r.top+116, r.right-r.left, gpu) }
 }
 
 func (ui *windowsControlPanel) drawButton(lParam uintptr) bool {
@@ -650,6 +665,11 @@ func (ui *windowsControlPanel) refreshFacts() {
 		ui.controller.mu.Unlock()
 		if facts.Service {
 			facts.Previous = previousVersions(root)
+			facts.History = readHistory(root, time.Now())
+			var health pcHealth
+			if readPCFile(pcHealthPath(root), &health) { facts.Health = &health }
+			var power pcPower
+			if readPCFile(pcPowerPath(root), &power) && time.Since(power.WrittenAt) < 5*time.Minute { facts.Power = &power }
 			facts.UpdaterReady = requireOwnedUpdateBroker(root) == nil && !updateBrokerStale(root)
 			if recovery, waiting := readServiceRecovery(root); waiting && !stopped { facts.Recovery = &recovery }
 			if stopped { facts.Failure = serviceFailure(filepath.Join(root, "data", "system", "logs", "windows-service.log")) }
@@ -813,6 +833,8 @@ func (ui *windowsControlPanel) showMoreMenu() {
 	}
 	items = append(items,
 		menuItem{id: idResetSignIn, title: "Reset an owner's sign-in…", disabled: busy || state != panelRunning},
+		menuItem{id: idBringOver, title: "Move here from another PC…", disabled: busy || !settled},
+		menuItem{id: idReport, title: "Save a report", disabled: busy},
 		menuItem{},
 		menuItem{id: idSettings, title: "Settings…", disabled: state == panelStarting || state == panelStopping},
 		menuItem{id: idOpenFolder, title: "Open server folder"},
@@ -1066,6 +1088,8 @@ func (ui *windowsControlPanel) command(id int) {
 	case idFix: c.FixEverything()
 	case idRestore, idRowAction + int(rowBackup): ui.chooseBackup()
 	case idResetSignIn: c.ChooseOwnerToReset()
+	case idBringOver: c.BringOver()
+	case idReport: c.SaveReport()
 	case idNoticeAccept: ui.answerNotice(true)
 	case idNoticeCancel, idNoticeClose, 2: ui.answerNotice(false) // 2 is Escape
 	case idRowAction + int(rowUpdates): c.UpdateAction()

@@ -14,7 +14,10 @@ import "./storage-locations.css";
 type Safety = {
   copy: { path: string | null; username: string; hasPassword: boolean; network: boolean; running: boolean; lastAt: string | null; backups: number; error: string | null; freeBytes: number | null; recoveryKeySaved: boolean };
   alerts: { configured: boolean };
+  watch: { host: string | null; lastAt: string | null; error: string | null };
 };
+
+type Place = "copy" | "alerts" | "watch";
 
 const BASE = "/api/admin/server-safety";
 
@@ -22,13 +25,14 @@ const BASE = "/api/admin/server-safety";
  *  the key that opens it, and a message when Cluster goes down. */
 export function ServerSafetyPanel({ owner, pinConfigured }: { owner: boolean; pinConfigured: boolean }) {
   const [safety, setSafety] = useState<Safety | null>(null);
-  const [editing, setEditing] = useState<"copy" | "alerts" | null>(null);
+  const [editing, setEditing] = useState<Place | null>(null);
   const [folder, setFolder] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [webhook, setWebhook] = useState("");
+  const [watchUrl, setWatchUrl] = useState("");
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState<{ on: "copy" | "alerts"; text: string } | null>(null);
+  const [error, setError] = useState<{ on: Place; text: string } | null>(null);
   const [sent, setSent] = useState(false);
 
   useEffect(() => { void api<Safety>(BASE).then(setSafety).catch((cause) => setError({ on: "copy", text: cause instanceof Error ? cause.message : "Unavailable." })); }, []);
@@ -38,7 +42,7 @@ export function ServerSafetyPanel({ owner, pinConfigured }: { owner: boolean; pi
     return () => window.clearInterval(timer);
   }, [safety?.copy.running]);
 
-  async function act(on: "copy" | "alerts", name: string, work: () => Promise<Safety | void>) {
+  async function act(on: Place, name: string, work: () => Promise<Safety | void>) {
     setBusy(name); setError(null); setSent(false);
     try {
       const next = await work();
@@ -61,8 +65,15 @@ export function ServerSafetyPanel({ owner, pinConfigured }: { owner: boolean; pi
     });
   }
 
+  async function saveWatcher() {
+    await act("watch", "file", async () => {
+      const file = await api<{ fileName: string; text: string }>(`${BASE}/watch/file`, { method: "POST", body: "{}" });
+      downloadTextFile(file.fileName, file.text);
+    });
+  }
+
   if (!safety) return error ? <section className="panel server-config-group-v238 sl"><p className="sl-error" role="alert">{error.text}</p></section> : null;
-  const { copy, alerts } = safety;
+  const { copy, alerts, watch } = safety;
   const share = /^[\\/]{2}/.test(folder.trim());
   const facts = [copy.lastAt ? `Copied ${compactDateTime(copy.lastAt)}` : "", copy.backups ? `${copy.backups} backup${copy.backups === 1 ? "" : "s"}` : "", copy.freeBytes != null ? `${formatBytes(copy.freeBytes)} free` : ""].filter(Boolean).join(" · ");
 
@@ -117,6 +128,23 @@ export function ServerSafetyPanel({ owner, pinConfigured }: { owner: boolean; pi
         </div>
       </>}
       {error?.on === "alerts" ? <p className="sl-error" role="alert">{error.text}</p> : null}
+    </section>
+
+    <section className="panel server-config-group-v238 sl" aria-label="Watched from outside">
+      <div className="server-config-group-head-v238">
+        <h2>Watched from outside</h2>
+        {watch.error ? <SettingsStateChip tone="warning">Not getting through</SettingsStateChip> : watch.host ? <SettingsStateChip tone="success">On</SettingsStateChip> : <SettingsStateChip>Off</SettingsStateChip>}
+      </div>
+      <p className="sl-muted">{watch.host ? [`Calls ${watch.host} every minute`, watch.lastAt ? `last ${compactDateTime(watch.lastAt)}` : ""].filter(Boolean).join(" · ") : "Notices when this PC loses power or internet."}</p>
+      {editing === "watch" ? <form className="sl-form" onSubmit={(event) => { event.preventDefault(); void act("watch", "watch", () => send("PUT", "watch", { url: watchUrl })); }}>
+        <label><span>Address from Uptime Kuma, healthchecks.io or similar</span><ClusterInput autoFocus {...SECRET_INPUT_PROPS} value={watchUrl} placeholder="https://hc-ping.com/…" onChange={(event) => setWatchUrl(event.target.value)} /></label>
+        <div className="button-row compact"><ClusterButton type="submit" size="compact" variant="primary" busy={busy === "watch"} busyLabel="Trying it…" disabled={!watchUrl.trim() || Boolean(busy)}>Save</ClusterButton><ClusterButton size="compact" variant="quiet" onClick={() => { setEditing(null); setError(null); }}>Cancel</ClusterButton></div>
+      </form> : <div className="button-row compact">
+        <ClusterButton size="compact" variant="secondary" busy={busy === "file"} busyLabel="Saving…" disabled={Boolean(busy) || !alerts.configured} title={alerts.configured ? undefined : "Set up the alerts first"} onClick={() => void saveWatcher()}>Get a watcher for your NAS</ClusterButton>
+        <ClusterButton size="compact" variant="quiet" disabled={Boolean(busy)} onClick={() => { setWatchUrl(""); setError(null); setEditing("watch"); }}>{watch.host ? "Change address" : "Use a service"}</ClusterButton>
+        {watch.host ? <ClusterButton size="compact" variant="quiet" disabled={Boolean(busy)} onClick={() => void act("watch", "off", () => send("PUT", "watch", { url: "" }))}>Turn off</ClusterButton> : null}
+      </div>}
+      {(error?.on === "watch" ? error.text : watch.error) ? <p className="sl-error" role="alert">{error?.on === "watch" ? error.text : watch.error}</p> : null}
     </section>
   </div>;
 }

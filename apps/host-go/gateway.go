@@ -55,6 +55,7 @@ func (h *host) handler(target *url.URL) http.Handler {
 	}
 	webRoot := filepath.Join(h.root, "apps", "web", "dist")
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if h.challenges.serve(response, request) { return }
 		if !h.hostAllowed(request.Host) && !h.localHealthProbeAllowed(request) {
 			writeJSON(response, http.StatusMisdirectedRequest, map[string]any{"ok": false, "error": "Cluster rejected an unexpected Host header.", "code": "HOST_NOT_ALLOWED"})
 			return

@@ -453,7 +453,7 @@ func (c *windowsServerController) pollServiceReadiness() {
 		if err != nil {
 			summary = "Readiness unknown: invalid network configuration"
 		} else {
-			summary = probeNativeReadiness(plan, strings.TrimSpace(os.Getenv("CLUSTER_HOST_TLS_CERT")) != "")
+			summary = probeNativeReadiness(plan)
 		}
 		c.mu.Lock()
 		if c.serviceManaged && c.servicePID == pid && c.state == panelRunning {

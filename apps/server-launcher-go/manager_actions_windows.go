@@ -240,11 +240,15 @@ func (ui *windowsControlPanel) listBackups() {
 func (c *windowsServerController) confirmRestore(backup serverBackup) {
 	when := lowerFirst(dayAndTime(backup.CreatedAt, time.Now()))
 	c.ui.ask(fmt.Sprintf("Restore the backup from %s? Everything newer is replaced. %s", when, c.peopleWarning()), "Restore", true, func() {
-		if err := requestServerRestore(c.options.root, backup.File); err != nil { c.ui.say(toneWarn, "The restore couldn't be started: "+err.Error()); return }
-		c.ui.setWorking("")
-		if state, _ := c.snapshot(); state == panelRunning { c.Restart() } else { c.Start(false) }
-		go c.watchRestore(backup.File)
+		c.startRestore(backup.File)
 	})
+}
+
+func (c *windowsServerController) startRestore(file string) {
+	if err := requestServerRestore(c.options.root, file); err != nil { c.ui.say(toneWarn, "The restore couldn't be started: "+err.Error()); return }
+	c.ui.setWorking("")
+	if state, _ := c.snapshot(); state == panelRunning { c.Restart() } else { c.Start(false) }
+	go c.watchRestore(file)
 }
 
 func (c *windowsServerController) watchRestore(file string) {

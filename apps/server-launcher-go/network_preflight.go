@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"os"
 	"fmt"
 	"net"
 	"net/http"
@@ -165,7 +168,8 @@ func checkNativeNetworkListeners(plan nativeNetworkPlan) error {
 
 // probeNativeReadiness verifies the server's own configured listener, not a
 // user-chosen URL. No redirects, credentials, response bodies or TLS bypasses.
-func probeNativeReadiness(plan nativeNetworkPlan, secure bool) string {
+func probeNativeReadiness(plan nativeNetworkPlan) string {
+	secure := plan.TLSCertFile != "" || strings.TrimSpace(os.Getenv("CLUSTER_HOST_TLS_CERT")) != ""
 	host := plan.WebHost
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
 		host = "127.0.0.1"
@@ -180,6 +184,17 @@ func probeNativeReadiness(plan nativeNetworkPlan, secure bool) string {
 		return "Readiness unknown: invalid local endpoint"
 	}
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	if secure {
+		// It's asked for by its number here, but the certificate has its name on it.
+		trusted := &tls.Config{MinVersion: tls.VersionTLS12}
+		if origin, err := url.Parse(plan.PublicWebOrigin); err == nil { trusted.ServerName = origin.Hostname() }
+		if roots, err := x509.SystemCertPool(); err == nil {
+			if own, err := os.ReadFile(plan.TLSCertFile); err == nil { roots.AppendCertsFromPEM(own) }
+			trusted.RootCAs = roots
+		}
+		client.Transport = &http.Transport{TLSClientConfig: trusted}
+		defer client.CloseIdleConnections()
+	}
 	response, err := client.Do(req)
 	if err != nil {
 		return "Application readiness unreachable (inspect API/TLS logs)"

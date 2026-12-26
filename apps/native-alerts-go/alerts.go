@@ -38,6 +38,9 @@ const (
 	HostReadinessTimeout    Code = "host_readiness_timeout"
 	HostUnexpectedExit      Code = "host_unexpected_exit"
 	HostRecovered           Code = "host_recovered"
+	PowerLost               Code = "power_lost"
+	PowerStopped            Code = "power_battery_low"
+	PowerBack               Code = "power_restored"
 	NetworkRollbackRestored Code = "network_rollback_restored"
 	NetworkRollbackBlocked  Code = "network_rollback_blocked"
 )
@@ -59,6 +62,9 @@ var nativeAlertCatalog = map[Code]struct {
 	HostReadinessTimeout:    {"critical", "The native Cluster host failed to report readiness before its watchdog expired."},
 	HostUnexpectedExit:      {"critical", "The native Cluster host terminated unexpectedly."},
 	HostRecovered:           {"info", "The native Cluster host is running again after it terminated."},
+	PowerLost:               {"warning", "The server PC is running on battery power."},
+	PowerStopped:            {"critical", "The Cluster Windows Service stopped Cluster because the battery is nearly empty."},
+	PowerBack:               {"info", "The server PC has mains power again."},
 	NetworkRollbackRestored: {"warning", "The Cluster Windows Service restored the previous network configuration after failed startup. Review the staged change."},
 	NetworkRollbackBlocked:  {"critical", "The Cluster Windows Service could not safely restore a staged network change. Inspect the protected deployment record and service logs."},
 }
@@ -78,6 +84,9 @@ var plainAlerts = map[Code]string{
 	HostReadinessTimeout:    "is down: it took too long to start.",
 	HostUnexpectedExit:      "stopped unexpectedly and is starting again.",
 	HostRecovered:           "is back.",
+	PowerLost:               "is on battery: the power is out.",
+	PowerStopped:            "stopped itself: the battery is almost empty. It starts when power is back.",
+	PowerBack:               "has power again.",
 	NetworkRollbackRestored: "didn't start with its new network settings, so the old ones are back.",
 	NetworkRollbackBlocked:  "is down: its new network settings don't work and couldn't be undone.",
 }

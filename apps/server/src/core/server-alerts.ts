@@ -12,7 +12,7 @@ export function alertWebhookFile(dataRoot: string) {
   return path.join(dataRoot, "system", "operations", "native-alerts", "discord-webhook.txt");
 }
 
-async function readWebhook(dataRoot: string) {
+export async function readWebhook(dataRoot: string) {
   return (process.env.CLUSTER_NATIVE_ALERT_DISCORD_WEBHOOK_URL || await fs.readFile(alertWebhookFile(dataRoot), "utf8").catch(() => "")).trim();
 }
 

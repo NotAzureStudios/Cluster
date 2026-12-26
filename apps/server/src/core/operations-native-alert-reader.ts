@@ -21,6 +21,9 @@ export const NATIVE_EVENT_DEFINITIONS = {
   host_readiness_timeout: { severity: "critical", message: "The native Cluster host failed to report readiness before its watchdog expired.", category: "native-host", type: "failed" },
   host_unexpected_exit: { severity: "critical", message: "The native Cluster host terminated unexpectedly.", category: "native-host", type: "failed" },
   host_recovered: { severity: "info", message: "The native Cluster host is running again after it terminated.", category: "native-host", type: "recovered" },
+  power_lost: { severity: "warning", message: "The server PC is running on battery power.", category: "power", type: "failed" },
+  power_battery_low: { severity: "critical", message: "The Cluster Windows Service stopped Cluster because the battery is nearly empty.", category: "power", type: "failed" },
+  power_restored: { severity: "info", message: "The server PC has mains power again.", category: "power", type: "recovered" },
   network_rollback_restored: { severity: "warning", message: "The Cluster Windows Service restored the previous network configuration after failed startup. Review the staged change.", category: "network-deployment", type: "failed" },
   network_rollback_blocked: { severity: "critical", message: "The Cluster Windows Service could not safely restore a staged network change. Inspect the protected deployment record and service logs.", category: "network-deployment", type: "failed" },
 } as const;

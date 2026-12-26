@@ -439,6 +439,7 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 		fmt.Fprintln(os.Stderr, "Update Broker folder permissions:", err)
 	}
 	var tray trayKeeper
+	var health pcHealthKeeper
 	for {
 		if refreshed, err := swapInRefreshedBroker(root); err != nil {
 			fmt.Fprintln(os.Stderr, "Update Broker refresh failed:", err)
@@ -458,6 +459,7 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 			}
 		}
 		tray.check(root)
+		health.check(root)
 		select {
 		case <-stop: return nil
 		case <-ticker.C:

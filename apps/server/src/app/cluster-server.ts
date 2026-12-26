@@ -171,6 +171,9 @@ import { createRequestDomainServices } from "./server-services-request-domain.js
 import { registerServerRequestInfrastructure } from "./server-request-infrastructure.js";
 import { createPersistenceServices } from "./server-services-persistence.js";
 import { createSettingsIntegrationServices } from "./server-services-settings-integrations.js";
+import { createServerHistory } from "../core/server-history.js";
+import { createServerWatch } from "../core/server-watch.js";
+import { createServerWork } from "../core/server-work.js";
 import { encryptionKeyId } from "../core/setting-crypto.js";
 import { createBackupCopyRuntime, sameDrive } from "../core/backup-copy.js";
 import { registerServerSafetyRoutes } from "../domains/admin/server-safety-routes.js";
@@ -670,6 +673,9 @@ const backupCopy = createBackupCopyRuntime({
   backupRunning: () => backupRunning(),
   onProblem: (backup, error) => app.log.warn({ backup, error }, "a backup was left out of the second copy"),
 });
+const serverHistory = createServerHistory(DATA_ROOT);
+const serverWatch = createServerWatch(DATA_ROOT);
+const serverWork = createServerWork({ prisma, dataRoot: DATA_ROOT, governor: resourceGovernor, backupRunning: () => backupRunning(), copyRunning: async () => (await backupCopy.status()).running });
 const isOwnerRequest = async (request: any) => (await decorateUserForClient(await getCurrentUser(request)))?.workspaceRole === "owner";
 const serverOverview = createServerOverviewRuntime({
   prisma, dataRoot: DATA_ROOT, version: CLUSTER_VERSION,
@@ -686,11 +692,13 @@ const serverOverview = createServerOverviewRuntime({
   },
   updateNotice: async () => serverUpdateNotice(await latestServerUpdateStatus(DATA_ROOT), await readSettings()),
   requestErrors: () => runtimeTelemetry.snapshot().requests.errors,
+  work: () => serverWork.read(),
+  sampled: (now, disk, people) => serverHistory.sample(now, disk, people),
 });
 registerServerOverviewRoutes({ app, authorization, overview: serverOverview, clusterVersion: CLUSTER_VERSION,
   isOwner: isOwnerRequest });
 registerServerSafetyRoutes({
-  app, dataRoot: DATA_ROOT, authorization, isOwner: isOwnerRequest, verifyUserPin, logSecurityEvent, copy: backupCopy,
+  app, dataRoot: DATA_ROOT, authorization, isOwner: isOwnerRequest, verifyUserPin, logSecurityEvent, copy: backupCopy, history: serverHistory, watch: serverWatch, work: serverWork, readSettings: () => readSettings(),
   serverName: async () => String((await readSettings()).serverDisplayName || "").trim() || "Cluster",
   secretKey: () => { const id = encryptionKeyId(); return id ? { id, value: String(process.env.CLUSTER_SECRET_KEY).trim() } : null; },
   changed: () => { void serverOverview.refresh().catch(() => undefined); },
@@ -1608,6 +1616,9 @@ export async function startClusterServer() {
       }), { runImmediately: false, maxBackoffMs: 6 * 60 * 60 * 1000, slowTaskMs: 30_000, workloadClass: "maintenance" });
       backgroundTasks.scheduleAdaptive("backup-copy", 60_000, async () => { await backupCopy.tick(); return { nextDelayMs: 60_000 }; },
         { runImmediately: false, maxBackoffMs: 60 * 60_000, slowTaskMs: 60 * 60_000, workloadClass: "maintenance" });
+      // Interactive, so a busy server is never mistaken for one that's gone.
+      backgroundTasks.scheduleAdaptive("outside-watch", 60_000, async () => { await serverWatch.tick(); return { nextDelayMs: 60_000 }; },
+        { runImmediately: true, maxBackoffMs: 60_000, slowTaskMs: 20_000, workloadClass: "interactive" });
       // The one status the Server Manager, web and iPhone app share.
       backgroundTasks.scheduleAdaptive("server-overview", 60_000, async () => { await serverOverview.refresh(); return { nextDelayMs: 60_000 }; },
         { runImmediately: true, maxBackoffMs: 10 * 60_000, slowTaskMs: 30_000, workloadClass: "maintenance" });

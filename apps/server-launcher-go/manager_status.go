@@ -38,6 +38,10 @@ type serverOverview struct {
 	} `json:"storage"`
 	Access   accessCheck     `json:"access"`
 	Problems []serverProblem `json:"problems"`
+	Work     struct {
+		Running     []struct{ Label string `json:"label"`; Progress *int `json:"progress"` } `json:"running"`
+		PausedUntil time.Time `json:"pausedUntil"`
+	} `json:"work"`
 }
 
 type accessCheck struct {
@@ -79,6 +83,7 @@ const (
 	rowBackup
 	rowStorage
 	rowAccess
+	rowPC
 	rowProblems
 	managerRowCount
 )
@@ -113,6 +118,9 @@ type managerFacts struct {
 
 	DiskFree  uint64
 	DiskTotal uint64
+	History   []historyPoint // the last day, five minutes apart
+	Health    *pcHealth
+	Power     *pcPower
 	Access    *accessCheck // the last test from this window
 }
 
@@ -126,7 +134,7 @@ type webUpdateFacts struct {
 
 func managerRows(f managerFacts) [managerRowCount]managerRow {
 	rows := [managerRowCount]managerRow{
-		rowUpdates: updatesRow(f), rowVersions: versionsRow(f), rowBackup: backupRow(f), rowStorage: storageRow(f), rowAccess: accessRow(f), rowProblems: problemsRow(f),
+		rowUpdates: updatesRow(f), rowVersions: versionsRow(f), rowBackup: backupRow(f), rowStorage: storageRow(f), rowAccess: accessRow(f), rowPC: pcRow(f.Health, f.Power, f.Now), rowProblems: problemsRow(f),
 	}
 	// Nothing else touches the server while a version is being replaced.
 	if f.Band != nil && !f.Band.Online { rows[rowBackup].Action, rows[rowStorage].Action = "", "" }
@@ -383,4 +391,54 @@ func serviceFailure(logPath string) string {
 		}
 	}
 	return reason
+}
+
+/* ---- What it's doing, and how busy it's been ---- */
+
+func workLine(overview *serverOverview, now time.Time) string {
+	if overview == nil { return "" }
+	parts := []string{}
+	for i, work := range overview.Work.Running {
+		if i == 3 { parts = append(parts, fmt.Sprintf("%d more", len(overview.Work.Running)-3)); break }
+		label := work.Label
+		if work.Progress != nil && *work.Progress > 0 { label += fmt.Sprintf(" %d%%", *work.Progress) }
+		parts = append(parts, label)
+	}
+	line := ""
+	if len(parts) > 0 { line = "Working on " + strings.Join(parts, ", ") }
+	if overview.Work.PausedUntil.After(now) {
+		if line != "" { line += "  ·  " }
+		line += "Heavy work paused until " + overview.Work.PausedUntil.Local().Format("3:04 PM")
+	}
+	return line
+}
+
+type historyPoint struct {
+	At     int64    `json:"at"`
+	CPU    float64  `json:"cpu"`
+	Memory float64  `json:"memory"`
+	Disk   *float64 `json:"disk"`
+}
+
+func readHistory(root string, now time.Time) []historyPoint {
+	var file struct{ Recent []historyPoint `json:"recent"` }
+	data, err := os.ReadFile(filepath.Join(root, "data", "system", "operations", "server-history.json"))
+	if err != nil || len(data) > 2*1024*1024 || json.Unmarshal(data, &file) != nil { return nil }
+	from := now.Add(-24 * time.Hour).UnixMilli()
+	for i, point := range file.Recent { if point.At >= from { return file.Recent[i:] } }
+	return nil
+}
+
+// historyColumns turns a day into `columns` heights from 0 to 100, the highest
+// value of each stretch, and -1 where Cluster wasn't running.
+func historyColumns(points []historyPoint, read func(historyPoint) float64, columns int, now time.Time) []int {
+	heights := make([]int, columns)
+	for i := range heights { heights[i] = -1 }
+	from := now.Add(-24 * time.Hour).UnixMilli()
+	for _, point := range points {
+		column := int((point.At - from) * int64(columns) / (24 * time.Hour).Milliseconds())
+		if column < 0 || column >= columns { continue }
+		heights[column] = max(heights[column], int(min(max(read(point), 0), 100)+0.5))
+	}
+	return heights
 }

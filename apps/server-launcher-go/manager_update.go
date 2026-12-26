@@ -95,9 +95,11 @@ func bandForUpdate(status webServerUpdateStatus) updateBand {
 // bandForDownload: the update isn't installing yet, so Cluster stays up.
 func bandForDownload(working string) *updateBand {
 	step, percent := splitPercent(working)
-	if step != "Downloading the update" { return nil }
-	return &updateBand{Title: "Downloading the update", Percent: percent, Online: true}
+	if step != "Downloading the update" && step != workingCopy { return nil }
+	return &updateBand{Title: step, Percent: percent, Online: true}
 }
+
+const workingCopy = "Copying the backup here"
 
 var trailingPercent = regexp.MustCompile(`,? (\d{1,3})%$`)
 

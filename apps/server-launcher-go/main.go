@@ -67,6 +67,7 @@ func main() {
  brokerRemove := flag.Bool("update-broker-remove", false, "remove stopped protected Windows Update Broker")
  brokerService := flag.Bool("update-broker-service", false, "internal: run privileged broker under Windows SCM")
 	openShare := flag.Bool("open-share", false, "internal: sign the Server in to a network folder, read from stdin")
+	recoveryKey := flag.String("accept-recovery-key", "", "let this server open another one's backups, with administrator approval")
 	clearUpdate := flag.Bool("update-clear", false, "clear an update that never finished, with administrator approval")
 	goBack := flag.Bool("go-back", false, "go back to the version before the last update, with administrator approval")
 	resetSignInFor := flag.String("reset-sign-in", "", "give an owner or admin a temporary password, with administrator approval")
@@ -88,6 +89,13 @@ func main() {
 	}
 	if *openShare {
 		if err := openShareFromStdin(); err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
+		return
+	}
+	if *recoveryKey != "" {
+		relaunched, err := ensureWindowsAdministrator()
+		if err != nil { fatal(err) }
+		if relaunched { return }
+		if err := acceptRecoveryKeyFile(root, *recoveryKey); err != nil { fatal(err) }
 		return
 	}
 	if *clearUpdate {

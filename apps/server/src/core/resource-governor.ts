@@ -84,6 +84,7 @@ export class ResourceGovernor {
     requestP95Ms: 0,
   };
   private reasons: string[] = [];
+  private heldUntil: number | null = null;
 
   constructor(private readonly options: {
     recoveryHoldMs?: number;
@@ -177,7 +178,13 @@ export class ResourceGovernor {
     return POLICY[this.mode].allowBackgroundTasks;
   }
 
+  /** Someone asked for the PC's full speed: only what people wait for runs. */
+  hold(until: number | null) {
+    this.heldUntil = until;
+  }
+
   allowedJobQueues() {
+    if (this.heldUntil && this.heldUntil > Date.now()) return INTERACTIVE_JOB_QUEUES.filter((queue) => queue !== "media.software");
     const queues: string[] = [...INTERACTIVE_JOB_QUEUES];
     if (POLICY[this.mode].allowBackgroundTasks) queues.push(...BACKGROUND_JOB_QUEUES);
     if (POLICY[this.mode].allowMaintenanceTasks) queues.push(...MAINTENANCE_JOB_QUEUES);

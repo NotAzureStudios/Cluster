@@ -1,6 +1,9 @@
 package main
 
 import (
+	"path/filepath"
+	"os"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -89,19 +92,19 @@ func TestNativeReadyProbeState(t *testing.T) {
 	defer server.Close()
 	addr := server.Listener.Addr().(*net.TCPAddr)
 	plan := nativeNetworkPlan{WebHost: "127.0.0.1", WebPort: addr.Port}
-	if msg := probeNativeReadiness(plan, false); msg != "Application readiness verified" {
+	if msg := probeNativeReadiness(plan); msg != "Application readiness verified" {
 		t.Fatal(msg)
 	}
 	status = http.StatusServiceUnavailable
-	if msg := probeNativeReadiness(plan, false); !strings.Contains(msg, "503") {
+	if msg := probeNativeReadiness(plan); !strings.Contains(msg, "503") {
 		t.Fatal(msg)
 	}
 	status = http.StatusFound
-	if msg := probeNativeReadiness(plan, false); !strings.Contains(msg, "302") {
+	if msg := probeNativeReadiness(plan); !strings.Contains(msg, "302") {
 		t.Fatal("redirect followed: " + msg)
 	}
 	server.Close()
-	if msg := probeNativeReadiness(plan, false); !strings.Contains(msg, "unreachable") {
+	if msg := probeNativeReadiness(plan); !strings.Contains(msg, "unreachable") {
 		t.Fatal(msg)
 	}
 }
@@ -144,4 +147,15 @@ func TestManagedAccessTransportProfiles(t *testing.T) {
 			t.Fatalf("unsafe transport profile accepted: %#v", invalid)
 		}
 	}
+}
+
+func TestTheServersOwnHTTPSIsCheckedByItsName(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	defer server.Close()
+	file := filepath.Join(t.TempDir(), "certificate.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil { t.Fatal(err) }
+	plan := nativeNetworkPlan{WebHost: "0.0.0.0", WebPort: server.Listener.Addr().(*net.TCPAddr).Port, TLSCertFile: file, PublicWebOrigin: "https://example.com"}
+	if msg := probeNativeReadiness(plan); msg != "Application readiness verified" { t.Fatal(msg) }
+	plan.PublicWebOrigin = "https://someone-else.test"
+	if msg := probeNativeReadiness(plan); !strings.Contains(msg, "unreachable") { t.Fatal(msg) }
 }

@@ -397,6 +397,10 @@ var serviceMainCallback = syscall.NewCallback(func(argc uintptr, argv uintptr) u
 // the next generation starts only after the previous one fully exits.
 func runServiceWithAuthorizedRestarts(ctx context.Context, root string, onReady func()) error {
 	pendingReceipt := ""
+	var power powerWatch
+	awake := make(chan struct{})
+	keepAwake(awake)
+	defer close(awake)
 	for {
 		childCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error, 1)
@@ -412,18 +416,30 @@ func runServiceWithAuthorizedRestarts(ctx context.Context, root string, onReady 
 			})
 		}()
 		ticker := time.NewTicker(2 * time.Second)
+		powerTicker := time.NewTicker(10 * time.Second)
 		restart := false
 		for !restart {
 			select {
 			case err := <-done:
 				ticker.Stop()
+				powerTicker.Stop()
 				cancel()
 				if receiptForThisBoot != "" && err != nil { _ = writeNativeRestartReceipt(root, receiptForThisBoot, "failed") }
 				return err
 			case <-ctx.Done():
 				ticker.Stop()
+				powerTicker.Stop()
 				cancel()
 				return <-done
+			case <-powerTicker.C:
+				if !watchPower(root, &power) { continue }
+				// The battery is nearly empty: close the database while there's time.
+				ticker.Stop()
+				powerTicker.Stop()
+				cancel()
+				if err := <-done; err != nil { fmt.Fprintf(os.Stderr, "Cluster didn't stop cleanly before the battery ran out: %v\n", err) }
+				if !waitForPower(ctx, root, &power) { return nil }
+				restart = true
 			case <-ticker.C:
 				id, err := consumeAuthorizedRestart(root, time.Now().UTC())
 				if err != nil {
@@ -432,6 +448,7 @@ func runServiceWithAuthorizedRestarts(ctx context.Context, root string, onReady 
 				}
 				if id == "" { continue }
 				ticker.Stop()
+				powerTicker.Stop()
 				fmt.Fprintf(os.Stderr, "Authenticated server restart accepted: %s\n", id)
 				cancel()
 				err = <-done // Wait for all previous child processes to exit.
@@ -445,6 +462,32 @@ func runServiceWithAuthorizedRestarts(ctx context.Context, root string, onReady 
 		}
 		if ctx.Err() != nil { return nil } // SCM shutdown wins over pending restart.
 	}
+}
+
+// watchPower notes the power and says whether Cluster has to stop now.
+func watchPower(root string, watch *powerWatch) bool {
+	reading := readPower()
+	if !reading.Battery && !watch.stopped { return false }
+	action := watch.next(reading, time.Now())
+	switch action {
+	case powerLost: go recordLauncherEmergency(root, nativealerts.PowerLost)
+	case powerStop: go recordLauncherEmergency(root, nativealerts.PowerStopped); serviceLogNote(root, fmt.Sprintf("The power is out and the battery is at %d%%. Stopping Cluster.", reading.Percent))
+	case powerBack: go recordLauncherEmergency(root, nativealerts.PowerBack); serviceLogNote(root, "The power is back.")
+	}
+	_ = writePCFile(pcPowerPath(root), pcPower{Battery: reading.Battery, OnBattery: reading.Battery && !reading.Plugged, Percent: max(reading.Percent, 0), Stopped: watch.stopped, WrittenAt: time.Now().UTC()})
+	return action == powerStop
+}
+
+func waitForPower(ctx context.Context, root string, watch *powerWatch) bool {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for watch.stopped {
+		select {
+		case <-ctx.Done(): return false
+		case <-ticker.C: watchPower(root, watch)
+		}
+	}
+	return true
 }
 
 func runWindowsService(root string) error {

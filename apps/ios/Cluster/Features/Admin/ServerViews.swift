@@ -10,6 +10,15 @@ struct ServerOverview: Decodable {
     struct Access: Decodable { let state: String; let checkedAt: Date?; let certificateExpiresAt: Date?; let problem: String? }
     struct Problem: Decodable, Hashable { let at: Date; let title: String; let count: Int; let open: Bool }
 
+    /// Older servers don't send these two.
+    struct PC: Decodable { let state: String; let detail: String? }
+    struct Work: Decodable {
+        struct Item: Decodable, Hashable { let key: String; let label: String; let progress: Int? }
+        let running: [Item]
+        let queued: Int
+        let pausedUntil: Date?
+    }
+
     let version: String
     let startedAt: Date
     let address: String?
@@ -19,6 +28,8 @@ struct ServerOverview: Decodable {
     let storage: Storage
     let access: Access
     let problems: [Problem]
+    let pc: PC?
+    let work: Work?
 
     var host: String? { address.flatMap { URL(string: $0)?.host() } }
     var peopleOnline: String { people == 0 ? "Nobody online" : people == 1 ? "1 person online" : "\(people) people online" }
@@ -157,6 +168,10 @@ struct ServerView: View {
                         }
                     }
                 }
+                if let pc = overview.pc, let detail = pc.detail {
+                    Section { ServerRow(title: "This PC", detail: detail, warn: pc.state == "warn") }
+                }
+                if let work = overview.work { working(work, reload) }
                 Section {
                     Button("Restart Cluster", systemImage: "arrow.clockwise") { confirmingRestart = true }.disabled(restarting)
                 }
@@ -185,6 +200,43 @@ struct ServerView: View {
         }
         .navigationTitle("Server")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func working(_ work: ServerOverview.Work, _ reload: @escaping () async -> Void) -> some View {
+        Section {
+            ForEach(work.running, id: \.self) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(item.label).font(.cBody)
+                        Spacer()
+                        if let progress = item.progress { Text("\(progress)%").font(.cCaption).foregroundStyle(.secondary).monospacedDigit() }
+                    }
+                    if let progress = item.progress { ProgressView(value: Double(min(max(progress, 0), 100)), total: 100).tint(.clusterAccent) }
+                }
+            }
+            if work.pausedUntil == nil {
+                Button("Pause heavy work for an hour", systemImage: "pause.circle") { Task { await hold(60, reload) } }
+            } else {
+                Button("Resume", systemImage: "play.circle") { Task { await hold(nil, reload) } }
+            }
+        } header: {
+            Text("Working on")
+        } footer: {
+            if let until = work.pausedUntil { Text("Paused until \(until.formatted(date: .omitted, time: .shortened)).") }
+            else if work.queued > 0 { Text("\(work.queued) waiting.") }
+        }
+    }
+
+    /// Conversions, previews and syncing wait; what's running finishes.
+    private func hold(_ minutes: Int?, _ reload: () async -> Void) async {
+        note = nil
+        do {
+            if let minutes { try await model.client.call("POST", "/api/admin/server-work/pause", ["minutes": minutes]) }
+            else { try await model.client.call("POST", "/api/admin/server-work/resume") }
+            try? await model.client.call("POST", "/api/admin/server-overview/check")
+            error = nil
+        } catch { self.error = error.localizedDescription }
+        await reload()
     }
 
     @ViewBuilder

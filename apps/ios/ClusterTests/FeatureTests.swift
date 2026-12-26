@@ -157,6 +157,9 @@ final class FeatureTests: XCTestCase {
         "storage":{"state":"warn","freeBytes":1000000000,"totalBytes":2000000000,"fullInDays":21,"problem":null},
         "access":{"state":"off","checkedAt":null,"certificateExpiresAt":null,"problem":"No web address is set."},"problems":[]}}
         """, as: Reply.self)
+        XCTAssertNil(reply.overview.work)
+        let work = try decode(#"{"running":[{"key":"media","label":"3 previews","progress":42}],"queued":6,"pausedUntil":null}"#, as: ServerOverview.Work.self)
+        XCTAssertEqual(work.running.first?.progress, 42)
         XCTAssertEqual(reply.overview.host, "cluster.example.com")
         XCTAssertEqual(reply.overview.peopleOnline, "1 person online")
         XCTAssertEqual(reply.overview.backupDetail, "No backup yet.")

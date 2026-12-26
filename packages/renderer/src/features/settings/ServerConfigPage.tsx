@@ -23,6 +23,8 @@ import { ServerUpdateControls } from "./ServerUpdateControls";
 import { ServerMaintenanceTools } from "./ServerMaintenanceTools";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
 import { formatBytes } from "../../components/SpaceMeter";
+import { CertificatePanel } from "./CertificatePanel";
+import { ServerNowPanel } from "./ServerNowPanel";
 import { ServerSafetyPanel } from "./ServerSafetyPanel";
 import { StorageLocationsPanel } from "./StorageLocationsPanel";
 import { ServerNetworkTopology } from "./ServerNetworkTopology";
@@ -1376,6 +1378,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
         }))}
       />}
 
+      {section === "network" && <CertificatePanel onUse={(certificate, key) => { patch("webTlsCertFile", certificate); patch("webTlsKeyFile", key); setStatus("Added below. Save, then restart to use it."); }} />}
       {section === "network" && (
         <>
           <section className="panel server-config-group-v238" aria-label="Web and API port settings">
@@ -1473,6 +1476,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
+      {section === "performance" && <ServerNowPanel />}
       {section === "performance" && (
         <>
           <div className="hint-box">

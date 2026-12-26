@@ -4,6 +4,7 @@ import (
 	nativealerts "cluster.local/native-alerts"
 	processjob "cluster.local/native-process-job"
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -47,6 +48,7 @@ type host struct {
 	server           *http.Server
 	startedAt        time.Time
 	alerts           *nativealerts.Spool
+	challenges       challengeAnswers
 }
 
 func main() {
@@ -189,11 +191,16 @@ func (h *host) run(ctx context.Context, preferredWebPort, preferredAPIPort int, 
 		WriteTimeout:      10 * time.Minute,
 		IdleTimeout:       90 * time.Second,
 	}
+	if h.secure {
+		files := &certificateFiles{certFile: h.tlsCertFile, keyFile: h.tlsKeyFile}
+		if _, err := files.get(nil); err != nil { return err }
+		h.server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: files.get}
+	}
 	serverErrors := make(chan error, 1)
 	go func() {
 		var serveErr error
 		if h.secure {
-			serveErr = h.server.ServeTLS(listener, h.tlsCertFile, h.tlsKeyFile)
+			serveErr = h.server.ServeTLS(listener, "", "")
 		} else {
 			serveErr = h.server.Serve(listener)
 		}
@@ -203,6 +210,7 @@ func (h *host) run(ctx context.Context, preferredWebPort, preferredAPIPort int, 
 	}()
 
 	h.watchNativeReadiness(ctx)
+	go h.keepCertificate(ctx)
 
 	// The launcher treats this as the authoritative readiness boundary.
 	// Web/API addresses are logged earlier for diagnostics, but the service is not

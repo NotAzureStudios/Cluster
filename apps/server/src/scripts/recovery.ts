@@ -74,6 +74,12 @@ for (const [settingKey, optionKey] of storageSettingKeys) {
     : runtime.bootSettings[settingKey];
 }
 
+// So do ports, certificates and what it listens on. The address people use
+// comes along only to a server that has none yet.
+const loopback = (value: unknown) => !String(value || "").trim() || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(String(value));
+for (const key of ["webHost", "webPort", "serverHost", "serverPort", "allowInsecureLanHttp", "webTlsCertFile", "webTlsKeyFile", "trustedProxy"] as const) configSettingsPatch[key] = runtime.bootSettings[key];
+if (!loopback(runtime.bootSettings.publicWebUrl)) for (const key of ["publicWebUrl", "publicApiUrl", "corsOrigins"] as const) configSettingsPatch[key] = runtime.bootSettings[key];
+
 try {
 await openShareForRestore(dataRoot, manifestPath);
 const generation = await loadRecoveryGeneration(manifestPath);

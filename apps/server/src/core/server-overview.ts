@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import tls from "node:tls";
 import { isPresenceConnected } from "@cluster/shared";
+import { readSmallFile } from "./small-file.js";
+import type { ServerWorkState } from "./server-work.js";
 import { driveSpace } from "./storage-moves.js";
 
 /**
@@ -24,7 +26,11 @@ export type ServerOverview = {
   storage: { state: ServerOverviewState; freeBytes: number | null; totalBytes: number | null; fullInDays: number | null; problem: string | null };
   access: { state: ServerOverviewState; checkedAt: string | null; certificateExpiresAt: string | null; problem: string | null };
   problems: ServerOverviewProblem[];
+  pc: { state: ServerOverviewState; detail: string | null; drives: PcDrive[]; restartSince: string | null; power: PcPower | null };
+  work: ServerWorkState;
 };
+export type PcDrive = { name: string; state: "ok" | "warn" | "bad"; problem?: string; sizeBytes?: number; temperatureC?: number; wearPercent?: number };
+export type PcPower = { battery: boolean; onBattery: boolean; percent: number; stopped: boolean; writtenAt: string };
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -142,6 +148,29 @@ export async function checkOutsideAccess(address: string, now = Date.now(), requ
   return { state: "ok", checkedAt, certificateExpiresAt, problem: null };
 }
 
+/* ---- The PC itself ------------------------------------------------------- */
+
+/** The updater service writes the drives and Windows' state, and Cluster's own
+ *  service the power: apps/server-launcher-go/pc_health.go. */
+export async function pcOverview(dataRoot: string, now = Date.now()): Promise<ServerOverview["pc"]> {
+  const runtime = path.join(dataRoot, "system", "runtime");
+  const [health, power] = await Promise.all([
+    readSmallFile<{ writtenAt: string; drives: PcDrive[] | null; restartSince?: string }>(path.join(runtime, "pc-health.json")).catch(() => null),
+    readSmallFile<PcPower>(path.join(runtime, "pc-power.json")).catch(() => null),
+  ]);
+  const fresh = health && now - Date.parse(health.writtenAt) < 2 * DAY ? health : null;
+  const powered = power?.battery && now - Date.parse(power.writtenAt) < 5 * MINUTE ? power : null;
+  const drives = fresh?.drives ?? [];
+  const wrong = drives.filter((drive) => drive.state !== "ok");
+  const parts = [
+    ...(powered?.onBattery ? [`Power is out, battery at ${powered.percent}%`] : []),
+    ...wrong.map((drive) => `${drive.name} ${drive.problem ?? "reports a problem"}`),
+    ...(drives.length > wrong.length ? [`${drives.length - wrong.length} healthy drive${drives.length - wrong.length === 1 ? "" : "s"}`] : []),
+    ...(fresh?.restartSince ? ["Windows is waiting to restart"] : []),
+  ];
+  return { state: !fresh && !powered ? "off" : powered?.onBattery || wrong.length || fresh?.restartSince ? "warn" : "ok", detail: parts.join(" · ") || null, drives, restartSince: fresh?.restartSince ?? null, power: powered };
+}
+
 /* ---- Problems ------------------------------------------------------------ */
 
 const words = (value: string) => value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_.:]+/g, " ").trim().toLowerCase();
@@ -191,6 +220,8 @@ export function createServerOverviewRuntime(deps: {
   backupSafety: (latest: any) => Promise<BackupSafety>;
   updateNotice: () => Promise<{ state: string; release: string | null; installAt: string | null; message: string | null }>;
   requestErrors: () => number;
+  work: () => Promise<ServerWorkState>;
+  sampled: (now: number, disk: { freeBytes: number; totalBytes: number } | null, people: number) => Promise<unknown>;
 }) {
   const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString();
   let current: ServerOverview | null = null;
@@ -222,18 +253,22 @@ export function createServerOverviewRuntime(deps: {
     const space = await tightestDrive();
     const samples = space ? await recordStorageSample(path.join(deps.dataRoot, "system", "operations", "storage-samples.json"), now, space.totalBytes - space.freeBytes).catch(() => []) : [];
     const notice = await deps.updateNotice();
+    const people = await peopleOnline(deps.prisma, now);
+    await deps.sampled(now, space, people).catch(() => undefined);
     current = {
       schema: 1,
       writtenAt: new Date(now).toISOString(),
       version: deps.version,
       startedAt,
       address: address || null,
-      people: await peopleOnline(deps.prisma, now),
+      people,
       updates: { state: notice.state === "attention" ? "warn" : "ok", release: notice.release, installAt: notice.installAt, problem: notice.state === "attention" ? notice.message || "The update needs attention." : null },
       backup: backupOverview(backup.value, Boolean(settings.backupEnabled), now, await deps.backupSafety(backup.value?.latest)),
       storage: storageOverview(space, samples),
       access: access.value,
       problems: await recentProblems(deps.prisma, requestFailures(now), now),
+      pc: await pcOverview(deps.dataRoot, now),
+      work: await deps.work(),
     };
     const file = serverOverviewPath(deps.dataRoot);
     await fs.mkdir(path.dirname(file), { recursive: true });

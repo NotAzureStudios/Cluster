@@ -4,7 +4,7 @@ import { managerSource } from "./cluster-manager-source.mjs";
 const ui=managerSource;
 const gpu=readFileSync("apps/server-launcher-go/gpu_metrics_windows.go","utf8");
 assert.match(ui,/ui\.gpuSampler\.usageSnapshot\(\)/);
-assert.ok(ui.includes("ui.gpuSampler.snapshot()") && ui.includes("known { bar(r.left, r.top+82, r.right-r.left, gpu) }"));
+assert.ok(ui.includes("ui.gpuSampler.snapshot()") && ui.includes("known { bar(r.left, r.top+116, r.right-r.left, gpu) }"));
 assert.match(gpu,/func \(sampler \*nativeGpuSampler\) usageSnapshot\(\) \(int, bool\)/);
 assert.match(gpu,/time\.Since\(sampler\.last\) < 30\*time\.Second/);
 assert.match(gpu,/context\.WithTimeout\(context\.Background\(\), 2500\*time\.Millisecond\)/);
