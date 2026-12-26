@@ -22,6 +22,8 @@ configureClusterApiClient({
 
 export type ApiRequestOptions = RequestInit & {
   skipCacheInvalidation?: boolean;
+  /** Ask the server only: no copy kept, none used when it can't be reached. */
+  offlineCopy?: false;
   /** Overrides the default request timeout (e.g. large upload bodies). */
   timeoutMs?: number;
 };

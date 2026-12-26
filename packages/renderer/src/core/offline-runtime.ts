@@ -812,6 +812,9 @@ async function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
   try {
     await navigator.serviceWorker.register("/cluster-sw.js", { scope: "/" });
+    const worker = (await navigator.serviceWorker.ready).active;
+    // After the first screen has had the connection to itself.
+    window.setTimeout(() => worker?.postMessage("keep-all-screens"), 8_000);
   } catch {
     // Offline API caching still works when the browser blocks service workers.
   }

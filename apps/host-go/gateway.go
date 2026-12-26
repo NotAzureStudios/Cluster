@@ -165,7 +165,7 @@ func serveWeb(response http.ResponseWriter, request *http.Request, root string, 
 	baseName := filepath.Base(candidate)
 	if strings.HasSuffix(candidate, "index.html") {
 		response.Header().Set("Cache-Control", "no-store")
-	} else if baseName == "cluster-sw.js" || baseName == "manifest.webmanifest" {
+	} else if baseName == "cluster-sw.js" || baseName == "cluster-offline-files.json" || baseName == "manifest.webmanifest" {
 		response.Header().Set("Cache-Control", "no-cache, max-age=0, must-revalidate")
 	} else {
 		response.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

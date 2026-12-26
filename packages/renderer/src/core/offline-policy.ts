@@ -24,7 +24,8 @@ export function classifyOfflineMutation(input: OfflineMutationPolicyInput): Offl
   }
 
   const hasRevision = Number.isFinite(input.baseRevision) && Number(input.baseRevision) > 0;
-  const idempotentCreate = input.method === "POST" && Boolean(input.dedupeKey);
+  // Every queued change keeps one idempotency key, and the server applies a key once.
+  const idempotentCreate = input.method === "POST";
   const updateLike = input.method === "PATCH" || input.method === "PUT" || input.method === "DELETE";
 
   if (updateLike && !hasRevision && input.requestedSafety !== "safe") {

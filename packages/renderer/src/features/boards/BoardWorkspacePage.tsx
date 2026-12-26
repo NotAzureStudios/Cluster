@@ -489,7 +489,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
         changedFields: ["archived"],
         invalidate: ["/api/projects", "/api/boards"],
       });
-      setCategoryStatus(result.queued ? `${archived.title} restore queued for synchronization.` : `${archived.title} restored to the board.`);
+      setCategoryStatus(result.queued ? `${archived.title} restore waits until you're back online.` : `${archived.title} restored to the board.`);
       if (!result.queued) {
         await boardCollaboration.publish("restored a card", archived.title, { entityType: "card", entityId: archived.cardId, label: archived.title }, false);
         await onRefresh();

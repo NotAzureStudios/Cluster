@@ -69,7 +69,8 @@ const cacheData=new Map();
 let activeScope='alice';
 const cache=load('packages/renderer/src/core/api/cache.ts',{
   '../performance':{recordPerformanceMetric:()=>{}},
-  '../offline-storage':{
+  '../offline-session': { forgetSession: () => {} },
+    '../offline-storage':{
     clearOfflineReadScope:async()=>{},getOfflineScope:()=>activeScope,
     invalidateCachedResponses:async (fn,scope)=>{invalidationCount++;invalidationScope=scope;combinedFilter=fn;},
     setOfflineScope:(scope)=>{activeScope=scope;}, writeCachedResponse:async()=>{},
@@ -101,6 +102,7 @@ await test('a cancelled navigation request is not misdiagnosed as timeout',async
     '../performance':{recordPerformanceMetric:()=>{}},
     '../reauthentication':{requestReauthentication:async()=>false},
     '../session-lifecycle':{shouldInvalidateAuthenticatedClientForError:()=>false},
+    './offline-copy':{keepsOfflineCopy:()=>false},
     '../offline-storage':{getOfflineScopeIdentity:()=>({scope:'alice',generation:1}),resumeAuthenticationPausedOfflineWork:async()=>{},setOfflineScope:()=>{}},
     './auth-context':{authenticatedUserIdFromResponse:()=>null,isCurrentAccountRequest:()=>true},
     './config':{API_TIMEOUT_MS:20000,installationDeviceId:()=> 'device'},

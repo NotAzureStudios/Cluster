@@ -1,7 +1,8 @@
 import { openClusterMenu } from "../../components/cluster-menu-service";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, API_URL } from "../../core/api";
+import { api, API_URL, mutateApi } from "../../core/api";
+import { listOfflineMutations } from "../../core/offline-storage";
 import { useLiveEvent } from "../../core/live-events";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
@@ -35,7 +36,7 @@ type Reaction = { emoji: string; count: number; mine: boolean; names: string[] }
 type Message = {
   id: string; conversationId: string; body: string; createdAt: string; editedAt: string | null; deleted: boolean; priority: "normal" | "high";
   author: Person; replyTo: { id: string; author: string; body: string; deleted: boolean } | null;
-  reactions: Reaction[]; attachments: Attachment[]; objects: ChatObject[]; pendingAttachments: number; pending?: boolean;
+  reactions: Reaction[]; attachments: Attachment[]; objects: ChatObject[]; pendingAttachments: number; pending?: boolean; waiting?: boolean;
 };
 type Seen = Person & { lastReadAt: string };
 
@@ -129,6 +130,12 @@ function Detail({ item, message }: { item: Exclude<Detected, { kind: "url" }>; m
   </span>;
 }
 
+/** Messages written without a connection, not sent yet. */
+async function waitingMessages(id: string, me: string): Promise<Message[]> {
+  const rows = await listOfflineMutations().catch(() => []);
+  return rows.filter((row) => row.path === `/api/chat/conversations/${id}/messages` && row.status !== "failed").map((row) => ({ id: `pending-${row.id}`, conversationId: id, body: String((row.body as { body?: string })?.body || ""), createdAt: new Date(row.createdAt).toISOString(), editedAt: null, deleted: false, priority: "normal", author: { id: me, name: "You", avatarUrl: null }, replyTo: null, reactions: [], attachments: [], objects: [], pendingAttachments: 0, pending: true, waiting: true }));
+}
+
 /** One conversation: messages as they arrive, replies, reactions, pictures, receipts. */
 export function ConversationRoom({ id, conversation, me, onRead, onChanged, actions }: { id: string; conversation: Conversation | null; me: string; onRead: () => void; onChanged: () => void; actions?: ReactNode }) {
   const [items, setItems] = useState<Message[] | null>(null);
@@ -158,7 +165,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
 
   useEffect(() => {
     void api<{ messages: Message[]; more: boolean; basic: boolean; seen: Seen[] }>(`/api/chat/conversations/${id}/messages`)
-      .then((value) => { setItems(value.messages); setMore(value.more); setBasic(value.basic); setSeen(value.seen); void markRead(); })
+      .then(async (value) => { const waiting = await waitingMessages(id, me); setItems([...value.messages, ...waiting]); setMore(value.more); setBasic(value.basic); setSeen(value.seen); void markRead(); })
       .catch(() => setError("This conversation couldn't be opened."));
   }, [id]);
   // Typing fades on its own if no message follows.
@@ -234,7 +241,9 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
     const pending: Message = { id: `pending-${Date.now()}`, conversationId: id, body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, priority, author: { id: me, name: "You", avatarUrl: null }, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null, reactions: [], attachments: [], objects: sharing, pendingAttachments: sending.length, pending: true };
     setItems((current) => [...(current || []), pending]);
     try {
-      const result = await api<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", body: JSON.stringify({ body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), objects: sharing.map((item) => ({ kind: item.kind, id: item.id })), priority }) });
+      const sent = await mutateApi<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", label: `Message to ${conversation?.title || "a conversation"}`, dedupeKey: pending.id, entityType: "chat-message", queueWhenOffline: !sending.length, body: { body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), objects: sharing.map((item) => ({ kind: item.kind, id: item.id })), priority } });
+      if (sent.queued) { setItems((current) => (current || []).map((entry) => entry.id === pending.id ? { ...entry, waiting: true } : entry)); return; }
+      const result = sent.result!;
       setItems((current) => (current || []).filter((entry) => entry.id !== pending.id && entry.id !== result.message.id).concat(result.message));
       if (sending.length) await uploadPortalAttachments("/api/chat/attachments", "", result.uploads, sending, () => undefined).catch(() => setError("Some files didn't upload."));
     } catch (reason) {
@@ -288,6 +297,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
                 : <a key={file.id} href={`${API_URL}${file.url}`} target="_blank" rel="noreferrer"><img src={`${API_URL}${file.url}`} alt={file.name} loading="lazy" /></a>)}</div> : null}
               {message.objects.length ? <div className="chat__library">{message.objects.map((item) => <button key={objectKey(item)} type="button" data-kind={item.kind} onClick={() => openObject(item)}>
                 {item.kind === "user" && item.avatarUrl ? <img src={`${API_URL}${item.avatarUrl}`} alt="" /> : <ClusterIcon name={iconFor(item)} />}<span><strong>{item.title}</strong><small>{item.detail}</small></span><ClusterIcon name="chevron-right" /></button>)}</div> : null}
+              {message.waiting ? <small className="chat__note"><ClusterIcon name="clock" /> Sends when you're back online</small> : null}
               {message.pendingAttachments ? <small className="chat__note">Uploading {message.pendingAttachments} file{message.pendingAttachments === 1 ? "" : "s"}…</small> : null}
               {message.editedAt && !message.deleted ? <small className="chat__note">Edited</small> : null}
               {message.reactions.length ? <div className="chat__reactions">{message.reactions.map((reaction) => <button key={reaction.emoji} type="button" aria-pressed={reaction.mine} title={reaction.names.join(", ")} onClick={() => react(message, reaction.emoji)}>{reaction.emoji}<span>{reaction.count}</span></button>)}</div> : null}

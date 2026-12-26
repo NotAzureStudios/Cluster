@@ -64,6 +64,27 @@ function store(request, response) {
   void caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
 }
 
+// Cluster asks for this once it's open: fetch every screen's code that isn't
+// here yet, a few at a time, so screens never visited also open offline.
+let filling = null;
+async function keepAllScreens() {
+  const response = await fetch("/cluster-offline-files.json", { cache: "no-store" });
+  if (!response.ok || !(response.headers.get("content-type") || "").includes("json")) return;
+  const cache = await caches.open(CACHE_VERSION);
+  const have = new Set((await cache.keys()).map((request) => new URL(request.url).pathname));
+  const missing = (await response.json()).filter((path) => !have.has(path));
+  while (missing.length) await Promise.all(missing.splice(0, 6).map(async (path) => {
+    const request = new Request(path);
+    const file = await fetch(request);
+    if (cacheable(request, file)) await cache.put(request, file);
+  }));
+}
+self.addEventListener("message", (event) => {
+  if (event.data !== "keep-all-screens") return;
+  filling = filling || keepAllScreens().catch(() => undefined).finally(() => { filling = null; });
+  event.waitUntil(filling);
+});
+
 async function serveAsset(event, request, url) {
   let cached = await caches.match(request);
   if (cached && shellUnderAssetUrl(request, cached)) cached = undefined;

@@ -36,6 +36,18 @@ function clusterServiceWorkerBuildIdentity() {
   };
 }
 
+/** The files the service worker keeps so every screen opens offline. 3D and PDF viewing need their files from the server anyway. */
+function clusterOfflineFileList() {
+  return {
+    name: "cluster-offline-file-list",
+    apply: "build" as const,
+    generateBundle(this: any, _options: unknown, bundle: Record<string, unknown>) {
+      const files = Object.keys(bundle).filter((name) => /^assets\/.*\.(?:js|css|woff2)$/.test(name) && !/vendor-(?:three|pdf)/.test(name));
+      this.emitFile({ type: "asset", fileName: "cluster-offline-files.json", source: JSON.stringify([...files, "cluster-logo.png"].map((name) => `/${name}`)) });
+    },
+  };
+}
+
 /**
  * The application shell is a lazy chunk, so the browser only learns about it
  * after the entry script has downloaded, parsed and run. Declare it (and the
@@ -89,7 +101,7 @@ export default defineConfig({
     babel: {
       generatorOpts: { compact: true }
     }
-  }), clusterServiceWorkerBuildIdentity(), clusterApplicationShellPreload()],
+  }), clusterServiceWorkerBuildIdentity(), clusterApplicationShellPreload(), clusterOfflineFileList()],
   server: {
     proxy: {
       "/api": "http://127.0.0.1:4000",

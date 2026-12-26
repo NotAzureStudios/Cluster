@@ -1,5 +1,7 @@
 import type { ClusterAccountType, ClusterContractorPortalFeature, ClusterPortalAudience } from "@cluster/shared";
-import { api } from "../../core/api";
+import { api, isApiNetworkFailure } from "../../core/api";
+import { rememberPlace, rememberedPlace } from "../../core/offline-session";
+import { setOfflineScope } from "../../core/offline-storage";
 
 export type PortalContext = {
   studioName: string;
@@ -12,7 +14,19 @@ export type PortalContext = {
   user: { id: string; name: string; username: string; avatarUrl: string | null; accountType: ClusterAccountType; portal: ClusterPortalAudience | null; readOnly: boolean; accessExpiresAt: string | null; setupRequired: boolean } | null;
 };
 
-export const loadPortalContext = () => api<PortalContext>("/api/portal/context");
+/** Portals need the server; the studio app also opens without it. */
+export async function loadPortalContext(): Promise<PortalContext> {
+  try {
+    const context = await api<PortalContext>("/api/portal/context");
+    if (context.user && !context.user.portal) rememberPlace(context);
+    return context;
+  } catch (error) {
+    const last = isApiNetworkFailure(error) ? rememberedPlace<PortalContext>() : null;
+    if (!last?.user) throw error;
+    setOfflineScope(last.user.id);
+    return last;
+  }
+}
 
 /** Which shell to show: the studio app, the portal here, or the portal at
  *  its own address (a redirect). */

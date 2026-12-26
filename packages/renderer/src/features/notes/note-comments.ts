@@ -1,4 +1,4 @@
-import { api } from "../../core/api";
+import { api, mutateApi } from "../../core/api";
 
 export type NoteAnchor = { kind?: string; ids?: string[]; label?: string; quote?: string; start?: number; end?: number };
 export type NoteComment = {
@@ -37,7 +37,7 @@ export function studioComments(noteId: string, me: () => string | null): Comment
       } while (cursor && threads.length < 1000);
       return threads;
     },
-    add: ({ body, anchor, parentId, mentionedUserIds, assigneeId }) => api("/api/entity-comments", { method: "POST", body: JSON.stringify({ entityType: "library", entityId: noteId, body, parentCommentId: parentId || null, mentionedUserIds: mentionedUserIds || [], ...(assigneeId ? { assigneeId } : {}), ...(anchor ? { anchor } : {}) }) }),
+    add: ({ body, anchor, parentId, mentionedUserIds, assigneeId }) => mutateApi("/api/entity-comments", { method: "POST", label: "Comment on a note", dedupeKey: crypto.randomUUID(), entityType: "comment", body: { entityType: "library", entityId: noteId, body, parentCommentId: parentId || null, mentionedUserIds: mentionedUserIds || [], ...(assigneeId ? { assigneeId } : {}), ...(anchor ? { anchor } : {}) } }),
     edit: (comment, body) => patch(comment, { body }),
     resolve: (thread, resolved) => patch(thread, { resolved }),
     assign: (thread, assigneeId) => patch(thread, { assigneeId }),

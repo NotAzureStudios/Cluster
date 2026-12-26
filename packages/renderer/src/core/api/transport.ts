@@ -7,7 +7,8 @@ import { shouldInvalidateAuthenticatedClientForError } from "../session-lifecycl
 import { getOfflineScopeIdentity, resumeAuthenticationPausedOfflineWork, setOfflineScope } from "../offline-storage";
 import { authenticatedUserIdFromResponse, isCurrentAccountRequest } from "./auth-context";
 import { API_TIMEOUT_MS, installationDeviceId, type ApiRequestOptions } from "./config";
-import { ApiError, apiOperationLabel, type ApiErrorIssue } from "./errors";
+import { dropOfflineCopy, keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from "./offline-copy";
+import { ApiError, isApiNetworkFailure, apiOperationLabel, type ApiErrorIssue } from "./errors";
 import { invalidateAuthenticatedClientState } from "./cache";
 import { invalidateMutationCache } from "./mutation-cache";
 
@@ -190,10 +191,17 @@ export async function api<T>(path: string, options: ApiRequestOptions = {}): Pro
   const method = String(options.method || "GET").toUpperCase();
   const startedAccount = getOfflineScopeIdentity();
   const accountUnchanged = () => isCurrentAccountRequest(startedAccount, getOfflineScopeIdentity());
+  const keepsCopy = method === "GET" && options.offlineCopy !== false && keepsOfflineCopy(path);
   let payload: T;
   try {
     payload = await rawApi<T>(path, options);
+    if (keepsCopy && accountUnchanged()) saveOfflineCopy(path, payload);
   } catch (error) {
+    if (keepsCopy && isApiNetworkFailure(error) && accountUnchanged()) {
+      const copy = await readOfflineCopy(path);
+      if (copy && accountUnchanged()) return copy.value as T;
+    }
+    if (keepsCopy && error instanceof ApiError && [403, 404].includes(error.status) && accountUnchanged()) dropOfflineCopy(path);
     const unsafe = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
     if (unsafe && path !== "/api/auth/reauth" && error instanceof ApiError && error.code === "AUTH_REAUTH_REQUIRED") {
       const reauthPayload = error.payload && typeof error.payload === "object" ? error.payload as Record<string, unknown> : null;

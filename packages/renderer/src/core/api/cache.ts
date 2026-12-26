@@ -1,3 +1,4 @@
+import { forgetSession } from "../offline-session";
 import { recordPerformanceMetric } from "../performance";
 import { clearOfflineReadScope, getOfflineScope, invalidateCachedResponses, setOfflineScope, writeCachedResponse, type OfflineCachedResponse } from "../offline-storage";
 
@@ -118,6 +119,7 @@ export async function invalidateAuthenticatedClientState(reason = "session_inval
   sessionCacheGeneration += 1;
   queryCache.clear();
   backgroundRevalidations.clear();
+  forgetSession();
   setOfflineScope("anonymous");
   if (typeof window !== "undefined" && (window.clusterDesktop || new URLSearchParams(window.location.search).get("clusterDesktop") === "1")) {
     await import("../desktop").then((desktop) => desktop.clearNativeAuthenticationState()).catch(() => undefined);

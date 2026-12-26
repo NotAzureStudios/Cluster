@@ -152,3 +152,36 @@ export function mapTextOffset(op: TextOp, offset: number, after = false) {
   }
   return out;
 }
+
+/** Like diffTextOp, but unchanged lines between two changes stay unchanged. */
+export function diffTextOpByLine(before: string, after: string): TextOp {
+  const a = before.split(/(?<=\n)/), b = after.split(/(?<=\n)/);
+  let start = 0, endA = a.length, endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start += 1;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
+  const rows = endA - start, columns = endB - start;
+  if (rows * columns > 4_000_000) return diffTextOp(before, after);
+  // Longest run of shared lines, filled from the end.
+  const width = columns + 1;
+  const shared = new Uint32Array((rows + 1) * width);
+  for (let i = rows - 1; i >= 0; i -= 1) for (let j = columns - 1; j >= 0; j -= 1)
+    shared[i * width + j] = a[start + i] === b[start + j] ? shared[(i + 1) * width + j + 1] + 1 : Math.max(shared[(i + 1) * width + j], shared[i * width + j + 1]);
+  const op: TextOp = [];
+  const add = (part: TextOp) => { for (const entry of part) push(op, entry); };
+  let i = 0, j = 0, fromA = 0, fromB = 0;
+  const change = () => add(diffTextOp(a.slice(start + fromA, start + i).join(""), b.slice(start + fromB, start + j).join("")));
+  push(op, a.slice(0, start).join("").length);
+  while (i < rows && j < columns) {
+    if (a[start + i] === b[start + j]) { change(); push(op, a[start + i].length); i += 1; j += 1; fromA = i; fromB = j; }
+    else if (shared[(i + 1) * width + j] >= shared[i * width + j + 1]) i += 1;
+    else j += 1;
+  }
+  i = rows; j = columns; change();
+  push(op, a.slice(endA).join("").length);
+  return op;
+}
+
+/** `op` was made against `base`, which has since become `now`: the same edit against `now`. */
+export function rebaseTextOp(base: string, op: TextOp, now: string): TextOp {
+  return base === now ? op : transformTextOps(op, diffTextOpByLine(base, now))[0];
+}

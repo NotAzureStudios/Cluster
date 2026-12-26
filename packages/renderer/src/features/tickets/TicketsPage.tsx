@@ -5,7 +5,7 @@ import { TicketTrendPanel } from "../trends/TrendPanels";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { CLUSTER_TICKET_WORKSPACE_EVENT, hasPendingTicketWorkspaceContext } from "./ticket-navigation";
 import { CLUSTER_ACCOUNT_TYPE_INFO, clusterAccountType } from "@cluster/shared";
-import { api, API_URL, queryApi } from "../../core/api";
+import { api, API_URL, mutateApi, queryApi } from "../../core/api";
 import { renderMarkdown } from "../../core/markdown";
 import { formatRelativeTime } from "../../core/format";
 import { useLiveEvent } from "../../core/live-events";
@@ -106,6 +106,7 @@ function TicketInbox({ currentUserId, switcher }: { currentUserId: string; switc
 function TicketThread({ id, currentUserId, manager, onChanged }: { id: string; currentUserId: string; manager: boolean; onChanged: () => void }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [reply, setReply] = useState("");
+  const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [people, setPeople] = useState<Option[]>([]);
@@ -132,7 +133,10 @@ function TicketThread({ id, currentUserId, manager, onChanged }: { id: string; c
   async function send() {
     const body = reply.trim();
     if (!body) return;
-    await run(async () => { await api(`/api/studio/tickets/${id}/messages`, { method: "POST", body: JSON.stringify({ body }) }); setReply(""); });
+    await run(async () => {
+      const sent = await mutateApi(`/api/studio/tickets/${id}/messages`, { method: "POST", body: { body }, label: `Reply to ${detail?.code || "a ticket"}`, dedupeKey: crypto.randomUUID(), entityType: "ticket-reply" });
+      setReply(""); setWaiting(sent.queued);
+    });
   }
   if (!detail) return <div className="tix__empty">{error || "Loading…"}</div>;
   const mine = detail.assigneeUserId === currentUserId;
@@ -169,7 +173,7 @@ function TicketThread({ id, currentUserId, manager, onChanged }: { id: string; c
     <form className="tix__reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       <textarea rows={3} value={reply} placeholder={detail.assigneeUserId ? "Reply…" : "Reply (you'll pick it up)…"} onChange={(event) => setReply(event.target.value)} aria-label="Reply"
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
-      <div>{error ? <span className="tix__error" role="alert">{error}</span> : <span />}<ClusterButton type="submit" variant="primary" size="compact" busy={busy} disabled={!reply.trim()}><ClusterIcon name="forward" /> Reply</ClusterButton></div>
+      <div>{error ? <span className="tix__error" role="alert">{error}</span> : <span>{waiting ? "Your reply sends when you're back online" : ""}</span>}<ClusterButton type="submit" variant="primary" size="compact" busy={busy} disabled={!reply.trim()}><ClusterIcon name="forward" /> Reply</ClusterButton></div>
     </form>
   </section>;
 }

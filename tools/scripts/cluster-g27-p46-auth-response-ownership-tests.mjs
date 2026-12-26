@@ -48,9 +48,10 @@ const deps={
  '../offline-storage':{getOfflineScopeIdentity:()=>identity,setOfflineScope:setScope,resumeAuthenticationPausedOfflineWork:async()=>{}},
  './auth-context':module.exports,
  './config':{API_TIMEOUT_MS:100000,installationDeviceId:()=> 'device-X'},
- './errors':{ApiError:FakeApiError,apiOperationLabel:()=>'',},
+ './errors':{ApiError:FakeApiError,apiOperationLabel:()=>'',isApiNetworkFailure:()=>false},
  './cache':{invalidateAuthenticatedClientState:async()=>{invalidations++;setScope('anonymous')}},
  './mutation-cache':{invalidateMutationCache:()=>{}},
+ './offline-copy':{keepsOfflineCopy:()=>false},
 };
 vm.runInNewContext(compile('../../packages/renderer/src/core/api/transport.ts'),{
  module:transportModule,exports:transportModule.exports,

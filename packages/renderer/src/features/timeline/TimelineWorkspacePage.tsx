@@ -289,7 +289,7 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
         invalidate: ["/api/timeline", "/api/calendar"],
       });
       if (result.result) commitTimelineItem(result.result as TimelineItem)
-      setStatus(result.queued ? "Timeline item queued for synchronization." : "Timeline item created.");
+      setStatus(result.queued ? "Timeline item waits until you're back online." : "Timeline item created.");
       if (!result.queued) scheduleTimelineRevalidation();
     }
     resetForm();
@@ -310,7 +310,7 @@ export function TimelineWorkspacePage({ projects, currentUser }: TimelineWorkspa
       changedFields: ["deleted"],
       invalidate: ["/api/timeline", "/api/calendar"],
     });
-    setStatus(result.queued ? "Deletion queued for synchronization." : "Timeline item deleted.");
+    setStatus(result.queued ? "Deletion waits until you're back online." : "Timeline item deleted.");
     commitTimelinePayload((current) => removeTimelineItem(current, item.id));
     if (editing?.id === item.id) resetForm();
     if (selectedTimelineEntryId === item.id) timelineDetailHistory.closeDetail();

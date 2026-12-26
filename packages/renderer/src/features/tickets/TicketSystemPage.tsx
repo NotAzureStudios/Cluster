@@ -658,7 +658,7 @@ const ticketTypeSlugs = TICKET_TYPE_SLUGS;
       if (createResult.queued || !createdCard) {
         setForm({ title: "", severity: "medium", type: form.type, assigneeId: "", description: "", acceptance: "", source: "", platform: "", buildNumber: "", component: "", department: "", labels: "", dueDate: "" });
         setCustomValues({}); setShowCreate(false); setQueue("all");
-        setStatus("Ticket stored on this device and queued for synchronization.");
+        setStatus("Ticket saves when you're back online.");
         window.dispatchEvent(new Event("cluster-ticket-workspace-changed"));
         return;
       }
@@ -725,7 +725,7 @@ const ticketTypeSlugs = TICKET_TYPE_SLUGS;
     const body = { ticketStage, expectedRevision: card.revision };
     const result = await mutateApi(`/api/cards/${card.id}`, { method: "PATCH", body, label: `Change Ticket ${card.title} to ${ticketStage}`, dedupeKey: `ticket:${card.id}:stage`, entityType: "ticket", entityId: card.id, resourceKind: "tickets", resourceId: card.projectId || "studio", baseRevision: card.revision, baseSnapshot: card as unknown as Record<string, unknown>, localSnapshot: body, changedFields: ["ticketStage"], invalidate: ["/api/tickets", "/api/projects"] });
     applyCardPatch(card.id, { ticketStage });
-    setStatus(result.queued ? "Ticket stage queued for synchronization." : `Ticket stage updated to ${ticketStage}.`);
+    setStatus(result.queued ? "Ticket stage waits until you're back online." : `Ticket stage updated to ${ticketStage}.`);
     window.dispatchEvent(new Event("cluster-ticket-workspace-changed"));
   }
   async function patchTicketPriority(card: TicketCard, priority: string) {
@@ -756,7 +756,7 @@ const ticketTypeSlugs = TICKET_TYPE_SLUGS;
     const result = await mutateApi(`/api/cards/${card.id}`, { method: "PATCH", body, label: `Assign ticket ${card.title}`, dedupeKey: `ticket:${card.id}`, entityType: "ticket", entityId: card.id, resourceKind: "tickets", resourceId: card.projectId || "studio", baseRevision: card.revision, baseSnapshot: card as unknown as Record<string, unknown>, localSnapshot: body, changedFields: ["assigneeId"], invalidate: ["/api/tickets", "/api/projects"] });
     const assignee = users.find((user) => user.id === assigneeId) || null;
     applyCardPatch(card.id, { assigneeId: assigneeId || null, assignee });
-    setStatus(result.queued ? "Assignment queued for synchronization." : assigneeId && assignee ? `Assigned ticket to ${displayUserName(assignee)}.` : "Ticket unassigned.");
+    setStatus(result.queued ? "Assignment waits until you're back online." : assigneeId && assignee ? `Assigned ticket to ${displayUserName(assignee)}.` : "Ticket unassigned.");
     window.dispatchEvent(new Event("cluster-ticket-workspace-changed"));
   }
   async function triageTicket(card: TicketCard, action: "accept" | "info" | "duplicate" | "snooze" | "reject") {
@@ -780,7 +780,7 @@ const ticketTypeSlugs = TICKET_TYPE_SLUGS;
     const body = { listId: card.listId, title: card.title, description: card.description || "", priority: card.priority, dueDate: card.dueDate || null, labels: [...labels], assigneeId, ticketStage, expectedRevision: card.revision };
     const result = await mutateApi(`/api/cards/${card.id}`, { method: "PATCH", body, label: `Triage ticket ${card.title}`, dedupeKey: `ticket:${card.id}`, entityType: "ticket", entityId: card.id, resourceKind: "tickets", resourceId: card.projectId || "studio", baseRevision: card.revision, baseSnapshot: card as unknown as Record<string, unknown>, localSnapshot: body, changedFields: ["labels", "assigneeId"], invalidate: ["/api/tickets", "/api/projects"] });
     applyCardPatch(card.id, { labels: [...labels], assigneeId, ticketStage, assignee: assigneeId ? users.find((user) => user.id === assigneeId) || card.assignee : null });
-    setStatus(result.queued ? `Triage action ${action} queued for synchronization.` : `Triage action applied: ${action}.`);
+    setStatus(result.queued ? `Triage action ${action} waits until you're back online.` : `Triage action applied: ${action}.`);
     ticketDetailHistory.closeDetail();
     window.dispatchEvent(new Event("cluster-ticket-workspace-changed"));
   }

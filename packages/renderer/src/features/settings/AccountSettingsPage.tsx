@@ -854,7 +854,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       if (!newerEdits && accountDraftTimer.current !== null) window.clearTimeout(accountDraftTimer.current);
       if (!newerEdits) accountDraftTimer.current = null;
       setLastSavedAt(new Date().toISOString());
-      const committedMessage = preferenceMutation.queued ? "Saved on this device and queued for synchronization." : "Saved.";
+      const committedMessage = preferenceMutation.queued ? "Saves when you're back online." : "Saved.";
       let draftCleanupWarning: string | null = null;
       if (!newerEdits) {
         const cleanupWarning = await reconcileAfterCommit(() => clearOfflineDraft(accountDraftKey));

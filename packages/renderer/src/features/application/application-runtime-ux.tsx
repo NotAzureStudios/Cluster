@@ -4,7 +4,9 @@ import { ClusterOperationalStatus } from "../../components/ClusterOperationalSta
 import { ClusterIcon } from "../../components/ClusterIcon";
 import type { ClusterOperationalStatusModel } from "../../components/operational-status";
 import { RequestErrorState } from "../../components/RequestState";
-import { api, setApiQueryData } from "../../core/api";
+import { api, isApiNetworkFailure, setApiQueryData } from "../../core/api";
+import { forgetSession, rememberedSession } from "../../core/offline-session";
+import { setOfflineScope } from "../../core/offline-storage";
 import { ADAPTIVE_MEDIA } from "../../core/adaptive-layout";
 import type { ServerConfigSection, Settings, SettingsSection, SetupStatus, User } from "./application-models";
 import type { AuthConfig } from "../auth/AuthScreens";
@@ -66,7 +68,11 @@ export type ClusterStartup = {
   /** Present only when nobody is signed in: whether to offer the Apply link. */
   applicationsOpen: boolean;
   error: unknown;
+  /** The server didn't answer; this is who was signed in here last. */
+  offline?: boolean;
 };
+
+type Boot = { setup: SetupStatus; user: User | null; settings: Settings | null; auth: AuthConfig | null; applicationsOpen: boolean };
 
 /**
  * One request for everything the first frame needs.
@@ -80,13 +86,8 @@ export type ClusterStartup = {
  */
 export async function loadClusterStartup(): Promise<ClusterStartup> {
   try {
-    const boot = await api<{
-      setup: SetupStatus;
-      user: User | null;
-      settings: Settings | null;
-      auth: AuthConfig | null;
-      applicationsOpen: boolean;
-    }>("/api/bootstrap");
+    const boot = await api<Boot>("/api/bootstrap");
+    if (!boot.user) forgetSession();
     if (boot.settings) {
       // Seeded after the response, so the account scope the transport just
       // bound from this payload is the scope the entry is written under.
@@ -100,6 +101,12 @@ export async function loadClusterStartup(): Promise<ClusterStartup> {
       error: null,
     };
   } catch (error) {
+    const last = isApiNetworkFailure(error) ? rememberedSession<Pick<Boot, "setup" | "user" | "settings">>() : null;
+    if (last?.user) {
+      setOfflineScope(last.user.id);
+      if (last.settings) setApiQueryData("/api/settings", last.settings, { staleMs: 30_000, tags: ["settings"], persist: false });
+      return { setupStatus: last.setup, user: last.user, authConfig: null, applicationsOpen: false, error: null, offline: true };
+    }
     return {
       setupStatus: null,
       user: null,

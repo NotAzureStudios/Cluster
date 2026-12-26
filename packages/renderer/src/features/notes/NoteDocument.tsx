@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { composeTextOps, diffTextOp, applyTextOp, transformTextOps, type TextOp } from "@cluster/shared";
+import { composeTextOps, diffTextOp, applyTextOp, rebaseTextOp, transformTextOps, type TextOp } from "@cluster/shared";
 import type { EditorView } from "prosemirror-view";
-import { api, API_URL, ApiError, queryApi, uploadApi } from "../../core/api";
+import { api, API_URL, ApiError, isApiNetworkFailure, queryApi, uploadApi } from "../../core/api";
+import { saveOfflineCopy } from "../../core/api/offline-copy";
+import { claimNote, dropNoteDraft, readNoteDraft, saveNoteDraft, sendNoteDrafts, type NoteSnapshot, type NoteStyle } from "./note-drafts";
 import type { LibraryItem, User } from "../library/library-types";
 import { NOTE_COLORS } from "../../core/markdown";
 import { BUILTIN_NOTE_FONTS, noteFontFamily } from "../../core/note-fonts";
@@ -30,7 +32,6 @@ import "./notes.css";
 import { PersonPicture } from "../../components/PersonAvatar";
 
 export type NoteDoc = { id: string; title: string; body: string; revision: number; updatedAt?: string };
-type NoteStyle = { font: string; size: number };
 type LibraryFont = { id: string; name: string };
 type Sync = "loading" | "live" | "sending" | "offline" | "error";
 const QUOTE_KIND = "note-text";
@@ -144,9 +145,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [libraryResults, setLibraryResults] = useState<Array<LibraryItem & { kind: "image" | "video" }> | null>(null);
   const body = useRef("");
   const title = useRef("");
-  // seq: last edit the server confirmed to us. inflight: sent, not yet echoed.
+  // base: the text at seq, the last edit the server confirmed to us. inflight: sent, not yet echoed.
   // buffer: typed since. Pending title/style ride along with the next send.
-  const live = useRef({ seq: 0, loaded: false, inflight: false, inflightOp: null as TextOp | null, buffer: null as TextOp | null, title: undefined as string | undefined, style: undefined as NoteStyle | undefined, watchdog: 0, titleTimer: 0 });
+  const live = useRef({ base: "", seq: 0, loaded: false, inflight: false, inflightOp: null as TextOp | null, buffer: null as TextOp | null, title: undefined as string | undefined, style: undefined as NoteStyle | undefined, watchdog: 0, titleTimer: 0, keepTimer: 0, release: null as (() => void) | null });
+  const closed = useRef(false);
+  const styleRef = useRef(style);
+  styleRef.current = style;
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
   const collab = useToolCollaboration("library", outside ? null : id, null, (event, payload) => {
@@ -171,31 +175,80 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     try {
       const [item, snapshot] = await Promise.all([
         outside ? null : api<LibraryItem & { body?: string | null }>(`/api/library/${id}`),
-        api<{ text: string; title: string; style: NoteStyle; seq: number }>(`${base}/live`),
+        // Once open, what's on screen is newer than any copy kept here.
+        api<NoteSnapshot>(`${base}/live`, state.loaded ? { offlineCopy: false } : {}),
       ]);
-      // Keep anything typed here that the server hasn't confirmed.
-      const unsent = state.loaded && canWrite && (state.inflight || state.buffer) && body.current !== snapshot.text ? diffTextOp(snapshot.text, body.current) : null;
-      Object.assign(state, { seq: snapshot.seq, loaded: true, inflight: false, inflightOp: null, buffer: unsent, title: undefined, style: undefined });
-      if (!unsent) body.current = snapshot.text;
-      title.current = snapshot.title;
-      setDoc({ id, title: snapshot.title, body: body.current, revision: Number(item?.revision || 0), updatedAt: item?.updatedAt });
+      // Keep anything typed here that the server hasn't confirmed, on top of what others wrote since.
+      const draft = state.loaded
+        ? { base: state.base, op: state.inflightOp && state.buffer ? composeTextOps(state.inflightOp, state.buffer) : state.inflightOp || state.buffer, title: state.title, style: state.style }
+        : state.release ? readNoteDraft(id) : null;
+      const unsent = canWrite && draft?.op && !(state.inflight && snapshot.text === body.current) ? rebaseTextOp(draft.base, draft.op, snapshot.text) : null;
+      const nextTitle = draft?.title, nextStyle = draft?.style;
+      Object.assign(state, { base: snapshot.text, seq: snapshot.seq, loaded: true, inflight: false, inflightOp: null, buffer: unsent, title: nextTitle, style: nextStyle });
+      body.current = unsent ? applyTextOp(snapshot.text, unsent) : snapshot.text;
+      title.current = nextTitle ?? snapshot.title;
+      setDoc({ id, title: title.current, body: body.current, revision: Number(item?.revision || 0), updatedAt: item?.updatedAt });
       if (view.current) applyRemoteMarkdown(view.current, body.current);
-      setStyle(snapshot.style);
+      setStyle(nextStyle ?? snapshot.style);
       setSync(connected.current ? "live" : "offline");
       setError("");
-      if (unsent) send();
+      keep();
+      send();
     } catch (reason) {
+      if (state.loaded && isApiNetworkFailure(reason)) {
+        Object.assign(state, { buffer: state.inflightOp && state.buffer ? composeTextOps(state.inflightOp, state.buffer) : state.inflightOp || state.buffer, inflight: false, inflightOp: null });
+        setSync("offline");
+        keep();
+        return;
+      }
       setSync("error");
       setError(said(reason, "That note could not be opened."));
     }
   }
   useEffect(() => {
-    void resync().then(() => {
+    closed.current = false;
+    void (outside || !canWrite ? Promise.resolve(null) : claimNote(id)).then((release) => {
+      if (closed.current) { release?.(); return; }
+      live.current.release = release;
+      return resync();
+    }).then(() => {
       if (autoFocusTitle) window.setTimeout(() => document.querySelector<HTMLInputElement>(`[data-note-id="${id}"] .pj-notes__title input`)?.select(), 60);
     });
-    return () => { window.clearTimeout(live.current.watchdog); window.clearTimeout(live.current.titleTimer); };
+    const leaving = () => keep(true);
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      closed.current = true;
+      window.removeEventListener("pagehide", leaving);
+      const state = live.current;
+      window.clearTimeout(state.watchdog); window.clearTimeout(state.titleTimer);
+      keep(true);
+      state.release?.();
+      state.release = null;
+      // Closed before the last words were sent.
+      if (state.loaded && !outside) void sendNoteDrafts();
+    };
   }, [id]);
   useEffect(() => { if (live.current.loaded) setSync((current) => current === "error" ? current : streaming ? (live.current.inflight ? "sending" : "live") : "offline"); }, [streaming]);
+
+  // What isn't sent yet stays on this device; once it's all sent, the note itself does.
+  function keep(now = false) {
+    const state = live.current;
+    window.clearTimeout(state.keepTimer);
+    if (!state.loaded || outside || !canWrite) return;
+    if (!state.release) {
+      // The window that was looking after this note may have closed since.
+      if (!now) void claimNote(id).then((release) => { if (release && (state.release || closed.current || readNoteDraft(id))) release(); else state.release = release || state.release; });
+      return;
+    }
+    if (!now) { state.keepTimer = window.setTimeout(() => keep(true), 500); return; }
+    const from = state.inflightOp ? applyTextOp(state.base, state.inflightOp) : state.base;
+    if (state.buffer || state.title !== undefined || state.style) {
+      if (!saveNoteDraft(id, { base: from, op: state.buffer, title: state.title, style: state.style })) setError("This device is full, so changes to this note can't be kept while offline.");
+      return;
+    }
+    dropNoteDraft(id);
+    saveOfflineCopy(`${base}/live`, { text: from, title: title.current, style: styleRef.current, seq: state.seq } satisfies NoteSnapshot);
+  }
 
   // Send whatever is waiting, one request at a time. The echo on the stream
   // confirms it (same order everyone else sees).
@@ -220,7 +273,9 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       // Not applied: put it back in front of anything typed since.
       state.inflight = false;
       state.buffer = op && state.buffer ? composeTextOps(op, state.buffer) : op || state.buffer;
+      Object.assign(state, { inflightOp: null, title: state.title ?? payload.title, style: state.style ?? payload.style });
       setSync("offline");
+      keep();
       // Outside, the first change asks who's making it.
       if (outside && reason instanceof ApiError && reason.status === 428) { void outside.needName().then((named) => { if (named) send(); else { state.buffer = null; void resync(); } }); return; }
       window.setTimeout(send, 2000);
@@ -232,12 +287,14 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (!state.loaded) return;
     if (event.resync || typeof event.seq !== "number" || event.seq !== state.seq + 1) { void resync(); return; }
     state.seq = event.seq;
+    if (event.op) state.base = applyTextOp(state.base, event.op);
     if (event.clientId === clientId) {
       window.clearTimeout(state.watchdog);
       Object.assign(state, { inflight: false, inflightOp: null });
       setSync("live");
       changeRef.current?.({ id, title: title.current, body: body.current, revision: 0 });
       send();
+      keep();
       return;
     }
     if (event.op) {
@@ -251,6 +308,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     }
     if (event.title !== undefined && state.title === undefined) { title.current = event.title; setDoc((current) => current ? { ...current, title: event.title! } : current); }
     if (event.style) setStyle(event.style);
+    keep();
   }
 
   function editBody(next: string) {
@@ -261,6 +319,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     const state = live.current;
     state.buffer = state.buffer ? composeTextOps(state.buffer, op) : op;
     send();
+    keep();
   }
   function editTitle(next: string) {
     if (!doc || !canEdit) return;
@@ -269,12 +328,14 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     live.current.title = next;
     window.clearTimeout(live.current.titleTimer);
     live.current.titleTimer = window.setTimeout(send, 300);
+    keep();
   }
   function editStyle(next: Partial<NoteStyle>) {
     const merged = { ...style, ...next };
     setStyle(merged);
     live.current.style = merged;
     send();
+    keep();
   }
 
   const mediaUrl = (ref: string) => `${API_URL}${base}/media/${encodeURIComponent(ref.replace(/^library:/, ""))}`;
@@ -667,7 +728,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   function toggleOutline() {
     setOutline((current) => { try { localStorage.setItem("cluster:note-outline", current ? "0" : "1"); } catch { /* private mode */ } return !current; });
   }
-  const syncLabel = sync === "loading" ? "Opening…" : sync === "sending" ? "Saving…" : sync === "offline" ? "Reconnecting…" : sync === "error" ? "Not saved" : "Saved";
+  const syncLabel = sync === "loading" ? "Opening…" : sync === "sending" ? "Saving…" : sync === "offline" ? (outside ? "Reconnecting…" : "Offline, kept here") : sync === "error" ? "Not saved" : "Saved";
   const editorState = view.current?.state;
   const active = (type: keyof typeof S.marks) => Boolean(editorState && markActive(editorState, S.marks[type]));
   const block = (() => {

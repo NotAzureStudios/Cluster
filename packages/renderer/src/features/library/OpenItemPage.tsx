@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../../core/api";
+import { api, ApiError, isApiNetworkFailure } from "../../core/api";
+import { rememberedSession } from "../../core/offline-session";
 import { canUseTool } from "../../core/permissions";
 import { ClusterButton } from "../../components/ClusterButton";
 import { LoginScreen, type AuthConfig } from "../auth/AuthScreens";
@@ -37,7 +38,11 @@ export default function OpenItemPage({ initialContext }: { initialContext: Porta
     if (!signedIn) { void api<AuthConfig>("/api/auth/config").then(setAuthConfig).catch(() => undefined); return; }
     void (async () => {
       // Who's asking comes first: it settles the session that later requests belong to.
-      const me = await api<{ user: Parameters<typeof canUseTool>[0] }>("/api/me");
+      const me = await api<{ user: Parameters<typeof canUseTool>[0] }>("/api/me").catch((reason) => {
+        const last = isApiNetworkFailure(reason) ? rememberedSession<{ user: Parameters<typeof canUseTool>[0] }>() : null;
+        if (last) return last;
+        throw reason;
+      });
       const next = await api<LibraryItem>(`/api/library/${encodeURIComponent(id!)}`);
       if (next.type === "folder") { window.location.replace(`/?inspect=library-item:${next.id}#library`); return; }
       if (itemHash(next) !== window.location.hash) { window.location.replace(`/${itemHash(next)}`); return; }

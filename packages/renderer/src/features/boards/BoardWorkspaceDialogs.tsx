@@ -1,4 +1,6 @@
 import { useCrewPeople } from "../people/crew-scope";
+import { isWaitingItem, withWaitingCardWork } from "./waiting-card-work";
+import { listOfflineMutations } from "../../core/offline-storage";
 import { boardHistoryShortcut, boardHistoryTargetContext } from "./board-history-shortcuts";
 import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
@@ -460,7 +462,7 @@ export function BoardArchiveTray({ board, onClose, onChanged }: { board: Board; 
     setBusyId(card.id); setStatus("");
     try {
       const result = await mutateApi<Card>(`/api/cards/${card.id}`, { method: "PATCH", body: { archived: false, expectedRevision: card.revision || 1 }, label: `Restore ${card.title}`, dedupeKey: `card:${card.id}`, entityType: "card", entityId: card.id, resourceKind: "card", resourceId: card.id, baseRevision: card.revision || 1, baseSnapshot: card as unknown as Record<string, unknown>, localSnapshot: { archived: false }, changedFields: ["archived"], invalidate: ["/api/projects", "/api/boards", `/api/boards/${board.id}/archived-cards`] });
-      if (result.queued) setStatus("Restore queued for synchronization.");
+      if (result.queued) setStatus("Restore waits until you're back online.");
       else { setCards((items) => items.filter((item) => item.id !== card.id)); setStatus(`Restored ${card.title}.`); await onChanged(); }
     } catch (error) { setStatus(error instanceof Error ? error.message : "Card could not be restored."); }
     finally { setBusyId(null); }
@@ -522,6 +524,20 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
     const refreshed = await onActivitySaved();
     if (refreshed) setCard(refreshed);
   }
+  // Ticks and comments made without a connection show here until they're sent.
+  const waitingShown = useRef(false);
+  async function showWaitingWork() {
+    if (!initialCard?.id) return;
+    const rows = (await listOfflineMutations().catch(() => [])).filter((row) => row.resourceKind === "card" && row.resourceId === initialCard.id && row.status !== "failed");
+    waitingShown.current = rows.length > 0;
+    if (rows.length) setCard((current) => withWaitingCardWork(current || initialCard, rows, currentUser));
+  }
+  useEffect(() => { void showWaitingWork(); }, [initialCard?.id]);
+  useEffect(() => {
+    if (resourceSyncState.state !== "synced" || !waitingShown.current) return;
+    waitingShown.current = false;
+    void refreshCardActivity();
+  }, [resourceSyncState.state]);
   const [title, setTitle] = useState(card?.title || "");
   const [description, setDescription] = useState(card?.description || "");
   const [priority, setPriority] = useState<Priority>(card?.priority || "medium");
@@ -893,7 +909,7 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
           invalidate: ["/api/projects", "/api/boards"],
         });
         queued = save.queued;
-        if (save.queued) setStatus("Card saved on this device and queued for synchronization.");
+        if (save.queued) setStatus("Card saves when you're back online.");
       } else if (card) {
         if (!Number.isSafeInteger(openedRevision) || Number(openedRevision) < 1) throw new Error('Cannot safely save: card revision is missing. Reload the board first.');
         const save = await mutateApi<Card>(`/api/cards/${card.id}`, {
@@ -920,7 +936,7 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
           applyEditorDraft(baseline); setDraftHistory(startBoardCardDraftHistory(baseline));
           await loadSavedHistory(card.id).catch(() => setSavedHistory(null));
         } else if (queued) setSavedHistory(null);
-        if (save.queued) setStatus("Card changes saved on this device and queued for synchronization.");
+        if (save.queued) setStatus("Card changes save when you're back online.");
       }
       await onSaved();
       if (!queued) setStatus(mode === "create" ? "Card created." : "Card saved.");
@@ -999,27 +1015,27 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
       entityType: "checklist_item", resourceKind: "card", resourceId: card.id, invalidate: [`/api/cards/${card.id}`],
     });
     setNewChecklistItem("");
-    if (result.queued) setStatus("Checklist item queued for synchronization.");
+    if (result.queued) await showWaitingWork();
     else await refreshCardActivity();
   }
   async function toggleChecklistItem(item: ChecklistItem) {
     const result = await mutateApi(`/api/checklist/${item.id}`, {
       method: "PATCH", body: { completed: !item.completed }, label: `${!item.completed ? "Complete" : "Reopen"} ${item.text}`,
       dedupeKey: `checklist:${item.id}`, entityType: "checklist_item", entityId: item.id, resourceKind: "card", resourceId: card?.id || null,
-      baseSnapshot: item as unknown as Record<string, unknown>, localSnapshot: { completed: !item.completed }, changedFields: ["completed"], invalidate: card ? [`/api/cards/${card.id}`] : undefined,
+      baseSnapshot: item as unknown as Record<string, unknown>, localSnapshot: { completed: !item.completed }, changedFields: ["completed"], offlineSafety: "safe", invalidate: card ? [`/api/cards/${card.id}`] : undefined,
     });
-    if (!result.queued) await refreshCardActivity(); else setStatus("Checklist change queued for synchronization.");
+    if (!result.queued) await refreshCardActivity(); else await showWaitingWork();
   }
   async function deleteChecklistItem(item: ChecklistItem) {
-    const result = await mutateApi(`/api/checklist/${item.id}`, { method: "DELETE", label: `Delete ${item.text}`, entityType: "checklist_item", entityId: item.id, resourceKind: "card", resourceId: card?.id || null, invalidate: card ? [`/api/cards/${card.id}`] : undefined });
-    if (!result.queued) await refreshCardActivity(); else setStatus("Checklist deletion queued for synchronization.");
+    const result = await mutateApi(`/api/checklist/${item.id}`, { method: "DELETE", offlineSafety: "safe", label: `Delete ${item.text}`, entityType: "checklist_item", entityId: item.id, resourceKind: "card", resourceId: card?.id || null, invalidate: card ? [`/api/cards/${card.id}`] : undefined });
+    if (!result.queued) await refreshCardActivity(); else await showWaitingWork();
   }
   async function promoteChecklistItem(item: ChecklistItem) {
     if (!card) return;
     const result = await mutateApi<Card>(`/api/checklist/${item.id}/promote`, {
       method: "POST", body: { targetListId: card.listId }, label: `Promote ${item.text} to Card`, entityType: "checklist_item", entityId: item.id, resourceKind: "card", resourceId: card.id, invalidate: ["/api/projects", "/api/boards", `/api/cards/${card.id}`],
     });
-    if (result.queued) setStatus("Checklist promotion queued for synchronization.");
+    if (result.queued) setStatus("Checklist promotion waits until you're back online.");
     else { setStatus(`Promoted “${item.text}” to a child Card.`); await refreshCardActivity(); }
   }
   async function duplicateCard() {
@@ -1027,7 +1043,7 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
     setStatus("Duplicating card...");
     try {
       const result = await mutateApi(`/api/cards/${card.id}/duplicate`, { method: "POST", body: { title: `${title.trim() || card.title} copy`.slice(0, 240) }, label: `Duplicate ${card.title}`, entityType: "card", resourceKind: "card", resourceId: card.id, invalidate: ["/api/projects", "/api/boards"] });
-      setStatus(result.queued ? "Card duplication queued for synchronization." : "Card duplicated with its checklist and planning fields.");
+      setStatus(result.queued ? "Card duplication waits until you're back online." : "Card duplicated with its checklist and planning fields.");
       if (!result.queued) await refreshCardActivity();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Card could not be duplicated.");
@@ -1038,7 +1054,7 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
     if (!await confirmCluster({ title: "Archive card?", message: "Archive this card? It will be hidden from the active board and can be restored.", confirmLabel: "Archive card" })) return;
     const result = await mutateApi<Card>(`/api/cards/${card.id}`, { method: "PATCH", body: { archived: true, expectedRevision: card.revision || 1 }, label: `Archive ${card.title}`, dedupeKey: `card:${card.id}`, entityType: "card", entityId: card.id, resourceKind: "card", resourceId: card.id, baseRevision: card.revision || 1, baseSnapshot: card as unknown as Record<string, unknown>, localSnapshot: { archived: true }, changedFields: ["archived"], invalidate: ["/api/projects", "/api/boards"] });
     if (result.queued) {
-      setStatus("Card archive queued for synchronization.");
+      setStatus("Card archive waits until you're back online.");
       return;
     }
     if (result.result && onArchived) await onArchived(result.result);
@@ -1048,13 +1064,13 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
     if (!card) return;
     if (!await confirmCluster({ title: "Delete card permanently?", message: "This action cannot be undone.", confirmLabel: "Delete card", tone: "danger" })) return;
     const result = await mutateApi(`/api/cards/${card.id}`, { method: "DELETE", body: { expectedRevision: card.revision }, label: `Delete ${card.title}`, entityType: "card", entityId: card.id, resourceKind: "card", resourceId: card.id, baseRevision: card.revision, baseSnapshot: card as unknown as Record<string, unknown>, invalidate: ["/api/projects", "/api/boards"] });
-    if (!result.queued) await onSaved(); else setStatus("Card deletion queued for synchronization.");
+    if (!result.queued) await onSaved(); else setStatus("Card deletion waits until you're back online.");
   }
   async function addComment() {
     if (!card || !newComment.trim()) return;
     const result = await mutateApi(`/api/cards/${card.id}/comments`, { method: "POST", body: { body: newComment.trim() }, label: `Comment on ${card.title}`, entityType: "comment", resourceKind: "card", resourceId: card.id, localSnapshot: { body: newComment.trim() }, changedFields: ["body"], invalidate: [`/api/cards/${card.id}`] });
     setNewComment("");
-    if (!result.queued) await refreshCardActivity(); else setStatus("Comment saved on this device and queued for synchronization.");
+    if (!result.queued) await refreshCardActivity(); else await showWaitingWork();
   }
   return (
     <ClusterModal open onClose={() => { void requestClose(); }} busy={saving} backdropClassName="workspace-detail-backdrop-v254 card-editor-backdrop-v254" className="modal panel card-editor card-editor-fullscreen-v254" labelledBy="card-editor-title-v393">
@@ -1116,13 +1132,13 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
                   {card.checklistItems.map((item) => (
                     <div key={item.id} className="check-item">
                       <label>
-                        <ClusterInput type="checkbox" checked={item.completed} onChange={() => toggleChecklistItem(item)} />
+                        <ClusterInput type="checkbox" checked={item.completed} disabled={isWaitingItem(item)} onChange={() => toggleChecklistItem(item)} />
                         <span className={item.completed ? "done" : ""}>{item.text}</span>
                       </label>
-                      <div className="button-row">
+                      {isWaitingItem(item) ? null : <div className="button-row">
                         <ClusterButton type="button" className="" onClick={() => void promoteChecklistItem(item)} variant="quiet" size="compact">Promote</ClusterButton>
                         <ClusterButton type="button" className="" onClick={() => deleteChecklistItem(item)} variant="quiet" size="compact">Delete</ClusterButton>
-                      </div>
+                      </div>}
                     </div>
                   ))}
                 </div>
@@ -1166,7 +1182,7 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
                         <div>
                           <header>
                             <strong>{displayUserName(author)}</strong>
-                            <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                            <span>{isWaitingItem(comment) ? "Sends when you're back online" : new Date(comment.createdAt).toLocaleString()}</span>
                           </header>
                           <p>{comment.body}</p>
                         </div>

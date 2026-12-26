@@ -1,3 +1,5 @@
+import { rememberSession } from "../../core/offline-session";
+import { sendNoteDrafts } from "../notes/note-drafts";
 import { setPageMenu } from "../../components/cluster-menu-service";
 import { applicationPageMenu } from "./page-menu";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
@@ -332,6 +334,7 @@ export default function App() {
   const offlineConnectivity = useMemo(() => ({ online: (connectivitySnapshot & 1) !== 0, serverReachable: (connectivitySnapshot & 2) !== 0 }), [connectivitySnapshot]);
   const offlineOperational = useSyncExternalStore(subscribeOfflineSync, getOfflineOperationalSnapshot, getOfflineOperationalSnapshot);
   const operationalStatus = useMemo(() => deriveSyncOperationalStatus(offlineOperational), [offlineOperational]);
+  const openedOffline = useRef(false);
   const previousServerReachableRef = useRef(offlineConnectivity.serverReachable);
   useEffect(() => {
     const applyNavigation = (navigation: AppNavigationState) => {
@@ -703,6 +706,7 @@ export default function App() {
         setBootAuthConfig(startup.authConfig);
         setApplicationsOpen(startup.applicationsOpen);
         if (startup.error) setBootError(startup.error);
+        openedOffline.current = startup.offline === true;
       } finally {
         setLoading(false);
       }
@@ -747,19 +751,33 @@ export default function App() {
     const wasReachable = previousServerReachableRef.current;
     previousServerReachableRef.current = offlineConnectivity.serverReachable;
     if (!user?.id || !offlineConnectivity.serverReachable || wasReachable) return;
-    const route = serializeNavigationRoute(lastNavigationRef.current);
+    // Opened from memory: the server now says whether this is still a session.
+    if (openedOffline.current) void loadClusterStartup().then((startup) => {
+      if (startup.offline || startup.error) return;
+      openedOffline.current = false;
+      setBootAuthConfig(startup.authConfig);
+      if (startup.user) setUser(startup.user); else void loadMe();
+    });
     void Promise.allSettled([
       loadProjects(true),
       (whiteboardsLoaded || screenNeedsWhiteboards(screen)) ? loadWhiteboards(true) : Promise.resolve(),
       screen === "board" && boardId ? loadBoard(boardId, true) : Promise.resolve(),
     ]).then(() => {
       setNavigationNotice({
-        title: "Connection restored",
-        message: `Cluster revalidated ${route} and kept you in the same workspace.`,
+        title: "Back online",
+        message: "Anything you changed while offline is being sent.",
         tone: "success",
       });
     });
   }, [offlineConnectivity.serverReachable, user?.id, screen, boardId, whiteboardsLoaded]);
+  // So the next start works without a connection, for the person who's really signed in.
+  useEffect(() => {
+    if (user?.id && setupStatus && !signedOutKiosk && !openedOffline.current) rememberSession({ setup: setupStatus, user, settings: appSettings });
+  }, [user, setupStatus, appSettings, signedOutKiosk]);
+  // Note typing left on this device from last time.
+  useEffect(() => {
+    if (user?.id && !signedOutKiosk && offlineConnectivity.serverReachable) void sendNoteDrafts();
+  }, [user?.id, signedOutKiosk, offlineConnectivity.serverReachable]);
   useUserHeartbeat(signedOutKiosk ? undefined : user?.id);
   useWindowEvent("cluster-access-rules-changed", () => {
     setAccessRulesVersion((value) => value + 1);
