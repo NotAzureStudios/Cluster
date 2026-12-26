@@ -37,7 +37,7 @@ const css=read('packages/renderer/src/styles/design-system/primitives.css');
 test('Disclosure preserves controlled/uncontrolled state',()=>assert.match(disclosure,/controlled \? open : internalOpen/));
 test('Native details focus and disabled semantics preserved',()=>{assert.match(disclosure,/if \(disabled\) event\.preventDefault\(\)/);assert.match(css,/summary:focus-visible/)});
 const disclosureCss=read('packages/renderer/src/components/cluster-disclosure.css');
-test('Shared chevron exists without overriding domain surfaces',()=>{assert.match(disclosure,/name="chevron-right" className="cl-disc__chevron"/);assert.match(disclosureCss,/\.cl-disc\[open\] > summary \.cl-disc__chevron \{ transform: rotate\(90deg\); \}/)});
+test('Shared chevron exists without overriding domain surfaces',()=>{assert.match(disclosure,/name="chevron-right" className="cl-disc__chevron"/);assert.match(disclosureCss,/\.cl-disc\[open\] > summary \.cl-disc__chevron \{ rotate: 90deg; \}/)});
 test('Shared chevron respects reduced motion',()=>assert.match(disclosureCss,/prefers-reduced-motion: reduce\) \{ \.cl-disc__chevron[^{]*\{ transition: none; \}/));
 const shell=read('packages/renderer/src/features/shell/TaskbarProjectTabs.tsx');
 const taskbar=read('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx');

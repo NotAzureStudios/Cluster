@@ -11,6 +11,8 @@ export const MAX_PINNED_TOOLS = 9;
 export const DEFAULT_PINNED_TOOLS_CSV = "Home, My Work, Projects";
 /** Stored when every pin is removed, so an empty taskbar doesn't fall back to the defaults. */
 const NONE = "none";
+/** Saved beside the pages when open projects are shown on the taskbar too. */
+const PROJECT_TABS = "project-tabs";
 
 const LEGACY_ALIASES: Record<string, AppScreen> = {
   home: "dashboard", dashboard: "dashboard", "my work": "mywork", mywork: "mywork", projects: "projects",
@@ -56,8 +58,12 @@ export function parsePinnedTools(csv: string | null | undefined): AppScreen[] {
     .slice(0, MAX_PINNED_TOOLS);
 }
 
-export function serializePinnedTools(screens: AppScreen[]) {
-  return screens.length ? screens.slice(0, MAX_PINNED_TOOLS).join(", ") : NONE;
+export function showsProjectTabs(csv: string | null | undefined) {
+  return String(csv ?? "").split(",").some((item) => item.trim() === PROJECT_TABS);
+}
+
+export function serializePinnedTools(screens: AppScreen[], projectTabs: boolean) {
+  return [...screens.slice(0, MAX_PINNED_TOOLS), ...(projectTabs ? [PROJECT_TABS] : [])].join(", ") || NONE;
 }
 
 export function togglePinnedTool(current: AppScreen[], screen: AppScreen): AppScreen[] {

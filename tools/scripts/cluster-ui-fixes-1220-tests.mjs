@@ -20,6 +20,17 @@ check("Inbox and Tickets can't be pinned next to their own taskbar buttons", () 
   assert.doesNotMatch(pins, /DEFAULT_PINNED_TOOLS_CSV = "[^"]*Inbox/);
 });
 
+check("What's on the toolbar is chosen in the account menu; open projects are off unless picked", () => {
+  const bar = r("features/application/modules/ApplicationProjectTabs.tsx");
+  assert.match(bar, /tabs=\{projectTabsShown && <TaskbarProjectTabs/);
+  assert.ok(bar.indexOf("<TaskbarPinChooser") < bar.indexOf("<ClusterTaskbar"), "the chooser is in the account menu");
+  assert.match(r("features/shell/pinned-tools.ts"), /export function showsProjectTabs/);
+});
+
+check("personal settings are still there after a reload", () => {
+  assert.match(read("apps/server/src/app/server-routes-bootstrap.ts"), /user: \{ \.\.\.decorated, preferences: parseJsonRecord\(user\?\.preferences\) \}/);
+});
+
 check("YouTube's unspecified content type reads as Other", () => {
   assert.match(r("features/youtube/YouTubeAnalyticsTabs.tsx"), /replace\(\/\^creatorcontenttype\/, ""\)/);
 });

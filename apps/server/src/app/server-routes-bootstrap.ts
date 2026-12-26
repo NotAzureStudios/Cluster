@@ -1,3 +1,4 @@
+import { parseJsonRecord } from "../domains/users/user-preference-routes.js";
 import { type FastifyInstance } from "fastify";
 
 import { buildClusterAuthConfig } from "../core/auth-config.js";
@@ -86,6 +87,6 @@ export function registerBootstrapRoute(deps: ServerRouteRegistrationDeps) {
     }
 
     const settings = await readSettings();
-    return { ok: true, setup, user: decorated, settings: studioSettingsForClient(settings), auth: null, applicationsOpen: false };
+    return { ok: true, setup, user: { ...decorated, preferences: parseJsonRecord(user?.preferences) }, settings: studioSettingsForClient(settings), auth: null, applicationsOpen: false };
   });
 }

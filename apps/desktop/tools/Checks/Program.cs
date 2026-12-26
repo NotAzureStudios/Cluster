@@ -43,6 +43,16 @@ Check("mirror state round-trips", loaded.Items.Count == 2 && loaded.At("art/hero
 File.Delete(file);
 
 await BridgeChecks.RunAsync(Check);
+// Cloudflare refuses programs that don't name themselves, and its refusal isn't in Cluster's words.
+var gate = new Gate();
+using (var client = new Cluster.Desktop.Core.ServerClient(new Uri("https://cluster.test/"), "device", gate))
+{
+    var said = "";
+    try { await client.SignInAsync("alex", "x"); } catch (Cluster.Desktop.Core.ApiException refusal) { said = refusal.Message; }
+    Check("the app says what it is", gate.Agent.StartsWith("Cluster-Desktop/", StringComparison.Ordinal));
+    Check("a refusal from Cloudflare says so", said == "Cloudflare blocked this app before it reached Cluster (403).");
+}
+
 await TransferChecks.RunAsync(Check);
 await UpdateChecks.RunAsync(Check);
 
@@ -52,3 +62,15 @@ if (args.Contains("--explorer")) failures += await ExplorerCheck.RunAsync(Check)
 
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks failed");
 return failures == 0 ? 0 : 1;
+
+sealed class Gate : HttpMessageHandler
+{
+    public string Agent = "";
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Agent = request.Headers.UserAgent.ToString();
+        var reply = new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = new StringContent("error code: 1010") };
+        reply.Headers.TryAddWithoutValidation("Server", "cloudflare");
+        return Task.FromResult(reply);
+    }
+}

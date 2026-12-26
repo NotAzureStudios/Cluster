@@ -45,6 +45,8 @@ public sealed class ServerClient : IDisposable
         BaseUrl = baseUrl;
         _deviceId = deviceId;
         _http = new HttpClient(handler ?? new HttpClientHandler { CookieContainer = _cookies, UseCookies = true }) { BaseAddress = baseUrl, Timeout = Timeout.InfiniteTimeSpan };
+        // Cloudflare and similar turn away programs that don't say what they are.
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"Cluster-Desktop/{typeof(ServerClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"}");
     }
 
     public Uri BaseUrl { get; }
@@ -184,7 +186,16 @@ public sealed class ServerClient : IDisposable
         try { var text = await response.Content.ReadAsStringAsync(ct); json = text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { }
         if (status == 401 && !route.StartsWith("/api/auth/", StringComparison.Ordinal)) { _csrf = null; SignedOut?.Invoke(); }
         return new ApiException(status, json?["code"]?.GetValue<string>() ?? $"HTTP_{status}",
-            json?["error"]?.GetValue<string>() ?? json?["message"]?.GetValue<string>() ?? $"The server answered {status}.", json);
+            json?["error"]?.GetValue<string>() ?? json?["message"]?.GetValue<string>() ?? Unexplained(response), json);
+    }
+
+    /// <summary>Cluster always gives a reason; a bare status came from something in front of it.</summary>
+    static string Unexplained(HttpResponseMessage response)
+    {
+        var status = (int)response.StatusCode;
+        if (status is not (401 or 403 or 429 or 503)) return $"The server answered {status}.";
+        var blocker = response.Headers.Server.ToString().Contains("cloudflare", StringComparison.OrdinalIgnoreCase) ? "Cloudflare" : "Something in front of the server";
+        return $"{blocker} blocked this app before it reached Cluster ({status}).";
     }
 
     async Task<JsonNode?> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct, bool retried = false)

@@ -9,7 +9,7 @@ import { nextVerificationGeneration, revokeUserSecurityVerifications } from "../
 import { syncUserWorkforceAuthorities } from "../workforce/workforce-normalization.js";
 import { hashSecurityPin, verifySecurityPinCredential } from "../../core/security-pin-credential.js";
 
-function parseJsonRecord(
+export function parseJsonRecord(
   value: string | undefined | null,
 ): Record<string, unknown> {
   if (!value) return {};

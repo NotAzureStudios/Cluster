@@ -148,10 +148,17 @@
 
 /* Pinned pages: icon buttons in Alt+1–9 order, then the pin menu. */
 .cl-tb-pins { display: flex; align-items: center; gap: 2px; }
-.cl-tb-pins__menu .cluster-icon-button-v425,
-.cl-tb-pins__menu > button { width: 30px; height: 30px; border: 0; background: transparent; box-shadow: none; color: var(--muted); }
-.cl-tb-pins__menu .cluster-icon-button-v425:hover,
-.cl-tb-pins__menu > button:hover { background: var(--cluster-button-fill); color: var(--text); }
+
+/* Account menu: what's on the toolbar. */
+.cl-pin-chooser { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px 0 var(--space-1) 30px; }
+.taskbar-account-menu-v546 .cl-pin-chooser > button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--cluster-radius-control); background: transparent !important; color: var(--muted); font-size: var(--cluster-font-size-xs); text-align: left; }
+.taskbar-account-menu-v546 .cl-pin-chooser > button:hover { background: var(--cluster-button-fill) !important; color: var(--text); }
+.taskbar-account-menu-v546 .cl-pin-chooser > button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; color: var(--text); }
+.taskbar-account-menu-v546 .cl-pin-chooser > button[aria-pressed="true"] svg { color: var(--accent); }
+.taskbar-account-menu-v546 .cl-pin-chooser > button:disabled { opacity: .5; }
+.cl-pin-chooser svg { flex: none; inline-size: 14px; block-size: 14px; }
+.cl-pin-chooser span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-pin-chooser p { grid-column: 1 / -1; margin: 0; color: var(--danger); font-size: var(--cluster-font-size-xs); }
 
 /* Counts sit on the icon's corner and disappear at zero. */
 .cl-tb-badge {

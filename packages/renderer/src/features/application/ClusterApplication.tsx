@@ -61,7 +61,7 @@ import "../shell/shell-v2.css";
 import "../shell/shell-frame.css";
 import "../../styles/visual-system.css";
 import { useRoutePerformance, useRouteScrollRestoration, useShellKeyboardShortcuts, useUserHeartbeat } from "../shell/runtime-hooks";
-import { isPinnableScreen, parsePinnedTools, serializePinnedTools, togglePinnedTool } from "../shell/pinned-tools";
+import { isPinnableScreen, parsePinnedTools, serializePinnedTools, showsProjectTabs, togglePinnedTool } from "../shell/pinned-tools";
 import { importantBuildEntries, projectCompleteness, projectHealth, projectStatusLabel } from "../projects/projects-utils";
 import { displayUserName } from "../people/people-utils";
 import { LoadingState, ScreenLoadingState, BoardLoadingState, WorkspaceLoadingState } from "../../components/LoadingState";
@@ -1320,10 +1320,11 @@ export default function App() {
   // Pins the user can't open right now (permission or feature turned off) stay saved but hidden, and Alt+1–9 follows what's shown.
   const visiblePinnedToolScreens = useMemo(() => pinnedToolScreens.filter((item) => pinnableToolScreens.includes(item)), [pinnedToolScreens, pinnableToolScreens]);
   // Pins save on their own, straight from the taskbar; a failed save puts the old pins back.
-  const toggleToolPin = useCallback(async (target: AppScreen) => {
+  const projectTabsShown = showsProjectTabs(appSettings.userPinnedToolsCsv);
+  const savePins = useCallback(async (pages: AppScreen[], projectTabs: boolean) => {
     const previous = appSettings.userPinnedToolsCsv;
-    const next = serializePinnedTools(togglePinnedTool(pinnedToolScreens, target));
-    if (next === serializePinnedTools(pinnedToolScreens)) return;
+    const next = serializePinnedTools(pages, projectTabs);
+    if (next === previous) return;
     setAppSettings((current) => ({ ...current, userPinnedToolsCsv: next }));
     try {
       const result = await api<{ user?: User }>("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ preferences: { userPinnedToolsCsv: next } }) });
@@ -1333,7 +1334,8 @@ export default function App() {
       setAppSettings((current) => current.userPinnedToolsCsv === next ? { ...current, userPinnedToolsCsv: previous } : current);
       throw error;
     }
-  }, [appSettings.userPinnedToolsCsv, pinnedToolScreens]);
+  }, [appSettings.userPinnedToolsCsv]);
+  const toggleToolPin = (target: AppScreen) => savePins(togglePinnedTool(pinnedToolScreens, target), projectTabsShown);
   const shellShortcutRegistry = useShellKeyboardShortcuts({
     commandHotkey: appSettings.userCommandPaletteHotkey,
     toggleCommand: useCallback(() => { if (!resourceWindow) setCommandOpen((open) => !open); }, [resourceWindow]),
@@ -1409,7 +1411,7 @@ export default function App() {
         <div className="sr-only-v204" role="status" aria-live="polite" aria-atomic="true">
           Opened {accessibleRouteLabel}
         </div>
-        {!resourceWindow && <Suspense fallback={<div className="project-tabs-loading-v499" aria-hidden="true" />}><LazyProjectTabsBar projects={visibleProjects} openProjectIds={openProjectTabIds} pinnedProjectIds={pinnedProjectTabIds} activeProjectId={projectId} screen={screen} currentRoute={currentNavigationRoute} user={activeUser} settings={appSettings} onOpenHome={() => setScreen("dashboard")} onOpenProject={openProject} onCloseProject={closeProjectTab} onToggleProjectPin={toggleProjectTabPin} onMoveProjectTab={moveProjectTab} onCloseOtherProjects={closeOtherProjectTabs} onOpenProjects={() => setScreen("projects")} onOpenMyWork={() => setScreen("mywork")} onOpenNotifications={() => setScreen("inbox")} onOpenTickets={() => setScreen("tickets")} onOpenPeople={() => setScreen("people")} onOpenUserAdmin={() => setScreen("people", { section: activeUser.isAdmin ? "admin" : null })} onOpenProfile={() => setScreen("people")} onOpenSettings={() => setScreen("settings")} onOpenQuickCreate={() => setQuickCreateOpen(true)} commandPaletteOpen={commandOpen} resumeContext={resumeContext} onResumeContext={resumeWorkspace} onClearResumeContext={clearResumeWorkspace} onOpenCommandPalette={() => { setMobileSidebarOpen(false); setCommandOpen((current) => !current); }} onOpenNavigation={() => setMobileSidebarOpen(true)} onPresenceChange={updatePresence} onLogout={logout} pinnedTools={visiblePinnedToolScreens} pinnableTools={pinnableToolScreens} onOpenPinnedTool={(target) => void setScreen(target)} onTogglePinnedTool={toggleToolPin} /></Suspense>}
+        {!resourceWindow && <Suspense fallback={<div className="project-tabs-loading-v499" aria-hidden="true" />}><LazyProjectTabsBar projects={visibleProjects} openProjectIds={openProjectTabIds} pinnedProjectIds={pinnedProjectTabIds} activeProjectId={projectId} screen={screen} currentRoute={currentNavigationRoute} user={activeUser} settings={appSettings} onOpenHome={() => setScreen("dashboard")} onOpenProject={openProject} onCloseProject={closeProjectTab} onToggleProjectPin={toggleProjectTabPin} onMoveProjectTab={moveProjectTab} onCloseOtherProjects={closeOtherProjectTabs} onOpenProjects={() => setScreen("projects")} onOpenMyWork={() => setScreen("mywork")} onOpenNotifications={() => setScreen("inbox")} onOpenTickets={() => setScreen("tickets")} onOpenPeople={() => setScreen("people")} onOpenUserAdmin={() => setScreen("people", { section: activeUser.isAdmin ? "admin" : null })} onOpenProfile={() => setScreen("people")} onOpenSettings={() => setScreen("settings")} onOpenQuickCreate={() => setQuickCreateOpen(true)} commandPaletteOpen={commandOpen} resumeContext={resumeContext} onResumeContext={resumeWorkspace} onClearResumeContext={clearResumeWorkspace} onOpenCommandPalette={() => { setMobileSidebarOpen(false); setCommandOpen((current) => !current); }} onOpenNavigation={() => setMobileSidebarOpen(true)} onPresenceChange={updatePresence} onLogout={logout} pinnedTools={visiblePinnedToolScreens} pinnableTools={pinnableToolScreens} onOpenPinnedTool={(target) => void setScreen(target)} onTogglePinnedTool={toggleToolPin} projectTabsShown={projectTabsShown} onToggleProjectTabs={() => savePins(pinnedToolScreens, !projectTabsShown)} /></Suspense>}
         {resourceWindow && <nav className="resource-window-toolbar-v493" aria-label="Workspace window navigation">
           <div className="resource-window-history-v493">
             <ClusterButton variant="quiet" size="compact" onClick={() => window.history.back()} aria-label="Go back"><ClusterIcon name="chevron-left" />Back</ClusterButton>
