@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "cluster-desktop",
-  "version": "2.8.39",
+  "version": "2.8.51",
   "channel": "stable",
-  "commit": "1dba416f615e0a60b9c95ccb623c85bb85771212",
-  "publishedAt": "2026-12-25T20:17:30Z",
+  "commit": "2e4b3c29d80f9ce765c3def4c891c32d3ad27461",
+  "publishedAt": "2026-12-26T04:49:38Z",
   "artifacts": [
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "installer",
-      "version": "2.8.39",
-      "filename": "Cluster-Desktop-Installer-2.8.39-windows-x64.exe",
-      "url": "https://github.com/NotAzureStudios/Cluster/releases/download/desktop-v2.8.39/Cluster-Desktop-Installer-2.8.39-windows-x64.exe",
-      "sha256": "bffa0e5e71bf8846113a2d7718e43f225f774669249132b65d880aa525dd41a7",
-      "size": 91676243
+      "version": "2.8.51",
+      "filename": "Cluster-Desktop-Installer-2.8.51-windows-x64.exe",
+      "url": "https://github.com/NotAzureStudios/Cluster/releases/download/desktop-v2.8.51/Cluster-Desktop-Installer-2.8.51-windows-x64.exe",
+      "sha256": "37680c7ce2d36c89b5a430a937c0031e786c59e6cf5d7a72051e169a789fa951",
+      "size": 91663539
     }
   ],
-  "signature": "cbgYiiCtjKcc5G9bCrglZoYfj5YFDD8QYAV58fQW+VSRvDmJeZ3fEyLTub1QcVxV5J0mJht9IwR9kifpD6hCAg=="
+  "signature": "VNa80/LoljoqgmYMp0V8leBnFwSBOSPPigK1caoaGiBMj6l3Txk6jNtHG+dlOb6GD4+FHuQkXqM3ITcXESUoBw=="
 }
