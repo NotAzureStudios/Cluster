@@ -11,6 +11,7 @@ import { hdrTransferOf, renderVideoThumbnail } from "../../core/media-gpu-pipeli
 import { buildPlaybackCopy, buildStoryboard, playbackCopyReason } from "./library-video-derivatives.js";
 import { DEFAULT_RESOURCE_BUDGETS } from "@cluster/shared";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
+import { runMediaProcess } from "../../core/media-process-runtime.js";
 import { readLibraryPdfSnapshot } from "../../core/library-pdf-snapshot.js";
 import { safeFileName } from "../../core/uploads.js";
 import type { DurableJobWorker } from "../jobs/job-worker.js";
@@ -59,6 +60,14 @@ async function uniqueName(prisma: any, parentId: string | null, projectId: strin
 async function runProcess(command: string, args: string[], signal: AbortSignal, timeoutMs = 10 * 60_000) {
   await runManagedSubprocess({ command, args, signal, timeoutMs,
     maxOutputBytes: 64_000, captureStdout: false });
+}
+/**
+ * Playback copies of long videos can take hours. The bounded runner above
+ * refuses limits over an hour, so these encodes use the media runner, which
+ * allows long limits and still stops the encoder when the job is cancelled.
+ */
+async function runLongMediaProcess(command: string, args: string[], signal: AbortSignal, timeoutMs: number) {
+  await runMediaProcess({ command, args, timeoutMs, cancellationRequested: Object.assign(async () => signal.aborted, { signal }) });
 }
 
 async function boundedTextPreview(filePath: string, mimeType: string, extension: string) {
@@ -171,7 +180,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
             const output = derivativeCachePath(input.dataLayout.runtimeRoot, { itemId: item.id, sourceChecksumSha256: parsed.sourceChecksumSha256, kind, extension: isProxy ? "mp4" : "jpg" });
             await fs.mkdir(path.dirname(output), { recursive: true });
             const shared = { tools, sourcePath, outputPath: output, probe: await probe(), removePartial: () => fs.rm(output, { force: true }), cancelled: () => signal.aborted,
-              run: (args: string[]) => runProcess(tools.ffmpegPath, args, signal, isProxy ? 4 * 60 * 60_000 : 15 * 60_000) };
+              run: (args: string[]) => isProxy ? runLongMediaProcess(tools.ffmpegPath, args, signal, 4 * 60 * 60_000) : runProcess(tools.ffmpegPath, args, signal, 15 * 60_000) };
             const built = isProxy ? await buildPlaybackCopy(shared) : await buildStoryboard({ ...shared, maxFrames: DEFAULT_RESOURCE_BUDGETS.maxStoryboardFrames });
             if (!built) { status = "deferred"; metadata = { ...metadata, reason: "no-video-stream", rebuildable: false }; }
             else {

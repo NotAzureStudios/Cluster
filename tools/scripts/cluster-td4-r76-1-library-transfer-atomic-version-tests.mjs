@@ -27,6 +27,7 @@ const mocks = {
   '../../core/media-waveform-runtime.js': { extractWaveformData: async () => { throw Error('waveform should not execute'); } },
   '@cluster/shared': { DEFAULT_RESOURCE_BUDGETS: { maxWaveformBins: 1000 } },
   '../../core/managed-subprocess.js': { runManagedSubprocess: async () => ({stdout:'',stderr:''}) },
+  '../../core/media-process-runtime.js': { runMediaProcess: async () => ({stderr:''}) },
   '../../core/library-pdf-snapshot.js': { readLibraryPdfSnapshot: async () => new Uint8Array(0) },
   '../../core/uploads.js': { safeFileName: name => name },
   '../jobs/job-types.js': { BackgroundJobDeferredError: class extends Error {} },
