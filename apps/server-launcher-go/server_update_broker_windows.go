@@ -438,6 +438,7 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 	if err := secureUpdateBrokerDirectory(updateBrokerDirectory(root)); err != nil {
 		fmt.Fprintln(os.Stderr, "Update Broker folder permissions:", err)
 	}
+	var tray trayKeeper
 	for {
 		if refreshed, err := swapInRefreshedBroker(root); err != nil {
 			fmt.Fprintln(os.Stderr, "Update Broker refresh failed:", err)
@@ -456,6 +457,7 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 					Message:"The update could not start: " + err.Error()})
 			}
 		}
+		tray.check(root)
 		select {
 		case <-stop: return nil
 		case <-ticker.C:

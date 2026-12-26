@@ -1195,21 +1195,12 @@ func rgbColor(r, g, b byte) uint32 {
 	return uint32(r) | uint32(g)<<8 | uint32(b)<<16
 }
 
-func loadClusterServerIcon(root string) uintptr {
-	for _, path := range []string{
-		filepath.Join(root, "cluster-icon.ico"),
-		filepath.Join(root, "assets", "cluster-icon.ico"),
-		filepath.Join(root, "apps", "desktop", "Assets", "cluster.ico"),
-	} {
-		if !fileExists(path) {
-			continue
-		}
-		handle, _, _ := procLoadImageW.Call(0, uintptr(unsafe.Pointer(utf16(path))), imageIcon, 0, 0, lrLoadFromFile)
-		if handle != 0 {
-			return handle
-		}
-	}
-	return 0
+// loadClusterServerIcon is the icon built into this program, at the size asked
+// for in pixels.
+func loadClusterServerIcon(size int32) uintptr {
+	instance, _, _ := procGetModuleHandleW.Call(0)
+	handle, _, _ := procLoadImageW.Call(instance, 1, imageIcon, uintptr(size), uintptr(size), 0)
+	return handle
 }
 
 func applyImmersiveDarkMode(hwnd uintptr, enabled bool) {

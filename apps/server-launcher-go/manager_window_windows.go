@@ -761,6 +761,9 @@ func (ui *windowsControlPanel) showMoreMenu() {
 	busy := ui.controller.busy()
 	settled := state == panelRunning || state == panelStopped || state == panelError
 	prefs := loadNativePanelPreferences(ui.controller.options.root)
+	ui.controller.mu.Lock()
+	managed := ui.controller.serviceManaged
+	ui.controller.mu.Unlock()
 	items := []menuItem{
 		{id: idFix, title: "Check everything", disabled: busy || !settled},
 		{id: idRestore, title: "Restore a backup…", disabled: busy || !settled},
@@ -777,8 +780,8 @@ func (ui *windowsControlPanel) showMoreMenu() {
 		menuItem{},
 		menuItem{id: idPerformanceToggle, title: "Show performance", checked: ui.performanceVisible},
 		menuItem{id: idThemeToggle, title: "Dark", checked: ui.darkMode},
-		menuItem{id: idAutostart, title: "Open with Windows, in the tray", checked: prefs.StartWithWindows},
 	)
+	if !managed { items = append(items, menuItem{id: idAutostart, title: "Open with Windows, in the tray", checked: prefs.StartWithWindows}) }
 	x, y := ui.under(ui.more)
 	ui.popup(items, x, y)
 }
@@ -793,13 +796,22 @@ func (ui *windowsControlPanel) showTrayMenu() {
 	if state == panelRunning || state == panelStarting {
 		items = append(items, menuItem{id: idRestart, title: "Restart…", disabled: state != panelRunning}, menuItem{id: idStop, title: "Stop…"})
 	} else { items = append(items, menuItem{id: idStart, title: "Start", disabled: state == panelStopping}) }
-	items = append(items, menuItem{}, menuItem{id: idTrayExit, title: "Exit"})
+	exit := "Exit"
+	if ui.trayStays() { exit = "Hide until Cluster restarts" }
+	items = append(items, menuItem{}, menuItem{id: idTrayExit, title: exit})
 	var at winPoint
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&at)))
 	ui.popup(items, at.x, at.y)
 }
 
 /* ---- Window ---- */
+
+// trayStays: while the service runs, the tray icon comes and goes with it.
+func (ui *windowsControlPanel) trayStays() bool {
+	ui.controller.mu.Lock()
+	defer ui.controller.mu.Unlock()
+	return ui.controller.serviceManaged && ui.controller.state == panelRunning && ui.trayRegistered
+}
 
 func (ui *windowsControlPanel) restoreWindow() {
 	procShowWindow.Call(ui.hwnd, swRestore)
@@ -929,7 +941,7 @@ func windowsPanelWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintp
 		procDestroyWindow.Call(hwnd)
 		return 0
 	case wmClose:
-		if loadNativePanelPreferences(ui.controller.options.root).CloseToTray && ui.trayRegistered { procShowWindow.Call(hwnd, swHide) } else { ui.exitPanel() }
+		if loadNativePanelPreferences(ui.controller.options.root).CloseToTray && ui.trayRegistered || ui.trayStays() { procShowWindow.Call(hwnd, swHide) } else { ui.exitPanel() }
 		return 0
 	case wmDestroy:
 		ui.unregisterTrayIcon()
@@ -956,6 +968,8 @@ func (ui *windowsControlPanel) refreshState() {
 }
 
 func (ui *windowsControlPanel) tick() {
+	// Right after sign-in there may be no taskbar yet to put the icon on.
+	if !ui.trayRegistered && ui.registerTrayIcon() { ui.updateTray() }
 	// Asking Windows about services doesn't need the once-a-second repaint.
 	if ui.lastServiceRefreshAt.IsZero() || time.Since(ui.lastServiceRefreshAt) >= 5*time.Second {
 		ui.lastServiceRefreshAt = time.Now()
@@ -996,7 +1010,9 @@ func (ui *windowsControlPanel) command(id int) {
 	c := ui.controller
 	switch id {
 	case idTrayShow: ui.restoreWindow()
-	case idTrayExit: ui.exitPanel()
+	case idTrayExit:
+		if ui.trayStays() { if service, err := queryClusterService(); err == nil { _ = hideTrayFor(c.options.root, service.PID) } }
+		ui.exitPanel()
 	case idMore: ui.showMoreMenu()
 	case idStart: c.Start(false)
 	case idStop: c.ConfirmStop()
@@ -1060,6 +1076,7 @@ func runWindowsControlPanel(options launcherOptions) error {
 	defer procCloseHandle.Call(mutex)
 	className := utf16("ClusterServerNativeControlPanel")
 	if errno, ok := mutexErr.(syscall.Errno); ok && errno == 183 {
+		if options.tray || options.startup { return nil }
 		// Opening it again brings the open one back, from the tray too.
 		if existing, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(className)), 0); existing != 0 {
 			procShowWindow.Call(existing, swRestore)
@@ -1080,8 +1097,8 @@ func runWindowsControlPanel(options launcherOptions) error {
 
 	instance, _, _ := procGetModuleHandleW.Call(0)
 	cursor, _, _ := procLoadCursorW.Call(0, 32512)
-	ui.windowIcon = loadClusterServerIcon(options.root)
-	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: syscall.NewCallback(windowsPanelWndProc), instance: instance, cursor: cursor, className: className, icon: ui.windowIcon, iconSmall: ui.windowIcon}
+	ui.windowIcon = loadClusterServerIcon(32)
+	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: syscall.NewCallback(windowsPanelWndProc), instance: instance, cursor: cursor, className: className, icon: ui.windowIcon, iconSmall: loadClusterServerIcon(16)}
 	if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		if errno, ok := err.(syscall.Errno); !ok || errno != 1410 { return fmt.Errorf("could not register Cluster Server window class: %v", err) }
 	}
@@ -1099,8 +1116,8 @@ func runWindowsControlPanel(options launcherOptions) error {
 	taskbarID, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16("TaskbarCreated"))))
 	ui.taskbarCreatedMessage = uint32(taskbarID)
 	if ui.windowIcon != 0 {
-		procSendMessageW.Call(hwnd, wmSetIcon, iconBig, ui.windowIcon)
-		procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, ui.windowIcon)
+		procSendMessageW.Call(hwnd, wmSetIcon, iconBig, loadClusterServerIcon(scaled(32, ui.dpi)))
+		procSendMessageW.Call(hwnd, wmSetIcon, iconSmall, loadClusterServerIcon(scaled(16, ui.dpi)))
 	}
 	if err := ui.createControls(instance); err != nil { return err }
 	captureCleanup, err := installWindowsOutputCapture(options.root, ui)
@@ -1117,7 +1134,9 @@ func runWindowsControlPanel(options launcherOptions) error {
 	ui.sampleResources()
 	ui.refreshFacts()
 	ui.refreshState()
-	if prefs.StartMinimized {
+	if options.tray {
+		// Only the tray icon; tick keeps trying until Windows has a taskbar for it.
+	} else if prefs.StartMinimized {
 		procShowWindow.Call(hwnd, swMinimize)
 		if prefs.MinimizeToTray && ui.trayRegistered { procShowWindow.Call(hwnd, swHide) }
 	} else { procShowWindow.Call(hwnd, swShow) }

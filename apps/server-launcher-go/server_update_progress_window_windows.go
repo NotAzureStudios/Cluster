@@ -135,9 +135,9 @@ func runUpdateProgressWindow() error {
 		theme: managerTheme(loadNativePanelPreferences(root).DarkMode), title: "Updating Cluster", step: "Starting", detail: "The Server Manager closes while Cluster updates, and opens again when it's done."}
 	instance, _, _ := procGetModuleHandleW.Call(0)
 	cursor, _, _ := procLoadCursorW.Call(0, 32512)
-	icon := loadClusterServerIcon(root)
+	icon := loadClusterServerIcon(32)
 	className := utf16("ClusterServerUpdateProgress")
-	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: syscall.NewCallback(updateProgressWndProc), instance: instance, cursor: cursor, className: className, icon: icon, iconSmall: icon}
+	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: syscall.NewCallback(updateProgressWndProc), instance: instance, cursor: cursor, className: className, icon: icon, iconSmall: loadClusterServerIcon(16)}
 	if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		return fmt.Errorf("could not register the updater window: %v", err)
 	}

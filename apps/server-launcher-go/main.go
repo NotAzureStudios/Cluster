@@ -41,6 +41,7 @@ type launcherOptions struct {
 	noAutostart  bool
 	modeOverride string
 	startup      bool
+	tray         bool // open quietly in the tray
 }
 
 func main() {
@@ -51,6 +52,7 @@ func main() {
 	commandLine := flag.Bool("command-line", false, "run Cluster Server in command-line mode")
 	interfaceMode := flag.Bool("interface", false, "run Cluster Server with the native Windows interface")
 	noAutostart := flag.Bool("no-autostart", false, "open the native Windows interface without starting the server")
+	tray := flag.Bool("tray", false, "open the Server Manager in the tray, unless it is open already")
 	startup := flag.Bool("startup", false, "Windows logon launch; start the server using the saved interface mode")
 	service := flag.Bool("service", false, "run under Windows Service Control Manager")
 	installService := flag.Bool("service-install", false, "install dedicated Windows Service after least-privilege provisioning")
@@ -232,7 +234,7 @@ func main() {
 		}
 		modeOverride = "interface"
 	}
-	options := launcherOptions{root: root, browser: *browser, repair: *repair, headless: modeOverride == "command-line", noAutostart: *noAutostart, modeOverride: modeOverride, startup: *startup}
+	options := launcherOptions{root: root, browser: *browser, repair: *repair, headless: modeOverride == "command-line", noAutostart: *noAutostart, modeOverride: modeOverride, startup: *startup, tray: *tray}
 	if err := runPlatformLauncher(options); err != nil {
 		recordLauncherEmergency(root, nativealerts.LauncherStartupFailed)
 		fatal(err)

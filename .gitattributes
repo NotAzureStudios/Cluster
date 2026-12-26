@@ -36,3 +36,4 @@
 *.msi binary
 *.uasset binary
 *.umap binary
+*.syso binary

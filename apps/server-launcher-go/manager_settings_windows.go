@@ -56,7 +56,7 @@ func openWindowsServerSettings(controller *windowsServerController) error {
 	instance, _, _ := procGetModuleHandleW.Call(0)
 	cursor, _, _ := procLoadCursorW.Call(0, 32512)
 	className := utf16("ClusterServerNativeSettings")
-	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: settingsCallback, instance: instance, cursor: cursor, className: className, icon: controller.ui.windowIcon, iconSmall: controller.ui.windowIcon}
+	wc := wndClassEx{cbSize: uint32(unsafe.Sizeof(wndClassEx{})), wndProc: settingsCallback, instance: instance, cursor: cursor, className: className, icon: controller.ui.windowIcon, iconSmall: loadClusterServerIcon(16)}
 	if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		if errno, ok := err.(syscall.Errno); !ok || errno != 1410 { return fmt.Errorf("could not register the settings window: %v", err) }
 	}
