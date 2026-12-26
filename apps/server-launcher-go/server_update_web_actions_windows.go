@@ -139,6 +139,7 @@ func runWebServerUpdateAction(root,action string)error{
     nativeBrokerServerUpdateRequestPath(root)+".claimed"}{
     if _,err:=os.Lstat(candidatePath);err==nil{pending=true;break}
   }
+  if !pending {state=settledUpdate(state,installedServerReleaseSequence(root),strings.TrimPrefix(displayReleaseVersion(root),"v"))}
   // Do not repaint a queued, installed, failed-recovery or active
   // transaction as "verified" merely because the staged installer remains.
   // A newer release than the one that rolled back is a fresh start.
@@ -161,7 +162,7 @@ func runWebServerUpdateAction(root,action string)error{
       state.Release=""
       state.Sequence=0
       state.SHA256=""
-      state.Message="The staged signed installer is missing or no longer verified."
+      state.Message="The downloaded update is gone. Check for updates to get it again."
     }else if state.State=="staging" {
       if !stageLockHeld(webUpdateRuntimeFile(root,"cluster-web-update-stage.lock")){
         state.State="failed"

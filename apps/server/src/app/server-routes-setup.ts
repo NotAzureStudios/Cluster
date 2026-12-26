@@ -500,6 +500,7 @@ export function registerSetupRoutes(deps: ServerRouteRegistrationDeps) {
       lanDiscoveryEnabled: existingSettings.lanDiscoveryEnabled !== false,
       appDisplayName: "Cluster",
       autoSeed: false,
+      backupEnabled: true,
     };
 
     await saveSettings(setupSettings);

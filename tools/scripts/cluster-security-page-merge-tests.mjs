@@ -20,8 +20,8 @@ const check = (name, fn) => checks.push([name, fn]);
 
 check("Server settings Security shows findings and events once, above the policy", () => {
   const securityBlock = server.slice(server.indexOf('{section === "security" && ('), server.indexOf('{section === "storage" && ('));
-  assert.match(securityBlock, /<SecurityCenterPanel posture=\{securityPosture\} \/>\s*\{renderSectionFields\("security"\)\}/);
-  assert.ok(securityBlock.indexOf("<SecurityCenterPanel") < securityBlock.indexOf("Studio security policy"));
+  assert.match(securityBlock, /<SecurityCenterPanel posture=\{securityPosture\} \/>/);
+  assert.ok(server.indexOf("<SecurityCenterPanel") < server.indexOf("Studio security policy"));
   assert.equal((server.match(/<SecurityCenterPanel\b/g) || []).length, 1);
   assert.doesNotMatch(server, /security-findings-v504/, "findings are listed once, in the panel");
 });

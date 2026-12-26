@@ -1,6 +1,6 @@
 import "../application/admin-control-center.css";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClusterNativeSelect, ClusterInput, ClusterTextarea } from "../../components/ClusterNativeControls";
 import { API_URL, ApiError, api, queryApi } from "../../core/api";
 import { WORKING_DAY_OPTIONS, optionsWithCurrent } from "../../core/options";
@@ -23,6 +23,7 @@ import { ServerUpdateControls } from "./ServerUpdateControls";
 import { ServerMaintenanceTools } from "./ServerMaintenanceTools";
 import { PortalSettingsPanel } from "../portal/PortalSettingsPanel";
 import { formatBytes } from "../../components/SpaceMeter";
+import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { CertificatePanel } from "./CertificatePanel";
 import { ServerNowPanel } from "./ServerNowPanel";
 import { ServerSafetyPanel } from "./ServerSafetyPanel";
@@ -577,7 +578,6 @@ const SERVER_CONFIG_FIELDS: ServerConfigField[] = [
 
 ];
 /* Backups live on the Storage page, in their own block beside the backup list. */
-const BACKUP_FIELD_KEYS = SERVER_CONFIG_FIELDS.filter((field) => String(field.key).startsWith("backup") && field.key !== "backupsRootOverride").map((field) => String(field.key));
 const SERVER_CONFIG_HELP: Partial<Record<keyof Settings, string>> = {
   operationsReadinessIntervalMinutes: "How often the existing cached API dependency monitor samples shared health signals. Two to fifteen minutes; no additional probe per tool.",
   operationsEscalationIntervalMinutes: "Sweep unacknowledged incident deadlines using durable notification receipts. Two to five minutes; escalation policy deadlines are separate.",
@@ -749,6 +749,7 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
   const operationsRequestSequence = useRef(0);
   const [securityPolicy, setSecurityPolicy] = useState<StudioSecurityPolicy | null>(null);
   const [securityPosture, setSecurityPosture] = useState<SecurityPosture | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState<ServerConfigSection | null>(null);
   const [section, setSection] = useState<ServerConfigSection>(() => {
     const requested = initialSection || window.sessionStorage.getItem("cluster-server-config-section");
     window.sessionStorage.removeItem("cluster-server-config-section");
@@ -1042,6 +1043,20 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       setSavingConfig(false);
     }
   }
+  /** The schedule's own defaults: every night at 3:00. Leaves other unsaved edits alone. */
+  async function enableNightlyBackups(): Promise<boolean> {
+    const pin = currentUser.pinConfigured
+      ? await requestSecurityPin({ title: "Turn on nightly backups", description: "Confirm with your security PIN.", purpose: "apply_server_configuration", confirmLabel: "Turn on" })
+      : await requestSecurityPinSetup({ title: "Create security PIN", description: "Server settings need a security PIN.", purpose: "setup_for_apply_server_configuration" });
+    if (!pin) return false;
+    const original = loadedRawSettingsRef.current as Record<string, unknown>;
+    const expected = "backupEnabled" in original ? { exists: true, value: original.backupEnabled } : { exists: false };
+    await api("/api/server-config", { method: "PUT", body: JSON.stringify({ backupEnabled: true, expectedSettings: { backupEnabled: expected }, securityPin: pin }) });
+    loadedRawSettingsRef.current = { ...loadedRawSettingsRef.current, backupEnabled: true };
+    setSettings((current) => ({ ...current, backupEnabled: true }));
+    setSavedSettings((current) => ({ ...current, backupEnabled: true }));
+    return true;
+  }
   async function authorizePendingRestart() {
     if (restartRequestPending) return;
     // Network rollout was staged by a previous, successful configuration save.
@@ -1316,6 +1331,10 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       </div>
     );
   }
+  /** What rarely changes sits under what's happening, folded until opened or edited. */
+  function settingsBlock(children: ReactNode) {
+    return <ClusterDisclosureGroup key={section} className="server-config-settings" title="Settings" open={settingsOpen === section || changedFields.some((field) => field.section === section)} onOpenChange={(next) => setSettingsOpen(next ? section : null)}>{children}</ClusterDisclosureGroup>;
+  }
   const sectionLabels: Array<{ id: ServerConfigSection; label: string; icon: ClusterIconName }> = [
     { id: "performance", label: "Performance", icon: "settings" },
     { id: "maintenance", label: "Updates & maintenance", icon: "tools" },
@@ -1381,17 +1400,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
       {section === "network" && <CertificatePanel onUse={(certificate, key) => { patch("webTlsCertFile", certificate); patch("webTlsKeyFile", key); setStatus("Added below. Save, then restart to use it."); }} />}
       {section === "network" && (
         <>
-          <section className="panel server-config-group-v238" aria-label="Web and API port settings">
-            <div className="server-config-group-head-v238">
-              <div><h2><ClusterIcon name="cloud" aria-hidden="true" /> Ports &amp; listeners</h2>
-              </div>
-              <SettingsStateChip tone="neutral" icon="lock">API stays private</SettingsStateChip>
-            </div>
-            <div className="server-config-fields-v238">
-              {SERVER_CONFIG_FIELDS.filter((field) => field.key === "webPort" || field.key === "serverPort").map(renderField)}
-            </div>
-            <p className="muted tight">For tunnels and reverse proxies, route public HTTPS to the loopback web port. Never route a public hostname to the private API or PostgreSQL port.</p>
-          </section>
           <ServerNetworkTopology
             publicWebUrl={String(settings.publicWebUrl || "")}
             publicApiUrl={String(settings.publicApiUrl || "")}
@@ -1439,7 +1447,6 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             setNetworkReview(null);
             setStatus("HTTPS address staged. Review network changes before saving; external access is not active yet.");
           }} />
-          {renderSectionFields("network", ["webPort", "serverPort"])}
           <section className="panel server-config-operations-v238" aria-label="Network deployment status">
             <div className="server-config-group-head-v238"><div><h2><ClusterIcon name="sync" aria-hidden="true" /> Managed network deployment</h2></div><SettingsStateChip tone={networkDeployment?.state === "verified" ? "success" : networkDeployment?.state === "staged" ? "warning" : networkDeployment?.state === "rolled_back" ? "warning" : "neutral"} icon={networkDeployment?.state === "verified" ? "check" : "refresh"}>{networkDeployment?.state === "verified" ? "Local startup verified" : networkDeployment?.state === "staged" ? "Awaiting restart" : networkDeployment?.state === "rolled_back" ? "Rolled back" : "Not staged"}</SettingsStateChip></div>
             {networkDeploymentError ? <p className="muted">Cannot inspect the deployment record: {networkDeploymentError}</p> : null}
@@ -1449,6 +1456,19 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             {networkDeployment?.configMatch === "unexpected" ? <p className="muted">Configuration differs from both rollout snapshots. Automatic restore is blocked pending administrator inspection.</p> : null}
             <div className="button-row compact"><ClusterButton type="button" variant="secondary" onClick={() => void refreshNetworkDeployment()}>Refresh deployment status</ClusterButton></div>
           </section>
+          {settingsBlock(<>
+          <section className="panel server-config-group-v238" aria-label="Web and API port settings">
+            <div className="server-config-group-head-v238">
+              <div><h2><ClusterIcon name="cloud" aria-hidden="true" /> Ports &amp; listeners</h2>
+              </div>
+              <SettingsStateChip tone="neutral" icon="lock">API stays private</SettingsStateChip>
+            </div>
+            <div className="server-config-fields-v238">
+              {SERVER_CONFIG_FIELDS.filter((field) => field.key === "webPort" || field.key === "serverPort").map(renderField)}
+            </div>
+            <p className="muted tight">For tunnels and reverse proxies, route public HTTPS to the loopback web port. Never route a public hostname to the private API or PostgreSQL port.</p>
+          </section>
+          {renderSectionFields("network", ["webPort", "serverPort"])}
           <section className="panel server-config-group-v238" aria-label="Networking and ports change review">
             <div className="server-config-group-head-v238">
               <div>
@@ -1474,19 +1494,12 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
             )}
             <p className="muted tight">A preview cannot certify the database, gateway certificates or firewall. Only the independent Windows Service can verify or automatically restore a staged rollout after its first failed start.</p>
           </section>
+          </>)}
         </>
       )}
       {section === "performance" && <ServerNowPanel />}
       {section === "performance" && (
         <>
-          <div className="hint-box">
-            <strong>Server performance & resources</strong>
-            <span>These settings control the existing Windows-hosted Resource Governor. Interactive requests and required job queues remain protected under load. Changes are saved with the Security PIN and take effect only after a managed server restart.</span>
-          </div>
-          {renderSectionFields("performance")}
-          <section className="panel server-config-group-v238" aria-label="Resource governor safety policy">
-            <div className="server-config-group-head-v238"><h2>Automatic overload protection</h2></div>
-          </section>
           <section className="panel server-config-group-v238" aria-label="Resource governor runtime diagnostics">
             <div className="server-config-group-head-v238">
               <div><h2>Active resource governor</h2></div>
@@ -1510,12 +1523,15 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               <p className="muted tight">Measured {compactDateTime(governorRuntime.checkedAt)}. These are point-in-time readings, not a live benchmark.</p>
             </div> : !governorRuntimeLoading ? <p className="muted tight">No runtime measurements loaded.</p> : null}
           </section>
+          {settingsBlock(renderSectionFields("performance"))}
         </>
       )}
       {section === "domains" && <><ServerAddressPanel /><PortalSettingsPanel /></>}
       {section === "maintenance" && (
         <>
           <ServerUpdateControls owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />
+          <ServerMaintenanceTools onOpenOperationsCenter={onOpenOperationsCenter} onEnableBackups={currentUser.workspaceRole === "owner" ? enableNightlyBackups : undefined} />
+          {settingsBlock(<>
           <div className="hint-box"><strong>Automatic updates</strong><span>New releases download as soon as they're published and install during the maintenance window, or nightly at 3 AM studio time if no window is set.</span></div>
           {renderSectionFields("maintenance")}
           <section className="panel server-config-operations-v238" aria-label="Saved maintenance window preview">
@@ -1553,34 +1569,12 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               <p className="muted tight">{maintenancePreflight.note}</p>
             </div>}
           </section>
-          <ServerMaintenanceTools onOpenOperationsCenter={onOpenOperationsCenter} />
+          </>)}
         </>
       )}
       {section === "security" && (
         <>
           <SecurityCenterPanel posture={securityPosture} />
-          {renderSectionFields("security")}
-          {securityPolicy && (
-            <section className="panel server-config-operations-v238 studio-security-policy-v495">
-              <div className="server-config-group-head-v238"><div><h2>Studio security policy</h2></div><span>{securityPosture?.healthy ? "Healthy" : "Needs attention"}</span></div>
-              <div className="server-config-form-grid-v238">
-                <label className="field"><span>MFA requirement</span><ClusterNativeSelect value={securityPolicy.mfaRequirement} onChange={(event) => setSecurityPolicy({ ...securityPolicy, mfaRequirement: event.target.value as StudioSecurityPolicy["mfaRequirement"] })}><option value="optional">Optional</option><option value="admins">Owners + admins</option><option value="all">Everyone</option></ClusterNativeSelect></label>
-                <label className="field"><span>Member MFA strength</span><ClusterNativeSelect value={securityPolicy.mfaMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, mfaMinimumStrength: event.target.value as StudioSecurityPolicy["mfaMinimumStrength"] })}><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
-                <label className="field"><span>Owner/admin MFA strength</span><ClusterNativeSelect value={securityPolicy.adminMfaMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, adminMfaMinimumStrength: event.target.value as StudioSecurityPolicy["adminMfaMinimumStrength"] })}><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
-                <label className="field"><span>High-risk verification</span><ClusterNativeSelect value={securityPolicy.highRiskVerificationMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, highRiskVerificationMinimumStrength: event.target.value as StudioSecurityPolicy["highRiskVerificationMinimumStrength"] })}><option value="knowledge">Password or PIN</option><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
-                <label className="field checkbox-row"><ClusterInput type="checkbox" checked={securityPolicy.highRiskRequireDeviceProof} onChange={(event) => setSecurityPolicy({ ...securityPolicy, highRiskRequireDeviceProof: event.target.checked })} /><span>Require cryptographic device proof for high-risk actions</span></label>
-                <label className="field"><span>Session lifetime (days)</span><ClusterInput type="number" min={1} max={365} value={securityPolicy.sessionDays} onChange={(event) => setSecurityPolicy({ ...securityPolicy, sessionDays: Math.max(1, Number(event.target.value) || 1) })} /></label>
-                <label className="field"><span>Idle timeout (hours)</span><ClusterInput type="number" min={1} max={8760} value={securityPolicy.sessionIdleHours} onChange={(event) => setSecurityPolicy({ ...securityPolicy, sessionIdleHours: Math.max(1, Number(event.target.value) || 1) })} /></label>
-                <label className="field"><span>Maximum sessions per user</span><ClusterInput type="number" min={1} max={100} value={securityPolicy.sessionMaxPerUser} onChange={(event) => setSecurityPolicy({ ...securityPolicy, sessionMaxPerUser: Math.max(1, Number(event.target.value) || 1) })} /></label>
-                <label className="field checkbox-row"><ClusterInput type="checkbox" checked={securityPolicy.credentialRequireExpiry} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialRequireExpiry: event.target.checked })} /><span>Require scoped credential expiry</span></label>
-                <label className="field"><span>Credential max lifetime (days)</span><ClusterInput type="number" min={1} max={3650} value={securityPolicy.credentialMaxLifetimeDays} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialMaxLifetimeDays: Math.max(1, Number(event.target.value) || 1) })} /></label>
-                <label className="field"><span>Credential rotation target (days)</span><ClusterInput type="number" min={1} max={3650} value={securityPolicy.credentialRotationDays} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialRotationDays: Math.max(1, Number(event.target.value) || 1) })} /></label>
-                <label className="field wide"><span>Allowed credential scopes</span><ClusterTextarea rows={3} value={securityPolicy.credentialAllowedScopes.join(", ")} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialAllowedScopes: [...new Set(event.target.value.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean))] })} /></label>
-              </div>
-              {securityPosture && <div className="hint-box"><strong>Security posture</strong><span>{securityPosture.mfaEnrollmentGaps} MFA enrollment gap{securityPosture.mfaEnrollmentGaps === 1 ? "" : "s"} · {securityPosture.mfaStrengthGaps} factor-strength gap{securityPosture.mfaStrengthGaps === 1 ? "" : "s"} · {securityPosture.requiredSessionsWithoutMfa} noncompliant session{securityPosture.requiredSessionsWithoutMfa === 1 ? "" : "s"} · {securityPosture.verifiedDevices}/{securityPosture.registeredDevices} devices cryptographically bound · {securityPosture.credentialRotationDue} credential rotation{securityPosture.credentialRotationDue === 1 ? "" : "s"} due · {securityPosture.credentialsWithoutExpiry} credential{securityPosture.credentialsWithoutExpiry === 1 ? "" : "s"} without expiry · {securityPosture.credentialScopePolicyViolations} scope-policy violation{securityPosture.credentialScopePolicyViolations === 1 ? "" : "s"} · {securityPosture.credentialLifetimePolicyViolations} max-lifetime violation{securityPosture.credentialLifetimePolicyViolations === 1 ? "" : "s"}</span><span>Encryption key: {securityPosture.encryptionKeyConfigured ? securityPosture.encryptionKeyId || "configured" : "not configured"}{securityPosture.previousEncryptionKeyIds.length ? ` · ${securityPosture.previousEncryptionKeyIds.length} previous key${securityPosture.previousEncryptionKeyIds.length === 1 ? "" : "s"} available for rotation` : ""}</span></div>}
-              <div className="button-row"><ClusterButton type="button" variant="primary" onClick={() => void saveStudioSecurityPolicy()}>Apply security policy</ClusterButton><ClusterButton type="button" variant="secondary" disabled={!securityPosture?.encryptionKeyConfigured} onClick={() => void rewrapProtectedSecrets()}>Rewrap protected secrets</ClusterButton></div>
-            </section>
-          )}
           {currentUser.workspaceRole === "owner" && <section className="panel server-config-operations-v238">
             <div className="server-config-group-head-v238"><div><h2>Owner security</h2><p className="muted tight">Owner accounts require a passkey or security key. Save the one-time recovery codes shown during authenticator enrollment. Physical-server recovery remains available to authorized host operators.</p></div></div>
           </section>}
@@ -1619,12 +1613,9 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </section>
         </>
       )}
-      {section === "storage" && <StorageLocationsPanel />}
       {section === "storage" && <ServerSafetyPanel owner={currentUser.workspaceRole === "owner"} pinConfigured={currentUser.pinConfigured === true} />}
       {section === "storage" && (
-        <div className="server-config-contained-v241 server-config-backups-v241">
-          <div className="server-config-contained-settings-v241">{renderSectionFields("storage", SERVER_CONFIG_FIELDS.map((field) => String(field.key)).filter((key) => !BACKUP_FIELD_KEYS.includes(key)))}</div>
-          <section className="panel server-config-operations-v238 server-config-sidecar-v241">
+          <section className="panel server-config-operations-v238">
             <div className="server-config-group-head-v238">
               <h2>Backups</h2>
               <span>{serverBackups.length}</span>
@@ -1672,11 +1663,11 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
               )}
             </div>
           </section>
-        </div>
       )}
+      {section === "storage" && <StorageLocationsPanel />}
       {section === "storage" && <AdminConfigurationTransfer />}
       {section === "storage" && <ContextPacksPanel />}
-      {section === "storage" && renderSectionFields("storage", [...MOVED_BY_STORAGE_PANEL, ...BACKUP_FIELD_KEYS])}
+      {section === "storage" && settingsBlock(renderSectionFields("storage", MOVED_BY_STORAGE_PANEL))}
       {section === "security" && (
         <section className="panel server-config-sessions-v238">
           <div className="server-config-group-head-v238">
@@ -1718,6 +1709,30 @@ export function ServerConfigPage({ onSettingsSaved, initialSection, onSectionCha
           </div>
         </section>
       )}
+      {section === "security" && settingsBlock(<>
+          {renderSectionFields("security")}
+          {securityPolicy && (
+            <section className="panel server-config-operations-v238 studio-security-policy-v495">
+              <div className="server-config-group-head-v238"><div><h2>Studio security policy</h2></div><span>{securityPosture?.healthy ? "Healthy" : "Needs attention"}</span></div>
+              <div className="server-config-form-grid-v238">
+                <label className="field"><span>MFA requirement</span><ClusterNativeSelect value={securityPolicy.mfaRequirement} onChange={(event) => setSecurityPolicy({ ...securityPolicy, mfaRequirement: event.target.value as StudioSecurityPolicy["mfaRequirement"] })}><option value="optional">Optional</option><option value="admins">Owners + admins</option><option value="all">Everyone</option></ClusterNativeSelect></label>
+                <label className="field"><span>Member MFA strength</span><ClusterNativeSelect value={securityPolicy.mfaMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, mfaMinimumStrength: event.target.value as StudioSecurityPolicy["mfaMinimumStrength"] })}><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
+                <label className="field"><span>Owner/admin MFA strength</span><ClusterNativeSelect value={securityPolicy.adminMfaMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, adminMfaMinimumStrength: event.target.value as StudioSecurityPolicy["adminMfaMinimumStrength"] })}><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
+                <label className="field"><span>High-risk verification</span><ClusterNativeSelect value={securityPolicy.highRiskVerificationMinimumStrength} onChange={(event) => setSecurityPolicy({ ...securityPolicy, highRiskVerificationMinimumStrength: event.target.value as StudioSecurityPolicy["highRiskVerificationMinimumStrength"] })}><option value="knowledge">Password or PIN</option><option value="mfa">Any MFA</option><option value="phishing_resistant">Passkey or security key</option><option value="hardware_backed">Hardware security key</option></ClusterNativeSelect></label>
+                <label className="field checkbox-row"><ClusterInput type="checkbox" checked={securityPolicy.highRiskRequireDeviceProof} onChange={(event) => setSecurityPolicy({ ...securityPolicy, highRiskRequireDeviceProof: event.target.checked })} /><span>Require cryptographic device proof for high-risk actions</span></label>
+                <label className="field"><span>Session lifetime (days)</span><ClusterInput type="number" min={1} max={365} value={securityPolicy.sessionDays} onChange={(event) => setSecurityPolicy({ ...securityPolicy, sessionDays: Math.max(1, Number(event.target.value) || 1) })} /></label>
+                <label className="field"><span>Idle timeout (hours)</span><ClusterInput type="number" min={1} max={8760} value={securityPolicy.sessionIdleHours} onChange={(event) => setSecurityPolicy({ ...securityPolicy, sessionIdleHours: Math.max(1, Number(event.target.value) || 1) })} /></label>
+                <label className="field"><span>Maximum sessions per user</span><ClusterInput type="number" min={1} max={100} value={securityPolicy.sessionMaxPerUser} onChange={(event) => setSecurityPolicy({ ...securityPolicy, sessionMaxPerUser: Math.max(1, Number(event.target.value) || 1) })} /></label>
+                <label className="field checkbox-row"><ClusterInput type="checkbox" checked={securityPolicy.credentialRequireExpiry} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialRequireExpiry: event.target.checked })} /><span>Require scoped credential expiry</span></label>
+                <label className="field"><span>Credential max lifetime (days)</span><ClusterInput type="number" min={1} max={3650} value={securityPolicy.credentialMaxLifetimeDays} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialMaxLifetimeDays: Math.max(1, Number(event.target.value) || 1) })} /></label>
+                <label className="field"><span>Credential rotation target (days)</span><ClusterInput type="number" min={1} max={3650} value={securityPolicy.credentialRotationDays} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialRotationDays: Math.max(1, Number(event.target.value) || 1) })} /></label>
+                <label className="field wide"><span>Allowed credential scopes</span><ClusterTextarea rows={3} value={securityPolicy.credentialAllowedScopes.join(", ")} onChange={(event) => setSecurityPolicy({ ...securityPolicy, credentialAllowedScopes: [...new Set(event.target.value.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean))] })} /></label>
+              </div>
+              {securityPosture && <div className="hint-box"><strong>Security posture</strong><span>{securityPosture.mfaEnrollmentGaps} MFA enrollment gap{securityPosture.mfaEnrollmentGaps === 1 ? "" : "s"} · {securityPosture.mfaStrengthGaps} factor-strength gap{securityPosture.mfaStrengthGaps === 1 ? "" : "s"} · {securityPosture.requiredSessionsWithoutMfa} noncompliant session{securityPosture.requiredSessionsWithoutMfa === 1 ? "" : "s"} · {securityPosture.verifiedDevices}/{securityPosture.registeredDevices} devices cryptographically bound · {securityPosture.credentialRotationDue} credential rotation{securityPosture.credentialRotationDue === 1 ? "" : "s"} due · {securityPosture.credentialsWithoutExpiry} credential{securityPosture.credentialsWithoutExpiry === 1 ? "" : "s"} without expiry · {securityPosture.credentialScopePolicyViolations} scope-policy violation{securityPosture.credentialScopePolicyViolations === 1 ? "" : "s"} · {securityPosture.credentialLifetimePolicyViolations} max-lifetime violation{securityPosture.credentialLifetimePolicyViolations === 1 ? "" : "s"}</span><span>Encryption key: {securityPosture.encryptionKeyConfigured ? securityPosture.encryptionKeyId || "configured" : "not configured"}{securityPosture.previousEncryptionKeyIds.length ? ` · ${securityPosture.previousEncryptionKeyIds.length} previous key${securityPosture.previousEncryptionKeyIds.length === 1 ? "" : "s"} available for rotation` : ""}</span></div>}
+              <div className="button-row"><ClusterButton type="button" variant="primary" onClick={() => void saveStudioSecurityPolicy()}>Apply security policy</ClusterButton><ClusterButton type="button" variant="secondary" disabled={!securityPosture?.encryptionKeyConfigured} onClick={() => void rewrapProtectedSecrets()}>Rewrap protected secrets</ClusterButton></div>
+            </section>
+          )}
+          </>)}
     </SettingsWorkspaceShell>
   );
 }

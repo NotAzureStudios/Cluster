@@ -320,6 +320,11 @@ func managedHostCommand(options launcherOptions, node string, env map[string]str
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	configureChildProcess(cmd)
 	cmd.Env = mergeEnvironment(os.Environ(), env)
+	// Backups run pg_dump, pg_restore and psql, which must match this database
+	// rather than any other PostgreSQL on the PC.
+	if tools := filepath.Join(options.root, "runtime", "postgresql", "bin"); dirExists(tools) {
+		cmd.Env = prependPath(cmd.Env, tools)
+	}
 	// Prepend in reverse so the first directory ends up first on PATH.
 	gitDirs := gitRuntimeDirectories(options.root)
 	for i := len(gitDirs) - 1; i >= 0; i-- {

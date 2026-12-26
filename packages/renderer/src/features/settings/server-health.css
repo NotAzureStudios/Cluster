@@ -37,3 +37,4 @@
 .sh-tools li > svg { flex: none; inline-size: 15px; block-size: 15px; color: var(--muted); }
 .sh-tools li > span { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
 .sh-tools b { font-size: var(--cluster-font-size-sm); font-weight: 600; }
+.sh-bars small[data-tone="warning"] { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

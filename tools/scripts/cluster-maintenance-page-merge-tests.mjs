@@ -24,6 +24,11 @@ const section = server.slice(server.indexOf('{section === "maintenance" && ('), 
 for (const part of ["<ServerUpdateControls", 'renderSectionFields("maintenance")', "Preview saved windows", "Maintenance transition preflight", "<ServerMaintenanceTools"]) {
   assert.ok(section.includes(part), `Updates & maintenance page includes ${part}`);
 }
+// What the server is doing comes first; settings are folded under it.
+assert.ok(section.indexOf("<ServerMaintenanceTools") < section.indexOf("settingsBlock("), "health is above the settings");
+assert.ok(section.indexOf("settingsBlock(") < section.indexOf('renderSectionFields("maintenance")'), "settings are folded");
+assert.equal((server.match(/settingsBlock\(/g) || []).length, 6, "five sections use it");
+assert.match(tools, /label: "Back up nightly"/, "backups that are off can be turned on where that's shown");
 for (const action of ["search-rebuild", "storage-verify", "data-integrity", "storage-lifecycle", "backup-create", "backup-verify", "restore-drill", "retry-failed", "media-reprocess", "integration-diagnostics", "collaboration-diagnostics", "database-optimize", "history-prune", "diagnostics"]) {
   assert.match(tools, new RegExp(`(?:"${action}"|\\b${action}): async \\(\\) =>`), `tool ${action} kept`);
   assert.ok(tools.includes(`key: "${action}"`), `tool ${action} is on the page`);

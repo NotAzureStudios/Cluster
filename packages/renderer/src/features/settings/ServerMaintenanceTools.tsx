@@ -11,7 +11,7 @@ import "./server-health.css";
 type Tone = "good" | "warning" | "danger";
 type Backup = { fileName: string; createdAt: string | null; reason: string; files?: Record<string, { sizeBytes?: number } | null>; evidence?: { verification?: { ok?: boolean }; restoreDrill?: { ok?: boolean } } | null; recoveryReady?: boolean };
 type Schedule = { enabled: boolean; frequency: string; scheduleTime: string; scheduleDays: string };
-type Jobs = { counts: Record<"queued" | "running" | "failed" | "deadLetter" | "succeeded", number>; pressure: { oldestQueuedAgeMs: number | null; stalledLeases: number; byQueue: Array<{ queue: string; queued: number; running: number; failed: number; deadLetter: number }> } };
+type Jobs = { counts: Record<"queued" | "running" | "failed" | "deadLetter" | "succeeded", number>; pressure: { oldestQueuedAgeMs: number | null; stalledLeases: number; byQueue: Array<{ queue: string; queued: number; running: number; failed: number; deadLetter: number }> }; stuck?: Array<{ id: string; type: string; reason: string }> };
 type Database = {
   queries: { slowQueries: number; p95Ms: number };
   postgres: { version: string; databaseBytes: number; connections: { total: number; active: number; max: number }; workload: { cacheHitRatio: number; deadlocks: number; largestDeadTableRows: number }; tables: Array<{ table: string; liveRows: number; totalBytes: number }>; migrations: { failed: number; unfinished: number } } | null;
@@ -25,7 +25,7 @@ const waited = (ms: number) => ms < 60_000 ? "under a minute" : ms < 3_600_000 ?
 const backupSize = (backup: Backup) => Object.values(backup.files || {}).reduce((sum, file) => sum + (file?.sizeBytes || 0), 0);
 
 /** Server settings → Updates & maintenance: how the server is doing, and what can be run on it. */
-export function ServerMaintenanceTools({ onOpenOperationsCenter }: { onOpenOperationsCenter?: () => void }) {
+export function ServerMaintenanceTools({ onOpenOperationsCenter, onEnableBackups }: { onOpenOperationsCenter?: () => void; onEnableBackups?: () => Promise<boolean> }) {
   const [health, setHealth] = useState<Health>({}), [busy, setBusy] = useState("");
   const [results, setResults] = useState<Record<string, { text: string; tone: Tone }>>({});
   const gone = useRef(false);
@@ -59,6 +59,7 @@ export function ServerMaintenanceTools({ onOpenOperationsCenter }: { onOpenOpera
       if (!result.ok) throw new Error(result.error || "The backup wasn't made.");
       return "Backed up.";
     },
+    "backup-nightly": async () => await onEnableBackups?.() ? "On, every night." : null,
     "backup-verify": async () => {
       const result = await post<{ ok: boolean; mismatches?: unknown[] }>(`/api/admin/backups/${encodeURIComponent(latestBackup())}/verify`);
       return result.ok ? "The latest backup is sound." : { text: `${plural(result.mismatches?.length || 0, "problem")} in the latest backup.`, tone: "danger" };
@@ -141,7 +142,7 @@ export function ServerMaintenanceTools({ onOpenOperationsCenter }: { onOpenOpera
   ];
   // The cards' own actions, kept beside what they act on.
   const card: Record<"backups" | "jobs" | "database" | "media", Array<{ key: string; label: string }>> = {
-    backups: [{ key: "backup-create", label: "Back up now" }, ...(health.backups?.length ? [{ key: "backup-verify", label: "Verify" }, { key: "restore-drill", label: "Test restore" }] : [])],
+    backups: [{ key: "backup-create", label: "Back up now" }, ...(health.schedule && !health.schedule.enabled && onEnableBackups ? [{ key: "backup-nightly", label: "Back up nightly" }] : []), ...(health.backups?.length ? [{ key: "backup-verify", label: "Verify" }, { key: "restore-drill", label: "Test restore" }] : [])],
     jobs: health.jobs && health.jobs.counts.failed + health.jobs.counts.deadLetter ? [{ key: "retry-failed", label: "Retry failed" }] : [],
     database: [{ key: "database-optimize", label: "Tune" }],
     media: health.media?.queue.some((row) => ["FAILED", "DEAD_LETTER"].includes(row.status) && row.count) ? [{ key: "media-reprocess", label: "Retry failed" }] : [],
@@ -169,7 +170,8 @@ export function ServerMaintenanceTools({ onOpenOperationsCenter }: { onOpenOpera
       <Card icon="operations" title="Jobs" ready={Boolean(jobs)} tone={failed || jobs?.pressure.stalledLeases ? "danger" : late ? "warning" : "good"}
         value={jobs ? jobs.counts.running ? `${jobs.counts.running} running` : jobs.counts.queued ? `${jobs.counts.queued} waiting` : "Idle" : ""} note={late ? `Oldest has waited ${waited(jobs!.pressure.oldestQueuedAgeMs!)}` : ""} noteTone="warning">
         {jobs ? <Facts rows={[["Waiting", jobs.counts.queued.toLocaleString()], ["Failed", failed.toLocaleString(), failed ? "danger" : undefined], ["Done", jobs.counts.succeeded.toLocaleString()]]} /> : null}
-        {jobs?.pressure.byQueue.some((row) => row.queued + row.running + row.failed + row.deadLetter) ? <ul className="sh-bars">{jobs.pressure.byQueue.filter((row) => row.queued + row.running + row.failed + row.deadLetter).slice(0, 4).map((row) => <li key={row.queue}><span>{row.queue.replace(/[-.]/g, " ")}</span><small>{[row.running ? `${row.running} running` : "", row.queued ? `${row.queued} waiting` : "", row.failed + row.deadLetter ? `${row.failed + row.deadLetter} failed` : ""].filter(Boolean).join(" · ")}</small></li>)}</ul> : null}
+        {jobs?.stuck?.length ? <ul className="sh-bars">{jobs.stuck.map((job) => <li key={job.id} title={job.reason}><span>{job.type.replace(/[-.]/g, " ")}</span><small data-tone="warning">{job.reason}</small></li>)}</ul>
+          : jobs?.pressure.byQueue.some((row) => row.queued + row.running + row.failed + row.deadLetter) ? <ul className="sh-bars">{jobs.pressure.byQueue.filter((row) => row.queued + row.running + row.failed + row.deadLetter).slice(0, 4).map((row) => <li key={row.queue}><span>{row.queue.replace(/[-.]/g, " ")}</span><small>{[row.running ? `${row.running} running` : "", row.queued ? `${row.queued} waiting` : "", row.failed + row.deadLetter ? `${row.failed + row.deadLetter} failed` : ""].filter(Boolean).join(" · ")}</small></li>)}</ul> : null}
         {actions("jobs", onOpenOperationsCenter ? <ClusterButton size="compact" variant={card.jobs.length ? "quiet" : "secondary"} onClick={onOpenOperationsCenter}>Open Jobs</ClusterButton> : null)}
       </Card>
       <Card icon="list" title="Database" ready={Boolean(database)} tone={!db || db.migrations.failed ? "danger" : db.connections.total > db.connections.max * .8 || db.workload.cacheHitRatio < .9 || (database?.queries.slowQueries || 0) > 20 ? "warning" : "good"}

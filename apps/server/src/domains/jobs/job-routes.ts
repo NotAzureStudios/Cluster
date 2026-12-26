@@ -45,6 +45,14 @@ function parseDataAggregations(value?: string) {
   });
 }
 
+/** Why a job that should have run by now hasn't. */
+export function waitingReason(job: { type: string; attempts: number; lastError: string | null; createdAt: Date; updatedAt: Date; runAfter: Date }, blockedTypes: readonly string[]) {
+  if (blockedTypes.includes(job.type)) return "Its tool is turned off";
+  if (job.lastError) return `Trying again: ${job.lastError.slice(0, 160)}`;
+  if (job.runAfter.getTime() - job.createdAt.getTime() > 10 * 60_000) return "Keeps being put back";
+  return "Never started";
+}
+
 export type BackgroundJobRouteDependencies = {
   app: FastifyInstance;
   prisma: any;
@@ -129,8 +137,13 @@ export function registerBackgroundJobRoutes(deps: BackgroundJobRouteDependencies
     const admin = await requireAdminUserForRequest(request, reply);
     if (!admin) return;
     reply.header("Cache-Control", "no-store");
-    const [counts, pressure, workspacePressure] = await Promise.all([queue.counts(true), queue.pressure(), queue.workspacePressure()]);
-    return { ok: true, counts, pressure, workspacePressure, worker: worker.snapshot() };
+    const now = Date.now();
+    const [counts, pressure, workspacePressure, waiting] = await Promise.all([queue.counts(true), queue.pressure(), queue.workspacePressure(),
+      deps.prisma.backgroundJob.findMany({ where: { status: "QUEUED", createdAt: { lt: new Date(now - 10 * 60_000) }, runAfter: { lte: new Date(now + 5 * 60_000) } }, orderBy: { createdAt: "asc" }, take: 4,
+        select: { id: true, type: true, attempts: true, lastError: true, createdAt: true, updatedAt: true, runAfter: true } })]);
+    const snapshot = worker.snapshot();
+    const stuck = waiting.map((job: any) => ({ id: job.id, type: job.type, reason: waitingReason(job, snapshot.blockedTypes) }));
+    return { ok: true, counts, pressure, workspacePressure, worker: snapshot, stuck };
   });
 
   app.get("/api/admin/operations/jobs/:jobId", async (request, reply) => {

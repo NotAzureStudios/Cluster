@@ -235,6 +235,6 @@ export function serverUpdateNotice(status: (NativeUpdateStatus & { step?: string
     return { ...base, state: "scheduled", installAt: window.active ? new Date(now).toISOString() : window.startAt };
   }
   if (status.wentBack && status.state === "recovered") return { ...base, state: "none" };
-  if (["blocked", "failed", "recovered", "unavailable", "unknown"].includes(status.state)) return { ...base, state: "attention" };
+  if (["blocked", "failed", "recovered", "unknown"].includes(status.state)) return { ...base, state: "attention" };
   return { ...base, state: "none" };
 }

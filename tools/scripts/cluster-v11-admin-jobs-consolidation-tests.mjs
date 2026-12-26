@@ -17,7 +17,7 @@ assert.equal((admin.match(/<OperationsCenterPanel \/>/g)||[]).length,1,"one Jobs
 const app=read("packages/renderer/src/features/application/ClusterApplication.tsx");
 assert.match(app, /onOpenOperationsCenter=\{\(\) => setScreen\("admin", \{ section: "jobs" \}\)\}/, "maintenance tools link to Admin Jobs");
 assert.match(app, /routeSection === "jobs"/, "Admin opens on Jobs when asked");
-assert.match(server, /<ServerMaintenanceTools onOpenOperationsCenter=\{onOpenOperationsCenter\} \/>/);
+assert.match(server, /<ServerMaintenanceTools onOpenOperationsCenter=\{onOpenOperationsCenter\} /);
 assert.match(admin, /jobsEvidenceOpen \? <OperationsEvidencePanel \/> : null/);
 assert.match(jobs, /showScheduledTasks \? <ScheduledTaskDiagnosticsPanel \/> : null/);
 assert.match(jobs, /showAdvancedAnalytics \? <ClusterDataView/);

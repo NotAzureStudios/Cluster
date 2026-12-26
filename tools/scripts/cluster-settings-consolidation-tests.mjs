@@ -27,8 +27,7 @@ check("Older Backups links open Storage", () => {
   assert.match(utility, /"cluster-server-config-section", "storage"/);
 });
 check("Storage shows the backup schedule, list and actions", () => {
-  assert.match(page, /const BACKUP_FIELD_KEYS = SERVER_CONFIG_FIELDS\.filter/);
-  assert.match(page, /section === "storage" && \(\s*<div className="server-config-contained-v241 server-config-backups-v241">/);
+  assert.match(page, /section === "storage" && settingsBlock\(renderSectionFields\("storage", MOVED_BY_STORAGE_PANEL\)\)/, "the schedule is with the other storage settings");
   assert.match(page, /runServerBackupNow/);
   assert.match(page, /section === "storage" && <AdminConfigurationTransfer \/>/);
 });

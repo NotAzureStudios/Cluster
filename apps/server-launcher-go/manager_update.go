@@ -37,6 +37,19 @@ type webServerUpdateStatus struct {
  UpdatedAt string `json:"updatedAt"`
 }
 
+// settledUpdate turns what an earlier update left behind into "installed" once
+// this release, or a newer one, is what's running, however it got here.
+func settledUpdate(state webServerUpdateStatus, installed int, release string) webServerUpdateStatus {
+	switch state.State {
+	case "verified", "unavailable", "failed", "recovered":
+	default: return state
+	}
+	about := max(state.Sequence, state.FailedSequence)
+	if about == 0 || about > installed { return state }
+	return webServerUpdateStatus{OK: true, State: "installed", Release: release, Sequence: installed,
+		Message: "Cluster " + release + " is installed and running.", UpdatedAt: state.UpdatedAt}
+}
+
 func managerIsOutside(root, program string) bool {
 	relative, err := filepath.Rel(root, program)
 	return err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(os.PathSeparator))

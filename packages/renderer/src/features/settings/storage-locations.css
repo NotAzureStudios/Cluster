@@ -36,3 +36,7 @@
 .sl-charts figure { margin: 0; min-width: 0; }
 .sl-charts figcaption { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .sl-charts figcaption b { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+/* Settings that rarely change, folded under what the server is doing. */
+.server-config-settings > summary { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.server-config-settings > .cl-disc__body { gap: var(--space-3); padding: var(--space-3) 0 0; }
