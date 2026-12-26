@@ -236,8 +236,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public Section TicketsSection { get; } = new("tickets", "Tickets", "ticket", "tickets");
     public Section RecordsSection { get; } = new("records", "My records", "id-badge-2", "myRecords");
     public Section DownloadsSection { get; } = new("downloads", "Downloads", "download", "downloads");
+    public Section SettingsSection { get; } = new("settings", "Settings", "settings", "settings");
 
-    IEnumerable<Section> AllSections => [.. Groups.SelectMany(g => g.Sections), AdminSection, TicketsSection, RecordsSection, DownloadsSection];
+    IEnumerable<Section> AllSections => [.. Groups.SelectMany(g => g.Sections), AdminSection, TicketsSection, RecordsSection, DownloadsSection, SettingsSection];
     public ObservableCollection<RepoItem> Repos { get; } = [];
     public IReadOnlyList<Page> Pages { get; } = [Page.Changes, Page.History, Page.Locks, Page.Reviews];
 
@@ -529,8 +530,27 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [RelayCommand]
     void Go(Section section)
     {
+        Select(section);
+        // Also when it's already selected: the page may have moved on inside it.
+        if (section.Route is { } route) RouteRequested?.Invoke(route);
+    }
+
+    void Select(Section section)
+    {
         foreach (var each in AllSections) each.Selected = each == section;
         Current = section;
+    }
+
+    /// <summary>Asks the web screens to open a route.</summary>
+    public event Action<string>? RouteRequested;
+
+    /// <summary>The web screens moved by themselves, so the sidebar and title follow.</summary>
+    public void FollowRoute(string route, string title)
+    {
+        if (Current is { Route: null }) return;
+        var tool = route.Split('/', '?')[0];
+        if (tool == "project") tool = "projects";
+        Select(AllSections.FirstOrDefault(s => s.Route == tool) ?? new Section("page", title, "", route));
     }
 
     [RelayCommand]

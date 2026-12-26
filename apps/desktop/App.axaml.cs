@@ -13,6 +13,8 @@ namespace Cluster.Desktop;
 public partial class App : Application
 {
     bool _quitting;
+    /// <summary>Ends the off-screen start, if Cluster opened in the tray.</summary>
+    Action? _settle;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -29,7 +31,14 @@ public partial class App : Application
             OsIntegration.Register(SaveIcon());
             var shell = new ShellViewModel(app, WorkstationHost.ForCurrentInstall());
             var window = new MainWindow { DataContext = shell };
-            desktop.MainWindow = window;
+            WindowPlacement.Restore(window, store.Window);
+            if (Program.StartHidden) StartInTray(window, app); else desktop.MainWindow = window;
+            var quit = () =>
+            {
+                _quitting = true;
+                WindowPlacement.Save(window, store);
+                desktop.Shutdown();
+            };
 
             app.WindowActive = () => window.IsVisible && window.IsActive;
             app.ShowWindow = () => Bring(window);
@@ -39,20 +48,23 @@ public partial class App : Application
             app.InstallUpdate = offer =>
             {
                 Updater.Install(offer);
-                _quitting = true;
-                desktop.Shutdown();
+                quit();
             };
 
             window.Closing += (_, e) =>
             {
                 if (_quitting) return;
                 e.Cancel = true;
+                if (store.QuitOnClose) { Dispatcher.UIThread.Post(quit); return; }
+                WindowPlacement.Save(window, store);
                 window.Hide();
                 if (store.TrayExplained) return;
                 store.TrayExplained = true;
                 OsIntegration.Notify("Cluster is still running", "It's in the tray. Quit from the tray menu.", "cluster://open/dashboard");
             };
-            var updateItem = AddTray(desktop, window, shell);
+            var (tray, updateItem) = AddTray(quit, window, shell);
+            var badge = new UnreadBadge(window, tray);
+            app.UnreadChanged += () => Dispatcher.UIThread.Post(() => badge.Show(app.Unread));
             app.Updates = new AppUpdates(Updater.ForCurrentInstall(Path.Combine(AppStore.Folder, "Updates")));
             app.Updates.Ready += offer => Dispatcher.UIThread.Post(() =>
             {
@@ -65,6 +77,8 @@ public partial class App : Application
             if (Program.Instance is { } instance)
                 instance.Received += args => Dispatcher.UIThread.Post(() =>
                 {
+                    // Windows opening it at sign-in while it's already running isn't someone asking for it.
+                    if (args.Contains(Program.HiddenArgument)) return;
                     Bring(window);
                     if (DeepLink.Find(args) is { } link) shell.OpenLink(link);
                 });
@@ -90,7 +104,44 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    NativeMenuItem AddTray(IClassicDesktopStyleApplicationLifetime desktop, Window window, ShellViewModel shell)
+    /// <summary>
+    /// Opens Cluster without showing it. The web screens only run in a window that has been
+    /// opened, and they bring the notifications, so it opens off-screen until they're up.
+    /// </summary>
+    void StartInTray(Window window, DesktopApp app)
+    {
+        var (position, inTaskbar) = (window.Position, window.ShowInTaskbar);
+        var state = window.WindowState;
+        var placed = window.WindowStartupLocation == WindowStartupLocation.Manual;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.WindowState = WindowState.Normal;
+        window.Position = new PixelPoint(-20_000, -20_000);
+        window.ShowInTaskbar = false;
+        window.ShowActivated = false;
+        _settle = () =>
+        {
+            _settle = null;
+            window.Hide();
+            window.Position = placed ? position : Middle(window);
+            window.WindowState = state;
+            window.ShowInTaskbar = inTaskbar;
+            window.ShowActivated = true;
+        };
+        var settle = () => Dispatcher.UIThread.Post(() => _settle?.Invoke());
+        app.WebOpened += settle;
+        // Signed out, or the server is slow: don't stay off-screen.
+        DispatcherTimer.RunOnce(settle, TimeSpan.FromSeconds(30));
+        window.Show();
+    }
+
+    static PixelPoint Middle(Window window)
+    {
+        if (window.Screens.Primary is not { } screen) return default;
+        var size = PixelSize.FromSize(window.ClientSize, screen.Scaling);
+        return screen.WorkingArea.CenterRect(new PixelRect(size)).Position;
+    }
+
+    (TrayIcon Tray, NativeMenuItem Update) AddTray(Action quitApp, Window window, ShellViewModel shell)
     {
         var update = new NativeMenuItem("Restart to update") { IsVisible = false };
         update.Click += (_, _) => shell.RestartToUpdateCommand.Execute(null);
@@ -101,7 +152,7 @@ public partial class App : Application
         var create = new NativeMenuItem("Quick create");
         create.Click += (_, _) => { Bring(window); shell.RunCommand("quick-create"); };
         var quit = new NativeMenuItem("Quit Cluster");
-        quit.Click += (_, _) => { _quitting = true; desktop.Shutdown(); };
+        quit.Click += (_, _) => quitApp();
         var menu = new NativeMenu();
         menu.Items.Add(open);
         menu.Items.Add(create);
@@ -112,11 +163,12 @@ public partial class App : Application
         var tray = new TrayIcon { Icon = window.Icon, ToolTipText = "Cluster", Menu = menu };
         tray.Clicked += (_, _) => Bring(window);
         TrayIcon.SetIcons(this, new TrayIcons { tray });
-        return update;
+        return (tray, update);
     }
 
-    static void Bring(Window window)
+    void Bring(Window window)
     {
+        _settle?.Invoke();
         window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();

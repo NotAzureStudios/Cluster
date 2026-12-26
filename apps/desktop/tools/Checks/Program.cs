@@ -85,11 +85,24 @@ using (var client = new Cluster.Desktop.Core.ServerClient(new Uri("https://clust
     Directory.Delete(folder, recursive: true);
 }
 
+// What the app does on this PC, and where its window was, survive a restart.
+{
+    var folder = Path.Combine(Path.GetTempPath(), $"place-{Guid.NewGuid():N}");
+    var store = Cluster.Desktop.Core.AppStore.Open(folder);
+    Check("closing keeps Cluster running unless you say otherwise", !store.QuitOnClose && store.Window is null);
+    var place = new Cluster.Desktop.Core.AppStore.WindowPlace(-1200, 40, 1280, 800, true);
+    (store.QuitOnClose, store.Window) = (true, place);
+    var again = Cluster.Desktop.Core.AppStore.Open(folder);
+    Check("this PC's settings and window place are kept", again.QuitOnClose && again.Window == place);
+    Directory.Delete(folder, recursive: true);
+}
+
 await TransferChecks.RunAsync(Check);
 await UpdateChecks.RunAsync(Check);
 
 #if WINDOWS
 if (args.Contains("--explorer")) failures += await ExplorerCheck.RunAsync(Check);
+if (Array.IndexOf(args, "--app") is >= 0 and var at && at + 1 < args.Length) await AppCheck.RunAsync(args[at + 1], Check);
 #endif
 
 Console.WriteLine(failures == 0 ? "All checks passed" : $"{failures} checks failed");

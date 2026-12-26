@@ -55,7 +55,9 @@ function writeSeen(userId: string, ids: Iterable<string>) {
 
 
 function categoryAllowed(item: DesktopInboxItem, settings: Settings, timeZone: string | null | undefined) {
-  return notificationLiveChannels(settings, item, timeZone).native;
+  // Windows shows what the page would pop up; the app skips it while it's in front.
+  const channels = notificationLiveChannels(settings, item, timeZone);
+  return channels.native || channels.toast;
 }
 
 function priorityRank(priority: DesktopInboxPriority) {

@@ -34,6 +34,7 @@ public partial class WebPane : UserControl, IWebHost
                 _shell.PropertyChanged -= OnShellChanged;
                 _shell.LinkOpened -= OnLink;
                 _shell.CommandRequested -= OnCommand;
+                _shell.RouteRequested -= OnRoute;
                 _shell.TransfersChanged -= OnTransfers;
             }
             _shell = DataContext as ShellViewModel;
@@ -46,6 +47,7 @@ public partial class WebPane : UserControl, IWebHost
                 {
                     _shell.LinkOpened += OnLink;
                     _shell.CommandRequested += OnCommand;
+                    _shell.RouteRequested += OnRoute;
                 }
             }
             UseProfile();
@@ -127,8 +129,16 @@ public partial class WebPane : UserControl, IWebHost
         else if (e.PropertyName == nameof(ShellViewModel.Offline) && _shell is { Offline: false } && _loadedFor is not null)
             // Nothing was kept on this computer yet, so the page never opened.
             _ = _web?.InvokeScript("document.getElementById('root') || location.reload()");
-        else if (e.PropertyName == nameof(ShellViewModel.Current) && FixedRoute is null && _shell?.Current?.Route is { } route && _loadedFor is not null)
-            _ = _web?.InvokeScript($"location.hash = {Js(route)}");
+    }
+
+    void OnRoute(string route)
+    {
+        if (_loadedFor is not null) _ = _web?.InvokeScript($"location.hash = {Js(route)}");
+    }
+
+    public void Follow(string route, string title)
+    {
+        if (FixedRoute is null) _shell?.FollowRoute(route, title);
     }
 
     /// <summary>Hands a link to the web app, or holds it until the app is listening.</summary>
@@ -163,7 +173,9 @@ public partial class WebPane : UserControl, IWebHost
 
         var route = FixedRoute ?? _shell.Current?.Route ?? "dashboard";
         await NavigateAsync(new Uri(server.BaseUrl, $"?embed=desktop&clusterDesktop=1#{route}"));
-        if (FixedRoute is null && _shell.TakePendingLink() is { } link) OnLink(link);
+        if (FixedRoute is not null) return;
+        if (_shell.TakePendingLink() is { } link) OnLink(link);
+        _shell.App.ReportWebOpened();
     }
 
     async Task NavigateAsync(Uri url)

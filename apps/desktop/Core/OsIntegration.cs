@@ -37,6 +37,28 @@ public static class OsIntegration
 #endif
     }
 
+    public static bool CanStartWithWindows => OperatingSystem.IsWindows();
+
+    /// <summary>Whether Cluster opens in the tray when you sign in to Windows. Task Manager's own switch counts too.</summary>
+    public static bool StartsWithWindows
+    {
+#if WINDOWS
+        get => Platform.Windows.WindowsStartup.On;
+        set => Platform.Windows.WindowsStartup.On = value;
+#else
+        get => false;
+        set { }
+#endif
+    }
+
+    /// <summary>Puts a small picture on the window's taskbar button, or takes it off.</summary>
+    public static void SetTaskbarBadge(IntPtr window, byte[]? png, string description)
+    {
+#if WINDOWS
+        Platform.Windows.TaskbarBadge.Set(window, png, description);
+#endif
+    }
+
     public static IGlobalShortcuts? CreateShortcuts() =>
 #if WINDOWS
         new Platform.Windows.WindowsShortcuts();

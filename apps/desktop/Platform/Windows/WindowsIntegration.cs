@@ -35,6 +35,7 @@ static class WindowsIntegration
             if (File.Exists(iconPath)) app.SetValue("IconUri", iconPath);
         }
         SetCurrentProcessExplicitAppUserModelID(OsIntegration.AppId);
+        WindowsStartup.FollowThisCopy();
     }
 
     public static bool Notify(string title, string? body, string link)
@@ -44,6 +45,74 @@ static class WindowsIntegration
         xml.LoadXml($"<toast activationType=\"protocol\" launch=\"{SecurityElement.Escape(link)}\"><visual><binding template=\"ToastGeneric\"><text>{SecurityElement.Escape(title)}</text>{text}</binding></visual></toast>");
         ToastNotificationManager.CreateToastNotifier(OsIntegration.AppId).Show(new ToastNotification(xml));
         return true;
+    }
+}
+
+/// <summary>Opening Cluster in the tray at sign-in, for this Windows user only.</summary>
+static class WindowsStartup
+{
+    const string Name = "ClusterDesktop";
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    // Where Task Manager and Settings keep their own on/off for the same entry.
+    const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    static string Command => $"\"{Environment.ProcessPath}\" --hidden";
+
+    public static bool On
+    {
+        get
+        {
+            using var run = Registry.CurrentUser.OpenSubKey(RunKey);
+            if (run?.GetValue(Name) is not string) return false;
+            using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey);
+            return approved?.GetValue(Name) is not byte[] { Length: > 0 } state || (state[0] & 1) == 0;
+        }
+        set
+        {
+            using var run = Registry.CurrentUser.CreateSubKey(RunKey);
+            using var approved = Registry.CurrentUser.CreateSubKey(ApprovedKey);
+            approved.DeleteValue(Name, throwOnMissingValue: false);
+            if (value) run.SetValue(Name, Command); else run.DeleteValue(Name, throwOnMissingValue: false);
+        }
+    }
+
+    /// <summary>A moved or reinstalled Cluster takes its startup entry along.</summary>
+    public static void FollowThisCopy()
+    {
+        using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        if (run?.GetValue(Name) is string saved && saved != Command) run.SetValue(Name, Command);
+    }
+}
+
+/// <summary>The picture on the taskbar button (ITaskbarList3), called directly because the app is built without COM support.</summary>
+static unsafe class TaskbarBadge
+{
+    static readonly Guid TaskbarList = new("56FDF344-FD6D-11d0-958A-006097C9A090");
+    static readonly Guid TaskbarList3 = new("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF");
+    const int HrInit = 3, SetOverlayIcon = 18;
+
+    [DllImport("ole32.dll")]
+    static extern int CoCreateInstance(in Guid type, IntPtr outer, uint context, in Guid wanted, out IntPtr instance);
+    [DllImport("user32.dll")]
+    static extern IntPtr CreateIconFromResourceEx(byte[] data, uint size, bool icon, uint version, int width, int height, uint flags);
+    [DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr icon);
+
+    static IntPtr _list;
+
+    public static void Set(IntPtr window, byte[]? png, string description)
+    {
+        if (window == IntPtr.Zero) return;
+        if (_list == IntPtr.Zero)
+        {
+            if (CoCreateInstance(TaskbarList, IntPtr.Zero, 1, TaskbarList3, out _list) < 0) { _list = IntPtr.Zero; return; }
+            ((delegate* unmanaged[Stdcall]<IntPtr, int>)(*(void***)_list)[HrInit])(_list);
+        }
+        var icon = png is null ? IntPtr.Zero : CreateIconFromResourceEx(png, (uint)png.Length, true, 0x00030000, 0, 0, 0);
+        fixed (char* text = description)
+            ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, char*, int>)(*(void***)_list)[SetOverlayIcon])(_list, window, icon, text);
+        // The taskbar keeps its own copy.
+        if (icon != IntPtr.Zero) DestroyIcon(icon);
     }
 }
 

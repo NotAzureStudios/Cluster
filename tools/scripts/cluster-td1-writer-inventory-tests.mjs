@@ -51,7 +51,6 @@ check('normal Account Settings sends original server fingerprint; narrow clients
  assert(route.includes('body.expectedFingerprint !== preferencesFingerprint(fresh)'));
  assert(route.includes('preferencesFingerprint(updated)'));
  assert(account.includes('expectedFingerprint: preferencesFingerprintRef.current'));
- assert(read('packages/renderer/src/features/desktop/DesktopWorkspacePage.tsx').includes('preferences: next'));
 });
 check('Project inheritance remains allowlisted and version-checked, not a second Studio settings table',()=>{
  const service=read('apps/server/src/domains/admin/project-tool-settings.ts');

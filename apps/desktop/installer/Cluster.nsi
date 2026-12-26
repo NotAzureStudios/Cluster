@@ -103,5 +103,6 @@ Section "Uninstall"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   DeleteRegKey HKCU "Software\Classes\cluster"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ClusterDesktop"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\NotAzureStudios.Cluster.Desktop"
 SectionEnd

@@ -124,7 +124,7 @@ await check('Account Settings passes original read fingerprint, refreshes after 
   assert(ui.includes('expectedFingerprint: preferencesFingerprintRef.current'));
   assert(ui.includes('if (!preferenceMutation.queued) preferencesFingerprintRef.current = preferenceResult.fingerprint'));
   assert(ui.includes('force: true, signal: controller.signal'));
-  const beforeCatch=ui.slice(ui.indexOf('async function save()'),ui.indexOf('async function checkDesktopServer'));
+  const beforeCatch=ui.slice(ui.indexOf('async function save()'),ui.indexOf('function restorePreferences'));
   assert(beforeCatch.indexOf('await clearOfflineDraft(accountDraftKey)') < beforeCatch.indexOf('} catch (error)'));
   assert(!beforeCatch.slice(beforeCatch.indexOf('} catch (error)')).includes('clearOfflineDraft'));
 });

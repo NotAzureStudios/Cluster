@@ -9,6 +9,9 @@ public static class Program
     internal static SingleInstance? Instance { get; private set; }
     /// <summary>The cluster:// link Cluster was opened with, if any.</summary>
     internal static string? StartupLink { get; private set; }
+    /// <summary>Opened by Windows at sign-in: stay in the tray.</summary>
+    internal const string HiddenArgument = "--hidden";
+    internal static bool StartHidden { get; private set; }
     internal static CrashReports? Crashes { get; private set; }
 
     [STAThread]
@@ -17,6 +20,7 @@ public static class Program
         Instance = SingleInstance.Claim(args);
         if (Instance is null) return 0;
         StartupLink = DeepLink.Find(args);
+        StartHidden = args.Contains(HiddenArgument) && StartupLink is null;
         Crashes = CrashReports.Start(Path.Combine(AppStore.Folder, "Crashes"));
         try
         {

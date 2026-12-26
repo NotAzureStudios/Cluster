@@ -78,6 +78,6 @@ check('web and desktop call canonical clock with member timezone',()=>{
 check('mandatory critical security remains interruptive in taskbar even for old silent policies',()=>{
   const taskbar=file('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx');
   assert.match(taskbar,/notificationLiveChannels\(settings, item, user.timezone\)\.toast/);
-  assert.match(file('packages/renderer/src/features/notifications/desktop-notification-sync.ts'),/notificationLiveChannels\(settings, item, timeZone\)\.native/);
+  assert.match(file('packages/renderer/src/features/notifications/desktop-notification-sync.ts'),/notificationLiveChannels\(settings, item, timeZone\)/);
 });
 console.log(`${n}/${n} G27 P60 notification timezone/policy checks passed`);

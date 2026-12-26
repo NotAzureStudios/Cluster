@@ -22,6 +22,23 @@ public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts, Cras
     public Action<UpdateOffer> InstallUpdate { get; set; } = _ => { };
     public AppUpdates Updates { get; set; } = new(null);
 
+    /// <summary>The web screens are open, so notifications and the unread count are arriving.</summary>
+    public event Action? WebOpened;
+    public void ReportWebOpened() => WebOpened?.Invoke();
+
+    /// <summary>Unread notifications, shown on the taskbar and tray icons.</summary>
+    public int Unread
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            UnreadChanged?.Invoke();
+        }
+    }
+    public event Action? UnreadChanged;
+
     public bool ShortcutsOn
     {
         get => Store.ShortcutsOn && Shortcuts is not null;

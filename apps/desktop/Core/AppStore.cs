@@ -8,6 +8,8 @@ namespace Cluster.Desktop.Core;
 public sealed partial class AppStore
 {
     public sealed record Server(string Url, string Name);
+    /// <summary>Where the window was, in screen pixels, and its size when not maximized.</summary>
+    public sealed record WindowPlace(int X, int Y, double Width, double Height, bool Maximized);
 
     internal sealed class State
     {
@@ -26,6 +28,8 @@ public sealed partial class AppStore
         public bool ShortcutsOff { get; set; }
         /// <summary>Whether you've been told that closing the window keeps Cluster in the tray.</summary>
         public bool TrayExplained { get; set; }
+        public bool QuitOnClose { get; set; }
+        public WindowPlace? Window { get; set; }
     }
 
     readonly string _path;
@@ -55,6 +59,9 @@ public sealed partial class AppStore
     public bool NotificationsOn { get => !_state.NotificationsOff; set { _state.NotificationsOff = !value; Save(); } }
     public bool ShortcutsOn { get => !_state.ShortcutsOff; set { _state.ShortcutsOff = !value; Save(); } }
     public bool TrayExplained { get => _state.TrayExplained; set { _state.TrayExplained = value; Save(); } }
+    /// <summary>Whether closing the window ends Cluster instead of keeping it in the tray.</summary>
+    public bool QuitOnClose { get => _state.QuitOnClose; set { _state.QuitOnClose = value; Save(); } }
+    public WindowPlace? Window { get => _state.Window; set { if (_state.Window == value) return; _state.Window = value; Save(); } }
     public IReadOnlyList<Server> Servers => _state.Servers;
     public Server? LastServer => _state.Servers.FirstOrDefault(s => s.Url == _state.LastServer) ?? _state.Servers.FirstOrDefault();
 

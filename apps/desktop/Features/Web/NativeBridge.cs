@@ -17,6 +17,8 @@ public interface IWebHost
     void Back();
     void Forward();
     void Reload();
+    /// <summary>The page moved to another screen by itself.</summary>
+    void Follow(string route, string title);
 }
 
 /// <summary>
@@ -45,7 +47,7 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         "shortcut.global.setEnabled", "workspace.recent", "transfer.list", "transfer.status", "transfer.claim", "transfer.download",
         "transfer.uploadProjectFile", "transfer.pause", "transfer.resume", "transfer.retry", "transfer.cancel", "transfer.remove", "transfer.retryAll",
         "transfer.open", "transfer.reveal", "diagnostics.startup", "diagnostics.preview", "diagnostics.export",
-        "app.status", "app.update.check", "app.update.install", "app.reveal", "unreal.plugin.reveal",
+        "app.status", "app.settings", "app.settings.set", "app.badge", "app.route", "app.update.check", "app.update.install", "app.reveal", "unreal.plugin.reveal",
     ];
 
     static readonly HashSet<string> AssetRoles = ["source", "derived", "proxy", "export", "reference", "deliverable"];
@@ -95,6 +97,19 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
                 if (app.Updates.Offer is not { } offer) throw new BridgeException("UPDATE_NOT_READY", "There's no update ready to install.");
                 await Dispatcher.UIThread.InvokeAsync(() => app.InstallUpdate(offer));
                 return new JsonObject { ["restarting"] = true };
+            case "app.settings": return Settings();
+            case "app.settings.set":
+                if (r.Flag("startWithWindows") is { } start) OsIntegration.StartsWithWindows = start;
+                if (r.Flag("quitOnClose") is { } quit) app.Store.QuitOnClose = quit;
+                if (r.Flag("notifications") is { } notifications) app.Store.NotificationsOn = notifications;
+                if (r.Flag("shortcuts") is { } shortcuts) app.ShortcutsOn = shortcuts;
+                return Settings();
+            case "app.route":
+                if (r.Get("route", 512) is { } shown && DeepLink.SafeRoute(shown)) host.Follow(shown, r.Get("title", 80) ?? "Cluster");
+                return Ok();
+            case "app.badge":
+                app.Unread = r.Payload["count"] is JsonValue count && count.TryGetValue<int>(out var unread) ? Math.Clamp(unread, 0, 100_000) : 0;
+                return Ok();
             case "app.reveal": Launch(AppContext.BaseDirectory.TrimEnd('\\', '/'), reveal: false); return Ok();
             case "unreal.plugin.reveal": return await RevealUnrealPluginAsync(r);
             case "session.status": return new JsonObject { ["ready"] = shell.SignedIn };
@@ -244,6 +259,13 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
             ["update"] = updates.Offer is { } offer ? new JsonObject { ["version"] = offer.Version } : null,
         };
     }
+
+    /// <summary>This PC's own settings, for Settings → Desktop.</summary>
+    JsonObject Settings() => new()
+    {
+        ["startWithWindows"] = OsIntegration.CanStartWithWindows ? OsIntegration.StartsWithWindows : null, ["quitOnClose"] = app.Store.QuitOnClose,
+        ["notifications"] = OsIntegration.NotificationsSupported ? app.Store.NotificationsOn : null, ["shortcuts"] = Shortcuts(),
+    };
 
     TransferQueue Queue() => shell.Transfers ?? throw new BridgeException("TRANSFER_SESSION_REQUIRED", "Sign in before transferring files.");
     CrashReports Crashes() => app.Crashes ?? throw new BridgeException("NOT_AVAILABLE", "Crash reports are off in this build.");

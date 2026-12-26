@@ -499,6 +499,9 @@ export default function App() {
   }, [user?.id, screen, projectId, boardId, whiteboardId]);
   // Right-clicking empty space, on every screen.
   useEffect(() => {
+    if (desktopHost && user?.id && !resourceWindow) void import("../../core/desktop").then((native) => native.reportDesktopRoute(currentNavigationRoute, screenLabel(screen)));
+  }, [desktopHost, user?.id, resourceWindow, currentNavigationRoute]);
+  useEffect(() => {
     if (!user || resourceWindow) return;
     return setPageMenu(() => applicationPageMenu({ user: previewUser || user, enabled: (flag) => (appSettings as Record<string, unknown>)[flag] !== false, onSearch: () => setCommandOpen(true), onCreate: () => setQuickCreateOpen(true) }));
   });
@@ -1734,7 +1737,7 @@ export default function App() {
             onOpenTime={() => setScreen("scheduler")}
           />
         )}
-        {screen === "desktop" && <LazyDesktopWorkspacePage serverSettings={appSettings} />}
+        {screen === "desktop" && <LazyDesktopWorkspacePage />}
         {screen === "transfers" && <LazyTransfersPage />}
         {screen === "myRecords" && <LazyMyRecordsPage section={routeSection} onSectionChange={(section) => { if (section !== routeSection) void setScreen("myRecords", { section }); }} />}
         {screen === "downloads" && <LazyDownloadsPage />}

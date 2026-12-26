@@ -10,7 +10,7 @@ import { confirmCluster } from "../../components/cluster-dialog-service";
 import { API_URL, api, apiErrorPresentation, createDeviceProofRotationPayload, currentDeviceProofKeyFingerprint, mutateApi, promotePendingDeviceProofKey, queryApi, recoverPendingDeviceProofKey } from "../../core/api";
 import { clearOfflineDraft, readOfflineDraft, saveOfflineDraft } from "../../core/offline-storage";
 import { accessibilityPreferenceDefaults } from "../../core/accessibility-preferences";
-import { applyDesktopPreferences, connectDesktopServer, getClusterRuntimeInfo, getDesktopServerUrl, requestDesktopNotificationPermission, testDesktopServerConnection } from "../../core/desktop";
+import { getClusterRuntimeInfo, requestDesktopNotificationPermission } from "../../core/desktop";
 import { compactDateTime } from "../../core/date-time";
 import { weekdayOrder } from "../../core/date-time-preferences";
 import { CLOCK_FORMAT_LABELS, CLOCK_FORMATS, WEEK_START_LABELS, WEEK_START_PREFERENCES } from "@cluster/shared";
@@ -41,7 +41,7 @@ import { normalizedNotificationCategoryDelivery } from "../notifications/notific
 import { SettingsLoadingState } from "../../components/LoadingState";
 import { AccountAccessibilitySettingsSection } from "./AccountAccessibilitySettingsSection";
 import { DevicePerformanceSettingsSection } from "./DevicePerformanceSettingsSection";
-import { DesktopDevicePackagesPanel } from "./DesktopDevicePackagesPanel";
+import { DesktopSettingsPanel } from "../desktop/DesktopSettings";
 import { RequestErrorState } from "../../components/RequestState";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../people/people-utils";
@@ -240,9 +240,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const runtimeInfo = useMemo(() => getClusterRuntimeInfo(), []);
   /* Every Desktop control needs the native shell, so the page only exists in the desktop app. */
   const isDesktopApp = runtimeInfo.kind === "desktop";
-  const [desktopServerUrl, setDesktopServerUrl] = useState(runtimeInfo.serverUrl || "");
-  const [desktopConnectionStatus, setDesktopConnectionStatus] = useState("");
-  const [desktopConnectionBusy, setDesktopConnectionBusy] = useState(false);
   const securityRequestsRef = useRef(new AccountRequestAuthority(currentUser.id));
   // Update synchronously with the render so an old response cannot beat effect cleanup.
   securityRequestsRef.current.switchOwner(currentUser.id);
@@ -415,11 +412,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           notificationCategoryDelivery: { activity: "toast", mentions: "toast", approvals: "toast", delivery: "toast", qa: "toast", schedule: "toast", work: "toast", system: "toast" },
           notificationQuietHoursBehavior: "critical-only",
           notificationDiscordDelivery: "action-required",
-          desktopLaunchAtStartup: false,
-          desktopMinimizeToTray: true,
-          desktopCloseBehavior: "ask",
           desktopNotificationDelivery: "both",
-          desktopOpenExternalLinksInBrowser: true,
           ...preferenceResult.preferences,
           userAutoSaveDrafts: true,
         };
@@ -486,12 +479,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
     void loadMfaStatus();
     return () => securityRequestsRef.current.invalidateAll();
   }, [currentUser.id]);
-  useEffect(() => {
-    if (runtimeInfo.kind !== "desktop") return;
-    void getDesktopServerUrl().then((value) => {
-      if (value) setDesktopServerUrl(value);
-    });
-  }, [runtimeInfo.kind]);
   useEffect(() => { setProfileAvatarUrl(currentUser.avatarUrl || null); }, [currentUser.avatarUrl]);
 
   async function uploadProfileAvatar(event: ChangeEvent<HTMLInputElement>) {
@@ -873,25 +860,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       }
     } finally {
       if (accountSaveGateRef.current === ticket) { accountSaveGateRef.current = null; setSaving(false); }
-    }
-  }
-  async function checkDesktopServer(connect: boolean) {
-    if (runtimeInfo.kind !== "desktop") return;
-    setDesktopConnectionBusy(true);
-    setDesktopConnectionStatus(connect ? "Connecting to server..." : "Testing server connection...");
-    try {
-      const result = connect
-        ? await connectDesktopServer(desktopServerUrl)
-        : await testDesktopServerConnection(desktopServerUrl);
-      setDesktopConnectionStatus(
-        result.ok
-          ? `Connected${result.version ? ` · Cluster ${result.version}` : ""}${Number.isFinite(result.latencyMs) ? ` · ${result.latencyMs} ms` : ""}`
-          : result.message,
-      );
-    } catch (error) {
-      setDesktopConnectionStatus(error instanceof Error ? error.message : "Server connection failed.");
-    } finally {
-      setDesktopConnectionBusy(false);
     }
   }
   const saveRef = useRef(save);
@@ -1592,7 +1560,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
             <div className="settings-section-v092 notification-settings-v261">
               <div className="settings-panel-head-v092">
                 <h2>Notifications</h2>
-                <ClusterButton type="button"
+                {isDesktopApp ? null : <ClusterButton type="button"
                   variant="secondary"
                   onClick={async () => {
                     const granted = await requestDesktopNotificationPermission();
@@ -1601,7 +1569,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   }}
                 >
                   Enable native alerts on this device
-                </ClusterButton>
+                </ClusterButton>}
               </div>
               <div className="settings-card-grid-v092">
                 <div className="settings-card-v092">
@@ -1614,7 +1582,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                       <span><strong>In-app inbox</strong><small>Toast, Native push, Both, and Silent all retain a durable inbox item.</small></span><b>Core</b>
                     </div>
                     <div className="notification-delivery-row-v473">
-                      <span><strong>Native alerts</strong><small>Categories using Native push or Both require permission on each device.</small></span><b>{settings.browserNotifications ? "Ready" : "Permission needed"}</b>
+                      <span><strong>Native alerts</strong><small>Categories using Native push or Both require permission on each device.</small></span><b>{isDesktopApp ? "In Settings → Desktop" : settings.browserNotifications ? "Ready" : "Permission needed"}</b>
                     </div>
                     <div className="notification-delivery-row-v473 ct-corner-row">
                       <span><strong>Toast position</strong><small>Where pop-up notifications appear.</small></span>
@@ -1870,67 +1838,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
               <div className="settings-panel-head-v092">
                 <h2>Desktop</h2>
               </div>
-              <div className="desktop-runtime-card-v261">
-                <div>
-                  <strong>{`Cluster Desktop · ${runtimeInfo.platform}`}</strong>
-                  <span>{runtimeInfo.appVersion ? `Version ${runtimeInfo.appVersion}` : "Native shell"}</span>
-                </div>
-                <b data-ready="true">Connected</b>
-              </div>
               <div className="settings-card-grid-v092">
-                <div className="settings-card-v092 span-2 desktop-server-card-v264">
-                  <div className="settings-card-head-v092">
-                    <h3>Cluster server</h3>
-                    <span>This device</span>
-                  </div>
-                  <p className="muted tight">Use the Host web address, not the private API port.</p>
-                  <div className="desktop-server-controls-v264">
-                    <div className="field">
-                      <label>Server URL</label>
-                      <ClusterInput
-                        type="url"
-                        value={desktopServerUrl}
-                        onChange={(event) => setDesktopServerUrl(event.target.value)}
-                        placeholder="http://192.168.1.50:3000"
-                        disabled={desktopConnectionBusy}
-                      />
-                    </div>
-                    <ClusterButton variant="secondary" type="button" disabled={desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(false)}>Test</ClusterButton>
-                    <ClusterButton variant="primary" type="button" disabled={desktopConnectionBusy || !desktopServerUrl.trim()} onClick={() => void checkDesktopServer(true)}>Connect</ClusterButton>
-                  </div>
-                  {desktopConnectionStatus && <p className="desktop-connection-status-v264" role="status">{desktopConnectionStatus}</p>}
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Startup</h3>
-                    <span>{settings.desktopLaunchAtStartup ? "Enabled" : "Manual"}</span>
-                  </div>
-                  <div className="toggle-grid compact-toggle-grid-v092">
-                    <label className="tool-check">
-                      <ClusterInput type="checkbox" checked={settings.desktopLaunchAtStartup ?? false} onChange={(e) => patch("desktopLaunchAtStartup", e.target.checked)} /> Launch Cluster when the device starts
-                    </label>
-                    <label className="tool-check">
-                      <ClusterInput type="checkbox" checked={settings.desktopMinimizeToTray ?? true} onChange={(e) => patch("desktopMinimizeToTray", e.target.checked)} /> Keep Cluster available in the system tray
-                    </label>
-                  </div>
-                </div>
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Window behavior</h3>
-                    <span>{settings.desktopCloseBehavior || "ask"}</span>
-                  </div>
-                  <div className="field">
-                    <label>When the window closes</label>
-                    <ClusterNativeSelect value={settings.desktopCloseBehavior || "ask"} onChange={(e) => patch("desktopCloseBehavior", e.target.value as Settings["desktopCloseBehavior"])}>
-                      <option value="ask">Ask each time</option>
-                      <option value="minimize">Keep running in tray</option>
-                      <option value="quit">Quit Cluster</option>
-                    </ClusterNativeSelect>
-                  </div>
-                  <label className="tool-check">
-                    <ClusterInput type="checkbox" checked={settings.desktopOpenExternalLinksInBrowser ?? true} onChange={(e) => patch("desktopOpenExternalLinksInBrowser", e.target.checked)} /> Open external links in the system browser
-                  </label>
-                </div>
+                <DesktopSettingsPanel />
                 <div className="settings-card-v092 span-2 sync-settings-card-v311">
                   <div className="settings-card-head-v092">
                     <div>
@@ -1940,7 +1849,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
                   </div>
                   <SyncSettingsPanel />
                 </div>
-                <DesktopDevicePackagesPanel available runtimePlatform={String(runtimeInfo.platform || "windows")} />
               </div>
             </div>
           )}

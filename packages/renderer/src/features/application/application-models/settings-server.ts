@@ -270,11 +270,7 @@ export type Settings = {
   notificationQuietHoursBehavior?: "silent" | "critical-only" | "normal";
   notificationDiscordDelivery?: "off" | "mentions" | "action-required" | "all";
   themePreference?: AppTheme;
-  desktopLaunchAtStartup?: boolean;
-  desktopMinimizeToTray?: boolean;
-  desktopCloseBehavior?: "ask" | "minimize" | "quit";
   desktopNotificationDelivery?: "native" | "in-app" | "both";
-  desktopOpenExternalLinksInBrowser?: boolean;
   desktopLibraryMountEnabled?: boolean;
   desktopLibraryMountLayout?: "unified" | "separate";
   desktopLibraryMountOrganization?: "servers" | "libraries";

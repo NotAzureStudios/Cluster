@@ -25,7 +25,6 @@ const CONTROLS: readonly ClusterSettingsSearchEntry<SettingsSection>[] = [
   { id: "shortcut", label: "Keyboard shortcuts", section: "navigation", keywords: "hotkeys command palette" },
   { id: "accessibility", label: "Accessibility: text size, contrast, focus and targets", section: "appearance", keywords: "font contrast target size focus reduced motion transparency status colors", targetId: "appearance-accessibility-v1" },
   { id: "desktop-startup", label: "Desktop startup and tray", section: "desktop", keywords: "launch at login close minimize notification device" },
-  { id: "desktop-server", label: "Desktop server connection", section: "desktop", keywords: "host endpoint url" },
 ];
 
 export const ACCOUNT_SETTINGS_SEARCH_ENTRIES: readonly ClusterSettingsSearchEntry<SettingsSection>[] = [

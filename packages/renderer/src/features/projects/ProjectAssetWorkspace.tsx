@@ -1,7 +1,7 @@
 import { ClusterNativeSelect, ClusterInput } from "../../components/ClusterNativeControls";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterEmptyState } from "../../components/ClusterEmptyState";
 import { ClusterResizableSplit } from "../../components/ClusterResizableSplit";
@@ -10,7 +10,7 @@ import { useUnsavedChangesGuard } from "../../components/useUnsavedChangesGuard"
 import { ClusterRecoveryNotice } from "../../components/ClusterContextActions";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { api, API_URL, uploadApi } from "../../core/api";
-import { captureNativeScreen, onNativeFilesystemDrop, pickNativeFiles, uploadNativeProjectFile, type ClusterNativeLocalHandle } from "../../core/desktop";
+import { getClusterRuntimeInfo, pickNativeFiles, uploadNativeProjectFile, type ClusterNativeLocalHandle } from "../../core/desktop";
 import { formatRelativeTime } from "../../core/format";
 import type { Project, ProjectFile, User } from "../application/application-models";
 import { ProjectSectionHeader, ProjectSectionStatus } from "./ProjectWorkspacePrimitives";
@@ -213,8 +213,6 @@ export function ProjectAssetWorkspace({ project, currentUser, canContribute, can
       window.removeEventListener("popstate", syncDeepLink);
     };
   }, [project.id]);
-  useEffect(() => { const unsubscribe = onNativeFilesystemDrop((event) => { void queueNativeHandles(event.items, "drop"); }); return () => { unsubscribe(); }; }, [project.id, canContribute, uploadAsVersion, selectedId, selected?.revision, uploadCollection, uploadRole]);
-
   useEffect(() => {
     setVerifyResult(null);
     setCompareId("");
@@ -232,10 +230,8 @@ export function ProjectAssetWorkspace({ project, currentUser, canContribute, can
     finally { setLoadingMore(false); }
   }
 
-  async function uploadBrowserFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file || !canContribute) return;
+  async function uploadFile(file: File) {
+    if (!canContribute) return;
     setBusy(true); setMessage(`Uploading ${file.name}…`);
     try {
       const result = await uploadApi<ProjectFile>(`/api/projects/${project.id}/files`, {
@@ -256,12 +252,12 @@ export function ProjectAssetWorkspace({ project, currentUser, canContribute, can
     finally { setBusy(false); }
   }
 
-  async function queueNativeHandles(handles: readonly ClusterNativeLocalHandle[], source: "picker" | "drop") {
+  async function queueNativeHandles(handles: readonly ClusterNativeLocalHandle[]) {
     const files = handles.filter((handle) => handle.kind === "file").slice(0, 16);
-    if (!files.length) { if (source === "picker") setMessage(""); return; }
-    if (!canContribute) { setMessage("You do not have permission to add dropped files to this project."); return; }
+    if (!files.length) { setMessage(""); return; }
+    if (!canContribute) { setMessage("You can't add files to this project."); return; }
     setBusy(true);
-    setMessage(source === "drop" ? `Validating ${files.length} dropped file${files.length === 1 ? "" : "s"} through the Desktop transfer pipeline…` : "Adding files to the resumable Desktop queue…");
+    setMessage(`Adding ${files.length} file${files.length === 1 ? "" : "s"}…`);
     try {
       for (const handle of files) {
         await uploadNativeProjectFile(handle.handle, {
@@ -271,34 +267,18 @@ export function ProjectAssetWorkspace({ project, currentUser, canContribute, can
           derivedFromId: uploadAsVersion && selected ? selected.id : null,
         });
       }
-      setMessage(`${files.length} file${files.length === 1 ? "" : "s"} added to the resumable Desktop transfer queue. Native paths remain opaque; the server still performs the normal verified upload/finalization checks.`);
+      setMessage(`${files.length} file${files.length === 1 ? "" : "s"} uploading. Progress is in Transfers.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Native resumable upload is unavailable."); }
     finally { setBusy(false); }
   }
 
-
-  async function captureDesktop(mode: "screen" | "window") {
-    if (!canContribute) return;
-    setBusy(true);
-    setMessage(mode === "window" ? "Capturing the active Cluster window…" : "Capturing the current screen…");
-    try {
-      const capture = await captureNativeScreen({ mode });
-      await queueNativeHandles([capture], "picker");
-      setMessage(`${mode === "window" ? "Window" : "Screen"} capture added to the resumable Desktop upload queue.`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Desktop capture failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function uploadDesktopResumable() {
     if (!canContribute) return;
-    setBusy(true); setMessage("Choose files for the resumable Desktop queue…");
+    setBusy(true); setMessage("");
     try {
       const handles = await pickNativeFiles({ title: "Add project assets", multiple: true });
       setBusy(false);
-      await queueNativeHandles(handles, "picker");
+      await queueNativeHandles(handles);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Native resumable upload is unavailable."); setBusy(false); }
   }
 
@@ -407,7 +387,7 @@ export function ProjectAssetWorkspace({ project, currentUser, canContribute, can
     <ProjectSectionHeader eyebrow="Project assets" title="Files & asset management" description="Versioned, searchable project files with server-assigned versions, duplicate detection, lineage, integrity checks, recoverable archives, safe previews, and resumable Desktop ingest." metrics={[
       { label: "Assets", value: payload.summary.total }, { label: "Storage", value: bytesToSize(payload.summary.bytes) }, { label: "Collections", value: payload.collections.length },
       { label: "Duplicates", value: payload.summary.duplicates, tone: payload.summary.duplicates ? "warning" : "neutral" }, { label: "Locked", value: payload.summary.locked, tone: payload.summary.locked ? "warning" : "neutral" },
-    ]} actions={<div className="project-asset-actions-v495"><ClusterFileButton label={uploadAsVersion && selected ? "Upload next version" : "Upload file"} size="compact" variant="secondary" disabled={!canContribute || busy} onChange={uploadBrowserFile} /><ClusterButton size="compact" variant="quiet" disabled={!canContribute || busy} onClick={() => void uploadDesktopResumable()}>Desktop resumable</ClusterButton><ClusterButton size="compact" variant="quiet" disabled={!canContribute || busy} onClick={() => void captureDesktop("screen")}>Capture screen</ClusterButton><ClusterButton size="compact" variant="quiet" disabled={!canContribute || busy} onClick={() => void captureDesktop("window")}>Capture window</ClusterButton>{canManage ? <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void runIntegrityCheck()}>Check storage</ClusterButton> : null}</div>} />
+    ]} actions={<div className="project-asset-actions-v495"><ClusterFileButton label={uploadAsVersion && selected ? "Upload next version" : "Upload file"} size="compact" variant="secondary" disabled={!canContribute || busy} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void uploadFile(file); }} />{getClusterRuntimeInfo().kind === "desktop" ? <ClusterButton size="compact" variant="quiet" disabled={!canContribute || busy} onClick={() => void uploadDesktopResumable()}>Upload in background</ClusterButton> : null}{canManage ? <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => void runIntegrityCheck()}>Check storage</ClusterButton> : null}</div>} />
     {message ? <ProjectSectionStatus tone={/failed|error|unavailable|locked|missing|mismatch|review/i.test(message) ? "danger" : "good"}>{message}</ProjectSectionStatus> : null}
     {lastArchivedAsset ? <ClusterRecoveryNotice message={`${lastArchivedAsset.title} archived.`} onAction={undoArchive} onDismiss={() => setLastArchivedAsset(null)} /> : null}
 

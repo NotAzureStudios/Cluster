@@ -208,6 +208,9 @@
                   <Button Classes="nav" Classes.selected="{Binding DownloadsSection.Selected}" IsVisible="{Binding DownloadsSection.Visible}" Click="CloseUserMenu" Command="{Binding GoCommand}" CommandParameter="{Binding DownloadsSection}">
                     <StackPanel Orientation="Horizontal" Spacing="9"><ui:Icon Kind="{Binding DownloadsSection.Icon}" /><TextBlock Text="{Binding DownloadsSection.Label}" VerticalAlignment="Center" /></StackPanel>
                   </Button>
+                  <Button Classes="nav" Classes.selected="{Binding SettingsSection.Selected}" Click="CloseUserMenu" Command="{Binding GoCommand}" CommandParameter="{Binding SettingsSection}">
+                    <StackPanel Orientation="Horizontal" Spacing="9"><ui:Icon Kind="{Binding SettingsSection.Icon}" /><TextBlock Text="{Binding SettingsSection.Label}" VerticalAlignment="Center" /></StackPanel>
+                  </Button>
                   <Border Classes="divider" Margin="0,4" />
                   <Button Classes="nav" Click="CloseUserMenu" Command="{Binding SignOutCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="9"><ui:Icon Kind="logout" /><TextBlock Text="Sign out" VerticalAlignment="Center" /></StackPanel>

@@ -77,6 +77,6 @@ check('Inbox, taskbar and Desktop use shared project and live channel helpers',(
  const desktop=file('packages/renderer/src/features/notifications/desktop-notification-sync.ts');
  assert.match(inbox,/return notificationProjectAllowed\(user, item.projectId, item.category, item.priority\)/);
  assert.match(taskbar,/return notificationLiveChannels\(settings, item, user.timezone\)\.toast/);
- assert.match(desktop,/return notificationLiveChannels\(settings, item, timeZone\)\.native/);
+ assert.match(desktop,/notificationLiveChannels\(settings, item, timeZone\)/);
 });
 console.log(`${n}/${n} G27 P61 shared notification delivery checks passed`);

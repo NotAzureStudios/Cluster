@@ -147,6 +147,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
   const [replying, setReplying] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [dropping, setDropping] = useState(false);
   const [shared, setShared] = useState<ChatObject[]>([]);
   const [browsing, setBrowsing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
@@ -199,7 +200,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
     setItems([...value.messages, ...items]);
     setMore(value.more);
   }
-  function addFiles(list: FileList | null) {
+  function addFiles(list: FileList | File[] | null) {
     const picked = Array.from(list || []).filter((file) => ACCEPT.split(",").includes(file.type));
     setError(picked.length < (list?.length || 0) ? "Only pictures and videos can be sent." : "");
     setFiles([...files, ...picked].slice(0, MAX_FILES));
@@ -269,7 +270,11 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
     rows.push({ day, message, first });
   });
 
-  return <section className="chat__room">
+  const takesFiles = !basic && !editing;
+  return <section className="chat__room" data-drop={dropping || undefined}
+    onDragOver={(event) => { if (!takesFiles || !event.dataTransfer.types.includes("Files")) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDropping(true); }}
+    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
+    onDrop={(event) => { setDropping(false); if (!takesFiles || !event.dataTransfer.files.length) return; event.preventDefault(); addFiles(event.dataTransfer.files); }}>
     <header className="chat__head">
       {conversation ? <ConversationMark conversation={conversation} /> : null}
       <div><h2>{conversation?.title || "Conversation"}</h2>{conversation?.kind === "group" ? <span>{conversation.people.length + 1} people</span> : basic ? <span>Text only</span> : null}</div>

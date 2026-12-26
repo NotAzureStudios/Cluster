@@ -76,6 +76,12 @@ jobs:
         run: |
           # Development builds are 0.0.0: they never update themselves.
           & tools/scripts/build-desktop-windows.ps1 -Out $env:RUNNER_TEMP -Version 0.0.0 -Packages (Join-Path $env:RUNNER_TEMP 'packages')
+      - name: Run the built app
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          dotnet run --project apps/desktop/tools/Checks -c Release -f net10.0-windows10.0.19041.0 -- --app (Join-Path $env:RUNNER_TEMP 'Cluster/Cluster.exe').Replace('/', '\')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cluster-desktop-preview-${{ github.sha }}

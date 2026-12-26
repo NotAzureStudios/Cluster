@@ -144,6 +144,10 @@ export type ClusterNativeCapability =
   | "unreal.plugin.remove"
   | "unreal.plugin.settings"
   | "app.status"
+  | "app.settings"
+  | "app.settings.set"
+  | "app.badge"
+  | "app.route"
   | "app.update.check"
   | "app.update.install"
   | "app.reveal"
@@ -608,6 +612,7 @@ export function installNativeCapabilityTransport() {
       const result = await requestNativeCapability<{ shown?: boolean }>("notification.show", payload);
       return Boolean(result?.shown);
     },
+    setBadgeCount: async (count) => { await requestNativeCapability("app.badge", { count }); },
     showConnection: async () => { await requestNativeCapability("window.serverProfiles"); },
     reloadApp: async () => { await requestNativeCapability("window.reload"); },
     openWorkspaceWindow: async (route, title) => {
@@ -826,35 +831,12 @@ export async function readNativeClipboardText(purpose = "use clipboard text in C
   return requestNativeCapability<ClusterNativeClipboardRead>("clipboard.readText", { purpose });
 }
 
-export async function getNativeLibraryMountStatus() {
-  return requestNativeCapability<ClusterNativeLibraryMountStatus>("library.mount.status");
-}
-
 export async function getNativeSessionStatus() {
   return requestNativeCapability<{ ready: boolean }>("session.status");
 }
 export async function claimNativeSession(code: string) {
   return requestNativeCapability<{ accepted?: boolean }>("session.claim", { code });
 }
-export async function startNativeLibraryMount(options: { layout: "unified" | "separate"; organization: "servers" | "libraries"; location?: string }) {
-  return requestNativeCapability<ClusterNativeLibraryMountStatus>("library.mount.start", options);
-}
-export async function stopNativeLibraryMount() {
-  return requestNativeCapability<ClusterNativeLibraryMountStatus>("library.mount.stop");
-}
-export async function refreshNativeLibraryMount() {
-  return requestNativeCapability<{ accepted?: boolean }>("library.mount.refresh");
-}
-export async function clearNativeLibraryMountCache() {
-  return requestNativeCapability<{ cleared?: boolean }>("library.mount.clearCache");
-}
-export async function getNativeGlobalShortcutStatus() {
-  return requestNativeCapability<ClusterNativeGlobalShortcutStatus>("shortcut.global.status");
-}
-export async function setNativeGlobalShortcutsEnabled(enabled: boolean) {
-  return requestNativeCapability<ClusterNativeGlobalShortcutStatus>("shortcut.global.setEnabled", { enabled });
-}
-
 export async function writeNativeClipboardText(text: string) {
   const result = await requestNativeCapability<{ written?: boolean }>("clipboard.writeText", { text });
   return Boolean(result?.written);
@@ -1309,26 +1291,15 @@ export async function removeNativeTransfer(transferId: string) { return requestN
 export async function retryAllNativeTransfers() { return requestNativeCapability("transfer.retryAll"); }
 export async function openNativeTransferResult(transferId: string) { return requestNativeCapability("transfer.open", { transferId }); }
 export async function revealNativeTransferResult(transferId: string) { return requestNativeCapability("transfer.reveal", { transferId }); }
-export async function getNativeStartupDiagnostics() { return requestNativeCapability<ClusterNativeStartupDiagnostics>("diagnostics.startup"); }
-export async function prepareNativeDiagnosticsPreview() { return requestNativeCapability<ClusterNativeDiagnosticPreview>("diagnostics.preview"); }
-export async function exportNativeDiagnosticsPreview(input: { previewId: string; sha256: string; destinationHandle: string }) {
-  return requestNativeCapability<{ written: boolean; sha256: string; sizeBytes: number }>("diagnostics.export", input);
-}
 export function subscribeNativeTransfers(listener: (event: ClusterDesktopTransferEvent) => void) {
   installNativeCapabilityTransport();
   nativeTransferListeners.add(listener);
   return () => { nativeTransferListeners.delete(listener); };
 }
 
-export async function getNativeWidgetLibraryStatus() { return requestNativeCapability<ClusterNativeWidgetLibraryStatus>("widget.library.status"); }
-export async function rescanNativeWidgetLibrary() { return requestNativeCapability<ClusterNativeWidgetLibraryStatus>("widget.library.rescan"); }
-export async function openNativeWidgetLibrary() { return requestNativeCapability<{ opened?: boolean }>("widget.library.open"); }
-export async function installNativeWidget(handle: string) { return requestNativeCapability<ClusterNativeWidgetLibraryStatus>("widget.library.install", { handle }); }
-export async function removeNativeWidget(id: string) { return requestNativeCapability<ClusterNativeWidgetLibraryStatus>("widget.library.remove", { id }); }
 export async function getNativeKioskStatus() { return requestNativeCapability<ClusterNativeKioskStatus>("window.kiosk.status"); }
 export async function setNativeKioskMode(enabled: boolean, sessionMode?: "signed-in" | "signed-out") { return requestNativeCapability<ClusterNativeKioskStatus>("window.kiosk.set", { enabled, ...(sessionMode ? { sessionMode } : {}) }); }
 
-export async function openNativeAppSettings() { return requestNativeCapability("window.appSettings"); }
 export async function openNativeServerProfiles() { return requestNativeCapability("window.serverProfiles"); }
 export async function reloadNativeRenderer() { return requestNativeCapability("window.reload"); }
 
@@ -1368,6 +1339,17 @@ export function initializeDesktopRuntime() {
   return runtime;
 }
 
+/** This PC's settings, kept by the desktop app. null: not available on this system. */
+export type DesktopSettings = { startWithWindows: boolean | null; quitOnClose: boolean; notifications: boolean | null; shortcuts: ClusterNativeGlobalShortcutStatus };
+export const getDesktopSettings = () => requestNativeCapability<DesktopSettings>("app.settings");
+export const setDesktopSettings = (next: { startWithWindows?: boolean; quitOnClose?: boolean; notifications?: boolean; shortcuts?: boolean }) =>
+  requestNativeCapability<DesktopSettings>("app.settings.set", next);
+
+/** Tells the desktop app which screen is open, so its sidebar and title follow. */
+export function reportDesktopRoute(route: string, title: string) {
+  if (desktopHintActive()) void requestNativeCapability("app.route", { route: route.split("?")[0], title }).catch(() => undefined);
+}
+
 export async function setDesktopBadge(count: number) {
   try {
     await window.clusterDesktop?.setBadgeCount?.(Math.max(0, Math.floor(count)));
@@ -1403,24 +1385,6 @@ export async function showDesktopNotification(payload: { title: string; body?: s
   return true;
 }
 
-export async function getDesktopServerUrl() {
-  return window.clusterDesktop?.getServerUrl?.() || window.clusterDesktop?.serverUrl || "";
-}
-
-export async function testDesktopServerConnection(url?: string) {
-  if (!window.clusterDesktop?.testServerConnection) {
-    return { ok: false, url: url || "", message: "Server connection controls are available in the desktop app." } satisfies ClusterDesktopHealthResult;
-  }
-  return window.clusterDesktop.testServerConnection(url);
-}
-
-export async function connectDesktopServer(url: string) {
-  if (!window.clusterDesktop?.connectServer) {
-    return { ok: false, url, message: "Server connection controls are available in the desktop app." } satisfies ClusterDesktopHealthResult;
-  }
-  return window.clusterDesktop.connectServer(url);
-}
-
 export async function getDesktopRuntimeStatus() {
   return window.clusterDesktop?.getRuntimeStatus?.();
 }
@@ -1428,25 +1392,6 @@ export async function getDesktopRuntimeStatus() {
 export async function getDesktopOfflineCacheStatus() {
   return window.clusterDesktop?.getOfflineCacheStatus?.();
 }
-
-export async function applyDesktopPreferences(preferences: {
-  desktopLaunchAtStartup?: boolean;
-  desktopMinimizeToTray?: boolean;
-  desktopCloseBehavior?: ClusterDesktopCloseBehavior;
-  desktopOpenExternalLinksInBrowser?: boolean;
-}) {
-  const bridge = window.clusterDesktop;
-  if (!bridge) return;
-  try {
-    if (preferences.desktopLaunchAtStartup !== undefined) await bridge.setLaunchAtStartup?.(preferences.desktopLaunchAtStartup);
-    if (preferences.desktopMinimizeToTray !== undefined) await bridge.setMinimizeToTray?.(preferences.desktopMinimizeToTray);
-    if (preferences.desktopCloseBehavior) await bridge.setCloseBehavior?.(preferences.desktopCloseBehavior);
-    if (preferences.desktopOpenExternalLinksInBrowser !== undefined) await bridge.setOpenExternalLinksInBrowser?.(preferences.desktopOpenExternalLinksInBrowser);
-  } catch {
-    // Account preferences remain saved if an operating-system control is unavailable.
-  }
-}
-
 
 export async function getDesktopUpdateState() {
   return window.clusterDesktop?.getUpdateState?.();

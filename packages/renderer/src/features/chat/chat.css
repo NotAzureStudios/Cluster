@@ -261,3 +261,5 @@
 .chat__readers b { flex: 1; min-width: 0; overflow: hidden; font-size: .8rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .chat__readers time { color: var(--muted); font-size: .7rem; }
 @media (max-width: 700px) { .chat__waiting-facts > :not(time) { display: none; } }
+
+.chat__room[data-drop] { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 12px; }

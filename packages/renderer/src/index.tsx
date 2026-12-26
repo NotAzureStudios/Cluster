@@ -25,6 +25,7 @@ function initializeRendererRuntime(host: ClusterRendererHost) {
   installGlobalClientIncidentHandlers();
   installStaleChunkRecovery();
   installClockPreference();
+  ignoreStrayFileDrops();
   if (host === "desktop") {
     void import("./core/desktop").then((desktop) => {
       desktop.installNativeCapabilityTransport();
@@ -32,6 +33,15 @@ function initializeRendererRuntime(host: ClusterRendererHost) {
       desktop.installDesktopDeepLinkRouting();
     }).catch(() => undefined);
   }
+}
+
+/** A file let go outside a drop area would otherwise replace the page. */
+function ignoreStrayFileDrops() {
+  for (const type of ["dragover", "drop"] as const) window.addEventListener(type, (event) => {
+    if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "none";
+  });
 }
 
 /** Inside the Cluster desktop app, whose own sidebar replaces the web one. */

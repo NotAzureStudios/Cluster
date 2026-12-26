@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { invalidateApiQueries, queryApi } from "../../core/api";
 import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh";
 import { localId } from "../../core/storage";
-import { getNativeRecentWorkspaces, openNativeAppSettings, openNativeServerProfiles, reloadNativeRenderer, type ClusterNativeRecentWorkspace } from "../../core/desktop";
+import { getNativeRecentWorkspaces, openNativeServerProfiles, reloadNativeRenderer, type ClusterNativeRecentWorkspace } from "../../core/desktop";
 import { copyClusterText } from "../../core/clipboard";
 import { createClusterCommandInvocation } from "./cluster-command-invocation";
 import { reauthorizeSearchActivation } from "./fresh-search-activation";
@@ -545,7 +545,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         ...(desktopHost
           ? [
               { key: "desktop-open-current-window", title: "Open current workspace in a new window", detail: "Detach the current project, Board, Whiteboard, or production workspace", keywords: ["detach", "window", "multi window"], group: "desktop" as const, kind: "action" as const, action: () => openCurrentWorkInDesktopWindow(undefined, document.title) },
-              { key: "desktop-app-settings", title: "Desktop app settings", detail: "Open native Cluster Desktop preferences · Ctrl+,", keywords: ["preferences"], group: "desktop" as const, kind: "action" as const, action: () => openNativeAppSettings() },
+              { key: "desktop-app-settings", title: "Desktop settings", detail: "Start with Windows, tray, notifications and shortcuts on this PC", keywords: ["preferences", "startup", "tray"], group: "desktop" as const, kind: "action" as const, action: () => { window.location.hash = "settings/desktop"; } },
               { key: "desktop-server-profiles", title: "Manage desktop servers", detail: "Switch or manage isolated server profiles · Ctrl+Shift+P", keywords: ["people", "connections"], group: "desktop" as const, kind: "action" as const, action: () => openNativeServerProfiles() },
               { key: "desktop-reload", title: "Reload desktop workspace", detail: "Reload the shared renderer · Ctrl+R", keywords: ["refresh"], group: "desktop" as const, kind: "action" as const, action: () => reloadNativeRenderer() },
             ]

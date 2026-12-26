@@ -60,7 +60,7 @@ test('Project resource windows propagate false through switcher, Board, and Whit
   }
 });
 test('Palette Desktop operations return native outcomes into existing command invocation', () => {
-  for (const action of ['openCurrentWorkInDesktopWindow', 'openNativeAppSettings', 'openNativeServerProfiles', 'reloadNativeRenderer']) {
+  for (const action of ['openCurrentWorkInDesktopWindow', 'openNativeServerProfiles', 'reloadNativeRenderer']) {
     assert.match(palette, new RegExp('action: \\(\\) => '+action+'\\('));
     assert.doesNotMatch(palette, new RegExp('void '+action+'\\('));
   }

@@ -24,7 +24,7 @@ import { PresenceAvatar } from "../../../components/PresenceAvatar";
 import { useDesktopNotificationSync } from "../../notifications/desktop-notification-sync";
 import { isMandatorySecurityNotification } from "../../notifications/notification-mandatory-security";
 import { notificationLiveChannels } from "../../notifications/notification-live-channels";
-import { NOTIFICATION_CATEGORY_DETAILS, hasNativeNotificationDelivery, notificationCategoryEnabled, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
+import { NOTIFICATION_CATEGORY_DETAILS, notificationCategoryEnabled, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
 import { playClusterNotificationSound } from "../../../core/cluster-sounds";
 import { notificationWorkNavigation } from "../../notifications/notification-navigation";
 import { CLUSTER_LIVE_NOTIFICATION_EVENT, CLUSTER_NOTIFICATION_READ_STATE_EVENT } from "../../notifications/notification-events";
@@ -87,7 +87,7 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
   const accountContextLabel = [user.department?.trim(), primaryStudioTeam?.name?.trim()].filter(Boolean).join(" · ");
   const desktopShell = typeof window !== "undefined" && (new URLSearchParams(window.location.search).get("clusterDesktop") === "1" || /ClusterDesktop\//i.test(window.navigator.userAgent));
   const detachableWorkspaceRoute = desktopWorkspaceRouteFromCurrentLocation(currentRoute);
-  useDesktopNotificationSync({ enabled: desktopShell && canSeeNotifications && settings.browserNotifications === true && hasNativeNotificationDelivery(settings), user, settings });
+  useDesktopNotificationSync({ enabled: desktopShell && canSeeNotifications, user, settings });
   useEffect(() => {
     const handleMouseHistory = (event: MouseEvent) => {
       if (event.button === 3) {
