@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLinkedLibraryItem } from "../library/library-linked-items";
-import { FormItemModal } from "../forms/FormEditor";
+import { FormWindow } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { PaletteStrip } from "../palettes/PaletteStrip";
@@ -139,7 +139,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
   if (!project.libraryFolderId) return <p className="pv-empty">This project has no Library folder.</p>;
 
   return <>
-    {formOpenId ? <FormItemModal formId={formOpenId} onClose={() => { setFormOpenId(null); void load(); }} /> : null}
+    {formOpenId ? <FormWindow formId={formOpenId} onClose={() => { setFormOpenId(null); void load(); }} /> : null}
     {noteId ? <NoteWindow id={noteId.id} canEdit={canContribute} autoFocusTitle={noteId.fresh} closeLabel="Back to project"
       onDelete={() => { setNoteId(null); void load(); }} onClose={() => { setNoteId(null); void load(); }} /> : null}
     {paletteId ? <PaletteWindow id={paletteId} closeLabel="Back to project" onDelete={() => { setPaletteId(null); invalidatePalettes(); }} onClose={() => { setPaletteId(null); invalidatePalettes(); }} /> : null}

@@ -4,7 +4,7 @@ import { rememberedSession } from "../../core/offline-session";
 import { canUseTool } from "../../core/permissions";
 import { ClusterButton } from "../../components/ClusterButton";
 import { LoginScreen, type AuthConfig } from "../auth/AuthScreens";
-import { FormItemModal } from "../forms/FormEditor";
+import { FormWindow } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { applyPortalTheme } from "../portal/portal-theme";
@@ -59,6 +59,6 @@ export default function OpenItemPage({ initialContext }: { initialContext: Porta
   if (!item) return null;
   if (item.type === "note") return <NoteWindow id={item.id} canEdit={canEdit} closeLabel="Library" onClose={leave} onDelete={leave} />;
   if (item.type === "palette") return <PaletteWindow id={item.id} closeLabel="Library" onClose={leave} onDelete={leave} />;
-  if (item.type === "form" && item.originRef) return <FormItemModal formId={item.originRef} onClose={leave} />;
-  return <LibraryViewerModal item={item} onClose={leave} />;
+  if (item.type === "form" && item.originRef) return <FormWindow formId={item.originRef} closeLabel="Library" onClose={leave} />;
+  return <LibraryViewerModal item={item} ownTab onClose={leave} />;
 }

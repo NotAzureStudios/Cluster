@@ -354,6 +354,8 @@ function formatViewerBytes(value: number) {
 }
 
 export interface LibraryViewerModalProps {
+  /** Fills the browser tab it was opened in. */
+  ownTab?: boolean;
   item: LibraryItem | null;
   items?: LibraryItem[];
   onSelect?: (item: LibraryItem) => void;
@@ -366,7 +368,7 @@ export interface LibraryViewerModalProps {
   total?: number;
 }
 
-export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrevious, onNext, hasPrevious = false, hasNext = false, position, total }: LibraryViewerModalProps) {
+export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrevious, onNext, hasPrevious = false, hasNext = false, position, total, ownTab = false }: LibraryViewerModalProps) {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -411,7 +413,7 @@ export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrev
   if (!item) return null;
   const externalLink = item.previewKind === "external" && Boolean(item.externalUrl);
   const controls: LibraryPreviewControls = { shortcutsEnabled: !externalLink, onPrevious, onNext, hasPrevious, hasNext, onShortcutHelp: () => setShowShortcuts((value) => !value) };
-  return <ClusterModal open onClose={onClose} backdropClassName="library-viewer-backdrop-v217" className={`library-viewer-v270${externalLink ? " is-external-v529" : ""}${contextOpen ? " context-open-v11" : ""}`} ariaLabel={`Preview ${item.title}`}>
+  return <ClusterModal open onClose={onClose} backdropClassName="library-viewer-backdrop-v217" className={`library-viewer-v270${externalLink ? " is-external-v529" : ""}${contextOpen ? " context-open-v11" : ""}${ownTab ? " is-own-tab" : ""}`} ariaLabel={`Preview ${item.title}`}>
       {sharing ? <ShareDialog itemId={item.id} onClose={() => setSharing(false)} /> : null}
       <header className="library-viewer-toolbar-v217">
         <div className="library-viewer-title-v218"><LibraryIcon name={itemIconName(item)} size={22} /><strong>{item.title}</strong><em>{[item.extension?.toUpperCase() || item.mimeGroup || item.type, item.sizeBytes ? formatViewerBytes(item.sizeBytes) : "", position && total ? `${position} of ${total}` : ""].filter(Boolean).join(" · ")}</em></div>

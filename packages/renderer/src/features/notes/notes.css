@@ -293,3 +293,15 @@ input.note-media__caption:placeholder-shown { opacity: 0; }
   .pj-notes__bar .shd__button span, .pj-notes__bar .pj-notes__comments:is([title^="Print"], [aria-label^="Version"]) { display: none; }
   .pj-notes__bar .shd__button { min-width: 40px; padding: 0; }
 }
+
+/* Full screen: the paper is the whole screen, and the bars step aside while you type. */
+.pj-notes__doc[data-full] { position: fixed; inset: 0; z-index: 950; border-radius: 0; background: var(--note-paper); box-shadow: none; }
+.pj-notes__doc[data-full] :is(.pj-notes__bar, .pj-notes__ribbon, .pj-notes__status) { background: transparent; box-shadow: none; transition: opacity .25s ease; }
+.pj-notes__doc[data-full] .pj-notes__page { min-height: 100%; padding-top: 40px; background: none; box-shadow: none; }
+.pj-notes__doc[data-full] :is(.pj-notes__outline, .pj-notes__rail) { transition: opacity .25s ease; }
+.pj-notes__doc[data-full][data-quiet] { cursor: none; }
+.pj-notes__doc[data-full][data-quiet] .pj-notes__live { cursor: none; }
+.pj-notes__doc[data-full][data-quiet] :is(.pj-notes__bar, .pj-notes__ribbon, .pj-notes__status, .pj-notes__outline) { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .pj-notes__doc[data-full] * { transition: none !important; } }
+/* Edge to edge: no space kept for a scrollbar, no rounded corners. */
+.library-note-window.library-note-window.library-note-window { scrollbar-gutter: auto; border-radius: 0 !important; }

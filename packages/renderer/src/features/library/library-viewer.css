@@ -30,3 +30,6 @@
 .library-viewer-v270 .library-viewer-body-v217 { padding: 0; }
 /* The Library's own shortcut guide covers playback and file navigation. */
 .library-viewer-v270 .library-viewer-host-tools .cluster-viewer-shortcuts-button { display: none; }
+
+/* In a tab of its own the file has the whole tab. */
+.library-viewer-v270.is-own-tab.is-own-tab { width: 100dvw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; }

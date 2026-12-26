@@ -29,7 +29,7 @@ import { createPacketWorkflowGate } from "./packet-workflow-gate";
 import { ClusterSearchField } from "../../components/ClusterSearchField";
 import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { NoteDocument } from "../notes/NoteDocument";
-import { FormItemModal } from "../forms/FormEditor";
+import { FormWindow } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "../library/library-linked-items";
 import { LibraryDropZone } from "../projects/ProjectOverviewWorkbench";
 import "../notes/notes.css";
@@ -1048,7 +1048,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
       total={visibleItems.length || undefined}
     />}
 
-    {formOpenId ? <FormItemModal formId={formOpenId} onClose={() => { setFormOpenId(null); if (activePacket) void loadPacket(activePacket.id, true); }} /> : null}
+    {formOpenId ? <FormWindow formId={formOpenId} onClose={() => { setFormOpenId(null); if (activePacket) void loadPacket(activePacket.id, true); }} /> : null}
     {knowledgeView === "packets" && publishOpen && activePacket?.canAuthor && <ClusterModal open onClose={() => { if (!publicationPending) setPublishOpen(false); }} className="modal-card packet-create-modal-v248 pk-modal" ariaLabel={`Publish ${activePacket.title}`}>
       <header><div><h2>Publish</h2><span className="muted">{publicationPreview ? `${publicationPreview.sourceCount} items` : previewPending ? "Checking…" : ""}</span></div><ClusterButton type="button" variant="quiet" size="compact" aria-label="Close" disabled={publicationPending} onClick={() => setPublishOpen(false)}><ClusterIcon name="close" /></ClusterButton></header>
       <p className="muted">Recipients get copies to download, never the original Library files.</p>

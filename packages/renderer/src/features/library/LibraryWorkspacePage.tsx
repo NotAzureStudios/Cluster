@@ -16,7 +16,7 @@ import { openItemInNewTab } from "./open-item";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { PaletteStrip } from "../palettes/PaletteStrip";
 import { invalidatePalettes } from "../palettes/palette-store";
-import { FormItemModal } from "../forms/FormEditor";
+import { FormWindow } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "./library-linked-items";
 import { downloadNative, exportClo, importClo } from "./library-clo-client";
 import { ApiError, api, mutateApi, queryApi, setApiQueryData, uploadApi } from "../../core/api";
@@ -2355,7 +2355,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         <ClusterButton type="button" variant="primary" disabled={renameBusy || !renamePreview || !renamePreview.changedCount} onClick={() => void applyBulkRename()}>Apply reviewed names</ClusterButton>
       </div>
     </ClusterModal>}
-    {formOpenId ? <FormItemModal formId={formOpenId} targetSubmissionId={formSubmissionTarget} onClose={() => { setFormOpenId(null); setFormSubmissionTarget(null); void loadWorkspace(true, true); }} /> : null}
+    {formOpenId ? <FormWindow formId={formOpenId} targetSubmissionId={formSubmissionTarget} onClose={() => { setFormOpenId(null); setFormSubmissionTarget(null); void loadWorkspace(true, true); }} /> : null}
     {convertSource ? <ConvertDialog source={convertSource} onClose={() => setConvertSource(null)} onConverted={() => void loadWorkspace(true, true, true)}
       onOpen={(output) => { setConvertSource(null); void api<LibraryItem>(`/api/library/${encodeURIComponent(output.id)}`).then((item) => selectItem(item)).catch(() => undefined); }} /> : null}
     {duplicatesOpen ? <LibraryDuplicatesDialog onClose={() => setDuplicatesOpen(false)} onOpen={(item) => { setDuplicatesOpen(false); void selectItem(item); }} onChanged={() => void loadWorkspace(true, true)} /> : null}

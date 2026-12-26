@@ -26,6 +26,7 @@ import { showClusterMenu } from "../../components/cluster-menu-service";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { ShareButton } from "../sharing/ShareDialog";
 import { uploadToShare, useShareStream, type ShareRole } from "../sharing/share-client";
+import { useNoteFullscreen } from "./use-note-fullscreen";
 import { NoteCommentList, NoteMargin, type CommentActions, type NoteCard } from "./NoteComments";
 import { outsideComments, studioComments, type NoteAnchor, type NoteThread } from "./note-comments";
 import "./notes.css";
@@ -63,7 +64,8 @@ const SLASH_ITEMS: SlashItem[] = [
 ];
 
 type NoteVersion = { id: string; versionNumber: number; title: string; body?: string | null; createdAt: string; actorId?: string | null; actorName?: string | null };
-const ZOOMS = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
+const ZOOMS = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const PAGE_WIDTH = 816;
 const when = (value: string) => new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 type NoteEvent = { seq?: number; op?: TextOp | null; title?: string; style?: NoteStyle; clientId?: string; resync?: boolean };
@@ -118,6 +120,9 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [outline, setOutline] = useState(() => { try { return localStorage.getItem("cluster:note-outline") === "1"; } catch { return false; } });
   const [zoom, setZoom] = useState(() => { try { return Math.min(2, Math.max(0.5, Number(localStorage.getItem("cluster:note-zoom")) || 1)); } catch { return 1; } });
   const [preview, setPreview] = useState<NoteVersion | null>(null);
+  const article = useRef<HTMLElement | null>(null);
+  const canvas = useRef<HTMLDivElement | null>(null);
+  const { full, scale, toggle: toggleFull } = useNoteFullscreen(article, menu !== null);
   const [fonts, setFonts] = useState<{ folderId: string | null; fonts: LibraryFont[] }>({ folderId: null, fonts: [] });
   const [fontBusy, setFontBusy] = useState("");
   const [customColor, setCustomColor] = useState("#57c1ff");
@@ -779,18 +784,24 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       ] },
       { id: "link", label: "Link…", icon: "link", onSelect: () => void addLink() },
     ] as ClusterActionMenuItem[] : []),
+    { id: "full", label: full ? "Leave full screen" : "Full screen", icon: full ? "minimize" : "fullscreen", shortcut: "Mod+Shift+F", separatorBefore: true, onSelect: toggleFull },
     { id: "select-all", label: "Select all", icon: "check", shortcut: "Mod+A", separatorBefore: true, onSelect: inEditor((editor) => editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 0, editor.state.doc.content.size)))) },
     ];
   };
 
   const counts = editorState ? documentCounts(editorState.doc) : { words: 0, characters: 0 };
   const headings = editorState && outline ? documentOutline(editorState.doc) : [];
-  const zoomIndex = ZOOMS.indexOf(zoom);
+  const smaller = [...ZOOMS].reverse().find((value) => value < zoom - .001), larger = ZOOMS.find((value) => value > zoom + .001);
+  /** The page as wide as the window, up to twice its size. */
+  function fitWidth() {
+    const room = (canvas.current?.clientWidth || PAGE_WIDTH) - 48;
+    changeZoom(Math.min(2, Math.max(.75, Math.floor(room / PAGE_WIDTH / (full ? scale : 1) * 100) / 100)));
+  }
   const sideButton = (key: "history", icon: string, label: string) => <button type="button" className="pj-notes__comments" title={label} aria-label={label} aria-pressed={side === key} onClick={() => setSide(side === key ? null : key)}><LibraryIcon set="tabler" name={icon} /></button>;
 
-  return <article className={`pj-notes__doc ${className}`.trim()} data-note-id={id} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px`, "--note-zoom": zoom } as CSSProperties}>
+  return <article ref={article} className={`pj-notes__doc ${className}`.trim()} data-note-id={id} data-full={full || undefined} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px`, "--note-zoom": full ? zoom * scale : zoom } as CSSProperties}>
     <header className="pj-notes__bar">
-      {onClose ? <ClusterIconButton size="compact" className={closeIcon === "close" ? undefined : "pj-notes__back"} label={closeLabel} onClick={onClose}><ClusterIcon name={closeIcon} /></ClusterIconButton> : null}
+      {onClose && !full ? <ClusterIconButton size="compact" className={closeIcon === "close" ? undefined : "pj-notes__back"} label={closeLabel} onClick={onClose}><ClusterIcon name={closeIcon} /></ClusterIconButton> : null}
       <div className="pj-notes__title">{doc ? <ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); view.current?.focus(); } }} /> : null}</div>
       <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
@@ -801,7 +812,8 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         <ClusterIcon name="comment" />{openCards.length ? <b>{openCards.length}</b> : null}
       </button> : null}
       {!outside || outside.canDownload ? <button type="button" className="pj-notes__comments" title="Print or save as PDF" aria-label="Print" onClick={print}><LibraryIcon set="tabler" name="printer" /></button> : null}
-      {canEdit && onDelete && doc ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
+      <button type="button" className="pj-notes__comments" title={full ? "Leave full screen (Esc)" : "Full screen (Ctrl+Shift+F)"} aria-label={full ? "Leave full screen" : "Full screen"} aria-pressed={full} onClick={toggleFull}><ClusterIcon name={full ? "minimize" : "fullscreen"} /></button>
+      {canEdit && onDelete && doc && !full ? <ClusterButton size="compact" variant={confirmDelete ? "danger" : "quiet"} onClick={() => void remove()} onBlur={() => setConfirmDelete(false)} aria-label="Move note to Trash">{confirmDelete ? "Move to Trash?" : <ClusterIcon name="trash" />}</ClusterButton> : null}
       {canEdit && !outside ? <ShareButton itemId={id} /> : null}
     </header>
       {canWrite && !preview ? <div className="pj-notes__ribbon"><div className="pj-notes__tools" aria-label="Formatting" data-suggesting={suggesting || undefined}>
@@ -900,7 +912,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
         {headings.length ? headings.map((heading) => <button key={heading.pos} type="button" data-level={heading.level} onClick={() => { const editor = view.current; if (!editor) return; editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, Math.min(heading.pos + 1, editor.state.doc.content.size))).scrollIntoView()); editor.focus(); }}>{heading.text}</button>)
           : <p>Headings show here.</p>}
       </nav> : null}
-      <div className="pj-notes__canvas">
+      <div ref={canvas} className="pj-notes__canvas">
         {preview ? <div className="pj-notes__preview-bar" role="status">
           <LibraryIcon set="tabler" name="history" />
           <span>{when(preview.createdAt)}{preview.actorName ? ` · ${preview.actorName}` : ""}</span>
@@ -913,7 +925,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <div ref={host} className="pj-notes__editor-host" hidden={Boolean(preview)} />
           </>}
         </div>
-        {!preview && !railOpen && (openCards.length || pendingAnchor) ? <div ref={margin} className="pj-notes__margin"><NoteMargin cards={openCards} active={activeCard} onActive={(key) => setActiveCard(key)} draft={pendingAnchor} onDraftDone={endDraft} tops={() => { const tops = cardTops(); return tops; }} measure={`${zoom}|${outline}|${body.current.length}|${editorState?.doc.content.size}`} people={people} actions={commentActions} canSettle={canEdit} canResolveAll={canEdit || !outside} /></div> : null}
+        {!preview && !railOpen && !(full && !pendingAnchor) && (openCards.length || pendingAnchor) ? <div ref={margin} className="pj-notes__margin"><NoteMargin cards={openCards} active={activeCard} onActive={(key) => setActiveCard(key)} draft={pendingAnchor} onDraftDone={endDraft} tops={() => { const tops = cardTops(); return tops; }} measure={`${zoom}|${full}|${outline}|${body.current.length}|${editorState?.doc.content.size}`} people={people} actions={commentActions} canSettle={canEdit} canResolveAll={canEdit || !outside} /></div> : null}
       </div>
       <aside className="pj-notes__rail" hidden={!side} aria-label={side === "history" ? "Version history" : "Comments"}>
         {side === "history" ? <div className="pj-notes__history">
@@ -935,9 +947,10 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       <span>{counts.characters.toLocaleString()} characters</span>
       <span>{Math.max(1, Math.round(counts.words / 200))} min read</span>
       <span className="pj-notes__zoom">
-        <button type="button" aria-label="Zoom out" disabled={zoomIndex <= 0} onClick={() => changeZoom(ZOOMS[Math.max(0, zoomIndex - 1)] ?? 1)}><LibraryIcon set="tabler" name="minus" /></button>
+        <button type="button" aria-label="Zoom out" disabled={!smaller} onClick={() => changeZoom(smaller || zoom)}><LibraryIcon set="tabler" name="minus" /></button>
         <button type="button" className="pj-notes__zoom-value" title="Reset zoom" onClick={() => changeZoom(1)}>{Math.round(zoom * 100)}%</button>
-        <button type="button" aria-label="Zoom in" disabled={zoomIndex >= ZOOMS.length - 1} onClick={() => changeZoom(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndex + 1)] ?? 1)}><LibraryIcon set="tabler" name="plus" /></button>
+        <button type="button" aria-label="Zoom in" disabled={!larger} onClick={() => changeZoom(larger || zoom)}><LibraryIcon set="tabler" name="plus" /></button>
+        <button type="button" title="Fit to the window" onClick={fitWidth}>Fit</button>
       </span>
     </footer>
     {slashState && slashItems.length ? createPortal(<div className="pj-notes__slash" role="listbox" aria-label="Blocks" style={{ left: slashState.left, top: slashState.top + 6 }}>

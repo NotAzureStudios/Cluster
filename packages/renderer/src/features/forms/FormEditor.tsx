@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, queryApi } from "../../core/api";
 import { studioFormSchemaDefinitionSchema, type StudioAudience } from "@cluster/shared";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -10,10 +11,10 @@ import { StudioFormReviewersPanel } from "../settings/StudioFormReviewersPanel";
 import { StudioFormSubmissionsPanel } from "../settings/StudioFormSubmissionsPanel";
 import { StudioApplicationsPanel } from "../settings/StudioApplicationsPanel";
 import { confirmCluster } from "../../components/cluster-dialog-service";
-import { ClusterModal } from "../../components/ClusterModal";
 import { ClusterIconButton } from "../../components/ClusterButton";
 import "../application/admin-control-center.css";
 import "../settings/settings-workspace.css";
+import "../notes/notes.css";
 import "./forms-page.css";
 
 type FieldType = "short_text" | "long_text" | "number" | "date" | "email" | "url" | "select" | "multi_select" | "checkbox" | "radio" | "acknowledgement" | "initials" | "signature";
@@ -27,8 +28,8 @@ const CHOICE = new Set<FieldType>(["radio", "multi_select", "select"]);
 const keyOf = (label: string, index: number) => label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || `q_${index + 1}`;
 const published = (form: Form) => (form.versions || []).some((version) => version.status === "published");
 
-/** A form opened from the Library: Questions, Responses and Settings. */
-export function FormItemModal({ formId, onClose, targetSubmissionId = null }: { formId: string; onClose: () => void; targetSubmissionId?: string | null }) {
+/** A form opened full-window, like a note: Questions, Responses and Settings. */
+export function FormWindow({ formId, closeLabel = "Back", onClose, targetSubmissionId = null }: { formId: string; closeLabel?: string; onClose: () => void; targetSubmissionId?: string | null }) {
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState("");
   async function load(force = false) {
@@ -39,14 +40,13 @@ export function FormItemModal({ formId, onClose, targetSubmissionId = null }: { 
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The form couldn't be loaded."); }
   }
   useEffect(() => { void load(); }, [formId]);
-  return <ClusterModal open onClose={onClose} className="modal panel form-item-modal" ariaLabel={form?.title || "Form"}>
-    <div className="form-item-modal__bar"><strong>{form?.title || "Form"}</strong><ClusterIconButton label="Close form" onClick={onClose}><ClusterIcon name="close" /></ClusterIconButton></div>
-    {form ? <FormEditor key={form.id + (form.updatedAt || "")} form={form} onChanged={() => load(true)} onDeleted={onClose} targetSubmissionId={targetSubmissionId} />
-      : <p className="fs-empty">{error || "Loading…"}</p>}
-  </ClusterModal>;
+  return createPortal(<div className="library-note-window fw" role="dialog" aria-modal="true" aria-label={form?.title || "Form"}>
+    {form ? <FormEditor key={form.id + (form.updatedAt || "")} form={form} closeLabel={closeLabel} onClose={onClose} onChanged={() => load(true)} onDeleted={onClose} targetSubmissionId={targetSubmissionId} />
+      : <div className="fe"><header className="fe-head"><ClusterIconButton size="compact" label={closeLabel} onClick={onClose}><ClusterIcon name="chevron-left" /></ClusterIconButton></header><p className="fs-empty">{error || "Loading…"}</p></div>}
+  </div>, document.body);
 }
 
-function FormEditor({ form, onChanged, onDeleted, targetSubmissionId }: { form: Form; onChanged: () => Promise<void>; onDeleted: () => void; targetSubmissionId: string | null }) {
+function FormEditor({ form, closeLabel, onClose, onChanged, onDeleted, targetSubmissionId }: { form: Form; closeLabel: string; onClose: () => void; onChanged: () => Promise<void>; onDeleted: () => void; targetSubmissionId: string | null }) {
   const latest = form.versions?.[0];
   const [view, setView] = useState<"questions" | "responses" | "settings">(targetSubmissionId ? "responses" : "questions");
   const [title, setTitle] = useState(form.title);
@@ -92,9 +92,22 @@ function FormEditor({ form, onChanged, onDeleted, targetSubmissionId }: { form: 
     catch (error) { setMessage(error instanceof Error ? error.message : "Not archived."); }
   }
 
+  // Closing the tab asks too; the browser words that one.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  async function leave() {
+    if (dirty && !(await confirmCluster({ title: "Leave without saving?", message: "Your changes to this form will be lost.", confirmLabel: "Leave", tone: "danger" }))) return;
+    onClose();
+  }
+
   const responsesLabel = useMemo(() => application ? "Applicants" : "Responses", [application]);
   return <div className="fe">
     <header className="fe-head">
+      <div className="fe-head__start"><ClusterIconButton size="compact" label={closeLabel} onClick={() => void leave()}><ClusterIcon name="chevron-left" /></ClusterIconButton><strong>{title || "Untitled form"}</strong></div>
       <ClusterSegmentedControl value={view} onChange={(value) => setView(value as typeof view)} label="Form views" size="compact"
         options={[{ value: "questions", label: "Questions" }, { value: "responses", label: responsesLabel }, { value: "settings", label: "Settings" }]} />
       <div className="fe-head__end">
@@ -104,7 +117,7 @@ function FormEditor({ form, onChanged, onDeleted, targetSubmissionId }: { form: 
         <ClusterButton size="compact" variant="primary" busy={busy} onClick={() => void save(true)}>{isPublished ? "Publish changes" : "Publish"}</ClusterButton>
       </div>
     </header>
-
+    <div className="fe-body">
     {view === "questions" ? <div className="fe-doc">
       <section className="fe-card fe-card--title">
         <input className="fe-title" value={title} onChange={(event) => touch(setTitle)(event.target.value)} placeholder="Form title" aria-label="Form title" />
@@ -167,5 +180,6 @@ function FormEditor({ form, onChanged, onDeleted, targetSubmissionId }: { form: 
       <p className="fe-muted">Changes here apply when you Save or Publish.</p>
       {isPublished && !application ? <><section className="fe-card fe-set"><StudioFormAssignmentsPanel formId={form.id} /></section><section className="fe-card fe-set"><StudioFormReviewersPanel formId={form.id} /></section></> : null}
     </div> : null}
+    </div>
   </div>;
 }
