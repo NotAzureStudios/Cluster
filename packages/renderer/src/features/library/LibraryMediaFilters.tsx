@@ -35,6 +35,8 @@ export function LibraryMediaFilters({ query, onQuery, projectId }: { query: stri
     const value = current(key);
     return [{ value: "", label: all }, ...list, ...(value && !list.some((option) => option.value === value) ? [{ value, label: value }] : [])];
   };
+  // The town is enough to find it again, and keeps the search box readable.
+  const places = [...new Map(facets.places.map(({ value, count }) => [value.split(",")[0], { value: value.split(",")[0], label: `${value} (${count})` }])).values()];
   const counted = (list: Facet[]) => list.map(({ value, count }) => ({ value, label: `${value} (${count})` }));
   const taken = current("taken");
   const [from, to] = taken.includes("..") ? taken.split("..") : [taken, taken];
@@ -47,7 +49,7 @@ export function LibraryMediaFilters({ query, onQuery, projectId }: { query: stri
       <ClusterInput type="date" value={DAY.test(to) ? to : ""} onChange={(event) => range(DAY.test(from) ? from : "", event.target.value)} aria-label="Taken until" title="Taken until" />
       <ClusterSelect value={current("time")} onChange={set("time")} ariaLabel="Filter by time of day" options={options("time", "Any time of day", TIMES)} />
     </> : null}
-    {facets.places.length ? <ClusterSelect value={current("place")} onChange={set("place")} ariaLabel="Filter by place" options={options("place", "Any place", counted(facets.places))} /> : null}
+    {facets.places.length ? <ClusterSelect value={current("place")} onChange={set("place")} ariaLabel="Filter by place" options={options("place", "Any place", places)} /> : null}
     {facets.cameras.length ? <ClusterSelect value={current("camera")} onChange={set("camera")} ariaLabel="Filter by camera" options={options("camera", "Any camera", counted(facets.cameras))} /> : null}
     {facets.tags.length ? <div className="library-tag-shortcuts-v14" aria-label="What pictures show"><span>Shows</span><LibraryTagFilterChips tags={facets.tags.map(({ value, count }) => [value, count])} active={current("tag")} onPick={(tag) => set("tag")(current("tag") === tag ? "" : tag)} /></div> : null}
   </>;

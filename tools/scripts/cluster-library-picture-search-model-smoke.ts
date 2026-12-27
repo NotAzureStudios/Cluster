@@ -55,7 +55,11 @@ const photos: Array<{ name: string; vector: Float32Array; bytes: Buffer }> = [];
 const missed: string[] = [];
 for (const [url, expected] of PHOTOS) {
   const name = path.basename(url);
-  const response = await fetch(url);
+  let response = await fetch(url);
+  for (let attempt = 1; !response.ok && attempt < 5; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, attempt * 3000));
+    response = await fetch(url);
+  }
   assert.ok(response.ok, `${url} answered ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   const { vector } = await runtime.embedImage(bytes);
@@ -63,10 +67,20 @@ for (const [url, expected] of PHOTOS) {
   console.log("tags", name, tags.map(({ tag, score }) => `${tag} ${score.toFixed(2)}`).join(", "));
   if (expected.length && !tags.some(({ tag }) => expected.includes(tag))) missed.push(name);
   photos.push({ name, vector, bytes });
-}for (const words of ["cat", "coffee", "rocket launch", "green circuit board", "old church", "orange fruit", "squirrel eating", "los angeles", "invoice", "meeting notes", "trailer", "environment art", "budget 2026", "sarah", "patch notes"]) {
+}// Words for something in a picture have to clear the floor that pictures under an
+// ordinary search use, and words for nothing in any of them must not.
+const SURE_FLOOR = 0.235;
+const bestFor = async (words: string) => {
   const vector = await runtime.embedText(words);
-  console.log("words", words, "|", photos.map((photo) => ({ name: photo.name, score: dot(vector, photo.vector) })).sort((a, b) => b.score - a.score).slice(0, 4).map(({ name, score }) => `${name} ${score.toFixed(3)}`).join(", "));
+  const [best] = photos.map((photo) => ({ name: photo.name, score: dot(vector, photo.vector) })).sort((a, b) => b.score - a.score);
+  console.log("words", words, "|", best.name, best.score.toFixed(3));
+  return best;
+};
+for (const [words, name] of [["cat", "chelsea.png"], ["coffee", "coffee.png"], ["rocket launch", "rocket.jpg"], ["green circuit board", "board.jpg"], ["old church", "home.jpg"], ["orange fruit", "fruits.jpg"], ["squirrel eating", "squirrel_cls.jpg"]]) {
+  const best = await bestFor(words);
+  assert.ok(best.name === name && best.score > SURE_FLOOR, `"${words}" finds ${name}`);
 }
+for (const words of ["invoice", "meeting notes", "trailer", "environment art", "budget 2026", "patch notes"]) assert.ok((await bestFor(words)).score < SURE_FLOOR, `"${words}" adds no pictures`);
 
 const drawing = async (name: string, svg: string) => {
   const { vector } = await runtime.embedImage(await sharp(Buffer.from(svg)).png().toBuffer());

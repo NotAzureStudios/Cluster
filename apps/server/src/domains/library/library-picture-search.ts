@@ -23,9 +23,13 @@ export const PICTURE_INDEX_JOB_TYPE = "library.picture.index";
 const PICTURE_INDEX_QUEUE = "library-derivative";
 const MAX_CACHED_VECTORS = 250_000;
 const MAX_CANDIDATES = 100_000;
-// CLIP's text-to-picture similarities sit close together (about 0.15 to 0.35).
-// A result has to be near the best match and above a floor to be shown.
-const WORDS_MATCH = { floor: 0.16, gap: 0.09 };
+// CLIP's text-to-picture similarities sit close together. In the model test a
+// picture of what was typed scores 0.25 to 0.31, and words that aren't in any
+// picture ("invoice", "patch notes") still reach 0.22. A result has to be near
+// the best match and above a floor. The surer floor is for pictures added under
+// an ordinary search, where a wrong guess is worse than none.
+const WORDS_MATCH = { floor: 0.2, gap: 0.05 };
+const SURE_WORDS_MATCH = { floor: 0.235, gap: 0.05 };
 // Two pictures sit much closer: unrelated ones already score about 0.5, and a
 // small cropped copy of a page of text about 0.7.
 const PICTURE_MATCH = { floor: 0.65, gap: 0.3 };
@@ -318,10 +322,11 @@ export function registerLibraryPictureSearchRoutes(input: RouteInput) {
   async function answer(request: FastifyRequest, query: any, vector: Float32Array, match: typeof WORDS_MATCH, exceptId: string | null = null) {
     const context = await input.accessContext(request);
     const limit = Math.min(200, Math.max(20, Number(query.limit) || 80));
-    const filters = match === WORDS_MATCH ? libraryFilterClauses(parseMediaQuery(query.q).filters) : [];
+    const byWords = match !== PICTURE_MATCH;
+    const filters = byWords ? libraryFilterClauses(parseMediaQuery(query.q).filters) : [];
     const [vectors, where] = await Promise.all([
       vectorIndex.current(),
-      input.workspaceWhere({ ...query, q: match === WORDS_MATCH ? "" : query.q, limit, includeContext: "0", includeTreeFiles: "0" }, context),
+      input.workspaceWhere({ ...query, q: byWords ? "" : query.q, limit, includeContext: "0", includeTreeFiles: "0" }, context),
     ]);
     // Only items in the current view (folder, filters, section) that have an embedding.
     const candidates: Array<{ id: string; checksumSha256: string | null }> = await prisma.libraryItem.findMany({ where: { AND: [where, ...filters, { pictureEmbedding: { isNot: null } }] }, select: { id: true, checksumSha256: true }, take: MAX_CANDIDATES });
@@ -361,7 +366,7 @@ export function registerLibraryPictureSearchRoutes(input: RouteInput) {
     const auth = await input.requireLibraryTool(request, reply, "view");
     if (!auth) return;
     const query = input.workspaceQuerySchema.parse(request.query || {}) as any;
-    const { similarTo } = z.object({ similarTo: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional() }).parse(request.query || {});
+    const { similarTo, sure } = z.object({ similarTo: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(), sure: z.literal("1").optional() }).parse(request.query || {});
     if (similarTo) {
       const access = await input.findAccessibleItem(request, reply, similarTo);
       if (!access) return;
@@ -372,7 +377,7 @@ export function registerLibraryPictureSearchRoutes(input: RouteInput) {
     const { text } = parseMediaQuery(query.q);
     if (!text) return reply.code(400).send({ ok: false, code: "PICTURE_SEARCH_QUERY_REQUIRED", error: "Describe what's in the picture." });
     if (await notReady(reply)) return reply;
-    return answer(request, query, await embedQuery(text), WORDS_MATCH);
+    return answer(request, query, await embedQuery(text), sure ? SURE_WORDS_MATCH : WORDS_MATCH);
   });
 
   // By a picture from outside the Library. It's read once and never stored.

@@ -281,6 +281,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   const searchTerm = parsed.term;
   const remoteTerm = parsed.expression;
   const operatorSignature = JSON.stringify(parsed.operators);
+  const filtering = operatorSignature !== "{}";
   const usage = useMemo(() => readSearchUsage(user.id), [user.id, open]);
   const permissionSignature = useMemo(() => JSON.stringify({ role: user.workspaceRole || null, admin: Boolean(user.isAdmin), tools: user.toolPermissions || null, projects: user.projectPermissions || null }), [user.workspaceRole, user.isAdmin, user.toolPermissions, user.projectPermissions]);
   const permissionSignatureRef = useRef(permissionSignature);
@@ -765,14 +766,15 @@ export function CommandPalette(props: CommandPaletteProps) {
             searchTerm,
           );
         }
-        const matched = !searchTerm || item === scoped || item.authoritativeMatch === true || relevance >= 0;
+        // Filters alone (taken:2026, is:overdue) only the server can answer; pages and commands would bury its matches.
+        const matched = item === scoped || item.authoritativeMatch === true || (searchTerm ? relevance >= 0 : !filtering);
         return { ...item, score: item.score + Math.max(0, relevance), matched };
       })
       .filter((item) => item.matched);
 
     const groupOrder: PaletteGroup[] = commandMode
       ? ["context", "actions", "navigation", "desktop", "recent", "matches"]
-      : searchTerm
+      : searchTerm || filtering
         ? ["matches", "context", "navigation", "actions", "recent", "desktop"]
         : preferredSearchScope === "workspace"
           ? ["context", "recent", "matches", "navigation", "actions", "desktop"]
@@ -785,7 +787,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       .sort((a, b) => (groupRank.get(a.group) ?? 99) - (groupRank.get(b.group) ?? 99) || Number(a.kind === "activity") - Number(b.kind === "activity") || b.score - a.score || a.title.localeCompare(b.title))
       .filter((item) => parsed.scope === "activity" || item.kind !== "activity" || ++activityShown <= 3)
       .slice(0, 40);
-  }, [projects, remoteResults, remoteResultOwner, requestIdentity, recentNavigation, desktopRecents, desktopRecentsOwner, searchOwner, desktopHost, parsed.scope, parsed.explicit, remoteTerm, searchTerm, query, deferredQuery, user, usage, localSearch.workerReady, localSearch.scores, networkOnline, onOpenQuickCreate, onOpenProject, onOpenBoard, onOpenWhiteboard, onOpenLibrary, projectTypeLabel, setScreen, commandMode, currentProjectId, currentScreen, currentProject, contextAware, preferredSearchScope, searchUsageContext, activeWorkContext, settings, storedFavorites, currentScreen]);
+  }, [projects, remoteResults, remoteResultOwner, requestIdentity, recentNavigation, desktopRecents, desktopRecentsOwner, searchOwner, desktopHost, parsed.scope, parsed.explicit, remoteTerm, searchTerm, query, deferredQuery, user, usage, filtering, localSearch.workerReady, localSearch.scores, networkOnline, onOpenQuickCreate, onOpenProject, onOpenBoard, onOpenWhiteboard, onOpenLibrary, projectTypeLabel, setScreen, commandMode, currentProjectId, currentScreen, currentProject, contextAware, preferredSearchScope, searchUsageContext, activeWorkContext, settings, storedFavorites, currentScreen]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -1185,7 +1187,7 @@ export function CommandPalette(props: CommandPaletteProps) {
             ))
           ) : (
             <div className="empty-state compact search-empty-v294">
-              <strong>{commandMode ? "No matching command" : searchTerm.length < 2 ? "Type two letters to search work" : "No useful matches"}</strong>
+              <strong>{commandMode ? "No matching command" : searchTerm.length < 2 && !filtering ? "Type two letters to search work" : "No useful matches"}</strong>
               <span>{commandMode ? "Try create, Projects, My Work, Scheduler, Settings, or another workspace." : "Try fewer words, a scope such as project:, or a nearby spelling."}</span>
             </div>
           )}

@@ -54,7 +54,7 @@ await check('the indexing job is registered, owned by Library and queued after t
 await check('search route reuses the workspace filters and checks access on every result', () => {
   const search = read('apps/server/src/domains/library/library-picture-search.ts');
   assert.match(search, /app\.get\("\/api\/library\/picture-search"/);
-  assert.match(search, /input\.workspaceWhere\(\{ \.\.\.query, q: match === WORDS_MATCH \? "" : query\.q/);
+  assert.match(search, /input\.workspaceWhere\(\{ \.\.\.query, q: byWords \? "" : query\.q/);
   assert.match(search, /input\.visibleFor\(context, item\)/);
   assert.match(read('apps/server/src/domains/library/library-routes.ts'), /registerLibraryPictureSearchRoutes\(\{/);
 });

@@ -662,6 +662,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     if (!wanted) { setLooksLikeIds(new Set()); return; }
     const search = new URLSearchParams(params);
     search.set("limit", "24");
+    search.set("sure", "1");
     const result = await api<{ ok: true; items: LibraryItem[] }>(`/api/library/picture-search?${search}`).catch(() => null);
     if (serial !== requestSerial.current) return;
     const known = new Set(matches.map((item) => item.id));
@@ -2179,7 +2180,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
             {pictureQuery.thumbnailUrl ? <img src={pictureQuery.thumbnailUrl} alt="" /> : <ClusterIcon name="image" />}<span>{pictureQuery.itemId ? `Similar to ${pictureQuery.label}` : pictureQuery.label}</span>
             <button type="button" aria-label="Stop searching with this picture" onClick={() => setPictureQuery(null)}><ClusterIcon name="close" /></button>
           </span> : <>
-            <ClusterIconButton label="Search with a picture" size="compact" variant="quiet" title="Find pictures like one you have. You can also paste one here." onClick={() => pictureInput.current?.click()}><ClusterIcon name="image" /></ClusterIconButton>
+            <ClusterIconButton className="lib-picture-mode" label="Search with a picture" size="compact" variant="quiet" title="Find pictures like one you have. You can also paste one here." onClick={() => pictureInput.current?.click()}><ClusterIcon name="image" /></ClusterIconButton>
             <ClusterButton size="compact" variant="quiet" selected={searchMode === "picture"} aria-pressed={searchMode === "picture"} onClick={() => setSearchMode(searchMode === "picture" ? "text" : "picture")} aria-label="Only search what pictures show" className="lib-picture-mode" title="Find pictures and videos only by what they show, like a red car at night">In pictures</ClusterButton>
           </>}
           {(() => {
@@ -2211,12 +2212,12 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterSelect value={filters.type} onChange={(type) => setFilters((value) => ({ ...value, type }))} ariaLabel="Filter Library item type" options={[{ value: "all", label: "All item types" }, { value: "file", label: "Files" }, { value: "folder", label: "Folders" }, { value: "link", label: "Links" }, { value: "youtube-video", label: "YouTube videos" }, { value: "youtube-playlist", label: "YouTube playlists" }]} />
           <ClusterSelect value={filters.ownerId} onChange={(ownerId) => setFilters((value) => ({ ...value, ownerId }))} ariaLabel="Filter Library owner" options={[{ value: "", label: "All owners" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} />
           <ClusterSelect value={filters.status} onChange={(status) => setFilters((value) => ({ ...value, status }))} ariaLabel="Filter Library status" options={LIBRARY_STATUS_FILTER_OPTIONS} />
-          <ClusterSelect value={filters.modified} onChange={(modified) => setFilters((value) => ({ ...value, modified }))} ariaLabel="Filter Library modification date" options={[{ value: "any", label: "Any time" }, { value: "day", label: "Past 24 hours" }, { value: "week", label: "Past week" }, { value: "month", label: "Past month" }, { value: "year", label: "Past year" }]} />
+          <ClusterSelect value={filters.modified} onChange={(modified) => setFilters((value) => ({ ...value, modified }))} ariaLabel="Filter Library modification date" options={[{ value: "any", label: "Modified any time" }, { value: "day", label: "Past 24 hours" }, { value: "week", label: "Past week" }, { value: "month", label: "Past month" }, { value: "year", label: "Past year" }]} />
           <ClusterTextInput value={filters.tag} onChange={(event) => setFilters((value) => ({ ...value, tag: event.target.value }))} placeholder="Tag" aria-label="Filter Library by tag" />
           <ClusterSelect value={groupBy} onChange={(value) => setGroupBy(value as LibraryGroupMode)} ariaLabel="Group Library items" options={[{ value: "none", label: "No grouping" }, { value: "type", label: "Group by type" }, { value: "project", label: "Group by project" }, { value: "review", label: "Group by review state" }]} />
           <ClusterSelect value={filters.visibility} onChange={(visibility) => setFilters((value) => ({ ...value, visibility }))} ariaLabel="Filter Library visibility" options={[{ value: "all", label: "All visibility" }, { value: "internal", label: "Internal" }, { value: "project", label: "Project members" }, { value: "private", label: "Private" }]} />
-          <ClusterButton unstyled type="button" className="library-clear-filters-v217" onClick={clearFilters} disabled={!activeFilterCount}>Clear filters</ClusterButton>
           <LibraryMediaFilters query={query} onQuery={setQuery} projectId={scopeProjectId} />
+          <ClusterButton unstyled type="button" className="library-clear-filters-v217" onClick={clearFilters} disabled={!activeFilterCount}>Clear filters</ClusterButton>
           {popularTags.length ? <div className="library-tag-shortcuts-v14" aria-label="Popular loaded tags"><span>Tags</span><LibraryTagFilterChips tags={popularTags} active={filters.tag} onPick={(tag) => setFilters((value) => ({ ...value, tag: value.tag === tag ? "" : tag }))} /></div> : null}
         </>
         </div> : null}
