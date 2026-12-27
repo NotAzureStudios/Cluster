@@ -10,7 +10,7 @@ import { clusterWorkPermalink } from "../workflow/work-actions";
 export type PickedKind = "project" | "board" | "card" | "whiteboard" | "library" | "packet" | "user" | "contact";
 export type PickProject = { id: string; name: string; iconId: string | null; projectType: string | null; color: string | null };
 export type PickedItem = { kind: PickedKind; id: string; title: string; detail: string; projectId: string | null; boardId?: string; avatarUrl?: string | null; project?: PickProject | null; library?: LibraryItem };
-export type PickPlace = "recent" | "project" | "board" | "whiteboard" | "card" | "note" | "form" | "packet" | "user" | "contact" | "files" | "projectFiles" | "favorites";
+export type PickPlace = "recent" | "project" | "board" | "whiteboard" | "card" | "note" | "deck" | "grid" | "form" | "packet" | "user" | "contact" | "files" | "projectFiles" | "favorites";
 export type PickGroup = { key: string; label: string; project?: PickProject | null; rows: PickedItem[] };
 export type PickSort = "updated-desc" | "title-asc" | "size-desc";
 
@@ -21,6 +21,8 @@ export const PLACES: Record<PickPlace, { label: string; one: string; icon: Clust
   whiteboard: { label: "Whiteboards", one: "Whiteboard", icon: "whiteboard", tool: "whiteboards" },
   card: { label: "Cards", one: "Card", icon: "ticket", tool: "boards" },
   note: { label: "Notes", one: "Note", icon: "note", tool: "library" },
+  deck: { label: "Decks", one: "Deck", icon: "pages", tool: "library" },
+  grid: { label: "Grids", one: "Grid", icon: "grid", tool: "library" },
   form: { label: "Forms", one: "Form", icon: "list", tool: "library" },
   packet: { label: "Packets", one: "Packet", icon: "packet", tool: "packets" },
   user: { label: "People", one: "Person", icon: "users", tool: "inbox" },
@@ -36,7 +38,7 @@ export function pickedItemUrl(item: PickedItem) {
   return target ? clusterWorkPermalink(item.boardId ? { ...target, boardId: item.boardId } : target) : window.location.origin;
 }
 /** The rail, in order. File places are the only ones when picking files. */
-export const ITEM_SECTIONS: PickPlace[][] = [["recent"], ["project", "board", "whiteboard", "card"], ["note", "form", "packet"], ["user", "contact"], ["files", "projectFiles", "favorites"]];
+export const ITEM_SECTIONS: PickPlace[][] = [["recent"], ["project", "board", "whiteboard", "card"], ["note", "deck", "grid", "form", "packet"], ["user", "contact"], ["files", "projectFiles", "favorites"]];
 export const FILE_SECTIONS: PickPlace[][] = [["recent", "files", "projectFiles", "favorites"]];
 export const isFilePlace = (place: PickPlace) => place === "files" || place === "projectFiles" || place === "favorites";
 
@@ -89,7 +91,7 @@ async function loadKind(place: PickPlace, query: string, signal?: AbortSignal): 
     const { items } = await api<{ items: Array<{ kind: PickedKind; id: string; title: string; detail: string; boardId?: string; project: PickProject | null }> }>(`/api/pick?${new URLSearchParams({ kind: place, q: query })}`, { signal });
     return items.map((item) => ({ ...item, projectId: item.project?.id || null }));
   }
-  if (place === "note" || place === "form") return (await library({ section: "folder", scope: "all", type: place, q: query }, signal)).items.map(pickFromLibrary).map((item) => ({ ...item, detail: item.library?.project?.name || "" }));
+  if (place === "note" || place === "deck" || place === "grid" || place === "form") return (await library({ section: "folder", scope: "all", type: place, q: query }, signal)).items.map(pickFromLibrary).map((item) => ({ ...item, detail: item.library?.project?.name || "" }));
   if (place === "packet") return (await api<{ packets: LibraryItem[] }>("/api/packets", { signal })).packets.filter((item) => item.title.toLowerCase().includes(needle)).map((item) => ({ kind: "packet", id: item.id, title: item.title, detail: "", projectId: null, library: item }));
   if (place === "user") return (await api<{ people: Array<{ id: string; name: string; username: string; avatarUrl: string | null; type: string | null }> }>("/api/chat/people", { signal })).people
     .filter((person) => `${person.name} ${person.username}`.toLowerCase().includes(needle))

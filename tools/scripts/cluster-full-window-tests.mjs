@@ -15,4 +15,5 @@ assert.match(form, /addEventListener\("beforeunload"/);
 assert.match(page, /<LibraryViewerModal item=\{item\} [^>]*ownTab/);
 assert.match(note, /Full screen \(Ctrl\+Shift\+F\)/);
 assert.match(read("notes/notes.css"), /\[data-full\]\[data-quiet\] :is\(\.pj-notes__bar, \.pj-notes__ribbon/);
+assert.match(read("decks/decks.css"), /\.library-deck-window\.library-deck-window \{[^}]*max-width: none; max-height: none/, "decks fill the window");
 console.log("Full window tests: PASS");

@@ -28,7 +28,7 @@ assert.equal((await make(null)({ kind: "board" })).status, 401);
 assert.equal((await make({ id: "u2", accountType: "client" })({ kind: "board" })).status, 403, "people outside the studio get nothing");
 
 // Library search ignores case.
-assert.match(read("apps/server/src/domains/library/library-routes.ts"), /contains: query\.q\.trim\(\), mode: "insensitive"/);
+assert.match(read("apps/server/src/domains/library/library-search-where.ts"), /contains: value, mode: "insensitive"/);
 
 // Everywhere that picks something uses the same picker.
 for (const file of ["components/UploadSourceChooser.tsx", "features/chat/ChatConversation.tsx", "features/notes/NoteDocument.tsx", "features/youtube/YouTubeStudio.tsx", "features/inventory/InventoryAssetExtras.tsx"]) assert.match(read(R + file), /<ItemPicker /, `${file} uses the item picker`);
