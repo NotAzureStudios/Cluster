@@ -106,4 +106,9 @@ const editor = read("packages/renderer/src/features/decks/DeckEditor.tsx");
 assert.match(editor, /expectedRevision: revision\.current/, "saves can't overwrite someone else's");
 assert.match(editor, /addEventListener\("pagehide"/, "leaving sends what's unsaved");
 assert.match(read("packages/renderer/src/features/decks/DeckPresenter.tsx"), /requestFullscreen/);
+// Printing a deck uses a page of its own; other prints keep the browser's page.
+const deckCss = read("packages/renderer/src/features/decks/decks.css");
+assert.match(deckCss, /@page cluster-deck \{/);
+assert.doesNotMatch(deckCss, /@page \{/, "no unnamed @page: decks.css loads with every Library card");
+assert.match(read("apps/server/src/domains/search/search-index-builder.ts"), /DECK_ITEM_TYPE \? deckPlainText\(item\.body\)/, "Search reads a deck's words, not its JSON");
 console.log("Deck tests: PASS");

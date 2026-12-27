@@ -31,6 +31,7 @@ import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { NoteDocument } from "../notes/NoteDocument";
 import { DeckWindow } from "../decks/DeckWindow";
 import { DeckCover } from "../decks/DeckCover";
+import { GridWindow } from "../grids/GridWindow";
 import { FormWindow } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "../library/library-linked-items";
 import { LibraryDropZone } from "../projects/ProjectOverviewWorkbench";
@@ -271,6 +272,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [freshNoteId, setFreshNoteId] = useState("");
   const [deckOpenId, setDeckOpenId] = useState<string | null>(null);
+  const [gridOpenId, setGridOpenId] = useState<string | null>(null);
   const [linkDraft, setLinkDraft] = useState<{ url: string; title: string } | null>(null);
   const uploadRef = useRef<((files: File[]) => void) | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
@@ -737,6 +739,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
   }
   async function newNote() { const item = await createInPacket({ title: "Untitled", type: "note", body: "" }); if (item) setFreshNoteId(item.id); }
   async function newDeck() { const item = await createInPacket({ title: "Untitled deck", type: "deck" }); if (item) setDeckOpenId(item.id); }
+  async function newGrid() { const item = await createInPacket({ title: "Untitled grid", type: "grid" }); if (item) setGridOpenId(item.id); }
   async function newForm() { const item = await createInPacket({ title: "Untitled form", type: "form" }); if (item?.originRef) setFormOpenId(item.originRef); }
   async function addLink() {
     const url = linkDraft?.url.trim();
@@ -921,6 +924,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
             <ClusterActionMenu label="New in this packet" triggerLabel="New" icon="plus" items={[
               { id: "note", label: "Note", icon: "note", onSelect: () => void newNote() },
               { id: "deck", label: "Deck", icon: "pages", onSelect: () => void newDeck() },
+              { id: "grid", label: "Grid", icon: "grid", onSelect: () => void newGrid() },
               ...(currentUser.isAdmin ? [{ id: "form", label: "Form", icon: "list" as const, onSelect: () => void newForm() }] : []),
               { id: "link", label: "Link", icon: "link", onSelect: () => setLinkDraft({ url: "", title: "" }) },
               { id: "upload", label: "Upload files", icon: "upload", separatorBefore: true, onSelect: () => uploadInput.current?.click() },
@@ -961,6 +965,10 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
                 : activeItem.type === "deck" ? <div className="packet-preview-body-v248 pk-form">
                   {activeItem.deckCover ? <DeckCover itemId={activeItem.id} cover={activeItem.deckCover} /> : <ClusterIcon name="pages" />}<strong>{activeItem.title}</strong>
                   <span className="pk-inline"><ClusterButton type="button" variant="primary" size="compact" onClick={() => setDeckOpenId(activeItem.id)}>Open deck</ClusterButton></span>
+                </div>
+                : activeItem.type === "grid" ? <div className="packet-preview-body-v248 pk-form">
+                  <ClusterIcon name="grid" /><strong>{activeItem.title}</strong>
+                  <span className="pk-inline"><ClusterButton type="button" variant="primary" size="compact" onClick={() => setGridOpenId(activeItem.id)}>Open grid</ClusterButton></span>
                 </div>
                 : activeItem.type === "form" ? <div className="packet-preview-body-v248 pk-form">
                   <ClusterIcon name="list" /><strong>{activeItem.title}</strong>
@@ -1059,6 +1067,7 @@ export default function PacketsPage({ currentUser, settings, onOpenLibrary, onOp
 
     {formOpenId ? <FormWindow formId={formOpenId} onClose={() => { setFormOpenId(null); if (activePacket) void loadPacket(activePacket.id, true); }} /> : null}
     {deckOpenId ? <DeckWindow id={deckOpenId} canEdit={Boolean(activePacket?.canAuthor)} autoFocusTitle closeLabel="Back to packet" onClose={() => { setDeckOpenId(null); if (activePacket) void loadPacket(activePacket.id, true); }} onDelete={() => { setDeckOpenId(null); setActiveItemId(""); if (activePacket) void loadPacket(activePacket.id, true); }} /> : null}
+    {gridOpenId ? <GridWindow id={gridOpenId} canEdit={Boolean(activePacket?.canAuthor)} closeLabel="Back to packet" onClose={() => { setGridOpenId(null); if (activePacket) void loadPacket(activePacket.id, true); }} onDelete={() => { setGridOpenId(null); setActiveItemId(""); if (activePacket) void loadPacket(activePacket.id, true); }} /> : null}
     {knowledgeView === "packets" && publishOpen && activePacket?.canAuthor && <ClusterModal open onClose={() => { if (!publicationPending) setPublishOpen(false); }} className="modal-card packet-create-modal-v248 pk-modal" ariaLabel={`Publish ${activePacket.title}`}>
       <header><div><h2>Publish</h2><span className="muted">{publicationPreview ? `${publicationPreview.sourceCount} items` : previewPending ? "Checking…" : ""}</span></div><ClusterButton type="button" variant="quiet" size="compact" aria-label="Close" disabled={publicationPending} onClick={() => setPublishOpen(false)}><ClusterIcon name="close" /></ClusterButton></header>
       <p className="muted">Recipients get copies to download, never the original Library files.</p>
