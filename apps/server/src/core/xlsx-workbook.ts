@@ -24,7 +24,7 @@ function dosTimestamp(date = new Date()) {
   return { time, day };
 }
 
-function createStoredZip(entries: readonly { name: string; data: Buffer }[]) {
+export function createStoredZip(entries: readonly { name: string; data: Buffer }[]) {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;

@@ -225,5 +225,7 @@ export * from "./studio-form-visibility.js";
 
 export * from "./ticket-stage-contract.js";
 export * from "./text-ot.js";
+export * from "./grid-formula.js";
+export * from "./grid-document.js";
 export * from "./note-suggestions.js";
 export * from "./deck-contracts.js";

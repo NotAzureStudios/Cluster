@@ -1,4 +1,4 @@
-import { CLUSTER_WORKFLOW_RELATIONSHIP_META, clusterResourceAddressFromEntity, type ClusterResourceAddress, type ClusterWorkflowRelationship } from "@cluster/shared";
+import { CLUSTER_WORKFLOW_RELATIONSHIP_META, DECK_ITEM_TYPE, GRID_TYPE, clusterResourceAddressFromEntity, deckPlainText, type ClusterResourceAddress, type ClusterWorkflowRelationship } from "@cluster/shared";
 import type { SearchCorpus } from "./search-repository.js";
 import { workforceAuthorityProjection } from "../workforce/workforce-user-authority.js";
 import type { SearchIndexItem, SearchIndexSnapshot } from "./search-index-types.js";
@@ -128,13 +128,17 @@ export function buildIndex(corpus: SearchCorpus, options: { deferPostings?: bool
     memberIds: [], watcherIds: [], authorIds: [], labels: [], categories: [], flags: [], aliases: [], relationshipTerms: [], facets: {}, ...input,
   }) as Omit<SearchIndexItem, "normalizedTitle" | "normalizedText" | "tokens">;
 
+  // Decks and grids keep JSON in body; search their words, not their keys.
+  const libraryItemText = (item: any) => item.type === DECK_ITEM_TYPE ? deckPlainText(item.body)
+    : item.type === GRID_TYPE ? String(item.previewText || "")
+      : `${item.body || ""} ${item.previewText || ""}`;
   const addLibraryItem = (item: any, project: any | null) => {
     const labels = parseJsonStrings(item.tags);
     const extension = String(item.originalName || "").split(".").at(-1) || "";
     const media = item.mediaInfo;
     addItem(rows, base({
       id: item.id, kind: "file", title: item.title, detail: `${project?.name || "Library"} · ${item.type || "library"}${media?.place ? ` · ${media.place}` : ""}`,
-      text: `${media?.placeSearch || ""} ${media?.camera || ""} ${(media?.autoTags || []).join(" ")} ${labels.join(" ")} ${item.originalName || ""} ${item.mimeType || ""} ${item.body || ""} ${item.previewText || ""}`,
+      text: `${media?.placeSearch || ""} ${media?.camera || ""} ${(media?.autoTags || []).join(" ")} ${labels.join(" ")} ${item.originalName || ""} ${item.mimeType || ""} ${libraryItemText(item)}`,
       projectId: project?.id || null, projectName: project?.name || null, status: item.status, priority: item.priority,
       labels, categories: unique([item.type]), createdAt: iso(item.createdAt), updatedAt: iso(item.updatedAt),
       takenAt: media?.takenAt ? new Date(media.takenAt).getTime() : null, takenMinute: media?.takenMinute ?? null,

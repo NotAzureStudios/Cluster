@@ -63,6 +63,10 @@ jobs:
         run: node tools/scripts/cluster-visible-refresh-backoff-tests.mjs
       - name: Convert menu presets and FFmpeg export arguments
         run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-media-conversion-tests.mjs
+      - name: Grids formulas, live edits and Excel files
+        run: node --disable-warning=ExperimentalWarning tools/scripts/cluster-grids-tests.mjs
+      - name: Decks stored shape, edits and where Cluster knows about them
+        run: node tools/scripts/cluster-deck-tests.mjs
       - name: Search CPU worker and stale-index regression
         run: |
           node tools/scripts/cluster-search-postings-worker-tests.mjs

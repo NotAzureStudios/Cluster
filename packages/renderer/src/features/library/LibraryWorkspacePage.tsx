@@ -15,6 +15,7 @@ import { DeckWindow } from "../decks/DeckWindow";
 import { ShareDialog, SHAREABLE } from "../sharing/ShareDialog";
 import { openItemInNewTab } from "./open-item";
 import { PaletteWindow } from "../palettes/PaletteWindow";
+import { GridWindow } from "../grids/GridWindow";
 import { invalidatePalettes } from "../palettes/palette-store";
 import { FormWindow } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "./library-linked-items";
@@ -350,6 +351,7 @@ function groupLibraryItems(items: LibraryItem[], mode: LibraryGroupMode, mixed =
 // extensions into another kind of item; add new targets here as they arrive.
 const LIBRARY_CONVERSIONS = [
   { id: "note", label: "Convert to Note", extensions: ["docx", "md", "markdown", "txt"], path: "convert-to-note" },
+  { id: "grid", label: "Convert to Grid", extensions: ["xlsx", "csv", "tsv"], path: "convert-to-grid" },
 ] as const;
 
 // embedded: runs inside another page (a project's Files tab), opened at
@@ -421,6 +423,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const [shareId, setShareId] = useState<string | null>(null);
   const [paletteOpenId, setPaletteOpenId] = useState<string | null>(null);
   const [deckOpenId, setDeckOpenId] = useState<string | null>(null);
+  const [gridOpenId, setGridOpenId] = useState<string | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [formSubmissionTarget, setFormSubmissionTarget] = useState<string | null>(null);
   const canEditLibrary = canUseTool(currentUser, "library", "edit");
@@ -893,6 +896,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     if (item.type === "note") { setNoteOpenId(item.id); return; }
     if (item.type === "deck") { setDeckOpenId(item.id); return; }
     if (item.type === "palette") { setPaletteOpenId(item.id); return; }
+    if (item.type === "grid") { setGridOpenId(item.id); return; }
     if (openLinkedLibraryItem(item, setFormOpenId)) return;
     void openItemViewer(item);
   }
@@ -956,11 +960,11 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       ] as ClusterActionMenuItem[] : []),
       { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", separatorBefore: !many, disabled: inTrash, onSelect: () => setMoveTargets(targets) },
       ...(mine.length ? [{ id: "collection", label: "Add to collection", icon: "list", items: mine.map((collection) => ({ id: collection.id, label: collection.name, onSelect: () => void addSelectedToCollection(collection, ids) })) } as ClusterActionMenuItem] : []),
-      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note" || item.type === "deck") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note" || item.type === "deck" || item.type === "grid") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
       ...(!many && !inTrash && item.type === "file" && item.hasFile && canConvertFile(item) ? [{ id: "convert-media", label: "Convert…", icon: "sync", onSelect: () => setConvertSource({ kind: "library", id: item.id, name: item.originalName || item.title }) } as ClusterActionMenuItem] : []),
       ...(!many && conversions.length ? [{ id: "convert", label: "Export and convert", icon: "note", items: [
         { id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) },
-        ...conversions.map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: "note", onSelect: () => void convertItem(item, conversion.path) })),
+        ...conversions.map((conversion) => ({ id: `convert-${conversion.id}`, label: conversion.label, icon: conversion.id === "grid" ? "grid" as const : "note" as const, onSelect: () => void convertItem(item, conversion.path) })),
       ] } as ClusterActionMenuItem] : []),
       { id: "pin", label: allPinned ? (many ? `Unpin ${ids.length} items` : "Unpin") : (many ? `Pin ${ids.length} items` : "Pin"), icon: "pin", disabled: inTrash, onSelect: () => bulkOn(ids, "pin", { pinned: !allPinned }) },
       ...(inTrash || librarySection === "archived"
@@ -1814,6 +1818,14 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       void loadWorkspace(true, true);
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("The deck was not created.")); }
   }
+  async function createGrid() {
+    try {
+      const parentId = librarySection === "folder" ? folderId : null;
+      const item = await api<LibraryItem>("/api/library", { method: "POST", body: JSON.stringify({ title: "Untitled grid", type: "grid", parentId }) });
+      setGridOpenId(item.id);
+      void loadWorkspace(true, true);
+    } catch (reason) { setError(reason instanceof Error ? reason : new Error("The grid was not created.")); }
+  }
   async function createPalette() {
     try {
       const parentId = librarySection === "folder" ? folderId : null;
@@ -1826,9 +1838,14 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // Word, Markdown and text files become an editable Note beside the original.
   async function convertItem(item: LibraryItem, path: string) {
     try {
-      const result = await api<{ item: LibraryItem; images: number }>(`/api/library/${encodeURIComponent(item.id)}/${path}`, { method: "POST", body: "{}" });
-      setStatus(result.images ? `Converted. ${result.images} image${result.images === 1 ? " stays" : "s stay"} in the original file.` : "Converted to a Note.");
-      setNoteOpenId(result.item.id);
+      const result = await api<{ item: LibraryItem; images: number; skipped?: string[] }>(`/api/library/${encodeURIComponent(item.id)}/${path}`, { method: "POST", body: "{}" });
+      if (result.item.type === "grid") {
+        setStatus(result.skipped?.length ? `Converted to a Grid. ${result.skipped.length} sheet${result.skipped.length === 1 ? " couldn't" : "s couldn't"} be read.` : "Converted to a Grid.");
+        setGridOpenId(result.item.id);
+      } else {
+        setStatus(result.images ? `Converted. ${result.images} image${result.images === 1 ? " stays" : "s stay"} in the original file.` : "Converted to a Note.");
+        setNoteOpenId(result.item.id);
+      }
       void loadWorkspace(true, true);
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("The file wasn't converted.")); }
   }
@@ -2085,6 +2102,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const newItems: ClusterActionMenuItem[] = [
     { id: "new-note", label: "New note", icon: "note", onSelect: () => void createNote() },
     { id: "new-deck", label: "New deck", description: "Slides to present.", icon: "pages", onSelect: () => void createDeck() },
+    { id: "new-grid", label: "New grid", description: "A spreadsheet with formulas and sheets.", icon: "grid", onSelect: () => void createGrid() },
     ...(canEditLibrary ? [{ id: "new-palette", label: "New color palette", icon: "palette" as const, onSelect: () => void createPalette() }] : []),
     { id: "import-google-doc", label: "Import Google Doc…", icon: "globe", onSelect: () => void importGoogleDoc() },
     ...(currentUser.isAdmin ? [{ id: "new-form", label: "New form", icon: "list" as const, onSelect: () => void createForm() }] : []),
@@ -2428,6 +2446,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       onClose={() => { setDeckOpenId(null); void loadWorkspace(true, true); }}
       onDelete={() => { setDeckOpenId(null); void loadWorkspace(true, true); }} /> : null}
     {shareId ? <ShareDialog itemId={shareId} onClose={() => setShareId(null)} /> : null}
+    {gridOpenId ? <GridWindow id={gridOpenId} canEdit={canEditLibrary} closeLabel="Back to Library"
+      onClose={() => { setGridOpenId(null); void loadWorkspace(true, true); }}
+      onDelete={() => { setGridOpenId(null); void loadWorkspace(true, true); }} /> : null}
     {paletteOpenId ? <PaletteWindow id={paletteOpenId} closeLabel="Back to Library"
       onClose={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }}
       onDelete={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }} /> : null}

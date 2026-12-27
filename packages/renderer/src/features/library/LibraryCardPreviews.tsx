@@ -37,3 +37,14 @@ export function LibraryNoteExcerpt({ item }: { item: LibraryItem }) {
     {text ? <span className="library-note-card__body">{renderMarkdown(text.slice(0, 280))}</span> : <span className="library-note-card__empty">Empty note</span>}
   </span>;
 }
+
+/** A grid on its card: a few of its words laid out on spreadsheet lines. */
+export function LibraryGridExcerpt({ item }: { item: LibraryItem }) {
+  // The preview text starts with the first sheet's name.
+  const words = String(item.snippet || "").split(/\s+/).filter(Boolean).slice(1, 13);
+  return <span className="library-grid-card" aria-label={words.length ? words.join(" ").slice(0, 120) : "Empty grid"}>
+    {Array.from({ length: 4 }, (_, row) => <span key={row} className="library-grid-card__row">
+      {Array.from({ length: 3 }, (_, col) => <span key={col}>{words[row * 3 + col] || ""}</span>)}
+    </span>)}
+  </span>;
+}

@@ -1,9 +1,10 @@
 import { departmentIdsForUsers } from "../workforce/user-departments.js";
 import { documentToNote, googleDocId, NOTE_IMPORT_EXTENSIONS } from "./document-import.js";
+import { delimitedToGrid, GRID_IMPORT_EXTENSIONS, xlsxToGrid } from "./grid-import.js";
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
 import { buildLinkPreview, linkPreviewDirectory, type LinkPreview } from "./library-link-preview.js";
-import { CLUSTER_ACCOUNT_TYPE_INFO, LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUSES, clusterAccountType, isLibraryItemTrashed, parseDeckDocument, patchOf, serializeDeckDocument } from "@cluster/shared";
+import { CLUSTER_ACCOUNT_TYPE_INFO, LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUSES, clusterAccountType, gridPlainText, isLibraryItemTrashed, parseDeckDocument, parseGridDocument, patchOf, serializeDeckDocument, serializeGridDocument } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
 import { adoptLibraryProject, resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
@@ -81,7 +82,7 @@ const metadataValueSchema = z.union([z.string(), z.number().finite(), z.boolean(
 const metadataSchema = z.record(z.string(), metadataValueSchema).optional().default({});
 const lifecycleStatusSchema = z.enum(LIBRARY_ITEM_STATUSES);
 const libraryClassificationSchema = z.enum(["public", "internal", "confidential", "restricted"]);
-const libraryCreateTypeSchema = z.enum(["folder", "note", "link", "youtube-video", "youtube-playlist", "form", "deck"]);
+const libraryCreateTypeSchema = z.enum(["folder", "note", "link", "youtube-video", "youtube-playlist", "form", "deck", "grid"]);
 
 function pathInsideRoot(root: string, candidate: string) {
   const resolvedRoot = path.resolve(root);
@@ -1714,7 +1715,9 @@ export function registerLibraryRoutes({
         creatorId: user.id,
         lastEditorId: user.id,
         title,
-        body: requestedType === "deck" ? serializeDeckDocument(parseDeckDocument(body.body || null)) : body.body || null,
+        // A deck or a grid always starts well formed, whatever was sent.
+        body: requestedType === "deck" ? serializeDeckDocument(parseDeckDocument(body.body || null)) : requestedType === "grid" ? serializeGridDocument(parseGridDocument(body.body)) : body.body || null,
+        ...(requestedType === "grid" ? { previewText: gridPlainText(parseGridDocument(body.body)) } : {}),
         type: requestedType,
         status: body.status || "active",
         priority: body.priority || "medium",
@@ -1824,6 +1827,43 @@ export function registerLibraryRoutes({
     const title = converted.title || String(item.title).replace(/\.(docx|md|markdown|txt)$/i, "");
     const result = await importNote(found.context.user, item.parentId || null, title, converted, { kind: extension === "docx" ? "word" : "text", ref: item.id });
     return { ok: true, item: result.note, images: result.images };
+  });
+
+  // Excel workbooks and CSV files become a Grid beside the original.
+  app.post("/api/library/:itemId/convert-to-grid", async (request, reply) => {
+    const { itemId } = z.object({ itemId: z.string().min(1).max(200) }).parse(request.params);
+    const found = await findAccessibleItem(request, reply, itemId);
+    if (!found) return;
+    const item: any = found.item;
+    const extension = String(item.extension || path.extname(String(item.fileName || "")).slice(1)).toLowerCase();
+    if (item.type !== "file" || !item.fileName || !(GRID_IMPORT_EXTENSIONS as readonly string[]).includes(extension))
+      return reply.code(400).send({ ok: false, code: "NOT_CONVERTIBLE", error: "Only Excel (.xlsx) and CSV files convert to Grids." });
+    if (Number(item.sizeBytes || 0) > 40 * 1024 * 1024) return reply.code(413).send({ ok: false, code: "DOCUMENT_TOO_LARGE", error: "This file is too large to convert." });
+    if (item.parentId && !(await findAccessibleItem(request, reply, item.parentId, "contribute"))) return;
+    const root = libraryFileRoot(dataLayout, item);
+    const source = path.resolve(root, String(item.fileName));
+    if (!source.startsWith(`${path.resolve(root)}${path.sep}`)) return reply.code(409).send({ ok: false, error: "The file's location is invalid." });
+    const title = String(item.title).replace(/\.(xlsx|csv|tsv)$/i, "").slice(0, 200) || "Imported grid";
+    let doc;
+    let skipped: string[] = [];
+    try {
+      const bytes = await fs.readFile(source);
+      if (extension === "xlsx") ({ doc, skipped } = xlsxToGrid(bytes));
+      else doc = delimitedToGrid(bytes.toString("utf8"), title, extension === "tsv" ? "\t" : undefined);
+    } catch { return reply.code(422).send({ ok: false, code: "DOCUMENT_UNREADABLE", error: extension === "xlsx" ? "This file couldn't be read as an Excel workbook." : "This file couldn't be read." }); }
+    const user = found.context.user;
+    const created = await prisma.libraryItem.create({
+      data: {
+        parentId: item.parentId || null, projectId: item.projectId || null, ownerId: user.id, creatorId: user.id, lastEditorId: user.id, title, type: "grid",
+        body: serializeGridDocument(doc), previewText: gridPlainText(doc), status: "active", priority: "medium", tags: "[]", visibility: "internal",
+        classification: normalizeLibraryClassification(item.classification || "internal"), metadata: JSON.stringify({ importedFrom: extension }),
+        source: "import", originKind: extension === "xlsx" ? "excel" : "csv", originRef: item.id, changelog: "[]",
+      },
+      include: itemInclude,
+    });
+    await logActivity({ userId: user.id, projectId: created.projectId, type: "created", entityType: "library", entityId: created.id, title: "Grid imported", message: created.title, metadata: { type: "grid", from: extension } });
+    clearLibraryContextCache();
+    return { ok: true, item: serializeLibraryItem(created, true), images: 0, skipped };
   });
 
   // Google Docs shared as "Anyone with the link": Google's own .docx export, converted.
@@ -2602,6 +2642,9 @@ export function registerLibraryRoutes({
       const changed = Object.keys((request.body as Record<string, unknown>) || {}).filter((key) => !["title", "expectedRevision"].includes(key));
       if (changed.length || existing.ownerId !== user.id) return reply.code(409).send({ ok: false, code: "PERSONAL_PALETTE_MANAGED", error: "Edit your palette from its palette window." });
     }
+    // A grid's cells change through its live editor, which keeps everyone's edits in order.
+    if (existing.type === "grid" && ((body.body !== undefined && body.body !== existing.body) || (body.type !== undefined && body.type !== "grid")))
+      return reply.code(409).send({ ok: false, code: "GRID_MANAGED", error: "Edit this grid from its own window." });
     // Renaming a board, whiteboard or form item renames the thing itself.
     const nextTitle = typeof body.title === "string" ? body.title.trim() : "";
     if (nextTitle && nextTitle !== existing.title && existing.originRef) {
