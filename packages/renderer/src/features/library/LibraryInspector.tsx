@@ -13,7 +13,7 @@ import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { CollaborationPanel } from "../../components/CollaborationPanel";
 import { confirmCluster } from "../../components/cluster-dialog-service";
-import { api, queryApi } from "../../core/api";
+import { ApiError, api, queryApi } from "../../core/api";
 import { downloadAuthenticatedClusterFile } from "../../core/browser-download-transfers";
 import { LinkedWorkPanel } from "../workflow/LinkedWorkPanel";
 import { WorkActionMenu } from "../workflow/WorkActionMenu";
@@ -80,6 +80,21 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
         <button type="button" className="lib-tag-swatches__none" aria-label="No color" onClick={() => { setPicking(null); void setLibraryTagColor(tag, null); }} /></span> : null}
     </span>)}
     <input className="cl-bare" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={keyDown} onBlur={add} placeholder={tags.length ? "Add" : "Add tags"} aria-label="Add tag" />
+  </div>;
+}
+
+/** What the server thinks the picture shows. Click one to find more like it, or remove a wrong one. */
+function AutoTags({ item, tags, onSaved, onSearch, onError }: { item: LibraryItem; tags: string[]; onSaved: (item: LibraryItem) => void; onSearch?: (query: string) => void; onError: (text: string) => void }) {
+  const shown = (item.media?.autoTags || []).filter((tag) => !tags.some((own) => own.toLowerCase() === tag));
+  if (!shown.length) return null;
+  const remove = async (tag: string) => {
+    try {
+      const result = await api<{ ok: true; autoTags: string[] }>(`/api/library/${item.id}/auto-tags/${encodeURIComponent(tag)}`, { method: "DELETE" });
+      onSaved({ ...item, media: { ...item.media, autoTags: result.autoTags } });
+    } catch (reason) { onError(reason instanceof ApiError ? reason.userMessage : "The tag could not be removed."); }
+  };
+  return <div className="lib-insp__auto-tags" aria-label="Automatic tags"><ClusterIcon name="spark" />
+    {shown.map((tag) => <span key={tag} className="lib-insp__tag"><button type="button" className="lib-insp__tag-name" title={`Find more: ${tag}`} onClick={() => onSearch?.(`tag:${/\s/.test(tag) ? `"${tag}"` : tag}`)}>{tag}</button><button type="button" aria-label={`Remove automatic tag ${tag}`} onClick={() => void remove(tag)}><ClusterIcon name="close" /></button></span>)}
   </div>;
 }
 
@@ -173,10 +188,10 @@ function ManageSheet({ item, draft, setDraft, onSave, onSaved, onClose, onDestro
 }
 
 /** One scrolling panel: preview, actions, facts, description and tags up top; review, versions, links, notes and history fold out below. */
-export function LibraryInspector({ item, projects, users, currentUser, onSaved, onOpenFolder, onExpand, onManageFolder, onMove, favorite, onToggleFavorite, onClose, onOpenCollection }: {
+export function LibraryInspector({ item, projects, users, currentUser, onSaved, onOpenFolder, onExpand, onManageFolder, onMove, favorite, onToggleFavorite, onClose, onOpenCollection, onSearch }: {
   item: LibraryItem | null; projects: Array<{ id: string; name: string; archived?: boolean }>; users: User[]; currentUser: User;
   onSaved: (item: LibraryItem) => void; onOpenFolder: (id: string) => void; onExpand: (item: LibraryItem) => void; onManageFolder: (item: LibraryItem) => void; onMove: (item: LibraryItem) => void;
-  favorite: boolean; onToggleFavorite: (item: LibraryItem) => void; onClose: () => void; onOpenCollection?: (id: string) => void;
+  favorite: boolean; onToggleFavorite: (item: LibraryItem) => void; onClose: () => void; onOpenCollection?: (id: string) => void; onSearch?: (query: string) => void;
 }) {
   const [draft, setDraftState] = useState<Draft | null>(item ? draftFor(item) : null);
   const draftRef = useRef<Draft | null>(draft);
@@ -326,6 +341,7 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
         <ClusterTextArea className="lib-insp__description" value={draft.body} aria-label="Description" placeholder="Add a description"
           onChange={(event) => set("body", event.target.value)} onBlur={() => commitIfChanged("body")} />
         <TagEditor tags={draft.tags} onChange={(tags) => set("tags", tags, true)} />
+        <AutoTags item={item} tags={draft.tags} onSaved={onSaved} onSearch={onSearch} onError={(text) => setMessage({ text, tone: "error" })} />
       </div>}
 
       {item.type !== "folder" ? <Section id="properties" title="Properties" meta={STATUS_OPTIONS.find((option) => option.value === draft.status)?.label}>{() => <div className="lib-insp__fields">

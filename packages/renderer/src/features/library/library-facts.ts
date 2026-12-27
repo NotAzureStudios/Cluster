@@ -23,6 +23,16 @@ export function libraryCardFact(item: LibraryItem) {
 export function libraryFactRows(item: LibraryItem): Array<[string, string]> {
   const f = facts(item);
   const rows: Array<[string, string]> = [];
+  const media = item.media;
+  if (media?.takenAt) {
+    // Read as local so the clock shows as it was where the picture was taken.
+    const dateOnly = media.takenAt.length === 10;
+    rows.push(["Taken", new Date(dateOnly ? `${media.takenAt}T00:00:00` : media.takenAt).toLocaleString(undefined, dateOnly ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" })]);
+  }
+  if (media?.place) rows.push(["Place", media.place]);
+  if (media?.camera) rows.push(["Camera", media.camera]);
+  if (media?.lens && media.lens !== media.camera) rows.push(["Lens", media.lens]);
+  if (media?.exposure) rows.push(["Exposure", media.exposure]);
   if (f.width && f.height) rows.push(["Dimensions", `${f.width} × ${f.height}`]);
   if (f.durationSeconds) rows.push(["Length", formatDuration(f.durationSeconds)]);
   if (f.frameRate) rows.push(["Frame rate", `${f.frameRate} fps`]);

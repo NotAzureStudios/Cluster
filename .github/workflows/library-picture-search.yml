@@ -6,7 +6,12 @@ on:
     paths:
       - 'apps/server/src/core/clip-tokenizer.ts'
       - 'apps/server/src/core/picture-embedding-runtime.ts'
+      - 'apps/server/src/core/auto-tags.ts'
+      - 'apps/server/src/core/media-info.ts'
+      - 'apps/server/src/core/place-lookup.ts'
+      - 'packages/shared/src/media-query.ts'
       - 'apps/server/src/domains/library/library-picture-search.ts'
+      - 'apps/server/src/domains/library/library-search-where.ts'
       - 'apps/server/src/domains/library/library-9e2-jobs.ts'
       - 'apps/server/package.json'
       - 'package-lock.json'

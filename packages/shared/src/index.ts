@@ -177,6 +177,7 @@ export * from "./api-contracts.js";
 export * from "./api-schemas.js";
 
 export * from "./search-operators.js";
+export * from "./media-query.js";
 
 export * from "./error-codes.js";
 

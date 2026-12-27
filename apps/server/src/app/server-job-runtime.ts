@@ -492,6 +492,11 @@ export function createServerJobRuntime(input: {
         maxAttempts: 5, priority: 5,
       });
     }, { runImmediately: true, maxBackoffMs: 6 * 60 * 60 * 1000, workloadClass: "background" });
+    input.backgroundTasks.scheduleAdaptive("library-picture-sweep-enqueue", 10 * 60 * 1000, async () => {
+      const { pendingPictureItems } = await import("../domains/library/library-picture-search.js");
+      if (!(await pendingPictureItems(input.prisma, 1)).length) return { activity: "idle" };
+      await queue.enqueue({ type: "library.picture.sweep", queue: "library-derivative", dedupeKey: "library.picture.sweep", maxAttempts: 1, priority: -10, costUnits: 2 });
+    }, { owner: "library", runImmediately: true, maxBackoffMs: 60 * 60 * 1000, workloadClass: "background" });
     input.backgroundTasks.scheduleAdaptive("library-archive-store-enqueue", 10 * 60 * 1000, async () => {
       await queue.enqueue({
         type: "library.archive-store", queue: "maintenance",

@@ -64,6 +64,13 @@ await check('a globally indexed or mismatched Library result is denied',async()=
   const f=fixture({permissions:['F1']});assert.equal(await f.access(file('A'),null),false);
   assert.equal(await f.access({...file('A'),raw:{...file('A').raw,id:'other'}},project),false);
 });
+await check('a file outside every project follows the Library ACL, for grants and denials',async()=>{
+  const loose=(extra={})=>({...file('A',extra),resource:{kind:'library',id:'A'},projectId:null});
+  assert.equal(await fixture({permissions:['F1']}).access(loose(),null),true);
+  assert.equal(await fixture().access(loose(),null),false);
+  assert.equal(await fixture({permissions:['F1']}).access(loose({projectId:'P9'}),null),false);
+  assert.equal(await fixture({permissions:['F1'],blockedIds:['A']}).access(loose(),null),false);
+});
 await check('archived, trashed and destroyed indexed items never appear',async()=>{const f=fixture({permissions:['F1']});for(const status of ['archived','trashed','destroyed'])assert.equal(await f.access(file('A',{status}),project),false);});
 await check('Personnel Records attachments cannot surface for ordinary users',async()=>assert.equal(await fixture({permissions:['F1'],blockedIds:['A']}).access(file('A'),project),false));
 await check('Personnel Records attachments cannot surface even for admins',async()=>assert.equal(await fixture({admin:true,blockedIds:['A']}).access(file('A'),project),false));
@@ -122,5 +129,5 @@ await check('Library search index includes owner/source for canonical access eva
   const selection=repo.split('const librarySearchSelect = {')[1].split('} as const;')[0];
   assert.match(selection,/ownerId: true/);assert.match(selection,/source: true/);
 });
-console.log(`${passed}/22 R47 Search domain visibility checks passed`);
-if(passed!==22) process.exitCode=1;
+console.log(`${passed}/23 R47 Search domain visibility checks passed`);
+if(passed!==23) process.exitCode=1;

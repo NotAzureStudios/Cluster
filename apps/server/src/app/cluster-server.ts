@@ -36,7 +36,7 @@ import { registerLibrary9E2JobHandlers } from "../domains/library/library-9e2-jo
 import { registerMediaConversionJobHandler } from "../domains/media/media-conversion-jobs.js";
 import { registerMediaConversionRoutes } from "../domains/media/media-conversion-routes.js";
 import { configureMediaConversions } from "../domains/media/media-conversion-service.js";
-import { registerLibraryPictureIndexJob } from "../domains/library/library-picture-search.js";
+import { registerLibraryPictureJobs } from "../domains/library/library-picture-search.js";
 import { configureUpscaleConversions } from "../core/upscale-conversion.js";
 import { registerLibraryBulkJobHandler } from "../domains/library/library-bulk-jobs.js";
 import { registerLibraryHierarchyMoveJob } from "../domains/library/library-hierarchy-move.js";
@@ -958,7 +958,7 @@ configureBackgroundJobExecutionAuthorization({ worker: jobWorker, prisma, author
 registerLibrary9E2JobHandlers({ worker: jobWorker, prisma, dataLayout: DATA_LAYOUT, storeCompletedUpload, consumeUploadSession, logActivity });
 registerMediaConversionJobHandler({ worker: jobWorker, prisma, dataLayout: DATA_LAYOUT, storageRuntime, libraryAccess, logActivity });
 configureMediaConversions({ prisma, enqueue: (input) => operationRuntime.enqueue(input) });
-registerLibraryPictureIndexJob({ worker: jobWorker, prisma, dataLayout: DATA_LAYOUT });
+registerLibraryPictureJobs({ worker: jobWorker, prisma, dataLayout: DATA_LAYOUT });
 configureUpscaleConversions({ prisma });
 registerLibraryBulkJobHandler({ worker: jobWorker, prisma, libraryAccess });
 registerLibraryHierarchyMoveJob({ worker: jobWorker, prisma, access: libraryAccess, coordination: coordinationBus });

@@ -40,6 +40,9 @@ export type SearchIndexItem = {
   teamName?: string | null;
   roleName?: string | null;
   presence?: string | null;
+  /** Pictures and videos: the wall clock where they were taken, as if UTC. */
+  takenAt?: number | null;
+  takenMinute?: number | null;
   location?: string | null;
   timezone?: string | null;
   labels: string[];

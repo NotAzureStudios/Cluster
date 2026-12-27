@@ -54,6 +54,15 @@ export function parseJsonArray(value?: string | null) {
   }
 }
 
+/** When, where and with what a picture was taken. The time has no zone: it's the clock where it was taken. */
+function serializeMediaInfo(info: any) {
+  if (!info) return null;
+  return {
+    takenAt: info.takenAt ? info.takenAt.toISOString().slice(0, info.takenMinute === null ? 10 : 19) : null, takenSource: info.takenSource,
+    place: info.place, latitude: info.latitude, longitude: info.longitude, camera: info.camera, lens: info.lens, exposure: info.exposure, autoTags: info.autoTags,
+  };
+}
+
 export function createLibraryItemSerializer(serializeUserLite: (user: any) => any) {
   return function serializeLibraryItem(item: any, detail = false) {
     const previewKind = libraryPreviewKind(item);
@@ -124,6 +133,7 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       favoriteCount: Number(item._count?.favorites || 0),
       permissionCount: Array.isArray(item.folderPermissions) ? item.folderPermissions.length : 0,
       facts: libraryItemFacts(item.metadata),
+      media: serializeMediaInfo(item.mediaInfo),
       lock: item.assetLock && libraryLockIsActive(item.assetLock) ? { ownerId: item.assetLock.ownerId, expiresAt: item.assetLock.expiresAt } : null,
       folderColor: item.type === "folder" && typeof parsedMetadata.folderColor === "string" ? parsedMetadata.folderColor : null,
       folderIcon: item.type === "folder" && typeof parsedMetadata.folderIcon === "string" ? parsedMetadata.folderIcon : null,

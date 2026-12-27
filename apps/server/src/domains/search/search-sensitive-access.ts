@@ -74,7 +74,9 @@ export function createSearchSensitiveAccess(deps: {
       return matchesAudience(item.raw?.audienceJson);
     }
     if (item.kind === "file" && item.resource?.kind === "library") {
-      if (!project || !item.raw?.id || String(item.raw.id) !== String(item.id)) return false;
+      // A file outside every project follows the Library's own rules. One whose project isn't in the index doesn't show.
+      const outsideProjects = !item.projectId && !item.resource.projectId && !item.raw?.projectId;
+      if ((!project && !outsideProjects) || !item.raw?.id || String(item.raw.id) !== String(item.id)) return false;
       if (["archived", "trashed", "destroyed"].includes(String(item.raw.status))) return false;
       if (await isRecordsAttachment(item.id)) return false;
       return deps.libraryAccess.visibleFor(await accessContext(), { ...item.raw, project }, "view");

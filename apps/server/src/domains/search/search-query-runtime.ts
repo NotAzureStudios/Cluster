@@ -1,4 +1,4 @@
-import { CLUSTER_REMOTE_SEARCH_SCOPE_IDS, COMMAND_SEARCH_KNOWN_OPERATORS, COMMAND_SEARCH_OPERATOR_ALIASES } from "@cluster/shared";
+import { inTimeOfDay, parseTakenWindow, parseTimeOfDay, CLUSTER_REMOTE_SEARCH_SCOPE_IDS, COMMAND_SEARCH_KNOWN_OPERATORS, COMMAND_SEARCH_OPERATOR_ALIASES } from "@cluster/shared";
 import type { CommandSearchQuery } from "./search-schemas.js";
 import type { DateWindow, ParsedQuery, SearchIndexItem, SearchIndexSnapshot, SearchKind, SearchSort } from "./search-index-types.js";
 import { normalize, tokenize, unique } from "./search-index-builder.js";
@@ -258,7 +258,7 @@ function inWindow(value: string | null | undefined, window: DateWindow | null) {
 export function operatorMatches(item: SearchIndexItem, parsed: ParsedQuery, currentUserId: string) {
   const values = parsed.operators;
   if (parsed.kinds.length && !parsed.kinds.includes(item.kind)) return false;
-  for (const key of ["project", "board", "list", "status", "department", "team", "role", "skill", "manager", "location", "timezone", "presence", "account", "label", "category", "source", "relationship", "mime", "ext", "id"] as const) {
+  for (const key of ["project", "board", "list", "status", "department", "team", "role", "skill", "manager", "location", "timezone", "presence", "account", "label", "category", "source", "relationship", "mime", "camera", "ext", "id"] as const) {
     if (values[key]?.length && !facetMatches(item, key, values[key], key === "presence" || key === "ext")) return false;
   }
   if (values.priority?.length && !facetMatches(item, "priority", values.priority, true)) return false;
@@ -288,6 +288,15 @@ export function operatorMatches(item: SearchIndexItem, parsed: ParsedQuery, curr
     if (normalized === "recent" && !inWindow(item.updatedAt, parseDateWindow("7d"))) return false;
     if (normalized === "stale" && inWindow(item.updatedAt, parseDateWindow("30d"))) return false;
     if (normalized === "blocked" && !(item.relationshipSummary?.blockers || normalize(`${item.status || ""} ${item.priority || ""} ${item.text}`).includes("block"))) return false;
+  }
+
+  for (const value of values.taken || []) {
+    const window = parseTakenWindow(value);
+    if (!window || typeof item.takenAt !== "number" || item.takenAt < window.start || item.takenAt > window.end) return false;
+  }
+  for (const value of values.time || []) {
+    const window = parseTimeOfDay(value);
+    if (!window || !inTimeOfDay(item.takenMinute, window)) return false;
   }
 
   const updatedAt = item.updatedAt ? new Date(item.updatedAt).getTime() : 0;

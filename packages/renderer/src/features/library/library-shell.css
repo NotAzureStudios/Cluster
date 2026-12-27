@@ -326,7 +326,14 @@
 .lib-page .lib-type-chips > button.active :is(svg, small) { color: var(--accent); }
 .lib-page .lib-findbar > .cluster-button-v425 { flex: none; margin-left: auto; }
 /* Picture search: the mode switch sits right after the search field. */
-.lib-page .lib-findbar > .cluster-button-v425.lib-picture-mode { margin-left: 0; }
+.lib-page .lib-findbar > .lib-picture-mode.lib-picture-mode { margin-left: 0; }
+.lib-page .lib-picture-query { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; height: 28px; padding: 0 4px 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); font-size: 12px; }
+.lib-page .lib-picture-query > img { flex: none; width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+.lib-page .lib-picture-query > svg { flex: none; width: 14px; height: 14px; }
+.lib-page .lib-picture-query > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-page .lib-picture-query > button { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.lib-page .lib-picture-query > button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.lib-page .lib-picture-query > button svg { width: 11px; height: 11px; }
 .lib-page .lib-picture-search-notice { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 12px; color: var(--muted, var(--text-secondary)); }
 .lib-page .lib-picture-search-notice > span { min-width: 0; }
 .lib-page .lib-nav__more { color: var(--muted) !important; }

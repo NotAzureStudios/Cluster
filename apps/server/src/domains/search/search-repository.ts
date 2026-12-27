@@ -20,6 +20,8 @@ export type SearchCorpus = {
   studioForms: any[];
   formSubmissions: any[];
   approvalRequests: any[];
+  /** Library items outside every project. Project ones hang off their project. */
+  libraryItems?: any[];
   accessRules: any[];
   diagnostics?: { limits: Record<string, number>; saturatedKinds: string[] };
 };
@@ -103,6 +105,7 @@ const librarySearchSelect = {
   mimeType: true,
   createdAt: true,
   updatedAt: true,
+  mediaInfo: { select: { takenAt: true, takenMinute: true, place: true, placeSearch: true, camera: true, lens: true, autoTags: true } },
 } as const;
 
 function groupByProject(rows: any[]) {
@@ -248,6 +251,7 @@ export function createSearchRepository(prisma: any) {
       studioForms,
       formSubmissions,
       approvalRequests,
+      sharedLibraryItems,
       accessRules,
     ] = await Promise.all([
       prisma.user.findMany({
@@ -364,6 +368,12 @@ export function createSearchRepository(prisma: any) {
         select: { id: true, kind: true, title: true, status: true, archived: true, updatedAt: true, createdAt: true },
         orderBy: { updatedAt: "desc" }, take: SEARCH_CORPUS_LIMITS.approvalRequests,
       }),
+      prisma.libraryItem.findMany({
+        where: { projectId: null, status: { notIn: ["archived", "trashed"] }, source: { notIn: ["personal-palette", "studio-palette", "packets-root", "fonts-root"] } },
+        select: librarySearchSelect,
+        orderBy: { updatedAt: "desc" },
+        take: SEARCH_CORPUS_LIMITS.libraryItems,
+      }),
       prisma.accessRule.findMany({ where: { status: "active" }, select: AUTHORIZATION_RULE_SELECT }),
     ]);
     return {
@@ -385,6 +395,7 @@ export function createSearchRepository(prisma: any) {
       studioForms,
       formSubmissions,
       approvalRequests,
+      libraryItems: sharedLibraryItems,
       accessRules,
       diagnostics: {
         limits: { ...SEARCH_CORPUS_LIMITS },
@@ -395,6 +406,7 @@ export function createSearchRepository(prisma: any) {
           ["whiteboards", whiteboards.length, SEARCH_CORPUS_LIMITS.whiteboards],
           ["controlRecords", controlRecords.length, SEARCH_CORPUS_LIMITS.controlRecords],
           ["libraryItems", libraryItems.length, SEARCH_CORPUS_LIMITS.libraryItems],
+          ["sharedLibraryItems", sharedLibraryItems.length, SEARCH_CORPUS_LIMITS.libraryItems],
           ["cards", cards.length, SEARCH_CORPUS_LIMITS.cards],
           ["timelineItems", timelineItems.length, SEARCH_CORPUS_LIMITS.timelineItems],
           ["calendarEvents", calendarEvents.length, SEARCH_CORPUS_LIMITS.calendarEvents],

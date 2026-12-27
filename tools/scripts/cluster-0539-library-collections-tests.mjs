@@ -33,6 +33,7 @@ const platform = transpileTS(read('../../apps/server/src/domains/library/library
   if (specifier === '../../core/data-query.js') return { normalizeClusterDataQuery: (value) => ({ ...value, page: { limit: 250 }, sorts: value.sorts || [] }) };
   if (specifier === '../../core/prisma-semantic-query.js') return compiler;
   if (specifier === './library-media-filters.js') return mediaFilters;
+  if (specifier === './library-search-where.js') return { librarySearchClauses: (text) => [{ title: { contains: text, mode: 'insensitive' } }] };
   throw new Error(`Unknown dependency ${specifier}`);
 });
 

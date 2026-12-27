@@ -70,6 +70,8 @@ function toolRequirement(pathname: string, method: string, tool: ClusterToolPerm
   if (tool === "inbox" && method === "POST" && /^\/api\/notifications\/(?:read|acknowledge|dismiss|restore|snooze)$/.test(pathname)) {
     return { kind: "tool", tool, level: "view" };
   }
+  // Searching with a picture sends it in a POST but changes nothing.
+  if (method === "POST" && pathname === "/api/library/picture-search") return { kind: "tool", tool, level: "view" };
   if (UNSAFE_METHODS.has(method)) {
     return { kind: "tool", tool, level: tool === "integrations" || tool === "serverConfig" ? "manage" : "edit" };
   }
