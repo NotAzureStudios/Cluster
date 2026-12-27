@@ -247,13 +247,13 @@ function createPictureIndexer({ prisma, dataLayout }: { prisma: PrismaLike; data
   async function saveText(item: any, sourceKind: string, checksum: string) {
     // The original, because a preview can be too small to read. The preview for formats only FFmpeg opens, and for video.
     const source = sourceKind === "image" ? await sourceFile(item) : null;
-    let text: string | null = null;
+    let read: Awaited<ReturnType<typeof readPictureText>> | null = null;
     for (const picturePath of [source && source.sizeBytes <= 512 * 1024 * 1024 ? source.path : null, (await derivative(item, "thumbnail", checksum))?.path]) {
       if (!picturePath) continue;
-      try { text = (await readPictureText(picturePath)).text; break; }
+      try { read = await readPictureText(picturePath); break; }
       catch (error) { if ((error as { code?: string })?.code !== "PICTURE_UNREADABLE") throw error; }
     }
-    await prisma.libraryMediaInfo.updateMany({ where: { itemId: item.id, sourceChecksumSha256: checksum }, data: { pictureText: text || null, pictureTextSearch: text ? foldPictureText(text) : null, textVersion: PICTURE_TEXT_VERSION } });
+    await prisma.libraryMediaInfo.updateMany({ where: { itemId: item.id, sourceChecksumSha256: checksum }, data: { pictureText: read?.text || null, pictureTextSearch: read?.text ? foldPictureText(read.text) : null, pictureLines: read?.lines || [], textVersion: PICTURE_TEXT_VERSION } });
   }
 
   /** Reads whatever is missing for one picture. What needs no download is saved first, so it doesn't wait on the model. */
@@ -424,6 +424,18 @@ export function registerLibraryPictureSearchRoutes(input: RouteInput) {
       waiting: (await pendingPictureItems(prisma, FACET_ROWS)).length,
     } : null;
     return { ok: true, ...status, ...(counts ? { counts } : {}) };
+  });
+
+  // Where the text is, for selecting it in the viewer.
+  app.get("/api/library/:id/picture-text", async (request, reply) => {
+    const auth = await input.requireLibraryTool(request, reply, "view");
+    if (!auth) return;
+    const { id } = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }).parse(request.params);
+    const access = await input.findAccessibleItem(request, reply, id);
+    if (!access) return;
+    const info = await prisma.libraryMediaInfo.findUnique({ where: { itemId: id }, select: { sourceChecksumSha256: true, pictureLines: true } });
+    // A newer version of the file is read again first.
+    return { ok: true, lines: info?.sourceChecksumSha256 === String(access.item.checksumSha256 || "").toLowerCase() ? info.pictureLines || [] : [] };
   });
 
   // By description (q), or by a picture already in the Library (similarTo).

@@ -116,11 +116,16 @@ assert.match(scan.text, /Region-based segmentation/);
 const crash = await readPictureText(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="200"><rect width="100%" height="100%" fill="#101418"/><text x="30" y="60" fill="#ff5555" font-family="monospace" font-size="22">Fatal error in Renderer.cpp</text><text x="30" y="120" fill="#dddddd" font-family="sans-serif" font-size="22">Out of video memory</text></svg>`)).png().toBuffer());
 console.log("read", JSON.stringify(crash.text));
 assert.match(crash.text, /Renderer\.cpp/);
+// Where the words are: the first line of two starts at the left, and its words go left to right.
+const [first] = crash.lines;
+assert.ok(first.turn === 0 && Math.abs(first.x - 0.03) < 0.02 && first.y < 0.3 && first.y + first.height > 0.2, "the line sits where it was drawn");
+assert.ok(first.at.length === first.text.split(" ").length + 1 && first.at.every((at, index) => at >= 0 && at <= 1 && (!index || at > first.at[index - 1])), JSON.stringify(first));
 assert.match(crash.text.replace(/\s+/g, ""), /Outofvideomemory/i);
 for (const turn of [90, -90]) {
   const side = await readPictureText(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="700"><rect width="100%" height="100%" fill="#fff"/><g transform="translate(200 350) rotate(${turn})"><text text-anchor="middle" font-family="sans-serif" font-size="44" fill="#111">HARBOR ENTRANCE</text></g></svg>`)).png().toBuffer());
   console.log("read", turn, JSON.stringify(side.text));
   // Words far enough apart are lines of their own, so only the words are certain, not their order.
+  assert.ok(side.lines.every((line) => line.turn === (turn === 90 ? 270 : 90)), "and which way it runs is known");
   for (const word of ["HARBOR", "ENTRANCE"]) assert.ok(side.text.includes(word), `${word} turned ${turn} degrees is read`);
 }
 for (const name of ["chelsea.png", "butterfly.jpg", "rocket.jpg"]) assert.equal((await readPictureText(photos.find((photo) => photo.name === name)!.bytes)).text, "", `${name} has no text`);

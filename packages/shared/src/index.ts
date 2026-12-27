@@ -178,6 +178,7 @@ export * from "./api-schemas.js";
 
 export * from "./search-operators.js";
 export * from "./media-query.js";
+export * from "./picture-text.js";
 
 export * from "./error-codes.js";
 
