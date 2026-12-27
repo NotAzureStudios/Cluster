@@ -2324,6 +2324,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     </ClusterResizableRail>
     <LibraryViewerModal
       item={viewerItem}
+      startSeconds={items.find((entry) => entry.id === viewerItem?.id)?.matchSeconds}
       items={viewerSequence}
       onSelect={setViewerItem}
       onClose={() => setViewerItem(null)}

@@ -90,7 +90,7 @@ export function embeddingToBytes(vector: Float32Array) {
   return bytes;
 }
 
-export function embeddingFromBytes(value: Uint8Array | Buffer | null | undefined, dimensions = PICTURE_SEARCH_MODEL.dimensions) {
+export function embeddingFromBytes(value: Uint8Array | Buffer | null | undefined, dimensions: number = PICTURE_SEARCH_MODEL.dimensions) {
   if (!value || value.byteLength !== dimensions * 4) return null;
   const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   const vector = new Float32Array(dimensions);
@@ -131,6 +131,8 @@ export class PictureEmbeddingRuntime {
   private status: PictureSearchRuntimeStatus;
   private tokenizer: ClipTokenizer | null = null;
   private readonly sessions = new Map<"vision" | "text", Promise<LoadedSession>>();
+  /** Set when the GPU loaded the model but couldn't run it. */
+  private gpuFailed = false;
   private readonly locks = { vision: new Mutex(), text: new Mutex() };
 
   constructor(readonly modelRoot: string, private readonly env: NodeJS.ProcessEnv = process.env) {
@@ -274,7 +276,7 @@ export class PictureEmbeddingRuntime {
       const modelPath = this.filePath(kind);
       // Text queries are tiny and run in the web server: the CPU answers them
       // without waking the GPU. Pictures go to the GPU when there is one.
-      const devices = kind === "text" ? ["cpu" as const] : pictureSearchDeviceOrder(process.platform, process.arch, String(this.env.CLUSTER_PICTURE_SEARCH_DEVICE || "auto").toLowerCase());
+      const devices = kind === "text" || this.gpuFailed ? ["cpu" as const] : pictureSearchDeviceOrder(process.platform, process.arch, String(this.env.CLUSTER_PICTURE_SEARCH_DEVICE || "auto").toLowerCase());
       let lastError: unknown = null;
       for (const device of devices) {
         try {
@@ -340,8 +342,20 @@ export class PictureEmbeddingRuntime {
 
   async embedImage(imagePath: string | Buffer) { return this.embedPixels(await PictureEmbeddingRuntime.pixelValues(imagePath)); }
 
-  async embedPixels(pixels: Float32Array) {
+  async embedPixels(pixels: Float32Array): Promise<{ vector: Float32Array; device: PictureSearchDevice }> {
     const loaded = await this.session("vision");
+    try { return await this.runVision(loaded, pixels); }
+    catch (error) {
+      if (loaded.device === "cpu") throw error;
+      // The CPU always can, so a failing GPU slows indexing down but never stops it.
+      this.gpuFailed = true;
+      if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
+      this.sessions.delete("vision");
+      return this.runVision(await this.session("vision"), pixels);
+    }
+  }
+
+  private async runVision(loaded: LoadedSession, pixels: Float32Array) {
     const ort = await this.loadOrt();
     return this.locks.vision.run(async () => {
       const inputName = loaded.session.inputNames.includes("pixel_values") ? "pixel_values" : loaded.session.inputNames[0];

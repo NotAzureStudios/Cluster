@@ -208,8 +208,8 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
         return { stale: true, itemId: item.id, expectedChecksumSha256: parsed.sourceChecksumSha256, completedBeforeSourceChange: results };
       }
       const row = await input.prisma.libraryDerivative.upsert({ where: { itemId_kind_variantKey_sourceChecksumSha256: { itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256 } }, create: { ...base, status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), builtAt: status === "ready" ? new Date() : null }, update: { status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), generatedByJobId: job.id, builtAt: status === "ready" ? new Date() : null, invalidatedAt: null } }); results.push({ id: row.id, kind, status, mimeType, sizeBytes });
-      // Picture search reads the thumbnail, so it can start as soon as that is built.
-      if (kind === "thumbnail" && (status === "ready" || String(item.mimeType || "").startsWith("image/"))) await queueLibraryPictureIndex(enqueue, item, parsed.actorId, parsed.sourceChecksumSha256, job.workspaceId || null).catch(() => undefined);
+      // Picture search reads the thumbnail, and a video's storyboard, so it can start as soon as that is built.
+      if (kind === (String(item.mimeType || "").startsWith("video/") ? "storyboard" : "thumbnail")) await queueLibraryPictureIndex(enqueue, item, parsed.actorId, parsed.sourceChecksumSha256, job.workspaceId || null).catch(() => undefined);
     }
     // Facts ride on the item so lists can show them without another query.
     if (Object.keys(facts).length) {

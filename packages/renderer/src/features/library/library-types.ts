@@ -75,6 +75,8 @@ export type LibraryItem = {
   childCount?: number;
   facts?: LibraryFacts | null;
   media?: LibraryMediaInfo | null;
+  /** In picture search results: the moment of a video that matched. */
+  matchSeconds?: number;
   lock?: { ownerId: string; expiresAt?: string | null } | null;
   versionCount?: number;
   backlinkCount?: number;
@@ -174,7 +176,7 @@ export type LibraryDerivativesPayload = { ok: true; sourceChecksumSha256?: strin
 
 
 /** When, where and with what a picture was taken, and what it shows. takenAt has no time zone: it's the clock where it was taken. */
-export type LibraryMediaInfo = { takenAt?: string | null; takenSource?: "camera" | "file-name" | "video" | null; place?: string | null; latitude?: number | null; longitude?: number | null; camera?: string | null; lens?: string | null; exposure?: string | null; autoTags?: string[] };
+export type LibraryMediaInfo = { takenAt?: string | null; takenSource?: "camera" | "file-name" | "video" | null; place?: string | null; latitude?: number | null; longitude?: number | null; camera?: string | null; lens?: string | null; exposure?: string | null; autoTags?: string[]; /** Words read from the picture; only on a single item. */ text?: string | null };
 
 /** Measured facts about a file (from ffprobe, the PDF, or the 3D render). */
 export type LibraryFacts = { width?: number; height?: number; durationSeconds?: number; frameRate?: number; videoCodec?: string; audioCodec?: string; sampleRate?: number; channels?: number; pages?: number; triangles?: number; vertices?: number; meshes?: number; materials?: number; animations?: number };

@@ -2903,7 +2903,8 @@ model LibraryDerivative {
 }
 
 // What a Library picture shows, as a CLIP embedding (512 float32 numbers,
-// little-endian, unit length). Video files use their thumbnail frame.
+// little-endian, unit length). A video has its thumbnail in vector, and one
+// embedding after another in frameVectors for the moments in frameTimes.
 model LibraryPictureEmbedding {
     id                   String   @id @default(cuid())
     itemId               String   @unique
@@ -2912,6 +2913,8 @@ model LibraryPictureEmbedding {
     model                String
     dimensions           Int
     vector               Bytes
+    frameTimes           Float[]  @default([])
+    frameVectors         Bytes?
     device               String?
     createdAt            DateTime @default(now())
     updatedAt            DateTime @updatedAt
@@ -2942,6 +2945,9 @@ model LibraryMediaInfo {
     autoTags             String[]  @default([])
     hiddenTags           String[]  @default([])
     tagsVersion          Int       @default(0)
+    pictureText          String?
+    pictureTextSearch    String?
+    textVersion          Int       @default(0)
     indexError           String?
     createdAt            DateTime  @default(now())
     updatedAt            DateTime  @updatedAt

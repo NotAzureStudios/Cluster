@@ -274,13 +274,13 @@ export interface LibraryPreviewControls {
   onShortcutHelp?: () => void;
 }
 
-export function LibraryPreview({ item, expanded = false, controls }: { item: LibraryItem; expanded?: boolean; controls?: LibraryPreviewControls }) {
+export function LibraryPreview({ item, expanded = false, controls, startSeconds }: { item: LibraryItem; expanded?: boolean; controls?: LibraryPreviewControls; startSeconds?: number | null }) {
   const source = libraryFileUrl(item);
   if (item.previewKind === "image" && source) return expanded
     ? <UnifiedImageViewer input={{ locator: { provider: "library_item", itemId: item.id } }} />
     : <div className="library-media-preview-v217 image"><LibraryAuthenticatedImage item={item} alt={item.title} /></div>;
   if (item.previewKind === "video" && source) return expanded
-    ? <UnifiedVideoViewer input={{ locator: { provider: "library_item", itemId: item.id } }} />
+    ? <UnifiedVideoViewer input={{ locator: { provider: "library_item", itemId: item.id } }} startSeconds={startSeconds} />
     : <div className="library-compact-video-v225"><LibraryVideoThumbnail item={item} large /><span><LibraryIcon name="play" size={22} />Expand to play</span></div>;
   if (item.previewKind === "audio" && source) return expanded
     ? <UnifiedAudioViewer input={{ locator: { provider: "library_item", itemId: item.id } }} />
@@ -356,6 +356,8 @@ function formatViewerBytes(value: number) {
 }
 
 export interface LibraryViewerModalProps {
+  /** Opens a video at this moment. */
+  startSeconds?: number | null;
   /** Fills the browser tab it was opened in. */
   ownTab?: boolean;
   item: LibraryItem | null;
@@ -370,7 +372,7 @@ export interface LibraryViewerModalProps {
   total?: number;
 }
 
-export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrevious, onNext, hasPrevious = false, hasNext = false, position, total, ownTab = false }: LibraryViewerModalProps) {
+export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrevious, onNext, hasPrevious = false, hasNext = false, position, total, ownTab = false, startSeconds }: LibraryViewerModalProps) {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -455,7 +457,7 @@ export function LibraryViewerModal({ item, items = [], onSelect, onClose, onPrev
         </aside> : null}
         <div className="library-viewer-stage-v270">
           {!externalLink ? <ClusterButton type="button" variant="quiet" className="library-viewer-side-nav-v219 previous" onClick={onPrevious} disabled={!hasPrevious} aria-label="Previous file" title="Previous file (Shift + Left)"><LibraryIcon name="previous" size={28} /></ClusterButton> : null}
-          <div className="library-viewer-body-v217"><ViewerHostToolbarProvider value={viewerToolbar}><LibraryPreview item={item} expanded controls={controls} /></ViewerHostToolbarProvider></div>
+          <div className="library-viewer-body-v217"><ViewerHostToolbarProvider value={viewerToolbar}><LibraryPreview item={item} startSeconds={startSeconds} expanded controls={controls} /></ViewerHostToolbarProvider></div>
           {!externalLink ? <ClusterButton type="button" variant="quiet" className="library-viewer-side-nav-v219 next" onClick={onNext} disabled={!hasNext} aria-label="Next file" title="Next file (Shift + Right)"><LibraryIcon name="next" size={28} /></ClusterButton> : null}
         </div>
       </div>

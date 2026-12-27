@@ -14,6 +14,7 @@ import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { CollaborationPanel } from "../../components/CollaborationPanel";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { ApiError, api, queryApi } from "../../core/api";
+import { copyClusterText } from "../../core/clipboard";
 import { downloadAuthenticatedClusterFile } from "../../core/browser-download-transfers";
 import { LinkedWorkPanel } from "../workflow/LinkedWorkPanel";
 import { WorkActionMenu } from "../workflow/WorkActionMenu";
@@ -348,6 +349,11 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
         <label><span>Owner</span><ClusterSelect value={draft.ownerId} onChange={(ownerId) => set("ownerId", ownerId, true)} ariaLabel="Owner" options={[{ value: "", label: "Unassigned" }, ...users.map((user) => ({ value: user.id, label: userName(user) }))]} /></label>
         <label><span>Status</span><ClusterSelect value={draft.status} onChange={(status) => set("status", status, true)} ariaLabel="Status" options={STATUS_OPTIONS} /></label>
         {item.externalUrl ? <label className="is-wide"><span>Link</span><ClusterTextInput value={draft.externalUrl} onChange={(event) => set("externalUrl", event.target.value)} onBlur={() => commitIfChanged("externalUrl")} /></label> : null}
+      </div>}</Section> : null}
+
+      {item.media?.text ? <Section id="text" title="Text in picture">{() => <div className="lib-insp__picture-text">
+        <pre>{item.media?.text}</pre>
+        <ClusterButton size="compact" variant="quiet" onClick={() => { void copyClusterText(item.media?.text || "").then(() => say("Text copied")); }}><ClusterIcon name="copy" />Copy text</ClusterButton>
       </div>}</Section> : null}
 
       {item.type !== "folder" ? <Section id="review" title="Review" meta={review ? `${REVIEW_OPTIONS.find((option) => option.value === review.state)?.label || review.state}${review.lock?.active ? " · locked" : ""}` : ""}>{() => review ? <>

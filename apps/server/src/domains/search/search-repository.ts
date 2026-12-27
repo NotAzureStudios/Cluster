@@ -105,7 +105,7 @@ const librarySearchSelect = {
   mimeType: true,
   createdAt: true,
   updatedAt: true,
-  mediaInfo: { select: { takenAt: true, takenMinute: true, place: true, placeSearch: true, camera: true, lens: true, autoTags: true } },
+  mediaInfo: { select: { takenAt: true, takenMinute: true, place: true, placeSearch: true, camera: true, lens: true, autoTags: true, pictureText: true } },
 } as const;
 
 function groupByProject(rows: any[]) {

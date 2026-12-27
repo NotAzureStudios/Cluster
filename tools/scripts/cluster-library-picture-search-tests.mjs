@@ -49,7 +49,7 @@ await check('the indexing job is registered, owned by Library and queued after t
   assert.match(read('apps/server/src/domains/jobs/job-tool-ownership.ts'), /"library\.picture\.index"/);
   assert.match(read('apps/server/src/app/cluster-server.ts'), /registerLibraryPictureJobs\(\{ worker: jobWorker/);
   const derivative = read('apps/server/src/domains/library/library-9e2-jobs.ts');
-  assert.match(derivative, /kind === "thumbnail"[^\n]*queueLibraryPictureIndex\(enqueue/);
+  assert.match(derivative, /"storyboard" : "thumbnail"\)[^\n]*queueLibraryPictureIndex\(enqueue/);
 });
 await check('search route reuses the workspace filters and checks access on every result', () => {
   const search = read('apps/server/src/domains/library/library-picture-search.ts');
@@ -72,8 +72,8 @@ await check('media info table has a migration that matches the schema', () => {
   const schema = read('apps/server/prisma/schema.prisma');
   const model = schema.match(/model LibraryMediaInfo \{([\s\S]*?)\n\}/)[1];
   const columns = [...model.matchAll(/^\s+(\w+)\s+(?:String|Int|Float|DateTime)/gm)].map((match) => match[1]);
-  const migration = fs.readdirSync(path.join(root, 'apps/server/prisma/migrations')).find((name) => name.endsWith('_library_media_info'));
-  const sql = read(`apps/server/prisma/migrations/${migration}/migration.sql`);
+  const sql = fs.readdirSync(path.join(root, 'apps/server/prisma/migrations')).filter((name) => /_library_(?:media_info|picture_text_and_frames)$/.test(name))
+    .map((name) => read(`apps/server/prisma/migrations/${name}/migration.sql`)).join('\n');
   assert.ok(columns.length > 15);
   for (const column of columns) assert.ok(sql.includes(`"${column}"`), column);
   assert.match(sql, /ON DELETE CASCADE/);
@@ -102,6 +102,11 @@ await check('taken understands days, months, names and ranges', () => {
   assert.equal(days('lastmonth'), '2026-11-01 2026-11-30');
   assert.equal(days('2025-01..2025-03'), '2025-01-01 2025-03-31');
   for (const wrong of ['soon', '2025-13', '2025-02-30', '2025-03..2025-01', '..']) assert.equal(days(wrong), null, wrong);
+});
+await check('text from pictures matches through misread letters and lost spaces', () => {
+  assert.equal(query.foldPictureText('0xC0000005'), query.foldPictureText('OxcOoooo05'));
+  assert.ok(query.foldPictureText('found atthetwoextremepartsof the').includes(query.foldPictureText('two extreme parts')));
+  assert.deepEqual(query.parseMediaQuery('text:"out of memory" crash').filters, { text: ['out of memory'] });
 });
 await check('time of day runs past midnight', () => {
   const night = query.parseTimeOfDay('night');

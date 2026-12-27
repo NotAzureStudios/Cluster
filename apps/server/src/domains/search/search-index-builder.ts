@@ -138,11 +138,11 @@ export function buildIndex(corpus: SearchCorpus, options: { deferPostings?: bool
       projectId: project?.id || null, projectName: project?.name || null, status: item.status, priority: item.priority,
       labels, categories: unique([item.type]), createdAt: iso(item.createdAt), updatedAt: iso(item.updatedAt),
       takenAt: media?.takenAt ? new Date(media.takenAt).getTime() : null, takenMinute: media?.takenMinute ?? null,
-      flags: unique([project ? "project" : null, labels.length || media?.autoTags?.length ? "labels" : null, item.originalName ? "attachment" : null, String(item.mimeType || "").startsWith("image/") ? "image" : null, media?.place ? "location" : null]),
+      flags: unique([project ? "project" : null, labels.length || media?.autoTags?.length ? "labels" : null, item.originalName ? "attachment" : null, String(item.mimeType || "").startsWith("image/") ? "image" : null, media?.place ? "location" : null, media?.pictureText ? "text" : null]),
       facets: {
         id: [item.id], project: project ? [project.id, project.name] : [], status: [item.status], priority: [item.priority], label: [...labels, ...(media?.autoTags || [])],
         category: [item.type], mime: [item.mimeType], ext: [extension], source: [item.type],
-        location: media?.placeSearch ? [media.placeSearch] : [], camera: unique([media?.camera, media?.lens]),
+        location: media?.placeSearch ? [media.placeSearch] : [], camera: unique([media?.camera, media?.lens]), text: media?.pictureText ? [String(media.pictureText).slice(0, 4000)] : [],
       },
       raw: item,
     }));

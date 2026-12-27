@@ -8,6 +8,8 @@ on:
       - 'apps/server/src/core/picture-embedding-runtime.ts'
       - 'apps/server/src/core/auto-tags.ts'
       - 'apps/server/src/core/media-info.ts'
+      - 'apps/server/src/core/picture-text.ts'
+      - 'apps/server/src/core/video-frames.ts'
       - 'apps/server/src/core/place-lookup.ts'
       - 'packages/shared/src/media-query.ts'
       - 'apps/server/src/domains/library/library-picture-search.ts'
