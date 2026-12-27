@@ -13,6 +13,7 @@ const SEARCH_KIND_ALIASES: Record<string, SearchKind> = {
   form: "studio_form", forms: "studio_form", "studio form": "studio_form",
   approval: "approval", approvals: "approval", "approval request": "approval",
   response: "form_submission", responses: "form_submission", submission: "form_submission", submissions: "form_submission",
+  contacts: "contact", "address book": "contact",
   people: "person", user: "person", users: "person", member: "person", members: "person", teammate: "person", teammates: "person", team: "person",
   files: "file", library: "file", doc: "file", docs: "file", asset: "file", assets: "file",
   timelines: "timeline", milestone: "timeline", milestones: "timeline",

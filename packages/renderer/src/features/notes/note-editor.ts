@@ -13,6 +13,7 @@ import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goTo
 import { MEDIA_WIDTHS, noteSchema as S, parseNote, serializeNote, type MediaAttrs } from "./note-schema";
 import { SUGGESTED_BREAK } from "@cluster/shared";
 import { noteFontFamily } from "../../core/note-fonts";
+import { notePages } from "./note-pages";
 import "prosemirror-view/style/prosemirror.css";
 import "prosemirror-gapcursor/style/gapcursor.css";
 import "prosemirror-tables/style/tables.css";
@@ -820,6 +821,7 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
       remoteCursors(),
       uploads(),
       tableEditing(),
+      notePages(),
     ],
   });
   const view: EditorView = new EditorView(host, {

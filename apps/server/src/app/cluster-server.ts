@@ -1042,6 +1042,7 @@ registerSearchRoutes({
   serializeProjectSummary,
   jobWorker,
   operations: operationRuntime,
+  contacts: { access: contacts, enabled: async () => (await readSettings()).contactsEnabled !== false },
   subscribeToSearchChanges: (handler) => {
     eventRuntime.subscribe(CLUSTER_DOMAIN_EVENTS.activityRecorded.type, "search.activity-changes", handler);
   },

@@ -173,6 +173,7 @@ export const CLUSTER_SEARCH_SCOPE_MANIFEST = {
   all: { label: "All", aliases: ["all"], lifecycle: "active", remote: true, showInScopeRail: true },
   project: { label: PRODUCT_TERMS.projects, aliases: ["project", "projects"], lifecycle: "active", remote: true, showInScopeRail: true },
   person: { label: PRODUCT_TERMS.people, aliases: ["user", "users", "person", "people", "team", "member", "members", "teammate", "teammates"], lifecycle: "active", remote: true, showInScopeRail: true },
+  contact: { label: "Contacts", aliases: ["contact", "contacts", "address book"], lifecycle: "active", remote: true, showInScopeRail: true },
   card: { label: "Cards", aliases: ["card", "cards"], lifecycle: "active", remote: true, showInScopeRail: true },
   ticket: { label: PRODUCT_TERMS.tickets, aliases: ["ticket", "tickets"], lifecycle: "active", remote: true, showInScopeRail: true },
   board: { label: PRODUCT_TERMS.boards, aliases: ["board", "boards"], lifecycle: "active", remote: true, showInScopeRail: true },

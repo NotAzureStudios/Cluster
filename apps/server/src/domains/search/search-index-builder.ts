@@ -41,6 +41,7 @@ const SEARCH_KIND_TERMS: Record<SearchIndexItem["kind"], string[]> = {
   packet: ["packet", "training", "handbook", "sop", "required reading", "knowledge"],
   policy: ["policy", "policies", "acknowledgement", "required reading", "compliance"],
   person: ["person", "people", "user", "member", "teammate", "team"],
+  contact: ["contact", "address book", "client", "vendor"],
   card: ["card", "task", "work item", "todo"],
   ticket: ["ticket", "issue", "request", "support", "incident", "work item"],
   timeline: ["timeline", "milestone", "roadmap", "schedule"],

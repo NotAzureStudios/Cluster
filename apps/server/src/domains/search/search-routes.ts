@@ -10,6 +10,7 @@ import { workforceAuthorityProjection } from "../workforce/workforce-user-author
 import { canAccessCalendarEvent } from "../planning/calendar-access.js";
 import { createSearchSensitiveAccess } from "./search-sensitive-access.js";
 import { createSearchLiveAdmission } from "./search-live-admission.js";
+import { searchContacts, type SearchContactsDependencies } from "./search-contacts.js";
 
 type SearchRouteDependencies = {
   app: FastifyInstance;
@@ -24,6 +25,8 @@ type SearchRouteDependencies = {
   subscribeToSearchChanges?: (handler: (event: any) => void) => void;
   jobWorker: DurableJobWorker;
   operations: ClusterOperationRuntime;
+  /** Contacts are read live with their own visibility rule, never indexed. */
+  contacts?: Omit<SearchContactsDependencies, "prisma">;
 };
 
 export function registerSearchRoutes(deps: SearchRouteDependencies) {
@@ -136,7 +139,10 @@ export function registerSearchRoutes(deps: SearchRouteDependencies) {
       String(currentUser.projectPermissions || ""),
       String(currentUser.toolPermissions || ""),
     ].join("|");
-    return service.search({
+    const contactMatches = deps.contacts
+      ? canViewTool("contacts").then((allowed) => allowed ? searchContacts({ prisma: deps.prisma, ...deps.contacts! }, currentUser, query) : [])
+      : Promise.resolve([]);
+    const payload = await service.search({
       ...query,
       userId: currentUser.id,
       visibilityContextKey,
@@ -206,5 +212,14 @@ export function registerSearchRoutes(deps: SearchRouteDependencies) {
         return false;
       },
     });
+    const contacts = await contactMatches;
+    if (!contacts.length) return payload;
+    // Interleave by score so a contact named exactly what was typed comes first.
+    const results = [...payload.results, ...contacts]
+      .map((row, order) => ({ row, order }))
+      .sort((left, right) => (right.row.score || 0) - (left.row.score || 0) || left.order - right.order)
+      .slice(0, query.limit)
+      .map(({ row }) => row);
+    return { ...payload, results, meta: { ...payload.meta, count: results.length } };
   });
 }
