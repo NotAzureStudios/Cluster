@@ -46,7 +46,7 @@ const OPENCV = "https://raw.githubusercontent.com/opencv/opencv/4.10.0/samples/d
 const PHOTOS: Array<[url: string, expected: string[]]> = [
   [`${SCIKIT}chelsea.png`, ["cat"]], [`${SCIKIT}coffee.png`, ["coffee"]], [`${SCIKIT}rocket.jpg`, ["rocket"]], [`${SCIKIT}page.png`, ["document", "text", "book"]],
   [`${SCIKIT}astronaut.png`, []], [`${OPENCV}fruits.jpg`, ["fruit"]], [`${OPENCV}board.jpg`, ["circuit board"]], [`${OPENCV}butterfly.jpg`, ["butterfly"]],
-  [`${OPENCV}building.jpg`, []], [`${OPENCV}home.jpg`, []], [`${OPENCV}aero1.jpg`, []], [`${OPENCV}squirrel_cls.jpg`, []],
+  [`${OPENCV}building.jpg`, ["building"]], [`${OPENCV}home.jpg`, []], [`${OPENCV}aero1.jpg`, ["aerial view", "city"]], [`${OPENCV}squirrel_cls.jpg`, ["squirrel"]],
 ];
 const tagStarted = Date.now();
 const tagVectors = await autoTagVectors(runtime);
@@ -81,7 +81,7 @@ for (const photo of photos) {
   const ranked = photos.map((entry) => ({ name: entry.name, score: dot(vector, entry.vector) })).sort((a, b) => b.score - a.score);
   nearest.push(`${photo.name}: ${ranked[0].name} ${ranked[0].score.toFixed(3)}, then ${ranked[1].name} ${ranked[1].score.toFixed(3)}, median ${ranked[Math.floor(ranked.length / 2)].score.toFixed(3)}`);
   assert.equal(ranked[0].name, photo.name);
-  assert.ok(ranked[0].score > 0.7, `${photo.name} is above the reverse search floor`);
+  assert.ok(ranked[0].score > 0.65, `${photo.name} is above the reverse search floor`);
 }
 console.log(`reverse search\n  ${nearest.join("\n  ")}`);
 await fs.rm(work, { recursive: true, force: true });

@@ -26,8 +26,9 @@ const MAX_CANDIDATES = 100_000;
 // CLIP's text-to-picture similarities sit close together (about 0.15 to 0.35).
 // A result has to be near the best match and above a floor to be shown.
 const WORDS_MATCH = { floor: 0.16, gap: 0.09 };
-// Two pictures sit much closer: unrelated ones already score about 0.5.
-const PICTURE_MATCH = { floor: 0.7, gap: 0.3 };
+// Two pictures sit much closer: unrelated ones already score about 0.5, and a
+// small cropped copy of a page of text about 0.7.
+const PICTURE_MATCH = { floor: 0.65, gap: 0.3 };
 const SWEEP_BATCH = 200;
 const SWEEP_MS = 8 * 60_000;
 const SWEEP_PARALLEL = 4;

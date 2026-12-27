@@ -33,6 +33,7 @@ const GROUPS: TagGroup[] = [
     ["document", "a scanned document or page of text"],
     ["texture", "a seamless surface texture"],
     ["", "a plain solid color"],
+    ["", "a blank grey square"],
   ] },
   { name: "light", limit: 1, minimum: 0.7, tags: [
     ["night", "a photo taken outdoors at night"],
@@ -47,16 +48,17 @@ const GROUPS: TagGroup[] = [
     ["", "an object on a plain background"],
     ["", "a picture of text or graphics"],
   ] },
-  { name: "content", limit: 5, minimum: 0.1, tags: [
-    ...photo(`person, crowd, baby, hand, dog, cat, bird, horse, fish, insect, butterfly, spider, snake, bear, cow, sheep, rabbit, dinosaur, dragon, monster, robot, skeleton, zombie, alien,
+  { name: "content", limit: 5, minimum: 0.2, tags: [
+    ...photo(`person, crowd, baby, hand, dog, cat, bird, horse, fish, insect, butterfly, spider, snake, bear, cow, sheep, rabbit, squirrel, wild animal, dinosaur, dragon, monster, robot, skeleton, zombie, alien,
       car, truck, motorcycle, bicycle, bus, train, airplane, helicopter, drone, boat, ship, spaceship, tank, rocket,
       beach, ocean, underwater scene, lake, river, waterfall, island, mountains, forest, desert, field, grass, garden, flower, tree, mushroom, cave, volcano, snow, rain, lightning, clouds, sky, stars, moon, planet, rainbow, fire, smoke, explosion, fireworks,
-      city, street, skyscraper, house, castle, ruins, bridge, tower, church, farm, factory, park, playground, stadium, parking lot, airport,
+      city, street, building, skyscraper, house, castle, ruins, bridge, tower, church, farm, factory, park, playground, stadium, parking lot, airport,
       kitchen, bedroom, bathroom, living room, office, desk, classroom, store, restaurant, gym, stage, stairs, door, window, furniture, chair, table, lamp,
       food, fruit, vegetables, pizza, burger, cake, bread, coffee, drink, bottle,
       computer, laptop, phone, keyboard, monitor, game controller, camera, microphone, headphones, circuit board, cables, television, clock, tool,
       sword, gun, shield, armor, treasure chest, coin, gem, key, potion, crate, barrel, sign, flag, book, toy, ball, guitar, piano, drum kit, painting, sculpture, poster, jewelry, watch, clothing, shoes, hat, glasses, bag, box, money, map, balloon, Christmas tree`),
     ["group of people", "a photo of a group of people"],
+    ["aerial view", "an aerial photo of the ground from a plane or drone"],
     ["concert", "a photo of a concert"],
     ["party", "a photo of a party"],
     ["wedding", "a photo of a wedding"],
