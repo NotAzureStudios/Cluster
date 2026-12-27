@@ -154,7 +154,7 @@ await check("a comment's place moves with the text around it", () => {
 });
 await check("Library items open by themselves, and menus open over full-window notes", async () => {
   const page = read("packages/renderer/src/features/library/LibraryWorkspacePage.tsx");
-  assert.match(page, /if \(openItemInNewTab\(item\)\) return;/);
+  assert.match(page, /if \(openItemInNewTab\(\{ \.\.\.item, matchSeconds: momentIn\(item\) \}\)\) return;/);
   // A menu belongs to the window it came from by that window's id; without one it's hidden behind it.
   for (const file of ["notes/NoteWindow.tsx", "palettes/PaletteWindow.tsx"]) assert.match(read(`packages/renderer/src/features/${file}`), /<div id=\{`\w+-window-\$\{id\}`\} className="library-note-window/);
 });

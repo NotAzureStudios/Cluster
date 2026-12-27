@@ -12,7 +12,7 @@ assert.match(form, /id=\{`form-window-\$\{formId\}`\} className="library-note-wi
 assert.doesNotMatch(form, /ClusterModal/);
 assert.match(form, /if \(dirty && !\(await confirmCluster\(/, "unsaved questions aren't dropped by the back button");
 assert.match(form, /addEventListener\("beforeunload"/);
-assert.match(page, /<LibraryViewerModal item=\{item\} ownTab/);
+assert.match(page, /<LibraryViewerModal item=\{item\} [^>]*ownTab/);
 assert.match(note, /Full screen \(Ctrl\+Shift\+F\)/);
 assert.match(read("notes/notes.css"), /\[data-full\]\[data-quiet\] :is\(\.pj-notes__bar, \.pj-notes__ribbon/);
 console.log("Full window tests: PASS");
