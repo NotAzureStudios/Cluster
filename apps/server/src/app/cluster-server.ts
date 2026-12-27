@@ -119,6 +119,7 @@ import { registerCollaborationRoutes } from "../domains/collaboration/collaborat
 import { createCollaborationAccessBoundary } from "../domains/collaboration/collaboration-access.js";
 import { registerUploadSessionRoutes, uploadPressureSnapshot } from "../domains/uploads/upload-session-routes.js";
 import { registerSearchRoutes } from "../domains/search/search-routes.js";
+import { registerPickRoutes } from "../domains/search/pick-routes.js";
 import { createClusterKioskRuntime } from "../domains/kiosk/kiosk-runtime.js";
 import { registerKioskRoutes } from "../domains/kiosk/kiosk-routes.js";
 import { DurableDomainEventRuntime } from "../core/domain-events.js";
@@ -1028,6 +1029,7 @@ registerCustomFieldRoutes({
   logActivity,
   parseJsonObject: (value) => parseJsonObject(typeof value === "string" ? value : value == null ? null : JSON.stringify(value)),
 });
+registerPickRoutes({ app, prisma, authorization, getCurrentUser });
 registerSearchRoutes({
   app,
   prisma,

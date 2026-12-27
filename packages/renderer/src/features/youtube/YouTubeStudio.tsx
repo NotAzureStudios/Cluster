@@ -4,7 +4,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterFileButton } from "../../components/ClusterFileButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterModal } from "../../components/ClusterModal";
-import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { ItemPicker } from "../picker";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
@@ -214,8 +214,6 @@ const fileSize = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} 
 
 /** Send a finished video from the Library to YouTube. Private unless someone picks otherwise. */
 export function UploadDialog({ channelId, channelTitle, projects, onClose, onStarted }: { channelId: string; channelTitle: string; projects: Array<{ id: string; name: string }>; onClose: () => void; onStarted: () => void }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<LibraryVideo[] | null>(null);
   const [file, setFile] = useState<LibraryVideo | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -228,14 +226,6 @@ export function UploadDialog({ channelId, channelTitle, projects, onClose, onSta
   const [projectId, setProjectId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let live = true;
-    const timer = window.setTimeout(() => {
-      api<{ items: LibraryVideo[] }>(`/api/library/workspace?${new URLSearchParams({ parentId: "root", scope: "all", section: "folder", q: query, mimeGroup: "video", includeContext: "0", limit: "40" })}`)
-        .then((result) => { if (live) setResults((result.items || []).filter((item) => item.type === "file")); }).catch((cause) => { if (live) { setResults([]); setError(message(cause)); } });
-    }, query ? 250 : 0);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [query]);
   const pick = (item: LibraryVideo) => { setFile(item); setTitle((item.title || "").replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 100)); };
   async function start() {
     if (!file) return;
@@ -246,12 +236,10 @@ export function UploadDialog({ channelId, channelTitle, projects, onClose, onSta
       onStarted();
     } catch (cause) { setError(message(cause)); setBusy(false); }
   }
-  return <ClusterModal open onClose={onClose} busy={busy} closeOnBackdrop={!file} className="yt-dialog" ariaLabel="Upload to YouTube">
+  if (!file) return <ItemPicker filesOnly accept="video/*" title={`Upload to ${channelTitle}`} action="Next" onChoose={([picked]) => pick(picked!.library!)} onClose={onClose} />;
+  return <ClusterModal open onClose={onClose} busy={busy} closeOnBackdrop={false} className="yt-dialog" ariaLabel="Upload to YouTube">
     <header><h2>Upload to {channelTitle}</h2><button type="button" className="yt__icon" aria-label="Close" onClick={onClose}><ClusterIcon name="close" /></button></header>
-    {!file ? <>
-      <ClusterSearchField autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search videos in the Library" aria-label="Search videos in the Library" />
-      <ul className="yt-dialog__files">{!results ? <li className="muted">Loading…</li> : !results.length ? <li className="muted">{query ? "No videos match." : "No videos in the Library yet."}</li> : results.map((item) => <li key={item.id}><button type="button" onClick={() => pick(item)}><ClusterIcon name="video" /><span>{item.title}</span><small>{item.sizeBytes ? fileSize(item.sizeBytes) : ""}</small></button></li>)}</ul>
-    </> : <div className="yt__details">
+    <div className="yt__details">
       <div className="yt-dialog__file"><ClusterIcon name="video" /><span>{file.originalName || file.title}</span><small>{file.sizeBytes ? fileSize(file.sizeBytes) : ""}</small><ClusterButton size="compact" variant="quiet" onClick={() => setFile(null)}>Change</ClusterButton></div>
       <label><span>Title<em data-over={title.length > 100 || undefined}>{title.length}/100</em></span><ClusterTextInput value={title} onChange={(event) => setTitle(event.target.value)} /></label>
       <label><span>Description</span><ClusterTextArea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
@@ -262,9 +250,9 @@ export function UploadDialog({ channelId, channelTitle, projects, onClose, onSta
       <div className="yt__field"><span>Project</span><ClusterSelect ariaLabel="Project" value={projectId} onChange={setProjectId} options={[{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} /></div>
       <ClusterToggle checked={paid} onCheckedChange={setPaid} label="Paid promotion" />
       <ClusterToggle checked={notify} onCheckedChange={setNotify} label="Tell subscribers" />
-    </div>}
+    </div>
     {error ? <p className="yt__error" role="alert">{error}</p> : null}
-    {file ? <footer><ClusterButton variant="quiet" disabled={busy} onClick={onClose}>Cancel</ClusterButton><ClusterButton variant="primary" busy={busy} disabled={!title.trim() || title.length > 100 || (visibility === "scheduled" && !publishAt)} onClick={() => void start()}>Upload</ClusterButton></footer> : null}
+    <footer><ClusterButton variant="quiet" disabled={busy} onClick={onClose}>Cancel</ClusterButton><ClusterButton variant="primary" busy={busy} disabled={!title.trim() || title.length > 100 || (visibility === "scheduled" && !publishAt)} onClick={() => void start()}>Upload</ClusterButton></footer>
   </ClusterModal>;
 }
 

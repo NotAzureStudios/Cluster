@@ -4,7 +4,7 @@ import { api } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterInput } from "../../components/ClusterNativeControls";
-import { ClusterSearchField } from "../../components/ClusterSearchField";
+import { ItemPicker } from "../picker";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { InvBlock, PersonPicker, type Person } from "./inventory-ui";
 
@@ -53,28 +53,20 @@ export async function shrinkPhoto(file: File) {
 /** Receipts are Library files linked to the asset. */
 export function AssetReceipts({ ids, busy, onChange }: { ids: string[]; busy: boolean; onChange: (ids: string[]) => void }) {
   const [receipts, setReceipts] = useState<LibraryHit[]>([]);
-  const [search, setSearch] = useState("");
-  const [hits, setHits] = useState<LibraryHit[]>([]);
+  const [picking, setPicking] = useState(false);
   const key = ids.join(",");
   useEffect(() => {
     if (!ids.length) { setReceipts([]); return; }
     void Promise.all(ids.map((id) => api<LibraryHit>(`/api/library/${encodeURIComponent(id)}`).catch(() => ({ id, title: "Removed item", type: "file" })))).then(setReceipts);
   }, [key]);
-  useEffect(() => {
-    const term = search.trim();
-    if (term.length < 2) { setHits([]); return; }
-    const timer = window.setTimeout(() => {
-      void api<{ items?: LibraryHit[] }>(`/api/library/workspace?parentId=root&scope=all&section=folder&type=file&limit=8&q=${encodeURIComponent(term)}`).then((result) => setHits((result.items || []).filter((item) => item.type !== "folder").slice(0, 8))).catch(() => setHits([]));
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [search]);
   return <InvBlock title="Receipts" aside={receipts.length ? <small>{receipts.length}</small> : null}>
     {receipts.length ? <ul className="inv-files">{receipts.map((item) => <li key={item.id}>
       <button type="button" onClick={() => openClusterWorkNavigation({ screen: "library", inspectScope: "library-item", inspectId: item.id })}><ClusterIcon name="file" /><span>{item.title}</span>{item.extension ? <small>{item.extension.toUpperCase()}</small> : null}</button>
       <button type="button" disabled={busy} aria-label={`Remove ${item.title}`} onClick={() => onChange(ids.filter((id) => id !== item.id))}><ClusterIcon name="close" /></button>
     </li>)}</ul> : null}
-    <ClusterSearchField value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Attach from Library" aria-label="Find a Library file to attach" />
-    {hits.length ? <ul className="inv-files inv-files--hits">{hits.map((hit) => <li key={hit.id}><button type="button" disabled={busy} onClick={() => { setSearch(""); setHits([]); onChange([...new Set([...ids, hit.id])]); }}><ClusterIcon name="plus" /><span>{hit.title}</span>{hit.extension ? <small>{hit.extension.toUpperCase()}</small> : null}</button></li>)}</ul> : null}
+    <ClusterButton size="compact" variant="quiet" disabled={busy} onClick={() => setPicking(true)}><ClusterIcon name="plus" />Attach</ClusterButton>
+    {picking ? <ItemPicker filesOnly multiple title="Attach receipts" action="Attach" added={ids.map((id) => ({ kind: "library", id }))} onClose={() => setPicking(false)}
+      onChoose={(items) => { setPicking(false); onChange([...new Set([...ids, ...items.map((item) => item.id)])]); }} /> : null}
   </InvBlock>;
 }
 

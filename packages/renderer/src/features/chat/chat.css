@@ -164,14 +164,6 @@
 .chat__files > span { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; min-height: 26px; padding: 0 2px 0 8px; overflow: hidden; border-radius: 7px; background: var(--cluster-surface-1, var(--panel)); font-size: .72rem; white-space: nowrap; text-overflow: ellipsis; }
 .chat__files > span > svg { flex: none; width: 12px; height: 12px; color: var(--accent); }
 .chat__files button { width: 20px; height: 20px; }
-.chat__picker { display: grid; gap: 6px; padding: 6px; border-radius: 10px; background: var(--cluster-surface-1, var(--panel)); }
-.chat__picker.chat__picker input { min-height: 30px; padding: 0 10px; border: 0 !important; border-radius: 8px; background: var(--cluster-surface-2) !important; color: var(--text); font: inherit; font-size: .8rem; }
-.chat__picker ul { display: grid; gap: 1px; max-height: 220px; margin: 0; padding: 0; overflow: auto; list-style: none; }
-.chat__picker button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: .78rem; text-align: left; cursor: pointer; }
-.chat__picker button:hover, .chat__picker button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.chat__picker button svg { flex: none; width: 14px; height: 14px; color: var(--accent); }
-.chat__picker button span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat__picker small { color: var(--muted); font-size: .66rem; }
 .chat__privacy { display: grid; gap: 8px; margin: 4px 4px 8px; padding: 10px; border-radius: 10px; background: var(--cluster-surface-2); }
 .chat__people em { margin-left: auto; color: var(--muted); font-size: .66rem; font-style: normal; }
 

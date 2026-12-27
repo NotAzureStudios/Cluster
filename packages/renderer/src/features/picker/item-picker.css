@@ -1,0 +1,86 @@
+/* The item picker: places on the left, results on the right. Dense, no side borders. */
+.modal.panel.ipk { display: grid; grid-template: auto minmax(0, 1fr) auto / 176px minmax(0, 1fr); gap: 0; width: min(920px, calc(100vw - 32px)); height: min(640px, calc(100dvh - 48px)); max-height: none; padding: 0 !important; overflow: hidden; background: var(--cluster-surface-1); }
+.ipk__head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.ipk__head h2 { flex: none; margin: 0; font-size: .95rem; }
+.ipk__search { flex: 1; min-width: 0; }
+.ipk__rail { display: grid; align-content: start; gap: 10px; min-height: 0; padding: 2px 8px 10px 10px; overflow: auto; }
+.ipk__rail > div { display: grid; gap: 1px; }
+.ipk__rail h3 { margin: 4px 8px; color: var(--muted); font-size: .66rem; font-weight: 700; }
+.ipk__rail button { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--soft-text, var(--text)); font: inherit; font-size: .78rem; text-align: left; white-space: nowrap; cursor: pointer; }
+.ipk__rail button:hover { background: var(--surface-hover); }
+.ipk__rail button[aria-current] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.ipk__rail svg { flex: none; width: 15px; height: 15px; }
+.ipk__rail button[aria-current] svg { color: var(--accent); }
+.ipk__main { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin-right: 10px; border-radius: 12px; background: var(--cluster-surface-2); overflow: hidden; }
+.ipk__bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px 0; }
+.ipk__bar > .cluster-select-v491, .ipk__bar > :nth-last-child(2) { flex: none; width: 116px; }
+.ipk__up, .ipk__view { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.ipk__up:hover, .ipk__view:hover { background: var(--surface-hover); color: var(--text); }
+.ipk__up svg, .ipk__view svg { width: 16px; height: 16px; }
+.ipk__path { display: flex; flex: 1; align-items: center; min-width: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.ipk__path li { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; }
+.ipk__path li:last-child { flex-shrink: 0; max-width: 60%; }
+.ipk__path svg { flex: none; width: 12px; height: 12px; color: var(--muted); }
+.ipk__path button { min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.ipk__path button:hover { background: var(--surface-hover); }
+.ipk__path button[aria-current] { color: var(--text); font-weight: 600; }
+.ipk__error { margin: 8px 12px 0; color: var(--danger, #e35d6a); font-size: .75rem; }
+.ipk__results { flex: 1; min-height: 0; padding: 8px 10px 12px; overflow: auto; }
+.ipk__results > section + section { margin-top: 10px; }
+.ipk__results h3 { display: flex; align-items: center; gap: 7px; margin: 2px 6px 4px; color: var(--muted); font-size: .7rem; font-weight: 600; }
+.ipk__results h3 .resource-identity-mark { width: 16px; height: 16px; }
+.ipk__empty { margin: 0; padding: 56px 12px; color: var(--muted); font-size: .8rem; text-align: center; }
+.ipk__rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 6px; }
+.ipk__rows--wide { grid-template-columns: 1fr; }
+.ipk__row, .ipk__folder > button:first-child { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 42px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ipk__row:hover, .ipk__folder:hover, .ipk__tile:hover { background: var(--surface-hover); }
+.ipk__row > span:not(.ipk__mark, .ipk__tick), .ipk__folder button > span:not(.lib-glyph) { display: grid; flex: 1; min-width: 0; }
+.ipk__main strong { overflow: hidden; font-size: .8rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ipk__main small { overflow: hidden; color: var(--muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.ipk [data-pick]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ipk__mark { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--accent); }
+.ipk__mark > svg { width: 18px; height: 18px; }
+.ipk__mark .resource-identity-mark { width: 26px; height: 26px; font-size: 20px; }
+.ipk__mark .resource-identity-mark svg { width: 20px; height: 20px; }
+.ipk__results h3 .resource-identity-mark svg { width: 14px; height: 14px; }
+.ipk__mark--person > * { width: 28px; height: 28px; }
+.ipk [data-state="chosen"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ipk [data-state="added"] { opacity: .5; cursor: default; }
+.ipk__tick { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #06121b; }
+.ipk__tick svg { width: 11px; height: 11px; }
+.ipk__folder { display: flex; align-items: center; min-width: 0; border-radius: 8px; }
+.ipk__folder .lib-glyph { flex: none; color: var(--library-folder-color, var(--accent)); }
+.ipk__folder > svg { flex: none; width: 14px; height: 14px; margin-right: 8px; color: var(--muted); }
+.ipk__pick { display: grid; flex: none; place-items: center; width: 26px; height: 26px; margin-right: 6px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); opacity: 0; cursor: pointer; }
+.ipk__folder:hover .ipk__pick, .ipk__pick:focus-visible, .ipk__pick[aria-pressed="true"] { opacity: 1; }
+.ipk__pick:hover { background: var(--cluster-button-fill); color: var(--text); }
+.ipk__pick[aria-pressed="true"] { color: var(--accent); }
+.ipk__pick svg { width: 13px; height: 13px; }
+.ipk__rows + .ipk__tiles, .ipk__rows + .ipk__rows { margin-top: 10px; }
+.ipk__tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
+.ipk__tile { position: relative; display: grid; gap: 1px; min-width: 0; padding: 5px 5px 7px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ipk__tile strong, .ipk__tile small { padding: 0 3px; }
+.ipk__tile .ipk__tick { position: absolute; top: 10px; right: 10px; }
+.ipk__picture { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; margin-bottom: 4px; border-radius: 7px; background: var(--cluster-surface-1); color: var(--accent); overflow: hidden; }
+.ipk__picture > * { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; }
+.ipk__picture > :not(.lib-glyph, svg) { width: 100%; height: 100%; }
+.ipk__picture img, .ipk__picture canvas { width: 100%; height: 100%; object-fit: cover; }
+.ipk__picture pre { margin: 0; padding: 6px; font-size: .55rem; line-height: 1.4; white-space: pre-wrap; overflow: hidden; }
+.ipk__foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.ipk__chosen { display: flex; flex: 1; gap: 5px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ipk__chosen button { display: inline-flex; flex: none; align-items: center; gap: 5px; max-width: 180px; min-height: 26px; padding: 0 9px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); font: inherit; font-size: .72rem; cursor: pointer; }
+.ipk__chosen span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ipk__chosen svg { flex: none; width: 10px; height: 10px; opacity: .7; }
+
+@media (hover: none) { .ipk__pick { opacity: 1; } }
+@media (max-width: 700px) {
+  .modal.panel.ipk { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); width: 100vw; height: 100dvh; border-radius: 0; }
+  .ipk__head { flex-wrap: wrap; gap: 8px; }
+  .ipk__head h2 { flex: 1; }
+  .ipk__search { order: 3; flex-basis: 100%; }
+  .ipk__rail { display: flex; gap: 4px; padding: 0 10px 8px; overflow-x: auto; scrollbar-width: none; }
+  .ipk__rail > div { display: flex; flex: none; gap: 2px; }
+  .ipk__rail h3 { display: none; }
+  .ipk__main { margin: 0 8px; }
+  .ipk__rows { grid-template-columns: 1fr; }
+}

@@ -222,7 +222,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [
         new(null, [
             new("home", "Home", "home", "dashboard"), new("mywork", "My Work", "list-check", "mywork"), new("chat", "Chat", "message-circle", "chat"),
-            new("contacts", "Contacts", "address-book", "contacts"), new("projects", "Projects", "stack-2", "projects"),
+            new("people", "People", "users", "people"), new("projects", "Projects", "stack-2", "projects"),
         ]),
         new("WORK", [new("boards", "Boards", "layout-kanban", "board"), new("whiteboards", "Whiteboards", "chalkboard", "whiteboard"), new("source", "Source control", "git-branch", null)]),
         new("PLAN", [new("calendar", "Calendar", "calendar", "calendar", "calendarEnabled"), new("timeline", "Timeline", "timeline", "timeline", "timelineEnabled"), new("scheduler", "Scheduler", "clock", "scheduler", "schedulerEnabled")]),
@@ -550,6 +550,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (Current is { Route: null }) return;
         var tool = route.Split('/', '?')[0];
         if (tool == "project") tool = "projects";
+        // Contacts are a tab in People.
+        if (tool == "contacts") tool = "people";
         Select(AllSections.FirstOrDefault(s => s.Route == tool) ?? new Section("page", title, "", route));
     }
 

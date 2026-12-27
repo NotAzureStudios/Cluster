@@ -188,24 +188,6 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
     return { ok: true, people: rows.filter((row: any) => !isExternalAccount(row) || CHATTING_EXTERNALS.includes(String(row.accountType))).map((row: any) => ({ ...person(row), username: row.username, type: isExternalAccount(row) ? String(row.accountType) : null })) };
   });
 
-  // Library items to share: recent first, only ones this person can open.
-  app.get("/api/chat/library", async (request: any, reply: any) => {
-    const user = await chatter(request, reply, { studioOnly: true });
-    if (!user) return;
-    const { q } = z.object({ q: z.string().trim().max(120).default("") }).parse(request.query || {});
-    const rows = await prisma.libraryItem.findMany({
-      where: { status: "active", ...(q ? { title: { contains: q, mode: "insensitive" } } : {}) },
-      orderBy: { updatedAt: "desc" }, take: 60, select: { id: true, title: true, type: true, projectId: true },
-    });
-    const items = [];
-    for (const row of rows) {
-      if (items.length >= 12) break;
-      if (await canViewLibraryItem(request, row.id)) items.push({ id: row.id, title: row.title, type: row.type, projectId: row.projectId || null });
-    }
-    reply.header("Cache-Control", "private, no-store");
-    return { ok: true, items };
-  });
-
   const groupLook = { title: z.string().trim().max(80).optional(), iconId: z.string().trim().max(120).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional() };
 
   // Start a conversation: one other person reuses your direct conversation with them.

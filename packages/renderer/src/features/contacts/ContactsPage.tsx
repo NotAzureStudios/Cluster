@@ -38,8 +38,11 @@ function birthdayText(value: string) {
   return date.toLocaleDateString(undefined, { month: "long", day: "numeric", ...(match[1] === "-" ? {} : { year: "numeric" }), timeZone: "UTC" });
 }
 
+/** Contacts in a pop-up: one narrow column, the list or one card. */
+export type ContactsPopup = { openId?: string | null; onSend?: (contact: Contact) => void; onExpand: () => void };
+
 /** Contacts: people outside the studio. Private to whoever adds them, or shared with the studio. */
-export function ContactsPage() {
+export function ContactsPage({ popup }: { popup?: ContactsPopup }) {
   const [contacts, setContacts] = useState<Contact[] | null>(null);
   const [sharing, setSharing] = useState(true);
   const [query, setQuery] = useState("");
@@ -64,8 +67,11 @@ export function ContactsPage() {
     try { setSelected((await api<{ contact: Contact }>(`/api/contacts/${encodeURIComponent(id)}`)).contact); }
     catch (reason) { showToast({ tone: "warning", title: "Contact unavailable", message: failed(reason) }); }
   }
+  useEffect(() => { if (popup?.openId) void open(popup.openId); }, [popup?.openId]);
   useEffect(() => {
-    const take = () => { const id = takePendingContact(); if (id) void open(id); };
+    if (popup) return;
+    // From elsewhere in Cluster, or from a link.
+    const take = () => { const id = takePendingContact() || /^contact:(.+)$/.exec(new URLSearchParams(window.location.search).get("inspect") || "")?.[1]; if (id) void open(id); };
     take();
     window.addEventListener(CONTACT_OPEN_EVENT, take);
     return () => window.removeEventListener(CONTACT_OPEN_EVENT, take);
@@ -134,6 +140,7 @@ export function ContactsPage() {
       ...(contact.canEdit ? [{ id: "edit", label: "Edit", icon: "pen", quick: true, onSelect: () => edit(contact) } as ClusterActionMenuItem] : []),
       { id: "export", label: "Export", icon: "download", quick: true, onSelect: () => exportCard(contact) },
       ...(contact.canDelete ? [{ id: "delete", label: "Delete", icon: "trash", quick: true, danger: true, onSelect: () => remove(contact) } as ClusterActionMenuItem] : []),
+      ...(popup?.onSend ? [{ id: "send", label: "Send in this chat", icon: "comment", onSelect: () => popup.onSend!(contact) } as ClusterActionMenuItem] : []),
       { id: "open", label: "Open", icon: "chevron-right", onSelect: () => setSelected(contact) },
       ...(email ? [{ id: "copy-email", label: "Copy email", icon: "copy", onSelect: () => copyClusterText(email).then(() => undefined) } as ClusterActionMenuItem] : []),
       ...(phone ? [{ id: "copy-phone", label: "Copy phone", icon: "copy", onSelect: () => copyClusterText(phone).then(() => undefined) } as ClusterActionMenuItem] : []),
@@ -144,11 +151,12 @@ export function ContactsPage() {
   const exportCard = (contact: Contact) => void downloadAuthenticatedClusterFile({ url: `${API_URL}/api/contacts/${encodeURIComponent(contact.id)}/vcard`, fileName: `${contact.name}.vcf` })
     .catch((reason) => showToast({ tone: "danger", title: "Download failed", message: failed(reason) }));
 
-  return <div className="contacts">
+  return <div className={`contacts${popup ? " contacts--popup" : ""}`}>
     <aside className="contacts__list" aria-label="Contacts">
       <header className="contacts__list-head">
         <h1>Contacts</h1>
-        <ClusterButton variant="quiet" size="compact" aria-label="Import a .vcf file" title="Import .vcf" onClick={() => fileInput.current?.click()}><ClusterIcon name="upload" /></ClusterButton>
+        {popup ? <ClusterButton variant="quiet" size="compact" aria-label="Open in People" title="Open in People" onClick={popup.onExpand}><ClusterIcon name="fullscreen" /></ClusterButton>
+          : <ClusterButton variant="quiet" size="compact" aria-label="Import a .vcf file" title="Import .vcf" onClick={() => fileInput.current?.click()}><ClusterIcon name="upload" /></ClusterButton>}
         <ClusterButton variant="quiet" size="compact" aria-label="New contact" title="New contact" onClick={() => setEditing({ id: null, draft: { ...EMPTY, phones: [{ label: "Mobile", value: "" }], emails: [{ label: "Work", value: "" }] } })}><ClusterIcon name="plus" /></ClusterButton>
         <input ref={fileInput} type="file" accept=".vcf,text/vcard,text/x-vcard" hidden onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
       </header>
@@ -174,7 +182,7 @@ export function ContactsPage() {
         contact={selected} sharing={sharing} onBack={() => setSelected(null)}
         onEdit={() => edit(selected)}
         onDelete={() => void remove(selected)} onShare={(shared) => void setShared(selected, shared)}
-        onExport={() => exportCard(selected)} onKeep={() => void keepCopy(selected)} />}
+        onExport={() => exportCard(selected)} onSend={popup?.onSend ? () => popup.onSend!(selected) : undefined} onKeep={() => void keepCopy(selected)} />}
     </main>
 
     {editing ? <ContactEditor value={editing.draft} isNew={!editing.id} sharing={sharing} canShare={!editing.id || Boolean(selected?.canDelete)}
@@ -182,7 +190,7 @@ export function ContactsPage() {
   </div>;
 }
 
-function ContactCard({ contact, sharing, onBack, onEdit, onDelete, onShare, onExport, onKeep }: { contact: Contact; sharing: boolean; onBack: () => void; onEdit: () => void; onDelete: () => void; onShare: (shared: boolean) => void; onExport: () => void; onKeep: () => void }) {
+function ContactCard({ contact, sharing, onBack, onEdit, onDelete, onShare, onExport, onSend, onKeep }: { contact: Contact; sharing: boolean; onBack: () => void; onEdit: () => void; onDelete: () => void; onShare: (shared: boolean) => void; onExport: () => void; onSend?: () => void; onKeep: () => void }) {
   const phone = contact.phones[0]?.value;
   const email = contact.emails[0]?.value;
   // Sent in a chat: not yours and not in the shared list.
@@ -197,6 +205,7 @@ function ContactCard({ contact, sharing, onBack, onEdit, onDelete, onShare, onEx
         {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}><ClusterIcon name="phone" /><span>Call</span></a> : null}
         {email ? <a href={`mailto:${email}`}><ClusterIcon name="mail" /><span>Email</span></a> : null}
         {contact.website ? <a href={websiteHref(contact.website)} target="_blank" rel="noreferrer"><ClusterIcon name="globe" /><span>Website</span></a> : null}
+        {onSend ? <button type="button" onClick={onSend}><ClusterIcon name="comment" /><span>Send</span></button> : null}
         <button type="button" onClick={onExport}><ClusterIcon name="download" /><span>Export</span></button>
       </nav>
     </header>

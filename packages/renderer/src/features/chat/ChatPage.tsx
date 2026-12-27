@@ -14,6 +14,7 @@ import { describeAudience, useAudienceCatalog } from "./AudienceField";
 import { ChatPrivacy, ConversationMark, ConversationRoom, MUTE_FOR, NewConversation, isMuted, type Conversation } from "./ChatConversation";
 import { CHAT_OPEN_EVENT, takePendingChatConversation } from "./chat-navigation";
 import { popOutChat } from "./chat-dock";
+import { ContactsButton } from "../contacts/ContactsPopup";
 import "./chat.css";
 
 type Announcement = {
@@ -38,6 +39,7 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
   const [error, setError] = useState("");
   const [room, setRoom] = useState<Room>(() => { const pending = takePendingChatConversation(); return pending ? { kind: "conversation", id: pending } : { kind: "announcements" }; });
   const [privacy, setPrivacy] = useState(false);
+  const [contacts, setContacts] = useState(false);
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const catalog = useAudienceCatalog(Boolean(feed?.manager));
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -118,7 +120,7 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
       : room.kind === "conversation" ? <ConversationRoom key={room.id} id={room.id} conversation={open} me={me} onRead={() => { void loadConversations(); emitLive("chat-read", {}); }} onChanged={() => void loadConversations()}
         actions={<button type="button" className="chat__head-btn" aria-label="Pop out" title="Pop out: keep this chat open while you work" onClick={() => { popOutChat(room.id); setRoom({ kind: "announcements" }); }}><ClusterIcon name="arrow" /></button>} />
       : <section className="chat__room">
-        <header className="chat__head"><div><h2>Announcements</h2></div>{feed?.manager ? <div className="chat__seg" role="radiogroup" aria-label="Show">
+        <header className="chat__head"><div><h2>Announcements</h2></div>{external ? null : <ContactsButton open={contacts} onOpenChange={setContacts} />}{feed?.manager ? <div className="chat__seg" role="radiogroup" aria-label="Show">
           <button type="button" role="radio" aria-checked={!showWaiting} onClick={() => { setShowWaiting(false); setEditing(null); }}>Posted</button><button type="button" role="radio" aria-checked={showWaiting} onClick={() => setShowWaiting(true)}>Waiting{waiting.length ? ` ${waiting.length}` : ""}</button></div> : null}</header>
         <div className="chat__stream" ref={scroller}>
           {showWaiting ? <WaitingAnnouncements rows={waiting} catalog={catalog} onEdit={setEditing} onChanged={async (posted) => { setEditing(null); if (posted) setShowWaiting(false); await load(); }} /> : error ? <p className="chat__empty" role="alert">{error}</p> : !feed ? <p className="chat__empty">Loading…</p>

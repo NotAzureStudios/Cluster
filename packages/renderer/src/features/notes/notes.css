@@ -254,14 +254,6 @@ input.note-media__caption:placeholder-shown { opacity: 0; }
 .pj-notes__menu > button:has(svg) { display: flex; align-items: center; gap: 8px; }
 .pj-notes__menu > button svg.cluster-icon-svg { inline-size: 14px; block-size: 14px; color: var(--muted); }
 .pj-notes__menu .pj-notes__clear { color: var(--muted); font-size: 12px; }
-.pj-notes__picker { width: 320px; }
-.pj-notes__picker input { height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--cluster-button-fill); color: var(--text); font: inherit; font-size: var(--cluster-font-size-sm); }
-.pj-notes__picker-list { display: grid; gap: 1px; max-height: 300px; overflow: auto; }
-.pj-notes__picker-list p { margin: 8px; color: var(--muted); font-size: var(--cluster-font-size-xs); }
-.pj-notes__picker-list button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--cluster-font-size-sm); text-align: left; cursor: pointer; }
-.pj-notes__picker-list button:hover { background: var(--cluster-button-fill); }
-.pj-notes__picker-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pj-notes__picker-list svg.cluster-icon-svg { flex: none; inline-size: 15px; block-size: 15px; color: var(--muted); }
 
 /* Tables in the editor (read-only Markdown tables: core/markdown.css). */
 .pj-notes__read table { width: 100%; margin: .8em 0; border-collapse: collapse; table-layout: fixed; font-size: .94em; line-height: 1.45; }

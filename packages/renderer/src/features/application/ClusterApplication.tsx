@@ -157,8 +157,9 @@ export default function App() {
     return <AdminFrame screen={screen} section={routeSection} onNavigate={(next, section) => void setScreen(next as AppScreen, section ? { section } : {})}>{node}</AdminFrame>;
   }
   function peopleFramed(node: ReactNode) {
-    if (!user?.isAdmin || resourceWindow) return node;
-    return <PeopleFrame section={routeSection} onNavigate={(section) => void setScreen("people", { section })}>{node}</PeopleFrame>;
+    if (!user || resourceWindow) return node;
+    return <PeopleFrame section={screen === "contacts" ? "contacts" : routeSection} access={{ people: canOpenScreen(user, "people"), contacts: canOpenScreen(user, "contacts"), admin: Boolean(user.isAdmin) }}
+      onNavigate={(section) => void setScreen("people", { section })} onOpenContacts={() => void setScreen("contacts")}>{node}</PeopleFrame>;
   }
   async function setScreen(next: AppScreen, options: { section?: string | null; subsection?: string | null } = {}) {
     // Explicit navigation supersedes any outstanding asynchronous Back/Forward
@@ -1448,7 +1449,7 @@ export default function App() {
             if (!await copyClusterText(window.location.href)) throw new Error("Clipboard access was denied.");
           }} workingLabel="Copying…" successLabel="Copied" errorLabel="Copy failed">Copy link</ClusterActionButton>
         </nav>}
-        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || screen === "people")) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
+        {!resourceWindow && screen !== "project" && screen !== "settings" && screen !== "board" && screen !== "whiteboard" && screen !== "contacts" && !(user?.isAdmin && (ADMIN_FRAME_SCREENS.includes(screen) || screen === "people")) && contextualParent && contextualParentLabel && <nav className="contextual-navigation-v396" aria-label="Context navigation">
           <ClusterButton type="button" className="" onClick={openContextualParent} variant="quiet" size="compact">
             <ClusterIcon name="chevron-left" />
             <span>{contextualParentLabel}</span>
@@ -1542,7 +1543,7 @@ export default function App() {
           />
         )}
         {screen === "chat" && <LazyFeatureBoundary label="Chat"><LazyChatPage me={activeUser.id} /></LazyFeatureBoundary>}
-        {screen === "contacts" && <LazyFeatureBoundary label="Contacts"><LazyContactsPage /></LazyFeatureBoundary>}
+        {screen === "contacts" && peopleFramed(<LazyFeatureBoundary label="Contacts"><LazyContactsPage /></LazyFeatureBoundary>)}
         {screen === "mywork" && (
           <LazyFeatureBoundary label="My Work"><LazyMyWorkPage
             user={activeUser}

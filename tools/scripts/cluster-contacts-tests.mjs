@@ -31,8 +31,8 @@ check("you see your own contacts and shared ones while sharing is on", /\{ OR: \
 check("a contact sent to you in a chat opens for you", /objects: \{ contains: JSON\.stringify\(\{ kind: "contact", id \}\) \}, conversation: \{ participants: \{ some: \{ userId: user\.id \} \} \}/.test(routes));
 check("only whoever added a contact deletes it or changes who sees it", /canDelete: row\.ownerId === user\.id \|\| manages\(user\)/.test(routes) && /Only the person who added it can change who sees it/.test(routes));
 check("a PATCH leaves out what it doesn't change", /const patchSchema = z\.object\(fields\)\.partial\(\);/.test(routes) && !/fields = \{[^}]*\.default\(/.test(routes));
-check("contacts can be shared in chat", /"user", "contact"\] as const/.test(chatObjects) && /if \(ref\.kind === "contact"\) return deps\.canSeeContact\(ref\.id\)/.test(chatObjects) && chatUi.includes("/api/contacts?"));
-check("a shared contact opens in Contacts", /kind === "contact"\) return \{ screen: "contacts", inspectScope: "contact", inspectId: id \}/.test(navigation) && /target\.screen === "contacts" && target\.inspectScope === "contact"/.test(app) && /canOpenScreen\(user, "contacts"\)/.test(sidebar));
+check("contacts can be shared in chat", /"user", "contact"\] as const/.test(chatObjects) && /if \(ref\.kind === "contact"\) return deps\.canSeeContact\(ref\.id\)/.test(chatObjects) && chatUi.includes("<ItemPicker ") && read("../../packages/renderer/src/features/picker/pick-data.ts").includes("/api/contacts?"));
+check("a shared contact opens in Contacts", /kind === "contact"\) return \{ screen: "contacts", inspectScope: "contact", inspectId: id \}/.test(navigation) && /target\.screen === "contacts" && target\.inspectScope === "contact"/.test(app) && /\["people", "contacts"\]/.test(sidebar) && /canOpenScreen\(user, "contacts"\)/.test(app));
 check("someone sent a contact can keep a private copy", page.includes("Add to my contacts") && /\/api\/contacts\/:id\/copy/.test(routes));
 check("contacts styles don't collide with toasts (.ct)", !/^\.ct[\s{.:]/m.test(css) && !/className="ct"/.test(page));
 

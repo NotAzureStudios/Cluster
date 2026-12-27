@@ -69,8 +69,8 @@ check("conversations with clients and contractors stay text only", /conversation
 check("shared objects must be ones the sender can open", /canShareChatObject\(\{ prisma, authorization, canViewLibraryItem, canSeeContact: /.test(chatRoutes) && /canViewLibraryItem\(request, ref\.id\)/.test(chatObjects) && /requestCanTarget\(request, "card"/.test(chatObjects));
 check("messages carry projects, boards, cards, whiteboards, Library items, packets and people", /CHAT_OBJECT_KINDS = \["project", "board", "card", "whiteboard", "library", "packet", "user", "contact"\]/.test(chatObjects) && /\.max\(10\)/.test(chatObjects));
 check("existing Library shares become objects", /RENAME COLUMN "libraryItemIds" TO "objects"/.test(objectsMigration) && /'kind', 'library'/.test(objectsMigration));
-check("shared objects open where they live", chatUi.includes("ObjectPicker") && chatUi.includes("clusterResourceNavigation") && chatUi.includes("/api/chat/people"));
-check("mentions and replies reach the Inbox and open the conversation", chatRoutes.includes('entityType: "chat_conversation"') && chatUi.includes("ChatPrivacy") && chatUi.includes("ObjectPicker"));
+check("shared objects open where they live", chatUi.includes("<ItemPicker ") && chatUi.includes("clusterResourceNavigation") && chatUi.includes("/api/chat/people"));
+check("mentions and replies reach the Inbox and open the conversation", chatRoutes.includes('entityType: "chat_conversation"') && chatUi.includes("ChatPrivacy") && chatUi.includes("<ItemPicker "));
 const settingsMigration = read("../../apps/server/prisma/migrations/20261210150000_chat_settings/migration.sql");
 check("per-chat receipts, typing and mute have a migration", /"mutedUntil"/.test(settingsMigration) && /"priority"/.test(settingsMigration));
 check("a per-chat choice overrides the Chat setting", chatRoutes.includes("entry?.readReceipts ??") && chatRoutes.includes("entry?.typing ??"));

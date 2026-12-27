@@ -55,6 +55,13 @@ function ensureMainLandmark() {
   if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
 }
 
+/** Navigation that shows where you are only with an "active" class also says so. One that says it itself is left alone. */
+function markCurrentPage(button: HTMLElement) {
+  if (button.classList.contains("active") && !button.hasAttribute("aria-selected") && !button.hasAttribute("aria-pressed")) {
+    if (!button.hasAttribute("aria-current")) { button.dataset.currentFromClass = ""; button.setAttribute("aria-current", "page"); }
+  } else if ("currentFromClass" in button.dataset) { delete button.dataset.currentFromClass; button.removeAttribute("aria-current"); }
+}
+
 function normalizeAccessibility(root: ParentNode = document) {
   ensureMainLandmark();
 
@@ -109,11 +116,7 @@ function normalizeAccessibility(root: ParentNode = document) {
     if (label) control.setAttribute("aria-label", label);
   });
 
-  root.querySelectorAll<HTMLElement>("nav button").forEach((button) => {
-    const currentEligible = button.classList.contains("active") && !button.hasAttribute("aria-selected") && !button.hasAttribute("aria-pressed");
-    if (currentEligible) button.setAttribute("aria-current", "page");
-    else if (button.getAttribute("aria-current") === "page") button.removeAttribute("aria-current");
-  });
+  root.querySelectorAll<HTMLElement>("nav button").forEach(markCurrentPage);
 }
 
 type IsolationRecord = { element: HTMLElement; hadInert: boolean; ariaHidden: string | null };
@@ -260,10 +263,7 @@ export function AccessibilityManager() {
           if (node instanceof HTMLElement) normalizeAccessibility(node);
         });
         if (record.type === "attributes" && record.target instanceof HTMLButtonElement && record.target.closest("nav")) {
-          const button = record.target;
-          const currentEligible = button.classList.contains("active") && !button.hasAttribute("aria-selected") && !button.hasAttribute("aria-pressed");
-          if (currentEligible) button.setAttribute("aria-current", "page");
-          else if (button.getAttribute("aria-current") === "page") button.removeAttribute("aria-current");
+          markCurrentPage(record.target);
         }
       });
       syncDialog();

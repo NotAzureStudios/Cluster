@@ -19,6 +19,8 @@ import { uploadPortalAttachments } from "../portal/PortalRequestForm";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { clusterResourceNavigation } from "../workflow/resource-navigation";
 import { PersonPicture } from "../../components/PersonAvatar";
+import { ItemPicker } from "../picker";
+import { ContactsButton } from "../contacts/ContactsPopup";
 
 export type Person = { id: string; name: string; avatarUrl: string | null; external?: boolean };
 export type ChatSettings = { readReceipts: boolean | null; typing: boolean | null; mutedUntil: string | null };
@@ -150,6 +152,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
   const [dropping, setDropping] = useState(false);
   const [shared, setShared] = useState<ChatObject[]>([]);
   const [browsing, setBrowsing] = useState(false);
+  const [contacts, setContacts] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
   const [picking, setPicking] = useState<string | null>(null);
   const [anyEmoji, setAnyEmoji] = useState<string | null>(null);
   const moreEmoji = useRef<HTMLButtonElement | null>(null);
@@ -222,6 +225,9 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
       ...(!basic ? QUICK.map((emoji, index) => ({ id: `react-${index}`, label: `React ${emoji}`, onSelect: () => { react(message, emoji); } } as ClusterActionMenuItem)) : []),
     ];
   }
+  const share = (items: ChatObject[]) => setShared((current) => [...current, ...items.filter((item) => !current.some((entry) => objectKey(entry) === objectKey(item)))].slice(0, MAX_FILES));
+  // After the dialog has handed focus back.
+  const backToMessage = () => window.setTimeout(() => box.current?.focus(), 80);
   function cancel() { setEditing(null); setReplying(null); setDraft(""); }
 
   async function send() {
@@ -279,6 +285,8 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
       {conversation ? <ConversationMark conversation={conversation} /> : null}
       <div><h2>{conversation?.title || "Conversation"}</h2>{conversation?.kind === "group" ? <span>{conversation.people.length + 1} people</span> : basic ? <span>Text only</span> : null}</div>
       {isMuted(conversation?.settings) ? <span className="chat__muted" title={`Muted until ${new Date(conversation!.settings.mutedUntil!).toLocaleString()}`}><ClusterIcon name="mute" /></span> : null}
+      <ContactsButton open={contacts.open} openId={contacts.id} onOpenChange={(open) => setContacts({ open, id: null })}
+        onSend={basic ? undefined : (contact) => { share([{ kind: "contact", id: contact.id, title: contact.name, detail: [contact.role, contact.company].filter(Boolean).join(" · ") || "Contact", projectId: null }]); backToMessage(); }} />
       {conversation?.kind === "group" && !basic ? <button type="button" className="chat__head-btn" aria-label="Edit group" title="Name and icon" onClick={() => setEditingGroup(!editingGroup)}><ClusterIcon name="pen" /></button> : null}
       {conversation ? <button type="button" className="chat__head-btn" aria-label="Conversation settings" aria-pressed={settingsOpen} title="Mute, receipts, typing" onClick={() => setSettingsOpen(!settingsOpen)}><ClusterIcon name="more" /></button> : null}
       {actions}
@@ -300,7 +308,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
               {message.attachments.length ? <div className="chat__media">{message.attachments.map((file) => file.type.startsWith("video/")
                 ? <video key={file.id} src={`${API_URL}${file.url}`} controls preload="metadata" />
                 : <a key={file.id} href={`${API_URL}${file.url}`} target="_blank" rel="noreferrer"><img src={`${API_URL}${file.url}`} alt={file.name} loading="lazy" /></a>)}</div> : null}
-              {message.objects.length ? <div className="chat__library">{message.objects.map((item) => <button key={objectKey(item)} type="button" data-kind={item.kind} onClick={() => openObject(item)}>
+              {message.objects.length ? <div className="chat__library">{message.objects.map((item) => <button key={objectKey(item)} type="button" data-kind={item.kind} onClick={() => item.kind === "contact" ? setContacts({ open: true, id: item.id }) : openObject(item)}>
                 {item.kind === "user" && item.avatarUrl ? <img src={`${API_URL}${item.avatarUrl}`} alt="" /> : <ClusterIcon name={iconFor(item)} />}<span><strong>{item.title}</strong><small>{item.detail}</small></span><ClusterIcon name="chevron-right" /></button>)}</div> : null}
               {message.waiting ? <small className="chat__note"><ClusterIcon name="clock" /> Sends when you're back online</small> : null}
               {message.pendingAttachments ? <small className="chat__note">Uploading {message.pendingAttachments} file{message.pendingAttachments === 1 ? "" : "s"}…</small> : null}
@@ -322,7 +330,8 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
     <div className="chat__typing" aria-live="polite">{typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : ""}</div>
     <form className="chat__send" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       {replying || editing ? <div className="chat__context"><ClusterIcon name={editing ? "pen" : "undo"} /><span>{editing ? "Editing" : <>Replying to <strong>{replying!.author.name}</strong></>}</span><button type="button" aria-label="Cancel" onClick={cancel}><ClusterIcon name="close" /></button></div> : null}
-      {browsing ? <ObjectPicker picked={shared} onPick={(item) => { setShared([...shared.filter((entry) => objectKey(entry) !== objectKey(item)), item].slice(0, MAX_FILES)); setBrowsing(false); box.current?.focus(); }} onClose={() => setBrowsing(false)} /> : null}
+      {browsing ? <ItemPicker multiple max={MAX_FILES - shared.length} title="Share from Cluster" action="Add" added={shared} onClose={() => setBrowsing(false)}
+        onChoose={(items) => { share(items.map(({ kind, id: itemId, title, detail, projectId, avatarUrl }) => ({ kind, id: itemId, title, detail, projectId, avatarUrl }))); setBrowsing(false); backToMessage(); }} /> : null}
       {shared.length ? <div className="chat__files">{shared.map((item) => <span key={objectKey(item)}><ClusterIcon name={iconFor(item)} />{item.title}<button type="button" aria-label={`Remove ${item.title}`} onClick={() => setShared(shared.filter((entry) => objectKey(entry) !== objectKey(item)))}><ClusterIcon name="close" /></button></span>)}</div> : null}
       {files.length ? <div className="chat__files">{files.map((file, index) => <span key={`${file.name}-${index}`}><ClusterIcon name={file.type.startsWith("video/") ? "video" : "image"} />{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}</div> : null}
       <div className="chat__send-row">
@@ -383,44 +392,7 @@ function ConversationSettings({ conversation, basic, onChanged }: { conversation
   </div>;
 }
 
-const SEARCH_KIND: Record<string, ObjectKind> = { project: "project", board: "board", card: "card", ticket: "card", whiteboard: "whiteboard", file: "library", packet: "packet" };
-type SearchResult = { kind: string; id: string; title: string; detail: string; projectId?: string | null };
 type Teammate = { id: string; name: string; username: string; avatarUrl: string | null; type: string | null };
-
-/** Find something to share: projects, boards, cards, whiteboards, files, packets, people. Recent files before you type. */
-function ObjectPicker({ picked, onPick, onClose }: { picked: ChatObject[]; onPick: (item: ChatObject) => void; onClose: () => void }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ChatObject[] | null>(null);
-  const [people, setPeople] = useState<Teammate[]>([]);
-  useEffect(() => { void api<{ people: Teammate[] }>("/api/chat/people").then((value) => setPeople(value.people)).catch(() => undefined); }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    const needle = query.trim();
-    const timer = window.setTimeout(() => {
-      const request = needle.length < 2
-        ? api<{ items: Array<{ id: string; title: string; type: string; projectId: string | null }> }>("/api/chat/library", { signal: controller.signal }).then((value) => value.items.map((item): ChatObject => ({ kind: "library", id: item.id, title: item.title, detail: item.type.charAt(0).toUpperCase() + item.type.slice(1), projectId: item.projectId })))
-        : Promise.all([
-          api<{ results: SearchResult[] }>(`/api/command/search?${new URLSearchParams({ q: needle, limit: "30" })}`, { signal: controller.signal }),
-          // Contacts may be off for this studio or this person.
-          api<{ contacts: Array<{ id: string; name: string; company: string; role: string }> }>(`/api/contacts?${new URLSearchParams({ q: needle, limit: "5" })}`, { signal: controller.signal }).then((value) => value.contacts).catch(() => []),
-        ]).then(([value, contacts]) => [
-          ...people.filter((entry) => `${entry.name} ${entry.username}`.toLowerCase().includes(needle.toLowerCase())).slice(0, 5)
-            .map((entry): ChatObject => ({ kind: "user", id: entry.id, title: entry.name, detail: entry.type ? "Client" : "Person", projectId: null, avatarUrl: entry.avatarUrl })),
-          ...contacts.map((entry): ChatObject => ({ kind: "contact", id: entry.id, title: entry.name, detail: [entry.role, entry.company].filter(Boolean).join(" · ") || "Contact", projectId: null })),
-          // A board or whiteboard also has a Library entry; show it once.
-          ...value.results.filter((row) => SEARCH_KIND[row.kind] && !(row.kind === "file" && value.results.some((other) => ["board", "whiteboard"].includes(other.kind) && other.title === row.title && other.projectId === row.projectId)))
-            .map((row): ChatObject => ({ kind: SEARCH_KIND[row.kind], id: row.id, title: row.title, detail: row.detail, projectId: row.projectId || null })),
-        ]);
-      void request.then(setResults).catch(() => undefined);
-    }, 180);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query, people]);
-  return <div className="chat__picker" role="dialog" aria-label="Share from Cluster">
-    <input autoFocus value={query} placeholder="Search projects, boards, cards, files, people, contacts" aria-label="Search" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }} />
-    <ul>{results === null ? <li className="chat__note">Searching…</li> : !results.length ? <li className="chat__note">No matches</li>
-      : results.map((item) => <li key={objectKey(item)}><button type="button" aria-pressed={picked.some((entry) => objectKey(entry) === objectKey(item))} onClick={() => onPick(item)}><ClusterIcon name={iconFor(item)} /><span>{item.title}</span><small>{item.detail}</small></button></li>)}</ul>
-  </div>;
-}
 
 /** A group's name, icon and colour. */
 function GroupEditor({ conversation, onDone }: { conversation: Conversation; onDone: () => void }) {

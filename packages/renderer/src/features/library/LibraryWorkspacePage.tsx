@@ -14,7 +14,6 @@ import { NoteWindow } from "../notes/NoteWindow";
 import { ShareDialog, SHAREABLE } from "../sharing/ShareDialog";
 import { openItemInNewTab } from "./open-item";
 import { PaletteWindow } from "../palettes/PaletteWindow";
-import { PaletteStrip } from "../palettes/PaletteStrip";
 import { invalidatePalettes } from "../palettes/palette-store";
 import { FormWindow } from "../forms/FormEditor";
 import { openLinkedLibraryItem } from "./library-linked-items";
@@ -25,17 +24,15 @@ import { useResourceChangeRefresh } from "../../core/use-resource-change-refresh
 import { startVisibleJobPolling } from "../../core/visible-job-polling";
 import { LibraryGlyph, LibraryIcon, LibraryItemGlyph, itemIconName, linkDomain, setLibraryProjectIdentities } from "./LibraryIcons";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
-import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, LibraryVideoThumbnail, LibraryViewerModal } from "./LibraryMediaPreview";
-import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCardPreviews";
+import { LibraryViewerModal } from "./LibraryMediaPreview";
+import { LibraryCardPicture } from "./LibraryCardPicture";
 import { libraryCardFact } from "./library-facts";
-import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
 import { LibraryDuplicatesDialog } from "./LibraryDuplicatesDialog";
 import { ConvertDialog, type ConvertSource } from "../convert/ConvertDialog";
 import { canConvertFile } from "../convert/convert-source";
 import { LibraryTagDots, LibraryTagFilterChips } from "./LibraryTags";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
-import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
 import { LibraryGovernanceBulkModal } from "./LibraryGovernanceBulkModal";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterSegmentedControl } from "../../components/ClusterSegmentedControl";
@@ -68,7 +65,7 @@ import { LibraryInspector } from "./LibraryInspector";
 import { LibraryMoveDialog } from "./LibraryMoveDialog";
 import { LibraryFolderManager, type FolderManagerSection } from "./LibraryFolderManager";
 
-import { FOLDER_COLORS, FolderAppearancePicker, folderStyle, formatBytes, formatDate, isProtectedLibraryFolder, isWebLink, LibraryLinkPreview, userName } from "./library-ui";
+import { FOLDER_COLORS, FolderAppearancePicker, folderStyle, formatBytes, formatDate, isProtectedLibraryFolder, isWebLink, userName } from "./library-ui";
 import "./library-page.css";
 import "./library-shell.css";
 import { ClusterInput } from "../../components/ClusterNativeControls";
@@ -301,23 +298,11 @@ function LibraryListRows({ items, activeId, selectedIds, onSelect, interact, reo
 }
 
 function LibraryGridCard({ item, active, selected, onSelect, interact, reorderEnabled = false, onReorder }: { item: LibraryItem; active: boolean; selected: boolean; onSelect: (checked: boolean) => void; interact: LibraryItemInteraction; reorderEnabled?: boolean; onReorder?: (sourceId: string, targetId: string) => void }) {
-  const isText = item.previewKind === "text";
   return <article data-library-item-id={item.id} className={`library-grid-card-v219${active ? " active" : ""}${selected ? " selected" : ""}${reorderEnabled ? " is-reorderable-v11" : ""}`} style={item.type === "folder" ? folderStyle(item) : undefined} aria-selected={selected || active}
     onClick={(event) => { if ((event.target as HTMLElement).closest("label")) return; interact.pick(item, event); }} onDoubleClick={() => interact.open(item)} onContextMenu={(event) => interact.menu(item, event)} {...libraryDragProps(item, interact, reorderEnabled, onReorder)}>
     <label><ClusterInput type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)} aria-label={`Select ${item.title}`} /></label>
     <ClusterButton unstyled type="button" className={`library-grid-preview-v219 ${item.type === "folder" ? "folder" : item.mimeGroup || item.type}`} aria-label={`${item.title}. Double-click to ${item.type === "folder" ? "open" : "preview"}`}>
-      {(item.previewKind === "youtube-video" || item.previewKind === "youtube-playlist") && item.youtubeThumbnailUrl ? <span className="library-youtube-card-v229"><img src={item.youtubeThumbnailUrl} alt="" loading="lazy" /><span><LibraryIcon name={item.previewKind === "youtube-playlist" ? "playlist" : "youtube"} size={16} />{item.previewKind === "youtube-playlist" ? "Playlist" : "YouTube"}</span></span>
-        : isWebLink(item) ? <LibraryLinkPreview item={item} />
-        : item.previewKind === "image" && item.fileUrl ? <LibraryAuthenticatedImage item={item} compact />
-        : isFontFile(item) ? <LibraryFontSpecimen item={item} />
-        : item.type === "note" ? <LibraryNoteExcerpt item={item} />
-        : item.type === "palette" ? <PaletteStrip colors={item.paletteColors} variant="card" />
-        : isLibraryObject(item) ? <LibraryObjectPreview item={item} />
-        : item.previewKind === "video" ? <LibraryVideoThumbnail item={item} />
-          : item.previewKind === "model" ? <LibraryModelThumbnail item={item} />
-          : item.previewKind === "audio" ? <LibraryAudioArtwork item={item} compact />
-            : isText ? <LibraryTextPreview item={item} compact />
-              : <LibraryItemGlyph item={item} size={item.type === "folder" ? 58 : 52} />}
+      <LibraryCardPicture item={item} glyph={item.type === "folder" ? 58 : 52} />
       {libraryCardFact(item) ? <span className="library-card-fact">{libraryCardFact(item)}</span> : null}
       <LibraryLockBadge item={item} />
       {(item.versionCount || 0) > 1 ? <span className="library-card-version" title={`${item.versionCount} versions`}>v{item.versionCount}</span> : null}

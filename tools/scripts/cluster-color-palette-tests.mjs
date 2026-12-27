@@ -136,7 +136,7 @@ check('note text colors include palettes', () => {
 check('Library creates, opens and previews palettes', () => {
   assert.ok(library.includes('id: "new-palette"'));
   assert.ok(library.includes('if (item.type === "palette") { setPaletteOpenId(item.id); return; }'));
-  assert.ok(library.includes('<PaletteStrip colors={item.paletteColors} variant="card" />'));
+  assert.ok(read('packages/renderer/src/features/library/LibraryCardPicture.tsx').includes('<PaletteStrip colors={item.paletteColors} variant="card" />') && library.includes('<LibraryCardPicture '));
   assert.ok(library.includes('<PaletteWindow id={paletteOpenId}'));
 });
 check('projects show their palettes outside the media grid', () => {

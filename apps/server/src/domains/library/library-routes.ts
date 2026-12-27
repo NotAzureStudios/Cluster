@@ -534,16 +534,16 @@ export function registerLibraryRoutes({
     where.AND = [...(where.AND || []), { OR: [{ source: { not: PERSONAL_PALETTE_SOURCE } }, { ownerId: context.user?.id || "__no_library_user__" }] }];
     applyMimeWhere(where, query.mimeGroup);
     if (query.q.trim()) {
-      const search = query.q.trim();
+      const search = { contains: query.q.trim(), mode: "insensitive" as const };
       where.AND = [
         ...(where.AND || []),
         { OR: [
-          { title: { contains: search } },
-          { body: { contains: search } },
-          { tags: { contains: search } },
-          { externalUrl: { contains: search } },
-          { originalName: { contains: search } },
-          { metadata: { contains: search } }
+          { title: search },
+          { body: search },
+          { tags: search },
+          { externalUrl: search },
+          { originalName: search },
+          { metadata: search }
         ] }
       ];
     }

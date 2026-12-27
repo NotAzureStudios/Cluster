@@ -6,6 +6,8 @@ import { api, API_URL, ApiError, isApiNetworkFailure, queryApi, uploadApi } from
 import { saveOfflineCopy } from "../../core/api/offline-copy";
 import { claimNote, dropNoteDraft, readNoteDraft, saveNoteDraft, sendNoteDrafts, type NoteSnapshot, type NoteStyle } from "./note-drafts";
 import type { LibraryItem, User } from "../library/library-types";
+import { ItemPicker, type PickedItem } from "../picker";
+import { pickedItemUrl } from "../picker/pick-data";
 import { NOTE_COLORS } from "../../core/markdown";
 import { BUILTIN_NOTE_FONTS, noteFontFamily } from "../../core/note-fonts";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
@@ -51,6 +53,7 @@ type SlashItem = { id: string; label: string; hint: string; icon: ClusterIconNam
 const SLASH_ITEMS: SlashItem[] = [
   { id: "media", label: "Image or video", hint: "Upload", icon: "image", keywords: "image photo picture gif video upload media" },
   { id: "library", label: "From Library", hint: "Pick media", icon: "library", keywords: "library media image video existing" },
+  { id: "item", label: "Link to", hint: "Project, board, file", icon: "link", keywords: "link project board whiteboard card note form packet person contact file mention cluster" },
   { id: "h1", label: "Heading 1", hint: "#", icon: "text", keywords: "heading title h1" },
   { id: "h2", label: "Heading 2", hint: "##", icon: "text", keywords: "heading subtitle h2" },
   { id: "h3", label: "Heading 3", hint: "###", icon: "text", keywords: "heading h3" },
@@ -102,7 +105,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [style, setStyle] = useState<NoteStyle>({ font: "sans", size: 15 });
   const [sync, setSync] = useState<Sync>("loading");
   const [error, setError] = useState("");
-  const [menu, setMenu] = useState<"color" | "font" | "block" | "insert" | "library" | null>(null);
+  const [menu, setMenu] = useState<"color" | "font" | "block" | "insert" | null>(null);
   // An open menu closes on Escape or a click elsewhere, without closing the note.
   useEffect(() => {
     if (!menu) return;
@@ -146,8 +149,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const [slashState, setSlashState] = useState<SlashState>(null);
   const [slashIndex, setSlashIndex] = useState(0);
   const slash = useRef({ state: null as SlashState, items: [] as SlashItem[], index: 0 });
-  const [libraryQuery, setLibraryQuery] = useState("");
-  const [libraryResults, setLibraryResults] = useState<Array<LibraryItem & { kind: "image" | "video" }> | null>(null);
+  const [picking, setPicking] = useState<"media" | "item" | null>(null);
   const body = useRef("");
   const title = useRef("");
   // base: the text at seq, the last edit the server confirmed to us. inflight: sent, not yet echoed.
@@ -403,7 +405,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }, [loaded, id, canWrite]);
 
   // ----- Slash menu -----
-  const slashItems = slashState && !suggesting ? SLASH_ITEMS.filter((item) => !(outside && item.id === "library") && (!slashState.query || item.label.toLowerCase().includes(slashState.query) || item.keywords.includes(slashState.query))) : [];
+  const slashItems = slashState && !suggesting ? SLASH_ITEMS.filter((item) => !(outside && (item.id === "library" || item.id === "item")) && (!slashState.query || item.label.toLowerCase().includes(slashState.query) || item.keywords.includes(slashState.query))) : [];
   slash.current.items = slashItems;
   slash.current.index = slashIndex;
   function slashKey(key: string) {
@@ -430,7 +432,8 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (!editor) return;
     const run = (command: (state: EditorView["state"], dispatch: EditorView["dispatch"]) => boolean) => command(editor.state, editor.dispatch);
     if (action === "media") mediaInput.current?.click();
-    else if (action === "library") openLibraryPicker();
+    else if (action === "library") setPicking("media");
+    else if (action === "item") setPicking("item");
     else if (action === "divider") run(insertBlock(S.nodes.horizontal_rule.create()));
     else if (action === "table") run(insertBlock(newTable()));
     else if (action === "bullet" || action === "ordered" || action === "task") run(toggleList(action));
@@ -483,28 +486,23 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     if (forSelection) command(setStyleMark(S.marks.size, { size: value })); else editStyle({ size: value });
   }
 
-  // ----- Media from the Library -----
-  function openLibraryPicker() {
-    setLibraryQuery("");
-    setLibraryResults(null);
-    setMenu("library");
+  // ----- Things from Cluster: media from the Library, and links to anything -----
+  function placeFromLibrary(items: PickedItem[]) {
+    const editor = view.current;
+    setPicking(null);
+    if (!editor) return;
+    for (const { library } of items) if (library) insertBlock(mediaNode({ ref: `library:${library.id}`, kind: String(library.mimeType || "").startsWith("video/") ? "video" : "image", caption: "" }))(editor.state, editor.dispatch);
+    window.setTimeout(() => editor.focus(), 80);
   }
-  useEffect(() => {
-    if (menu !== "library") return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      const query = (group: string) => api<{ items: LibraryItem[] }>(`/api/library/workspace?${new URLSearchParams({ parentId: "root", scope: "all", section: "folder", q: libraryQuery, mimeGroup: group, includeContext: "0", limit: "40" })}`).then((result) => result.items || []).catch(() => [] as LibraryItem[]);
-      void Promise.all([query("image"), query("video")]).then(([images, videos]) => {
-        if (cancelled) return;
-        const rows = [...images.map((item) => ({ ...item, kind: "image" as const })), ...videos.map((item) => ({ ...item, kind: "video" as const }))]
-          .filter((item) => item.type === "file").sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 40);
-        setLibraryResults(rows);
-      });
-    }, libraryQuery ? 250 : 0);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [menu, libraryQuery]);
-  function placeFromLibrary(item: LibraryItem & { kind: "image" | "video" }) {
-    command(insertBlock(mediaNode({ ref: `library:${item.id}`, kind: item.kind, caption: "" })));
+  function placeLinks(items: PickedItem[]) {
+    const editor = view.current;
+    setPicking(null);
+    if (!editor) return;
+    for (const item of items) {
+      const { from, to } = editor.state.selection;
+      editor.dispatch(editor.state.tr.replaceWith(from, to, [S.text(item.title || "Untitled", [S.marks.link.create({ href: pickedItemUrl(item) })]), S.text(" ")]));
+    }
+    window.setTimeout(() => editor.focus(), 80);
   }
 
   // ----- Comments -----
@@ -818,6 +816,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     </header>
       {canWrite && !preview ? <div className="pj-notes__ribbon"><div className="pj-notes__tools" aria-label="Formatting" data-suggesting={suggesting || undefined}>
         <input ref={fontInput} type="file" hidden multiple accept=".ttf,.otf,.woff,.woff2" onChange={(event) => void uploadFonts(event.target.files)} />
+        {picking ? <ItemPicker key={picking} multiple filesOnly={picking === "media"} accept={picking === "media" ? "image/*,video/*" : undefined} title={picking === "media" ? "Images and videos" : "Link to"} action="Insert" onChoose={picking === "media" ? placeFromLibrary : placeLinks} onClose={() => { setPicking(null); view.current?.focus(); }} /> : null}
         <input ref={mediaInput} type="file" hidden multiple accept="image/*,video/*" data-upload-source="computer" onChange={(event) => {
           const files = Array.from(event.target.files || []);
           if (files.length && view.current) uploadFiles(view.current, files, view.current.state.selection.from, { upload: uploadMedia, onError: setError });
@@ -890,19 +889,13 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <button key={icon} type="button" title={title} aria-label={title} onMouseDown={(event) => event.preventDefault()} onClick={() => command(run)}><LibraryIcon set="tabler" name={icon} /></button>)}
         </span> : null}
         <span className="pj-notes__menu-anchor">
-          <button type="button" title="Insert image, GIF or video" aria-expanded={menu === "insert" || menu === "library"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "insert" ? null : "insert")}><ClusterIcon name="image" /></button>
+          <button type="button" title="Insert image, GIF or video" aria-expanded={menu === "insert"} onMouseDown={(event) => event.preventDefault()} onClick={() => setMenu(menu === "insert" ? null : "insert")}><ClusterIcon name="image" /></button>
           {menu === "insert" ? <div className="pj-notes__menu" role="menu">
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("media")}><ClusterIcon name="upload" />Upload image or video</button>
-            {outside ? null : <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => openLibraryPicker()}><ClusterIcon name="library" />From Library</button>}
+            {outside ? null : <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("library")}><ClusterIcon name="library" />From Library</button>}
+            {outside ? null : <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("item")}><ClusterIcon name="link" />Link to a project, board, file…</button>}
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("table")}><ClusterIcon name="grid" />Table</button>
             <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runBlock("divider")}><ClusterIcon name="minus" />Divider</button>
-          </div> : null}
-          {menu === "library" ? <div className="pj-notes__menu pj-notes__picker" role="dialog" aria-label="Media from the Library">
-            <input autoFocus type="search" placeholder="Search images and videos" value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} />
-            <div className="pj-notes__picker-list">
-              {libraryResults === null ? <p>Loading…</p> : !libraryResults.length ? <p>No images or videos.</p> : libraryResults.map((item) =>
-                <button key={item.id} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => placeFromLibrary(item)}><ClusterIcon name={item.kind} /><span>{item.title}</span></button>)}
-            </div>
           </div> : null}
         </span></>}
       </div></div> : null}

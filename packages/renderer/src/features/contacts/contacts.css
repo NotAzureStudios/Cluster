@@ -63,3 +63,23 @@
   .contacts { grid-template-columns: 1fr; }
   .contacts:has(.contacts__detail) .contacts__list { display: none; }
 }
+
+/* As a tab in People, under its tabs. */
+.ppf .contacts { height: calc(100dvh - 148px); padding: 0; }
+
+/* In a pop-up over a chat: the list, or one card in its place. */
+.contacts-popup.contacts-popup { width: 340px; padding: 0; overflow: hidden; }
+.contacts--popup.contacts { grid-template-columns: minmax(0, 1fr); gap: 0; height: min(480px, 70dvh); padding: 0; }
+.contacts--popup .contacts__list { padding: 12px 10px 6px; border-radius: 0; background: transparent; }
+.contacts--popup .contacts__list-head h1 { font-size: .95rem; }
+.contacts--popup .contacts__rows h2 { background: var(--cluster-surface-1); }
+.contacts--popup .contacts__card { display: none; border-radius: 0; background: transparent; }
+.contacts--popup:has(.contacts__detail) .contacts__list { display: none; }
+.contacts--popup:has(.contacts__detail) .contacts__card { display: block; }
+.contacts--popup .contacts__detail { gap: 14px; padding: 12px; }
+.contacts--popup .contacts__back.contacts__back { display: inline-flex; }
+.contacts--popup .contacts__avatar--large { width: 60px; height: 60px; font-size: 1.3rem; }
+.contacts--popup .contacts__detail > header h2 { margin-top: 6px; font-size: 1.1rem; }
+.contacts--popup .contacts__quick { flex-wrap: wrap; justify-content: center; gap: 6px; }
+.contacts--popup .contacts__quick > * { min-width: 58px; padding: 7px 8px; }
+.contacts--popup .contacts__foot { flex-wrap: wrap; }
