@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
+import { parseDeckDocument, serializeDeckDocument } from "@cluster/shared";
 
 /** .clo — Cluster Library Object. One JSON file that carries a Library item
  *  and everything needed to rebuild it: notes keep their text, links their
- *  URL, forms their questions and settings (not responses), boards their
+ *  URL, decks their slides, forms their questions and settings (not responses), boards their
  *  lists, cards and checklists, whiteboards their canvas, folders their
  *  children, and files their bytes (base64). */
 export const CLO_FORMAT = "cluster-library-object";
@@ -75,6 +76,8 @@ export function createCloService(deps: { prisma: any; resolveStoredLibraryFile: 
       return folder.id;
     }
     if (node.type === "note") return (await prisma.libraryItem.create({ data: { ...base, type: "note", body: node.body || "" } })).id;
+    // Deck pictures stay with the deck they came from; a rebuilt deck keeps its slides and text.
+    if (node.type === "deck") return (await prisma.libraryItem.create({ data: { ...base, type: "deck", body: serializeDeckDocument(parseDeckDocument(node.body || null)) } })).id;
     if (["link", "youtube-video", "youtube-playlist"].includes(node.type) && node.externalUrl && /^https?:\/\//i.test(node.externalUrl)) return (await prisma.libraryItem.create({ data: { ...base, type: node.type, externalUrl: node.externalUrl, source: node.type === "link" ? "link" : "youtube" } })).id;
     if (node.type === "form" && node.form) {
       const slug = base.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "form";

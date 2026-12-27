@@ -1,3 +1,4 @@
+import type { DeckCoverData } from "@cluster/shared";
 export type Project = { id: string; name: string; archived?: boolean };
 export type User = { id: string; username: string; displayName?: string | null; isAdmin?: boolean };
 export type LibraryMetadata = Record<string, string | number | boolean | null>;
@@ -65,6 +66,8 @@ export type LibraryItem = {
   modelThumbnailUrl?: string | null;
   downloadUrl?: string | null;
   snippet?: string;
+  /** A deck's first slide and look, for its card. */
+  deckCover?: DeckCoverData;
   /** A palette item's first colors, for its swatch strip. */
   paletteColors?: string[];
   studioPalette?: boolean;

@@ -99,6 +99,7 @@ export function itemIconName(item: LibraryItem): IconName {
   if (item.type === "note" || item.type === "spec" || item.type === "decision") return "note";
   if (item.type === "board") return "board";
   if (item.type === "whiteboard") return "whiteboard";
+  if (item.type === "deck") return "pages";
   if (item.type === "form") return "list";
   return "file";
 }

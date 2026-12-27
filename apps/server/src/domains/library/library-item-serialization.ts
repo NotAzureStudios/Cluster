@@ -1,6 +1,7 @@
 import { libraryMimeGroup, libraryPreviewKind, parseLibraryMetadata, libraryItemFacts } from "../../core/library.js";
 import { PALETTE_TYPE, PERSONAL_PALETTE_SOURCE, STUDIO_PALETTE_SOURCE, paletteSwatches } from "./library-palettes.js";
 import { libraryGovernanceView } from "./library-governance.js";
+import { DECK_ITEM_TYPE, deckPlainText, parseDeckDocument, type DeckCoverData } from "@cluster/shared";
 import { libraryLockIsActive } from "./library-platform-9e2.js";
 
 export function parseYouTubeLink(value: string | null | undefined) {
@@ -112,7 +113,8 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       modelPreviewUrl: item.fileName && String(item.extension || "").toLowerCase() === "blend" ? `/api/library/${item.id}/model-preview` : null,
       modelThumbnailUrl: previewKind === "model" ? `/api/library/${item.id}/model-thumbnail` : null,
       downloadUrl: item.fileName ? `/api/library/${item.id}/file?download=1` : null,
-      snippet: item.type === PALETTE_TYPE ? "" : String(item.body || item.previewText || "").trim().slice(0, 280),
+      snippet: item.type === PALETTE_TYPE ? "" : item.type === DECK_ITEM_TYPE ? deckPlainText(item.body).slice(0, 280) : String(item.body || item.previewText || "").trim().slice(0, 280),
+      deckCover: item.type === DECK_ITEM_TYPE && typeof item.body === "string" ? deckCover(item.body) : undefined,
       paletteColors: item.type === PALETTE_TYPE ? paletteSwatches(item.body) : undefined,
       studioPalette: item.type === PALETTE_TYPE && item.source === STUDIO_PALETTE_SOURCE ? true : undefined,
       personalPalette: item.type === PALETTE_TYPE && item.source === PERSONAL_PALETTE_SOURCE ? true : undefined,
@@ -149,4 +151,11 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       changelog: parseJsonArray(item.changelog)
     };
   };
+}
+
+/** The first slide and the deck's look, so a Library card can draw a real cover. */
+function deckCover(body: unknown): DeckCoverData {
+  const deck = parseDeckDocument(body);
+  const slide = deck.slides.find((entry) => !entry.hidden) || deck.slides[0]!;
+  return { aspect: deck.aspect, theme: deck.theme, slide, slideCount: deck.slides.length };
 }
