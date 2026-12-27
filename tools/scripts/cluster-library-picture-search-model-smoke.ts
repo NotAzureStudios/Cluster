@@ -70,7 +70,9 @@ for (const [url, expected] of PHOTOS) {
   console.log("tags", name, tags.map(({ tag, score }) => `${tag} ${score.toFixed(2)}`).join(", "));
   if (expected.length && !tags.some(({ tag }) => expected.includes(tag))) missed.push(name);
   photos.push({ name, vector, bytes });
-}// Words for something in a picture have to clear the floor that pictures under an
+}
+
+// Words for something in a picture have to clear the floor that pictures under an
 // ordinary search use, and words for nothing in any of them must not.
 const SURE_FLOOR = 0.235;
 const bestFor = async (words: string) => {
@@ -115,6 +117,10 @@ const crash = await readPictureText(await sharp(Buffer.from(`<svg xmlns="http://
 console.log("read", JSON.stringify(crash.text));
 assert.match(crash.text, /Renderer\.cpp/);
 assert.match(crash.text.replace(/\s+/g, ""), /Outofvideomemory/i);
+for (const turn of [90, -90]) {
+  const side = await readPictureText(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="700"><rect width="100%" height="100%" fill="#fff"/><g transform="translate(200 350) rotate(${turn})"><text text-anchor="middle" font-family="sans-serif" font-size="44" fill="#111">HARBOR ENTRANCE</text></g></svg>`)).png().toBuffer());
+  assert.match(side.text, /HARBOR\s*ENTRANCE/, `text turned ${turn} degrees is read`);
+}
 for (const name of ["chelsea.png", "butterfly.jpg", "rocket.jpg"]) assert.equal((await readPictureText(photos.find((photo) => photo.name === name)!.bytes)).text, "", `${name} has no text`);
 
 // Moments in a video, from the storyboard sheet the scrubber uses.
@@ -122,9 +128,9 @@ const scenes = ["rocket.jpg", "chelsea.png", "coffee.png"];
 const tiles = await Promise.all(scenes.map((name) => sharp(photos.find((photo) => photo.name === name)!.bytes).removeAlpha().resize(240, 136, { fit: "cover" }).png().toBuffer()));
 const sheet = path.join(work, "storyboard.jpg");
 await sharp({ create: { width: 4 * 240, height: 136, channels: 3, background: "#000000" } }).composite(tiles.map((input, index) => ({ input, left: index * 240, top: 0 }))).jpeg().toFile(sheet);
-const manifest = { frames: [0, 1, 2, 3].map((index) => ({ index, timeSeconds: index * 10, x: index * 240, y: 0, width: 240, height: 136 })) };
+const storyboard = { frames: [0, 1, 2, 3].map((index) => ({ index, timeSeconds: index * 10, x: index * 240, y: 0, width: 240, height: 136 })) };
 const moments: Array<{ seconds: number; vector: Float32Array }> = [];
-for await (const frame of videoFrames(sheet, JSON.stringify({ manifest }))) moments.push({ seconds: frame.seconds, vector: (await runtime.embedImage(frame.picture)).vector });
+for await (const frame of videoFrames(sheet, JSON.stringify({ manifest: storyboard }))) moments.push({ seconds: frame.seconds, vector: (await runtime.embedImage(frame.picture)).vector });
 assert.deepEqual(moments.map((moment) => moment.seconds), [0, 10, 20], "the blank tile at the end is left out");
 for (const [words, seconds] of [["rocket launch", 0], ["cat", 10], ["coffee", 20]] as const) {
   const vector = await runtime.embedText(words);

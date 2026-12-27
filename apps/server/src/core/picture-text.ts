@@ -155,15 +155,18 @@ export function decodeLine(scores: ArrayLike<number>, steps: number, classes: nu
 }
 
 async function readLines({ ort, read, characters }: Models, picture: Picture, boxes: Box[]) {
-  const texts = new Array<string>(boxes.length).fill("");
-  const crops = await Promise.all(boxes.map(async (box, index) => {
+  const texts = boxes.map(() => ({ text: "", score: 0 }));
+  const crops = (await Promise.all(boxes.map(async (box, index) => {
     const width = box.right - box.left; const height = box.bottom - box.top;
     const upright = height <= width * 1.5;
     const scaled = Math.max(8, Math.min(MAX_LINE_WIDTH, Math.round(LINE_HEIGHT * (upright ? width / height : height / width))));
-    let line = sharp(picture.data, { raw: { width: picture.width, height: picture.height, channels: 3 } }).extract({ left: box.left, top: box.top, width, height });
-    if (!upright) line = sharp(await line.rotate(90).png().toBuffer()).removeAlpha();
-    return { index, width: scaled, slot: roundUp(scaled, LINE_STEP), data: await line.resize(scaled, LINE_HEIGHT, { fit: "fill" }).toColourspace("srgb").raw().toBuffer() };
-  }));
+    // Text on its side can run up or down, so it's read both ways and the surer one is kept.
+    return Promise.all((upright ? [0] : [90, 270]).map(async (turn) => {
+      let line = sharp(picture.data, { raw: { width: picture.width, height: picture.height, channels: 3 } }).extract({ left: box.left, top: box.top, width, height });
+      if (turn) line = sharp(await line.rotate(turn).png().toBuffer()).removeAlpha();
+      return { index, width: scaled, slot: roundUp(scaled, LINE_STEP), data: await line.resize(scaled, LINE_HEIGHT, { fit: "fill" }).toColourspace("srgb").raw().toBuffer() };
+    }));
+  }))).flat();
   crops.sort((a, b) => a.slot - b.slot);
   for (let start = 0; start < crops.length;) {
     const { slot } = crops[start];
@@ -181,10 +184,10 @@ async function readLines({ ort, read, characters }: Models, picture: Picture, bo
     batch.forEach((crop, row) => {
       const { text, score } = decodeLine(result.data as Float32Array, steps, classes, row * steps * classes, characters);
       // A lone letter is nearly always an icon or a smudge.
-      if (score >= MIN_LINE_SCORE && (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 2) texts[crop.index] = text;
+      if (score >= MIN_LINE_SCORE && score > texts[crop.index].score && (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 2) texts[crop.index] = { text, score };
     });
   }
-  return texts;
+  return texts.map(({ text }) => text);
 }
 
 /** The text in a picture, line by line, or "" when there's none. Throws "unreadable" for a file that isn't a picture. */
