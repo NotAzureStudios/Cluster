@@ -3,6 +3,7 @@
 // live edits from two people at once ending in the same grid.
 import assert from "node:assert/strict";
 import { register } from "node:module";
+import { readFileSync } from "node:fs";
 
 // The shared sources import each other as .js; run them from .ts here.
 const sharedGrid = new URL("../../packages/shared/src/", import.meta.url).href;
@@ -341,6 +342,16 @@ check("an Excel file made from a grid comes back as the same grid", () => {
   const csv = delimitedToGrid("name,score\nAna,10\n", "Scores");
   assert.equal(csv.sheets[0].name, "Scores");
   assert.equal(csv.sheets[0].cells["1:1"].v, "10");
+});
+
+check("grids travel in .clo, open from packets and search by their words", () => {
+  const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+  assert.match(read("apps/server/src/domains/library/library-clo.ts"), /node\.type === "grid"/);
+  assert.match(read("packages/renderer/src/features/library/LibraryWorkspacePage.tsx"), /item\.type === "grid"\) \? \[\{ id: "export-clo"/);
+  const packets = read("packages/renderer/src/features/packets/PacketsPage.tsx");
+  assert.match(packets, /<GridWindow id=\{gridOpenId\}/);
+  assert.match(packets, /id: "grid", label: "Grid"/);
+  assert.match(read("apps/server/src/domains/search/search-index-builder.ts"), /GRID_TYPE \? String\(item\.previewText/);
 });
 
 console.log(`${passed} grid checks passed`);

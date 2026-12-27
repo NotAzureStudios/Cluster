@@ -958,7 +958,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       ] as ClusterActionMenuItem[] : []),
       { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", separatorBefore: !many, disabled: inTrash, onSelect: () => setMoveTargets(targets) },
       ...(mine.length ? [{ id: "collection", label: "Add to collection", icon: "list", items: mine.map((collection) => ({ id: collection.id, label: collection.name, onSelect: () => void addSelectedToCollection(collection, ids) })) } as ClusterActionMenuItem] : []),
-      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note" || item.type === "deck") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note" || item.type === "deck" || item.type === "grid") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
       ...(!many && !inTrash && item.type === "file" && item.hasFile && canConvertFile(item) ? [{ id: "convert-media", label: "Convert…", icon: "sync", onSelect: () => setConvertSource({ kind: "library", id: item.id, name: item.originalName || item.title }) } as ClusterActionMenuItem] : []),
       ...(!many && conversions.length ? [{ id: "convert", label: "Export and convert", icon: "note", items: [
         { id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) },

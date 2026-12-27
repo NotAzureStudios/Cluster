@@ -42,7 +42,7 @@ export const isFilePlace = (place: PickPlace) => place === "files" || place === 
 
 export const pickKey = (item: { kind: string; id: string }) => `${item.kind}:${item.id}`;
 
-const TYPE_LABEL: Record<string, string> = { board: "Board", whiteboard: "Whiteboard", note: "Note", form: "Form", folder: "Folder", palette: "Palette", link: "Link", reference: "Link", spec: "Note", decision: "Note" };
+const TYPE_LABEL: Record<string, string> = { board: "Board", whiteboard: "Whiteboard", note: "Note", deck: "Deck", grid: "Grid", form: "Form", folder: "Folder", palette: "Palette", link: "Link", reference: "Link", spec: "Note", decision: "Note" };
 
 /** Boards and whiteboards in the Library are pointers; pick the real thing. */
 export function pickFromLibrary(item: LibraryItem): PickedItem {
