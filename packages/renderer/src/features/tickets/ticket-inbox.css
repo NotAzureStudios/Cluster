@@ -53,3 +53,5 @@
 .tix__tabs button { flex: none; }
 .tix-tracker { display: grid; gap: 8px; padding-top: 12px; }
 .tix-tracker > .tix__tabs { justify-self: start; margin-left: 12px; }
+.tix__title-tools { display: flex; align-items: center; gap: 4px; }
+.tix__notify--on > button { color: var(--accent); }

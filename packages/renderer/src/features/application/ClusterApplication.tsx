@@ -1564,7 +1564,7 @@ export default function App() {
         {screen === "qa" && <LazyQAFoldedIntoProjectsPage projects={visibleProjects} onOpenProject={openProject} />}
         {screen === "tickets" &&
           (appSettings.ticketsEnabled !== false ? (
-            <LazyFeatureBoundary label="Tickets"><LazyTicketsPage currentUserId={activeUser.id} tracker={<LazyTicketSystemPage
+            <LazyFeatureBoundary label="Tickets"><LazyTicketsPage currentUserId={activeUser.id} currentUser={activeUser} onUserUpdated={previewUser ? undefined : setUser} tracker={<LazyTicketSystemPage
               projects={visibleProjects}
               currentUser={activeUser}
               onOpenTickets={() => setScreen("tickets")}
