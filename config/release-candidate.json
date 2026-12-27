@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "product": "Cluster",
-  "line": "3.0",
-  "release": "3.0.0",
-  "sequence": 300000000,
+  "line": "3.1",
+  "release": "3.1.0",
+  "sequence": 300100000,
   "channel": "stable",
-  "sourceVersion": "3.0.0",
+  "sourceVersion": "3.1.0",
   "distribution": "portable-windows-x64",
   "certification": "install-test-pending"
 }
