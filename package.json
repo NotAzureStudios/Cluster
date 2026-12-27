@@ -15,6 +15,7 @@
     "integrations/discord-bot"
   ],
   "scripts": {
+    "grids:check": "node --disable-warning=ExperimentalWarning tools/scripts/cluster-grids-tests.mjs",
     "settings:security-page:check": "node tools/scripts/cluster-security-page-merge-tests.mjs",
     "performance:settings:check": "node tools/scripts/cluster-performance-settings-tests.mjs",
     "settings:account-accessibility:check": "node tools/scripts/cluster-account-settings-accessibility-merge-tests.mjs",

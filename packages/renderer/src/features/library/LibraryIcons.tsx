@@ -101,6 +101,7 @@ export function itemIconName(item: LibraryItem): IconName {
   if (item.type === "whiteboard") return "whiteboard";
   if (item.type === "deck") return "pages";
   if (item.type === "form") return "list";
+  if (item.type === "grid") return "grid";
   return "file";
 }
 

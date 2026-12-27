@@ -279,6 +279,7 @@ export function useToolCollaboration(tool: CollaborationTool, resourceId?: strin
         source.addEventListener("ready", markStreamLive);
         // Tool-specific frames (a note edit, for example) go to the caller.
         source.addEventListener("note", (event) => { if (!cancelled) { try { roomEventRef.current?.("note", JSON.parse((event as MessageEvent).data)); } catch { /* malformed */ } } });
+        source.addEventListener("grid", (event) => { if (!cancelled) { try { roomEventRef.current?.("grid", JSON.parse((event as MessageEvent).data)); } catch { /* malformed */ } } });
         source.addEventListener("ready", () => { if (!cancelled) roomEventRef.current?.("ready", null); });
         source.addEventListener("state", (event) => { if (!cancelled) { try { applyState(JSON.parse((event as MessageEvent).data) as CollaborationState, "stream"); } catch { /* malformed */ } } });
         source.addEventListener("ping", (event) => {

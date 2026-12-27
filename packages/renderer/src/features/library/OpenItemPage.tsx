@@ -7,6 +7,7 @@ import { LoginScreen, type AuthConfig } from "../auth/AuthScreens";
 import { FormWindow } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
 import { DeckWindow } from "../decks/DeckWindow";
+import { GridWindow } from "../grids/GridWindow";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { applyPortalTheme } from "../portal/portal-theme";
 import { loadPortalContext, type PortalContext } from "../portal/portal-context";
@@ -60,6 +61,7 @@ export default function OpenItemPage({ initialContext }: { initialContext: Porta
   if (!item) return null;
   if (item.type === "note") return <NoteWindow id={item.id} canEdit={canEdit} closeLabel="Library" onClose={leave} onDelete={leave} />;
   if (item.type === "deck") return <DeckWindow id={item.id} canEdit={canEdit} closeLabel="Library" onClose={leave} onDelete={leave} />;
+  if (item.type === "grid") return <GridWindow id={item.id} canEdit={canEdit} closeLabel="Library" onClose={leave} onDelete={leave} />;
   if (item.type === "palette") return <PaletteWindow id={item.id} closeLabel="Library" onClose={leave} onDelete={leave} />;
   if (item.type === "form" && item.originRef) return <FormWindow formId={item.originRef} closeLabel="Library" onClose={leave} />;
   return <LibraryViewerModal item={item} ownTab onClose={leave} />;
