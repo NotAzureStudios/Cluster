@@ -1,7 +1,7 @@
 import { PaletteStrip } from "../palettes/PaletteStrip";
 import { DeckCover } from "../decks/DeckCover";
 import { LibraryAudioArtwork } from "./LibraryAudioArtwork";
-import { isFontFile, LibraryFontSpecimen, LibraryNoteExcerpt } from "./LibraryCardPreviews";
+import { isFontFile, LibraryFontSpecimen, LibraryGridExcerpt, LibraryNoteExcerpt } from "./LibraryCardPreviews";
 import { LibraryIcon, LibraryItemGlyph } from "./LibraryIcons";
 import { LibraryAuthenticatedImage, LibraryModelThumbnail, LibraryTextPreview, LibraryVideoThumbnail } from "./LibraryMediaPreview";
 import { isLibraryObject, LibraryObjectPreview } from "./LibraryObjectPreview";
@@ -16,6 +16,7 @@ export function LibraryCardPicture({ item, glyph = 52 }: { item: LibraryItem; gl
   if (isFontFile(item)) return <LibraryFontSpecimen item={item} />;
   if (item.type === "note") return <LibraryNoteExcerpt item={item} />;
   if (item.type === "deck" && item.deckCover) return <DeckCover itemId={item.id} cover={item.deckCover} />;
+  if (item.type === "grid") return <LibraryGridExcerpt item={item} />;
   if (item.type === "palette") return <PaletteStrip colors={item.paletteColors} variant="card" />;
   if (isLibraryObject(item)) return <LibraryObjectPreview item={item} />;
   if (item.previewKind === "video") return <LibraryVideoThumbnail item={item} />;

@@ -4,6 +4,7 @@ import { FormWindow } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
 import { DeckWindow } from "../decks/DeckWindow";
 import { DeckCover } from "../decks/DeckCover";
+import { GridWindow } from "../grids/GridWindow";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { PaletteStrip } from "../palettes/PaletteStrip";
 import { invalidatePalettes, usePalettes } from "../palettes/palette-store";
@@ -28,7 +29,7 @@ const REFERENCES: ProjectSubfolder = { source: "project-references", title: "Ref
 
 type Filter = "all" | "visual" | "create" | "links" | "files";
 const FILTERS: Array<[Filter, string]> = [["all", "All"], ["visual", "Photos & videos"], ["create", "Create suite"], ["links", "Links"], ["files", "Files"]];
-const CREATE_SUITE = new Set(["note", "form", "board", "whiteboard", "deck"]);
+const CREATE_SUITE = new Set(["note", "form", "board", "whiteboard", "deck", "grid"]);
 const isLink = (item: LibraryItem) => Boolean(item.externalUrl) && !CREATE_SUITE.has(item.type);
 const isVisual = (item: LibraryItem) => item.previewKind === "image" || item.previewKind === "video";
 const matches: Record<Filter, (item: LibraryItem) => boolean> = {
@@ -45,13 +46,14 @@ function iconFor(item: LibraryItem): ClusterIconName {
   if (item.type === "form") return "list";
   if (item.type === "note") return "note";
   if (item.type === "deck") return "pages";
+  if (item.type === "grid") return "grid";
   if (item.previewKind === "video") return "video";
   if (item.previewKind === "audio") return "audio";
   if (item.previewKind === "model") return "model";
   if (item.externalUrl) return "link";
   return "file";
 }
-const KIND_LABEL: Record<string, string> = { note: "Note", form: "Form", board: "Board", whiteboard: "Whiteboard", deck: "Deck" };
+const KIND_LABEL: Record<string, string> = { note: "Note", form: "Form", board: "Board", whiteboard: "Whiteboard", deck: "Deck", grid: "Grid" };
 const plain = (text: string) => text.replace(/\[[ xX]\]/g, "").replace(/[#*_>`~-]/g, "").replace(/\s+/g, " ").trim().slice(0, 90);
 function host(url?: string | null) {
   try { return url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { return ""; }
@@ -69,6 +71,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
   const [deckId, setDeckId] = useState<{ id: string; fresh: boolean } | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [paletteId, setPaletteId] = useState<string | null>(null);
+  const [gridId, setGridId] = useState<string | null>(null);
   const allPalettes = usePalettes(true, project.id);
   const palettes = useMemo(() => (allPalettes || []).filter((entry) => !entry.palette.studio && entry.palette.projectIds.includes(project.id)), [allPalettes, project.id]);
   const [link, setLink] = useState<{ url: string; title: string } | null>(null);
@@ -112,6 +115,10 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
     try { const item = await create({ title: "Untitled", type: "note", body: "" }, NOTES); setNoteId({ id: item.id, fresh: true }); await load(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "The note was not created."); }
   }
+  async function newGrid() {
+    try { const item = await create({ title: "Untitled grid", type: "grid" }, NOTES); setGridId(item.id); await load(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "The grid was not created."); }
+  }
   async function newForm() {
     try { const item = await create({ title: "Untitled form", type: "form" }, MEDIA); if (item.originRef) setFormOpenId(item.originRef); await load(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "The form was not created."); }
@@ -138,6 +145,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
     if (item.type === "palette") { setPaletteId(item.id); return; }
     if (item.type === "note") { setNoteId({ id: item.id, fresh: false }); return; }
     if (item.type === "deck") { setDeckId({ id: item.id, fresh: false }); return; }
+    if (item.type === "grid") { setGridId(item.id); return; }
     if (isLink(item) && item.externalUrl) { window.open(item.externalUrl, "_blank", "noopener"); return; }
     if (!openLinkedLibraryItem(item, setFormOpenId)) onOpenLibrary?.(item.id);
   }
@@ -153,6 +161,8 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
       onDelete={() => { setNoteId(null); void load(); }} onClose={() => { setNoteId(null); void load(); }} /> : null}
     {deckId ? <DeckWindow id={deckId.id} canEdit={canContribute} autoFocusTitle={deckId.fresh} closeLabel="Back to project"
       onDelete={() => { setDeckId(null); void load(); }} onClose={() => { setDeckId(null); void load(); }} /> : null}
+    {gridId ? <GridWindow id={gridId} canEdit={canContribute} closeLabel="Back to project"
+      onDelete={() => { setGridId(null); void load(); }} onClose={() => { setGridId(null); void load(); }} /> : null}
     {paletteId ? <PaletteWindow id={paletteId} closeLabel="Back to project" onDelete={() => { setPaletteId(null); invalidatePalettes(); }} onClose={() => { setPaletteId(null); invalidatePalettes(); }} /> : null}
     <ProjectFileDropZone project={project} enabled={canContribute} label="Media" resolveFolder={ensureMedia} uploadRef={uploadRef} onUploaded={load}>
       <section className="pj-shelf pj-media">
@@ -164,6 +174,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
             <ClusterActionMenu label="New in Media" triggerLabel="New" icon="plus" align="end" items={[
               { id: "note", label: "Note", icon: "note", onSelect: () => void newNote() },
               { id: "deck", label: "Deck", icon: "pages", onSelect: () => void newDeck() },
+              { id: "grid", label: "Grid", description: "A spreadsheet", icon: "grid", onSelect: () => void newGrid() },
               ...(canCreateForms ? [{ id: "form", label: "Form", icon: "list" as const, onSelect: () => void newForm() }] : []),
               { id: "link", label: "Link", icon: "link", onSelect: () => setLink({ url: "", title: "" }) },
               { id: "palette", label: "Color palette", icon: "palette", onSelect: () => void newPalette() },
@@ -196,7 +207,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
           const thumb = item.previewKind === "image" && url ? <img src={url} alt="" loading="lazy" decoding="async" />
             : item.previewKind === "video" && url ? <video src={`${url}#t=0.5`} preload="metadata" muted playsInline />
             : item.previewKind === "model" ? <img src={`${API_URL}/api/library/${item.id}/model-thumbnail`} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-            : item.type === "note" && item.snippet ? <span className="pj-media__excerpt">{plain(item.snippet)}</span>
+            : (item.type === "note" || item.type === "grid") && item.snippet ? <span className="pj-media__excerpt">{plain(item.snippet)}</span>
             : item.type === "deck" && item.deckCover ? <DeckCover itemId={item.id} cover={item.deckCover} />
             : <span className="pj-shelf__glyph"><ClusterIcon name={iconFor(item)} /></span>;
           const detail = KIND_LABEL[item.type] || (isLink(item) ? host(item.externalUrl) : (item.extension || item.previewKind || "").toString().toUpperCase());
@@ -207,7 +218,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
             </button>
           </li>;
         })}</ul> : <div className="pj-shelf__empty">
-          <p>{filter === "all" ? "Drop files here, or make a note, form or link." : "Nothing here yet."}</p>
+          <p>{filter === "all" ? "Drop files here, or make a note, grid, form or link." : "Nothing here yet."}</p>
           {canContribute && filter === "all" ? <ClusterButton size="compact" variant="secondary" onClick={() => fileInput.current?.click()}>Choose files</ClusterButton> : null}
         </div>}
       </section>

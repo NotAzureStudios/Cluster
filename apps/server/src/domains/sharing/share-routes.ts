@@ -12,6 +12,7 @@ import { currentUploadMalwareScanner, inspectUploadSecurity } from "../../core/u
 import { isExecutablePayload, resolvedUploadMime, safeFileName } from "../../core/uploads.js";
 import { studioLogoUrl } from "../../core/studio-branding.js";
 import type { NoteLiveService } from "../library/note-live-routes.js";
+import type { GridLiveService } from "../library/grid-live-routes.js";
 import { noteEditInput } from "../library/note-live-routes.js";
 import { whiteboardPreview } from "../library/library-object-preview.js";
 import { sendStoredResource } from "../media/resource-delivery.js";
@@ -24,7 +25,7 @@ type Deps = {
   enforceCollaborationResourceAccess: (request: any, reply: any, tool: "library", resourceId: string, minimum: string, user?: any) => Promise<boolean>;
   readSettings: () => Promise<any>;
   logActivity: (input: any) => Promise<unknown>;
-  jobQueue: any; collaborationRuntime: any; noteLive: NoteLiveService; dataLayout: ClusterDataLayout;
+  jobQueue: any; collaborationRuntime: any; noteLive: NoteLiveService; gridLive: GridLiveService; dataLayout: ClusterDataLayout;
   libraryFiles: { resolveStoredLibraryFile: (item: any) => Promise<{ fullPath: string } | null>; clearLibraryContextCache: () => void; noteMediaRoot: () => Promise<string> };
   rateLimitKey: (reply: any, key: string, limit: number, windowMs: number) => Promise<boolean>;
 };
@@ -40,7 +41,7 @@ const itemParams = z.object({ token: z.string().max(100), itemId: z.string().reg
 const parse = (value: unknown) => { try { return JSON.parse(String(value || "{}")) || {}; } catch { return {}; } };
 
 export function registerShareRoutes(deps: Deps) {
-  const { app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, libraryFiles, dataLayout, rateLimitKey } = deps;
+  const { app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, gridLive, libraryFiles, dataLayout, rateLimitKey } = deps;
   const staging = path.join(dataLayout.uploadsRoot, "Share uploads");
   const studioName = (settings: any) => String(settings.studioName || settings.workspaceName || "The studio");
   const nameOf = (user: any) => user?.preferredName || user?.displayName || user?.username || "Someone";
@@ -319,6 +320,10 @@ export function registerShareRoutes(deps: Deps) {
       const board = await prisma.board.findFirst({ where: { id: item.originRef || "", archived: false }, select: { lists: { where: { archived: false }, orderBy: { position: "asc" }, select: { id: true, title: true, color: true, isDone: true,
         cards: { where: { archived: false }, orderBy: { position: "asc" }, take: 500, select: { id: true, title: true, description: true, dueDate: true, priority: true, coverColor: true, completedAt: true, checklistItems: { select: { completed: true } } } } } } } });
       return { ok: true, item: itemBrief(item), board: board ? board.lists.map((list: any) => ({ id: list.id, title: list.title, color: list.color, cards: list.cards.map((card: any) => ({ id: card.id, title: card.title, description: card.description || "", dueDate: card.dueDate, priority: card.priority, color: card.coverColor, done: Boolean(card.completedAt || list.isDone), checklist: [card.checklistItems.filter((entry: any) => entry.completed).length, card.checklistItems.length] })) })) : null };
+    }
+    if (item.type === "grid") {
+      const grid = await gridLive.read(item.id);
+      return { ok: true, item: itemBrief(item), grid: grid?.doc || null };
     }
     return { ok: true, item: itemBrief(item) };
   });

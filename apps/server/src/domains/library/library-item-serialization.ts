@@ -122,7 +122,7 @@ export function createLibraryItemSerializer(serializeUserLite: (user: any) => an
       modelPreviewUrl: item.fileName && String(item.extension || "").toLowerCase() === "blend" ? `/api/library/${item.id}/model-preview` : null,
       modelThumbnailUrl: previewKind === "model" ? `/api/library/${item.id}/model-thumbnail` : null,
       downloadUrl: item.fileName ? `/api/library/${item.id}/file?download=1` : null,
-      snippet: item.type === PALETTE_TYPE ? "" : item.type === DECK_ITEM_TYPE ? deckPlainText(item.body).slice(0, 280) : String(item.body || item.previewText || "").trim().slice(0, 280),
+      snippet: item.type === PALETTE_TYPE ? "" : item.type === DECK_ITEM_TYPE ? deckPlainText(item.body).slice(0, 280) : String((item.type === "grid" ? item.previewText : item.body || item.previewText) || "").trim().slice(0, 280),
       deckCover: item.type === DECK_ITEM_TYPE && typeof item.body === "string" ? deckCover(item.body) : undefined,
       paletteColors: item.type === PALETTE_TYPE ? paletteSwatches(item.body) : undefined,
       studioPalette: item.type === PALETTE_TYPE && item.source === STUDIO_PALETTE_SOURCE ? true : undefined,

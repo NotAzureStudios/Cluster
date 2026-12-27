@@ -52,6 +52,7 @@ import { registerCalendarRoutes } from "../domains/planning/calendar-routes.js";
 import { reconcileLibraryArchiveStore } from "../domains/library/library-archive-store.js";
 import { registerShareRoutes } from "../domains/sharing/share-routes.js";
 import { registerNoteLiveRoutes } from "../domains/library/note-live-routes.js";
+import { registerGridLiveRoutes } from "../domains/library/grid-live-routes.js";
 import { registerCalendarFeedRoutes } from "../domains/planning/calendar-feed-routes.js";
 import { registerTimelineRoutes } from "../domains/planning/timeline-routes.js";
 import { registerMetaDiagnosticsRoutes } from "../domains/admin/meta-diagnostics-routes.js";
@@ -1061,6 +1062,7 @@ const enforceCollaborationResourceAccess = createCollaborationAccessBoundary({
   isToolEnabled: (owner) => backgroundTasks.isOwnerEnabled(owner),
 });
 const noteLive = registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
+const gridLive = registerGridLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
 registerCollaborationRoutes({
   app,
   prisma,
@@ -1108,7 +1110,7 @@ const libraryFiles = registerLibraryRoutes({
   notificationService,
 });
 registerShareRoutes({
-  app, prisma, authorization, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, libraryFiles, dataLayout: DATA_LAYOUT, rateLimitKey,
+  app, prisma, authorization, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, gridLive, libraryFiles, dataLayout: DATA_LAYOUT, rateLimitKey,
 });
 registerLibrary9E2Routes({ app, prisma, operationRuntime, collaborationRuntime, libraryAccess, dataLayout: DATA_LAYOUT, storageRuntime, getCurrentUser, decorateUserForClient, hasToolPermission, logActivity });
 registerMediaConversionRoutes({ app, prisma, operationRuntime, libraryAccess, authorization, getCurrentUser, decorateUserForClient });

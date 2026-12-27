@@ -16,6 +16,8 @@ import { outsideComments, type NoteThread } from "../notes/note-comments";
 import { NoteDocument } from "../notes/NoteDocument";
 import { DeckShareView } from "../decks/DeckShareView";
 import type { DeckDocument } from "@cluster/shared";
+import { GridEditor } from "../grids/GridEditor";
+import type { GridDocument } from "@cluster/shared";
 import { applyPortalTheme, PortalThemeToggle } from "../portal/portal-theme";
 import { shareApi, shareFileUrl, shareItemApi, uploadToShare, useShareStream, type LockedShare, type OpenShare, type SharedItem } from "./share-client";
 import "../portal/portal.css";
@@ -26,13 +28,13 @@ import "./share-page.css";
 const SharePdf = lazy(() => import("./SharePdf"));
 
 type BoardList = { id: string; title: string; color: string | null; cards: Array<{ id: string; title: string; description: string; dueDate: string | null; priority: string | null; color: string | null; done: boolean; checklist: [number, number] }> };
-type ItemDetail = { item: SharedItem; items?: SharedItem[]; trail?: Array<{ id: string; title: string }>; whiteboard?: WhiteboardDrawing | null; board?: BoardList[] | null; deck?: DeckDocument | null };
+type ItemDetail = { item: SharedItem; items?: SharedItem[]; trail?: Array<{ id: string; title: string }>; whiteboard?: WhiteboardDrawing | null; board?: BoardList[] | null; deck?: DeckDocument | null; grid?: GridDocument | null };
 
 /** The words alone: error codes and request ids mean nothing out here. */
 const said = (reason: unknown, fallback: string) => reason instanceof ApiError ? reason.userMessage : reason instanceof Error ? reason.message : fallback;
 const bytes = (value: number | null) => { if (!value) return ""; const step = Math.min(4, Math.floor(Math.log(value) / Math.log(1024))); return `${(value / 1024 ** step).toFixed(step > 1 ? 1 : 0)} ${["B", "KB", "MB", "GB", "TB"][step]}`; };
 const mediaKind = (item: SharedItem) => { const mime = item.mimeType || ""; return mime.startsWith("image/") ? "image" : mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "audio" : mime === "application/pdf" ? "pdf" : mime.startsWith("text/") || mime === "application/json" ? "text" : "file"; };
-const iconOf = (item: SharedItem): ClusterIconName => item.type === "folder" ? "folder" : item.type === "note" ? "note" : item.type === "board" ? "board" : item.type === "whiteboard" ? "whiteboard" : item.type === "deck" ? "pages" : item.type === "link" ? "globe" : ({ image: "image", video: "video", audio: "audio", pdf: "file", text: "text", file: "file" } as const)[mediaKind(item)];
+const iconOf = (item: SharedItem): ClusterIconName => item.type === "folder" ? "folder" : item.type === "note" ? "note" : item.type === "board" ? "board" : item.type === "whiteboard" ? "whiteboard" : item.type === "deck" ? "pages" : item.type === "grid" ? "grid" : item.type === "link" ? "globe" : ({ image: "image", video: "video", audio: "audio", pdf: "file", text: "text", file: "file" } as const)[mediaKind(item)];
 const hashItem = () => /^#([A-Za-z0-9_-]{1,128})$/.exec(window.location.hash)?.[1] || null;
 
 /** What someone outside the studio sees when they open a share link. */
@@ -136,6 +138,7 @@ function Opened({ token, share, itemId, reload }: { token: string; share: OpenSh
         <main id="cluster-main-content" tabIndex={-1}>
           {item.type === "folder" ? <Folder base={base} detail={detail} canUpload={share.canUpload} hasName={Boolean(visitor?.name)} needName={needName} onChanged={load} onOpen={(target) => target.externalUrl ? void window.open(target.externalUrl, "_blank", "noopener,noreferrer") : open(target.id)} onMenu={(event, target) => openClusterMenu(event, target.title, actions(target, true))} thumb={(target) => shareFileUrl(token, target.id)} />
             : item.type === "board" ? detail ? <Board lists={detail.board || []} /> : null
+            : item.type === "grid" ? detail?.grid ? <GridEditor id={item.id} canEdit={false} readOnlyDoc={detail.grid} className="share__grid" /> : detail ? <p className="portal__empty">Nothing here yet.</p> : null
             : item.type === "whiteboard" ? detail?.whiteboard ? <Whiteboard drawing={detail.whiteboard} /> : detail ? <p className="portal__empty">Nothing here yet.</p> : null
             : item.type === "deck" ? detail?.deck ? <DeckShareView deck={detail.deck} mediaUrl={(media) => `${API_URL}${shareItemApi(token, item.id)}/media/${encodeURIComponent(media)}`} /> : null
             : <FileView item={item} src={shareFileUrl(token, item.id)} canDownload={share.canDownload} />}

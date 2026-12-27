@@ -17,7 +17,7 @@ type Sharing = {
 };
 
 /** Things that can be opened from outside. */
-export const SHAREABLE = new Set(["note", "file", "folder", "board", "whiteboard", "deck"]);
+export const SHAREABLE = new Set(["note", "file", "folder", "board", "whiteboard", "deck", "grid"]);
 
 function RoleSelect({ value, onChange, type, label, disabled, remove }: { value: ShareRole; onChange: (role: ShareRole | "remove") => void; type: string; label: string; disabled?: boolean; remove?: boolean }) {
   return <ClusterNativeSelect className="shd__role" aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as ShareRole)}>
