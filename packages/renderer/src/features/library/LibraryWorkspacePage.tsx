@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext, useDeferredValue, useEffect, us
 import { filesFromDrop } from "../../core/drop-files";
 import { canUseTool } from "../../core/permissions";
 import { NoteWindow } from "../notes/NoteWindow";
+import { DeckWindow } from "../decks/DeckWindow";
 import { ShareDialog, SHAREABLE } from "../sharing/ShareDialog";
 import { openItemInNewTab } from "./open-item";
 import { PaletteWindow } from "../palettes/PaletteWindow";
@@ -413,6 +414,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const [noteOpenId, setNoteOpenId] = useState<string | null>(null);
   const [shareId, setShareId] = useState<string | null>(null);
   const [paletteOpenId, setPaletteOpenId] = useState<string | null>(null);
+  const [deckOpenId, setDeckOpenId] = useState<string | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [formSubmissionTarget, setFormSubmissionTarget] = useState<string | null>(null);
   const canEditLibrary = canUseTool(currentUser, "library", "edit");
@@ -831,6 +833,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     // Everything else gets a tab of its own, so the Library stays where you left it.
     if (openItemInNewTab(item)) return;
     if (item.type === "note") { setNoteOpenId(item.id); return; }
+    if (item.type === "deck") { setDeckOpenId(item.id); return; }
     if (item.type === "palette") { setPaletteOpenId(item.id); return; }
     if (openLinkedLibraryItem(item, setFormOpenId)) return;
     void openItemViewer(item);
@@ -894,7 +897,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       ] as ClusterActionMenuItem[] : []),
       { id: "move", label: many ? `Move ${ids.length} items…` : "Move to…", icon: "forward", separatorBefore: !many, disabled: inTrash, onSelect: () => setMoveTargets(targets) },
       ...(mine.length ? [{ id: "collection", label: "Add to collection", icon: "list", items: mine.map((collection) => ({ id: collection.id, label: collection.name, onSelect: () => void addSelectedToCollection(collection, ids) })) } as ClusterActionMenuItem] : []),
-      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
+      ...(!many && !conversions.length && ((item.type === "file" && item.hasFile) || item.type === "note" || item.type === "deck") ? [{ id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) } as ClusterActionMenuItem] : []),
       ...(!many && !inTrash && item.type === "file" && item.hasFile && canConvertFile(item) ? [{ id: "convert-media", label: "Convert…", icon: "sync", onSelect: () => setConvertSource({ kind: "library", id: item.id, name: item.originalName || item.title }) } as ClusterActionMenuItem] : []),
       ...(!many && conversions.length ? [{ id: "convert", label: "Export and convert", icon: "note", items: [
         { id: "export-clo", label: "Export as .clo", icon: "archive", onSelect: () => void exportClo(item).catch(failed("Export failed.")) },
@@ -1744,6 +1747,14 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       void loadWorkspace(true, true);
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("The note was not created.")); }
   }
+  async function createDeck() {
+    try {
+      const parentId = librarySection === "folder" ? folderId : null;
+      const item = await api<LibraryItem>("/api/library", { method: "POST", body: JSON.stringify({ title: "Untitled deck", type: "deck", parentId }) });
+      setDeckOpenId(item.id);
+      void loadWorkspace(true, true);
+    } catch (reason) { setError(reason instanceof Error ? reason : new Error("The deck was not created.")); }
+  }
   async function createPalette() {
     try {
       const parentId = librarySection === "folder" ? folderId : null;
@@ -2014,6 +2025,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // The one New menu: sidebar, empty-space menu and the folder menu all use it.
   const newItems: ClusterActionMenuItem[] = [
     { id: "new-note", label: "New note", icon: "note", onSelect: () => void createNote() },
+    { id: "new-deck", label: "New deck", description: "Slides to present.", icon: "pages", onSelect: () => void createDeck() },
     ...(canEditLibrary ? [{ id: "new-palette", label: "New color palette", icon: "palette" as const, onSelect: () => void createPalette() }] : []),
     { id: "import-google-doc", label: "Import Google Doc…", icon: "globe", onSelect: () => void importGoogleDoc() },
     ...(currentUser.isAdmin ? [{ id: "new-form", label: "New form", icon: "list" as const, onSelect: () => void createForm() }] : []),
@@ -2347,6 +2359,9 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     {noteOpenId ? <NoteWindow id={noteOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
       onClose={() => { setNoteOpenId(null); void loadWorkspace(true, true); }}
       onDelete={() => { setNoteOpenId(null); void loadWorkspace(true, true); }} /> : null}
+    {deckOpenId ? <DeckWindow id={deckOpenId} canEdit={canEditLibrary} autoFocusTitle closeLabel="Back to Library"
+      onClose={() => { setDeckOpenId(null); void loadWorkspace(true, true); }}
+      onDelete={() => { setDeckOpenId(null); void loadWorkspace(true, true); }} /> : null}
     {shareId ? <ShareDialog itemId={shareId} onClose={() => setShareId(null)} /> : null}
     {paletteOpenId ? <PaletteWindow id={paletteOpenId} closeLabel="Back to Library"
       onClose={() => { setPaletteOpenId(null); void loadWorkspace(true, true); }}

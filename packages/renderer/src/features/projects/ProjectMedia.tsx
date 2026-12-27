@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLinkedLibraryItem } from "../library/library-linked-items";
 import { FormWindow } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
+import { DeckWindow } from "../decks/DeckWindow";
+import { DeckCover } from "../decks/DeckCover";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { PaletteStrip } from "../palettes/PaletteStrip";
 import { invalidatePalettes, usePalettes } from "../palettes/palette-store";
@@ -26,7 +28,7 @@ const REFERENCES: ProjectSubfolder = { source: "project-references", title: "Ref
 
 type Filter = "all" | "visual" | "create" | "links" | "files";
 const FILTERS: Array<[Filter, string]> = [["all", "All"], ["visual", "Photos & videos"], ["create", "Create suite"], ["links", "Links"], ["files", "Files"]];
-const CREATE_SUITE = new Set(["note", "form", "board", "whiteboard"]);
+const CREATE_SUITE = new Set(["note", "form", "board", "whiteboard", "deck"]);
 const isLink = (item: LibraryItem) => Boolean(item.externalUrl) && !CREATE_SUITE.has(item.type);
 const isVisual = (item: LibraryItem) => item.previewKind === "image" || item.previewKind === "video";
 const matches: Record<Filter, (item: LibraryItem) => boolean> = {
@@ -42,20 +44,21 @@ function iconFor(item: LibraryItem): ClusterIconName {
   if (item.type === "whiteboard") return "whiteboard";
   if (item.type === "form") return "list";
   if (item.type === "note") return "note";
+  if (item.type === "deck") return "pages";
   if (item.previewKind === "video") return "video";
   if (item.previewKind === "audio") return "audio";
   if (item.previewKind === "model") return "model";
   if (item.externalUrl) return "link";
   return "file";
 }
-const KIND_LABEL: Record<string, string> = { note: "Note", form: "Form", board: "Board", whiteboard: "Whiteboard" };
+const KIND_LABEL: Record<string, string> = { note: "Note", form: "Form", board: "Board", whiteboard: "Whiteboard", deck: "Deck" };
 const plain = (text: string) => text.replace(/\[[ xX]\]/g, "").replace(/[#*_>`~-]/g, "").replace(/\s+/g, " ").trim().slice(0, 90);
 function host(url?: string | null) {
   try { return url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { return ""; }
 }
 
 /** Everything a project makes or collects, in one grid: photos, video,
- *  audio, models, Create suite items (notes, forms, boards, whiteboards)
+ *  audio, models, Create suite items (notes, decks, forms, boards, whiteboards)
  *  and links. Filters narrow it to one kind. */
 export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLibrary }: { project: Project; canContribute: boolean; canCreateForms: boolean; onOpenLibrary?: (id: string) => void }) {
   const [items, setItems] = useState<LibraryItem[] | null>(null);
@@ -63,6 +66,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
   const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState("");
   const [noteId, setNoteId] = useState<{ id: string; fresh: boolean } | null>(null);
+  const [deckId, setDeckId] = useState<{ id: string; fresh: boolean } | null>(null);
   const [formOpenId, setFormOpenId] = useState<string | null>(null);
   const [paletteId, setPaletteId] = useState<string | null>(null);
   const allPalettes = usePalettes(true, project.id);
@@ -100,6 +104,10 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
     const parentId = await ensureProjectSubfolder(project, folder);
     return api<LibraryItem>("/api/library", { method: "POST", body: JSON.stringify({ ...body, parentId, projectId: project.id }) });
   }
+  async function newDeck() {
+    try { const item = await create({ title: "Untitled deck", type: "deck" }, MEDIA); setDeckId({ id: item.id, fresh: true }); await load(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "The deck was not created."); }
+  }
   async function newNote() {
     try { const item = await create({ title: "Untitled", type: "note", body: "" }, NOTES); setNoteId({ id: item.id, fresh: true }); await load(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "The note was not created."); }
@@ -129,6 +137,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
   function open(item: LibraryItem) {
     if (item.type === "palette") { setPaletteId(item.id); return; }
     if (item.type === "note") { setNoteId({ id: item.id, fresh: false }); return; }
+    if (item.type === "deck") { setDeckId({ id: item.id, fresh: false }); return; }
     if (isLink(item) && item.externalUrl) { window.open(item.externalUrl, "_blank", "noopener"); return; }
     if (!openLinkedLibraryItem(item, setFormOpenId)) onOpenLibrary?.(item.id);
   }
@@ -142,6 +151,8 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
     {formOpenId ? <FormWindow formId={formOpenId} onClose={() => { setFormOpenId(null); void load(); }} /> : null}
     {noteId ? <NoteWindow id={noteId.id} canEdit={canContribute} autoFocusTitle={noteId.fresh} closeLabel="Back to project"
       onDelete={() => { setNoteId(null); void load(); }} onClose={() => { setNoteId(null); void load(); }} /> : null}
+    {deckId ? <DeckWindow id={deckId.id} canEdit={canContribute} autoFocusTitle={deckId.fresh} closeLabel="Back to project"
+      onDelete={() => { setDeckId(null); void load(); }} onClose={() => { setDeckId(null); void load(); }} /> : null}
     {paletteId ? <PaletteWindow id={paletteId} closeLabel="Back to project" onDelete={() => { setPaletteId(null); invalidatePalettes(); }} onClose={() => { setPaletteId(null); invalidatePalettes(); }} /> : null}
     <ProjectFileDropZone project={project} enabled={canContribute} label="Media" resolveFolder={ensureMedia} uploadRef={uploadRef} onUploaded={load}>
       <section className="pj-shelf pj-media">
@@ -152,6 +163,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
           {canContribute ? <>
             <ClusterActionMenu label="New in Media" triggerLabel="New" icon="plus" align="end" items={[
               { id: "note", label: "Note", icon: "note", onSelect: () => void newNote() },
+              { id: "deck", label: "Deck", icon: "pages", onSelect: () => void newDeck() },
               ...(canCreateForms ? [{ id: "form", label: "Form", icon: "list" as const, onSelect: () => void newForm() }] : []),
               { id: "link", label: "Link", icon: "link", onSelect: () => setLink({ url: "", title: "" }) },
               { id: "palette", label: "Color palette", icon: "palette", onSelect: () => void newPalette() },
@@ -185,6 +197,7 @@ export function ProjectMedia({ project, canContribute, canCreateForms, onOpenLib
             : item.previewKind === "video" && url ? <video src={`${url}#t=0.5`} preload="metadata" muted playsInline />
             : item.previewKind === "model" ? <img src={`${API_URL}/api/library/${item.id}/model-thumbnail`} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
             : item.type === "note" && item.snippet ? <span className="pj-media__excerpt">{plain(item.snippet)}</span>
+            : item.type === "deck" && item.deckCover ? <DeckCover itemId={item.id} cover={item.deckCover} />
             : <span className="pj-shelf__glyph"><ClusterIcon name={iconFor(item)} /></span>;
           const detail = KIND_LABEL[item.type] || (isLink(item) ? host(item.externalUrl) : (item.extension || item.previewKind || "").toString().toUpperCase());
           return <li key={item.id} data-preview={item.previewKind} data-type={item.type}>

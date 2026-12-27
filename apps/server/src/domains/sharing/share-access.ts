@@ -8,7 +8,7 @@ export type ShareRole = (typeof SHARE_ROLES)[number];
 export const roleAtLeast = (role: ShareRole, wanted: ShareRole) => SHARE_ROLES.indexOf(role) >= SHARE_ROLES.indexOf(wanted);
 const roleOf = (value: unknown): ShareRole | null => SHARE_ROLES.includes(value as ShareRole) ? value as ShareRole : null;
 
-export const SHAREABLE_TYPES = ["note", "file", "folder", "board", "whiteboard"];
+export const SHAREABLE_TYPES = ["note", "file", "folder", "board", "whiteboard", "deck"];
 const PRIVATE_CLASSES = ["confidential", "restricted"];
 const HIDDEN_SOURCES = ["packets-root", "fonts-root", "note-media-root"];
 export const SHARING_SETTING = "_internal.sharing.outside";

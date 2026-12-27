@@ -6,6 +6,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { LoginScreen, type AuthConfig } from "../auth/AuthScreens";
 import { FormWindow } from "../forms/FormEditor";
 import { NoteWindow } from "../notes/NoteWindow";
+import { DeckWindow } from "../decks/DeckWindow";
 import { PaletteWindow } from "../palettes/PaletteWindow";
 import { applyPortalTheme } from "../portal/portal-theme";
 import { loadPortalContext, type PortalContext } from "../portal/portal-context";
@@ -58,6 +59,7 @@ export default function OpenItemPage({ initialContext }: { initialContext: Porta
   if (error) return <div className="portal portal--notice"><main><h1>Can't open this</h1><p>{error}</p><div className="portal__notice-actions"><ClusterButton variant="primary" onClick={() => window.location.replace("/#library")}>Open the Library</ClusterButton></div></main></div>;
   if (!item) return null;
   if (item.type === "note") return <NoteWindow id={item.id} canEdit={canEdit} closeLabel="Library" onClose={leave} onDelete={leave} />;
+  if (item.type === "deck") return <DeckWindow id={item.id} canEdit={canEdit} closeLabel="Library" onClose={leave} onDelete={leave} />;
   if (item.type === "palette") return <PaletteWindow id={item.id} closeLabel="Library" onClose={leave} onDelete={leave} />;
   if (item.type === "form" && item.originRef) return <FormWindow formId={item.originRef} closeLabel="Library" onClose={leave} />;
   return <LibraryViewerModal item={item} ownTab onClose={leave} />;

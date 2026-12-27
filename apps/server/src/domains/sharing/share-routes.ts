@@ -15,6 +15,7 @@ import type { NoteLiveService } from "../library/note-live-routes.js";
 import { noteEditInput } from "../library/note-live-routes.js";
 import { whiteboardPreview } from "../library/library-object-preview.js";
 import { sendStoredResource } from "../media/resource-delivery.js";
+import { deckMediaRefs, parseDeckDocument } from "@cluster/shared";
 import { hashToken, itemInShare, newCode, newToken, openToken, readShare, roleAtLeast, sameHash, sealToken, SHARE_ROLES, shareBase, shareProblem, SHARING_SETTING, sharingPolicy, visibleChildren, type ShareRole, type ShareView } from "./share-access.js";
 
 type Deps = {
@@ -305,6 +306,11 @@ export function registerShareRoutes(deps: Deps) {
       for (let cursor: any = item; cursor && trail.length < 40; cursor = cursor.id === root.id ? null : await prisma.libraryItem.findUnique({ where: { id: cursor.parentId || "" } })) trail.unshift({ id: cursor.id, title: cursor.title });
       return { ok: true, item: itemBrief(item), trail, items: rows.filter((row: any) => !hidden.has(row.id)).sort((a: any, b: any) => Number(b.type === "folder") - Number(a.type === "folder")).map(itemBrief) };
     }
+    // Slides only: speaker notes stay with the studio.
+    if (item.type === "deck") {
+      const deck = parseDeckDocument(item.body);
+      return { ok: true, item: itemBrief(item), deck: { ...deck, slides: deck.slides.filter((slide) => !slide.hidden).map((slide) => ({ ...slide, notes: "" })) } };
+    }
     if (item.type === "whiteboard") {
       const board = await prisma.whiteboard.findUnique({ where: { id: item.originRef || "" }, select: { elements: true, backgroundColor: true } });
       return { ok: true, item: itemBrief(item), whiteboard: board ? whiteboardPreview(board, true) : null };
@@ -356,11 +362,17 @@ export function registerShareRoutes(deps: Deps) {
   });
   app.get("/api/public/shares/:token/items/:itemId/media/:mediaId", async (request: any, reply: any) => {
     const found = await reach(request, reply);
-    if (!found || !noteOnly(found, reply)) return;
+    if (!found) return;
+    if (found.item.type !== "deck" && !noteOnly(found, reply)) return;
     const mediaId = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).parse(request.params.mediaId);
-    const note = await noteLive.open(found.item.id);
-    // Only what's placed in this note right now: the id alone opens nothing.
-    if (!note?.text.includes(`(library:${mediaId})`)) return reply.code(404).send({ ok: false, error: "Media not found." });
+    // Only what's placed in this note or on a shown slide right now: the id alone opens nothing.
+    if (found.item.type === "deck") {
+      const shown = parseDeckDocument(found.item.body);
+      if (!deckMediaRefs({ ...shown, slides: shown.slides.filter((slide) => !slide.hidden) }).includes(`library:${mediaId}`)) return reply.code(404).send({ ok: false, error: "Media not found." });
+    } else {
+      const note = await noteLive.open(found.item.id);
+      if (!note?.text.includes(`(library:${mediaId})`)) return reply.code(404).send({ ok: false, error: "Media not found." });
+    }
     const media = await prisma.libraryItem.findUnique({ where: { id: mediaId } });
     if (!media?.fileName || !NOTE_MEDIA.test(String(media.mimeType)) || (media.source !== "note-media" && await shareProblem(prisma, media))) return reply.code(404).send({ ok: false, error: "Media not found." });
     return sendItemFile(request, reply, media, true);

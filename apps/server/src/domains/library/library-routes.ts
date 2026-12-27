@@ -3,7 +3,7 @@ import { documentToNote, googleDocId, NOTE_IMPORT_EXTENSIONS } from "./document-
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { boardPreview, formPreview, whiteboardPreview } from "./library-object-preview.js";
 import { buildLinkPreview, linkPreviewDirectory, type LinkPreview } from "./library-link-preview.js";
-import { CLUSTER_ACCOUNT_TYPE_INFO, LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUSES, clusterAccountType, isLibraryItemTrashed, patchOf } from "@cluster/shared";
+import { CLUSTER_ACCOUNT_TYPE_INFO, LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUSES, clusterAccountType, isLibraryItemTrashed, parseDeckDocument, patchOf, serializeDeckDocument } from "@cluster/shared";
 import { cachedDirectoryUsage, driveSpace } from "../../core/storage-moves.js";
 import { summarizeLibraryFolder } from "./library-folder-summary.js";
 import { adoptLibraryProject, resolveLibraryEffectiveRetention } from "./library-effective-retention.js";
@@ -80,7 +80,7 @@ const metadataValueSchema = z.union([z.string(), z.number().finite(), z.boolean(
 const metadataSchema = z.record(z.string(), metadataValueSchema).optional().default({});
 const lifecycleStatusSchema = z.enum(LIBRARY_ITEM_STATUSES);
 const libraryClassificationSchema = z.enum(["public", "internal", "confidential", "restricted"]);
-const libraryCreateTypeSchema = z.enum(["folder", "note", "link", "youtube-video", "youtube-playlist", "form"]);
+const libraryCreateTypeSchema = z.enum(["folder", "note", "link", "youtube-video", "youtube-playlist", "form", "deck"]);
 
 function pathInsideRoot(root: string, candidate: string) {
   const resolvedRoot = path.resolve(root);
@@ -1156,7 +1156,7 @@ export function registerLibraryRoutes({
     const body = z.object({ uploadId: z.string().uuid(), originalName: z.string().trim().min(1).max(500), mimeType: z.string().trim().min(1).max(200).default("application/octet-stream") }).parse(request.body || {});
     const found = await findAccessibleItem(request, reply, noteId, "edit");
     if (!found) return;
-    if (found.item.type !== "note") return reply.code(400).send({ ok: false, code: "NOT_A_NOTE", error: "Media can only be added to notes." });
+    if (found.item.type !== "note" && found.item.type !== "deck") return reply.code(400).send({ ok: false, code: "NOT_A_NOTE", error: "Media can only be added to notes and decks." });
     const user = found.context.user;
     const parentId = await noteMediaRoot();
     const destinationFolder = path.join(dataLayout.libraryFilesRoot, await libraryFolderRelativePath(prisma, parentId));
@@ -1164,6 +1164,7 @@ export function registerLibraryRoutes({
     if (!stored.fullPath) throw createHttpError("STORAGE_UNAVAILABLE", "Upload staging did not return a local destination path.", 503);
     const discard = () => fs.rm(stored.fullPath!, { force: true }).catch(() => undefined);
     const mimeType = String(stored.detectedMime || "").toLowerCase();
+    if (found.item.type === "deck" && !mimeType.startsWith("image/")) { await discard(); return reply.code(415).send({ ok: false, code: "DECK_MEDIA_TYPE", error: "Slides take pictures (PNG, JPEG, GIF, WebP, AVIF)." }); }
     if (!NOTE_MEDIA_MIME.test(mimeType)) { await discard(); return reply.code(415).send({ ok: false, code: "NOTE_MEDIA_TYPE", error: "Notes take images, GIFs and videos (PNG, JPEG, GIF, WebP, AVIF, MP4, WebM, MOV)." }); }
     const settings = await readSettings();
     const maxUploadBytes = Math.max(1, Math.min(4096, Number(settings.libraryMaxUploadMb || settings.uploadLimitMb || 512))) * 1024 * 1024;
@@ -1175,8 +1176,8 @@ export function registerLibraryRoutes({
         visibility: "internal", classification: normalizeLibraryClassification("internal"),
         fileName: path.relative(dataLayout.libraryFilesRoot, stored.fullPath), originalName: body.originalName, mimeType,
         sizeBytes: stored.actualSize, checksumSha256: await sha256File(stored.fullPath), integrityState: "verified", integrityCheckedAt: new Date(),
-        extension: libraryFileExtension(body.originalName), metadata: JSON.stringify({ noteId }), source: "note-media", originKind: "note", originRef: noteId,
-        changelog: JSON.stringify([{ at: new Date().toISOString(), by: user.id, from: null, to: "active", note: "Added to a note." }]),
+        extension: libraryFileExtension(body.originalName), metadata: JSON.stringify({ noteId }), source: "note-media", originKind: found.item.type === "deck" ? "deck" : "note", originRef: noteId,
+        changelog: JSON.stringify([{ at: new Date().toISOString(), by: user.id, from: null, to: "active", note: found.item.type === "deck" ? "Added to a deck." : "Added to a note." }]),
       },
     });
     await consumeUploadSession(body.uploadId).catch(() => undefined);
@@ -1191,7 +1192,7 @@ export function registerLibraryRoutes({
     const params = z.object({ noteId: z.string().min(1).max(200), itemId: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/) }).parse(request.params);
     const note = await findAccessibleItem(request, reply, params.noteId, "view");
     if (!note) return;
-    if (note.item.type !== "note") return reply.code(404).send({ ok: false, error: "Not a note." });
+    if (note.item.type !== "note" && note.item.type !== "deck") return reply.code(404).send({ ok: false, error: "Not a note." });
     const item = await prisma.libraryItem.findUnique({ where: { id: params.itemId }, include: itemInclude });
     if (!item || item.type !== "file" || isLibraryItemTrashed(item)) return reply.code(404).send({ ok: false, error: "Media not found." });
     if (item.source === "note-media") {
@@ -1725,7 +1726,7 @@ export function registerLibraryRoutes({
         creatorId: user.id,
         lastEditorId: user.id,
         title,
-        body: body.body || null,
+        body: requestedType === "deck" ? serializeDeckDocument(parseDeckDocument(body.body || null)) : body.body || null,
         type: requestedType,
         status: body.status || "active",
         priority: body.priority || "medium",
@@ -2652,6 +2653,9 @@ export function registerLibraryRoutes({
     const data: any = { lastEditorId: user.id };
     for (const field of ["projectId", "ownerId", "reviewerId", "parentId", "generatedForUserId"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
     for (const field of ["title", "body", "type", "status", "priority", "versionLabel", "visibility", "lifecycleNotes", "source", "retentionPolicyKey", "originKind", "originRef", "generatedByKind", "generatedById"] as const) if (body[field] !== undefined) data[field] = body[field] || null;
+    // A deck is only ever stored in its own shape, whatever a client sends.
+    if (existing.type === "deck" && body.body !== undefined) data.body = serializeDeckDocument(parseDeckDocument(body.body));
+    if (body.type !== undefined && (body.type === "deck") !== (existing.type === "deck")) return reply.code(409).send({ ok: false, code: "LIBRARY_TYPE_FIXED", error: "A deck stays a deck." });
     if (body.classification !== undefined) data.classification = normalizeLibraryClassification(body.classification);
     if (body.retentionUntil !== undefined) data.retentionUntil = body.retentionUntil ? new Date(body.retentionUntil) : null;
     if (body.legalHold !== undefined) data.legalHold = body.legalHold;

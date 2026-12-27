@@ -1,4 +1,5 @@
 import { openClusterMenu } from "../../components/cluster-menu-service";
+import { DeckCover } from "../decks/DeckCover";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { copyClusterText } from "../../core/clipboard";
 import { ShareDialog, SHAREABLE } from "../sharing/ShareDialog";
@@ -296,6 +297,7 @@ export function LibraryPreview({ item, expanded = false, controls }: { item: Lib
   if (item.previewKind === "external" && item.externalUrl) return <LibraryExternalLinkPreview item={item} expanded={expanded} />;
   if (item.previewKind === "folder") return <div className="library-preview-empty-v217"><LibraryIcon name="folder" size={48} style={runtimeStyle({ color: item.folderColor || undefined })} /><strong>{item.childCount || 0} {item.childCount === 1 ? "item" : "items"}</strong><p>Open this folder to browse its contents.</p></div>;
   if (isLibraryObject(item)) return <LibraryObjectPreview item={item} large />;
+  if (item.type === "deck") return item.deckCover ? <DeckCover itemId={item.id} cover={item.deckCover} /> : <div className="library-preview-empty-v217"><LibraryIcon name="pages" size={44} /><strong>Deck</strong><p>Open it to see the slides.</p></div>;
   if (item.previewKind === "document") return <article className="library-document-preview-v217 pj-notes__read"><h3>{item.title}</h3>{(item.body || item.snippet || "").trim() ? renderMarkdown(item.body || item.snippet || "", undefined, item.type === "note" ? { mediaUrl: (mediaId) => `${API_URL}/api/library/${encodeURIComponent(item.id)}/media/${encodeURIComponent(mediaId)}` } : {}) : <p className="pv-empty">Empty note.</p>}</article>;
   return <div className="library-preview-empty-v217"><LibraryIcon name={itemIconName(item)} size={44} /><strong>Preview unavailable</strong><p>This format can still be downloaded and organized in Library.</p>{source && <ClusterLinkButton className="" href={libraryFileUrl(item, true)} variant="secondary">Download file</ClusterLinkButton>}</div>;
 }
