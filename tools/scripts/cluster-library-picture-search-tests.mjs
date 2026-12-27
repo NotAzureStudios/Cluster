@@ -108,6 +108,16 @@ await check('text from pictures matches through misread letters and lost spaces'
   assert.ok(query.foldPictureText('found atthetwoextremepartsof the').includes(query.foldPictureText('two extreme parts')));
   assert.deepEqual(query.parseMediaQuery('text:"out of memory" crash').filters, { text: ['out of memory'] });
 });
+await check('a video found by a scene has an address that opens it there', () => {
+  const source = read('packages/renderer/src/features/library/open-item.ts');
+  const [, body, flags] = source.match(/const ITEM_HASH = \/(.+)\/([a-z]*);/);
+  const address = new RegExp(body, flags);
+  assert.deepEqual(address.exec('#item/cmy5a3_-').slice(1), ['cmy5a3_-', undefined]);
+  assert.deepEqual(address.exec('#item/cmy5a3/at/20.87').slice(1), ['cmy5a3', '20.87']);
+  for (const bad of ['#item/a/at/', '#item/a/at/-4', '#item/a/at/1e9', '#item/a/b']) assert.equal(address.exec(bad), null);
+  assert.match(source, /\/at\/\$\{Number\(item\.matchSeconds\.toFixed\(2\)\)\}/);
+  assert.match(read('packages/renderer/src/features/library/OpenItemPage.tsx'), /startSeconds=\{moment\}/);
+});
 await check('time of day runs past midnight', () => {
   const night = query.parseTimeOfDay('night');
   assert.ok(query.inTimeOfDay(23 * 60, night) && query.inTimeOfDay(60, night) && !query.inTimeOfDay(12 * 60, night) && !query.inTimeOfDay(null, night));
