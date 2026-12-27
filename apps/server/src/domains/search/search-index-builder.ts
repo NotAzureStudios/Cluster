@@ -127,6 +127,26 @@ export function buildIndex(corpus: SearchCorpus, options: { deferPostings?: bool
     memberIds: [], watcherIds: [], authorIds: [], labels: [], categories: [], flags: [], aliases: [], relationshipTerms: [], facets: {}, ...input,
   }) as Omit<SearchIndexItem, "normalizedTitle" | "normalizedText" | "tokens">;
 
+  const addLibraryItem = (item: any, project: any | null) => {
+    const labels = parseJsonStrings(item.tags);
+    const extension = String(item.originalName || "").split(".").at(-1) || "";
+    const media = item.mediaInfo;
+    addItem(rows, base({
+      id: item.id, kind: "file", title: item.title, detail: `${project?.name || "Library"} · ${item.type || "library"}${media?.place ? ` · ${media.place}` : ""}`,
+      text: `${media?.placeSearch || ""} ${media?.camera || ""} ${(media?.autoTags || []).join(" ")} ${labels.join(" ")} ${item.originalName || ""} ${item.mimeType || ""} ${item.body || ""} ${item.previewText || ""}`,
+      projectId: project?.id || null, projectName: project?.name || null, status: item.status, priority: item.priority,
+      labels, categories: unique([item.type]), createdAt: iso(item.createdAt), updatedAt: iso(item.updatedAt),
+      takenAt: media?.takenAt ? new Date(media.takenAt).getTime() : null, takenMinute: media?.takenMinute ?? null,
+      flags: unique([project ? "project" : null, labels.length || media?.autoTags?.length ? "labels" : null, item.originalName ? "attachment" : null, String(item.mimeType || "").startsWith("image/") ? "image" : null, media?.place ? "location" : null]),
+      facets: {
+        id: [item.id], project: project ? [project.id, project.name] : [], status: [item.status], priority: [item.priority], label: [...labels, ...(media?.autoTags || [])],
+        category: [item.type], mime: [item.mimeType], ext: [extension], source: [item.type],
+        location: media?.placeSearch ? [media.placeSearch] : [], camera: unique([media?.camera, media?.lens]),
+      },
+      raw: item,
+    }));
+  };
+
   for (const project of corpus.projects) {
     const projectMembers = unique((project.memberships || []).map((membership: any) => String(membership.userId || "")).filter(Boolean));
     const projectTags = parseJsonStrings(project.tags);
@@ -220,23 +240,10 @@ export function buildIndex(corpus: SearchCorpus, options: { deferPostings?: bool
         }));
       }
     }
-    for (const item of project.libraryItems || []) {
-      const labels = parseJsonStrings(item.tags);
-      const extension = String(item.originalName || "").split(".").at(-1) || "";
-      addItem(rows, base({
-        id: item.id, kind: "file", title: item.title, detail: `${project.name} · ${item.type || "library"}`,
-        text: `${item.body || ""} ${item.previewText || ""} ${labels.join(" ")} ${item.originalName || ""} ${item.mimeType || ""}`,
-        projectId: project.id, projectName: project.name, status: item.status, priority: item.priority,
-        labels, categories: unique([item.type]), createdAt: iso(item.createdAt), updatedAt: iso(item.updatedAt),
-        flags: unique(["project", labels.length ? "labels" : null, item.originalName ? "attachment" : null]),
-        facets: {
-          id: [item.id], project: [project.id, project.name], status: [item.status], priority: [item.priority], label: labels,
-          category: [item.type], mime: [item.mimeType], ext: [extension], source: [item.type],
-        },
-        raw: item,
-      }));
-    }
+    for (const item of project.libraryItems || []) addLibraryItem(item, project);
   }
+  // Files outside every project.
+  for (const item of corpus.libraryItems || []) addLibraryItem(item, null);
 
   const projectById = new Map(corpus.projects.map((project) => [String(project.id), project]));
   for (const record of corpus.deliveryRecords || []) {
@@ -649,6 +656,7 @@ export function mergeProjectCorpus(current: SearchCorpus, incoming: SearchCorpus
     calendarEvents: [...current.calendarEvents.filter((row) => keep(row.projectId)), ...incoming.calendarEvents],
     cardComments: [...current.cardComments.filter((row) => keep(row.card?.list?.board?.projectId)), ...incoming.cardComments],
     activityEvents: [...current.activityEvents.filter((row) => keep(row.projectId)), ...incoming.activityEvents],
+    libraryItems: current.libraryItems,
     projectFiles: [...current.projectFiles.filter((row) => keep(row.projectId)), ...incoming.projectFiles],
     videoAssets: [...current.videoAssets.filter((row) => keep(row.projectId)), ...incoming.videoAssets],
     deliveryRecords: [...current.deliveryRecords.filter((row) => keep(row.projectId)), ...incoming.deliveryRecords],

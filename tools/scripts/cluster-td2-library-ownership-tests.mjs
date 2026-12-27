@@ -32,9 +32,9 @@ async function check(label, fn) { await fn(); checks++; console.log('PASS',label
 await check('only explicitly owned Calendar and Library durable jobs are paused', () => {
   assert.deepEqual(Object.keys(policy.STUDIO_TOOL_DURABLE_JOB_TYPES).sort(), ['calendar','library','youtube']);
   const disabled = new Set(['library']);
-  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
+  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.picture.sweep','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
   disabled.add('calendar');
-  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['automation.calendar-scan','library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert','studio.calendar-owner-reminders']);
+  assert.deepEqual(policy.disabledStudioToolJobTypes(owner => !disabled.has(owner)).sort(), ['automation.calendar-scan','library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.picture.sweep','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert','studio.calendar-owner-reminders']);
   assert.equal(policy.studioToolForDurableJobType('studio.calendar-owner-reminders'), 'calendar');
   assert.equal(policy.studioToolForDurableJobType('library.transfer.finalize'), 'library');
   assert.equal(policy.studioToolForDurableJobType('library.derivative.build'), 'library');
@@ -61,8 +61,8 @@ await check('disabled Library jobs are excluded by queue claim before any attemp
   const queue = {claim:async (_worker,_lease,_queues,_concurrency,_budget,blocked) => {excluded=blocked;return null;}};
   const worker = new DurableJobWorker(queue,{concurrency:1,blockedTypes:()=>policy.disabledStudioToolJobTypes(tool => tool!=='library')});
   await worker.runBatch();
-  assert.deepEqual(worker.snapshot().blockedTypes.slice().sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
-  assert.deepEqual(excluded.sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
+  assert.deepEqual(worker.snapshot().blockedTypes.slice().sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.picture.sweep','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
+  assert.deepEqual(excluded.sort(), ['library.archive-store','library.bulk.metadata','library.derivative.build','library.hierarchy.lifecycle','library.hierarchy.move','library.picture.index','library.picture.sweep','library.storage.orphan-audit','library.storage.reconcile','library.transfer.finalize','media.convert']);
   worker.stop();
 });
 for (const type of policy.STUDIO_TOOL_DURABLE_JOB_TYPES.library) {

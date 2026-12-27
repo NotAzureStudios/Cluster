@@ -66,6 +66,7 @@ import { inspectLibraryHierarchyGovernance, libraryHierarchyGovernanceSchema } f
 import { createLibraryItemSerializer, parseJsonArray, parseModelBundle, parseYouTubeLink } from "./library-item-serialization.js";
 import { registerMountedLibraryRoutes } from "./mounted-library-routes.js";
 import { registerLibraryPictureSearchRoutes } from "./library-picture-search.js";
+import { libraryFilterClauses, librarySearchClauses } from "./library-search-where.js";
 import { PERSONAL_PALETTE_SOURCE, registerLibraryPaletteRoutes, STUDIO_PALETTE_SOURCE } from "./library-palettes.js";
 import { scheduleCommittedLibraryStorageRepair } from "./library-storage-scheduling.js";
 import { syncLinkedLibraryItems } from "./library-linked-items.js";
@@ -165,6 +166,7 @@ export function registerLibraryRoutes({
     parent: { select: { id: true, title: true, parentId: true } },
     folderPermissions: { select: { userId: true, access: true } },
     assetLock: { select: { ownerId: true, state: true, expiresAt: true, releasedAt: true } },
+    mediaInfo: true,
     _count: { select: { children: true, versions: true, backlinks: true, favorites: true } }
   };
 
@@ -504,7 +506,7 @@ export function registerLibraryRoutes({
       const durationMs = query.modified === "day" ? 24 * 60 * 60 * 1000 : query.modified === "week" ? 7 * 24 * 60 * 60 * 1000 : query.modified === "month" ? 30 * 24 * 60 * 60 * 1000 : 365 * 24 * 60 * 60 * 1000;
       where.updatedAt = { gte: new Date(Date.now() - durationMs) };
     }
-    if (query.tag) where.tags = { contains: query.tag };
+    if (query.tag) where.AND = libraryFilterClauses({ tag: [query.tag] });
     if (query.pinned !== "all") where.pinned = query.pinned === "yes";
     if (query.section === "folder" && query.scope === "folder") where.parentId = !query.parentId || query.parentId === "root" ? null : query.parentId;
     // Project folders live in their own section, not at the Library root.
@@ -533,21 +535,7 @@ export function registerLibraryRoutes({
     // Someone else's personal palette never shows in a listing, even to admins.
     where.AND = [...(where.AND || []), { OR: [{ source: { not: PERSONAL_PALETTE_SOURCE } }, { ownerId: context.user?.id || "__no_library_user__" }] }];
     applyMimeWhere(where, query.mimeGroup);
-    if (query.q.trim()) {
-      const search = { contains: query.q.trim(), mode: "insensitive" as const };
-      where.AND = [
-        ...(where.AND || []),
-        { OR: [
-          { title: search },
-          { body: search },
-          { tags: search },
-          { externalUrl: search },
-          { originalName: search },
-          { metadata: search }
-        ] }
-      ];
-    }
-
+    if (query.q.trim()) where.AND = [...where.AND, ...librarySearchClauses(query.q)];
     return where;
   }
 
@@ -972,7 +960,7 @@ export function registerLibraryRoutes({
   });
 
   registerLibraryPictureSearchRoutes({
-    app, prisma, dataLayout, jobQueue, requireLibraryTool, accessContext, visibleFor, itemInclude, serializeLibraryItem: (item: any) => serializeLibraryItem(item),
+    app, prisma, dataLayout, requireLibraryTool, accessContext, visibleFor, findAccessibleItem, itemInclude, accessSelect: libraryContextSelect, serializeLibraryItem: (item: any) => serializeLibraryItem(item),
     workspaceQuerySchema: libraryWorkspaceQuerySchema, workspaceWhere: (query, context) => libraryWorkspaceWhere(query, context),
   });
 

@@ -1,0 +1,5 @@
+Place names come from GeoNames (https://www.geonames.org), through the
+cities.json package (https://github.com/lutangar/cities.json).
+Licensed under Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/). Cluster shows the nearest town,
+region and country to where a picture was taken.

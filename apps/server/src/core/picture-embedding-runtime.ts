@@ -133,7 +133,7 @@ export class PictureEmbeddingRuntime {
   private readonly sessions = new Map<"vision" | "text", Promise<LoadedSession>>();
   private readonly locks = { vision: new Mutex(), text: new Mutex() };
 
-  constructor(private readonly modelRoot: string, private readonly env: NodeJS.ProcessEnv = process.env) {
+  constructor(readonly modelRoot: string, private readonly env: NodeJS.ProcessEnv = process.env) {
     this.status = { enabled: pictureSearchEnabled(env), model: PICTURE_SEARCH_MODEL.id, modelLabel: PICTURE_SEARCH_MODEL.label, state: pictureSearchEnabled(env) ? "not-downloaded" : "disabled", downloadedBytes: 0, totalBytes: null, device: null, error: null };
   }
 
@@ -316,7 +316,7 @@ export class PictureEmbeddingRuntime {
   }
 
   /** CLIP's input: the picture's short side scaled to 224, center crop, normalized RGB. */
-  static async pixelValues(imagePath: string, maxPixels = 160_000_000) {
+  static async pixelValues(imagePath: string | Buffer, maxPixels = 160_000_000) {
     const size = PICTURE_SEARCH_MODEL.imageSize;
     const { data, info } = await sharp(imagePath, { limitInputPixels: maxPixels, failOn: "none", animated: false })
       .rotate()
@@ -335,9 +335,13 @@ export class PictureEmbeddingRuntime {
     return values;
   }
 
-  async embedImage(imagePath: string) {
+  /** Downloads and loads the picture model, so a server that can't run it fails here and not on a picture. */
+  async prepareVision() { await this.session("vision"); }
+
+  async embedImage(imagePath: string | Buffer) { return this.embedPixels(await PictureEmbeddingRuntime.pixelValues(imagePath)); }
+
+  async embedPixels(pixels: Float32Array) {
     const loaded = await this.session("vision");
-    const pixels = await PictureEmbeddingRuntime.pixelValues(imagePath);
     const ort = await this.loadOrt();
     return this.locks.vision.run(async () => {
       const inputName = loaded.session.inputNames.includes("pixel_values") ? "pixel_values" : loaded.session.inputNames[0];

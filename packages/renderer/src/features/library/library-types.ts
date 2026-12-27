@@ -71,6 +71,7 @@ export type LibraryItem = {
   personalPalette?: boolean;
   childCount?: number;
   facts?: LibraryFacts | null;
+  media?: LibraryMediaInfo | null;
   lock?: { ownerId: string; expiresAt?: string | null } | null;
   versionCount?: number;
   backlinkCount?: number;
@@ -168,6 +169,9 @@ export type LibraryReviewPayload = {
 };
 export type LibraryDerivativesPayload = { ok: true; sourceChecksumSha256?: string | null; derivatives: LibraryDerivative[] };
 
+
+/** When, where and with what a picture was taken, and what it shows. takenAt has no time zone: it's the clock where it was taken. */
+export type LibraryMediaInfo = { takenAt?: string | null; takenSource?: "camera" | "file-name" | "video" | null; place?: string | null; latitude?: number | null; longitude?: number | null; camera?: string | null; lens?: string | null; exposure?: string | null; autoTags?: string[] };
 
 /** Measured facts about a file (from ffprobe, the PDF, or the 3D render). */
 export type LibraryFacts = { width?: number; height?: number; durationSeconds?: number; frameRate?: number; videoCodec?: string; audioCodec?: string; sampleRate?: number; channels?: number; pages?: number; triangles?: number; vertices?: number; meshes?: number; materials?: number; animations?: number };

@@ -46,6 +46,10 @@
 .lib-insp__tag button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .lib-insp__tag button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
 .lib-insp__tag svg { width: 11px; height: 11px; }
+.lib-insp__auto-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); }
+.lib-insp__auto-tags > svg { width: 13px; height: 13px; }
+.lib-insp__auto-tags .lib-insp__tag { padding-left: 0; background: color-mix(in srgb, var(--text) 7%, transparent); }
+.lib-insp__tag button.lib-insp__tag-name { width: auto; padding: 0 2px 0 8px; border-radius: 999px; color: var(--text); font: inherit; }
 .lib-insp__tags input.cl-bare { flex: 1 1 60px; min-width: 60px; height: 22px; padding: 0 4px !important; font-size: var(--cluster-font-size-xs) !important; }
 
 /* Fold-out sections */

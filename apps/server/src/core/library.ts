@@ -99,6 +99,8 @@ export function librarySort(sort = "updated-desc") {
     case "created-asc": return [{ createdAt: "asc" }, { id: "asc" }] as const;
     case "title-asc": return [{ title: "asc" }, { id: "asc" }] as const;
     case "title-desc": return [{ title: "desc" }, { id: "desc" }] as const;
+    case "taken-desc": return [{ mediaInfo: { takenAt: { sort: "desc", nulls: "last" } } }, { updatedAt: "desc" }, { id: "desc" }] as const;
+    case "taken-asc": return [{ mediaInfo: { takenAt: { sort: "asc", nulls: "last" } } }, { updatedAt: "desc" }, { id: "desc" }] as const;
     case "size-desc": return [{ sizeBytes: "desc" }, { id: "desc" }] as const;
     case "size-asc": return [{ sizeBytes: "asc" }, { id: "asc" }] as const;
     default: return [{ updatedAt: "desc" }, { id: "desc" }] as const;

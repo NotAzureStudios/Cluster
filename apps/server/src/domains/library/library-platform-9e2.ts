@@ -1,3 +1,4 @@
+import { librarySearchClauses } from "./library-search-where.js";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { LIBRARY_DATA_FIELDS, type ClusterDataQuery } from "@cluster/shared";
@@ -141,15 +142,7 @@ export function librarySmartCollectionWhere(value: unknown, now = new Date()) {
     sizeBytes: { prismaField: "sizeBytes" },
   });
   const filters = compilePrismaDataFilterGroup(query.filters, adapters);
-  const search = query.search
-    ? { OR: [
-        { title: { contains: query.search, mode: "insensitive" } },
-        { originalName: { contains: query.search, mode: "insensitive" } },
-        { tags: { contains: query.search, mode: "insensitive" } },
-        { mimeType: { contains: query.search, mode: "insensitive" } },
-      ] }
-    : null;
-  const terms = [...(filters ? [filters] : []), ...(search ? [search] : [])];
+  const terms = [...(filters ? [filters] : []), ...(query.search ? librarySearchClauses(query.search, now) : [])];
   return { query, where: { AND: terms } };
 }
 

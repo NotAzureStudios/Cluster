@@ -47,14 +47,14 @@ await check('the indexing job is registered, owned by Library and queued after t
   const search = read('apps/server/src/domains/library/library-picture-search.ts');
   assert.match(search, /register\("library\.picture\.index"/);
   assert.match(read('apps/server/src/domains/jobs/job-tool-ownership.ts'), /"library\.picture\.index"/);
-  assert.match(read('apps/server/src/app/cluster-server.ts'), /registerLibraryPictureIndexJob\(\{ worker: jobWorker/);
+  assert.match(read('apps/server/src/app/cluster-server.ts'), /registerLibraryPictureJobs\(\{ worker: jobWorker/);
   const derivative = read('apps/server/src/domains/library/library-9e2-jobs.ts');
   assert.match(derivative, /kind === "thumbnail"[^\n]*queueLibraryPictureIndex\(enqueue/);
 });
 await check('search route reuses the workspace filters and checks access on every result', () => {
   const search = read('apps/server/src/domains/library/library-picture-search.ts');
   assert.match(search, /app\.get\("\/api\/library\/picture-search"/);
-  assert.match(search, /input\.workspaceWhere\(\{ \.\.\.query, q: ""/);
+  assert.match(search, /input\.workspaceWhere\(\{ \.\.\.query, q: match === WORDS_MATCH \? "" : query\.q/);
   assert.match(search, /input\.visibleFor\(context, item\)/);
   assert.match(read('apps/server/src/domains/library/library-routes.ts'), /registerLibraryPictureSearchRoutes\(\{/);
 });
@@ -67,6 +67,48 @@ await check('embedding table has a migration that matches the schema', () => {
   const sql = read(`apps/server/prisma/migrations/${migrations[0]}/migration.sql`);
   for (const column of ['itemId', 'sourceChecksumSha256', 'sourceKind', 'model', 'dimensions', 'vector', 'device', 'createdAt', 'updatedAt']) assert.ok(sql.includes(`"${column}"`), column);
   assert.match(sql, /ON DELETE CASCADE/);
+});
+await check('media info table has a migration that matches the schema', () => {
+  const schema = read('apps/server/prisma/schema.prisma');
+  const model = schema.match(/model LibraryMediaInfo \{([\s\S]*?)\n\}/)[1];
+  const columns = [...model.matchAll(/^\s+(\w+)\s+(?:String|Int|Float|DateTime)/gm)].map((match) => match[1]);
+  const migration = fs.readdirSync(path.join(root, 'apps/server/prisma/migrations')).find((name) => name.endsWith('_library_media_info'));
+  const sql = read(`apps/server/prisma/migrations/${migration}/migration.sql`);
+  assert.ok(columns.length > 15);
+  for (const column of columns) assert.ok(sql.includes(`"${column}"`), column);
+  assert.match(sql, /ON DELETE CASCADE/);
+});
+await check('older pictures are indexed on their own, and a picture sent to search with is a read', () => {
+  assert.match(read('apps/server/src/app/server-job-runtime.ts'), /library-picture-sweep-enqueue/);
+  assert.match(read('apps/server/src/domains/access/request-policy.ts'), /pathname === "\/api\/library\/picture-search"\) return \{ kind: "tool", tool, level: "view" \}/);
+});
+
+const query = await import(pathToFileURL(path.join(root, 'packages/shared/src/media-query.ts')).href);
+const now = new Date(2026, 11, 26, 15, 0);
+const days = (value) => { const window = query.parseTakenWindow(value, now); return window && [window.start, window.end].map((at) => new Date(at).toISOString().slice(0, 10)).join(' '); };
+await check('filters are read out of a search and the rest stays text', () => {
+  const parsed = query.parseMediaQuery('red car taken:2025 near:"new york" https://example.com "blue sky"');
+  assert.deepEqual(parsed.filters, { taken: ['2025'], place: ['new york'] });
+  assert.deepEqual(parsed.words, ['red', 'car', 'https://example.com', 'blue sky']);
+  assert.equal(query.setMediaQueryFilter('red date:2025 car', 'taken', 'last month'), 'red car taken:"last month"');
+  assert.equal(query.setMediaQueryFilter('red date:2025 car', 'taken', ''), 'red car');
+});
+await check('taken understands days, months, names and ranges', () => {
+  assert.equal(days('2025'), '2025-01-01 2025-12-31');
+  assert.equal(days('2025-02'), '2025-02-01 2025-02-28');
+  assert.equal(days('june'), '2026-06-01 2026-06-30');
+  assert.equal(days('dec 2024'), '2024-12-01 2024-12-31');
+  assert.equal(days('lastweek'), '2026-12-14 2026-12-20');
+  assert.equal(days('lastmonth'), '2026-11-01 2026-11-30');
+  assert.equal(days('2025-01..2025-03'), '2025-01-01 2025-03-31');
+  for (const wrong of ['soon', '2025-13', '2025-02-30', '2025-03..2025-01', '..']) assert.equal(days(wrong), null, wrong);
+});
+await check('time of day runs past midnight', () => {
+  const night = query.parseTimeOfDay('night');
+  assert.ok(query.inTimeOfDay(23 * 60, night) && query.inTimeOfDay(60, night) && !query.inTimeOfDay(12 * 60, night) && !query.inTimeOfDay(null, night));
+  assert.deepEqual(query.parseTimeOfDay('10pm-2am'), { start: 1320, end: 120 });
+  assert.deepEqual(query.parseTimeOfDay('6pm'), { start: 1080, end: 1140 });
+  assert.equal(query.parseTimeOfDay('25'), null);
 });
 await check('model downloads stay on https and allowed hosts, with checksums checked', () => {
   const runtime = read('apps/server/src/core/picture-embedding-runtime.ts');

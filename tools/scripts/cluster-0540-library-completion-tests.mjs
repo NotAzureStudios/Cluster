@@ -24,6 +24,7 @@ const platform = compile(platformCode, name => {
  if(name==='../../core/data-query.js') return {normalizeClusterDataQuery: value => ({...value,sorts:value.sorts || [],page:{limit:250}})};
  if(name==='../../core/prisma-semantic-query.js') return semantic;
  if(name==='./library-media-filters.js') return media;
+ if(name==='./library-search-where.js') return {librarySearchClauses: text => [{title:{contains:text,mode:'insensitive'}}]};
  throw new Error(name);
 });
 let total=0;

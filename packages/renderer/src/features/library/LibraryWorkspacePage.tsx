@@ -1,5 +1,5 @@
 import { levelLabel } from "../../core/format";
-import { LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUS_LABELS } from "@cluster/shared";
+import { LIBRARY_EDITABLE_STATUSES, LIBRARY_ITEM_STATUS_LABELS, parseMediaQuery } from "@cluster/shared";
 import { DEFAULT_FOLDER_ICON } from "../../core/icon-library";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { LibrarySpaceIndicator } from "./LibrarySpaceIndicator";
@@ -30,6 +30,8 @@ import { libraryCardFact } from "./library-facts";
 import { LibraryDuplicatesDialog } from "./LibraryDuplicatesDialog";
 import { ConvertDialog, type ConvertSource } from "../convert/ConvertDialog";
 import { canConvertFile } from "../convert/convert-source";
+import { LibraryMediaFilters } from "./LibraryMediaFilters";
+import { pictureQueryFromFile, type LibraryPictureQuery } from "./library-picture-query";
 import { LibraryTagDots, LibraryTagFilterChips } from "./LibraryTags";
 import { markdownToPlain } from "../../core/markdown";
 import { libraryFileUrl } from "./library-file-url";
@@ -394,7 +396,11 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   // "picture" searches by what's in pictures and video frames, not by name or text.
   const [searchMode, setSearchMode] = useServerState<"text" | "picture">("user", "library.search-mode", "text", { merge: (value, fallback) => value === "picture" || value === "text" ? value as "text" | "picture" : fallback });
   const [pictureSearchNotice, setPictureSearchNotice] = useState<{ message: string } | null>(null);
-  const [pictureIndexing, setPictureIndexing] = useState(false);
+  // Searching with a picture: one picked, pasted, or already in the Library.
+  const [pictureQuery, setPictureQuery] = useState<LibraryPictureQuery | null>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  // Results found by what they show, listed under the ones that match by name, text or tag.
+  const [looksLikeIds, setLooksLikeIds] = useState<ReadonlySet<string>>(() => new Set());
   const [storedSearchScope, setSearchScope] = useServerState<LibrarySearchScope>("user", "library.search-scope", "library", { merge: (value, fallback) => ["folder", "descendants", "project", "library"].includes(String(value)) ? value as LibrarySearchScope : fallback });
   // Inside a project the Library is locked to that project's folder.
   const scopeRootId = embedded ? initialFolderId : null;
@@ -505,8 +511,10 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const revalidationPendingRef = useRef(false);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const lastLoadedQueryKey = useRef<string | null>(null);
-  const pictureSearchActive = searchMode === "picture" && Boolean(deferredQuery) && librarySection !== "collection";
-  const queryKey = `${librarySection}|${activeCollection?.id || "no-collection"}:${activeCollection?.revision || 0}|${folderId || "root"}|${deferredQuery}|${pictureSearchActive ? "picture" : "text"}|${searchScope}|${groupBy}|${showTreeFiles}|${Object.values(filters).join("|")}`;
+  const pictureQueryActive = Boolean(pictureQuery) && librarySection !== "collection";
+  const describedText = parseMediaQuery(deferredQuery).text;
+  const pictureSearchActive = pictureQueryActive || (searchMode === "picture" && Boolean(describedText) && librarySection !== "collection");
+  const queryKey = `${librarySection}|${activeCollection?.id || "no-collection"}:${activeCollection?.revision || 0}|${folderId || "root"}|${deferredQuery}|${pictureQueryActive ? pictureQuery?.itemId || pictureQuery?.data?.slice(-64) : pictureSearchActive ? "picture" : "text"}|${searchScope}|${groupBy}|${showTreeFiles}|${Object.values(filters).join("|")}`;
   const liveSelectionQueryKeyRef = useRef(queryKey);
   liveSelectionQueryKeyRef.current = queryKey;
   const matchingSelectionRef = useRef<{ queryKey: string; items: LibraryItem[] } | null>(null);
@@ -516,7 +524,13 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   const viewerIndex = viewerItem ? viewerIndexById.get(viewerItem.id) ?? -1 : -1;
   const selectedProtectedFolders = useMemo(() => Array.from(selectedIds, (id) => folderById.get(id)).filter((folder): folder is LibraryItem => Boolean(folder && isProtectedLibraryFolder(folder))), [folderById, selectedIds]);
   // Folders come first (as in Finder and Explorer) unless the folder uses a custom order.
-  const groupedItems = useMemo(() => groupLibraryItems(filters.sort === "custom" ? items : [...items.filter((item) => item.type === "folder"), ...items.filter((item) => item.type !== "folder")], groupBy, filters.sort === "custom"), [items, groupBy, filters.sort]);
+  const groupedItems = useMemo(() => {
+    const matches = looksLikeIds.size ? items.filter((item) => !looksLikeIds.has(item.id)) : items;
+    const groups = groupLibraryItems(filters.sort === "custom" ? matches : [...matches.filter((item) => item.type === "folder"), ...matches.filter((item) => item.type !== "folder")], groupBy, filters.sort === "custom");
+    // Under the last match, once every match has loaded.
+    const alike = pagination.hasMore ? [] : items.filter((item) => looksLikeIds.has(item.id));
+    return alike.length ? [...groups, { key: "looks-like", label: "Pictures that show this", items: alike }] : groups;
+  }, [items, looksLikeIds, pagination.hasMore, groupBy, filters.sort]);
   const reorderEnabled = filters.sort === "custom" && librarySection === "folder" && !deferredQuery && groupBy === "none";
 
   useEffect(() => {
@@ -563,15 +577,21 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       } finally { if (serial === requestSerial.current && !quiet) { setLoading(false); setRefreshing(false); setLoadingMore(false); } }
       return;
     }
-    const params = new URLSearchParams({ parentId: folderId || "root", scope: (deferredQuery || searchScope === "descendants") ? (searchScope === "library" ? "all" : searchScope) : "folder", section: librarySection, q: deferredQuery, ...filters, includeTreeFiles: showTreeFiles ? "1" : "0", limit: String(PAGE_SIZE) });
+    const params = new URLSearchParams({ parentId: folderId || "root", scope: (deferredQuery || pictureQueryActive || searchScope === "descendants") ? (searchScope === "library" ? "all" : searchScope) : "folder", section: librarySection, q: deferredQuery, ...filters, includeTreeFiles: showTreeFiles ? "1" : "0", limit: String(PAGE_SIZE) });
     if (pictureSearchActive) {
       // Picture matches come back best first, in one page.
       if (!reset) return;
       try {
-        const result = await api<{ ok: true; items: LibraryItem[]; pagination: LibraryWorkspace["pagination"] }>(`/api/library/picture-search?${params}`);
+        const search = pictureQueryActive ? pictureQuery : null;
+        if (search?.itemId) params.set("similarTo", search.itemId);
+        type PictureResults = { ok: true; items: LibraryItem[]; pagination: LibraryWorkspace["pagination"] };
+        const result = search?.data
+          ? await api<PictureResults>("/api/library/picture-search", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(params), picture: search.data }) })
+          : await api<PictureResults>(`/api/library/picture-search?${params}`);
         if (serial !== requestSerial.current) return;
         setPictureSearchNotice(null);
         setItems(result.items || []);
+        setLooksLikeIds(new Set());
         setPagination(result.pagination);
         setSelectedIds(new Set());
         matchingSelectionRef.current = null;
@@ -579,14 +599,14 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       } catch (loadError) {
         if (serial !== requestSerial.current) return;
         const code = loadError instanceof ApiError ? loadError.code : "";
-        if (code === "PICTURE_SEARCH_NOT_READY" || code === "PICTURE_SEARCH_DISABLED") {
+        if (["PICTURE_SEARCH_NOT_READY", "PICTURE_SEARCH_DISABLED", "PICTURE_NOT_INDEXED", "PICTURE_UNREADABLE"].includes(code)) {
           setItems([]);
           setPagination({ cursor: null, hasMore: false, limit: PAGE_SIZE, loaded: 0 });
           const status = loadError instanceof ApiError && loadError.payload && typeof loadError.payload === "object" ? (loadError.payload as any).status : null;
           const downloadedMb = status?.downloadedBytes ? Math.round(Number(status.downloadedBytes) / 1048576) : 0;
           setPictureSearchNotice({
             message: code === "PICTURE_SEARCH_DISABLED" ? "Picture search is turned off on this server."
-              : status?.state === "failed" ? (loadError as ApiError).userMessage
+              : code !== "PICTURE_SEARCH_NOT_READY" || status?.state === "failed" ? (loadError as ApiError).userMessage
               : `Picture search is getting its model ready${downloadedMb ? ` (${downloadedMb} MB downloaded so far)` : ""}. Try again in a few minutes.`,
           });
         } else setError(loadError);
@@ -604,9 +624,13 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       if (serial !== requestSerial.current) return;
       const matchingSnapshot = reset && sameQueryRefresh && matchingSelectionRef.current?.queryKey === queryKey
         ? matchingSelectionRef.current : null;
+      // A background refresh keeps the look-alikes on screen until they're looked up again.
       setItems((existing) => reset
-        ? (matchingSnapshot ? mergeLibraryItems(result.items, matchingSnapshot.items) : result.items)
+        ? mergeLibraryItems(matchingSnapshot ? mergeLibraryItems(result.items, matchingSnapshot.items) : result.items, sameQueryRefresh ? existing.filter((item) => looksLikeIds.has(item.id)) : [])
         : mergeLibraryItems(existing, result.items));
+      if (reset && !sameQueryRefresh) setLooksLikeIds(new Set());
+      // A picture that also matches by name belongs with the matches.
+      if (!reset) setLooksLikeIds((current) => current.size ? new Set([...current].filter((id) => !result.items.some((item) => item.id === id))) : current);
       if (result.folders) setFolders(result.folders);
       if (result.treeFiles) setTreeFiles(result.treeFiles);
       else if (!showTreeFiles) setTreeFiles([]);
@@ -621,6 +645,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         if (sameQueryRefresh) setSelectedIds((current) => new Set([...current].filter((id) => resultIds.has(id))));
         else setSelectedIds(new Set());
         lastLoadedQueryKey.current = queryKey;
+        void loadLooksLike(serial, params, result.items);
       }
     } catch (loadError) {
       if (serial === requestSerial.current) {
@@ -631,15 +656,45 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     } finally { if (serial === requestSerial.current && !quiet) { setLoading(false); setRefreshing(false); setLoadingMore(false); } }
   }
 
-  async function indexOlderPictures() {
-    setPictureIndexing(true);
-    try {
-      const result = await api<{ ok: true; queued: number; more: boolean }>("/api/library/picture-search/index", { method: "POST", body: JSON.stringify({}) });
-      setPictureSearchNotice({ message: result.queued ? `Indexing ${result.queued} picture${result.queued === 1 ? "" : "s"}${result.more ? " (more to come)" : ""}. They show up in picture search as each one finishes.` : "Every picture is already indexed." });
-    } catch (indexError) {
-      setPictureSearchNotice({ message: indexError instanceof ApiError ? indexError.userMessage : "Older pictures couldn't be queued." });
-    } finally { setPictureIndexing(false); }
+  /** Adds pictures that show what was typed. Extra to the real matches, so any failure just leaves them out. */
+  async function loadLooksLike(serial: number, params: URLSearchParams, matches: LibraryItem[]) {
+    const wanted = describedText.length >= 3 && (filters.mimeGroup === "all" || filters.mimeGroup === "image" || filters.mimeGroup === "video") && (filters.type === "all" || filters.type === "file");
+    if (!wanted) { setLooksLikeIds(new Set()); return; }
+    const search = new URLSearchParams(params);
+    search.set("limit", "24");
+    const result = await api<{ ok: true; items: LibraryItem[] }>(`/api/library/picture-search?${search}`).catch(() => null);
+    if (serial !== requestSerial.current) return;
+    const known = new Set(matches.map((item) => item.id));
+    const extra = (result?.items || []).filter((item) => !known.has(item.id));
+    setItems((existing) => mergeLibraryItems(existing, extra));
+    setLooksLikeIds(new Set(extra.map((item) => item.id)));
   }
+
+  function searchWithPicture(next: LibraryPictureQuery) {
+    if (librarySection === "collection" || librarySection === "projects") openLibrarySection("folder");
+    setPictureQuery(next);
+    setQuery("");
+  }
+  async function searchWithFile(file: Blob, name?: string) {
+    try { searchWithPicture(await pictureQueryFromFile(file, name)); }
+    catch (reason) { setError(reason instanceof Error ? reason : new Error("That picture couldn't be read.")); }
+  }
+  // Pasting a copied picture anywhere in the Library searches with it.
+  const pasteRef = useRef<(event: ClipboardEvent) => void>(() => undefined);
+  pasteRef.current = (event) => {
+    const target = event.target as HTMLElement | null;
+    const busyElsewhere = noteOpenId || formOpenId || paletteOpenId || shareId || viewerItem || document.querySelector("[aria-modal='true']");
+    if (busyElsewhere || target?.closest?.("[contenteditable='true'], textarea")) return;
+    const file = [...(event.clipboardData?.files || [])].find((entry) => entry.type.startsWith("image/"));
+    if (!file) return;
+    event.preventDefault();
+    void searchWithFile(file);
+  };
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) => pasteRef.current(event);
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  }, []);
 
   async function runWorkspaceRevalidation() {
     if (document.visibilityState !== "visible") return;
@@ -888,6 +943,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
       ...(!many ? [
         { id: "open", label: "Open", icon: item.type === "folder" ? "folder" : "arrow", shortcut: "Enter", onSelect: () => openLibraryItem(item) },
         ...(item.type === "file" ? [{ id: "preview", label: "Quick look", icon: "fullscreen", shortcut: "Space", onSelect: () => void openItemViewer(item) }] : []),
+        ...(item.type === "file" && !inTrash && /^(image|video)\//.test(item.mimeType || "") ? [{ id: "similar", label: "Find similar pictures", icon: "search", onSelect: () => searchWithPicture({ itemId: item.id, label: item.title, thumbnailUrl: null }) }] : []),
         ...(isWebLink(item) ? [{ id: "copy-link", label: "Copy link", icon: "link", onSelect: () => { void navigator.clipboard?.writeText(String(item.externalUrl)); setStatus("Link copied."); } }] : []),
         { id: "info", label: "Show details", icon: "panel-open", onSelect: () => void selectItem(item) },
         ...(item.type === "folder" && !inTrash ? [{ id: "manage", label: "Manage folder…", icon: "settings", onSelect: () => setFolderManager({ folder: item, section: "overview" }) }] : []),
@@ -1975,7 +2031,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     } catch (reason) { setError(reason instanceof Error ? reason : new Error("Could not remove Library collection.")); }
   }
 
-  function clearFilters() { setFilters({ projectId: "", ownerId: "", type: "all", status: "active", mimeGroup: "all", visibility: "all", modified: "any", tag: "", pinned: "all", sort: "updated-desc" }); setQuery(""); }
+  function clearFilters() { setFilters({ projectId: "", ownerId: "", type: "all", status: "active", mimeGroup: "all", visibility: "all", modified: "any", tag: "", pinned: "all", sort: "updated-desc" }); setQuery(""); setPictureQuery(null); }
   function openLibrarySection(section: LibrarySection) { setLibrarySection(section); if (section !== "collection") setActiveCollection(null); setFolderId(null); setActiveItem(null); setActiveId(null); setSelectedIds(new Set()); }
 
   const currentFolder = folderById.get(folderId || "") || null;
@@ -1995,7 +2051,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     return [...counts.entries()].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0])).slice(0, 8);
   }, [items]);
   const searchScopeLabel = searchScope === "folder" ? "This folder" : searchScope === "descendants" ? "Folder + subfolders" : searchScope === "project" ? "Current project" : "Entire Library";
-  const activeFilterCount = Object.entries(filters).filter(([key, value]) => !(["projectId", "ownerId", "tag"].includes(key) ? !value : ["type", "mimeGroup", "visibility"].includes(key) ? value === "all" : key === "status" || key === "activity" ? value === "active" : key === "modified" ? value === "any" : key === "pinned" ? value === "all" : key === "sort" ? value === "updated-desc" : false)).length + (query ? 1 : 0);
+  const activeFilterCount = Object.entries(filters).filter(([key, value]) => !(["projectId", "ownerId", "tag"].includes(key) ? !value : ["type", "mimeGroup", "visibility"].includes(key) ? value === "all" : key === "status" || key === "activity" ? value === "active" : key === "modified" ? value === "any" : key === "pinned" ? value === "all" : key === "sort" ? value === "updated-desc" : false)).length + (query ? 1 : 0) + (pictureQuery ? 1 : 0);
   const savedLibraryView = useMemo(() => ({ ...filters, query, layout, searchScope, groupBy }), [filters, query, layout, searchScope, groupBy]);
   function applySavedLibraryView(values: Record<string, string>) {
     setQuery(values.query || "");
@@ -2046,6 +2102,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
   </>;
   return <LibraryLockNames.Provider value={lockNames}><section className={`page cluster-library-workspace lib-page${embedded ? " lib-page--embedded" : ""}`}>
     <ClusterInput ref={fileInput} type="file" multiple hidden data-upload-source="computer" onChange={uploadFiles} />
+    <ClusterInput ref={pictureInput} type="file" accept="image/*" hidden onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void searchWithFile(file, file.name); }} />
     <ClusterInput ref={modelBundleInput} type="file" multiple hidden onChange={uploadModelBundle} {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} />
     <ClusterResizableRail className={`lib-body${drawerSidebar ? " lib-body--drawer" : ""}`} label="Library sidebar" persistKey="library-folders" minWidth={184} defaultWidth={232} maxWidth={360} collapsed={explorerCollapsed} rail={<aside className="library-sidebar-v217 lib-side" aria-label="Library sidebar">
       <LibrarySpaceIndicator onOpen={() => setFolderManager({ folder: null, section: "overview" })} />
@@ -2097,7 +2154,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
                 : { id: "storage", label: "Storage & cleanup…", icon: "inventory" as const, separatorBefore: true, onSelect: () => setFolderManager({ folder: null, section: "overview" }) },
             ]} /> : null}
           </nav>
-          <ClusterSelect value={filters.sort} onChange={(sort) => setFilters((value) => ({ ...value, sort }))} ariaLabel="Sort Library" options={[{ value: "updated-desc", label: "Recently updated" }, { value: "created-desc", label: "Recently added" }, { value: "title-asc", label: "Name A–Z" }, { value: "title-desc", label: "Name Z–A" }, { value: "size-desc", label: "Largest first" }, { value: "size-asc", label: "Smallest first" }, { value: "custom", label: "Custom order" }]} />
+          <ClusterSelect value={filters.sort} onChange={(sort) => setFilters((value) => ({ ...value, sort }))} ariaLabel="Sort Library" options={[{ value: "updated-desc", label: "Recently updated" }, { value: "created-desc", label: "Recently added" }, { value: "taken-desc", label: "Date taken, newest" }, { value: "taken-asc", label: "Date taken, oldest" }, { value: "title-asc", label: "Name A–Z" }, { value: "title-desc", label: "Name Z–A" }, { value: "size-desc", label: "Largest first" }, { value: "size-asc", label: "Smallest first" }, { value: "custom", label: "Custom order" }]} />
           <ClusterSegmentedControl value={layout === "list" || layout === "details" ? "details" : "grid"} onChange={(value) => setLayout(value as LayoutMode)} label="Library layout" size="compact" options={[{ value: "grid", label: "Grid" }, { value: "details", label: "List" }]} />
           <ClusterActionMenu label="Library selection and background edits" iconOnly items={[
               { id: "select-loaded", label: "Select loaded items", icon: "check", disabled: !items.length || bulkBusy || loading || loadingMore, onSelect: selectLoadedLibraryItems },
@@ -2118,7 +2175,13 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         </header>
         <div className="lib-findbar">
           <ClusterSearchField className="lib-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchMode === "picture" ? "Describe what's in the picture" : `Search ${searchScopeLabel.toLowerCase()}`} aria-label={searchMode === "picture" ? `Search Library pictures by what they show · ${searchScopeLabel}` : `Search Library · ${searchScopeLabel}`} />
-          <ClusterButton size="compact" variant="quiet" selected={searchMode === "picture"} aria-pressed={searchMode === "picture"} onClick={() => setSearchMode(searchMode === "picture" ? "text" : "picture")} aria-label="Search by what's in pictures" className="lib-picture-mode" title="Find pictures and videos by what they show, like a red car at night"><ClusterIcon name="image" /><span className="lib-tb-label">In pictures</span></ClusterButton>
+          {pictureQuery ? <span className="lib-picture-query">
+            {pictureQuery.thumbnailUrl ? <img src={pictureQuery.thumbnailUrl} alt="" /> : <ClusterIcon name="image" />}<span>{pictureQuery.itemId ? `Similar to ${pictureQuery.label}` : pictureQuery.label}</span>
+            <button type="button" aria-label="Stop searching with this picture" onClick={() => setPictureQuery(null)}><ClusterIcon name="close" /></button>
+          </span> : <>
+            <ClusterIconButton label="Search with a picture" size="compact" variant="quiet" title="Find pictures like one you have. You can also paste one here." onClick={() => pictureInput.current?.click()}><ClusterIcon name="image" /></ClusterIconButton>
+            <ClusterButton size="compact" variant="quiet" selected={searchMode === "picture"} aria-pressed={searchMode === "picture"} onClick={() => setSearchMode(searchMode === "picture" ? "text" : "picture")} aria-label="Only search what pictures show" className="lib-picture-mode" title="Find pictures and videos only by what they show, like a red car at night">In pictures</ClusterButton>
+          </>}
           {(() => {
           // Unreal-style filter bar: one tap narrows to an asset type.
           const groups = ([["image", "Images", "image"], ["model", "3D models", "model"], ["video", "Video", "video"], ["audio", "Audio", "audio"], ["text", "Text & code", "code"], ["pdf", "PDFs", "pdf"], ["office", "Documents", "note"], ["archive", "Archives", "archive"], ["ebook", "E-books", "book"]] as Array<[string, string, ClusterIconName]>)
@@ -2136,9 +2199,6 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
         </div>
         {pictureSearchNotice ? <div className="lib-picture-search-notice" role="status">
           <span>{pictureSearchNotice.message}</span>
-        </div> : pictureSearchActive && currentUser.isAdmin ? <div className="lib-picture-search-notice" role="status">
-          <span>Best picture matches first. Pictures added before picture search need indexing once.</span>
-          <ClusterButton size="compact" variant="quiet" disabled={pictureIndexing} onClick={() => void indexOlderPictures()}>{pictureIndexing ? "Queueing…" : "Index older pictures"}</ClusterButton>
         </div> : null}
         {showFilters ? <div className="lib-filters">
           <ClusterSelect value={filters.projectId} onChange={(projectId) => setFilters((value) => ({ ...value, projectId }))} ariaLabel="Filter Library by project" options={[{ value: "", label: "All projects" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]} />
@@ -2156,6 +2216,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           <ClusterSelect value={groupBy} onChange={(value) => setGroupBy(value as LibraryGroupMode)} ariaLabel="Group Library items" options={[{ value: "none", label: "No grouping" }, { value: "type", label: "Group by type" }, { value: "project", label: "Group by project" }, { value: "review", label: "Group by review state" }]} />
           <ClusterSelect value={filters.visibility} onChange={(visibility) => setFilters((value) => ({ ...value, visibility }))} ariaLabel="Filter Library visibility" options={[{ value: "all", label: "All visibility" }, { value: "internal", label: "Internal" }, { value: "project", label: "Project members" }, { value: "private", label: "Private" }]} />
           <ClusterButton unstyled type="button" className="library-clear-filters-v217" onClick={clearFilters} disabled={!activeFilterCount}>Clear filters</ClusterButton>
+          <LibraryMediaFilters query={query} onQuery={setQuery} projectId={scopeProjectId} />
           {popularTags.length ? <div className="library-tag-shortcuts-v14" aria-label="Popular loaded tags"><span>Tags</span><LibraryTagFilterChips tags={popularTags} active={filters.tag} onPick={(tag) => setFilters((value) => ({ ...value, tag: value.tag === tag ? "" : tag }))} /></div> : null}
         </>
         </div> : null}
@@ -2246,7 +2307,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
           </div>
           {pagination.hasMore && !loading ? <div ref={loadMoreSentinelRef} className="library-load-sentinel-v10" aria-live="polite"><span>{loadingMore ? "Loading more…" : "More items load as you scroll"}</span><ClusterButton unstyled type="button" className="library-load-more-v217" disabled={loadingMore} onClick={() => void loadWorkspace(false)}>{loadingMore ? "Loading…" : "Load more now"}</ClusterButton></div> : null}
         </main>}
-        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={openLibraryItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} onOpenCollection={(id) => { const collection = collections.find((entry) => entry.id === id); if (collection) openCollection(collection); }} />} />
+        detail={<LibraryInspector item={activeItem} projects={projects} users={users} currentUser={currentUser} onSaved={handleSaved} onMove={(item) => setMoveTargets([item])} onOpenFolder={(id) => { setFolderId(id); setActiveItem(null); setActiveId(null); }} onExpand={openLibraryItem} onManageFolder={(item) => setFolderManager({ folder: item, section: "overview" })} favorite={Boolean(activeItem && favoriteIds.has(activeItem.id))} onToggleFavorite={(item) => void toggleFavorite(item)} onClose={libraryDetailHistory.closeDetail} onSearch={(next) => { setPictureQuery(null); setSearchMode("text"); setQuery(next); }} onOpenCollection={(id) => { const collection = collections.find((entry) => entry.id === id); if (collection) openCollection(collection); }} />} />
     </ClusterResizableRail>
     <LibraryViewerModal
       item={viewerItem}
