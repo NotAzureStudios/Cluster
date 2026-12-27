@@ -63,7 +63,11 @@ for (const [url, expected] of PHOTOS) {
   console.log("tags", name, tags.map(({ tag, score }) => `${tag} ${score.toFixed(2)}`).join(", "));
   if (expected.length && !tags.some(({ tag }) => expected.includes(tag))) missed.push(name);
   photos.push({ name, vector, bytes });
+}for (const words of ["cat", "coffee", "rocket launch", "green circuit board", "old church", "orange fruit", "squirrel eating", "los angeles", "invoice", "meeting notes", "trailer", "environment art", "budget 2026", "sarah", "patch notes"]) {
+  const vector = await runtime.embedText(words);
+  console.log("words", words, "|", photos.map((photo) => ({ name: photo.name, score: dot(vector, photo.vector) })).sort((a, b) => b.score - a.score).slice(0, 4).map(({ name, score }) => `${name} ${score.toFixed(3)}`).join(", "));
 }
+
 const drawing = async (name: string, svg: string) => {
   const { vector } = await runtime.embedImage(await sharp(Buffer.from(svg)).png().toBuffer());
   console.log("tags", name, pickAutoTags(vector, tagVectors).map(({ tag, score }) => `${tag} ${score.toFixed(2)}`).join(", "));

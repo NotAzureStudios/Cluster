@@ -127,7 +127,7 @@ async function loadVectors(runtime: PictureEmbeddingRuntime) {
   for (const prompt of prompts) vectors.push(await runtime.embedText(prompt));
   const all = new Float32Array(TAG_COUNT * dimensions);
   vectors.forEach((vector, index) => all.set(vector, index * dimensions));
-  await fs.writeFile(`${file}.partial`, Buffer.from(all.buffer), { mode: 0o640 });
-  await fs.rename(`${file}.partial`, file);
+  // Only saves time after a restart, so failing to save it changes nothing.
+  await fs.writeFile(`${file}.partial`, Buffer.from(all.buffer), { mode: 0o640 }).then(() => fs.rename(`${file}.partial`, file)).catch(() => undefined);
   return vectors;
 }
