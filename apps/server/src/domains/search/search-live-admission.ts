@@ -7,6 +7,27 @@ import type { SearchIndexItem } from "./search-index-types.js";
  * not leak its previous title/description or send the user to a wrong destination.
  * All checks are request-local, bounded to the current Search admission batch.
  */
+/** The user-row fields a People result is built from: names, contact details and privacy choices. */
+export const PERSON_ADMISSION_FIELDS = ["displayName", "preferredName", "username", "email", "phoneNumber", "avatarUrl", "accountType", "hideLocation"] as const;
+/** Profile privacy switches kept in preferences; the rest of preferences (theme, toolbar, ...) never shows in Search. */
+export const PERSON_ADMISSION_PREFERENCES = ["profileShowEmail", "profileShowPhone", "profileShowTimezone", "profileShowStatus"] as const;
+const PERSON_ADMISSION_SELECT = Object.fromEntries([["id", true], ["archived", true], ["preferences", true], ...PERSON_ADMISSION_FIELDS.map((field) => [field, true])]);
+
+function privacyChoices(value: unknown) {
+  let parsed: any = value;
+  if (typeof value === "string") { try { parsed = JSON.parse(value); } catch { parsed = null; } }
+  const record = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  return PERSON_ADMISSION_PREFERENCES.map((key) => record[key] ?? null);
+}
+
+/** Same person as indexed: nothing their result shows has changed. updatedAt alone moves with every sign-in and presence heartbeat. */
+export function samePerson(item: SearchIndexItem, row: any) {
+  if (!row || !item.raw) return false;
+  if (!PERSON_ADMISSION_FIELDS.every((field) => (item.raw[field] ?? null) === (row[field] ?? null))) return false;
+  const indexed = privacyChoices(item.raw.preferences), live = privacyChoices(row.preferences);
+  return indexed.every((value, index) => value === live[index]);
+}
+
 export function createSearchLiveAdmission(prisma: any) {
   const decisions = new Map<string, boolean>();
   const keyOf = (item: SearchIndexItem) => `${item.kind}:${item.resource?.kind || ""}:${item.id}`;
@@ -132,7 +153,7 @@ export function createSearchLiveAdmission(prisma: any) {
           rows = await prisma.activityEvent.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true, boardId: true, cardId: true, createdAt: true, title: true, message: true } });
           break;
         case "person":
-          rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, archived: true, updatedAt: true } });
+          rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: PERSON_ADMISSION_SELECT });
           break;
         case "packet":
           rows = await prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: ids } }, select: { libraryFolderId: true, updatedAt: true, libraryFolder: { select: { status: true, updatedAt: true } } } });
@@ -150,7 +171,9 @@ export function createSearchLiveAdmission(prisma: any) {
       for (const item of candidates) {
         const row = byId.get(group === "source_commit" ? String(item.raw?.id || "") :
           group === "whiteboard" ? String(item.whiteboardId || item.id) : String(item.id));
-        let accepted = unchanged(item, row, group === "policy" ? row?.versions?.[0]?.updatedAt || row?.updatedAt :
+        // Signing in, presence and open pages stamp a user's updatedAt every
+        // few seconds, so a person is checked on what their result shows.
+        let accepted = group === "person" ? samePerson(item, row) : unchanged(item, row, group === "policy" ? row?.versions?.[0]?.updatedAt || row?.updatedAt :
           ["comment", "activity"].includes(group) ? row?.createdAt : row?.updatedAt);
         if (item.projectId && group !== "project") {
           const scope = scopes.get(String(item.projectId));

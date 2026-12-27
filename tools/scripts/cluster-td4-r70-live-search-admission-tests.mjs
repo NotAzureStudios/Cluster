@@ -192,6 +192,26 @@ await check('parent Project admission uses one batched lookup for mixed kinds', 
   assert.equal(hits.every(hit=>h.admission.admit(hit)),true);
 });
 const route = readFileSync('apps/server/src/domains/search/search-routes.ts','utf8');
+const PERSON = { id: 'u1', archived: false, updatedAt: TIME, displayName: 'Ada Park', preferredName: null, username: 'ada', email: 'ada@example.test', phoneNumber: null, avatarUrl: null, accountType: 'employee', hideLocation: false, preferences: '{"profileShowEmail":true,"theme":"dark"}' };
+const personHit = () => item('person', 'u1', { projectId: undefined, projectUpdatedAt: undefined, raw: { ...PERSON } });
+await check('a Person stays in Search while presence stamps their updatedAt', async () => {
+  const h = harness({ user: [{ ...PERSON, updatedAt: AFTER, preferences: '{"profileShowEmail":true,"theme":"light"}' }] });
+  const hit = personHit(); await h.admission.prepareBatch([hit]); assert.equal(h.admission.admit(hit), true);
+});
+await check('renamed Person is fenced until the index catches up', async () => {
+  const h = harness({ user: [{ ...PERSON, updatedAt: AFTER, displayName: 'Ada Kim' }] });
+  const hit = personHit(); await h.admission.prepareBatch([hit]); assert.equal(h.admission.admit(hit), false);
+});
+await check('hiding an email takes a Person result down until reindexed', async () => {
+  const h = harness({ user: [{ ...PERSON, preferences: '{"profileShowEmail":false}' }] });
+  const hit = personHit(); await h.admission.prepareBatch([hit]); assert.equal(h.admission.admit(hit), false);
+});
+await check('archived or missing Person is denied', async () => {
+  const archived = harness({ user: [{ ...PERSON, archived: true }] });
+  const a = personHit(); await archived.admission.prepareBatch([a]); assert.equal(archived.admission.admit(a), false);
+  const missing = harness({ user: [] });
+  const m = personHit(); await missing.admission.prepareBatch([m]); assert.equal(missing.admission.admit(m), false);
+});
 await check('Search route runs live admission before sensitive ACL and result publication', () => {
   assert.match(route,/createSearchLiveAdmission\(deps\.prisma\)/);
   assert.match(route,/liveAdmission\.prepareBatch\(items\)/);

@@ -165,8 +165,19 @@ mark[data-color="gray"] { background: rgba(142, 142, 147, .28); }
 .note-remote-caret > span { position: absolute; bottom: 100%; left: -2px; padding: 1px 5px; border-radius: 4px 4px 4px 0; background: var(--caret); color: #fff; font-family: var(--cluster-font-family, inherit); font-size: 11px; font-weight: 600; line-height: 1.4; white-space: nowrap; opacity: .92; user-select: none; }
 .note-remote-selection { border-radius: 2px; }
 
-/* Printing: the page alone, on white. */
+/* Page breaks while writing: a strip of desk between sheets, where the print breaks. */
+.note-page-gap { position: relative; display: block; margin: 0; padding: 0; list-style: none; pointer-events: none; user-select: none; }
+.note-page-gap::before { content: ""; position: absolute; top: var(--gap-top); left: calc(-1 * var(--gap-left)); width: 816px; height: 24px; background: var(--note-desk); box-shadow: inset 0 7px 8px -7px rgb(0 0 0 / .32), inset 0 -7px 8px -7px rgb(0 0 0 / .22); }
+/* Full screen has no desk, so a page ends at a faint line. */
+.pj-notes__doc[data-full] .note-page-gap::before { top: calc(var(--gap-top) + 11px); height: 0; background: none; box-shadow: none; border-top: 1px dashed color-mix(in srgb, var(--text) 16%, transparent); }
+
+/* Printing: the page alone, on white, with the margins the page has on screen so it breaks in the same places. */
+@page cluster-note { size: letter; margin: 0.75in 0.917in 1in; }
 @media print {
+  html.note-printing body { page: cluster-note; }
+  html.note-printing .note-page-gap { display: none !important; }
+  html.note-printing .pj-notes__live > :is(p, h1, h2, h3, pre, blockquote, figure, hr), html.note-printing .pj-notes__live li { break-inside: avoid; }
+  html.note-printing .pj-notes__live > :is(h1, h2, h3) { break-after: avoid; }
   html.note-printing body * { visibility: hidden !important; }
   html.note-printing .pj-notes__page, html.note-printing .pj-notes__page * { visibility: visible !important; }
   html.note-printing .pj-notes__page { position: absolute; top: 0; left: 0; width: 100%; min-height: 0; margin: 0; padding: 0; background: #fff; box-shadow: none; color: #000; zoom: 1; }

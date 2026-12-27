@@ -46,6 +46,7 @@ const routes=load('apps/server/src/domains/search/search-routes.ts',{
   // R70's live-record boundary is exercised independently with real admission tests.
   // This inherited fixture isolates the sensitive ACL projection contract.
   './search-live-admission.js':{createSearchLiveAdmission:()=>({prepareBatch:async()=>{},admit:()=>true})},
+  './search-contacts.js':{searchContacts:async()=>[]},
 });
 routes.registerSearchRoutes({
  app:{get:(url,fn)=>handlers.set(url,fn),post:()=>{}},prisma:db,

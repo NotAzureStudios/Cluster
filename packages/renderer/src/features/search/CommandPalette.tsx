@@ -603,7 +603,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         authoritativeMatch: true,
         remoteSelection: result,
         workContext: searchResultWorkContext(result),
-        score: (result.score || 0) + (currentProjectId && result.projectId === currentProjectId ? 72 : 0) + ((currentScreen === "timeline" && result.kind === "timeline") || (currentScreen === "calendar" && result.kind === "calendar") || (currentScreen === "library" && result.kind === "file") || (currentScreen === "people" && result.kind === "person") ? 36 : 0),
+        score: (result.score || 0) + (currentProjectId && result.projectId === currentProjectId ? 72 : 0) + ((currentScreen === "timeline" && result.kind === "timeline") || (currentScreen === "calendar" && result.kind === "calendar") || (currentScreen === "library" && result.kind === "file") || (currentScreen === "people" && result.kind === "person") || (currentScreen === "contacts" && result.kind === "contact") ? 36 : 0),
         action,
       }];
     });

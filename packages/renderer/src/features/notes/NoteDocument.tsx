@@ -29,6 +29,7 @@ import type { ClusterActionMenuItem } from "../../components/ClusterContextActio
 import { ShareButton } from "../sharing/ShareDialog";
 import { uploadToShare, useShareStream, type ShareRole } from "../sharing/share-client";
 import { useNoteFullscreen } from "./use-note-fullscreen";
+import { notePageCount, notePageSignature } from "./note-pages";
 import { NoteCommentList, NoteMargin, type CommentActions, type NoteCard } from "./NoteComments";
 import { outsideComments, studioComments, type NoteAnchor, type NoteThread } from "./note-comments";
 import "./notes.css";
@@ -788,6 +789,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   };
 
   const counts = editorState ? documentCounts(editorState.doc) : { words: 0, characters: 0 };
+  const pages = editorState ? notePageCount(editorState) : 1;
   const headings = editorState && outline ? documentOutline(editorState.doc) : [];
   const smaller = [...ZOOMS].reverse().find((value) => value < zoom - .001), larger = ZOOMS.find((value) => value > zoom + .001);
   /** The page as wide as the window, up to twice its size. */
@@ -918,7 +920,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
             <div ref={host} className="pj-notes__editor-host" hidden={Boolean(preview)} />
           </>}
         </div>
-        {!preview && !railOpen && !(full && !pendingAnchor) && (openCards.length || pendingAnchor) ? <div ref={margin} className="pj-notes__margin"><NoteMargin cards={openCards} active={activeCard} onActive={(key) => setActiveCard(key)} draft={pendingAnchor} onDraftDone={endDraft} tops={() => { const tops = cardTops(); return tops; }} measure={`${zoom}|${full}|${outline}|${body.current.length}|${editorState?.doc.content.size}`} people={people} actions={commentActions} canSettle={canEdit} canResolveAll={canEdit || !outside} /></div> : null}
+        {!preview && !railOpen && !(full && !pendingAnchor) && (openCards.length || pendingAnchor) ? <div ref={margin} className="pj-notes__margin"><NoteMargin cards={openCards} active={activeCard} onActive={(key) => setActiveCard(key)} draft={pendingAnchor} onDraftDone={endDraft} tops={() => { const tops = cardTops(); return tops; }} measure={`${zoom}|${full}|${outline}|${body.current.length}|${editorState?.doc.content.size}|${editorState ? notePageSignature(editorState) : ""}`} people={people} actions={commentActions} canSettle={canEdit} canResolveAll={canEdit || !outside} /></div> : null}
       </div>
       <aside className="pj-notes__rail" hidden={!side} aria-label={side === "history" ? "Version history" : "Comments"}>
         {side === "history" ? <div className="pj-notes__history">
@@ -939,6 +941,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       <span>{counts.words.toLocaleString()} word{counts.words === 1 ? "" : "s"}</span>
       <span>{counts.characters.toLocaleString()} characters</span>
       <span>{Math.max(1, Math.round(counts.words / 200))} min read</span>
+      {pages > 1 ? <span>{pages} pages</span> : null}
       <span className="pj-notes__zoom">
         <button type="button" aria-label="Zoom out" disabled={!smaller} onClick={() => changeZoom(smaller || zoom)}><LibraryIcon set="tabler" name="minus" /></button>
         <button type="button" className="pj-notes__zoom-value" title="Reset zoom" onClick={() => changeZoom(1)}>{Math.round(zoom * 100)}%</button>
