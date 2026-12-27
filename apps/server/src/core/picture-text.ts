@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import sharp from "sharp";
+import type { PictureTextLine } from "@cluster/shared";
 import { pictureSearchDeviceOrder, type PictureSearchDevice } from "./picture-embedding-runtime.js";
 
 // Reads the text in a picture with PaddleOCR's PP-OCRv4 models: one finds the
@@ -9,7 +10,7 @@ import { pictureSearchDeviceOrder, type PictureSearchDevice } from "./picture-em
 // downloads. They run where picture search does: DirectML, CUDA or the CPU.
 
 /** Raise this when reading improves, and every picture is read again. */
-export const PICTURE_TEXT_VERSION = 1;
+export const PICTURE_TEXT_VERSION = 2;
 export const MAX_PICTURE_TEXT = 20_000;
 
 const MAX_SIDE = 3840;
@@ -30,6 +31,7 @@ type Ort = typeof import("onnxruntime-node");
 type Session = import("onnxruntime-node").InferenceSession;
 type Picture = { data: Buffer; width: number; height: number };
 type Box = { left: number; top: number; right: number; bottom: number };
+type Reading = { text: string; score: number; turn: PictureTextLine["turn"]; at: number[] };
 type Models = { ort: Ort; find: Session; read: Session; characters: string[]; device: PictureSearchDevice };
 
 export function pictureTextEnabled(env: NodeJS.ProcessEnv = process.env) {
@@ -144,27 +146,38 @@ async function findLines({ ort, find }: Models, picture: Picture) {
 
 /** The best guess at each step, with repeats and gaps removed. */
 export function decodeLine(scores: ArrayLike<number>, steps: number, classes: number, offset: number, characters: string[]) {
-  let text = ""; let last = 0; let sum = 0; let count = 0;
+  const found: Array<{ character: string; middle: number }> = []; let last = 0; let sum = 0;
   for (let step = 0; step < steps; step += 1) {
     let best = 0; let bestScore = -1;
     for (let index = 0; index < classes; index += 1) { const score = scores[offset + step * classes + index]; if (score > bestScore) { bestScore = score; best = index; } }
-    if (best && best !== last) { text += characters[best - 1] ?? " "; sum += bestScore; count += 1; }
+    if (best && best !== last) { found.push({ character: characters[best - 1] ?? " ", middle: (step + 0.5) / steps }); sum += bestScore; }
     last = best;
   }
-  return { text: text.trim(), score: count ? sum / count : 0 };
+  return { text: found.map(({ character }) => character).join("").trim(), score: found.length ? sum / found.length : 0, found };
+}
+
+/** Where each word starts along its line, and where the last one ends, from 0 to 1. */
+export function wordStarts(found: Array<{ character: string; middle: number }>, width = 1) {
+  const place = (value: number) => Number(Math.max(0, Math.min(1, value / width)).toFixed(4));
+  const letters = found.flatMap(({ character }, index) => character.trim() ? [index] : []);
+  // A model step lands in the middle of its letter, so an edge is halfway to the letter beside it.
+  const half = (index: number, beside: number) => Math.abs((found[beside]?.character.trim() ? found[beside].middle : found[index].middle + width / (found.length + 1)) - found[index].middle) / 2;
+  const starts = letters.filter((index) => !found[index - 1]?.character.trim()).map((index) => place(found[index].middle - half(index, index + 1)));
+  const last = letters.at(-1);
+  return last === undefined ? [] : [...starts, place(found[last].middle + half(last, last - 1))];
 }
 
 async function readLines({ ort, read, characters }: Models, picture: Picture, boxes: Box[]) {
-  const texts = boxes.map(() => ({ text: "", score: 0 }));
+  const texts = boxes.map((): Reading => ({ text: "", score: 0, turn: 0, at: [] }));
   const crops = (await Promise.all(boxes.map(async (box, index) => {
     const width = box.right - box.left; const height = box.bottom - box.top;
     const upright = height <= width * 1.5;
     const scaled = Math.max(8, Math.min(MAX_LINE_WIDTH, Math.round(LINE_HEIGHT * (upright ? width / height : height / width))));
     // Text on its side can run up or down, so it's read both ways and the surer one is kept.
-    return Promise.all((upright ? [0] : [90, 270]).map(async (turn) => {
+    return Promise.all((upright ? [0 as const] : [90 as const, 270 as const]).map(async (turn) => {
       let line = sharp(picture.data, { raw: { width: picture.width, height: picture.height, channels: 3 } }).extract({ left: box.left, top: box.top, width, height });
       if (turn) line = sharp(await line.rotate(turn).png().toBuffer()).removeAlpha();
-      return { index, width: scaled, slot: roundUp(scaled, LINE_STEP), data: await line.resize(scaled, LINE_HEIGHT, { fit: "fill" }).toColourspace("srgb").raw().toBuffer() };
+      return { index, turn, width: scaled, slot: roundUp(scaled, LINE_STEP), data: await line.resize(scaled, LINE_HEIGHT, { fit: "fill" }).toColourspace("srgb").raw().toBuffer() };
     }));
   }))).flat();
   crops.sort((a, b) => a.slot - b.slot);
@@ -182,16 +195,16 @@ async function readLines({ ort, read, characters }: Models, picture: Picture, bo
     const result = (await read.run({ [read.inputNames[0]]: new ort.Tensor("float32", input, [batch.length, 3, LINE_HEIGHT, slot]) }))[read.outputNames[0]];
     const [, steps, classes] = result.dims;
     batch.forEach((crop, row) => {
-      const { text, score } = decodeLine(result.data as Float32Array, steps, classes, row * steps * classes, characters);
+      const { text, score, found } = decodeLine(result.data as Float32Array, steps, classes, row * steps * classes, characters);
       // A lone letter is nearly always an icon or a smudge.
-      if (score >= MIN_LINE_SCORE && score > texts[crop.index].score && (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 2) texts[crop.index] = { text, score };
+      if (score >= MIN_LINE_SCORE && score > texts[crop.index].score && (text.match(/[\p{L}\p{N}]/gu)?.length || 0) >= 2) texts[crop.index] = { text, score, turn: crop.turn, at: wordStarts(found, crop.width / slot) };
     });
   }
-  return texts.map(({ text }) => text);
+  return texts;
 }
 
-/** The text in a picture, line by line, or "" when there's none. Throws "unreadable" for a file that isn't a picture. */
-export async function readPictureText(source: string | Buffer): Promise<{ text: string; device: PictureSearchDevice }> {
+/** The text in a picture, line by line, and where each line is. "" when there's none. Throws "unreadable" for a file that isn't a picture. */
+export async function readPictureText(source: string | Buffer): Promise<{ text: string; lines: PictureTextLine[]; device: PictureSearchDevice }> {
   const { data, info } = await sharp(source, { limitInputPixels: 160_000_000, failOn: "none", animated: false }).rotate()
     .resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true })
     .catch(() => { throw Object.assign(new Error("The picture could not be read."), { code: "PICTURE_UNREADABLE" }); });
@@ -200,10 +213,16 @@ export async function readPictureText(source: string | Buffer): Promise<{ text: 
   const work = async () => {
     const loaded = await models();
     const rows = readingOrder(await findLines(loaded, picture));
-    const texts = await readLines(loaded, picture, rows.flat());
+    const boxes = rows.flat();
+    const texts = await readLines(loaded, picture, boxes);
     let at = 0;
-    const lines = rows.map((row) => row.map(() => texts[at++]).filter(Boolean).join("  ")).filter(Boolean);
-    return { text: lines.join("\n").slice(0, MAX_PICTURE_TEXT), device: loaded.device };
+    const text = rows.map((row) => row.map(() => texts[at++].text).filter(Boolean).join("  ")).filter(Boolean).join("\n");
+    const part = (value: number, whole: number) => Number((value / whole).toFixed(5));
+    const lines = boxes.flatMap((box, index): PictureTextLine[] => texts[index].text ? [{
+      text: texts[index].text.split(/\s+/).join(" "), turn: texts[index].turn, at: texts[index].at,
+      x: part(box.left, picture.width), y: part(box.top, picture.height), width: part(box.right - box.left, picture.width), height: part(box.bottom - box.top, picture.height),
+    }] : []);
+    return { text: text.slice(0, MAX_PICTURE_TEXT), lines, device: loaded.device };
   };
   return exclusive(async () => {
     try { return await work(); }

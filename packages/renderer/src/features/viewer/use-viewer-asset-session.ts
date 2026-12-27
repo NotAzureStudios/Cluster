@@ -55,7 +55,8 @@ async function loadRemoteSession(locator: Exclude<ViewableResourceLocator, { pro
     return { resource: payload.resource, capabilities: BASIC_VIEW_CAPABILITIES, metadata: null, review: null };
   }
   const payload = await api<{ resource: ViewableResource }>(`/api/library/${encodeURIComponent(locator.itemId)}/viewable-resource`, { signal });
-  return { resource: payload.resource, capabilities: BASIC_VIEW_CAPABILITIES, metadata: null, review: null };
+  // Whoever can open a Library file can download it, so its text can be copied too.
+  return { resource: payload.resource, capabilities: { ...BASIC_VIEW_CAPABILITIES, copyText: true }, metadata: null, review: null };
 }
 
 function stateForResource(resource: ViewableResource): ViewerShellState {

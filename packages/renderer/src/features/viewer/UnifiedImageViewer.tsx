@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
 import { runtimeStyle } from "../../core/runtime-style";
+import { ImageTextLayer, usePictureText } from "./ImageTextLayer";
 import { ViewerOverlayLayer } from "./ViewerOverlayLayer";
 import { ViewerShell } from "./ViewerShell";
 import { ViewerState } from "./ViewerState";
@@ -93,6 +94,7 @@ function ImageAdapter({
   rotation,
   pan,
   annotationMode,
+  selectText,
   draft,
   onZoomChange,
   onViewModeChange,
@@ -112,6 +114,7 @@ function ImageAdapter({
   rotation: number;
   pan: { x: number; y: number };
   annotationMode: boolean;
+  selectText: boolean;
   draft: DraftAnnotation | null;
   onZoomChange: (value: number) => void;
   onViewModeChange: (mode: ImageViewMode) => void;
@@ -123,6 +126,8 @@ function ImageAdapter({
 }) {
   const loaded = useViewerResourceBlob(session.resource, IMAGE_DERIVATIVE_KINDS, "image/*");
   const compareLoaded = useViewerResourceBlob(compareSession?.resource || session.resource, IMAGE_DERIVATIVE_KINDS, "image/*", Boolean(compareSession));
+  const locator = session.resource.source.locator;
+  const textLines = usePictureText(selectText && locator.provider === "library_item" && session.capabilities.copyText && !compareSession ? locator.itemId : null);
   const hostRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -183,26 +188,31 @@ function ImageAdapter({
     return () => observer.disconnect();
   }, [loaded.objectUrl]);
 
-  const pointFromEvent = useCallback((event: ReactPointerEvent<HTMLDivElement>): { normalized: NormalizedPoint; pixel: { x: number; y: number } } | null => {
-    const image = imageRef.current;
+  // In picture pixels, and outside the picture too.
+  const imagePoint = useCallback((clientX: number, clientY: number) => {
     const host = hostRef.current;
-    if (!image || !host || !naturalSize.width || !naturalSize.height) return null;
+    if (!host || !naturalSize.width || !naturalSize.height) return null;
     const rect = host.getBoundingClientRect();
-    const dx = event.clientX - (rect.left + rect.width / 2) - pan.x;
-    const dy = event.clientY - (rect.top + rect.height / 2) - pan.y;
+    const dx = clientX - (rect.left + rect.width / 2) - pan.x;
+    const dy = clientY - (rect.top + rect.height / 2) - pan.y;
     const radians = -(rotation * Math.PI) / 180;
     const cos = Math.cos(radians);
     const sin = Math.sin(radians);
-    const unrotatedX = (dx * cos - dy * sin) / activeScale;
-    const unrotatedY = (dx * sin + dy * cos) / activeScale;
-    const imageX = unrotatedX + naturalSize.width / 2;
-    const imageY = unrotatedY + naturalSize.height / 2;
+    return { x: (dx * cos - dy * sin) / activeScale + naturalSize.width / 2, y: (dx * sin + dy * cos) / activeScale + naturalSize.height / 2 };
+  }, [activeScale, naturalSize.height, naturalSize.width, pan.x, pan.y, rotation]);
+  const imagePointRef = useRef(imagePoint);
+  imagePointRef.current = imagePoint;
+
+  const pointFromEvent = useCallback((event: ReactPointerEvent<HTMLDivElement>): { normalized: NormalizedPoint; pixel: { x: number; y: number } } | null => {
+    const point = imagePoint(event.clientX, event.clientY);
+    if (!point) return null;
+    const { x: imageX, y: imageY } = point;
     if (imageX < 0 || imageY < 0 || imageX >= naturalSize.width || imageY >= naturalSize.height) return null;
     return {
       normalized: { x: normalizePoint(imageX / naturalSize.width), y: normalizePoint(imageY / naturalSize.height) },
       pixel: { x: Math.floor(imageX), y: Math.floor(imageY) },
     };
-  }, [activeScale, naturalSize.height, naturalSize.width, pan.x, pan.y, rotation]);
+  }, [imagePoint, naturalSize.height, naturalSize.width]);
 
   const inspectPixel = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const mapped = pointFromEvent(event);
@@ -234,6 +244,9 @@ function ImageAdapter({
       onDraftChange({ point: mapped.normalized });
       return;
     }
+    // A drag that starts on text selects it. Anywhere else it moves the picture.
+    if (event.pointerType !== "touch" && (event.target as Element).closest(".cluster-image-text")) return;
+    window.getSelection()?.removeAllRanges();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { kind: "pan", startX: event.clientX, startY: event.clientY, originX: pan.x, originY: pan.y };
   }, [annotationMode, onDraftChange, pan.x, pan.y, pointFromEvent, session.capabilities.annotate]);
@@ -320,6 +333,7 @@ function ImageAdapter({
       <div className="cluster-image-plane" style={runtimeStyle({ width: naturalSize.width || undefined, height: naturalSize.height || undefined, transform })}>
         <img ref={imageRef} src={loaded.objectUrl} alt={session.resource.source.title} draggable={false} onLoad={(event) => setNaturalSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
         {compareSession && compareLoaded.objectUrl ? <img className={`cluster-image-compare-layer compare-${comparison.mode}`} src={compareLoaded.objectUrl} alt={compareSession.resource.source.title} draggable={false} style={compareLayerStyle} /> : null}
+        {textLines.length && naturalSize.width && !annotationMode ? <ImageTextLayer lines={textLines} width={naturalSize.width} height={naturalSize.height} pointAt={imagePointRef} /> : null}
         {visibleOverlayIds.includes("image.guides") ? <div className="cluster-image-guide-overlay"><span /><span /></div> : null}
         {visibleOverlayIds.includes("image.safe_areas") ? <div className="cluster-image-safe-area"><span /></div> : null}
         {visibleOverlayIds.includes("review.annotations") || draft || annotationMode ? <div className="cluster-image-review-layer">
@@ -371,6 +385,7 @@ export function UnifiedImageViewer({
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [annotationMode, setAnnotationMode] = useState(false);
+  const [selectText, setSelectText] = useState(true);
   const [draft, setDraft] = useState<DraftAnnotation | null>(null);
   const [reviewFocus, setReviewFocus] = useState<ImageReviewFocus | null>(null);
   const mode = controlledMode || localMode;
@@ -384,8 +399,9 @@ export function UnifiedImageViewer({
     { id: "viewer.image.zoom_out", label: "Zoom out", icon: "zoom-out", shortcut: "-", priority: 25, group: "view", run: () => { setViewMode("custom"); setZoom((value) => clamp(value / 1.25, MIN_ZOOM, MAX_ZOOM)); } },
     { id: "viewer.image.rotate", label: "Rotate", description: "Rotate clockwise by 90 degrees.", icon: "rotate", shortcut: "r", priority: 30, group: "view", run: () => { setRotation((value) => (value + 90) % 360); resetPan(); } },
     { id: "viewer.image.reset", label: "Reset view", icon: "reset", shortcut: "0", priority: 40, group: "view", overflow: true, run: () => { setViewMode("fit"); setZoom(1); setRotation(0); resetPan(); } },
+    { id: "viewer.image.text", label: selectText ? "Stop selecting text" : "Select text", description: "Drag across words in the picture to select them, or always move the picture.", icon: "text", shortcut: "t", priority: 45, group: "view", overflow: true, requiredCapability: "copyText", visible: (context) => context.resource.source.locator.provider === "library_item", run: () => setSelectText((value) => !value) },
     { id: "viewer.image.annotate", label: annotationMode ? "Stop annotating" : "Add review note", icon: "comment", shortcut: "a", priority: 10, group: "review", requiredCapability: "annotate", visible: (context) => context.resource.source.locator.provider === "review_asset", run: () => { setAnnotationMode((value) => !value); setDraft(null); setMode("review"); } },
-  ], [annotationMode, resetPan, setMode]);
+  ], [annotationMode, resetPan, selectText, setMode]);
 
   return <ViewerShell
     assetSession={assetSession}
@@ -409,6 +425,7 @@ export function UnifiedImageViewer({
       rotation={rotation}
       pan={pan}
       annotationMode={annotationMode}
+      selectText={selectText}
       draft={draft}
       onZoomChange={setZoom}
       onViewModeChange={setViewMode}

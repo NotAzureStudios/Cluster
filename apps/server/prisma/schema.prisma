@@ -2947,6 +2947,7 @@ model LibraryMediaInfo {
     tagsVersion          Int       @default(0)
     pictureText          String?
     pictureTextSearch    String?
+    pictureLines         Json?
     textVersion          Int       @default(0)
     indexError           String?
     createdAt            DateTime  @default(now())

@@ -167,7 +167,8 @@ export function registerLibraryRoutes({
     parent: { select: { id: true, title: true, parentId: true } },
     folderPermissions: { select: { userId: true, access: true } },
     assetLock: { select: { ownerId: true, state: true, expiresAt: true, releasedAt: true } },
-    mediaInfo: true,
+    // The viewer asks for the lines by themselves.
+    mediaInfo: { omit: { pictureLines: true } },
     _count: { select: { children: true, versions: true, backlinks: true, favorites: true } }
   };
 

@@ -72,7 +72,7 @@ await check('media info table has a migration that matches the schema', () => {
   const schema = read('apps/server/prisma/schema.prisma');
   const model = schema.match(/model LibraryMediaInfo \{([\s\S]*?)\n\}/)[1];
   const columns = [...model.matchAll(/^\s+(\w+)\s+(?:String|Int|Float|DateTime)/gm)].map((match) => match[1]);
-  const sql = fs.readdirSync(path.join(root, 'apps/server/prisma/migrations')).filter((name) => /_library_(?:media_info|picture_text_and_frames)$/.test(name))
+  const sql = fs.readdirSync(path.join(root, 'apps/server/prisma/migrations')).filter((name) => /_library_(?:media_info|picture_text_and_frames|picture_lines)$/.test(name))
     .map((name) => read(`apps/server/prisma/migrations/${name}/migration.sql`)).join('\n');
   assert.ok(columns.length > 15);
   for (const column of columns) assert.ok(sql.includes(`"${column}"`), column);
@@ -117,6 +117,31 @@ await check('a video found by a scene has an address that opens it there', () =>
   for (const bad of ['#item/a/at/', '#item/a/at/-4', '#item/a/at/1e9', '#item/a/b']) assert.equal(address.exec(bad), null);
   assert.match(source, /\/at\/\$\{Number\(item\.matchSeconds\.toFixed\(2\)\)\}/);
   assert.match(read('packages/renderer/src/features/library/OpenItemPage.tsx'), /startSeconds=\{moment\}/);
+});
+const imageText = await import(pathToFileURL(path.join(root, 'packages/renderer/src/features/viewer/image-text.ts')).href);
+await check('text in a picture is selected by where it is', () => {
+  const lines = [
+    { text: 'Harbor Level', x: 0.1, y: 0.1, width: 0.4, height: 0.1, turn: 0, at: [0, 0.5, 1] },
+    { text: 'Build 42', x: 0.6, y: 0.1, width: 0.2, height: 0.1, turn: 0, at: [0, 0.7, 1] },
+    { text: 'Last saved', x: 0.1, y: 0.3, width: 0.4, height: 0.1, turn: 0, at: [0, 0.4, 1] },
+    { text: 'up', x: 0.9, y: 0.5, width: 0.05, height: 0.4, turn: 90, at: [0, 1] },
+    { text: 'down', x: 0.8, y: 0.5, width: 0.05, height: 0.4, turn: 270, at: [0, 1] },
+  ];
+  const spot = (x, y) => imageText.spotAt(lines, { width: 1000, height: 1000 }, { x, y }, (text) => text.length);
+  assert.deepEqual(spot(101, 150), { line: 0, word: 0, offset: 0 });
+  assert.deepEqual(spot(499, 150), { line: 0, word: 1, offset: 5 });
+  assert.deepEqual(spot(-500, 350), { line: 2, word: 0, offset: 0 }, 'past the edge is still the nearest line');
+  assert.deepEqual([spot(925, 899).offset, spot(925, 501).offset], [0, 2], 'text running up starts at the bottom');
+  assert.deepEqual([spot(825, 501).offset, spot(825, 899).offset], [0, 4], 'text running down starts at the top');
+  assert.equal(imageText.spotAt([], { width: 1, height: 1 }, { x: 0, y: 0 }, () => 1), null);
+  const between = (from, to) => imageText.textBetween(lines, { line: from[0], word: from[1], offset: from[2] }, { line: to[0], word: to[1], offset: to[2] });
+  assert.equal(between([0, 0, 3], [0, 1, 3]), 'bor Lev');
+  assert.equal(between([0, 1, 0], [2, 0, 4]), 'Level  Build 42\nLast', 'side by side stays on one line');
+});
+await check('picture text is served by itself, under the file\'s own access rules', () => {
+  const routes = read('apps/server/src/domains/library/library-picture-search.ts');
+  assert.match(routes, /"\/api\/library\/:id\/picture-text"[\s\S]{0,420}findAccessibleItem\(request, reply, id\)[\s\S]{0,40}if \(!access\) return/);
+  assert.match(read('apps/server/src/domains/library/library-routes.ts'), /mediaInfo: \{ omit: \{ pictureLines: true \} \}/);
 });
 await check('time of day runs past midnight', () => {
   const night = query.parseTimeOfDay('night');

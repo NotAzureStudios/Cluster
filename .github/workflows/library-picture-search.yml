@@ -10,6 +10,7 @@ on:
       - 'apps/server/src/core/media-info.ts'
       - 'apps/server/src/core/picture-text.ts'
       - 'apps/server/src/core/video-frames.ts'
+      - 'packages/renderer/src/features/viewer/image-text.ts'
       - 'apps/server/src/core/place-lookup.ts'
       - 'packages/shared/src/media-query.ts'
       - 'apps/server/src/domains/library/library-picture-search.ts'
