@@ -350,6 +350,8 @@ struct LibraryItem: Decodable, Identifiable, Hashable {
     let revision: Int?
     let folderColor: String?
     let folderIcon: String?
+    /// In picture search results: the moment of a video that matched.
+    var matchSeconds: Double? = nil
 
     var isFolder: Bool { type == "folder" }
     var fileName: String {

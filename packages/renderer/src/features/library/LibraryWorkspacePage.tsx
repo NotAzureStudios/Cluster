@@ -885,12 +885,14 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     window.addEventListener("pointerup", up);
   }
 
+  // The inspector and viewer hold full details, which don't say where a search matched. The list does.
+  const momentIn = (item: LibraryItem | null) => items.find((entry) => entry.id === item?.id)?.matchSeconds;
   function openLibraryItem(item: LibraryItem) {
     // A folder opens in the folder view, from any section (Projects, Recent, a collection…).
     if (item.type === "folder") { libraryDetailHistory.closeDetail(); setLibrarySection("folder"); setActiveCollection(null); setFolderId(item.id); setActiveId(null); setActiveItem(null); setSelectedIds(new Set()); return; }
     if (isWebLink(item)) { window.open(String(item.externalUrl), "_blank", "noopener,noreferrer"); return; }
     // Everything else gets a tab of its own, so the Library stays where you left it.
-    if (openItemInNewTab(item)) return;
+    if (openItemInNewTab({ ...item, matchSeconds: momentIn(item) })) return;
     if (item.type === "note") { setNoteOpenId(item.id); return; }
     if (item.type === "deck") { setDeckOpenId(item.id); return; }
     if (item.type === "palette") { setPaletteOpenId(item.id); return; }
@@ -2342,6 +2344,7 @@ export default function LibraryWorkspacePage({ projects, currentUser, initialFol
     </ClusterResizableRail>
     <LibraryViewerModal
       item={viewerItem}
+      startSeconds={momentIn(viewerItem)}
       items={viewerSequence}
       onSelect={setViewerItem}
       onClose={() => setViewerItem(null)}

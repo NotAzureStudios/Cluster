@@ -43,6 +43,31 @@ final class FeatureTests: XCTestCase {
         XCTAssertNil(FormLogic.missing(fields, ["kit": .list(["Laptop"])]))
     }
 
+    func testMediaQuery() throws {
+        XCTAssertEqual(MediaQuery.value("place", in: "beach near:\u{201C}santa monica\u{201D} taken:2026"), "santa monica")
+        XCTAssertEqual(MediaQuery.words("red car taken:2025 near:\"new york\" https://example.com"), "red car https://example.com")
+        XCTAssertEqual(MediaQuery.setting("taken", to: "last month", in: "red date:2025 car"), "red car taken:\"last month\"")
+        XCTAssertEqual(MediaQuery.setting("taken", to: "", in: "red date:2025 car"), "red car")
+        XCTAssertEqual(MediaQuery.setting("time", to: "night", in: ""), "time:night")
+        let facets = try decode("""
+        {"ok":true,"years":[{"value":"2026","count":3}],"places":[{"value":"Paris, France","count":2},{"value":"Paris, Texas, United States","count":1}],"cameras":[],"tags":[]}
+        """, as: MediaFacets.self)
+        XCTAssertEqual(facets.towns.map(\.value), ["Paris"])
+        let page = try decode("""
+        {"items":[{"id":"v","title":"Clip","type":"file","mimeGroup":"video","matchSeconds":10.4}],"pagination":{"cursor":null,"hasMore":false}}
+        """, as: LibraryPage.self)
+        XCTAssertEqual(page.items[0].matchSeconds, 10.4)
+    }
+
+    func testPictureForSearch() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let large = UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 1000), format: format).image { $0.fill(CGRect(x: 0, y: 0, width: 2000, height: 1000)) }
+        let picture = try XCTUnwrap(LibraryPicture(large))
+        XCTAssertEqual(picture.image?.size, CGSize(width: 1024, height: 512))
+        XCTAssertTrue(picture.data?.hasPrefix("data:image/jpeg;base64,") == true)
+    }
+
     func testPackets() throws {
         let list = try decode("""
         {"root":{"id":"r"},"packets":[{"id":"p1","title":"Audit Packet","description":null,"type":"folder",

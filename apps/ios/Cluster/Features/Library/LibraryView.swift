@@ -15,7 +15,7 @@ struct LibraryView: View {
 }
 
 /// One folder: subfolders, then files, newest first. Search covers the whole
-/// Library. Files open in Quick Look; videos stream.
+/// Library, by words, filters or a picture. Files open in Quick Look; videos stream.
 struct LibraryFolderView: View {
     @Environment(AppModel.self) private var model
     let folderId: String?
@@ -43,12 +43,18 @@ struct LibraryFolderView: View {
     @State private var trashing: (item: LibraryItem, preview: LibraryActions.TrashPreview?)?
     /// Packets waiting on you, or nil when Packets is off for you.
     @State private var packets: Int?
+    @State private var picture: LibraryPicture?
+    @State private var facets: MediaFacets?
+    @State private var searchingPhotos = false
+    @State private var searchingCamera = false
 
     var body: some View {
-        Loader(load: load) { items, reload in
+        Loader(load: load) { results, reload in
+            let items = results.items
             List {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-                if folderId == nil, query.isEmpty {
+                if let picture { Section { LibraryPictureRow(picture: picture) { search(with: nil) } } }
+                if folderId == nil, query.isEmpty, picture == nil {
                     Section {
                         if let packets {
                             RouteLink(value: Route.packets) {
@@ -62,7 +68,7 @@ struct LibraryFolderView: View {
                         RouteLink(value: Route.inventory) { Label("Inventory", systemImage: "camera.on.rectangle") }
                     }
                 }
-                if items.isEmpty { EmptyNote(text: query.isEmpty ? "This folder is empty" : "No matches") }
+                if items.isEmpty { EmptyNote(text: query.isEmpty && picture == nil ? "This folder is empty" : "No matches") }
                 let folders = items.filter(\.isFolder)
                 let files = items.filter { !$0.isFolder }
                 if !folders.isEmpty {
@@ -73,24 +79,15 @@ struct LibraryFolderView: View {
                         }
                     }
                 }
-                if !files.isEmpty {
-                    Section {
-                        ForEach(files) { item in
-                            Button { open(item) } label: {
-                                LibraryRow(item: item, busy: opening == item.id)
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu { manageMenu(item) }
-                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { askTrash(item) } }
-                        }
-                    }
-                }
+                if !files.isEmpty { Section { fileRows(files) } }
+                if !results.alike.isEmpty { Section("Pictures that show this") { fileRows(results.alike) } }
             }
             .searchable(text: $query, prompt: "Search the Library")
             .onSubmit(of: .search) { reloadToken += 1 }
             .onChange(of: query) { _, value in if value.isEmpty { reloadToken += 1 } }
             .task(id: reloadToken) { if reloadToken > 0 { await reload() } }
             .task {
+                facets = try? await model.client.get("/api/library/media-facets", as: MediaFacets.self)
                 guard folderId == nil else { return }
                 packets = (try? await model.client.get("/api/packets", as: PacketList.self))?.packets.filter(\.needsAction).count
             }
@@ -114,7 +111,13 @@ struct LibraryFolderView: View {
             }
         }
         .navigationTitle(title)
+        .modifier(LibraryPicturePicking(showingPhotos: $searchingPhotos, showingCamera: $searchingCamera) { picked in
+            if let picked { search(with: picked) } else { error = "That picture couldn't be read." }
+        })
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                LibrarySearchMenu(query: $query, facets: facets, changed: { reloadToken += 1 }, photos: { searchingPhotos = true }, camera: { searchingCamera = true })
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Photos and videos", systemImage: "photo.on.rectangle") { showingPhotos = true }
@@ -177,19 +180,72 @@ struct LibraryFolderView: View {
         .animation(.snappy, value: upload == nil)
     }
 
-    private func load() async throws -> [LibraryItem] {
+    @ViewBuilder
+    private func fileRows(_ files: [LibraryItem]) -> some View {
+        ForEach(files) { item in
+            Button { open(item) } label: {
+                LibraryRow(item: item, busy: opening == item.id)
+            }
+            .buttonStyle(.plain)
+            .contextMenu { manageMenu(item) }
+            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { askTrash(item) } }
+        }
+    }
+
+    private func search(with picture: LibraryPicture?) {
+        self.picture = picture
+        error = nil
+        if picture != nil { query = "" }
+        reloadToken += 1
+    }
+
+    private func load() async throws -> LibraryResults {
         var parameters = ["section": "folder", "includeContext": "0", "sort": "updated-desc", "limit": "200", "status": "active"]
-        if let term = query.nonEmpty {
+        if let picture { return await matches(picture, parameters) }
+        if let term = MediaQuery.plain(query).nonEmpty {
             parameters["scope"] = "all"
             parameters["q"] = term
         } else {
             parameters["scope"] = "folder"
             parameters["parentId"] = folderId ?? "root"
         }
+        let page = try await model.client.get("/api/library/workspace?\(Self.encoded(parameters))", as: LibraryPage.self)
+        let items = page.items.sorted { a, b in a.isFolder != b.isFolder ? a.isFolder : (a.updatedAt ?? .distantPast) > (b.updatedAt ?? .distantPast) }
+        guard MediaQuery.words(query).count >= 3 else { return LibraryResults(items: items) }
+        // Extra to the real matches, so any failure just leaves them out.
+        parameters["limit"] = "24"
+        parameters["sure"] = "1"
+        let known = Set(items.map(\.id))
+        let alike = (try? await model.client.get("/api/library/picture-search?\(Self.encoded(parameters))", as: LibraryPage.self))?.items ?? []
+        return LibraryResults(items: items, alike: alike.filter { !known.contains($0.id) })
+    }
+
+    /// Best match first, as the server ranked them.
+    private func matches(_ picture: LibraryPicture, _ base: [String: String]) async -> LibraryResults {
+        var parameters = base
+        parameters["scope"] = "all"
+        parameters["limit"] = "80"
+        if let term = MediaQuery.plain(query).nonEmpty { parameters["q"] = term }
+        do {
+            let page: LibraryPage
+            if let data = picture.data {
+                page = try await model.client.call("POST", "/api/library/picture-search", parameters.merging(["picture": data]) { _, new in new }, as: LibraryPage.self)
+            } else {
+                parameters["similarTo"] = picture.itemId
+                page = try await model.client.get("/api/library/picture-search?\(Self.encoded(parameters))", as: LibraryPage.self)
+            }
+            error = nil
+            return LibraryResults(items: page.items)
+        } catch {
+            if !(error is CancellationError) { self.error = error.localizedDescription }
+            return LibraryResults(items: [])
+        }
+    }
+
+    private static func encoded(_ parameters: [String: String]) -> String {
         var components = URLComponents()
         components.queryItems = parameters.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let page = try await model.client.get("/api/library/workspace?\(components.percentEncodedQuery ?? "")", as: LibraryPage.self)
-        return page.items.sorted { a, b in a.isFolder != b.isFolder ? a.isFolder : (a.updatedAt ?? .distantPast) > (b.updatedAt ?? .distantPast) }
+        return components.percentEncodedQuery ?? ""
     }
 
     private func open(_ item: LibraryItem) {
@@ -264,6 +320,7 @@ struct LibraryFolderView: View {
     @ViewBuilder
     private func manageMenu(_ item: LibraryItem) -> some View {
         Button("Rename", systemImage: "pencil") { newName = item.title; renaming = item }
+        if ["image", "video"].contains(item.mimeGroup ?? "") { Button("Find similar pictures", systemImage: "photo.on.rectangle.angled") { search(with: LibraryPicture(item: item)) } }
         if item.isFolder { Button("Color and icon", systemImage: "paintpalette") { styling = item } }
         Button("Move", systemImage: "folder") { moving = item }
         if item.isFolder { Button("Share", systemImage: "person.badge.plus") { sharing = item } }
@@ -326,6 +383,7 @@ struct LibraryRow: View {
     private var detail: String {
         if item.isFolder { return item.childCount.map { $0 == 1 ? "1 item" : "\($0) items" } ?? "Folder" }
         var parts: [String] = []
+        if let seconds = item.matchSeconds { parts.append("At \(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))") }
         if let size = item.sizeBytes, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
         if let ext = item.extension?.nonEmpty { parts.append(ext.uppercased()) } else if item.type != "file" { parts.append(item.type.capitalized) }
         if let updated = item.updatedAt { parts.append(Format.relative(updated)) }
@@ -384,9 +442,10 @@ struct StreamingVideo: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let path: String?
+    var start: Double?
     @State private var player: AVPlayer?
 
-    init(item: LibraryItem) { path = item.fileUrl }
+    init(item: LibraryItem) { path = item.fileUrl; start = item.matchSeconds }
     init(path: String) { self.path = path }
 
     var body: some View {
@@ -406,6 +465,7 @@ struct StreamingVideo: View {
             let asset = AVURLAsset(url: api.url(for: path), options: [AVURLAssetHTTPCookiesKey: api.cookies])
             let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             self.player = player
+            if let start { player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             player.play()
         }
         .onDisappear { player?.pause() }
@@ -413,13 +473,14 @@ struct StreamingVideo: View {
 }
 
 /// The system camera for a photo or video, saved to a temporary file.
-private struct CameraPicker: UIViewControllerRepresentable {
+struct CameraPicker: UIViewControllerRepresentable {
+    var photosOnly = false
     let done: (URL?) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
-        picker.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+        picker.mediaTypes = photosOnly ? [UTType.image.identifier] : [UTType.image.identifier, UTType.movie.identifier]
         picker.videoQuality = .typeHigh
         picker.delegate = context.coordinator
         return picker

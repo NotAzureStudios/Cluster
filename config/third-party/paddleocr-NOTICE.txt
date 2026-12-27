@@ -1,0 +1,4 @@
+Text in pictures is read with the PP-OCRv4 models from PaddleOCR
+(https://github.com/PaddlePaddle/PaddleOCR), Copyright PaddlePaddle Authors,
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). The ONNX
+versions come from the @gutenye/ocr-models package (MIT License).

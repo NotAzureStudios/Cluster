@@ -1,5 +1,5 @@
 // The filters people can type into a search: taken:2026-06, time:night,
-// place:paris, camera:iphone, tag:beach, has:location. Library search, smart
+// place:paris, camera:iphone, tag:beach, text:"out of memory", has:location. Library search, smart
 // collections and command search all read them through this file.
 //
 // A picture's date is the wall clock where it was taken, so "night" means night
@@ -8,7 +8,7 @@
 export type MediaWindow = { start: number; end: number };
 /** Minutes after midnight, end excluded. When end is before start it runs past midnight. */
 export type MediaTimeWindow = { start: number; end: number };
-export const MEDIA_QUERY_KEYS = ["taken", "time", "place", "camera", "tag", "has", "missing"] as const;
+export const MEDIA_QUERY_KEYS = ["taken", "time", "place", "camera", "tag", "text", "has", "missing"] as const;
 export type MediaQueryKey = typeof MEDIA_QUERY_KEYS[number];
 export type MediaQuery = { text: string; words: string[]; filters: Partial<Record<MediaQueryKey, string[]>> };
 
@@ -18,6 +18,7 @@ const ALIASES: Record<string, MediaQueryKey> = {
   place: "place", location: "place", near: "place", where: "place", city: "place", country: "place",
   camera: "camera", device: "camera", lens: "camera",
   tag: "tag", label: "tag",
+  text: "text", says: "text",
   has: "has", with: "has",
   missing: "missing", without: "missing",
 };
@@ -35,6 +36,14 @@ export const MEDIA_TIMES_OF_DAY: Record<string, MediaTimeWindow> = {
 /** Lower case, no accents or punctuation, so "São Paulo" and "sao paulo" match. */
 export function normalizeSearchText(value: unknown) {
   return String(value ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/**
+ * Text read from a picture mixes up 0 and O, or 1, l and I, and can lose the
+ * spaces between words. Folded this way, both sides of a search agree.
+ */
+export function foldPictureText(value: unknown) {
+  return String(value ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/o/g, "0").replace(/[il|]/g, "1").replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
 export function parseMediaQuery(raw: string): MediaQuery {

@@ -258,7 +258,7 @@ function inWindow(value: string | null | undefined, window: DateWindow | null) {
 export function operatorMatches(item: SearchIndexItem, parsed: ParsedQuery, currentUserId: string) {
   const values = parsed.operators;
   if (parsed.kinds.length && !parsed.kinds.includes(item.kind)) return false;
-  for (const key of ["project", "board", "list", "status", "department", "team", "role", "skill", "manager", "location", "timezone", "presence", "account", "label", "category", "source", "relationship", "mime", "camera", "ext", "id"] as const) {
+  for (const key of ["project", "board", "list", "status", "department", "team", "role", "skill", "manager", "location", "timezone", "presence", "account", "label", "category", "source", "relationship", "mime", "camera", "text", "ext", "id"] as const) {
     if (values[key]?.length && !facetMatches(item, key, values[key], key === "presence" || key === "ext")) return false;
   }
   if (values.priority?.length && !facetMatches(item, "priority", values.priority, true)) return false;

@@ -46,6 +46,24 @@ final class ScreenshotTour: XCTestCase {
             }
         }
         tab("Library"); snap("11 Library")
+        if tap(app.buttons["Search options"]) {
+            snap("11a Library search options")
+            if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Time of day'")).firstMatch) {
+                snap("11b Library time of day")
+                _ = tap(app.buttons["Night"])
+                snap("11c Library filtered")
+                if tap(app.buttons["Search options"]) { _ = tap(app.buttons["Clear filters"]) }
+            }
+        }
+        let picture = app.buttons.matching(NSPredicate(format: "label CONTAINS 'UI_Inventory_Mock'")).firstMatch
+        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
+        if picture.exists {
+            picture.press(forDuration: 1.2)
+            if tap(app.buttons["Find similar pictures"]) {
+                snap("11d Similar pictures")
+                _ = tap(app.buttons["Stop searching with this picture"])
+            }
+        }
         tab("Chat"); snap("12 Chat")
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Announcements'")).firstMatch) {
             snap("13 Announcements")

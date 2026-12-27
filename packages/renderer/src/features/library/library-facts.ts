@@ -12,6 +12,7 @@ function facts(item: LibraryItem): LibraryFacts { return item.facts || (item.met
 /** The one number that matters most on a card: a length, page count, triangle count or size in pixels. */
 export function libraryCardFact(item: LibraryItem) {
   const f = facts(item);
+  if (item.matchSeconds !== undefined) return `At ${formatDuration(item.matchSeconds)}`;
   if (f.durationSeconds) return formatDuration(f.durationSeconds);
   if (f.pages) return `${f.pages} ${f.pages === 1 ? "page" : "pages"}`;
   if (f.triangles) return `${compact(f.triangles)} tris`;

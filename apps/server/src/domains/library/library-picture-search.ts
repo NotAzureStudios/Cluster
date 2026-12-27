@@ -5,17 +5,20 @@ import { z } from "zod";
 import { libraryFileRoot, type ClusterDataLayout } from "../../core/data-layout.js";
 import { AUTO_TAGS_VERSION, autoTagVectors, pickAutoTags } from "../../core/auto-tags.js";
 import { MEDIA_INFO_VERSION, readMediaInfo } from "../../core/media-info.js";
+import { PICTURE_TEXT_VERSION, pictureTextEnabled, preparePictureText, readPictureText } from "../../core/picture-text.js";
+import { videoFrames } from "../../core/video-frames.js";
 import { ffprobeJson, inspectMediaTools } from "../../core/media-processing.js";
-import { parseMediaQuery } from "@cluster/shared";
+import { foldPictureText, parseMediaQuery } from "@cluster/shared";
 import { embeddingFromBytes, embeddingToBytes, PICTURE_SEARCH_MODEL, PictureEmbeddingRuntime, pictureEmbeddingRuntime, pictureSearchEnabled } from "../../core/picture-embedding-runtime.js";
 import type { DurableJobWorker } from "../jobs/job-worker.js";
 import { libraryFilterClauses } from "./library-search-where.js";
 
-// Search the Library by what's in a picture. Each picture (and each video's
-// thumbnail frame) gets a CLIP embedding once its preview is built. A search
+// Search the Library by what's in a picture. Each picture gets a CLIP embedding
+// once its preview is built, and each video one for every scene in its storyboard. A search
 // turns the words, or another picture, into an embedding too, and the closest
 // pictures come first. The same pass reads when, where and with what the
-// picture was taken (core/media-info) and tags what it shows (core/auto-tags).
+// picture was taken (core/media-info), the text in it (core/picture-text) and
+// tags what it shows (core/auto-tags).
 // Embeddings live in PostgreSQL as bytes; the bundled PostgreSQL has no
 // pgvector, so the comparison runs here, over a cached copy of the vectors.
 
@@ -33,6 +36,9 @@ const SURE_WORDS_MATCH = { floor: 0.235, gap: 0.05 };
 // Two pictures sit much closer: unrelated ones already score about 0.5, and a
 // small cropped copy of a page of text about 0.7.
 const PICTURE_MATCH = { floor: 0.65, gap: 0.3 };
+// Two moments of one shot are closer than this. Different scenes rarely are.
+const SAME_SHOT = 0.93;
+const MAX_TAGS = 8;
 const SWEEP_BATCH = 200;
 const SWEEP_MS = 8 * 60_000;
 const SWEEP_PARALLEL = 4;
@@ -71,9 +77,19 @@ async function regularFile(filePath: string) {
   return stat?.isFile() && !stat.isSymbolicLink() ? stat : null;
 }
 
+type Frame = { seconds: number; vector: Float32Array };
+type IndexedPicture = { checksum: string; vector: Float32Array; frames: Frame[] };
+
+function framesFromRow(row: { frameTimes?: number[] | null; frameVectors?: Uint8Array | null; dimensions: number }): Frame[] {
+  const size = row.dimensions * 4;
+  const bytes = row.frameVectors;
+  if (!bytes || !row.frameTimes || bytes.byteLength !== row.frameTimes.length * size) return [];
+  return row.frameTimes.map((seconds, index) => ({ seconds, vector: embeddingFromBytes(bytes.subarray(index * size, (index + 1) * size), row.dimensions)! }));
+}
+
 /** The cached vectors, refreshed from PostgreSQL when the table changes. */
 class PictureVectorIndex {
-  private vectors = new Map<string, { checksum: string; vector: Float32Array }>();
+  private vectors = new Map<string, IndexedPicture>();
   private count = -1;
   private maxUpdatedAt: Date | null = null;
   private refreshing: Promise<void> | null = null;
@@ -97,16 +113,16 @@ class PictureVectorIndex {
     if (count === this.count && (maxUpdatedAt?.getTime() || 0) === (this.maxUpdatedAt?.getTime() || 0)) return;
     const add = (row: any) => {
       const vector = embeddingFromBytes(row.vector, row.dimensions);
-      if (vector) this.vectors.set(row.itemId, { checksum: String(row.sourceChecksumSha256 || "").toLowerCase(), vector });
+      if (vector) this.vectors.set(row.itemId, { checksum: String(row.sourceChecksumSha256 || "").toLowerCase(), vector, frames: framesFromRow(row) });
     };
-    const select = { itemId: true, sourceChecksumSha256: true, dimensions: true, vector: true, updatedAt: true };
+    const select = { itemId: true, sourceChecksumSha256: true, dimensions: true, vector: true, frameTimes: true, frameVectors: true, updatedAt: true };
     // New and changed rows only, when that's enough to match the table.
     if (this.count >= 0 && this.maxUpdatedAt && count >= this.count) {
       const changed = await this.prisma.libraryPictureEmbedding.findMany({ where: { model, updatedAt: { gte: this.maxUpdatedAt } }, select, take: MAX_CACHED_VECTORS });
       changed.forEach(add);
       if (this.vectors.size === count) { this.count = count; this.maxUpdatedAt = maxUpdatedAt; return; }
     }
-    const next = new Map<string, { checksum: string; vector: Float32Array }>();
+    const next = new Map<string, IndexedPicture>();
     this.vectors = next;
     let cursor: string | null = null;
     for (;;) {
@@ -150,9 +166,9 @@ export async function pendingPictureItems(prisma: PrismaLike, limit: number): Pr
     `SELECT i."id", i."checksumSha256" FROM "LibraryItem" i LEFT JOIN "LibraryMediaInfo" m ON m."itemId" = i."id"
      WHERE i."type" = 'file' AND i."status" NOT IN ('archived', 'trashed') AND i."checksumSha256" IS NOT NULL
        AND (i."mimeType" LIKE 'image/%' OR i."mimeType" LIKE 'video/%')
-       AND (m."id" IS NULL OR m."sourceChecksumSha256" <> lower(i."checksumSha256") OR m."infoVersion" < $1 OR ($2 AND m."tagsVersion" < $3))
+       AND (m."id" IS NULL OR m."sourceChecksumSha256" <> lower(i."checksumSha256") OR m."infoVersion" < $1 OR ($2 AND m."tagsVersion" < $3) OR ($5 AND m."textVersion" < $6))
      ORDER BY i."updatedAt" DESC LIMIT $4`,
-    MEDIA_INFO_VERSION, pictureSearchEnabled(), AUTO_TAGS_VERSION, limit,
+    MEDIA_INFO_VERSION, pictureSearchEnabled(), AUTO_TAGS_VERSION, limit, pictureTextEnabled(), PICTURE_TEXT_VERSION,
   );
 }
 
@@ -178,31 +194,69 @@ function createPictureIndexer({ prisma, dataLayout }: { prisma: PrismaLike; data
     return prisma.libraryMediaInfo.upsert({ where: { itemId: item.id }, create: { itemId: item.id, ...data }, update: data });
   }
 
-  async function embedding(item: any, sourceKind: string, checksum: string): Promise<Float32Array | "no-picture" | "unreadable" | "changed"> {
+  /** A preview FFmpeg already made from this version of the file. */
+  async function derivative(item: any, kind: "thumbnail" | "storyboard", checksum: string) {
+    const row = await prisma.libraryDerivative.findFirst({ where: { itemId: item.id, kind, sourceChecksumSha256: checksum, status: "ready" }, orderBy: { updatedAt: "desc" } });
+    return row?.storagePath && isInside(derivativesRoot, row.storagePath) && await regularFile(row.storagePath) ? { path: row.storagePath as string, metadata: String(row.metadata || "{}") } : null;
+  }
+
+  type Looked = { vector: Float32Array; frames: Frame[] } | "no-picture" | "unreadable" | "changed";
+  async function embedding(item: any, sourceKind: string, checksum: string): Promise<Looked> {
+    const storyboard = sourceKind === "video" ? await derivative(item, "storyboard", checksum) : null;
     const stored = await prisma.libraryPictureEmbedding.findUnique({ where: { itemId: item.id } });
-    if (stored?.model === PICTURE_SEARCH_MODEL.id && stored.sourceChecksumSha256 === checksum) {
+    if (stored?.model === PICTURE_SEARCH_MODEL.id && stored.sourceChecksumSha256 === checksum && (!storyboard || stored.frameVectors)) {
       const vector = embeddingFromBytes(stored.vector, stored.dimensions);
-      if (vector) return vector;
+      if (vector) return { vector, frames: framesFromRow(stored) };
     }
     // The thumbnail is a JPEG that FFmpeg already made from the file, so every
     // format it can read (EXR, HDR, HEIC, video) works the same way here.
-    const thumbnail = await prisma.libraryDerivative.findFirst({ where: { itemId: item.id, kind: "thumbnail", sourceChecksumSha256: checksum, status: "ready" }, orderBy: { updatedAt: "desc" } });
-    const thumbnailPath = thumbnail?.storagePath && isInside(derivativesRoot, thumbnail.storagePath) && await regularFile(thumbnail.storagePath) ? thumbnail.storagePath as string : null;
-    const source = !thumbnailPath && sourceKind === "image" ? await sourceFile(item) : null;
-    const picturePath = thumbnailPath || (source && source.sizeBytes <= 512 * 1024 * 1024 ? source.path : null);
+    const thumbnail = await derivative(item, "thumbnail", checksum);
+    const source = !thumbnail && sourceKind === "image" ? await sourceFile(item) : null;
+    const picturePath = thumbnail?.path || (source && source.sizeBytes <= 512 * 1024 * 1024 ? source.path : null);
     if (!picturePath) return "no-picture";
     const pixels = await PictureEmbeddingRuntime.pixelValues(picturePath).catch(() => null);
     if (!pixels) return "unreadable";
     const { vector, device } = await runtime.embedPixels(pixels);
+    const frames: Frame[] = [];
+    if (storyboard) for await (const frame of videoFrames(storyboard.path, storyboard.metadata)) {
+      const seen = (await runtime.embedImage(frame.picture)).vector;
+      // A long shot looks the same throughout. Only its first moment is kept.
+      if (!frames.length || dot(seen, frames[frames.length - 1].vector) < SAME_SHOT) frames.push({ seconds: frame.seconds, vector: seen });
+    }
     const current = await prisma.libraryItem.findUnique({ where: { id: item.id }, select: { checksumSha256: true } });
     if (String(current?.checksumSha256 || "").toLowerCase() !== checksum) return "changed";
-    const data = { sourceChecksumSha256: checksum, sourceKind: thumbnailPath ? `${sourceKind}-thumbnail` : sourceKind, model: PICTURE_SEARCH_MODEL.id, dimensions: vector.length, vector: embeddingToBytes(vector), device };
+    const data = {
+      sourceChecksumSha256: checksum, sourceKind: thumbnail ? `${sourceKind}-thumbnail` : sourceKind, model: PICTURE_SEARCH_MODEL.id, dimensions: vector.length, vector: embeddingToBytes(vector), device,
+      frameTimes: frames.map((frame) => frame.seconds), frameVectors: storyboard ? Buffer.concat(frames.map((frame) => embeddingToBytes(frame.vector))) : null,
+    };
     await prisma.libraryPictureEmbedding.upsert({ where: { itemId: item.id }, create: { itemId: item.id, ...data }, update: data });
     vectorIndexFor(prisma).invalidate();
-    return vector;
+    return { vector, frames };
   }
 
-  /** Reads whatever is missing for one picture. Its date and place are saved first, so they don't wait on the model. */
+  /** A picture's own tags, plus what a video shows for more than a moment. */
+  async function tagsFor({ vector, frames }: { vector: Float32Array; frames: Frame[] }) {
+    const list = await autoTagVectors(runtime);
+    const tags = pickAutoTags(vector, list).map((entry) => entry.tag);
+    const seen = new Map<string, number>();
+    for (const frame of frames) for (const { tag, score } of pickAutoTags(frame.vector, list)) if (score >= 0.5) seen.set(tag, (seen.get(tag) || 0) + 1);
+    const often = [...seen].filter(([tag, count]) => count >= Math.max(2, frames.length * 0.15) && !tags.includes(tag)).sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+    return [...tags, ...often].slice(0, MAX_TAGS);
+  }
+
+  async function saveText(item: any, sourceKind: string, checksum: string) {
+    // The original, because a preview can be too small to read. The preview for formats only FFmpeg opens, and for video.
+    const source = sourceKind === "image" ? await sourceFile(item) : null;
+    let text: string | null = null;
+    for (const picturePath of [source && source.sizeBytes <= 512 * 1024 * 1024 ? source.path : null, (await derivative(item, "thumbnail", checksum))?.path]) {
+      if (!picturePath) continue;
+      try { text = (await readPictureText(picturePath)).text; break; }
+      catch (error) { if ((error as { code?: string })?.code !== "PICTURE_UNREADABLE") throw error; }
+    }
+    await prisma.libraryMediaInfo.updateMany({ where: { itemId: item.id, sourceChecksumSha256: checksum }, data: { pictureText: text || null, pictureTextSearch: text ? foldPictureText(text) : null, textVersion: PICTURE_TEXT_VERSION } });
+  }
+
+  /** Reads whatever is missing for one picture. What needs no download is saved first, so it doesn't wait on the model. */
   async function index(itemId: string, expectedChecksum: string, prepare: () => Promise<void>) {
     const checksum = expectedChecksum.toLowerCase();
     const item = await prisma.libraryItem.findUnique({ where: { id: itemId }, include: { mediaInfo: true } });
@@ -210,13 +264,16 @@ function createPictureIndexer({ prisma, dataLayout }: { prisma: PrismaLike; data
     if (!item || !sourceKind || item.status === "trashed") return { skipped: "not-a-picture", itemId };
     if (String(item.checksumSha256 || "").toLowerCase() !== checksum) return { stale: true, itemId };
     let info = item.mediaInfo;
-    if (info?.sourceChecksumSha256 !== checksum || info.infoVersion < MEDIA_INFO_VERSION) info = await saveInfo(item, checksum);
+    const fresh = info?.sourceChecksumSha256 !== checksum;
+    if (fresh || info.infoVersion < MEDIA_INFO_VERSION) info = await saveInfo(item, checksum);
+    if (pictureTextEnabled() && (fresh || info.textVersion < PICTURE_TEXT_VERSION)) await saveText(item, sourceKind, checksum);
     if (!pictureSearchEnabled()) return { itemId, info: true };
     await prepare();
-    const vector = await embedding(item, sourceKind, checksum);
+    const looked = await embedding(item, sourceKind, checksum);
     // One with nothing to look at is marked done, so it isn't tried forever. A new version of the file starts over.
-    const autoTags = typeof vector === "string" ? [] : pickAutoTags(vector, await autoTagVectors(runtime)).map((entry) => entry.tag).filter((tag) => !info.hiddenTags.includes(tag));
-    await prisma.libraryMediaInfo.updateMany({ where: { itemId, sourceChecksumSha256: checksum }, data: { autoTags, tagsVersion: AUTO_TAGS_VERSION, indexError: typeof vector === "string" ? vector : null } });
+    const failed = typeof looked === "string" ? looked : null;
+    const autoTags = typeof looked === "string" ? [] : (await tagsFor(looked)).filter((tag) => !info.hiddenTags.includes(tag));
+    await prisma.libraryMediaInfo.updateMany({ where: { itemId, sourceChecksumSha256: checksum }, data: { autoTags, tagsVersion: AUTO_TAGS_VERSION, indexError: failed } });
     return { itemId, info: true, tags: autoTags };
   }
 
@@ -242,9 +299,12 @@ export function registerLibraryPictureJobs(input: { worker: DurableJobWorker; pr
     await indexer.runtime.prepareVision();
   };
 
+  const textReady = async () => { if (pictureTextEnabled()) await preparePictureText(); };
+
   input.worker.register("library.picture.index", async ({ payload, updateProgress, throwIfToolUnavailable }) => {
     await throwIfToolUnavailable();
     const parsed = payloadSchema.parse(payload || {});
+    await textReady();
     const result = await indexer.index(parsed.itemId, parsed.sourceChecksumSha256, modelReady(updateProgress));
     await updateProgress(100, "Picture indexed for search");
     return result;
@@ -255,6 +315,7 @@ export function registerLibraryPictureJobs(input: { worker: DurableJobWorker; pr
   input.worker.register("library.picture.sweep", async ({ updateProgress, throwIfToolUnavailable, signal }) => {
     const until = Date.now() + SWEEP_MS;
     const prepare = modelReady(updateProgress);
+    await textReady();
     let indexed = 0;
     const seen = new Set<string>();
     while (Date.now() < until && !signal.aborted) {
@@ -331,10 +392,14 @@ export function registerLibraryPictureSearchRoutes(input: RouteInput) {
     // Only items in the current view (folder, filters, section) that have an embedding.
     const candidates: Array<{ id: string; checksumSha256: string | null }> = await prisma.libraryItem.findMany({ where: { AND: [where, ...filters, { pictureEmbedding: { isNot: null } }] }, select: { id: true, checksumSha256: true }, take: MAX_CANDIDATES });
     const scores: Array<{ id: string; score: number }> = [];
+    // For a video, the moment that matched best.
+    const moments = new Map<string, number>();
     for (const candidate of candidates) {
       const entry = vectors.get(candidate.id);
       if (candidate.id === exceptId || !entry || entry.checksum !== String(candidate.checksumSha256 || "").toLowerCase()) continue;
-      scores.push({ id: candidate.id, score: dot(vector, entry.vector) });
+      let score = dot(vector, entry.vector);
+      for (const frame of entry.frames) { const at = dot(vector, frame.vector); if (at > score) { score = at; moments.set(candidate.id, frame.seconds); } }
+      scores.push({ id: candidate.id, score });
     }
     const ranked = rankPictureMatches(scores, limit * 2, match);
     const rows = ranked.length ? await prisma.libraryItem.findMany({ where: { id: { in: ranked.map((entry) => entry.id) } }, include: input.itemInclude }) : [];
@@ -342,7 +407,7 @@ export function registerLibraryPictureSearchRoutes(input: RouteInput) {
     const page = ranked.filter((entry) => byId.has(entry.id)).slice(0, limit);
     return {
       ok: true,
-      items: page.map((entry) => input.serializeLibraryItem(byId.get(entry.id))),
+      items: page.map((entry) => ({ ...input.serializeLibraryItem(byId.get(entry.id)), ...(moments.has(entry.id) ? { matchSeconds: moments.get(entry.id) } : {}) })),
       pictureScores: Object.fromEntries(page.map((entry) => [entry.id, Math.round(entry.score * 1000) / 1000])),
       searched: candidates.length,
       pagination: { cursor: null, hasMore: false, limit, loaded: page.length },

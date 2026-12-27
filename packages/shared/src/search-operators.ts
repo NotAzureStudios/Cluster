@@ -40,6 +40,7 @@ export const COMMAND_SEARCH_OPERATOR_DEFINITIONS: CommandSearchOperatorDefinitio
   { key: "missing", aliases: ["without"], label: "Missing", description: "Require a field to be absent.", example: "missing:assignee", values: ["due", "start", "assignee", "members", "watchers", "labels", "category", "comments", "checklist", "cover", "project"], group: "content" },
   { key: "mime", aliases: ["content-type"], label: "MIME", description: "Match a file MIME type.", example: "mime:image", group: "content" },
   { key: "camera", aliases: ["device", "lens"], label: "Camera", description: "Match the camera or phone a picture was taken with.", example: "camera:iphone", group: "content" },
+  { key: "text", aliases: ["says"], label: "Text in picture", description: "Match the words in a picture or screenshot.", example: "text:error", group: "content" },
   { key: "ext", aliases: ["extension"], label: "Extension", description: "Match a file extension.", example: "ext:pdf", group: "content" },
 
   { key: "is", aliases: [], label: "State", description: "Apply a common state shortcut.", example: "is:overdue", values: ["mine", "assigned", "unassigned", "open", "done", "active", "archived", "overdue", "due-today", "due-soon", "watched", "member", "online", "offline", "recent", "stale", "blocked"], group: "state" },

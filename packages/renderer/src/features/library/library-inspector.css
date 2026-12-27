@@ -46,6 +46,8 @@
 .lib-insp__tag button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .lib-insp__tag button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
 .lib-insp__tag svg { width: 11px; height: 11px; }
+.lib-insp__picture-text { display: grid; justify-items: start; gap: 6px; }
+.lib-insp__picture-text pre { width: 100%; max-height: 220px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--cluster-radius-control, 8px); background: var(--cluster-recess, var(--surface-2)); font: inherit; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .lib-insp__auto-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); }
 .lib-insp__auto-tags > svg { width: 13px; height: 13px; }
 .lib-insp__auto-tags .lib-insp__tag { padding-left: 0; background: color-mix(in srgb, var(--text) 7%, transparent); }

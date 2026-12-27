@@ -9,7 +9,7 @@ import { PICTURE_SEARCH_MODEL, type PictureEmbeddingRuntime } from "./picture-em
 // who: nothing here describes a person's identity or looks.
 
 /** Raise this when the tags or the rules change, and every picture is tagged again from its stored embedding. */
-export const AUTO_TAGS_VERSION = 1;
+export const AUTO_TAGS_VERSION = 2;
 
 type TagGroup = { name: string; limit: number; minimum: number; tags: Array<[tag: string, prompt: string]> };
 const photo = (names: string): Array<[string, string]> => names.split(",").map((name) => name.trim()).filter(Boolean).map((name) => [name, `a photo of ${/^(food|people|clouds|snow|fire|water|mountains|fireworks|text|jewelry|clothing|furniture|stars|grass|money|shoes|glasses|fruit|vegetables|smoke|lightning|rain)$/.test(name) ? "" : /^[aeiou]/.test(name) ? "an " : "a "}${name}`]);

@@ -533,7 +533,9 @@ export const UnifiedVideoViewer = forwardRef<UnifiedVideoViewerHandle, {
   comparisonAmount?: number;
   onReviewMutation?: () => void;
   onDurationDiscovered?: (seconds: number) => void;
-}>(({ input, compareInput = null, userId, mode: controlledMode, onModeChange, comparisonMode, comparisonAmount, onReviewMutation, onDurationDiscovered }, ref) => {
+  /** Where to open the video, once. Changing it moves there again. */
+  startSeconds?: number | null;
+}>(({ input, startSeconds = null, compareInput = null, userId, mode: controlledMode, onModeChange, comparisonMode, comparisonAmount, onReviewMutation, onDurationDiscovered }, ref) => {
   const assetSession = useViewerAssetSession(input);
   const compareSession = useViewerAssetSession(compareInput);
   const identity = assetSession.session ? `${assetSession.session.resource.source.provider}:${assetSession.session.resource.source.id}:${assetSession.session.resource.source.versionId || ""}` : "video:pending";
@@ -553,6 +555,14 @@ export const UnifiedVideoViewer = forwardRef<UnifiedVideoViewerHandle, {
     controller.setVolume(clamp(readNumberPreference("cluster-media-volume", 1), 0, 1));
     controller.setPlaybackRate(clamp(readNumberPreference("cluster-media-playback-rate", 1), 0.25, 2));
   }, [controller]);
+
+  const startedAt = useRef("");
+  useEffect(() => {
+    const start = `${identity}@${startSeconds}`;
+    if (!startSeconds || identity === "video:pending" || !(snapshot.duration > 0) || startedAt.current === start) return;
+    startedAt.current = start;
+    controller.seek(startSeconds, { exactFollowers: true });
+  }, [controller, identity, startSeconds, snapshot.duration]);
 
   useImperativeHandle(ref, () => ({
     seek: (seconds) => controller.seek(seconds, { exactFollowers: true }),

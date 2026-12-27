@@ -1,7 +1,8 @@
 // End-to-end check of Library picture search with the real CLIP model:
 // downloads it, embeds two solid-colour pictures and two descriptions, and
 // expects each picture to sit closest to its own description.
-// Then tags real photographs, and finds a picture from a small, cropped copy.
+// Then tags real photographs, finds a picture from a small, cropped copy, reads
+// the text in a scan and a screenshot, and finds a moment in a storyboard.
 // Run with: npx tsx tools/scripts/cluster-library-picture-search-model-smoke.ts
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -9,6 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { autoTagVectors, pickAutoTags } from "../../apps/server/src/core/auto-tags.ts";
+import { readPictureText } from "../../apps/server/src/core/picture-text.ts";
+import { videoFrames } from "../../apps/server/src/core/video-frames.ts";
 import { PICTURE_SEARCH_MODEL, PictureEmbeddingRuntime } from "../../apps/server/src/core/picture-embedding-runtime.ts";
 
 const modelRoot = process.env.PICTURE_SEARCH_SMOKE_MODEL_DIR || path.join(os.tmpdir(), "cluster-picture-search-model");
@@ -67,7 +70,9 @@ for (const [url, expected] of PHOTOS) {
   console.log("tags", name, tags.map(({ tag, score }) => `${tag} ${score.toFixed(2)}`).join(", "));
   if (expected.length && !tags.some(({ tag }) => expected.includes(tag))) missed.push(name);
   photos.push({ name, vector, bytes });
-}// Words for something in a picture have to clear the floor that pictures under an
+}
+
+// Words for something in a picture have to clear the floor that pictures under an
 // ordinary search use, and words for nothing in any of them must not.
 const SURE_FLOOR = 0.235;
 const bestFor = async (words: string) => {
@@ -102,5 +107,40 @@ for (const photo of photos) {
   assert.ok(ranked[0].score > 0.65, `${photo.name} is above the reverse search floor`);
 }
 console.log(`reverse search\n  ${nearest.join("\n  ")}`);
+
+// Reading text. The models ship with Cluster, so this part downloads nothing.
+const readStarted = Date.now();
+const scan = await readPictureText(photos.find((photo) => photo.name === "page.png")!.bytes);
+console.log("read", scan.device, `${Date.now() - readStarted} ms`, JSON.stringify(scan.text));
+assert.match(scan.text, /Region-based segmentation/);
+const crash = await readPictureText(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="200"><rect width="100%" height="100%" fill="#101418"/><text x="30" y="60" fill="#ff5555" font-family="monospace" font-size="22">Fatal error in Renderer.cpp</text><text x="30" y="120" fill="#dddddd" font-family="sans-serif" font-size="22">Out of video memory</text></svg>`)).png().toBuffer());
+console.log("read", JSON.stringify(crash.text));
+assert.match(crash.text, /Renderer\.cpp/);
+assert.match(crash.text.replace(/\s+/g, ""), /Outofvideomemory/i);
+for (const turn of [90, -90]) {
+  const side = await readPictureText(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="700"><rect width="100%" height="100%" fill="#fff"/><g transform="translate(200 350) rotate(${turn})"><text text-anchor="middle" font-family="sans-serif" font-size="44" fill="#111">HARBOR ENTRANCE</text></g></svg>`)).png().toBuffer());
+  console.log("read", turn, JSON.stringify(side.text));
+  // Words far enough apart are lines of their own, so only the words are certain, not their order.
+  for (const word of ["HARBOR", "ENTRANCE"]) assert.ok(side.text.includes(word), `${word} turned ${turn} degrees is read`);
+}
+for (const name of ["chelsea.png", "butterfly.jpg", "rocket.jpg"]) assert.equal((await readPictureText(photos.find((photo) => photo.name === name)!.bytes)).text, "", `${name} has no text`);
+
+// Moments in a video, from the storyboard sheet the scrubber uses.
+const scenes = ["rocket.jpg", "chelsea.png", "coffee.png"];
+const tiles = await Promise.all(scenes.map((name) => sharp(photos.find((photo) => photo.name === name)!.bytes).removeAlpha().resize(240, 136, { fit: "cover" }).png().toBuffer()));
+const sheet = path.join(work, "storyboard.jpg");
+await sharp({ create: { width: 4 * 240, height: 136, channels: 3, background: "#000000" } }).composite(tiles.map((input, index) => ({ input, left: index * 240, top: 0 }))).jpeg().toFile(sheet);
+const storyboard = { frames: [0, 1, 2, 3].map((index) => ({ index, timeSeconds: index * 10, x: index * 240, y: 0, width: 240, height: 136 })) };
+const moments: Array<{ seconds: number; vector: Float32Array }> = [];
+for await (const frame of videoFrames(sheet, JSON.stringify({ manifest: storyboard }))) moments.push({ seconds: frame.seconds, vector: (await runtime.embedImage(frame.picture)).vector });
+assert.deepEqual(moments.map((moment) => moment.seconds), [0, 10, 20], "the blank tile at the end is left out");
+for (const [words, seconds] of [["rocket launch", 0], ["cat", 10], ["coffee", 20]] as const) {
+  const vector = await runtime.embedText(words);
+  const ranked = moments.map((moment) => ({ seconds: moment.seconds, score: dot(vector, moment.vector) })).sort((a, b) => b.score - a.score);
+  console.log("moment", words, JSON.stringify(ranked.map(({ seconds: at, score }) => [at, Number(score.toFixed(3))])));
+  assert.equal(ranked[0].seconds, seconds);
+  assert.ok(ranked[0].score > SURE_FLOOR, `"${words}" is a sure match in the video`);
+}
+console.log("scene to scene", moments.slice(1).map((moment, index) => dot(moment.vector, moments[index].vector).toFixed(3)).join(", "));
 await fs.rm(work, { recursive: true, force: true });
 console.log("PASS Library picture search model smoke");
