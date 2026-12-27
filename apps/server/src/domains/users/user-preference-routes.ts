@@ -125,6 +125,9 @@ const userPreferenceSchema = z
     notificationProjectModes: z
       .record(z.string(), z.enum(["all", "important", "off"]))
       .optional(),
+    // Ticket inboxes to hear about new tickets from, set from Tickets.
+    // The same list as CLUSTER_TICKET_INBOXES in @cluster/shared.
+    ticketInboxSubscriptions: z.array(z.enum(["all", "players", "clients", "applications"])).max(4).optional(),
     // Retired; accepted from older apps, then dropped on save.
     notificationToolModes: z
       .record(z.enum(["project", "boards", "whiteboards", "review", "builds", "qa", "tickets", "scheduler", "calendar", "timeline", "library", "people", "automation", "system"]), z.enum(["all", "important", "off"]))
@@ -269,6 +272,13 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
       const merged: Record<string, string> = { ...existing, ...body.preferences.notificationProjectModes };
       for (const [projectId, mode] of Object.entries(merged)) if (mode === "all") delete merged[projectId];
       preferences.notificationProjectModes = merged;
+    }
+    if (body.preferences?.ticketInboxSubscriptions) {
+      // "all" stands alone; otherwise each inbox once, in order.
+      const chosen = body.preferences.ticketInboxSubscriptions;
+      const subscriptions = chosen.includes("all") ? ["all"] : (["players", "clients", "applications"] as const).filter((inbox) => chosen.includes(inbox));
+      if (subscriptions.length) preferences.ticketInboxSubscriptions = subscriptions;
+      else delete preferences.ticketInboxSubscriptions;
     }
     // Retired controls: older apps may still send them, but nothing reads them
     // and they are not kept. The category grid is the one delivery setting.

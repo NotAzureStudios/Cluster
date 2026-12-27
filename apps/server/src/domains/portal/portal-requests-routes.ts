@@ -5,6 +5,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ATTACHMENT_CHUNK_BYTES, attachmentsSchema as chunkedAttachmentsSchema, attachmentView, receiveAttachmentChunk, sendAttachmentFile, storagePathFor, type AnnouncedAttachment } from "../../core/chunked-attachments.js";
 import { z } from "zod";
 import { readPortalSettings } from "./portal-boundary.js";
+import { canSeeTicket } from "./ticket-visibility.js";
+import { CLUSTER_TICKET_INBOX_LABELS, ticketInboxFor, ticketInboxSubscribed } from "@cluster/shared";
 
 /** Portal requests are tickets: bug reports, help requests and feedback from
  *  players (no account: a public code plus a secret key), applicants following
@@ -18,6 +20,7 @@ type Deps = {
   logActivity: (input: any) => Promise<unknown>;
   jobQueue: { enqueue: (input: any) => Promise<unknown> };
   attachmentsRoot: string;
+  decorateUserForClient?: (user: any) => Promise<any>;
 };
 
 export const PORTAL_REQUEST_KINDS = ["bug", "help", "feedback", "request", "application"] as const;
@@ -104,7 +107,7 @@ export function ticketVisibilityWhere(scope: { manager: boolean; userId: string;
 }
 
 export function registerPortalRequestRoutes(deps: Deps) {
-  const { app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, attachmentsRoot } = deps;
+  const { app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, attachmentsRoot, decorateUserForClient } = deps;
 
   /** Tell the requester by email when the studio replies (when mail is set up). */
   async function emailReply(row: any, text: string) {
@@ -150,10 +153,54 @@ export function registerPortalRequestRoutes(deps: Deps) {
     }
     return ids.size ? [...ids] : managers();
   }
-  async function notifyStudio(row: any, title: string, message: string) {
+  async function notifyStudio(row: any, title: string, message: string, isNew = false) {
     const userIds = await ticketAudience(row);
     if (userIds.length) await logActivity({ type: "created", entityType: "portal_request", entityId: row.id, title, message, metadata: { userIds, notifyInbox: true, notificationSignal: "assigned", requiresAction: true } }).catch(() => undefined);
+    if (isNew) await notifySubscribers(row, userIds).catch(() => undefined);
     ticketsChanged(row.id);
+  }
+
+  /** What a person could see on Tickets, worked out without a request. */
+  async function scopeForUser(user: any) {
+    if (!user || user.archived || ["SUSPENDED", "DISABLED", "PRIVACY_ERASED"].includes(String(user.accountState || "").toUpperCase())) return null;
+    const decorated = decorateUserForClient ? await decorateUserForClient(user) : null;
+    const role = decorated?.workspaceRole || null;
+    const manager = Boolean(decorated?.isAdmin) || authorization.hasToolPermission(user, role, "settings", "edit");
+    if (!manager && !authorization.hasToolPermission(user, role, "tickets", "view")) return null;
+    const userId = String(user.id);
+    if (manager) return { manager, userId, teamIds: [], departmentIds: [] };
+    const [teams, employment, extra] = await Promise.all([
+      prisma.studioTeamMember.findMany({ where: { userId, archived: false, team: { archived: false } }, select: { teamId: true } }),
+      prisma.employment.findMany({ where: { userId, active: true }, select: { departmentId: true } }),
+      prisma.userDepartment.findMany({ where: { userId }, select: { departmentId: true } }),
+    ]);
+    return {
+      manager, userId,
+      teamIds: teams.map((entry: any) => String(entry.teamId)),
+      departmentIds: [...new Set([...employment, ...extra].map((entry: any) => entry.departmentId).filter(Boolean).map(String))],
+    };
+  }
+
+  /** People who subscribed to the inbox a new ticket came in through hear
+   *  about it, if they can see it. Whoever it's routed to has already heard. */
+  async function notifySubscribers(row: any, alreadyNotified: string[]) {
+    const inbox = ticketInboxFor(row);
+    const candidates = await prisma.user.findMany({ where: { archived: false, preferences: { contains: "ticketInboxSubscriptions" } }, take: 2_000 });
+    const skip = new Set(alreadyNotified.map(String));
+    const userIds: string[] = [];
+    for (const user of candidates) {
+      if (skip.has(String(user.id))) continue;
+      let preferences: any = {};
+      try { preferences = JSON.parse(String(user.preferences || "{}")); } catch { continue; }
+      if (!ticketInboxSubscribed(preferences?.ticketInboxSubscriptions, inbox)) continue;
+      const scope = await scopeForUser(user).catch(() => null);
+      if (scope && canSeeTicket(scope, row)) userIds.push(String(user.id));
+    }
+    if (!userIds.length) return;
+    await logActivity({ type: "created", entityType: "portal_request", entityId: row.id, title: inbox === "applications" ? "New application" : `New ticket in ${CLUSTER_TICKET_INBOX_LABELS[inbox]}`, message: `${row.code} · ${row.title}`, metadata: {
+      userIds, notifyInbox: true, notificationTool: "tickets", notificationCategory: "work", notificationSignal: "activity",
+      notificationGroupKey: `ticket-inbox:${row.id}`, ticketInbox: inbox, ticketInboxSubscription: true,
+    } });
   }
   // Tickets pages and badges refresh; the event carries only the ticket's id.
   const ticketsChanged = (id: string) => liveEvents.broadcast("tickets", { id });
@@ -233,7 +280,7 @@ export function registerPortalRequestRoutes(deps: Deps) {
       contactName: body.contactName || null, contactEmail: body.contactEmail || null, ...(await routeFor(body)),
     });
     const uploads = await prepareAttachments(row.id, body.attachments);
-    await notifyStudio(row, body.kind === "bug" ? "Bug report from a player" : body.kind === "help" ? "Help ticket from a player" : "Player feedback", body.title);
+    await notifyStudio(row, body.kind === "bug" ? "Bug report from a player" : body.kind === "help" ? "Help ticket from a player" : "Player feedback", body.title, true);
     return reply.code(201).send({ ok: true, code: row.code, key, uploads });
   });
 
@@ -354,7 +401,7 @@ export function registerPortalRequestRoutes(deps: Deps) {
       contactName: user.preferredName || user.displayName || user.username, contactEmail: user.email || null, requesterUserId: user.id, ...(await routeFor(body)),
     });
     const uploads = await prepareAttachments(row.id, body.attachments);
-    await notifyStudio(row, `Client ${body.kind === "bug" ? "bug report" : body.kind === "help" ? "help ticket" : body.kind}`, `${user.displayName || user.username}: ${body.title}`);
+    await notifyStudio(row, `Client ${body.kind === "bug" ? "bug report" : body.kind === "help" ? "help ticket" : body.kind}`, `${user.displayName || user.username}: ${body.title}`, true);
     return reply.code(201).send({ ok: true, code: row.code, uploads });
   });
 
@@ -623,4 +670,12 @@ export function registerPortalRequestRoutes(deps: Deps) {
     ticketsChanged(id);
     return { ok: true, cardId: card.id, boardId: board.id };
   });
+
+  return {
+    /** A ticket made somewhere else (an application) tells its inbox's subscribers. */
+    async ticketCreated(row: any, alreadyNotified: string[] = []) {
+      await notifySubscribers(row, alreadyNotified).catch(() => undefined);
+      ticketsChanged(row.id);
+    },
+  };
 }

@@ -117,7 +117,7 @@ export function registerStudioWorkflowRoutes(deps: any) {
     const adminIds = [...new Set(adminMemberships.map((item: any) => String(item.userId)).filter(Boolean))];
     await logActivity?.({ type: "submitted", entityType: "studio_application", entityId: submission.id, title: "Application submitted", message: form.title, metadata: adminIds.length ? { userIds: adminIds, notifyInbox: true, notificationSignal: "application", notificationPriority: "normal", requiresAction: true, notificationGroupKey: `application:${submission.id}` } : {} });
     // Applicants follow their application, and talk with the studio, by code.
-    const tracking = trackApplication ? await trackApplication({ title: form.title, contactName: respondent.respondentName || null, contactEmail: respondent.respondentEmail || null, submissionId: submission.id }) : null;
+    const tracking = trackApplication ? await trackApplication({ title: form.title, contactName: respondent.respondentName || null, contactEmail: respondent.respondentEmail || null, submissionId: submission.id, notifiedUserIds: adminIds }) : null;
     return reply.code(201).send({ ok: true, submitted: true, confirmationMessage: String(settings.confirmationMessage || "Application received.").slice(0, 1000), ...(tracking ? { code: tracking.code, key: tracking.key } : {}) });
   });
 

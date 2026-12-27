@@ -1,0 +1,30 @@
+name: Ticket inbox subscriptions
+on:
+  pull_request:
+    paths:
+      - "packages/shared/src/notification-contracts.ts"
+      - "apps/server/src/domains/portal/**"
+      - "apps/server/src/domains/users/user-preference-routes.ts"
+      - "packages/renderer/src/features/tickets/**"
+      - "tools/scripts/cluster-ticket-inbox-subscription-tests.mjs"
+      - ".github/workflows/ticket-inbox-subscriptions.yml"
+  workflow_dispatch:
+
+jobs:
+  ticket-inbox-subscriptions:
+    name: Ticket inbox subscriptions and renderer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.20.0
+          cache: npm
+      - name: Restore pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test ticket inbox subscriptions
+        run: node tools/scripts/cluster-ticket-inbox-subscription-tests.mjs
+      - name: Build shared contracts
+        run: npm run build --workspace=@cluster/shared
+      - name: Build and type-check renderer
+        run: npm run build --workspace=@cluster/renderer

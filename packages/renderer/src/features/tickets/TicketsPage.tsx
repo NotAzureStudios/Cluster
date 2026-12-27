@@ -11,6 +11,8 @@ import { formatRelativeTime } from "../../core/format";
 import { useLiveEvent } from "../../core/live-events";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
+import { TicketInboxNotificationMenu } from "./TicketInboxNotificationMenu";
+import type { User } from "../application/application-models";
 import "./ticket-inbox.css";
 
 type Named = { id: string; name: string | null } | null;
@@ -40,7 +42,7 @@ const done = (status: string) => status === "resolved" || status === "closed";
 /** Tickets. Inbox: what's come in from the portals, routed to people, teams
  *  and departments — pick one up, answer it, hand it on, or put it on a board.
  *  Tracker: tickets on project boards (including Discord). */
-export function TicketsPage({ currentUserId, tracker }: { currentUserId: string; tracker: ReactNode }) {
+export function TicketsPage({ currentUserId, tracker, currentUser, onUserUpdated }: { currentUserId: string; tracker: ReactNode; currentUser?: User; onUserUpdated?: (user: User) => void }) {
   const [tab, setTab] = useState<"inbox" | "tracker">(() => hasPendingTicketWorkspaceContext() ? "tracker" : "inbox");
   useEffect(() => {
     const open = () => setTab("tracker");
@@ -51,10 +53,11 @@ export function TicketsPage({ currentUserId, tracker }: { currentUserId: string;
     {(["inbox", "tracker"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{id === "inbox" ? "Inbox" : "Tracker"}</button>)}
   </div>;
   if (tab === "tracker") return <div className="tix-tracker">{switcher}{tracker}</div>;
-  return <TicketInbox currentUserId={currentUserId} switcher={switcher} />;
+  const notify = currentUser && onUserUpdated ? <TicketInboxNotificationMenu currentUser={currentUser} onUserUpdated={onUserUpdated} /> : null;
+  return <TicketInbox currentUserId={currentUserId} switcher={switcher} notify={notify} />;
 }
 
-function TicketInbox({ currentUserId, switcher }: { currentUserId: string; switcher: ReactNode }) {
+function TicketInbox({ currentUserId, switcher, notify }: { currentUserId: string; switcher: ReactNode; notify: ReactNode }) {
   const [view, setView] = useState<View>("open");
   const [status, setStatus] = useState<"active" | "done">("active");
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -78,7 +81,7 @@ function TicketInbox({ currentUserId, switcher }: { currentUserId: string; switc
   return <main className="tix" aria-label="Tickets">
     <aside className="tix__list">
       <header className="tix__list-head">
-        <div className="tix__title"><h1>Tickets</h1>{switcher}</div>
+        <div className="tix__title"><h1>Tickets</h1><span className="tix__title-tools">{notify}{switcher}</span></div>
         <div className="tix__seg" role="tablist" aria-label="Show">
           {VIEWS.filter(([id]) => id !== "all" || manager).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setOpenId(null); }}>{label}</button>)}
         </div>
