@@ -152,6 +152,13 @@ public partial class WebPane : UserControl, IWebHost
         _ = _web?.InvokeScript($"window.__clusterNativeEventDeliver && window.__clusterNativeEventDeliver({_bridge.TransferEvent()})");
     });
 
+    /// <summary>Windows reports a press on its own thread; the page acts on it as the signed-in person.</summary>
+    public void NotificationPressed(string subject, string action, string? text) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        var detail = new System.Text.Json.Nodes.JsonObject { ["subject"] = subject, ["action"] = action, ["text"] = text }.ToJsonString();
+        if (_loadedFor is not null) _ = _web?.InvokeScript($"window.dispatchEvent(new CustomEvent('cluster:desktop-notification-action',{{detail:{detail}}}))");
+    });
+
     void OnCommand(string command) => _ = _web?.InvokeScript($"window.dispatchEvent(new CustomEvent('cluster-native-command',{{detail:{{command:{Js(command)}}}}}))");
 
     /// <summary>Hands the desktop session to the web view, then opens the web app.</summary>

@@ -19,6 +19,8 @@ public interface IWebHost
     void Reload();
     /// <summary>The page moved to another screen by itself.</summary>
     void Follow(string route, string title);
+    /// <summary>A button on one of the page's notifications was pressed.</summary>
+    void NotificationPressed(string subject, string action, string? text);
 }
 
 /// <summary>
@@ -326,11 +328,21 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         var route = r.Get("route", 512);
         if (route is not null && !DeepLink.SafeRoute(route)) throw new BridgeException("INVALID_ROUTE", "The notification's screen isn't valid.");
         var priority = r.Get("priority", 16)?.ToLowerInvariant() is ("critical" or "high" or "medium") and var p ? p : "normal";
-        var (shown, reason) = app.Notify(title, r.Get("body", 320), route, r.Get("tag", 128), priority);
+        var subject = r.Get("subject", 128);
+        var (shown, reason) = app.Notify(title, r.Get("body", 320), route, r.Get("tag", 128), priority, Buttons(r), (action, text) => { if (subject is not null) host.NotificationPressed(subject, action, text); });
         var result = new JsonObject { ["shown"] = shown };
         if (reason is not null) result[reason] = true;
         return result;
     }
+
+    /// <summary>Up to four buttons, as Windows allows five; anything malformed is left off.</summary>
+    static List<NotificationButton> Buttons(NativeRequest r) => r.Payload["actions"] is not JsonArray actions ? [] :
+    [.. actions.OfType<JsonObject>().Take(4)
+        .Select(action => new NotificationButton(Text(action, "id", 40), Text(action, "label", 60), Text(action, "placeholder", 80) is { Length: > 0 } hint ? hint : null))
+        .Where(button => SafeId.IsMatch(button.Id) && button.Label.Length > 0)];
+
+    static string Text(JsonObject from, string name, int max) =>
+        from[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() is var trimmed && trimmed.Length > max ? trimmed[..max] : text.Trim() : "";
 
     JsonObject Shortcuts()
     {

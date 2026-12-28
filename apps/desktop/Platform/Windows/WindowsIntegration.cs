@@ -38,14 +38,42 @@ static class WindowsIntegration
         WindowsStartup.FollowThisCopy();
     }
 
-    public static bool Notify(string title, string? body, string link)
+    const string Press = "press:";
+    const int MaxShown = 64;
+    /// <summary>Windows only reports a button to a notification the app still holds.</summary>
+    static readonly Queue<ToastNotification> Shown = new();
+
+    public static bool Notify(string title, string? body, string link, IReadOnlyList<NotificationButton> buttons, Action<string, string?> pressed)
     {
+        var typed = buttons.FirstOrDefault(button => button.Placeholder is not null);
+        // A lone reply sits beside the box; with other buttons around it, the box stands above them all.
+        var beside = typed is not null && buttons.Count(button => button.Id != "later") == 1 ? " hint-inputId=\"text\"" : "";
+        var input = typed is null ? "" : $"<input id=\"text\" type=\"text\" placeHolderContent=\"{Xml(typed.Placeholder!)}\"/>";
+        var actions = string.Concat(buttons.Select(button =>
+            $"<action activationType=\"foreground\" content=\"{Xml(button.Label)}\" arguments=\"{Press}{Xml(button.Id)}\"{(button == typed ? beside : "")}/>"));
+        var text = body is { Length: > 0 } ? $"<text>{Xml(body)}</text>" : "";
         var xml = new XmlDocument();
-        var text = body is { Length: > 0 } ? $"<text>{SecurityElement.Escape(body)}</text>" : "";
-        xml.LoadXml($"<toast activationType=\"protocol\" launch=\"{SecurityElement.Escape(link)}\"><visual><binding template=\"ToastGeneric\"><text>{SecurityElement.Escape(title)}</text>{text}</binding></visual></toast>");
-        ToastNotificationManager.CreateToastNotifier(OsIntegration.AppId).Show(new ToastNotification(xml));
+        xml.LoadXml($"<toast activationType=\"protocol\" launch=\"{Xml(link)}\"><visual><binding template=\"ToastGeneric\"><text>{Xml(title)}</text>{text}</binding></visual>{(actions.Length > 0 ? $"<actions>{input}{actions}</actions>" : "")}</toast>");
+        var toast = new ToastNotification(xml);
+        toast.Activated += (_, e) =>
+        {
+            if (e is not ToastActivatedEventArgs { Arguments: { } arguments } activated || !arguments.StartsWith(Press, StringComparison.Ordinal)) return;
+            string? written = null;
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) && activated.UserInput.TryGetValue("text", out var value)) written = value as string;
+            pressed(arguments[Press.Length..], written);
+        };
+        lock (Shown)
+        {
+            Shown.Enqueue(toast);
+            while (Shown.Count > MaxShown) Shown.Dequeue();
+        }
+        ToastNotificationManager.CreateToastNotifier(OsIntegration.AppId).Show(toast);
         return true;
     }
+
+    public static void ClearNotifications() => ToastNotificationManager.History.Clear(OsIntegration.AppId);
+
+    static string Xml(string value) => SecurityElement.Escape(value) ?? "";
 }
 
 /// <summary>Opening Cluster in the tray at sign-in, for this Windows user only.</summary>

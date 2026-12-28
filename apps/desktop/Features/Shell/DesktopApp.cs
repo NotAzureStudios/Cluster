@@ -54,14 +54,14 @@ public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts, Cras
     /// A notification for something that happened in Cluster. Skipped while Cluster is in
     /// front (the inbox shows it) unless it's critical, and shown once per tag.
     /// </summary>
-    public (bool Shown, string? Reason) Notify(string title, string? body, string? route, string? tag, string priority)
+    public (bool Shown, string? Reason) Notify(string title, string? body, string? route, string? tag, string priority, IReadOnlyList<NotificationButton> buttons, Action<string, string?> pressed)
     {
         if (!OsIntegration.NotificationsSupported) return (false, "unavailable");
         if (!Store.NotificationsOn) return (false, "disabled");
         if (tag is not null && !FirstSeen(tag)) return (false, "duplicate");
         if (priority != "critical" && WindowActive()) return (false, "foreground");
         var link = route is not null && DeepLink.SafeRoute(route) ? DeepLink.ForRoute(route) : "cluster://open/dashboard";
-        return (OsIntegration.Notify(title, body, link), null);
+        return (OsIntegration.Notify(title, body, link, buttons, pressed), null);
     }
 
     bool FirstSeen(string tag)

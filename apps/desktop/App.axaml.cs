@@ -98,6 +98,7 @@ public partial class App : Application
             {
                 app.Shortcuts?.Dispose();
                 shell.Dispose();
+                OsIntegration.ClearNotifications();
             };
             _ = shell.StartAsync();
         }

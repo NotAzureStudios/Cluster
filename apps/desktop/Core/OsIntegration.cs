@@ -1,5 +1,8 @@
 namespace Cluster.Desktop.Core;
 
+/// <summary>A button on a notification. One with a placeholder sends what was typed in the notification's box.</summary>
+public sealed record NotificationButton(string Id, string Label, string? Placeholder);
+
 /// <summary>
 /// What the operating system does for Cluster: open cluster:// links in it, show its
 /// notifications, and the system-wide shortcuts. Windows has all three; elsewhere
@@ -25,15 +28,25 @@ public static class OsIntegration
 #endif
     }
 
-    /// <summary>Shows a notification; clicking it opens the link in Cluster.</summary>
-    public static bool Notify(string title, string? body, string link)
+    /// <summary>Shows a notification; clicking it opens the link in Cluster, and its buttons report back while Cluster runs.</summary>
+    public static bool Notify(string title, string? body, string link, IReadOnlyList<NotificationButton>? buttons = null, Action<string, string?>? pressed = null)
     {
 #if WINDOWS
         if (!NotificationsSupported) return false;
-        try { return Platform.Windows.WindowsIntegration.Notify(title, body, link); }
+        try { return Platform.Windows.WindowsIntegration.Notify(title, body, link, buttons ?? [], pressed ?? ((_, _) => { })); }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException) { return false; }
 #else
         return false;
+#endif
+    }
+
+    /// <summary>Takes Cluster's notifications off the screen and out of the notification centre: once it quits, their buttons do nothing.</summary>
+    public static void ClearNotifications()
+    {
+#if WINDOWS
+        if (!NotificationsSupported) return;
+        try { Platform.Windows.WindowsIntegration.ClearNotifications(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException) { }
 #endif
     }
 
