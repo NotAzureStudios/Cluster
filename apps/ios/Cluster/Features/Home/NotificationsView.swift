@@ -16,21 +16,7 @@ struct NotificationsView: View {
 
     var body: some View {
         Loader(load: { try await model.client.get("/api/notifications/feed?limit=60&filter=\(filter)&tz=\(TimeZone.current.identifier)", as: NotificationFeed.self) }) { feed, reload in
-            List {
-                if let until = feed.pausedUntil {
-                    HStack {
-                        Label("Paused until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "bell.slash").font(.cFootnote)
-                        Spacer()
-                        Button("Resume") { save(["notificationsPausedUntil": NSNull()], reload) }.font(.cFootnote).buttonStyle(.borderless)
-                    }
-                }
-                if feed.sections.isEmpty { EmptyNote(text: filter == "needs" ? "Nothing needs you" : "All caught up") }
-                ForEach(feed.sections) { section in
-                    Section(section.label) {
-                        ForEach(section.items) { item in row(item, feed.layout, reload) }
-                    }
-                }
-            }
+            list(feed, reload)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { menu(feed, reload) }
             }
@@ -52,6 +38,24 @@ struct NotificationsView: View {
     }
 
     // MARK: Rows
+
+    private func list(_ feed: NotificationFeed, _ reload: @escaping () async -> Void) -> some View {
+        List {
+            if let until = feed.pausedUntil {
+                HStack {
+                    Label("Paused until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "bell.slash").font(.cFootnote)
+                    Spacer()
+                    Button("Resume") { save(["notificationsPausedUntil": NSNull()], reload) }.font(.cFootnote).buttonStyle(.borderless)
+                }
+            }
+            if feed.sections.isEmpty { EmptyNote(text: filter == "needs" ? "Nothing needs you" : "All caught up") }
+            ForEach(feed.sections) { section in
+                Section(section.label) {
+                    ForEach(section.items) { item in row(item, feed.layout, reload) }
+                }
+            }
+        }
+    }
 
     @ViewBuilder
     private func row(_ item: NotificationItem, _ layout: NotificationFeed.Layout, _ reload: @escaping () async -> Void) -> some View {
@@ -228,6 +232,14 @@ private struct NotificationRow: View {
     }
     private var tint: Color { item.priority == "critical" ? .red : item.priority == "high" ? .yellow : .clusterAccent }
 
+    /// When, or when it's coming back, and where.
+    private var context: String {
+        var parts: [String] = []
+        if let back = item.snoozedUntil { parts.append("Back \(back.formatted(.dateTime.weekday().hour().minute()))") } else { parts.append(Format.relative(item.createdAt)) }
+        if let project = item.projectName?.nonEmpty { parts.append(project) }
+        return parts.joined(separator: " · ")
+    }
+
     /// Names in bold, so a list reads as who and what.
     private var title: AttributedString {
         var text = AttributedString(item.title)
@@ -253,7 +265,7 @@ private struct NotificationRow: View {
                     Text(message).font(.cFootnote).foregroundStyle(.secondary).lineLimit(compact ? 1 : 3)
                 }
                 HStack(spacing: 5) {
-                    Text(([item.snoozedUntil.map { "Back \($0.formatted(.dateTime.weekday().hour().minute()))" } ?? Format.relative(item.createdAt), item.projectName]).compactMap { $0?.nonEmpty }.joined(separator: " · "))
+                    Text(context)
                         .font(.cCaption).foregroundStyle(.tertiary)
                     if let stack = item.stack, !stack.isEmpty {
                         Button(expanded ? "Less" : "\(stack.count) more") { withAnimation { expanded.toggle() } }.font(.cCaption).buttonStyle(.borderless)
