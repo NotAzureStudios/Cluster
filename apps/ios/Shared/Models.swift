@@ -318,6 +318,60 @@ struct NotificationItem: Decodable, Identifiable {
     let requiresAction: Bool?
     let acknowledgedAt: Date?
     let tool: String?
+    var group: String? = nil
+    var signal: String? = nil
+    /// The thing it's about, as it appears in the title.
+    var subject: String? = nil
+    /// What they wrote.
+    var quote: String? = nil
+    var person: NotificationPerson? = nil
+    var actions: [NotificationAction]? = nil
+    /// Older ones folded into this one.
+    var stack: [NotificationStacked]? = nil
+    var snoozedUntil: Date? = nil
+
+    var ids: [String] { [id] + (stack ?? []).map(\.id) }
+    var waiting: Bool { requiresAction == true && acknowledgedAt == nil }
+}
+
+struct NotificationPerson: Decodable { let id: String; let name: String; let avatarUrl: String? }
+struct NotificationStacked: Decodable, Identifiable { let id: String; let message: String?; let createdAt: Date? }
+
+/// Something to do without opening it: a request this app sends as the signed-in person.
+struct NotificationAction: Decodable, Identifiable {
+    struct Input: Decodable { let field: String; let placeholder: String; let min: Int? }
+    let id: String
+    let label: String
+    let tone: String?
+    let menu: Bool?
+    let method: String
+    let path: String
+    let body: [String: AnyCodable]?
+    let input: Input?
+    let finishes: Bool?
+}
+
+/// The list as this person likes it: sections, layout, and how many are waiting.
+struct NotificationFeed: Decodable {
+    struct Section: Decodable, Identifiable { let key: String; let label: String; var items: [NotificationItem]; var id: String { key } }
+    struct Layout: Decodable { let style: String; let order: String; let quotes: Bool }
+    let layout: Layout
+    let pausedUntil: Date?
+    let sections: [Section]
+}
+
+/// Any JSON value, kept as Foundation objects so it can be sent back unchanged.
+struct AnyCodable: Decodable, @unchecked Sendable {
+    let value: Any
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() { value = NSNull() }
+        else if let bool = try? container.decode(Bool.self) { value = bool }
+        else if let number = try? container.decode(Double.self) { value = number }
+        else if let text = try? container.decode(String.self) { value = text }
+        else if let list = try? container.decode([AnyCodable].self) { value = list.map(\.value) }
+        else { value = try container.decode([String: AnyCodable].self).mapValues(\.value) }
+    }
 }
 
 struct NotificationPage: Decodable {

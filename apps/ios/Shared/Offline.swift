@@ -120,7 +120,7 @@ final class OfflineStore: @unchecked Sendable {
         // Pictures and videos upload after their message, so those need a connection.
         if let files = body?["attachments"] as? [Any], !files.isEmpty { return false }
         let actions = [
-            "POST": "^/api/(cards/[^/?]+/(checklist|comments|move)|chat/conversations/[^/?]+/messages|studio/tickets/[^/?]+/messages|notifications/(read|dismiss)|entity-comments)$",
+            "POST": "^/api/(cards/[^/?]+/(checklist|comments|move)|chat/conversations/[^/?]+/messages|studio/tickets/[^/?]+/messages|notifications/(read|dismiss|snooze|acknowledge)|entity-comments)$",
             "PATCH": "^/api/checklist/[^/?]+$",
         ]
         return actions[method].map { path.range(of: $0, options: .regularExpression) != nil } ?? false
@@ -218,6 +218,17 @@ final class OfflineStore: @unchecked Sendable {
             let author = (message(row)["author"] as? [String: Any])?["name"] ?? "You"
             let reply: [String: Any] = ["id": "waiting-\(row.id)", "authorKind": "studio", "author": author, "body": fields["body"] ?? "", "createdAt": ClusterDate.string(row.at)]
             edit("messages") { $0.append(reply) }
+        case ("notifications", let change) where route == "/api/notifications/feed":
+            let ids = Set(fields["ids"] as? [String] ?? [])
+            edit("sections") { sections in
+                for index in sections.indices {
+                    var items = sections[index]["items"] as? [[String: Any]] ?? []
+                    if change == "dismiss" || change == "snooze" { items.removeAll { ids.contains($0["id"] as? String ?? "") } }
+                    else { for item in items.indices where ids.contains(items[item]["id"] as? String ?? "") { items[item]["read"] = fields["read"] ?? true } }
+                    sections[index]["items"] = items
+                }
+                sections.removeAll { ($0["items"] as? [Any])?.isEmpty ?? true }
+            }
         case ("notifications", "read") where route == "/api/notifications":
             let ids = Set(fields["ids"] as? [String] ?? [])
             edit("items") { items in

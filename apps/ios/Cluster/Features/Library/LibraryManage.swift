@@ -173,20 +173,6 @@ struct FolderSheet: View {
     }
 }
 
-/// Any JSON value, kept as Foundation objects so it can be sent back unchanged.
-struct AnyCodable: Decodable {
-    let value: Any
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() { value = NSNull() }
-        else if let bool = try? container.decode(Bool.self) { value = bool }
-        else if let number = try? container.decode(Double.self) { value = number }
-        else if let text = try? container.decode(String.self) { value = text }
-        else if let list = try? container.decode([AnyCodable].self) { value = list.map(\.value) }
-        else { value = try container.decode([String: AnyCodable].self).mapValues(\.value) }
-    }
-}
-
 /// Browse folders and pick where an item goes.
 struct MoveSheet: View {
     @Environment(\.dismiss) private var dismiss

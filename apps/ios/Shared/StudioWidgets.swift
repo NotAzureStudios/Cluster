@@ -76,8 +76,8 @@ struct StudioSnapshot {
                          author: .init(id: "a", name: "Alex", avatarUrl: nil), deliveryId: "d\(id)", read: read, acknowledgedAt: nil, homeBanner: nil, bannerActive: nil, reach: nil)
         }
         return StudioSnapshot(
-            notifications: [note("1", "Card commented", "Island day/night cycle", 4), note("2", "Ticket waiting", "Raft falls through the ocean", 38, entity: "portal_request"),
-                            note("3", "Due today", "Footstep audio pass", 95, read: true), note("4", "Form assigned", "Equipment check-in", 240, read: true)],
+            notifications: [note("1", "Jules commented on Island day/night cycle", "Does the moon need its own light?", 4), note("2", "New reply on a ticket", "Raft falls through the ocean", 38, entity: "portal_request"),
+                            note("3", "Footstep audio pass is due today", "Azure Archipelago", 95, read: true), note("4", "Jules assigned you Equipment check-in", "Studio", 240, read: true)],
             unreadNotifications: 3,
             conversations: [chat("c1", "Jules", "Pushed the dock lighting fix", unread: 2, 3), chat("c2", "Art team", "New key art drafts are up", unread: 5, 22, group: true),
                             chat("c3", "Mara Quill", "Thanks!", unread: 0, 180)],
@@ -163,7 +163,7 @@ struct InboxWidgetView: View {
             } else if family == .accessoryRectangular {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(snapshot.unreadNotifications == 1 ? "1 unread" : "\(snapshot.unreadNotifications) unread").font(.headline).widgetAccentable()
-                    ForEach(snapshot.notifications.prefix(2)) { Text($0.message ?? $0.title).font(.caption).lineLimit(1) }
+                    ForEach(snapshot.notifications.prefix(2)) { Text($0.title).font(.caption).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -178,8 +178,8 @@ struct InboxWidgetView: View {
                             HStack(alignment: .top, spacing: 6) {
                                 Circle().fill(item.read ? Color.clear : Color.clusterAccent).frame(width: 6, height: 6).padding(.top, 5)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(item.message?.nonEmpty ?? item.title).font(Brand.font(13, .semibold)).lineLimit(1)
-                                    Text([item.title, relative(item.createdAt)].joined(separator: " · ")).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(item.title).font(Brand.font(13, .semibold)).lineLimit(1)
+                                    Text([item.quote ?? item.message, relative(item.createdAt)].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
                             .foregroundStyle(.primary)

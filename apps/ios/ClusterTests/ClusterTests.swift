@@ -129,6 +129,34 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(NotificationsView.route(page.items[2]))
     }
 
+    func testNotificationFeed() throws {
+        let feed = try decode("""
+        {"ok":true,"layout":{"style":"compact","order":"needs","quotes":false,"panel":"side"},"pausedUntil":null,"nextCursor":null,"summary":{"unread":2},
+        "sections":[{"key":"needs","label":"Needs you","items":[{"id":"n1","title":"Casey asked you to review Trailer","read":false,"requiresAction":true,"subject":"Trailer",
+        "person":{"id":"u2","name":"Casey","avatarUrl":null},"actions":[{"id":"changes","label":"Ask for changes","method":"POST","path":"/api/review-assets/r1/decision",
+        "body":{"decision":"changes","expectedVersionNumber":2},"input":{"field":"reason","placeholder":"What should change?"},"finishes":true}],
+        "stack":[{"id":"n2","message":"Trailer","createdAt":"2026-12-28T10:00:00.000Z"}]}]}]}
+        """, as: NotificationFeed.self)
+        let item = feed.sections[0].items[0]
+        XCTAssertTrue(item.waiting)
+        XCTAssertEqual(item.ids, ["n1", "n2"])
+        let action = try XCTUnwrap(item.actions?.first)
+        XCTAssertEqual(action.body?["decision"]?.value as? String, "changes")
+        XCTAssertEqual(action.input?.field, "reason")
+        XCTAssertEqual(feed.layout.style, "compact")
+    }
+
+    func testSnoozeTimes() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        // Monday 28 December 2026, 10:00.
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 10)))
+        XCTAssertEqual(SnoozeTime.choices(monday, calendar: calendar).map(\.label), ["In an hour", "This evening", "Tomorrow morning", "Monday morning"])
+        XCTAssertEqual(calendar.component(.day, from: SnoozeTime.choices(monday, calendar: calendar)[3].at), 4)
+        let sunday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 20)))
+        XCTAssertEqual(SnoozeTime.choices(sunday, calendar: calendar).map(\.label), ["In an hour", "Tomorrow morning"])
+    }
+
     func testLoginNeedingMFA() throws {
         let login = try decode("""
         {"ok":true,"mfaRequired":true,"challenge":"abcdefghijklmnopqrstuvwxyz0123456789","expiresAt":"2026-11-28T10:16:41.026Z",

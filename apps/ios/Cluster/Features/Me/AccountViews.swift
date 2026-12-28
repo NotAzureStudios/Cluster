@@ -24,6 +24,7 @@ struct AccountSnapshot: Decodable {
 
     func flag(_ key: String, default value: Bool = true) -> Bool { preferences[key]?.value as? Bool ?? value }
     func text(_ key: String, default value: String) -> String { preferences[key]?.value as? String ?? value }
+    func nested(_ key: String) -> [String: Any] { preferences[key]?.value as? [String: Any] ?? [:] }
 }
 
 /// Saves a few preference keys; the server merges them into the rest.
@@ -216,9 +217,14 @@ struct NotificationSettingsView: View {
 
     static let digests = [("off", "Off"), ("daily", "Daily"), ("weekly", "Weekly")]
     static let quietBehaviours = [("silent", "Silence everything"), ("critical-only", "Critical only"), ("normal", "Deliver normally")]
-    static let phone = [("all", "Everything that alerts you"), ("important", "Important only"), ("off", "Off")]
-    static let topics = [("notifyDueDates", "Due dates"), ("notifyUpcomingEvents", "Upcoming events"), ("notifyCardCreated", "New cards"),
-                         ("notifyCardMoved", "Cards moved"), ("notifyCardCompleted", "Cards completed")]
+    /// The same groups as on the web, and what each does until it's changed.
+    static let groups: [(key: String, label: String, detail: String, popup: Bool, phone: Bool)] = [
+        ("needs", "Needs you", "Approvals, mentions, due dates", true, true),
+        ("messages", "Messages", "Chats and replies", true, true),
+        ("following", "Following", "Your work, things you follow", false, false),
+        ("studio", "Studio", "Announcements, releases", false, false),
+        ("system", "System", "Security, backups, server", false, false),
+    ]
 
     var body: some View {
         Form {
@@ -229,13 +235,26 @@ struct NotificationSettingsView: View {
                             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                         }
                     }
-                    Picker("Push to this iPhone", selection: binding("notificationMobilePush", default: "all", snapshot)) {
-                        ForEach(Self.phone, id: \.0) { Text($0.1).tag($0.0) }
+                    ForEach(Self.groups, id: \.key) { group in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(group.label)
+                                Text(group.detail).font(.cCaption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            channel(group.key, "show", "list.bullet", "\(group.label): show in the list", true, snapshot).disabled(group.key == "needs")
+                            channel(group.key, "popup", "macwindow", "\(group.label): pop up on computers", group.popup, snapshot)
+                            channel(group.key, "phone", "iphone", "\(group.label): send to this phone", group.phone, snapshot)
+                        }
                     }
                     Toggle("Meeting countdowns", isOn: flag("liveActivityMeetings", snapshot))
-                } footer: { Text("Important only keeps high-priority work, requests and mentions. Meeting countdowns appear on the lock screen 15 minutes before your events.") }
-                Section("Tell me about") {
-                    ForEach(Self.topics, id: \.0) { topic in Toggle(topic.1, isOn: flag(topic.0, snapshot)) }
+                } footer: {
+                    Text("\(Image(systemName: "list.bullet")) in the list   \(Image(systemName: "macwindow")) pops up   \(Image(systemName: "iphone")) on your phone")
+                }
+                Section("Layout") {
+                    Picker("Size", selection: nested("notificationLayout", "style", default: "cards", snapshot)) { Text("Cards").tag("cards"); Text("Compact").tag("compact") }
+                    Picker("Order", selection: nested("notificationLayout", "order", default: "needs", snapshot)) { Text("Needs you first").tag("needs"); Text("Newest first").tag("time"); Text("By project").tag("project") }
+                    Toggle("Show what people wrote", isOn: Binding(get: { (snapshot.nested("notificationLayout")["quotes"] as? Bool) ?? true }, set: { set("notificationLayout", ["quotes": $0]) }))
                 }
                 Section("Quiet hours") {
                     Toggle("Quiet hours", isOn: flag("userQuietHoursEnabled", snapshot, default: false))
@@ -247,7 +266,7 @@ struct NotificationSettingsView: View {
                         }
                     }
                 }
-                Section("Digest") {
+                Section("Summary") {
                     Picker("Summary", selection: binding("userDigestCadence", default: "daily", snapshot)) {
                         ForEach(Self.digests, id: \.0) { Text($0.1).tag($0.0) }
                     }
@@ -282,6 +301,21 @@ struct NotificationSettingsView: View {
 
     private func flag(_ key: String, _ snapshot: AccountSnapshot, default value: Bool = true) -> Binding<Bool> {
         Binding(get: { snapshot.flag(key, default: value) }, set: { set(key, $0) })
+    }
+
+    /// One switch: lit when that group goes there.
+    private func channel(_ group: String, _ key: String, _ symbol: String, _ label: String, _ value: Bool, _ snapshot: AccountSnapshot) -> some View {
+        let saved = snapshot.nested("notificationGroups")[group] as? [String: Any] ?? [:]
+        let shown = group == "needs" || (saved["show"] as? Bool ?? true)
+        let on = key == "show" ? shown : shown && (saved[key] as? Bool ?? value)
+        return Toggle(isOn: Binding(get: { on }, set: { set("notificationGroups", [group: [key: $0]]) })) { Image(systemName: symbol).frame(width: 22, height: 22) }
+            .toggleStyle(.button).buttonBorderShape(.circle).labelStyle(.iconOnly)
+            .disabled(key != "show" && !shown)
+            .accessibilityLabel(label)
+    }
+
+    private func nested(_ key: String, _ field: String, default value: String, _ snapshot: AccountSnapshot) -> Binding<String> {
+        Binding(get: { snapshot.nested(key)[field] as? String ?? value }, set: { set(key, [field: $0]) })
     }
 
     private func binding(_ key: String, default value: String, _ snapshot: AccountSnapshot) -> Binding<String> {

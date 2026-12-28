@@ -83,17 +83,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        let target = PushTarget(userInfo: info)
+        let content = response.notification.request.content
         switch response.actionIdentifier {
-        case NotificationActions.reply:
-            await NotificationActions.reply((response as? UNTextInputNotificationResponse)?.userText ?? "", to: target, notificationId: (info["cluster"] as? [String: Any])?["id"] as? String)
-        case NotificationActions.markRead:
-            await NotificationActions.markRead((info["cluster"] as? [String: Any])?["id"] as? String)
+        case UNNotificationDefaultActionIdentifier:
+            let target = PushTarget(userInfo: content.userInfo)
+            await MainActor.run { AppDelegate.model?.open(target) }
         case UNNotificationDismissActionIdentifier:
             break
-        default:
-            await MainActor.run { AppDelegate.model?.open(target) }
+        case let button:
+            await NotificationActions.press(button, on: content, words: (response as? UNTextInputNotificationResponse)?.userText)
         }
     }
 }
@@ -106,41 +104,66 @@ final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 }
 
-/// Reply and Mark as read on the lock screen. They run without opening the
-/// app, so they use the session the app shares with its widgets.
+/// The lock screen's buttons: answer, approve, put off, or mark as read. They run
+/// without opening the app, so they use the session it shares with its widgets.
 enum NotificationActions {
-    static let reply = "cluster.reply"
-    static let markRead = "cluster.markRead"
+    static let markRead = "read"
+    static let later = "later"
 
+    /// One set per kind; the server names the set and sends what each button does.
     static var categories: Set<UNNotificationCategory> {
-        let read = UNNotificationAction(identifier: markRead, title: "Mark as Read", options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark"))
-        let answer = UNTextInputNotificationAction(identifier: reply, title: "Reply", options: [.authenticationRequired],
-                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
-                                                   textInputButtonTitle: "Send", textInputPlaceholder: "Message")
+        func button(_ id: String, _ title: String, _ symbol: String, _ options: UNNotificationActionOptions = [.authenticationRequired]) -> UNNotificationAction {
+            UNNotificationAction(identifier: id, title: title, options: options, icon: UNNotificationActionIcon(systemImageName: symbol))
+        }
+        func words(_ id: String, _ title: String, _ symbol: String, send: String, hint: String) -> UNNotificationAction {
+            UNTextInputNotificationAction(identifier: id, title: title, options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: symbol),
+                                          textInputButtonTitle: send, textInputPlaceholder: hint)
+        }
+        let read = button(markRead, "Mark as Read", "checkmark", [])
+        let wait = button(later, "Remind Me in an Hour", "clock", [])
+        let approve = button("approve", "Approve", "checkmark.circle")
+        func set(_ id: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+            UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: [], options: [])
+        }
         return [
-            UNNotificationCategory(identifier: "CLUSTER_CHAT", actions: [answer, read], intentIdentifiers: [], options: []),
-            UNNotificationCategory(identifier: "CLUSTER_NOTIFICATION", actions: [read], intentIdentifiers: [], options: []),
+            set("CLUSTER_CHAT", [words("reply", "Reply", "arrowshape.turn.up.left", send: "Send", hint: "Reply"), wait, read]),
+            set("CLUSTER_REVIEW", [approve, words("changes", "Ask for Changes", "pencil", send: "Send", hint: "What should change?"), wait]),
+            set("CLUSTER_APPROVAL", [approve, words("decline", "Decline", "xmark.circle", send: "Decline", hint: "Why?"), wait]),
+            set("CLUSTER_INVITE", [button("going", "Going", "checkmark.circle"), button("maybe", "Maybe", "questionmark.circle"), button("decline", "Can't Go", "xmark.circle"), wait]),
+            set("CLUSTER_NOTIFICATION", [wait, read]),
         ]
     }
 
-    private static func api() -> ClusterAPI? {
-        guard let session = SharedStore.load() else { return nil }
-        return ClusterAPI(baseURL: session.server, cookies: session.cookies)
-    }
-
-    static func reply(_ text: String, to target: PushTarget, notificationId: String?) async {
-        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, target.entityType == "chat_conversation", let conversation = target.entityId, let api = api() else { return }
-        try? await api.call("POST", "/api/chat/conversations/\(conversation)/messages", ["body": body, "attachments": [Any](), "objects": [Any](), "priority": "normal"])
-        try? await api.call("POST", "/api/chat/conversations/\(conversation)/read")
-        await markRead(notificationId)
-    }
-
-    static func markRead(_ id: String?) async {
-        guard let id, let api = api() else { return }
-        try? await api.call("POST", "/api/notifications/read", ["ids": [id], "read": true])
+    static func press(_ button: String, on content: UNNotificationContent, words: String?) async {
+        let cluster = content.userInfo["cluster"] as? [String: Any] ?? [:]
+        guard let id = cluster["id"] as? String, let session = SharedStore.load() else { return }
+        let api = ClusterAPI(baseURL: session.server, cookies: session.cookies)
+        do {
+            switch button {
+            case markRead: try await api.call("POST", "/api/notifications/read", ["ids": [id], "read": true])
+            case later: try await api.call("POST", "/api/notifications/snooze", ["ids": [id], "until": ClusterDate.string(.now.addingTimeInterval(3600))])
+            default:
+                guard let action = (cluster["actions"] as? [[String: Any]])?.first(where: { $0["id"] as? String == button }),
+                      let method = action["method"] as? String, let path = action["path"] as? String, path.hasPrefix("/api/") else { return }
+                var body = action["body"] as? [String: Any] ?? [:]
+                if let field = action["field"] as? String { body[field] = (words ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+                try await api.call(method, path, body)
+                try? await api.call("POST", "/api/notifications/acknowledge", ["ids": [id], "acknowledged": true])
+                try? await api.call("POST", "/api/notifications/read", ["ids": [id], "read": true])
+            }
+        } catch { await failed(content, error) }
         if let summary = try? await api.get("/api/notifications/summary", as: NotificationSummary.self) {
             try? await UNUserNotificationCenter.current().setBadgeCount(summary.summary.unread)
         }
+    }
+
+    /// The button has gone by the time the server answers, so a problem comes back as a notification that opens the same thing.
+    private static func failed(_ original: UNNotificationContent, _ error: Error) async {
+        let content = UNMutableNotificationContent()
+        content.title = "That didn't go through"
+        content.body = [original.title, error.localizedDescription].filter { !$0.isEmpty }.joined(separator: "\n")
+        content.userInfo = original.userInfo
+        content.sound = .default
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 }
