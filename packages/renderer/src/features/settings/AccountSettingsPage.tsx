@@ -24,7 +24,7 @@ import { ClusterSettingsChoiceGroup, ClusterSettingsRow } from "../../components
 import { ClusterSettingsSearch } from "../../components/ClusterSettingsSearch";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ACCOUNT_SETTINGS_SEARCH_ENTRIES } from "./account-settings-search";
-import { ClusterNotificationDeliveryMatrix } from "../notifications/ClusterNotificationDeliveryMatrix";
+import { NotificationSettings } from "./NotificationSettings";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import { ClusterFileButton } from "../../components/ClusterFileButton";
 import { PresenceAvatar } from "../../components/PresenceAvatar";
@@ -37,7 +37,6 @@ import { ClusterSelect } from "../../components/ClusterSelect";
 import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell";
 
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
-import { normalizedNotificationCategoryDelivery } from "../notifications/notification-preferences";
 import { SettingsLoadingState } from "../../components/LoadingState";
 import { AccountAccessibilitySettingsSection } from "./AccountAccessibilitySettingsSection";
 import { DevicePerformanceSettingsSection } from "./DevicePerformanceSettingsSection";
@@ -390,7 +389,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           userUiSoundVolume: 50,
           userNotificationSoundsEnabled: true,
           userNotificationSoundVolume: 70,
-          browserNotifications: false,
           userCommandPaletteHotkey: "Ctrl+K",
           userReducedContrast: false,
           userMotionPreference: "system",
@@ -409,10 +407,8 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
           notifyUpcomingEvents: true,
           notifyDueDates: true,
           notificationLookaheadDays: 7,
-          notificationCategoryDelivery: { activity: "toast", mentions: "toast", approvals: "toast", delivery: "toast", qa: "toast", schedule: "toast", work: "toast", system: "toast" },
           notificationQuietHoursBehavior: "critical-only",
           notificationDiscordDelivery: "action-required",
-          desktopNotificationDelivery: "both",
           ...preferenceResult.preferences,
           userAutoSaveDrafts: true,
         };
@@ -617,7 +613,7 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
       const next = { ...prev, [key]: value };
       if (appearanceKeys.has(key)) applyCustomization(next, personalAccentColor);
       if (["userUiSoundsEnabled", "userUiSoundVolume", "userNotificationSoundsEnabled", "userNotificationSoundVolume"].includes(String(key))) configureClusterSounds(next);
-      if (key === "userToastPosition") { setToastPosition(next.userToastPosition); showToast({ tone: "info", title: "Toasts appear here", duration: 2500 }); }
+      if (key === "userToastPosition") { setToastPosition(next.userToastPosition); showToast({ tone: "info", title: "Pop-ups appear here", duration: 2500 }); }
       persistAccountDraft(next);
       return next;
     });
@@ -1234,7 +1230,6 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
   const settingsSections = buildAccountSettingsSections();
   const visibleSettingsSections = isDesktopApp ? settingsSections : settingsSections.filter((item) => item.key !== "desktop");
   const searchEntries = isDesktopApp ? ACCOUNT_SETTINGS_SEARCH_ENTRIES : ACCOUNT_SETTINGS_SEARCH_ENTRIES.filter((entry) => entry.section !== "desktop");
-  const notificationCategoryDelivery = normalizedNotificationCategoryDelivery(settings);
   const profileSaveRecovery = profileSaveError ? apiErrorPresentation(profileSaveError) : null;
   if (loading) return <SettingsLoadingState label="Loading account settings" />;
   if (loadError) return (
@@ -1557,127 +1552,9 @@ export function AccountSettingsPage({ theme, onThemeChange, onSettingsSaved, cur
 
 
           {section === "notifications" && (
-            <div className="settings-section-v092 notification-settings-v261">
-              <div className="settings-panel-head-v092">
-                <h2>Notifications</h2>
-                {isDesktopApp ? null : <ClusterButton type="button"
-                  variant="secondary"
-                  onClick={async () => {
-                    const granted = await requestDesktopNotificationPermission();
-                    patch("browserNotifications", granted);
-                    setStatus(granted ? "Native notification permission enabled on this device." : "Native notification permission was not granted on this device.");
-                  }}
-                >
-                  Enable native alerts on this device
-                </ClusterButton>}
-              </div>
-              <div className="settings-card-grid-v092">
-                <div className="settings-card-v092">
-                  <div className="settings-card-head-v092">
-                    <h3>Delivery behavior</h3>
-                    <span>Per notification type</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <div className="notification-delivery-row-v473">
-                      <span><strong>In-app inbox</strong><small>Toast, Native push, Both, and Silent all retain a durable inbox item.</small></span><b>Core</b>
-                    </div>
-                    <div className="notification-delivery-row-v473">
-                      <span><strong>Native alerts</strong><small>Categories using Native push or Both require permission on each device.</small></span><b>{isDesktopApp ? "In Settings → Desktop" : settings.browserNotifications ? "Ready" : "Permission needed"}</b>
-                    </div>
-                    <div className="notification-delivery-row-v473 ct-corner-row">
-                      <span><strong>Toast position</strong><small>Where pop-up notifications appear.</small></span>
-                      <div className="ct-corner" role="radiogroup" aria-label="Toast position">
-                        {(["top-left", "top-right", "bottom-left", "bottom-right"] as const).map((corner) => {
-                          const current = (settings.userToastPosition || "top-right") === corner;
-                          return <button key={corner} type="button" role="radio" aria-checked={current} data-corner={corner} className={current ? "is-active" : ""} title={corner.replace("-", " ")} aria-label={corner.replace("-", " ")} onClick={() => patch("userToastPosition", corner)}><i aria-hidden="true" /></button>;
-                        })}
-                      </div>
-                    </div>
-                    <div className="cluster-sound-settings-v533">
-                      <section className="cluster-sound-card-v533">
-                        <header>
-                          <span><strong>Interface sounds</strong><small>Buttons, confirmations, popups, and errors.</small></span>
-                          <ClusterToggle className="cluster-sound-toggle-v533" checked={settings.userUiSoundsEnabled !== false} onCheckedChange={(checked) => patch("userUiSoundsEnabled", checked)} aria-label="Enable interface sounds" />
-                        </header>
-                        <label className="cluster-slider-field-v533">
-                          <span>Volume</span><output className="cluster-slider-value-v533">{Math.round(settings.userUiSoundVolume ?? 50)}%</output>
-                          <ClusterSlider min="0" max="100" step="1" value={settings.userUiSoundVolume ?? 50} disabled={settings.userUiSoundsEnabled === false} aria-label="Interface sound volume" onChange={(event) => patch("userUiSoundVolume", Number(event.target.value))} onPointerUp={(event) => previewClusterUiSound(Number(event.currentTarget.value))} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) previewClusterUiSound(Number(event.currentTarget.value)); }} />
-                        </label>
-                      </section>
-                      <section className="cluster-sound-card-v533">
-                        <header>
-                          <span><strong>Notification sounds</strong><small>Separate volume for incoming Cluster notifications.</small></span>
-                          <ClusterToggle className="cluster-sound-toggle-v533" checked={settings.userNotificationSoundsEnabled !== false} onCheckedChange={(checked) => patch("userNotificationSoundsEnabled", checked)} aria-label="Enable notification sounds" />
-                        </header>
-                        <label className="cluster-slider-field-v533">
-                          <span>Volume</span><output className="cluster-slider-value-v533">{Math.round(settings.userNotificationSoundVolume ?? 70)}%</output>
-                          <ClusterSlider min="0" max="100" step="1" value={settings.userNotificationSoundVolume ?? 70} disabled={settings.userNotificationSoundsEnabled === false} aria-label="Notification sound volume" onChange={(event) => patch("userNotificationSoundVolume", Number(event.target.value))} onPointerUp={(event) => previewClusterNotificationSound(Number(event.currentTarget.value))} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) previewClusterNotificationSound(Number(event.currentTarget.value)); }} />
-                        </label>
-                      </section>
-                    </div>
-                    <div className="field">
-                      <label>Discord delivery</label>
-                      <ClusterNativeSelect value={settings.notificationDiscordDelivery || "action-required"} onChange={(e) => patch("notificationDiscordDelivery", e.target.value as Settings["notificationDiscordDelivery"])}>
-                        <option value="off">Off</option>
-                        <option value="mentions">Mentions only</option>
-                        <option value="action-required">Mentions and action-required work</option>
-                        <option value="all">All routed updates</option>
-                      </ClusterNativeSelect>
-                      <small>Controls when Cluster may mention your linked Discord account. Your Cluster Inbox remains the full record.</small>
-                    </div>
-                  </div>
-                </div>
-                <div className="settings-card-v092" id="account-quiet-hours-v11" tabIndex={-1}>
-                  <div className="settings-card-head-v092">
-                    <h3>Quiet hours</h3>
-                    <span>{settings.userQuietHoursEnabled ? "active" : "off"}</span>
-                  </div>
-                  <div className="settings-stack compact-fields-v092">
-                    <ClusterSettingsRow label="Quiet hours" description="Schedule when routine alerts should stay quiet."><ClusterToggle checked={settings.userQuietHoursEnabled ?? false} onCheckedChange={(checked) => patch("userQuietHoursEnabled", checked)} aria-label="Enable quiet hours" /></ClusterSettingsRow>
-                    <div className="field">
-                      <label>During quiet hours</label>
-                      <ClusterNativeSelect value={settings.notificationQuietHoursBehavior || "critical-only"} onChange={(e) => patch("notificationQuietHoursBehavior", e.target.value as Settings["notificationQuietHoursBehavior"])}>
-                        <option value="critical-only">Critical can interrupt</option>
-                        <option value="silent">Mute routine interruptions</option>
-                        <option value="normal">Use normal delivery rules</option>
-                      </ClusterNativeSelect>
-                    </div>
-                    <small className="muted">Quiet hours use your Profile timezone ({currentUser.timezone || "UTC when unset"}), not this device’s clock. Critical security notifications always interrupt; they remain visible in Inbox.</small>
-                    <div className="two-col compact-fields-v092">
-                      <div className="field"><label>Start</label><ClusterInput type="time" value={settings.userQuietHoursStart || "18:00"} onChange={(e) => patch("userQuietHoursStart", e.target.value)} /></div>
-                      <div className="field"><label>End</label><ClusterInput type="time" value={settings.userQuietHoursEnd || "09:00"} onChange={(e) => patch("userQuietHoursEnd", e.target.value)} /></div>
-                    </div>
-                    <div className="two-col compact-fields-v092">
-                      <div className="field">
-                        <label>Digest</label>
-                        <ClusterNativeSelect value={settings.userDigestCadence || "daily"} onChange={(e) => patch("userDigestCadence", e.target.value as Settings["userDigestCadence"])}>
-                          <option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
-                        </ClusterNativeSelect>
-                      </div>
-                      <div className="field"><label>Lookahead days</label><NumberStepper min={1} max={30} value={settings.notificationLookaheadDays || 7} onValueChange={(value) => patch("notificationLookaheadDays", Number(value || 7))} ariaLabel="Lookahead days" /></div>
-                    </div>
-                    {settings.userDigestCadence !== "off" ? <div className="two-col compact-fields-v092">
-                      <div className="field"><label>Digest time</label><ClusterInput type="time" value={settings.userDigestTime || "09:00"} onChange={(e) => patch("userDigestTime", e.target.value)} /></div>
-                      {settings.userDigestCadence === "weekly" ? <div className="field"><label>Weekly digest day</label><ClusterNativeSelect value={settings.userDigestWeekday || 1} onChange={(e) => patch("userDigestWeekday", Number(e.target.value))}><option value={1}>Monday</option><option value={2}>Tuesday</option><option value={3}>Wednesday</option><option value={4}>Thursday</option><option value={5}>Friday</option><option value={6}>Saturday</option><option value={7}>Sunday</option></ClusterNativeSelect></div> : <div className="field"><label>Digest schedule</label><small className="muted">Delivered after quiet hours if the selected time is muted.</small></div>}
-                    </div> : null}
-                  </div>
-                </div>
-                <div className="settings-card-v092 span-2 notification-types-card-v473" id="account-notification-delivery-v11" tabIndex={-1}>
-                  <ClusterNotificationDeliveryMatrix
-                    value={notificationCategoryDelivery}
-                    nativePermissionReady={Boolean(settings.browserNotifications)}
-                    onChange={(category, nextMode) => {
-                      patch("notificationCategoryDelivery", { ...notificationCategoryDelivery, [category]: nextMode });
-                      if (nextMode === "native" || nextMode === "both") {
-                        setStatus(settings.browserNotifications
-                          ? "Native delivery enabled for this category."
-                          : "Native delivery selected. Enable native alerts on this device to receive system notifications here.");
-                      }
-                    }}
-                  />
-                  <p className="muted tight">To quiet one project, use the bell on that project.</p>
-                </div>
-              </div>
+            <div className="settings-section-v092">
+              <div className="settings-panel-head-v092"><h2>Notifications</h2></div>
+              <NotificationSettings settings={settings} patch={patch} timeZone={currentUser.timezone} desktop={isDesktopApp} />
             </div>
           )}
 

@@ -127,7 +127,7 @@ export function registerChatRoutes({ app, prisma, authorization, notifications, 
         userId, category: "mentions", priority: important ? "high" : "normal", signal: signal === "important" ? "mention" : signal, tool: "inbox", requiresAction: important,
         title: `${personName(author)} ${verb[signal]}${where}`,
         message: String(message.body).slice(0, 280), entityType: "chat_conversation", entityId: conversation.id, actorLabel: personName(author),
-        metadata: JSON.stringify({ messageId: message.id, actorId: author.id, actorAvatarUrl: author.avatarUrl || null }),
+        metadata: JSON.stringify({ messageId: message.id, actorId: author.id, ...(conversation.basic ? { basic: true } : {}) }),
       } }).catch(() => null);
       if (row) notifications?.publishRecord?.(row);
     }

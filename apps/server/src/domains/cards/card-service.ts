@@ -73,7 +73,9 @@ export function createCardService(deps: CardServiceDependencies) {
     async addComment(cardId: string, userId: string | null, body: string) {
       const comment = await repository.createComment(cardId, userId, body);
       await repository.addActivity(cardId, "comment", "Comment added");
-      await logActivity({ userId, projectId: comment.card.list.board.projectId, boardId: comment.card.list.boardId, cardId, type: "comment", entityType: "card", entityId: cardId, title: "Card commented", message: comment.card.title });
+      // Whoever has the card, and everyone already talking about it.
+      const userIds = [...new Set([comment.card.assigneeId, ...await repository.commenters(cardId)])].filter((id) => id && id !== userId);
+      await logActivity({ userId, projectId: comment.card.list.board.projectId, boardId: comment.card.list.boardId, cardId, type: "comment", entityType: "card", entityId: cardId, title: "Card commented", message: comment.card.title, metadata: { cardComment: true, commentId: comment.id, ...(userIds.length ? { userIds, notifyInbox: true } : {}) } });
       scheduleBroadcast("board", comment.card.list.boardId, true);
       return comment;
     },

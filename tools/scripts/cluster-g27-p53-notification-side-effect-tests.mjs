@@ -26,6 +26,6 @@ await test('Post-commit broadcast helpers use the nonblocking error boundary', a
  const s=read('apps/server/src/domains/notifications/notification-service.ts');
  assert.match(s,/if \(publish && deps\.publishSummaryInvalidation\) runNotificationSideEffect/);
  assert.match(s,/publishRecord\(record: any\) \{\s*if \(record\) runNotificationSideEffect/);
- assert.match(s,/publishRecords\(records: any\[\]\) \{\s*for \(const record of records \|\| \[\]\) if \(record\) runNotificationSideEffect/);
+ assert.match(s,/publishRecords\(records: any\[\]\) \{ for \(const record of records \|\| \[\]\) this\.publishRecord\(record\); \}/);
 });
 console.log(`${count}/${count} G27 P53 notification post-commit checks passed`);

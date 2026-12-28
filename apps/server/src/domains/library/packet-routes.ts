@@ -806,7 +806,7 @@ export function registerPacketRoutes(deps: any) {
         const delivery = await tx.packetReleaseReminderDelivery.create({ data: { requirementId, releaseId,
           recipientId: requirement.recipientId, sentById: context.user.id, manifestSha256: body.data.expectedManifestSha256.toLowerCase(), sentAt: now } });
         const inbox = await tx.notificationInboxItem.create({ data: { userId: requirement.recipientId,
-          category: "action", priority: requirement.dueAt && new Date(requirement.dueAt).getTime() < now.getTime() ? "high" : "normal",
+          category: "work", priority: requirement.dueAt && new Date(requirement.dueAt).getTime() < now.getTime() ? "high" : "normal",
           title: "Packet acknowledgment required", message: "A published Packet release is awaiting your acknowledgment. Open Packets to review the assigned version.",
           entityType: "packet", entityId: packet.id, resourceKind: "packet", resourceId: packet.id,
           groupKey: `packet-release-requirement:${requirementId}`, tool: "packets", signal: "packet_acknowledgment_due", requiresAction: true,

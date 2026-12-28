@@ -20,7 +20,7 @@ test('both sides know the same app capabilities', () => {
 });
 
 test('desktop notifications follow the desktop switch, not the browser permission', () => {
-  assert.match(read('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx'), /desktopShell && canSeeNotifications/);
+  assert.match(read('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx'), /canSeeNotifications && systemNotifications/);
 });
 
 test('a file dropped outside a drop area never replaces the app', () => {

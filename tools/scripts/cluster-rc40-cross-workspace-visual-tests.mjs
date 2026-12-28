@@ -62,8 +62,8 @@ requireText(prefix+'features/admin/ProductionIntegrationAdminPages.tsx', [
   'recentFailures',
 ]);
 requireText(prefix+'features/notifications/NotificationInboxPage.tsx', [
-  '<b data-tone={lane === "critical" ? "danger"',
-  'filter === "unread"',
+  '<NotificationFilters filter={filter} feed={feed}',
+  '<NotificationPaused feed={feed} />',
 ]);
 requireText(prefix+'features/work/MyWorkPage.tsx', [
   'relationshipBlockers ? [{ label: "blocked", value: relationshipBlockers',

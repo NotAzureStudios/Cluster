@@ -27,8 +27,6 @@ check(() => assert.match(budgets, /id: "library\.workspace"[^\n]+maxQueries: 56/
 check(() => assert.match(budgets, /id: "notifications\.summary"[^\n]+maxQueries: 28/));
 const controls = read('packages/renderer/src/features/application/styles/application-controls.css');
 check(() => assert.match(controls, /RC23: prevent unbacked text/));
-const notifications = read('packages/renderer/src/features/notifications/notifications.css');
-check(() => assert.doesNotMatch(notifications, /\.notification-workspace-v251 \{ background: transparent !important; \}/));
 const source = read('packages/renderer/src/core/server-state.ts');
 check(() => assert.match(source, /batchUserStateRead<T>\(key\)/));
 check(() => assert.match(source, /scope === "user" \? batchUserStateRead<T>\(key\)/));

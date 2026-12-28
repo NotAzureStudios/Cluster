@@ -160,7 +160,7 @@ export function registerStudioInventoryApprovalRoutes(deps: any, policy: {
         if (pending) throw fail("INVENTORY_REQUEST_PENDING", "This resource already has a pending access request.");
         const reviewers = await reviewerRoster(tx, actor.id, body.userId, now);
         const requestRow = await tx.studioInventoryAccessRequest.create({ data: { ...body, expiresAt: new Date(body.expiresAt), requestedById: actor.id } });
-        await tx.notificationInboxItem.createMany({ data: reviewers.map((userId) => ({ userId, category: "action", priority: "high", title: "Inventory entitlement review", message: `${evaluated.person.displayName || evaluated.person.username} · ${body.operation} · ${body.reason.slice(0, 120)}`, entityType: "inventory", entityId: requestRow.id, resourceKind: "inventory", resourceId: requestRow.id, groupKey: `inventory-approval:${requestRow.id}`, tool: "inventory", signal: "inventory_review", requiresAction: true })) });
+        await tx.notificationInboxItem.createMany({ data: reviewers.map((userId) => ({ userId, category: "approvals", priority: "high", title: "Inventory entitlement review", message: `${evaluated.person.displayName || evaluated.person.username} · ${body.operation} · ${body.reason.slice(0, 120)}`, entityType: "inventory", entityId: requestRow.id, resourceKind: "inventory", resourceId: requestRow.id, groupKey: `inventory-approval:${requestRow.id}`, tool: "inventory", signal: "inventory_review", requiresAction: true })) });
         return requestRow;
       });
       reply.header("Cache-Control", "no-store");
@@ -188,7 +188,7 @@ export function registerStudioInventoryApprovalRoutes(deps: any, policy: {
         } });
         if (changed.count !== 1) throw fail("INVENTORY_REVIEW_STALE", "Another administrator decided this request.");
         await tx.notificationInboxItem.updateMany({ where: { groupKey: `inventory-approval:${id}`, requiresAction: true }, data: { requiresAction: false, dismissedAt: now } });
-        await tx.notificationInboxItem.createMany({ data: [...new Set([first.requestedById, first.userId])].map((userId) => ({ userId, category: "notification", priority: "normal", title: `Inventory request ${review.decision}`, message: `${first.operation} · ${review.reason.slice(0, 120)}`, entityType: "inventory", entityId: id, resourceKind: "inventory", resourceId: id, groupKey: `inventory-decision:${id}`, tool: "inventory", signal: "inventory_review_decision" })) });
+        await tx.notificationInboxItem.createMany({ data: [...new Set([first.requestedById, first.userId])].map((userId) => ({ userId, category: "activity", priority: "normal", title: `Inventory request ${review.decision}`, message: `${first.operation} · ${review.reason.slice(0, 120)}`, entityType: "inventory", entityId: id, resourceKind: "inventory", resourceId: id, groupKey: `inventory-decision:${id}`, tool: "inventory", signal: "inventory_review_decision" })) });
         return { decision: review.decision, resultId: result.resultId || null };
       });
       await logSecurityEvent?.({ event: "inventory.access_reviewed", actorUserId: reviewer.id, targetUserId: null, result: "SUCCESS", reasonCode: `INVENTORY_${review.decision.toUpperCase()}`, request, metadata: { requestId: id, operation: outcome.decision, resultId: outcome.resultId } });

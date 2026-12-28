@@ -2575,6 +2575,8 @@ model NotificationInboxItem {
   metadata        String   @default("{}")
   readAt          DateTime?
   dismissedAt     DateTime?
+  audience        String?
+  announcedAt     DateTime?
   snoozedUntil    DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -2597,6 +2599,7 @@ model NotificationInboxItem {
   @@index([resourceKind, resourceId])
   @@index([resourceProjectId, createdAt])
   @@index([createdAt])
+  @@index([announcedAt, snoozedUntil])
 }
 
 model NotificationDigestDelivery {

@@ -53,7 +53,7 @@ test("search output is deterministic and source data is not mutated", () => {
 });
 test("section index includes Account settings and deep links to safe fixed anchors", () => {
   const index = read("packages/renderer/src/features/settings/account-settings-search.ts");
-  for (const term of ["ACCOUNT_SETTINGS_SECTIONS", "Color theme", "Quiet hours", "Notification delivery by category",
+  for (const term of ["ACCOUNT_SETTINGS_SECTIONS", "Color theme", "Quiet hours", "What you hear about",
     "Security PIN", "Accessibility", "project mutes", "Desktop"]) assert.ok(index.includes(term), term);
   // Forms and assigned resources live in Library → My records and Inventory, not Account settings.
   for (const term of ["My assigned forms", "My licenses and equipment"]) assert.ok(!index.includes(term), term);
@@ -90,22 +90,15 @@ test("navigator supports true combobox semantics and keyboard selection", () => 
   assert.match(nav, /aria-live="polite"/);
   assert.doesNotMatch(nav, /fetch\(|queryApi\(|localStorage|setInterval|setTimeout/);
 });
-test("notification delivery matrix uses single-select native radio groups", () => {
-  const matrix = read("packages/renderer/src/features/notifications/ClusterNotificationDeliveryMatrix.tsx");
-  assert.match(matrix, /<table>/);
-  assert.match(matrix, /scope="row"/);
-  assert.match(matrix, /scope="col"/);
-  assert.match(matrix, /type="radio"/);
-  assert.match(matrix, /name=\{id \+ "-" \+ category\}/);
-  assert.match(matrix, /checked=\{value\[category\] === option.value\}/);
-  assert.match(matrix, /onChange=\{\(\) => onChange\(category, option.value\)\}/);
-  assert.match(matrix, /NOTIFICATION_DELIVERY_OPTIONS\.map/);
-  assert.match(matrix, /NOTIFICATION_CATEGORIES\.map/);
-  assert.match(matrix, /nativePermissionReady/);
-  assert.match(matrix, /aria-describedby=\{id \+ "-desc-" \+ category\}/);
-  assert.ok(matrix.indexOf("<ClusterSettingsHelp") < matrix.indexOf('className="cluster-notification-matrix-scroll-v11"'), "mode help must not be clipped inside scrolling table");
-
-  assert.doesNotMatch(matrix, /fetch\(|queryApi\(|setInterval/);
+test("notification switches are labelled and never fetch by themselves", () => {
+  const page = read("packages/renderer/src/features/settings/NotificationSettings.tsx");
+  assert.match(page, /role="table"/);
+  assert.match(page, /role="rowheader"/);
+  assert.match(page, /role="columnheader"/);
+  assert.match(page, /CLUSTER_NOTIFICATION_GROUPS\.map/);
+  assert.match(page, /aria-label=\{`\$\{words\.label\}: \$\{channel\.label\}`\}/);
+  assert.match(page, /disabled=\{channel\.key === "show" \? group === "needs" : !delivery\.show\}/);
+  assert.doesNotMatch(page, /fetch\(|queryApi\(|setInterval/);
 });
 test("Account settings uses one primary save action, registered navigation, and existing mutation contract", () => {
   const source = read("packages/renderer/src/features/settings/AccountSettingsPage.tsx");
@@ -115,8 +108,7 @@ test("Account settings uses one primary save action, registered navigation, and 
   assert.match(source, /setSection\(entry.section\)/);
   assert.match(source, /setSettingsSearchJump/);
   assert.match(source, /account-settings-section-focus-v11/);
-  assert.match(source, /<ClusterNotificationDeliveryMatrix/);
-  assert.match(source, /patch\("notificationCategoryDelivery", \{ \.\.\.notificationCategoryDelivery, \[category\]: nextMode \}\)/);
+  assert.match(source, /<NotificationSettings settings=\{settings\} patch=\{patch\}/);
   assert.equal(source.includes("notification-type-row-v473"), false);
   assert.equal(source.includes("Save settings</ClusterButton>"), false);
   assert.match(source, /expectedFingerprint: preferencesFingerprintRef\.current/);
@@ -124,18 +116,17 @@ test("Account settings uses one primary save action, registered navigation, and 
   assert.match(source, /useUnsavedChangesGuard/);
 });
 test("responsive controls have keyboard focus, scroll access and touch targets", () => {
-  const matrix = read("packages/renderer/src/features/notifications/cluster-notification-delivery-matrix.css");
+  const matrix = read("packages/renderer/src/features/settings/notification-settings.css");
   const search = read("packages/renderer/src/components/cluster-settings-search.css");
-  assert.match(matrix, /overflow-x: auto/);
   assert.match(matrix, /:focus-visible/);
-  assert.match(matrix, /min-height: 48px/);
+  assert.match(matrix, /@media \(max-width: 640px\)/);
   assert.match(search, /:focus-visible/);
   assert.match(search, /min-height: 44px/);
 });
 test("affected TS and TSX files parse", () => {
   for (const file of [
     "packages/renderer/src/components/ClusterSettingsSearch.tsx",
-    "packages/renderer/src/features/notifications/ClusterNotificationDeliveryMatrix.tsx",
+    "packages/renderer/src/features/settings/NotificationSettings.tsx",
     "packages/renderer/src/features/settings/account-settings-search.ts",
     "packages/renderer/src/features/settings/studio-settings-search.ts",
     "packages/renderer/src/features/settings/StudioSettingsPage.tsx",

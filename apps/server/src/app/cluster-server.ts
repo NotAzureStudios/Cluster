@@ -1522,6 +1522,7 @@ export async function startClusterServer() {
           { key: "search.activity-changes", type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type },
         ]);
         jobRuntime.start();
+        notificationService.startAnnouncing();
         void notificationService.initialize()
           .then((result) => app.log.info(result, "notification inbox backfill complete"))
           .catch((error) => app.log.warn(error, "notification inbox backfill failed"));

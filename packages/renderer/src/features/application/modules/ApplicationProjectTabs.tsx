@@ -22,14 +22,14 @@ import { collectBoardCards, projectMemberIds, projectStatusLabel } from "../../p
 import { appearsOffline, displayUserName, presenceLabel, presenceState, userInitial } from "../../people/people-utils";
 import { PresenceAvatar } from "../../../components/PresenceAvatar";
 import { useDesktopNotificationSync } from "../../notifications/desktop-notification-sync";
-import { isMandatorySecurityNotification } from "../../notifications/notification-mandatory-security";
-import { notificationLiveChannels } from "../../notifications/notification-live-channels";
-import { NOTIFICATION_CATEGORY_DETAILS, notificationCategoryEnabled, notificationProjectAllowed, type NotificationCategory } from "../../notifications/notification-preferences";
 import { playClusterNotificationSound } from "../../../core/cluster-sounds";
-import { notificationWorkNavigation } from "../../notifications/notification-navigation";
+import { notificationCanOpen, openNotification } from "../../notifications/open-notification";
+import { notificationPopup } from "../../notifications/notification-popup";
+import { useNotificationBell } from "../../notifications/use-notification-bell";
+import { NotificationPanel } from "../../notifications/NotificationPanel";
 import { CLUSTER_LIVE_NOTIFICATION_EVENT, CLUSTER_NOTIFICATION_READ_STATE_EVENT } from "../../notifications/notification-events";
 import { openClusterWorkNavigation } from "../../workflow/work-navigation";
-import { type NotificationItem } from "@cluster/shared";
+import { notificationLayout, type NotificationItem } from "@cluster/shared";
 import { openTicketWorkspace } from "../../tickets/ticket-navigation";
 
 import { ClusterSelect } from "../../../components/ClusterSelect";
@@ -43,7 +43,6 @@ import { MobileViewportRuntime } from "./MobileViewportRuntime";
 import { ClusterTextArea } from "../../../components/ClusterTextArea";
 import { ClusterFloatingSurface } from "../../../components/ClusterFloatingSurface";
 import { ClusterTaskbar } from "../../shell/ShellPrimitives";
-import { NotificationRow, notificationCategoryIcon } from "../../notifications/NotificationRow";
 import { clearToasts, dismissToast, showToast } from "../../../core/toasts";
 import { ClusterSegmentedControl } from "../../../components/ClusterSegmentedControl";
 import { TaskbarHistory } from "../../shell/TaskbarHistory";
@@ -55,7 +54,6 @@ import { CLUSTER_OPEN_CONTEXTUAL_HELP_EVENT } from "../../help/contextual-help";
 import { createClusterCommandInvocation } from "../../search/cluster-command-invocation";
 import { TaskbarPinChooser, TaskbarPinnedTools } from "../../shell/TaskbarPinnedTools";
 
-type NotificationPreview = NotificationItem;
 
 const TASKBAR_PRESENCE_OPTIONS = [
   { value: "available", label: "Available", meta: "Open to messages" },
@@ -65,20 +63,13 @@ const TASKBAR_PRESENCE_OPTIONS = [
   { value: "away", label: "Away", meta: "Temporarily unavailable" },
 ] as const;
 
-export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout, pinnedTools, pinnableTools, onOpenPinnedTool, onTogglePinnedTool, projectTabsShown, onToggleProjectTabs }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void; pinnedTools: AppScreen[]; pinnableTools: AppScreen[]; onOpenPinnedTool: (screen: AppScreen) => void; onTogglePinnedTool: (screen: AppScreen) => void | Promise<void>; projectTabsShown: boolean; onToggleProjectTabs: () => void | Promise<void> }) {
+export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, activeProjectId, screen, currentRoute, user, settings, commandPaletteOpen, resumeContext, onResumeContext, onClearResumeContext, onOpenHome, onOpenProject, onCloseProject, onToggleProjectPin, onMoveProjectTab, onCloseOtherProjects, onOpenProjects, onOpenMyWork, onOpenNotifications, onOpenTickets, onOpenPeople, onOpenUserAdmin, onOpenProfile, onOpenSettings, onOpenNotificationSettings, onOpenQuickCreate, onOpenCommandPalette, onOpenNavigation, onPresenceChange, onLogout, pinnedTools, pinnableTools, onOpenPinnedTool, onTogglePinnedTool, projectTabsShown, onToggleProjectTabs }: { projects: Project[]; openProjectIds: string[]; pinnedProjectIds: string[]; activeProjectId?: string | null; screen: AppScreen; currentRoute?: string; user: User; settings: Settings; commandPaletteOpen: boolean; resumeContext?: SmartWorkspaceContext | null; onResumeContext?: () => void; onClearResumeContext?: () => void; onOpenHome: () => void; onOpenProject: (projectId: string) => void; onCloseProject: (projectId: string) => void; onToggleProjectPin: (projectId: string) => void; onMoveProjectTab: (projectId: string, delta: -1 | 1) => void; onCloseOtherProjects: (projectId: string) => void; onOpenProjects: () => void; onOpenMyWork: () => void; onOpenNotifications: () => void; onOpenTickets: () => void; onOpenPeople: () => void; onOpenUserAdmin: () => void; onOpenProfile: () => void; onOpenSettings: () => void; onOpenNotificationSettings: () => void; onOpenQuickCreate: () => void; onOpenCommandPalette: () => void; onOpenNavigation: () => void; onPresenceChange: (availability: string, message?: string | null, connectionVisibility?: "visible" | "invisible") => Promise<void>; onLogout: () => void; pinnedTools: AppScreen[]; pinnableTools: AppScreen[]; onOpenPinnedTool: (screen: AppScreen) => void; onTogglePinnedTool: (screen: AppScreen) => void | Promise<void>; projectTabsShown: boolean; onToggleProjectTabs: () => void | Promise<void> }) {
   // The account chip shows the signed-in person's own presence; follow the live answer.
   usePresenceUpdates();
   const assignedProjectCount = projects.filter((project) => projectMemberIds(project).includes(user.id)).length;
   const canSeeProjects = canUseTool(user, "projects");
   const canSeeMyWork = canUseTool(user, "mywork");
   const canSeeNotifications = canUseTool(user, "inbox");
-  function setAuthoritativeNotificationCount(raw: unknown) {
-    const count = Number.isFinite(Number(raw)) ? Math.max(0, Math.min(100000, Math.floor(Number(raw)))) : 0;
-    setNotificationCount(count);
-    // The native badge is a global count, not the number of currently loaded
-    // or locally filtered Inbox rows. Keep the Desktop bridge out of bootstrap.
-    void setAuthoritativeDesktopBadge(count);
-  }
   const canSeeTickets = settings.ticketsEnabled !== false && canUseTool(user, "tickets");
   const canSeePeople = canUseTool(user, "people");
   const canSeeSettings = canUseTool(user, "settings");
@@ -87,7 +78,6 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
   const accountContextLabel = [user.department?.trim(), primaryStudioTeam?.name?.trim()].filter(Boolean).join(" · ");
   const desktopShell = typeof window !== "undefined" && (new URLSearchParams(window.location.search).get("clusterDesktop") === "1" || /ClusterDesktop\//i.test(window.navigator.userAgent));
   const detachableWorkspaceRoute = desktopWorkspaceRouteFromCurrentLocation(currentRoute);
-  useDesktopNotificationSync({ enabled: desktopShell && canSeeNotifications, user, settings });
   useEffect(() => {
     const handleMouseHistory = (event: MouseEvent) => {
       if (event.button === 3) {
@@ -131,18 +121,14 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       else setAccountUtilityError(failure);
     }).finally(() => setAccountUtilityBusy(false));
   }
-  const [notificationCount, setNotificationCount] = useState(0);
-  const [notificationSeverity, setNotificationSeverity] = useState<NotificationSeverity>("info");
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
-  const [notificationPreviewItems, setNotificationPreviewItems] = useState<NotificationPreview[]>([]);
-  const [notificationPreviewLoading, setNotificationPreviewLoading] = useState(false);
-  const [notificationActionBusy, setNotificationActionBusy] = useState(false);
-  const [notificationActionError, setNotificationActionError] = useState("");
-  const notificationRequestGateRef = useRef(createTaskbarActionRequestGate());
-  const [notificationPreviewFilter, setNotificationPreviewFilter] = useState<"all" | "unread" | "action">("all");
-  const notificationSeenIds = useRef<Set<string>>(new Set());
-  const notificationStreamRef = useRef<EventSource | null>(null);
-  const notificationStreamRevisionRef = useRef(0);
+  // Windows and the browser show them too, so the connection stays up behind other windows.
+  const systemNotifications = desktopShell || (typeof Notification !== "undefined" && Notification.permission === "granted");
+  useDesktopNotificationSync({ enabled: canSeeNotifications && systemNotifications, userId: user.id, onOpen: (item) => followNotification(item) });
+  const { count: notificationCount, severity: notificationSeverity } = useNotificationBell({ enabled: canSeeNotifications, background: systemNotifications, userId: user.id,
+    onAnnounce: (item) => { if (item.popup && !item.read) notificationPopup(item, () => followNotification(item)); } });
+  // The Windows badge is everything unread, not what's loaded or filtered here.
+  useEffect(() => { void setAuthoritativeDesktopBadge(notificationCount); }, [notificationCount]);
   // Tickets nobody has picked up, plus yours waiting on a reply.
   const ticketsWaiting = useLiveCount("/api/studio/tickets/summary", ["tickets"], canSeeTickets);
   const [ticketMenuOpen, setTicketMenuOpen] = useState(false);
@@ -307,257 +293,10 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
   }, [canSeeTickets, user.id]);
 
   useVisibleRefresh(() => loadPersonalTickets(), { enabled: canSeeTickets, intervalMs: 60_000 });
-  function notificationAllowed(item: NotificationPreview) {
-    if (!isMandatorySecurityNotification(item) && !notificationCategoryEnabled(settings, item.category)) return false;
-    return notificationProjectAllowed(settings, item.projectId, item.category, item.priority);
-  }
-  function notificationShouldToast(item: NotificationPreview) {
-    return notificationLiveChannels(settings, item, user.timezone).toast;
-  }
-  function notificationDeliveryToken(item: NotificationPreview) {
-    return `${item.id}:${Math.max(0, Number(item.escalationLevel || 0))}`;
-  }
-  function enqueueNotification(item: NotificationPreview) {
-    if (!item?.id) return;
-    const token = notificationDeliveryToken(item);
-    if (notificationSeenIds.current.has(token) || (Number(item.escalationLevel || 0) === 0 && notificationSeenIds.current.has(item.id))) return;
-    notificationSeenIds.current.add(token);
-    const escalationInterrupt = Boolean(item.requiresAction && !item.acknowledgedAt && Number(item.escalationLevel || 0) > 0);
-    if ((item.read && !escalationInterrupt) || !notificationAllowed(item)) return;
-    window.dispatchEvent(new CustomEvent(CLUSTER_LIVE_NOTIFICATION_EVENT, { detail: item }));
-    if (!notificationShouldToast(item)) return;
-    playClusterNotificationSound();
-    const category = NOTIFICATION_CATEGORY_DETAILS[item.category as NotificationCategory]?.label || levelLabel(item.category);
-    showToast({
-      id: `notification-${token}`,
-      tone: item.priority === "critical" ? "danger" : item.priority === "high" ? "warning" : "info",
-      icon: notificationCategoryIcon(item.category),
-      avatarUrl: typeof (item as any).metadata?.actorAvatarUrl === "string" ? (item as any).metadata.actorAvatarUrl : null,
-      at: item.createdAt,
-      label: [category, item.projectName].filter(Boolean).join(" · "),
-      title: item.title,
-      message: item.message || undefined,
-      duration: item.priority === "critical" ? 10_000 : item.priority === "high" ? 8_000 : 6_500,
-      onOpen: () => openNotificationPreview(item),
-    });
-  }
-  async function loadNotificationPreview(showSpinner = false) {
-    if (!canSeeNotifications) return;
-    const gate = notificationRequestGateRef.current;
-    const request = gate.beginRead();
-    setNotificationPreviewLoading(showSpinner);
-    setNotificationActionError("");
-    try {
-      const page = await api<{ items: NotificationPreview[] }>("/api/notifications?limit=8&includeRead=true");
-      if (gate.currentRead(request)) setNotificationPreviewItems((page.items || []).filter(notificationAllowed));
-    } catch (error) {
-      if (gate.currentRead(request)) setNotificationActionError(error instanceof Error ? error.message : "Could not refresh notifications.");
-    } finally {
-      if (gate.currentRead(request)) setNotificationPreviewLoading(false);
-    }
-  }
-  // Both a single notification and the visible bulk action use this same
-  // immediate gate. Do not present read=true until the server confirms it.
-  async function markNotificationPreviewRead(ids: string[]) {
-    const uniqueIds = [...new Set(ids)].filter(Boolean);
-    if (!uniqueIds.length) return;
-    const gate = notificationRequestGateRef.current;
-    if (!gate.beginMutation()) return;
-    setNotificationPreviewLoading(false);
-    setNotificationActionBusy(true);
-    setNotificationActionError("");
-    try {
-      await api("/api/notifications/read", { method: "POST", body: JSON.stringify({ ids: uniqueIds, read: true }) });
-      const confirmed = new Set(uniqueIds);
-      setNotificationPreviewItems((items) => items.map((item) => confirmed.has(item.id) ? { ...item, read: true } : item));
-      window.dispatchEvent(new Event(CLUSTER_NOTIFICATION_READ_STATE_EVENT));
-    } catch (error) {
-      setNotificationActionError(error instanceof Error ? error.message : "Could not mark notifications read. Please retry.");
-    } finally {
-      gate.endMutation();
-      setNotificationActionBusy(false);
-    }
-  }
-  function openNotificationPreview(item: NotificationPreview) {
-    void markNotificationPreviewRead([item.id]);
+  function followNotification(item: NotificationItem) {
     setNotificationMenuOpen(false);
-    dismissToast(`notification-${notificationDeliveryToken(item)}`);
-    const route = String(item.metadata?.route || "");
-    if (item.entityType === "password_reset_request") { onOpenUserAdmin(); return; }
-    if (openClusterWorkNavigation(notificationWorkNavigation(item))) return;
-    // An exact referenced resource cannot be replaced by its old Project or
-    // a generic page after the resource is deleted, moved or access revoked.
-    if (item.resource?.id || item.entityId || item.cardId) {
-      setNotificationActionError("This notification's linked record is unavailable. Open Inbox to review the message.");
-      onOpenNotifications();
-      return;
-    }
-    if (route === "people") { onOpenPeople(); return; }
-    if (item.projectId) { onOpenProject(item.projectId); return; }
-    onOpenNotifications();
+    if (!openNotification(item, { onOpenUserAdmin })) onOpenNotifications();
   }
-  useEffect(() => {
-    if (!canSeeNotifications) {
-      notificationRequestGateRef.current.invalidateReads();
-      setAuthoritativeNotificationCount(0);
-      setNotificationSeverity("info");
-      notificationRequestGateRef.current.invalidateReads();
-      setNotificationPreviewItems([]);
-      setNotificationActionError("");
-      clearToasts();
-      notificationSeenIds.current.clear();
-      return;
-    }
-    let alive = true;
-    let primed = false;
-    let requestInFlight = false;
-    let refreshPending = false;
-    let forcePending = false;
-    async function loadNotificationBadge(discoverNew = true, forceRefresh = false) {
-      if (requestInFlight) { refreshPending = true; forcePending ||= forceRefresh; return; }
-      requestInFlight = true;
-      const version = notificationRequestGateRef.current.snapshotVersion();
-      const streamRevision = notificationStreamRevisionRef.current;
-      try {
-        const [result, preview] = await Promise.all([
-          queryApi<{ ok: boolean; summary: { unread: number; critical: number; high: number } }>("/api/notifications/summary", { force: forceRefresh, staleMs: 5_000, maxAgeMs: 60_000, persist: false, tags: ["inbox", "notifications"] }),
-          api<{ items: NotificationPreview[] }>("/api/notifications?limit=40&includeRead=true").catch(() => null),
-        ]);
-        if (!alive || !notificationRequestGateRef.current.versionUnchanged(version)) return;
-        const nextItems = preview?.items || [];
-        setAuthoritativeNotificationCount(result.summary?.unread);
-        setNotificationSeverity(result.summary?.critical ? "critical" : result.summary?.high ? "important" : "info");
-        if (preview && streamRevision === notificationStreamRevisionRef.current) {
-          setNotificationPreviewItems(nextItems.filter(notificationAllowed).slice(0, 8));
-          if (!primed || !discoverNew) {
-            for (const item of nextItems) notificationSeenIds.current.add(notificationDeliveryToken(item));
-            primed = true;
-          } else {
-            [...nextItems].reverse().forEach(enqueueNotification);
-          }
-        }
-      } finally {
-        requestInFlight = false;
-        if (alive && (refreshPending || !notificationRequestGateRef.current.versionUnchanged(version))) {
-          const force = forcePending || !notificationRequestGateRef.current.versionUnchanged(version);
-          refreshPending = false;
-          forcePending = false;
-          void loadNotificationBadge(false, force).catch(() => undefined);
-        }
-      }
-    }
-    async function refreshNotificationSummaryOnly() {
-      const version = notificationRequestGateRef.current.snapshotVersion();
-      const result = await queryApi<{ ok: boolean; summary: { unread: number; critical: number; high: number } }>("/api/notifications/summary", { force: true, staleMs: 5_000, maxAgeMs: 60_000, persist: false, tags: ["inbox", "notifications"] });
-      if (!alive || !notificationRequestGateRef.current.versionUnchanged(version)) return;
-      setAuthoritativeNotificationCount(result.summary?.unread);
-      setNotificationSeverity(result.summary?.critical ? "critical" : result.summary?.high ? "important" : "info");
-    }
-    const refreshNotificationBadge = (event?: Event) => {
-      if (document.visibilityState === "visible") void loadNotificationBadge(true, event?.type === CLUSTER_NOTIFICATION_READ_STATE_EVENT).catch(() => undefined);
-    };
-    void loadNotificationBadge(false).catch(() => undefined);
-
-    let reconnectTimer = 0;
-    let reconnectAttempts = 0;
-    let badgeTimer = 0;
-    let summaryTimer = 0;
-    let streamLive = false;
-    const clearReconnect = () => { if (reconnectTimer) window.clearTimeout(reconnectTimer); reconnectTimer = 0; };
-    const clearBadge = () => { if (badgeTimer) window.clearTimeout(badgeTimer); badgeTimer = 0; };
-    const clearSummary = () => { if (summaryTimer) window.clearTimeout(summaryTimer); summaryTimer = 0; };
-    const canRecoverStream = () => alive && document.visibilityState === "visible" && navigator.onLine;
-    const scheduleReconnect = () => {
-      clearReconnect();
-      if (!canRecoverStream()) return;
-      reconnectAttempts += 1;
-      const delay = reconnectBackoffDelay(reconnectAttempts, { baseMs: 2_000, maxMs: 60_000 });
-      reconnectTimer = window.setTimeout(() => { reconnectTimer = 0; connectStream(); }, delay);
-    };
-    const connectStream = () => {
-      if (!canRecoverStream() || typeof EventSource === "undefined" || notificationStreamRef.current) return;
-      try {
-        const url = new URL(`${API_URL}/api/notifications/stream`, window.location.origin);
-        const source = new EventSource(url.toString(), { withCredentials: true });
-        notificationStreamRef.current = source;
-        const markStreamLive = () => {
-          reconnectAttempts = 0;
-          streamLive = true;
-          scheduleBadgeRefresh();
-        };
-        source.onopen = markStreamLive;
-        source.addEventListener("ready", markStreamLive);
-        // Chat messages and ticket changes go to whichever page or badge is listening.
-        for (const type of ["chat", "tickets"] as const) source.addEventListener(type, (event) => {
-          if (!alive) return;
-          try { emitLive(type, JSON.parse((event as MessageEvent).data)); } catch { /* malformed frame */ }
-        });
-        source.addEventListener("notification", (event) => {
-          if (!alive) return;
-          try {
-            const item = JSON.parse((event as MessageEvent).data) as NotificationPreview;
-            emitLive("notification", item);
-            enqueueNotification(item);
-            notificationStreamRevisionRef.current++;
-            notificationRequestGateRef.current.invalidateReads();
-            setNotificationPreviewLoading(false);
-            setNotificationPreviewItems((current) => [item, ...current.filter((existing) => existing.id !== item.id)].filter(notificationAllowed).slice(0, 8));
-            clearSummary();
-            summaryTimer = window.setTimeout(() => {
-              summaryTimer = 0;
-              void refreshNotificationSummaryOnly().catch(() => undefined);
-            }, 250);
-          } catch { /* malformed notification frame */ }
-        });
-        source.onerror = () => {
-          streamLive = false;
-          source.close();
-          if (notificationStreamRef.current === source) notificationStreamRef.current = null;
-          scheduleBadgeRefresh();
-          scheduleReconnect();
-        };
-      } catch {
-        scheduleReconnect();
-      }
-    };
-    const scheduleBadgeRefresh = () => {
-      clearBadge();
-      if (!alive || document.visibilityState !== "visible" || !navigator.onLine) return;
-      // The stream is authoritative for new notifications. While healthy, the list/summary poll
-      // is only a slow reconciliation path for missed frames or read-state changes elsewhere.
-      const delay = streamLive ? 5 * 60_000 : 60_000;
-      badgeTimer = window.setTimeout(async () => { badgeTimer = 0; refreshNotificationBadge(); scheduleBadgeRefresh(); }, delay);
-    };
-    const recoverVisibleOnline = () => {
-      if (!alive || document.visibilityState !== "visible" || !navigator.onLine) { clearBadge(); clearReconnect(); clearSummary(); return; }
-      reconnectAttempts = 0;
-      refreshNotificationBadge();
-      scheduleBadgeRefresh();
-      connectStream();
-    };
-    const onVisibility = () => recoverVisibleOnline();
-    const onOffline = () => { streamLive = false; clearBadge(); clearReconnect(); clearSummary(); notificationStreamRef.current?.close(); notificationStreamRef.current = null; };
-    connectStream();
-    scheduleBadgeRefresh();
-    window.addEventListener("focus", recoverVisibleOnline);
-    window.addEventListener("online", recoverVisibleOnline);
-    window.addEventListener("offline", onOffline);
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener(CLUSTER_NOTIFICATION_READ_STATE_EVENT, refreshNotificationBadge);
-    return () => {
-      alive = false;
-      clearBadge();
-      clearReconnect();
-      clearSummary();
-      notificationStreamRef.current?.close();
-      notificationStreamRef.current = null;
-      window.removeEventListener("focus", recoverVisibleOnline);
-      window.removeEventListener("online", recoverVisibleOnline);
-      window.removeEventListener("offline", onOffline);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener(CLUSTER_NOTIFICATION_READ_STATE_EVENT, refreshNotificationBadge);
-    };
-  }, [canSeeNotifications, user.id, settings.notificationCategoryDelivery, settings.notificationProjectModes, settings.userQuietHoursEnabled, settings.userQuietHoursStart, settings.userQuietHoursEnd, settings.notificationQuietHoursBehavior]);
   const desktopActiveProject = activeProjectId ? projects.find((project) => project.id === activeProjectId) : undefined;
   useEffect(() => {
     if (!desktopShell) return;
@@ -594,15 +333,6 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
       window.removeEventListener("popstate", syncInspector);
     };
   }, [desktopShell]);
-  const popoverUnread = Math.max(notificationCount, notificationPreviewItems.filter((item) => !item.read).length);
-  const popoverGroups = Object.entries(notificationPreviewItems
-    .filter((item) => notificationPreviewFilter === "unread" ? !item.read : notificationPreviewFilter === "action" ? Boolean(item.requiresAction && !item.acknowledgedAt) : true)
-    .reduce<Record<string, NotificationPreview[]>>((groups, item) => {
-      const day = new Date(item.createdAt); const today = new Date();
-      const label = day.toDateString() === today.toDateString() ? "Today" : "Earlier";
-      (groups[label] ||= []).push(item);
-      return groups;
-    }, {}));
   const notificationBadgeLabel = `${notificationCount} unread ${notificationSeverity} notification${notificationCount === 1 ? "" : "s"}`;
   const appearingOffline = appearsOffline(user);
   const taskbarUserMenu = (
@@ -787,30 +517,12 @@ export function ProjectTabsBar({ projects, openProjectIds, pinnedProjectIds, act
             <TaskbarHistory resumeContext={screen === "dashboard" && resumeContext?.screen !== "dashboard" ? resumeContext : null} onResumeContext={onResumeContext} onClearResumeContext={onClearResumeContext} />
             {canSeeNotifications && (
               <div className="cl-tb-menu">
-                <ClusterButton ref={notificationMenuTriggerRef} unstyled type="button" className={`cl-tb-action cl-tb-action--icon notifications severity-${notificationSeverity} ${screen === "inbox" || notificationMenuOpen ? "is-active" : ""}`} onClick={() => { if (notificationRequestGateRef.current.isMutating()) return; setNotificationMenuOpen((open) => !open); setUserMenuOpen(false); setTicketMenuOpen(false); if (!notificationMenuOpen) void loadNotificationPreview(true); }} title={notificationBadgeLabel} aria-label={`Inbox, ${notificationBadgeLabel}`} aria-haspopup="dialog" aria-expanded={notificationMenuOpen}>
+                <ClusterButton ref={notificationMenuTriggerRef} unstyled type="button" className={`cl-tb-action cl-tb-action--icon notifications severity-${notificationSeverity} ${screen === "inbox" || notificationMenuOpen ? "is-active" : ""}`} onClick={() => { setNotificationMenuOpen((open) => !open); setUserMenuOpen(false); setTicketMenuOpen(false); }} title={notificationBadgeLabel} aria-label={`Notifications, ${notificationBadgeLabel}`} aria-haspopup="dialog" aria-expanded={notificationMenuOpen}>
                   <ClusterIcon name="bell" className="cl-tb-action__icon" />
                   <span className={`cl-tb-badge severity-${notificationSeverity} ${notificationCount ? "" : "empty"}`} aria-hidden="true">{notificationCount > 99 ? "99+" : notificationCount}</span>
                 </ClusterButton>
-                <ClusterFloatingSurface open={notificationMenuOpen} anchorRef={notificationMenuTriggerRef} placement="bottom-start" mobileMode="sheet" className="nt-pop taskbar-floating-menu-v522" label="Notifications" canDismiss={() => !notificationRequestGateRef.current.isMutating()} onDismiss={() => { if (!notificationRequestGateRef.current.isMutating()) setNotificationMenuOpen(false); }}>
-                  <header className="nt-pop__head">
-                    <h2>Notifications</h2>
-                    {popoverUnread ? <span className="nt-pop__count">{popoverUnread > 99 ? "99+" : popoverUnread}</span> : null}
-                    <span className="nt-pop__actions">
-                      {notificationPreviewItems.some((item) => !item.read) ? <ClusterIconButton size="compact" label="Mark these read" busy={notificationActionBusy} disabled={notificationActionBusy} onClick={() => void markNotificationPreviewRead(notificationPreviewItems.filter((item) => !item.read).map((item) => item.id))}><ClusterIcon name="check" /></ClusterIconButton> : null}
-                      <ClusterIconButton size="compact" label="Refresh" busy={notificationPreviewLoading} disabled={notificationPreviewLoading || notificationActionBusy} onClick={() => void loadNotificationPreview(true)}><ClusterIcon name="refresh" /></ClusterIconButton>
-                      <ClusterIconButton size="compact" label="Notification settings" onClick={() => { setNotificationMenuOpen(false); onOpenSettings(); }}><ClusterIcon name="settings" /></ClusterIconButton>
-                    </span>
-                  </header>
-                  <div className="nt-pop__filters"><ClusterSegmentedControl label="Show" value={notificationPreviewFilter} onChange={setNotificationPreviewFilter} options={[{ value: "all", label: "All" }, { value: "unread", label: popoverUnread ? `Unread ${popoverUnread}` : "Unread" }, { value: "action", label: "Action" }]} /></div>
-                  <div className="nt-pop__list">
-                    {notificationActionError ? <p role="alert" className="nt-pop__error">{notificationActionError}</p> : null}
-                    {popoverGroups.length ? popoverGroups.map(([group, rows]) => <section key={group} aria-label={group}>
-                      <h3 className="nt-group">{group}</h3>
-                      {rows.map((item) => <NotificationRow key={item.id} item={item} compact onOpen={() => openNotificationPreview(item)} />)}
-                    </section>) : <div className="nt-pop__empty"><ClusterIcon name="check" /><strong>{notificationPreviewFilter === "all" ? "Nothing new" : "Nothing here"}</strong></div>}
-                  </div>
-                  <footer className="nt-pop__foot"><ClusterButton type="button" variant="quiet" size="compact" onClick={() => { setNotificationMenuOpen(false); onOpenNotifications(); }}>Open Inbox</ClusterButton></footer>
-                </ClusterFloatingSurface>
+                <NotificationPanel open={notificationMenuOpen} anchorRef={notificationMenuTriggerRef} initialLayout={notificationLayout(settings)} canOpen={notificationCanOpen} onOpenItem={followNotification}
+                  onOpenPage={onOpenNotifications} onOpenSettings={onOpenNotificationSettings} onClose={() => setNotificationMenuOpen(false)} />
               </div>
             )}
             {canSeeTickets && (

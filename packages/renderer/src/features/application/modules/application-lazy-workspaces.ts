@@ -11,7 +11,7 @@ export const LazyDashboard = lazy(() => import("./ApplicationDashboard").then((m
 
 export const LazyClusterHelpDialog = lazy(() => import("../../help/ClusterHelpDialog").then((module) => ({ default: module.ClusterHelpDialog })));
 export const LazyCommandPalette = lazy(() => import("../../search/CommandPalette").then((module) => ({ default: module.CommandPalette })));
-export const LazyNotificationCenterPage = lazy(() => import("../../notifications/NotificationCenterPage").then((module) => ({ default: module.NotificationCenterPage })));
+export const LazyNotificationCenterPage = lazy(() => import("../../notifications/NotificationInboxPage").then((module) => ({ default: module.NotificationInboxPage })));
 export const LazyDesktopWorkspacePage = lazy(() => import("../../desktop/DesktopWorkspacePage"));
 export const LazyTransfersPage = lazy(() => import("../../transfers/TransfersPage"));
 export const LazyMyRecordsPage = lazy(() => import("../../records/MyRecordsPage").then((module) => ({ default: module.MyRecordsPage })));

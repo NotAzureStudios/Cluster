@@ -1,22 +1,23 @@
 import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { api } from "../../core/api";
 import type { User } from "../application/application-models";
-import { notificationProjectMode, type NotificationProjectMode } from "../notifications/notification-preferences";
+import type { NotificationProjectMode } from "@cluster/shared";
 
 const MODES: Array<{ value: NotificationProjectMode; label: string; description: string }> = [
   { value: "all", label: "All", description: "Everything from this project, as set in Settings." },
-  { value: "important", label: "Important only", description: "High and critical only. Mentions still reach you." },
-  { value: "off", label: "Off", description: "Nothing from this project. Mentions still reach you." },
+  { value: "important", label: "Important only", description: "High and critical only. Anything that needs you still comes." },
+  { value: "off", label: "Off", description: "Only what needs you." },
 ];
 
 /* The one place to set how much a project notifies you. Settings keeps the
-   category grid; this keeps the project's level, next to the project. */
+   switches for each kind; this keeps the project's level, next to the project. */
 export function ProjectNotificationMenu({ projectId, currentUser, onUserUpdated }: {
   projectId: string;
   currentUser: User;
   onUserUpdated?: (user: User) => void;
 }) {
-  const mode = notificationProjectMode(currentUser, projectId);
+  const saved = (currentUser.preferences as Record<string, any> | undefined)?.notificationProjectModes?.[projectId];
+  const mode: NotificationProjectMode = saved === "important" || saved === "off" ? saved : "all";
   const current = MODES.find((item) => item.value === mode) || MODES[0];
   async function choose(next: NotificationProjectMode) {
     if (next === mode) return;

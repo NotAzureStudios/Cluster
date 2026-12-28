@@ -12,36 +12,9 @@ const load=(name)=>{
  vm.runInNewContext(ts.transpileModule(read(name),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module,exports:module.exports},{filename:name});
  return module.exports;
 };
-const owner=load('packages/renderer/src/features/notifications/inbox-request-ownership.ts');
 const nav=load('packages/renderer/src/features/workflow/authorized-project-extra-navigation.ts');
 let count=0;
 async function check(name,fn){await fn();count++;console.log(`PASS ${name}`)}
-await check('Inbox read generations accept only latest request',async()=>{
- const state=owner.createInboxRequestOwnership();const first=state.beginRead();const second=state.beginRead();
- assert.equal(state.isCurrent(first),false);assert.equal(state.isCurrent(second),true);
-});
-await check('Mutations invalidate all preceding reads without marking a new one stale',async()=>{
- const state=owner.createInboxRequestOwnership();const first=state.beginRead();state.invalidate();
- assert.equal(state.isCurrent(first),false);const next=state.beginRead();assert.equal(state.isCurrent(next),true);
-});
-await check('Stale failures, unmount, and optimistic mutations use ownership guard in real Inbox',async()=>{
- const page=read('packages/renderer/src/features/notifications/NotificationInboxPage.tsx');
- assert.match(page,/const inboxRequests = useRef\(createInboxRequestOwnership\(\)\)/);
- assert.match(page,/catch \(error\) \{\s*if \(inboxRequests.current.isCurrent\(sequence\)\)/);
- assert.match(page,/function invalidateInboxReadsForMutation\(\) \{\s*inboxRequests.current.invalidate\(\)/);
- assert.match(page,/async function setRead\([\s\S]*?invalidateInboxReadsForMutation\(\)/);
- assert.match(page,/async function dismiss\([\s\S]*?invalidateInboxReadsForMutation\(\)/);
- assert.match(page,/async function snooze\([\s\S]*?invalidateInboxReadsForMutation\(\)/);
- assert.match(page,/async function acknowledge\([\s\S]*?invalidateInboxReadsForMutation\(\)/);
- assert.match(page,/finally \{\s*finishInboxMutation\(ticket\);\s*scheduleInboxRevalidation\(\)/);
- assert.match(read('packages/renderer/src/features/application/ClusterApplication.tsx'),/<LazyNotificationCenterPage key=\{activeUser.id\}/);
-});
-await check('Unresolvable notifications remain in Inbox, not a fabricated Project destination',async()=>{
- const page=read('packages/renderer/src/features/notifications/NotificationInboxPage.tsx');
- const source=read('packages/renderer/src/features/notifications/notification-navigation.ts');
- assert.match(page,/The linked notification target is not available\. Your Inbox remains open/);
- assert.match(source,/if \(source \|\| stringValue\(item.entityId\) \|\| stringValue\(item.cardId\)\) return null/);
-});
 const cases=[
  ['project-asset','/api/project-files/a1',{id:'a1',projectId:'moved-project'},'moved-project'],
  ['project-control','/api/projects/p1/control-center',{projectId:'p1',records:[{id:'a1'}]},'p1'],

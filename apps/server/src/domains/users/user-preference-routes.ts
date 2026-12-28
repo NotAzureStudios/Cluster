@@ -2,7 +2,7 @@ import { normalizeLoginEmail, normalizePhoneLookup } from "@cluster/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { CLOCK_FORMATS, CLUSTER_CREATE_MODE_IDS, WEEK_START_PREFERENCES, type ClusterCreateMode } from "@cluster/shared";
+import { CLOCK_FORMATS, CLUSTER_CREATE_MODE_IDS, CLUSTER_NOTIFICATION_GROUPS, WEEK_START_PREFERENCES, type ClusterCreateMode } from "@cluster/shared";
 import { expertiseSchema, normalizeExpertise, parseJsonRecord as parsePeopleJsonRecord, profileFieldDefinitionsSchema, validateCustomProfileFields, workingHoursSchema } from "./people-profile-contract.js";
 import { PeopleGovernanceError, lockPeopleProfile } from "./people-governance.js";
 import { nextVerificationGeneration, revokeUserSecurityVerifications } from "../../core/security-verification.js";
@@ -134,22 +134,14 @@ const userPreferenceSchema = z
       .optional(),
     notificationPriorityFloor: z.enum(["all", "medium", "high", "critical"]).optional(),
     notificationEscalationMode: z.enum(["standard", "action-required", "aggressive"]).optional(),
-    notificationCategoryDelivery: z
-      .object({
-        activity: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        mentions: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        approvals: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        delivery: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        qa: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        schedule: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        work: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-        system: z.enum(["toast", "native", "both", "silent", "off"]).optional(),
-      })
-      .strict()
-      .optional(),
+    notificationCategoryDelivery: z.record(z.string(), z.string()).optional(),
+    notificationMobilePush: z.enum(["all", "important", "off"]).optional(),
+    // Show, pop up, and phone, for each kind of notification.
+    notificationGroups: z.partialRecord(z.enum(CLUSTER_NOTIFICATION_GROUPS), z.object({ show: z.boolean().optional(), popup: z.boolean().optional(), phone: z.boolean().optional() }).strict()).optional(),
+    notificationLayout: z.object({ style: z.enum(["cards", "compact"]).optional(), order: z.enum(["needs", "time", "project"]).optional(), quotes: z.boolean().optional(), panel: z.enum(["popover", "side"]).optional() }).strict().optional(),
+    notificationsPausedUntil: z.string().datetime({ offset: true }).nullable().optional(),
     notificationQuietHoursBehavior: z.enum(["silent", "critical-only", "normal"]).optional(),
     notificationDiscordDelivery: z.enum(["off", "mentions", "action-required", "all"]).optional(),
-    notificationMobilePush: z.enum(["all", "important", "off"]).optional(),
     liveActivityMeetings: z.boolean().optional(),
     desktopLaunchAtStartup: z.boolean().optional(),
     desktopMinimizeToTray: z.boolean().optional(),
@@ -177,8 +169,8 @@ const userPreferenceSchema = z
 
 /** Saved by older Settings pages; nothing reads them. Removed from stored preferences on the next save. */
 const RETIRED_PREFERENCE_KEYS = ["userShortcutProfile", "userDefaultFilterScope", "sidebarItemStyle"] as const;
-/** Notification controls replaced by the category grid and each project's bell. */
-const RETIRED_NOTIFICATION_PREFERENCE_KEYS = ["notificationToolModes", "notificationPriorityFloor", "notificationEscalationMode"] as const;
+/** Notification controls replaced by the switches for each kind and each project's bell. */
+const RETIRED_NOTIFICATION_PREFERENCE_KEYS = ["notificationToolModes", "notificationPriorityFloor", "notificationEscalationMode", "notificationCategoryDelivery", "notificationMobilePush"] as const;
 
 type RouteDependencies = {
   app: FastifyInstance;
@@ -273,6 +265,13 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
       for (const [projectId, mode] of Object.entries(merged)) if (mode === "all") delete merged[projectId];
       preferences.notificationProjectModes = merged;
     }
+    // One switch or one layout choice at a time, from any screen.
+    for (const key of ["notificationGroups", "notificationLayout"] as const) if (body.preferences?.[key]) {
+      const existing: Record<string, any> = current[key] && typeof current[key] === "object" ? { ...current[key] as Record<string, any> } : {};
+      for (const [name, value] of Object.entries(body.preferences[key])) existing[name] = value && typeof value === "object" ? { ...existing[name], ...value } : value;
+      preferences[key] = existing;
+    }
+    if (body.preferences?.notificationsPausedUntil === null) delete preferences.notificationsPausedUntil;
     if (body.preferences?.ticketInboxSubscriptions) {
       // "all" stands alone; otherwise each inbox once, in order.
       const chosen = body.preferences.ticketInboxSubscriptions;
@@ -281,7 +280,7 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
       else delete preferences.ticketInboxSubscriptions;
     }
     // Retired controls: older apps may still send them, but nothing reads them
-    // and they are not kept. The category grid is the one delivery setting.
+    // and they are not kept.
     for (const key of RETIRED_NOTIFICATION_PREFERENCE_KEYS) delete preferences[key];
     // Compare against DB truth: concurrent Account Settings saves must not
     // silently overwrite another session's newer preferences. No new authority.

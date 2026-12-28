@@ -45,12 +45,10 @@ await test('When the native lock service fails, best-effort fallback remains ava
  const result=await claimNativeNotificationTokens({tokens:['a:0'],primeIfMissing:false,read:()=>stored,write:tokens=>{stored=tokens},exclusive:async()=>{throw Error('Unsupported')}});
  assert.deepEqual([...result],['a:0']);
 });
-await test('Production native poll and live listener acknowledge only after displaying',async()=>{
+await test('The live listener acknowledge only after displaying',async()=>{
  const source=read('packages/renderer/src/features/notifications/desktop-notification-sync.ts');
- assert.match(source,/locks\.request\(`cluster-native-notifications:\$\{user.id\}`/);
- assert.match(source,/await deliverItems\(items, true\)/);
- assert.match(source,/deliverItems\(\[item\], false\)/);
- assert.match(source,/deliver: \(fresh\) => showItems/);
- assert.match(source,/return delivered === true/);
+ assert.match(source,/locks\.request\(`cluster-native-notifications:\$\{userId\}`/);
+ assert.match(source,/primeIfMissing: false, read: store\.read, write: store\.write, deliver: \(\) => show\(item\)/);
+ assert.match(source,/return showDesktopNotification\(/);
 });
 console.log(`${count}/${count} G27 P18 native notification claims passed`);

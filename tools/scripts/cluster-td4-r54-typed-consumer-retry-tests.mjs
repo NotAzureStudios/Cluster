@@ -139,6 +139,8 @@ const notifShared = {
   CLUSTER_NOTIFICATION_PRIORITIES: ['normal','high','critical'],
   CLUSTER_NOTIFICATION_SIGNALS: ['activity','failure','assignment'],
   CLUSTER_NOTIFICATION_TOOLS: ['project', 'builds'],
+  notificationGroupFor: () => 'following',
+  notificationLayout: () => ({}),
   clusterResourceAddressFromEntity: () => null,
   clusterResourceKindFromEntityType: () => null,
 };
@@ -146,10 +148,13 @@ const {createNotificationService} = load('apps/server/src/domains/notifications/
   './notification-best-effort.js': load('apps/server/src/domains/notifications/notification-best-effort.ts', {}),
   '@cluster/shared': notifShared,
   '../../core/cursor-pagination.js': { buildCursorPage:()=>({}) },
+  './notification-classify.js': load('apps/server/src/domains/notifications/notification-classify.ts', { '@cluster/shared': notifShared }),
+  './notification-words.js': { notificationSubject: async () => null, notificationWords: () => ({ title: 'Build failed', message: null }), stackedTitle: () => null },
+  './notification-actions.js': { createNotificationDetails: () => async () => new Map() },
   './notification-repository.js': { createNotificationRepository:()=>repository },
   '../comments/subscription-service.js': { createSubscriptionService:()=>({ recipientIds:async()=>[] }), notificationWatchScope:()=> 'all' },
   '../../core/bounded-cache.js': { BoundedCache: class { deleteWhere(){} clear(){} getOrLoad(_k,_o,fn){return fn()} } },
-  './notification-policy.js': { evaluateNotificationPolicy:()=>({store:true,deliveryMode:'in_app',interruptive:false,quietHours:false,projectMode:'all',priority:'normal'}) },
+  './notification-policy.js': { evaluateNotificationPolicy:()=>({show:true,popup:false,phone:false,held:false}), notificationsPausedUntil:()=>null },
   './notification-lifecycle.js': { NOTIFICATION_RETENTION:{}, notificationDigestSlot:()=>'', notificationEscalationLevel:()=>0, notificationEscalationPriority:()=> 'normal' },
 });
 const notificationService = createNotificationService({ prisma:{}, events: {subscribe:(_type,key,fn)=>{captured[key]=fn;}}, logger:{warn(){}}, publishSummaryInvalidation:()=>{} });

@@ -1,6 +1,14 @@
 import type { AuthorizationService } from "../access/authorization.js";
 import { announcementReachesClient } from "../access/studio-audience.js";
 
+/** Someone may always read the answer to their own request, whatever it was about. */
+function askedFor(metadata: unknown, userId: string) {
+  try {
+    const value = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
+    return Boolean(value?.approvalId) && String(value?.requestedById || "") === userId;
+  } catch { return false; }
+}
+
 function addressedTo(metadata: unknown, userId: string) {
   try {
     const value = typeof metadata === "string" ? JSON.parse(metadata) : metadata;
@@ -93,6 +101,7 @@ export function configureNotificationVisibility(deps: {
       });
       const visibleEvents = await authorization.filterActivityEventsForUser(user, events, "view", decorated);
       visibleEventIds = new Set(visibleEvents.map((event: any) => String(event.id)));
+      for (const event of events) if (askedFor(event.metadata, String(userId))) visibleEventIds.add(String(event.id));
       // An announcement belongs to whoever it was addressed to when it was posted. The activity
       // rules above are about projects and tools, and would leave it to admins alone.
       const announcements = events.filter((event: any) => event.entityType === "announcement");
@@ -124,7 +133,9 @@ export function configureNotificationVisibility(deps: {
       const scopedPacketReminder = entityType === "packet" && item?.signal === "packet_acknowledgment_due"
         && item?.resourceKind === "packet" && String(item?.userId || "") === String(userId)
         && Boolean(item?.entityId) && String(item?.entityId) === String(item?.resourceId || "");
-      return scopedPacketReminder || ["notification_digest", "password_reset_request", "account", "session", "security", "announcement"].includes(entityType) || !item?.entityId;
+      // The answer to something this person asked for, or their own upload and onboarding. The words are generic and theirs to read.
+      const ownAnswer = /^(access-renewal-decision|scoped-grant-decision|inventory-decision|package-entitlement-decision|youtube-upload|onboarding|seat-idle|equipment-due):/.test(String(item?.groupKey || "")) && String(item?.userId || "") === String(userId);
+      return ownAnswer || scopedPacketReminder || ["notification_digest", "password_reset_request", "account", "session", "security", "announcement"].includes(entityType) || !item?.entityId;
     });
   });
 

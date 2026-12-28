@@ -493,7 +493,8 @@ export function registerCalendarRoutes({
     });
     if (transactionResult?.error) return reply.code(transactionResult.error.status || 409).send({ ok: false, code: transactionResult.error.code, error: transactionResult.error.message, conflicts: transactionResult.error.conflicts });
     const event = transactionResult.event;
-    await logActivity({ userId: user?.id, projectId: event.projectId, type: "created", entityType: "calendar_event", entityId: event.id, title: event.meeting ? "Meeting created" : "Calendar event created", message: event.title });
+    await logActivity({ userId: user?.id, projectId: event.projectId, type: "created", entityType: "calendar_event", entityId: event.id, title: event.meeting ? "Meeting created" : "Calendar event created", message: event.title,
+      ...(event.meeting ? { metadata: { invited: true, userIds: parseStringList(event.attendeeIds).filter((id) => id !== String(user?.id)), notificationSignal: "assignment", notificationCategory: "schedule", requiresAction: true } } : {}) });
     const assignment = workAssignmentActivity({ actorUserId: user?.id, source: { kind: "calendar", id: event.id, projectId: event.projectId, label: event.title }, assigneeId: event.ownerId, projectId: event.projectId, startsAt: event.startsAt, dueAt: event.endsAt });
     if (assignment) await logActivity(assignment);
     return serializeForRequest(request, event);

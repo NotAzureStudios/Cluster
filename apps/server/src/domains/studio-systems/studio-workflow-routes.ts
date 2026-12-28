@@ -252,7 +252,7 @@ export function registerStudioWorkflowRoutes(deps: any) {
         // First-login action is created transactionally with the assignment,
         // not left to an eventually consistent activity worker.
         await tx.notificationInboxItem.create({ data: {
-          userId: created.id, category: "action", priority: "normal", title: "Complete your studio onboarding",
+          userId: created.id, category: "work", priority: "normal", title: "Complete your studio onboarding",
           message: currentOnboardingVersion.plan.title, entityType: "studio_onboarding_assignment", entityId: assigned.assignment.id,
           resourceKind: "studio_onboarding_assignment", resourceId: assigned.assignment.id,
           groupKey: `onboarding:${assigned.assignment.id}:assigned`, tool: "people", signal: "onboarding",

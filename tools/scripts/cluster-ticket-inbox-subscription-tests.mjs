@@ -33,7 +33,7 @@ check("subscribers only hear about tickets they could open", canSeeTicket(me, {}
 
 check("new player and client tickets tell subscribers; replies don't", (routes.match(/body\.title, true\);/g) || []).length === 1
   && (routes.match(/\$\{body\.title\}`, true\);/g) || []).length === 1
-  && /"New reply on a ticket", `\$\{row\.code\} · \$\{row\.title\}`\);/.test(routes));
+  && /"New reply on a ticket", `\$\{row\.code\} · \$\{row\.title\}`, false, posted\.id\);/.test(routes));
 check("subscribers need Tickets and are checked against the ticket", /hasToolPermission\(user, role, "tickets", "view"\)/.test(routes) && /scope && canSeeTicket\(scope, row\)/.test(routes));
 check("whoever the ticket is routed to isn't told twice", /notifySubscribers\(row, userIds\)/.test(routes) && /skip\.has\(String\(user\.id\)\)/.test(routes));
 check("subscription notifications go to Work, where Settings sends them", /notificationCategory: "work"/.test(routes) && /notificationTool: "tickets"/.test(routes) && !/ticketInboxSubscription: true[^}]*requiresAction/.test(routes));

@@ -37,8 +37,8 @@ await check('Persistent taskbar consumes server unread, not paged filtered Inbox
  const bar=read('packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx');
  const badge=read('packages/renderer/src/core/desktop-badge.ts');
  const inbox=read('packages/renderer/src/features/notifications/NotificationInboxPage.tsx');
- assert.match(bar,/setAuthoritativeNotificationCount\(result.summary\?\.unread\)/);
- assert.match(bar,/setAuthoritativeDesktopBadge\(count\)/);
+ assert.match(read('packages/renderer/src/features/notifications/use-notification-bell.ts'),/setCount\(Math\.max\(0, Number\(summary\?\.unread\)/);
+ assert.match(bar,/setAuthoritativeDesktopBadge\(notificationCount\)/);
  assert.match(badge,/await import\("\.\/desktop"\)/);
  assert.doesNotMatch(inbox,/setDesktopBadge/);
 });

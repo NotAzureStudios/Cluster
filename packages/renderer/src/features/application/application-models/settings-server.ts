@@ -2,7 +2,7 @@ import type { ToolPermissions } from "../../../core/permissions";
 import type { User } from "./identity";
 import type { AppTheme, ProjectStatus } from "./project-settings";
 import type { Priority } from "./projects";
-import type { ClockFormat, ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition, WeekStartPreference } from "@cluster/shared";
+import type { ClockFormat, ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition, NotificationGroup, NotificationGroupDelivery, NotificationLayout, WeekStartPreference } from "@cluster/shared";
 
 export type SetupStatus = {
   ok: boolean;
@@ -132,7 +132,6 @@ export type Settings = {
   userNotificationSoundsEnabled?: boolean;
   userToastPosition?: "top-right" | "top-left" | "bottom-right" | "bottom-left";
   userNotificationSoundVolume?: number;
-  browserNotifications?: boolean;
   userCommandPaletteHotkey?: string;
   /** Pages pinned to the taskbar (Alt+1–9), saved from the taskbar. See features/shell/pinned-tools.ts. */
   userPinnedToolsCsv?: string;
@@ -266,11 +265,11 @@ export type Settings = {
   notifyDueDates?: boolean;
   notificationLookaheadDays?: number;
   notificationProjectModes?: Record<string, "all" | "important" | "off">;
-  notificationCategoryDelivery?: Partial<Record<"activity" | "mentions" | "approvals" | "delivery" | "qa" | "schedule" | "work" | "system", "toast" | "native" | "both" | "silent" | "off">>;
+  notificationGroups?: Partial<Record<NotificationGroup, Partial<NotificationGroupDelivery>>>;
+  notificationLayout?: Partial<NotificationLayout>;
   notificationQuietHoursBehavior?: "silent" | "critical-only" | "normal";
   notificationDiscordDelivery?: "off" | "mentions" | "action-required" | "all";
   themePreference?: AppTheme;
-  desktopNotificationDelivery?: "native" | "in-app" | "both";
   desktopLibraryMountEnabled?: boolean;
   desktopLibraryMountLayout?: "unified" | "separate";
   desktopLibraryMountOrganization?: "servers" | "libraries";

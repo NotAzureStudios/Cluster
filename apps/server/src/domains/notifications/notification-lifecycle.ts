@@ -90,22 +90,18 @@ export function notificationDigestSlot(user: any, now = new Date()) {
   };
 }
 
-/** Unanswered requests step up after a day, three days and a week. */
-const ESCALATION_THRESHOLD_MINUTES: [number, number, number] = [24 * 60, 72 * 60, 7 * 24 * 60];
+/** An unanswered request comes back after a day, three days and a week. It turns yellow, never red: late isn't an emergency. */
+const REMINDER_HOURS = [24, 72, 7 * 24];
 
 export function notificationEscalationLevel(item: any, now = new Date()) {
-  if (!item?.requiresAction || item?.acknowledgedAt || item?.dismissedAt) return Number(item?.escalationLevel || 0);
-  if (item?.snoozedUntil && new Date(item.snoozedUntil).getTime() > now.getTime()) return Number(item?.escalationLevel || 0);
-  const ageMinutes = Math.max(0, (now.getTime() - new Date(item.createdAt).getTime()) / 60_000);
-  const thresholds = ESCALATION_THRESHOLD_MINUTES;
-  if (ageMinutes >= thresholds[2]) return 3;
-  if (ageMinutes >= thresholds[1]) return 2;
-  if (ageMinutes >= thresholds[0]) return 1;
-  return Number(item.escalationLevel || 0);
+  const current = Number(item?.escalationLevel || 0);
+  if (!item?.requiresAction || item?.acknowledgedAt || item?.dismissedAt) return current;
+  if (item?.snoozedUntil && new Date(item.snoozedUntil).getTime() > now.getTime()) return current;
+  const hours = Math.max(0, (now.getTime() - new Date(item.createdAt).getTime()) / 3_600_000);
+  return Math.max(current, REMINDER_HOURS.filter((limit) => hours >= limit).length);
 }
 
 export function notificationEscalationPriority(level: number, current: string): NotificationPriority {
-  if (level >= 2) return "critical";
   if (level >= 1 && !["critical", "high"].includes(current)) return "high";
   return (["normal", "medium", "high", "critical"].includes(current) ? current : "normal") as NotificationPriority;
 }

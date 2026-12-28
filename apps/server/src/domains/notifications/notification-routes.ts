@@ -1,33 +1,17 @@
 import { liveEvents } from "../../core/live-events.js";
 import { z } from "zod";
-import { notificationAcknowledgeMutationSchema, notificationGroupQuerySchema, notificationQuerySchema, notificationStateMutationSchema, notificationSnoozeMutationSchema } from "@cluster/shared";
+import { CLUSTER_NOTIFICATION_GROUPS, notificationAcknowledgeMutationSchema, notificationQuerySchema, notificationStateMutationSchema, notificationSnoozeMutationSchema } from "@cluster/shared";
 import { apiError } from "../../core/api-response.js";
 import { decodeCursor } from "../../core/cursor-pagination.js";
 import { sendPrivateRevalidated } from "../../core/http-cache.js";
 
-const NOTIFICATION_CATEGORIES = ["activity", "mentions", "approvals", "delivery", "qa", "schedule", "work", "system"] as const;
-
-function parsePreferenceRecord(value: unknown) {
-  if (!value) return {} as Record<string, unknown>;
-  if (typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
-  try {
-    const parsed = JSON.parse(String(value));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
-  } catch {
-    return {};
-  }
-}
-
-function enabledNotificationCategories(user: any) {
-  const preferences = parsePreferenceRecord(user?.preferences);
-  const categoryDelivery = parsePreferenceRecord(preferences.notificationCategoryDelivery);
-  return NOTIFICATION_CATEGORIES.filter((category) => {
-    // Critical security evidence must remain queryable even when a user has
-    // muted routine System notifications. Routine items are suppressed before
-    // materialization by notification-policy.
-    return category === "system" || categoryDelivery[category] !== "off";
-  });
-}
+const feedQuerySchema = z.object({
+  filter: z.enum(["all", "unread", "snoozed", ...CLUSTER_NOTIFICATION_GROUPS]).default("all"),
+  q: z.string().trim().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(40),
+  cursor: z.string().max(1_000).optional(),
+  tz: z.string().max(80).optional(),
+});
 
 export function registerNotificationRoutes(deps: any) {
   const { app, prisma, getCurrentUser, logActivity, authorization, notificationService, notificationStreamAccess } = deps;
@@ -37,13 +21,10 @@ export function registerNotificationRoutes(deps: any) {
     if (!user) return apiError(request, reply, 401, "AUTH_REQUIRED", "Authentication required.");
     if (!(await authorization.requireTool(request, reply, "inbox", "view"))) return;
     const query = notificationQuerySchema.parse(request.query || {});
-    const enabledCategories = enabledNotificationCategories(user);
-    const requestedCategories = query.categories?.length ? query.categories : enabledCategories;
-    const categories = requestedCategories.filter((category: string) => enabledCategories.includes(category as (typeof NOTIFICATION_CATEGORIES)[number]));
     const identity = await authorization.identityForRequest(request);
     const visibilityBypass = Boolean(identity.decorated?.isAdmin || ["owner", "admin"].includes(String(identity.role || "")));
     reply.header("Cache-Control", "no-store");
-    return notificationService.list(user.id, { ...query, categories, cursor: decodeCursor(query.cursor), visibilityBypass });
+    return notificationService.list(user.id, { ...query, cursor: decodeCursor(query.cursor), visibilityBypass });
   });
 
   app.get("/api/notifications/stream", async (request: any, reply: any) => {
@@ -118,17 +99,21 @@ export function registerNotificationRoutes(deps: any) {
     if (!(await authorization.requireTool(request, reply, "inbox", "view"))) return;
     const identity = await authorization.identityForRequest(request);
     const visibilityBypass = Boolean(identity.decorated?.isAdmin || ["owner", "admin"].includes(String(identity.role || "")));
-    const payload = { ok: true, summary: await notificationService.summary(user.id, enabledNotificationCategories(user), { visibilityBypass }) };
+    const payload = { ok: true, summary: await notificationService.summary(user.id, { visibilityBypass }) };
     return sendPrivateRevalidated(request, reply, payload);
   });
 
-  app.get("/api/notifications/groups", async (request: any, reply: any) => {
+  app.get("/api/notifications/feed", async (request: any, reply: any) => {
     const user = await getCurrentUser(request);
     if (!user) return apiError(request, reply, 401, "AUTH_REQUIRED", "Authentication required.");
     if (!(await authorization.requireTool(request, reply, "inbox", "view"))) return;
-    const query = notificationGroupQuerySchema.parse(request.query || {});
+    const query = feedQuerySchema.parse(request.query || {});
+    const identity = await authorization.identityForRequest(request);
     reply.header("Cache-Control", "no-store");
-    return { ok: true, groups: await notificationService.groups(user.id, query) };
+    // The session's copy of someone can trail a setting they just changed.
+    const fresh = await prisma.user.findUnique({ where: { id: user.id }, select: { id: true, preferences: true, workingPattern: { select: { timezone: true } } } });
+    return notificationService.feed(fresh || user, { filter: query.filter, query: query.q, limit: query.limit, cursor: decodeCursor(query.cursor), timeZone: query.tz,
+      visibilityBypass: Boolean(identity.decorated?.isAdmin || ["owner", "admin"].includes(String(identity.role || ""))) });
   });
 
   app.get("/api/notifications/digest", async (request: any, reply: any) => {
@@ -137,7 +122,7 @@ export function registerNotificationRoutes(deps: any) {
     if (!(await authorization.requireTool(request, reply, "inbox", "view"))) return;
     const query = z.object({ hours: z.coerce.number().int().min(1).max(24 * 30).default(24) }).parse(request.query || {});
     reply.header("Cache-Control", "no-store");
-    return { ok: true, ...(await notificationService.digest(user.id, query.hours, enabledNotificationCategories(user))) };
+    return { ok: true, ...(await notificationService.digest(user.id, query.hours)) };
   });
 
   app.get("/api/notifications/digest/status", async (request: any, reply: any) => {

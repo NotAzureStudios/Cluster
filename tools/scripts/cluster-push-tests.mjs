@@ -39,21 +39,21 @@ check("dead tokens are recognised", apnsTokenGone({ status: 410, reason: "Unregi
 // Who gets a push.
 const record = (extra = {}) => ({ id: "n1", userId: "u1", title: "Card commented", message: "Island day/night cycle", projectLabel: "Azure Archipelago",
   actorLabel: "Alex", entityType: "card", entityId: "c1", cardId: "c1", projectId: "p1", priority: "medium", category: "work",
-  metadata: { notification: { groupKey: "card:c1", requiresAction: false }, notificationPolicy: { interruptive: true } }, ...extra });
-check("pushes what would alert you", wantsPush({}, record()));
-check("quiet hours and silent categories stay quiet", !wantsPush({}, record({ metadata: { notificationPolicy: { interruptive: false } } })));
-check("phone push can be turned off", !wantsPush({ notificationMobilePush: "off" }, record()));
-check("important-only skips routine work but keeps requests and mentions", !wantsPush({ notificationMobilePush: "important" }, record())
-  && wantsPush({ notificationMobilePush: "important" }, record({ priority: "high" }))
-  && wantsPush({ notificationMobilePush: "important" }, record({ category: "mentions" }))
-  && wantsPush({ notificationMobilePush: "important" }, record({ metadata: { notification: { requiresAction: true }, notificationPolicy: { interruptive: true } } })));
+  groupKey: "card:c1", metadata: { notificationPolicy: { popup: true, phone: true } }, ...extra });
+check("pushes what the person sends to their phone", wantsPush(record()));
+check("everything else stays off it", !wantsPush(record({ metadata: { notificationPolicy: { popup: true, phone: false } } })) && !wantsPush(record({ metadata: {} })));
 
 // What it says.
 const full = pushPayload(record(), { previews: "full" }, 4);
 check("a push has the title, project, message, badge and where to open", full.aps.alert.title === "Card commented" && full.aps.alert.subtitle === "Azure Archipelago"
   && full.aps.alert.body === "Island day/night cycle" && full.aps.badge === 4 && full.aps["thread-id"] === "card:c1" && full.cluster.cardId === "c1" && full.cluster.entityType === "card");
 const hidden = pushPayload(record(), { previews: "hidden" }, 4);
-check("chats can be answered from the notification, everything else marked read", full.aps.category === "CLUSTER_NOTIFICATION" && pushPayload(record({ entityType: "chat_conversation" }), { previews: "full" }, 1).aps.category === "CLUSTER_CHAT");
+const answer = { id: "reply", label: "Reply", method: "POST", path: "/api/chat/conversations/c/messages", body: {}, input: { field: "body", placeholder: "Reply" } };
+const approve = { id: "approve", label: "Approve", method: "POST", path: "/api/x", body: { decision: "approved" } }, menu = { id: "quieter", label: "Quieter", menu: true, method: "PATCH", path: "/api/me/preferences" };
+const asked = pushPayload(record({ quote: "Can we swap it?", actions: [answer, menu] }), { previews: "full" }, 1);
+check("the lock screen gets what they wrote and the buttons that fit", full.aps.category === "CLUSTER_NOTIFICATION" && asked.aps.category === "CLUSTER_CHAT" && asked.aps.alert.body === "Can we swap it?"
+  && asked.cluster.actions.length === 1 && asked.cluster.actions[0].field === "body" && pushPayload(record({ actions: [approve, { ...answer, id: "changes" }] }), { previews: "full" }, 1).aps.category === "CLUSTER_REVIEW");
+check("a push never outgrows what Apple accepts", Buffer.byteLength(JSON.stringify(pushPayload(record({ message: "é".repeat(400), actions: [{ ...approve, body: { reason: "x".repeat(4000) } }] }), { previews: "full" }, 1))) < 4096);
 check("hidden previews keep everything off the lock screen", !JSON.stringify(hidden.aps).includes("Island") && hidden.cluster.projectName === null && hidden.cluster.actor === null && hidden.cluster.entityId === "c1");
 
 // Routes and delivery against a stand-in database.
@@ -157,7 +157,7 @@ const preferences = read("../../apps/server/src/domains/users/user-preference-ro
 check("Discord and pushes both run after a notification lands", /addExternalDeliveryHandler/.test(service) && /addExternalDeliveryHandler\(\(record: any\) => discord/.test(discord) && /notificationService\.addExternalDeliveryHandler\(\(record: any\) => \{ void push\.deliver\(record\); \}\)/.test(server));
 check("devices are a table tied to their owner", /CREATE TABLE "PushDevice"/.test(migration) && /"PushDevice_token_key"/.test(migration) && /ON DELETE CASCADE/.test(migration) && /model PushDevice \{/.test(schema));
 check("the APNs key is re-encrypted with the other server secrets", /rewrapPushSecrets\(prisma\)/.test(rewrap));
-check("people choose what reaches their phone", /notificationMobilePush: z\.enum\(\["all", "important", "off"\]\)/.test(preferences));
+check("people choose what reaches their phone", /phone: z\.boolean\(\)\.optional\(\)/.test(preferences));
 check("admins add the key from Integrations", /\/api\/admin\/push/.test(panel) && /\.p8/.test(panel));
 
 console.log(`\n${passed} push checks passed`);

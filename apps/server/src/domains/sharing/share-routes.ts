@@ -453,7 +453,7 @@ export function registerShareRoutes(deps: Deps) {
     collaborationRuntime.scheduleBroadcast(target.room, target.entityId, true);
     const thread = parent ? await prisma.entityComment.findMany({ where: { threadRootId: row.threadRootId, userId: { not: null }, deletedAt: null }, select: { userId: true, assigneeId: true } }) : [];
     const userIds = [...new Set([found.share.createdById, ...thread.flatMap((entry: any) => [entry.userId, entry.assigneeId])].filter(Boolean).map(String))];
-    if (userIds.length) await logActivity({ projectId: found.item.projectId, type: parent ? "comment_reply" : "comment", entityType: target.entityType, entityId: target.entityId, title: `${found.visitor.name} ${body.anchor?.kind === "note-suggestion" ? "suggested an edit in" : parent ? "replied in" : "commented on"} ${found.item.title}`, message: "From outside the studio", metadata: { userIds, notifyInbox: true, commentId: row.id, threadRootId: row.threadRootId } }).catch(() => undefined);
+    if (userIds.length) await logActivity({ projectId: found.item.projectId, type: parent ? "comment_reply" : "comment", entityType: target.entityType, entityId: target.entityId, title: `${found.visitor.name} ${body.anchor?.kind === "note-suggestion" ? "suggested an edit in" : parent ? "replied in" : "commented on"} ${found.item.title}`, message: "From outside the studio", metadata: { actorName: found.visitor.name, userIds, notifyInbox: true, commentId: row.id, threadRootId: row.threadRootId } }).catch(() => undefined);
     return reply.code(201).send(guestComment(row, found.visitor.id));
   });
   app.patch("/api/public/shares/:token/items/:itemId/comments/:commentId", async (request: any, reply: any) => {
@@ -538,7 +538,7 @@ export function registerShareRoutes(deps: Deps) {
     } });
     await prisma.resourceShareUpload.update({ where: { id: row.id }, data: { complete: true } });
     libraryFiles.clearLibraryContextCache();
-    if (!row.noteId && owner) await logActivity({ projectId: found.item.projectId, type: "uploaded", entityType: "library", entityId: item.id, title: `${name} uploaded ${item.title}`, message: `To ${found.item.title}, from outside the studio`, metadata: { userIds: [owner], notifyInbox: true } }).catch(() => undefined);
+    if (!row.noteId && owner) await logActivity({ projectId: found.item.projectId, type: "uploaded", entityType: "library", entityId: item.id, title: `${name} uploaded ${item.title}`, message: `To ${found.item.title}, from outside the studio`, metadata: { actorName: name, userIds: [owner], notifyInbox: true } }).catch(() => undefined);
     return { ok: true, complete: true, received: Number(row.sizeBytes), item: itemBrief(item), ref: `library:${item.id}`, kind: mimeType.startsWith("video/") ? "video" : "image" };
   }
 }

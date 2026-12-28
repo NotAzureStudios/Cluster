@@ -153,9 +153,9 @@ export function registerPortalRequestRoutes(deps: Deps) {
     }
     return ids.size ? [...ids] : managers();
   }
-  async function notifyStudio(row: any, title: string, message: string, isNew = false) {
+  async function notifyStudio(row: any, title: string, message: string, isNew = false, messageId: string | null = null) {
     const userIds = await ticketAudience(row);
-    if (userIds.length) await logActivity({ type: "created", entityType: "portal_request", entityId: row.id, title, message, metadata: { userIds, notifyInbox: true, notificationSignal: "assigned", requiresAction: true } }).catch(() => undefined);
+    if (userIds.length) await logActivity({ type: "created", entityType: "portal_request", entityId: row.id, title, message, metadata: { userIds, notifyInbox: true, notificationSignal: "assignment", requiresAction: true, ...(messageId ? { messageId } : {}) } }).catch(() => undefined);
     if (isNew) await notifySubscribers(row, userIds).catch(() => undefined);
     ticketsChanged(row.id);
   }
@@ -329,11 +329,11 @@ export function registerPortalRequestRoutes(deps: Deps) {
     const row = await publicRequest(code, body.key);
     if (!row) return notFound(reply);
     if (row.status === "closed") return reply.code(409).send({ ok: false, error: "This conversation is closed. Start a new request if you still need help." });
-    await prisma.$transaction([
+    const [posted] = await prisma.$transaction([
       prisma.portalRequestMessage.create({ data: { requestId: row.id, authorKind: "requester", body: body.body } }),
       prisma.portalRequest.update({ where: { id: row.id }, data: { lastActivityAt: new Date(), status: row.status === "resolved" || row.status === "waiting" ? "open" : row.status } }),
     ]);
-    await notifyStudio(row, "New reply on a ticket", `${row.code} · ${row.title}`);
+    await notifyStudio(row, "New reply on a ticket", `${row.code} · ${row.title}`, false, posted.id);
     return { ok: true };
   });
 
@@ -449,11 +449,11 @@ export function registerPortalRequestRoutes(deps: Deps) {
     const row = await clientRequest(user, code);
     if (!row) return notFound(reply);
     if (row.status === "closed") return reply.code(409).send({ ok: false, error: "This conversation is closed. Start a new request." });
-    await prisma.$transaction([
+    const [posted] = await prisma.$transaction([
       prisma.portalRequestMessage.create({ data: { requestId: row.id, authorKind: "requester", authorUserId: user.id, body: body.body } }),
       prisma.portalRequest.update({ where: { id: row.id }, data: { lastActivityAt: new Date(), status: row.status === "resolved" || row.status === "waiting" ? "open" : row.status } }),
     ]);
-    await notifyStudio(row, "New reply from a client", `${row.code} · ${row.title}`);
+    await notifyStudio(row, "New reply from a client", `${row.code} · ${row.title}`, false, posted.id);
     return { ok: true };
   });
 

@@ -1,8 +1,8 @@
 import type { ClusterAccountType } from "./external-portal-contracts.js";
 import type { ClusterRemoteSearchScope, ClusterSearchResultKind } from "./cluster-manifest.js";
 import type { ClusterResourceAddress } from "./resource-address.js";
-import type { NotificationCategory, NotificationPriority, NotificationDeliveryMode, NotificationProjectMode, NotificationTool, NotificationSignal } from "./notification-contracts.js";
-export type { NotificationCategory, NotificationPriority, NotificationDeliveryMode, NotificationProjectMode, NotificationTool, NotificationSignal } from "./notification-contracts.js";
+import type { NotificationAction, NotificationCategory, NotificationGroup, NotificationLayout, NotificationPriority, NotificationTool, NotificationSignal } from "./notification-contracts.js";
+export type { NotificationCategory, NotificationPriority, NotificationProjectMode, NotificationTool, NotificationSignal } from "./notification-contracts.js";
 
 export const CLUSTER_SERVER_CAPABILITIES = [
   "api-contracts",
@@ -411,10 +411,30 @@ export type NotificationItem = {
   lastEscalatedAt?: string | null;
   resource?: ClusterResourceAddress | null;
   metadata: Record<string, unknown>;
+  group: NotificationGroup;
+  /** Pop it up: decided by the server from the person's switches, quiet hours and pause. */
+  popup: boolean;
+  /** Who did it, for their picture. */
+  person?: { id: string; name: string; avatarUrl: string | null } | null;
+  /** The thing it's about, as it appears in the title. */
+  subject?: string | null;
+  /** What they wrote, read from where it lives, so an edited or deleted comment is never quoted. */
+  quote?: string | null;
+  actions?: NotificationAction[];
+  /** Older ones folded into this one, newest first. */
+  stack?: Array<{ id: string; message: string | null; createdAt: string }>;
 };
 
-export type NotificationSummary = { total: number; unread: number; snoozed: number; critical: number; high: number; requiresAction?: number; unacknowledged?: number; categories: Record<string, number>; tools?: Record<string, number> };
-export type NotificationGroupSummary = { key: string; label: string; count: number; unread: number; critical: number; high: number; requiresAction: number; latestAt: string; latest: NotificationItem; projectId?: string | null; projectName?: string | null; category?: NotificationCategory | null; tool?: NotificationTool | null; signal?: NotificationSignal | null };
+export type NotificationFeed = {
+  ok: true;
+  layout: NotificationLayout;
+  pausedUntil: string | null;
+  sections: Array<{ key: string; label: string; items: NotificationItem[] }>;
+  nextCursor: string | null;
+  summary: NotificationSummary;
+};
+
+export type NotificationSummary = { total: number; unread: number; snoozed: number; critical: number; high: number; requiresAction?: number; unacknowledged?: number; groups: Partial<Record<NotificationGroup, number>> };
 export type NotificationPage = {
   items: NotificationItem[];
   nextCursor?: string | null;

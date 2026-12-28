@@ -82,13 +82,6 @@ export const notificationQuerySchema = z.object({
   query: optionalText(160),
 });
 
-export const notificationGroupQuerySchema = z.object({
-  hours: z.coerce.number().int().min(1).max(24 * 30).default(168),
-  groupBy: z.enum(["thread", "project", "category", "tool"]).default("thread"),
-  includeRead: booleanQuerySchema.optional().default(true),
-  limit: positiveLimit(100, 24),
-});
-
 export const notificationStateMutationSchema = z.object({
   ids: z.array(z.string().trim().min(1).max(200)).min(1).max(250),
   read: z.boolean().optional(),

@@ -59,19 +59,13 @@ export async function rewrapPushSecrets(prisma: any) {
   return 1;
 }
 
-const priorityRank: Record<string, number> = { low: 0, medium: 1, normal: 1, high: 2, critical: 3 };
+/** The policy that kept this notification already decided whether it goes to the phone. */
+export const wantsPush = (record: any) => record?.metadata?.notificationPolicy?.phone === true;
 
-/** Whether this person wants this notification on their phone. */
-export function wantsPush(preferences: Record<string, unknown>, record: any) {
-  const mode = String(preferences.notificationMobilePush || "all");
-  if (mode === "off") return false;
-  const policy = record?.metadata?.notificationPolicy || {};
-  if (policy.interruptive === false) return false;
-  if (mode === "important") {
-    const signal = record?.metadata?.notification || {};
-    return (priorityRank[String(record.priority)] ?? 1) >= 2 || Boolean(signal.requiresAction) || record.category === "mentions";
-  }
-  return true;
+/** Which buttons the lock screen shows; the iPhone app defines each set. */
+function pushCategory(actions: Array<{ id: string }>) {
+  const has = (id: string) => actions.some((action) => action.id === id);
+  return has("changes") ? "CLUSTER_REVIEW" : has("approve") ? "CLUSTER_APPROVAL" : has("going") ? "CLUSTER_INVITE" : has("reply") ? "CLUSTER_CHAT" : "CLUSTER_NOTIFICATION";
 }
 
 /** The APNs payload. Hidden previews keep titles off the lock screen. */
@@ -80,15 +74,15 @@ export function pushPayload(record: any, config: Pick<PushConfig, "previews">, b
   const alert = hidden
     ? { title: "Cluster", body: "You have a new notification" }
     : { title: String(record.title || "Cluster").slice(0, 120), ...(record.projectLabel ? { subtitle: String(record.projectLabel).slice(0, 80) } : {}),
-      body: String(record.message || record.actorLabel || "").slice(0, 400) };
-  const metadata = record?.metadata?.notification || {};
-  return {
+      body: String(record.quote || record.message || record.actorLabel || "").slice(0, 400) };
+  // What the buttons send. The menu's quieter choices are for the app itself.
+  const actions = (Array.isArray(record.actions) ? record.actions : []).filter((action: any) => !action.menu).map(({ id, method, path, body, input }: any) => ({ id, method, path, body, ...(input ? { field: input.field } : {}) }));
+  const payload = {
     aps: {
       alert, sound: "default",
       ...(badge != null ? { badge } : {}),
-      "thread-id": String(metadata.groupKey || record.entityType || "cluster").slice(0, 64),
-      // Lock-screen actions: chats can be answered, everything can be marked read.
-      category: record.entityType === "chat_conversation" ? "CLUSTER_CHAT" : "CLUSTER_NOTIFICATION",
+      "thread-id": String(record.groupKey || record.entityType || "cluster").slice(0, 64),
+      category: pushCategory(actions),
     },
     cluster: {
       id: String(record.id),
@@ -98,8 +92,11 @@ export function pushPayload(record: any, config: Pick<PushConfig, "previews">, b
       projectId: record.projectId ?? null,
       projectName: hidden ? null : record.projectLabel ?? null,
       actor: hidden ? null : record.actorLabel ?? null,
+      ...(actions.length ? { actions } : {}),
     },
   };
+  // Apple refuses anything over 4 KB. The buttons can go; the words can't.
+  return Buffer.byteLength(JSON.stringify(payload)) > 3_900 ? { ...payload, aps: { ...payload.aps, category: "CLUSTER_NOTIFICATION" }, cluster: { ...payload.cluster, actions: [] } } : payload;
 }
 
 const configSchema = z.object({
@@ -149,16 +146,13 @@ export function registerPushRoutes(deps: Deps) {
   /** Sends one notification to every active device of its recipient. */
   async function deliver(record: any) {
     const userId = String(record?.userId || "");
-    if (!userId) return { sent: 0 };
+    if (!userId || !wantsPush(record)) return { sent: 0 };
     const devices = await prisma.pushDevice.findMany({ where: { userId, disabledAt: null } });
     if (!devices.length) return { sent: 0 };
     const config = await readPushConfig(prisma);
     if (!config) return { sent: 0 };
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { preferences: true, archived: true, accountState: true } });
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { archived: true, accountState: true } });
     if (!user || user.archived || user.accountState !== "ACTIVE") return { sent: 0 };
-    let preferences: Record<string, unknown> = {};
-    try { preferences = JSON.parse(user.preferences || "{}") || {}; } catch {}
-    if (!wantsPush(preferences, record)) return { sent: 0 };
     const badge = await notifications.summary(userId).then((summary) => Number(summary?.unread ?? 0)).catch(() => null);
     const payload = pushPayload(record, config, badge);
     let sent = 0;
@@ -294,7 +288,7 @@ export function registerPushRoutes(deps: Deps) {
 
   const liveActivities = createLiveActivityRunner({
     prisma, sender, sessionActive, readConfig: () => readPushConfig(prisma),
-    wantsMeetings: (preferences) => preferences.notificationMobilePush !== "off" && preferences.liveActivityMeetings !== false,
+    wantsMeetings: (preferences) => preferences.liveActivityMeetings !== false,
     logger: deps.logger,
   });
   if (deps.liveActivityIntervalMs !== 0) {

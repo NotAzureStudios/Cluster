@@ -1,37 +1,36 @@
 import { cursorWhere } from "../../core/cursor-pagination.js";
-
-function parseObject(value: unknown): Record<string, any> {
-  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, any>;
-  if (!value || typeof value !== "string") return {};
-  try {
-    const parsed = JSON.parse(value);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
+import { parseObject } from "./notification-classify.js";
 
 function normalizeIds(values: unknown[]) {
   return [...new Set(values.map((value) => String(value || "").trim()).filter(Boolean))];
 }
 
+/** Still waiting on this person: an open request, or something of theirs they haven't seen. */
+const NEEDING = { OR: [{ requiresAction: true, acknowledgedAt: null }, { audience: "needs", readAt: null }] };
+
 export function createNotificationRepository(prisma: any) {
   return {
-    async list(userId: string, options: { limit: number; cursor?: any; includeRead?: boolean; includeSnoozed?: boolean; categories?: string[]; priorities?: string[]; tools?: string[]; signals?: string[]; requiresAction?: boolean; query?: string }) {
+    async list(userId: string, options: { limit: number; cursor?: any; includeRead?: boolean; includeSnoozed?: boolean; onlySnoozed?: boolean; groups?: string[]; exceptNeeding?: boolean; categories?: string[]; priorities?: string[]; tools?: string[]; signals?: string[]; requiresAction?: boolean; query?: string }) {
       const now = new Date();
       const query = String(options.query || "").trim();
       const where: any = {
         userId,
         dismissedAt: null,
+        // Hidden until it has been through the person's settings, a moment after it's written.
+        announcedAt: { not: null },
+        ...(options.exceptNeeding ? { NOT: NEEDING } : {}),
         ...(options.includeRead ? {} : { readAt: null }),
-        ...(options.includeSnoozed ? {} : { OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] }),
-        ...(options.categories ? { category: { in: options.categories } } : {}),
+        ...(options.onlySnoozed ? { snoozedUntil: { gt: now } } : options.includeSnoozed ? {} : { OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] }),
+        ...(options.groups?.length ? { audience: { in: options.groups } } : {}),
+        ...(options.categories?.length ? { category: { in: options.categories } } : {}),
         ...(options.priorities?.length ? { priority: { in: options.priorities } } : {}),
         ...(options.tools?.length ? { tool: { in: options.tools } } : {}),
         ...(options.signals?.length ? { signal: { in: options.signals } } : {}),
         ...(typeof options.requiresAction === "boolean" ? { requiresAction: options.requiresAction } : {}),
-        ...(cursorWhere(options.cursor || null, "createdAt", "desc") || {}),
       };
+      // Both the cursor and the snooze test are ORs, so each needs its own place.
+      const after = cursorWhere(options.cursor || null, "createdAt", "desc");
+      if (after) where.AND = [after];
       if (query) {
         where.AND = [
           ...(Array.isArray(where.AND) ? where.AND : []),
@@ -51,9 +50,17 @@ export function createNotificationRepository(prisma: any) {
     },
 
 
-    summaryRecords(userId: string, categories?: string[]) {
+    needing(userId: string, limit = 60) {
       return prisma.notificationInboxItem.findMany({
-        where: { userId, dismissedAt: null, ...(categories ? { category: { in: categories } } : {}) },
+        where: { userId, dismissedAt: null, announcedAt: { not: null }, AND: [NEEDING, { OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: new Date() } }] }] },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit,
+      });
+    },
+
+    summaryRecords(userId: string) {
+      return prisma.notificationInboxItem.findMany({
+        where: { userId, dismissedAt: null, announcedAt: { not: null } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: {
           id: true,
@@ -63,8 +70,12 @@ export function createNotificationRepository(prisma: any) {
           cardId: true,
           entityType: true,
           entityId: true,
-          category: true,
-          tool: true,
+          audience: true,
+          groupKey: true,
+          signal: true,
+          resourceKind: true,
+          resourceId: true,
+          userId: true,
           priority: true,
           readAt: true,
           snoozedUntil: true,
@@ -74,86 +85,56 @@ export function createNotificationRepository(prisma: any) {
       });
     },
 
-    digestRecords(userId: string, since: Date, categories?: string[]) {
+    digestRecords(userId: string, since: Date) {
       return prisma.notificationInboxItem.findMany({
-        where: { userId, dismissedAt: null, entityType: { not: "notification_digest" }, createdAt: { gte: since }, ...(categories ? { category: { in: categories } } : {}) },
+        where: { userId, dismissedAt: null, entityType: { not: "notification_digest" }, createdAt: { gte: since } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
     },
-    async summary(userId: string, categories?: string[]) {
-      const now = new Date();
-      const normalizedCategories = normalizeIds(categories || []);
-      const values: unknown[] = [userId, now];
-      const categoryClause = normalizedCategories.length
-        ? ` AND "category" IN (${normalizedCategories.map((category) => { values.push(category); return `$${values.length}`; }).join(", ")})`
-        : "";
-      const rows = await prisma.$queryRawUnsafe(`
-        WITH filtered AS MATERIALIZED (
-          SELECT "category", "tool", "priority", "readAt", "snoozedUntil", "requiresAction", "acknowledgedAt"
-          FROM "NotificationInboxItem"
-          WHERE "userId" = $1 AND "dismissedAt" IS NULL${categoryClause}
-        )
-        SELECT
+    async summary(userId: string) {
+      const rows = await prisma.$queryRaw`
+        SELECT COALESCE("audience", 'following') AS audience,
           count(*)::int AS total,
-          count(*) FILTER (WHERE "readAt" IS NULL AND ("snoozedUntil" IS NULL OR "snoozedUntil" <= $2))::int AS unread,
-          count(*) FILTER (WHERE "snoozedUntil" > $2)::int AS snoozed,
-          count(*) FILTER (WHERE "priority" = 'critical' AND "readAt" IS NULL AND ("snoozedUntil" IS NULL OR "snoozedUntil" <= $2))::int AS critical,
-          count(*) FILTER (WHERE "priority" = 'high' AND "readAt" IS NULL AND ("snoozedUntil" IS NULL OR "snoozedUntil" <= $2))::int AS high,
-          count(*) FILTER (WHERE "requiresAction" = TRUE AND "readAt" IS NULL AND ("snoozedUntil" IS NULL OR "snoozedUntil" <= $2))::int AS requires_action,
-          count(*) FILTER (WHERE "requiresAction" = TRUE AND "acknowledgedAt" IS NULL AND ("snoozedUntil" IS NULL OR "snoozedUntil" <= $2))::int AS unacknowledged,
-          COALESCE((SELECT jsonb_object_agg("category", category_count)::text FROM (SELECT "category", count(*)::int AS category_count FROM filtered GROUP BY "category") category_counts), '{}') AS categories_json,
-          COALESCE((SELECT jsonb_object_agg("tool", tool_count)::text FROM (SELECT "tool", count(*)::int AS tool_count FROM filtered WHERE "tool" IS NOT NULL GROUP BY "tool") tool_counts), '{}') AS tools_json
-        FROM filtered
-      `, ...values) as Array<{
-        total: number | bigint | string;
-        unread: number | bigint | string;
-        snoozed: number | bigint | string;
-        critical: number | bigint | string;
-        high: number | bigint | string;
-        requires_action: number | bigint | string;
-        unacknowledged: number | bigint | string;
-        categories_json: string | null;
-        tools_json: string | null;
-      }>;
-      const row = rows[0] || {} as any;
-      const numberValue = (value: unknown) => Number(value || 0);
-      const parseCounts = (value: unknown) => {
-        try { return value ? JSON.parse(String(value)) as Record<string, number> : {}; } catch { return {}; }
-      };
+          count(*) FILTER (WHERE "readAt" IS NULL AND active)::int AS unread,
+          count(*) FILTER (WHERE NOT active)::int AS snoozed,
+          count(*) FILTER (WHERE "readAt" IS NULL AND active AND "priority" = 'critical')::int AS critical,
+          count(*) FILTER (WHERE "readAt" IS NULL AND active AND "priority" = 'high')::int AS high,
+          count(*) FILTER (WHERE "readAt" IS NULL AND active AND "requiresAction")::int AS requires_action,
+          count(*) FILTER (WHERE "acknowledgedAt" IS NULL AND active AND "requiresAction")::int AS unacknowledged
+        FROM (SELECT *, ("snoozedUntil" IS NULL OR "snoozedUntil" <= ${new Date()}) AS active FROM "NotificationInboxItem" WHERE "userId" = ${userId} AND "dismissedAt" IS NULL AND "announcedAt" IS NOT NULL) items
+        GROUP BY 1` as Array<Record<string, any>>;
+      const sum = (key: string) => rows.reduce((total, row) => total + Number(row[key] || 0), 0);
       return {
-        total: numberValue(row.total),
-        unread: numberValue(row.unread),
-        snoozed: numberValue(row.snoozed),
-        critical: numberValue(row.critical),
-        high: numberValue(row.high),
-        requiresAction: numberValue(row.requires_action),
-        unacknowledged: numberValue(row.unacknowledged),
-        categories: parseCounts(row.categories_json),
-        tools: parseCounts(row.tools_json),
+        total: sum("total"), unread: sum("unread"), snoozed: sum("snoozed"), critical: sum("critical"), high: sum("high"),
+        requiresAction: sum("requires_action"), unacknowledged: sum("unacknowledged"),
+        groups: Object.fromEntries(rows.filter((row) => Number(row.unread)).map((row) => [String(row.audience), Number(row.unread)])),
       };
     },
 
-    async digest(userId: string, since: Date, categories?: string[]) {
-      const categoryFilter = categories ? { category: { in: categories } } : {};
-      const rows = await prisma.notificationInboxItem.groupBy({
-        by: ["category", "priority"],
-        where: { userId, dismissedAt: null, entityType: { not: "notification_digest" }, createdAt: { gte: since }, ...categoryFilter },
-        _count: { _all: true },
-      });
-      const top = await prisma.notificationInboxItem.findMany({
-        where: { userId, dismissedAt: null, entityType: { not: "notification_digest" }, createdAt: { gte: since }, priority: { in: ["critical", "high"] }, ...categoryFilter },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 8,
-      });
-      return { since: since.toISOString(), rows, top };
+    /** Written but not yet announced, and snoozes that have run out. Oldest first. */
+    async waiting(now: Date, limit = 200) {
+      const [fresh, returning] = await Promise.all([
+        prisma.notificationInboxItem.findMany({ where: { announcedAt: null }, orderBy: [{ createdAt: "asc" }], take: limit }),
+        prisma.notificationInboxItem.findMany({ where: { announcedAt: { not: null }, snoozedUntil: { lte: now }, dismissedAt: null }, orderBy: [{ snoozedUntil: "asc" }], take: limit }),
+      ]);
+      return { fresh, returning };
     },
-
-    groupingRows(userId: string, since: Date, includeRead = true) {
-      return prisma.notificationInboxItem.findMany({
-        where: { userId, dismissedAt: null, createdAt: { gte: since }, ...(includeRead ? {} : { readAt: null }) },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 1_000,
-      });
+    /** Whoever wins this update announces it; everyone else gets null. */
+    async claim(id: string, expected: { announcedAt: null } | { snoozedUntil: Date }, data: Record<string, unknown>) {
+      const claimed = await prisma.notificationInboxItem.updateMany({ where: { id, ...expected }, data });
+      return claimed.count ? prisma.notificationInboxItem.findUnique({ where: { id } }) : null;
+    },
+    recipient(userId: string) {
+      return prisma.user.findUnique({ where: { id: userId }, select: { id: true, preferences: true, archived: true, accountState: true, workingPattern: { select: { timezone: true } } } });
+    },
+    settleGroup(userId: string, groupKey: string) {
+      const now = new Date();
+      return prisma.notificationInboxItem.updateMany({ where: { userId, groupKey, requiresAction: true, acknowledgedAt: null }, data: { acknowledgedAt: now, readAt: now } });
+    },
+    /** Answered elsewhere, or no longer there to answer. */
+    settle(userId: string, ids: string[]) {
+      const now = new Date();
+      return prisma.notificationInboxItem.updateMany({ where: { userId, id: { in: normalizeIds(ids) }, acknowledgedAt: null }, data: { acknowledgedAt: now, readAt: now } });
     },
 
     dismissedRecords(userId: string, ids?: string[]) {
@@ -171,7 +152,7 @@ export function createNotificationRepository(prisma: any) {
       return prisma.notificationInboxItem.updateMany({ where: { userId, dismissedAt: { not: null }, ...(ids?.length ? { id: { in: normalizeIds(ids) } } : {}) }, data: { dismissedAt: null } });
     },
     snooze(userId: string, ids: string[], until: Date | null) {
-      return prisma.notificationInboxItem.updateMany({ where: { userId, id: { in: normalizeIds(ids) } }, data: { snoozedUntil: until } });
+      return prisma.notificationInboxItem.updateMany({ where: { userId, id: { in: normalizeIds(ids) } }, data: { snoozedUntil: until, ...(until ? {} : { readAt: null }) } });
     },
     acknowledge(userId: string, ids: string[], acknowledged: boolean) {
       const now = new Date();
@@ -305,6 +286,8 @@ export function createNotificationRepository(prisma: any) {
             requiresAction: Boolean(input.requiresAction),
             escalationLevel: Number(input.escalationLevel || 0),
             metadata: JSON.stringify(input.metadata ?? {}),
+            audience: input.audience,
+            announcedAt: new Date(),
             readAt: input.readAt ? (input.readAt instanceof Date ? input.readAt : new Date(input.readAt)) : null,
             createdAt: input.createdAt instanceof Date ? input.createdAt : new Date(input.createdAt || Date.now()),
           } });
@@ -328,7 +311,14 @@ export function createNotificationRepository(prisma: any) {
         meta.reviewerId,
         meta.ownerId,
         event.card?.assigneeId,
+        // The answer goes to whoever asked.
+        ...(/^approval_(approved|rejected)$/.test(String(event.type || "")) ? [meta.requestedById] : []),
       ]);
+      // A request nobody was named on goes to the people who can answer it.
+      if (event.type === "approval_requested" && !ids.length) {
+        const admins = await prisma.workspaceMember.findMany({ where: { role: { in: ["owner", "admin"] } }, select: { userId: true }, take: 500 });
+        ids.push(...admins.map((row: any) => String(row.userId)));
+      }
       const explicitMentionIds = normalizeIds(Array.isArray(meta.mentionedUserIds) ? meta.mentionedUserIds : []);
       const mentionTokens = explicitMentionIds.length || meta.mention === true
         ? []

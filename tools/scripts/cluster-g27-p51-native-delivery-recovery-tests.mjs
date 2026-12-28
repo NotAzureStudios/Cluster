@@ -62,11 +62,9 @@ await test('Nonfunctional Web Locks gracefully uses a best-effort fallback', asy
 await test('Production renderer waits for confirmed native success before acknowledging token', async () => {
   const s = read('packages/renderer/src/features/notifications/desktop-notification-sync.ts');
   assert.match(s, /deliverNativeNotificationTokens\(\{/);
-  assert.match(s, /deliver: \(fresh\) => showItems/);
-  assert.match(s, /return delivered === true/);
-  assert.match(s, /if \(!permission \|\| !alive\) return false/);
-  assert.match(s, /locks\.request\(`cluster-native-notifications:\$\{user\.id\}`/);
-  assert.match(s, /await deliverItems\(items, true\)/);
-  assert.match(s, /deliverItems\(\[item\], false\)/);
+  assert.match(s, /deliver: \(\) => show\(item\)/);
+  assert.match(s, /requestDesktopNotificationPermission\(\)\.catch\(\(\) => false\)\)\) return false/);
+  assert.match(s, /return showDesktopNotification\(/);
+  assert.match(s, /locks\.request\(`cluster-native-notifications:\$\{userId\}`/);
 });
 console.log(`${count}/${count} G27 P51 native delivery recovery passed`);

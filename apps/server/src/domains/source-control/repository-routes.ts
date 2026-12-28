@@ -258,7 +258,7 @@ export function registerRepositoryRoutes(deps: SourceControlDependencies) {
     if (thread?.resolvedAt) await deps.prisma.sourceReviewComment.update({ where: { id: thread.id }, data: { resolvedAt: null, resolvedById: null } });
     const earlier = thread ? await deps.prisma.sourceReviewComment.findMany({ where: { OR: [{ id: thread.id }, { threadId: thread.id }] }, select: { userId: true } }) : [];
     const userIds = [...new Set([found.row.createdById, ...earlier.map((item: any) => item.userId)])].filter((id) => id && id !== found.user.id);
-    await deps.logActivity({ userId: found.user.id, projectId: found.row.projectId, type: "source_review_commented", entityType: "source_review", entityId: found.row.id, title: thread ? "Reply on a review" : "Comment on a review", message: `${path.posix.basename(place.path)}:${place.line} · ${body.body.slice(0, 300)}`, metadata: { repositoryId: found.row.repositoryId, reviewId: found.row.id, userIds, notifyInbox: userIds.length > 0, notificationSignal: "review" } });
+    await deps.logActivity({ userId: found.user.id, projectId: found.row.projectId, type: "source_review_commented", entityType: "source_review", entityId: found.row.id, title: thread ? "Reply on a review" : "Comment on a review", message: `${path.posix.basename(place.path)}:${place.line} · ${body.body.slice(0, 300)}`, metadata: { repositoryId: found.row.repositoryId, reviewId: found.row.id, userIds, notifyInbox: userIds.length > 0, notificationSignal: "comment" } });
     return reply.code(201).send({ ok: true, id: row.id, comments: await comments(found.row.id) });
   });
 

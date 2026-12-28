@@ -1367,21 +1367,20 @@ export async function requestDesktopNotificationPermission() {
   return (await Notification.requestPermission()) === "granted";
 }
 
-export async function showDesktopNotification(payload: { title: string; body?: string; route?: string; tag?: string; priority?: "normal" | "medium" | "high" | "critical" }) {
+export type DesktopNotification = {
+  title: string; body?: string; route?: string; tag?: string; priority?: "normal" | "medium" | "high" | "critical";
+  /** Buttons, and what a press refers to. One with a placeholder takes typed words. */
+  actions?: Array<{ id: string; label: string; placeholder?: string }>; subject?: string;
+};
+/** Windows shows it through the desktop app. In a browser it shows only while the tab is hidden, since the page itself pops up otherwise. */
+export async function showDesktopNotification(payload: DesktopNotification, onOpen?: () => void) {
   installNativeCapabilityTransport();
-  const title = payload.title.trim().slice(0, 120);
+  const title = payload.title.trim().slice(0, 120), body = payload.body?.trim().slice(0, 320);
   if (!title) return false;
-  if (window.clusterDesktop?.showNotification) {
-    return window.clusterDesktop.showNotification({
-      title,
-      body: payload.body?.trim().slice(0, 320),
-      route: payload.route,
-      tag: payload.tag?.trim().slice(0, 128),
-      priority: payload.priority,
-    });
-  }
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
-  new Notification(title, { body: payload.body?.trim().slice(0, 320), tag: payload.tag?.trim().slice(0, 128) });
+  if (window.clusterDesktop?.showNotification) return window.clusterDesktop.showNotification({ ...payload, title, body, tag: payload.tag?.trim().slice(0, 128) });
+  if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState === "visible") return false;
+  const shown = new Notification(title, { body, tag: payload.tag });
+  shown.onclick = () => { window.focus(); shown.close(); onOpen?.(); };
   return true;
 }
 

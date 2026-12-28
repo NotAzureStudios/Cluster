@@ -97,7 +97,7 @@ export function registerManagedPackageEntitlementRoutes(deps: {
         requestedById: actor.id, expiresAt, expectedRevision: body.expectedRevision, reason: body.reason,
       }, select: { id: true, status: true } });
       await tx.notificationInboxItem.createMany({ data: reviewers.map((userId) => ({
-        userId, category: "action", priority: "high", title: "Package access needs review",
+        userId, category: "approvals", priority: "high", title: "Package access needs review",
         message: `Recipient ${body.userId} · ${body.action} · Expires ${expiresAt.toISOString()}`,
         entityType: "package", entityId: id, groupKey: `package-entitlement:${request.id}`,
         tool: "packages", signal: "package_entitlement_review", requiresAction: true,
@@ -167,7 +167,7 @@ export function registerManagedPackageEntitlementRoutes(deps: {
         OR: [{ accessExpiresAt: null }, { accessExpiresAt: { gt: now } }],
       }, select: { id: true } });
       if (activeRecipients.length) await tx.notificationInboxItem.createMany({ data: activeRecipients.map((person: any) => ({
-        userId: person.id, category: "notification", priority: "normal",
+        userId: person.id, category: "activity", priority: "normal",
         title: `Package access ${body.decision}`, message: `A Package access review decision is available in Studio Settings.`,
         entityType: "package", entityId: id, groupKey: `package-entitlement-decision:${requestId}`,
         tool: "packages", signal: "package_entitlement_decision", requiresAction: false,

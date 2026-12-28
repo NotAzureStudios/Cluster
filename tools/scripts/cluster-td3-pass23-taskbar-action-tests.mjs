@@ -53,39 +53,12 @@ test('Local preview invalidation skips late server replies after SSE delivery',(
 test('Taskbar keeps Tickets, Transfer Center and project tabs; My Work is in the sidebar',()=>{
  for(const token of ['TaskbarProjectTabs','TaskbarTransferCenter','Tickets','commandPaletteOpen'])assert.ok(source.includes(token),token); assert.match(process.getBuiltinModule('node:fs').readFileSync(new URL('../../packages/renderer/src/features/application/modules/ApplicationSidebar.tsx', import.meta.url),'utf8'),/navigate\("mywork"\)/,'My Work is in the sidebar');
 });
-test('Notification read writes use a single guarded path and report server failures',()=>{
- assert.match(source,/async function markNotificationPreviewRead\(ids: string\[\]\)/);
- assert.match(source,/if \(!gate\.beginMutation\(\)\) return/);
- assert.match(source,/await api\("\/api\/notifications\/read"/);
- assert.match(source,/setNotificationActionError\(error instanceof Error/);
- assert.doesNotMatch(source,/await api\("\/api\/notifications\/read"[^\n]*\.catch\(\(\) => undefined\)/);
-});
-test('Read action is acknowledged before local flags or event are changed',()=>{
- const portion=source.slice(source.indexOf('async function markNotificationPreviewRead'),source.indexOf('function openNotificationPreview'));
- assert.ok(portion.indexOf('await api(')<portion.indexOf('setNotificationPreviewItems'));
- assert.ok(portion.indexOf('await api(')<portion.indexOf('window.dispatchEvent'));
-});
-test('Inbox read and presence actions show accessible pending/error feedback',()=>{
- for(const token of ['notificationActionBusy','notificationActionError','presenceBusy','presenceError','role="alert"','busy={notificationActionBusy}'])assert.ok(source.includes(token),token);
+test('Presence actions show accessible pending/error feedback',()=>{
+ for(const token of ['presenceBusy','presenceError','role="alert"'])assert.ok(source.includes(token),token);
  assert.match(styles,/\.taskbar-presence-error-v548/);
 });
 test('Modal/taskbar menus cannot dismiss during pending mutation',()=>{
- assert.match(source,/canDismiss=\{\(\) => !notificationRequestGateRef\.current\.isMutating\(\)\}/);
  assert.match(source,/canDismiss=\{\(\) => !presenceRequestGateRef\.current\.isMutating\(\) && !accountUtilityInvocationRef\.current\.isExecuting\(\)\}/);
-});
-test('Background badge and preview request paths reject stale responses',()=>{
- assert.match(source,/gate\.currentRead\(request\)/);
- assert.match(source,/notificationRequestGateRef\.current\.versionUnchanged\(version\)/);
- assert.match(source,/refreshPending = true/);
-});
-test('Stream updates cannot be replaced by an older badge projection',()=>{
- assert.match(source,/const streamRevision = notificationStreamRevisionRef\.current/);
- assert.match(source,/streamRevision === notificationStreamRevisionRef\.current/);
- assert.match(source,/notificationStreamRevisionRef\.current\+\+/);
-});
-test('Missing notification preview projection does not erase otherwise valid UI' ,()=>{
- assert.match(source,/includeRead=true"\)\.catch\(\(\) => null\)/);
- assert.match(source,/if \(preview && streamRevision === notificationStreamRevisionRef\.current\) \{/);
 });
 test('People identity and search animation stay intact',()=>{
  const avatar=readFileSync(resolve(root,'packages/renderer/src/components/PresenceAvatar.tsx'),'utf8');

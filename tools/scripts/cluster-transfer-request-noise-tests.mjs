@@ -28,10 +28,8 @@ for (const header of ["Content-Range", "Content-Length", "Content-Disposition", 
 }
 assert.match(infra, /requestWarningGate\.check\(`api-limit:/);
 assert.match(infra, /requestWarningGate\.check\(`read-query:/);
-const notificationSource = source("packages/renderer/src/features/notifications/desktop-notification-sync.ts");
-assert.match(notificationSource, /Date\.now\(\) < nextAllowedPollAt/);
-assert.match(notificationSource, /consecutivePollFailures/);
-assert.match(notificationSource, /MIN_RECOVERY_POLL_GAP_MS/);
+const notificationSource = source("packages/renderer/src/features/notifications/use-notification-bell.ts");
+assert.match(notificationSource, /Date\.now\(\) - caughtUpAt < MIN_CATCH_UP_GAP_MS/);
 const offlineRuntime = source("packages/renderer/src/core/offline-runtime.ts");
 assert.match(offlineRuntime, /const changed = wasReachable !== status\.ok/);
 assert.match(offlineRuntime, /if \(changed\) scheduleNextSync\(status\.ok \? 100 : 250\)/);

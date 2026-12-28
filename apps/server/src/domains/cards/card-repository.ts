@@ -220,6 +220,9 @@ export function createCardRepository(prisma: any) {
     deleteChecklistItem(itemId: string) {
       return prisma.checklistItem.delete({ where: { id: itemId } });
     },
+    async commenters(cardId: string): Promise<string[]> {
+      return (await prisma.cardComment.findMany({ where: { cardId, userId: { not: null } }, select: { userId: true }, distinct: ["userId"], take: 50 })).map((row: any) => String(row.userId));
+    },
     createComment(cardId: string, userId: string | null, body: string) {
       return prisma.cardComment.create({
         data: { cardId, userId, body },

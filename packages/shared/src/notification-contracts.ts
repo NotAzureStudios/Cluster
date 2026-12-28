@@ -8,8 +8,81 @@ export type NotificationPriority = (typeof CLUSTER_NOTIFICATION_PRIORITIES)[numb
 export type NotificationTool = (typeof CLUSTER_NOTIFICATION_TOOLS)[number];
 export type NotificationSignal = (typeof CLUSTER_NOTIFICATION_SIGNALS)[number];
 export type NotificationProjectMode = "all" | "important" | "off";
-export type NotificationDeliveryMode = "toast" | "native" | "both" | "silent" | "off";
 export type NotificationQuietHoursBehavior = "silent" | "critical-only" | "normal";
+
+
+/* ---------- Who a notification is for ----------
+   Each one belongs to one group, and each group has three switches. This is
+   the only delivery setting besides quiet hours, a pause, and a project's bell. */
+export const CLUSTER_NOTIFICATION_GROUPS = ["needs", "messages", "following", "studio", "system"] as const;
+export type NotificationGroup = (typeof CLUSTER_NOTIFICATION_GROUPS)[number];
+export type NotificationGroupDelivery = { show: boolean; popup: boolean; phone: boolean };
+
+export const CLUSTER_NOTIFICATION_GROUP_LABELS: Record<NotificationGroup, { label: string; detail: string }> = {
+  needs: { label: "Needs you", detail: "Approvals, mentions, assignments, due dates" },
+  messages: { label: "Messages", detail: "Chats and replies" },
+  following: { label: "Following", detail: "Your work and things you follow" },
+  studio: { label: "Studio", detail: "Announcements, releases, channels" },
+  system: { label: "System", detail: "Security, backups, server" },
+};
+
+const DEFAULT_GROUP_DELIVERY: Record<NotificationGroup, NotificationGroupDelivery> = {
+  needs: { show: true, popup: true, phone: true },
+  messages: { show: true, popup: true, phone: true },
+  following: { show: true, popup: false, phone: false },
+  studio: { show: true, popup: false, phone: false },
+  system: { show: true, popup: false, phone: false },
+};
+
+/** One group's switches. "Needs you" can be quiet but never hidden, and nothing hidden pops up. */
+export function notificationGroupDelivery(preferences: unknown, group: NotificationGroup): NotificationGroupDelivery {
+  const all = (preferences as { notificationGroups?: Record<string, Partial<NotificationGroupDelivery>> } | null)?.notificationGroups;
+  const value = { ...DEFAULT_GROUP_DELIVERY[group], ...(all && typeof all === "object" ? all[group] : null) };
+  const show = group === "needs" || value.show !== false;
+  return { show, popup: show && value.popup === true, phone: show && value.phone === true };
+}
+
+export function notificationGroupFor(item: { entityType?: string | null; category?: string | null; signal?: string | null; tool?: string | null; requiresAction?: boolean | null }, reason?: "following" | "studio" | null): NotificationGroup {
+  const entity = String(item.entityType || ""), signal = String(item.signal || "");
+  if (item.requiresAction) return "needs";
+  if (entity === "chat_conversation") return "messages";
+  if (item.category === "mentions" || signal === "mention" || signal === "assignment" || signal === "due") return "needs";
+  if (reason) return reason;
+  if (item.tool === "system" || item.category === "system" || ["security", "digest"].includes(signal)) return "system";
+  if (signal === "comment") return "messages";
+  if (item.tool === "youtube" || ["announcement", "release"].includes(signal) || entity === "announcement") return "studio";
+  return "following";
+}
+
+/* ---------- How the list looks: each person's choice ---------- */
+export type NotificationLayout = { style: "cards" | "compact"; order: "needs" | "time" | "project"; quotes: boolean; panel: "popover" | "side" };
+export function notificationLayout(preferences: unknown): NotificationLayout {
+  const value = (preferences as { notificationLayout?: Partial<NotificationLayout> } | null)?.notificationLayout || {};
+  return {
+    style: value.style === "compact" ? "compact" : "cards",
+    order: value.order === "time" || value.order === "project" ? value.order : "needs",
+    quotes: value.quotes !== false,
+    panel: value.panel === "side" ? "side" : "popover",
+  };
+}
+
+/** Something to do without opening it. The app sends the request as the person, so the usual rules apply. */
+export type NotificationAction = {
+  id: string;
+  label: string;
+  tone?: "primary" | "danger";
+  /** In the ··· menu rather than on the notification. */
+  menu?: boolean;
+  method: "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  body?: Record<string, unknown>;
+  /** Ask for words first and send them as this field of the body. */
+  input?: { field: string; placeholder: string; min?: number };
+  /** Doing it settles the notification. */
+  finishes?: boolean;
+};
+
+export type NotificationFeedFilter = "all" | "unread" | "snoozed" | NotificationGroup;
 
 
 /** Where tickets come in. Anyone with Tickets can subscribe to one inbox,

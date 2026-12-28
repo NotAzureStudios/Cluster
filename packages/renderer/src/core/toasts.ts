@@ -13,8 +13,8 @@ export type ClusterToast = {
   /** Small line above the title, e.g. a category or project. */
   label?: string;
   icon?: ClusterIconName;
-  /** A person's picture, shown in place of the icon (which becomes a badge on it). */
-  avatarUrl?: string | null;
+  /** Whoever did it: their picture takes the icon's place, and the icon becomes a badge on it. */
+  person?: { id: string; name: string; avatarUrl: string | null };
   /** When it happened; shown as "now" or a short time. */
   at?: string;
   /** Milliseconds on screen; 0 keeps it until dismissed. */
@@ -22,7 +22,12 @@ export type ClusterToast = {
   /** Clicking the toast body. */
   onOpen?: () => void;
   action?: { label: string; onSelect: () => void };
+  /** Buttons under the message. One with `input` asks for words first. */
+  actions?: ClusterToastAction[];
+  /** Times it can come back, behind a clock button. */
+  later?: Array<{ label: string; onSelect: () => void }>;
 };
+export type ClusterToastAction = { label: string; primary?: boolean; input?: { placeholder: string; min?: number }; onSelect: (text?: string) => Promise<void> };
 
 export type ClusterToastPosition = "top-right" | "top-left" | "bottom-right" | "bottom-left";
 const TOAST_POSITIONS: ClusterToastPosition[] = ["top-right", "top-left", "bottom-right", "bottom-left"];
@@ -63,6 +68,12 @@ export function dismissToast(id: string) {
   if (next.length === toasts.length) return;
   toasts = next;
   emit();
+}
+
+/** Every toast whose id starts with this, once what it said is on screen another way. */
+export function dismissToasts(prefix: string) {
+  const next = toasts.filter((toast) => !toast.id.startsWith(prefix));
+  if (next.length !== toasts.length) { toasts = next; emit(); }
 }
 
 export function clearToasts() { if (toasts.length) { toasts = []; emit(); } }

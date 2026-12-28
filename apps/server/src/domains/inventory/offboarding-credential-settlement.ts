@@ -98,7 +98,7 @@ export async function settleOffboardingCredentials(tx: any, input: {
     if (!administrators.length) throw Object.assign(new Error("A separate active administrator is needed to review previously revealed keys."),
       { code: "OFFBOARDING_ROTATION_REVIEWER_REQUIRED", statusCode: 409 });
     await tx.notificationInboxItem.createMany({ data: administrators.map((userId) => ({
-      userId, category: "action", priority: "high", requiresAction: true,
+      userId, category: "system", priority: "high", requiresAction: true,
       title: "Offboarding: review previously revealed license keys",
       message: `${exposedKeysRequireExternalReview} previously revealed key(s) require a provider-side rotation/revocation review. Vault access has been blocked; external use cannot be recalled.`,
       entityType: "studio_offboarding", entityId: caseId,
