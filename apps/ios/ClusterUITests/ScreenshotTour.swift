@@ -155,7 +155,11 @@ final class ScreenshotTour: XCTestCase {
             if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Status'")).firstMatch) { snap("34 Status"); back() }
             // Notifications sits under Account in the menu, below the first screen.
             app.collectionViews.firstMatch.swipeUp()
-            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Notifications'")).firstMatch) { snap("33 Notification settings"); back() }
+            if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Notifications'")).firstMatch) {
+                XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 20), "Notification settings didn't load")
+                snap("33 Notification settings")
+                back()
+            }
             if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Server'")).firstMatch) {
                 snap("40 Server")
                 if tap(app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Updates'")).firstMatch) { snap("41 Server update"); back() }

@@ -286,10 +286,11 @@ struct NotificationSettingsView: View {
     }
 
     private func load() async {
-        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-        systemAllowed = status == .notDetermined ? nil : status != .denied
         do { snapshot = try await model.client.get("/api/me/preferences", as: AccountSnapshot.self); error = nil }
         catch { self.error = error.localizedDescription }
+        // Last, so the settings never wait on the system's answer.
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        systemAllowed = status == .notDetermined ? nil : status != .denied
     }
 
     private func set(_ key: String, _ value: Any) {
