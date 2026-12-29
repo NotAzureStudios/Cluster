@@ -28,8 +28,7 @@ struct StudioSnapshot {
     enum Kind { case inbox, messages, library, announcements, status }
 
     static func load(_ kind: Kind) async -> StudioSnapshot {
-        guard let session = SharedStore.load() else { return StudioSnapshot(signedIn: false) }
-        let api = ClusterAPI(baseURL: session.server, cookies: session.cookies)
+        guard let api = SharedStore.load() else { return StudioSnapshot(signedIn: false) }
         var snapshot = StudioSnapshot()
         do {
             switch kind {

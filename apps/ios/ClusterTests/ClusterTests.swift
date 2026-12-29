@@ -129,6 +129,21 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(NotificationsView.route(page.items[2]))
     }
 
+    /// Widgets use the app's session, so they have to say they're the same device: the server signs out a session a second one uses.
+    func testWidgetsShareTheAppsSession() throws {
+        let server = try XCTUnwrap(URL(string: "https://studio.example.com"))
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "__Host-cluster_session", .value: "abc", .domain: "studio.example.com", .path: "/", .secure: "TRUE",
+                                                           .expires: Date(timeIntervalSinceNow: 86_400)]))
+        let saved = try XCTUnwrap(SharedStore.unpack(try XCTUnwrap(SharedStore.pack(server: server, cookies: [cookie], device: "phone-1"))))
+        XCTAssertEqual(saved.server, server)
+        XCTAssertEqual(saved.cookies.map(\.name), ["__Host-cluster_session"])
+        XCTAssertEqual(saved.cookies.map(\.value), ["abc"])
+        XCTAssertEqual(ClusterAPI(baseURL: saved.server, cookies: saved.cookies, device: saved.device).device, "phone-1")
+        XCTAssertEqual(ClusterAPI(baseURL: server).device, ClusterAPI.deviceID)
+        // A copy saved by an older version doesn't know, so it says nothing instead of making one up.
+        XCTAssertNil(ClusterAPI(baseURL: server, cookies: []).device)
+    }
+
     func testNotificationFeed() throws {
         let feed = try decode("""
         {"ok":true,"layout":{"style":"compact","order":"needs","quotes":false,"panel":"side"},"pausedUntil":null,"nextCursor":null,"summary":{"unread":2},

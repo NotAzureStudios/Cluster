@@ -25,8 +25,7 @@ struct WidgetSnapshot {
                                  color: "#57c1ff", location: "Studio", project: nil))
 
     static func load() async -> WidgetSnapshot {
-        guard let session = SharedStore.load() else { return WidgetSnapshot(signedIn: false) }
-        let api = ClusterAPI(baseURL: session.server, cookies: session.cookies)
+        guard let api = SharedStore.load() else { return WidgetSnapshot(signedIn: false) }
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: .now)
         let end = calendar.date(byAdding: .day, value: 2, to: start)!

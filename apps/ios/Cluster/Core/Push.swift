@@ -136,8 +136,7 @@ enum NotificationActions {
 
     static func press(_ button: String, on content: UNNotificationContent, words: String?) async {
         let cluster = content.userInfo["cluster"] as? [String: Any] ?? [:]
-        guard let id = cluster["id"] as? String, let session = SharedStore.load() else { return }
-        let api = ClusterAPI(baseURL: session.server, cookies: session.cookies)
+        guard let id = cluster["id"] as? String, let api = SharedStore.load() else { return }
         do {
             switch button {
             case markRead: try await api.call("POST", "/api/notifications/read", ["ids": [id], "read": true])

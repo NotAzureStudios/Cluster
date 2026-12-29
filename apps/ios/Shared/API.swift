@@ -49,10 +49,14 @@ final class ClusterAPI: @unchecked Sendable {
         return created
     }()
 
-    /// `cookies` gives a private, in-memory session (widgets); otherwise the
-    /// app's shared cookie store is used.
-    init(baseURL: URL, cookies: [HTTPCookie]? = nil) {
+    /// Which device this says it is. The server ends a session that a second device turns up with.
+    let device: String?
+
+    /// `cookies` gives a private, in-memory session (widgets), which says it's `device`:
+    /// the app the session came from. Otherwise the app's shared cookie store is used.
+    init(baseURL: URL, cookies: [HTTPCookie]? = nil, device: String? = nil) {
         self.baseURL = baseURL
+        self.device = cookies == nil ? Self.deviceID : device
         let configuration = cookies == nil ? URLSessionConfiguration.default : URLSessionConfiguration.ephemeral
         if let cookies {
             configuration.httpCookieStorage?.cookieAcceptPolicy = .always
@@ -143,7 +147,7 @@ final class ClusterAPI: @unchecked Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("ios", forHTTPHeaderField: "X-Cluster-Client-Host")
         request.setValue("2", forHTTPHeaderField: "X-Cluster-Client-Protocol")
-        request.setValue(Self.deviceID, forHTTPHeaderField: "X-Cluster-Device-Id")
+        if let device { request.setValue(device, forHTTPHeaderField: "X-Cluster-Device-Id") }
         request.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: "X-Client-Request-Id")
         return request
     }
@@ -381,7 +385,8 @@ enum SharedStore {
         return prefix + "dev.azurestudios.cluster.shared"
     }()
 
-    private struct Session: Codable { let server: String; let cookies: [[String: String]] }
+    /// `device` is missing from copies saved by older versions.
+    private struct Session: Codable { let server: String; let cookies: [[String: String]]; let device: String? }
 
     private static func query() -> [String: Any]? {
         guard let accessGroup else { return nil }
@@ -394,26 +399,34 @@ enum SharedStore {
         guard let base = query() else { return }
         SecItemDelete(base as CFDictionary)
         guard let server else { return }
-        let cookies = (HTTPCookieStorage.shared.cookies(for: server) ?? []).map { cookie in
-            Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).compactMap { entry -> (String, String)? in
-                let text = entry.value as? String ?? (entry.value as? Date).map(ClusterDate.string)
-                return text.map { (entry.key.rawValue, $0) }
-            })
-        }
-        guard let data = try? JSONEncoder().encode(Session(server: server.absoluteString, cookies: cookies)) else { return }
+        guard let data = pack(server: server, cookies: HTTPCookieStorage.shared.cookies(for: server) ?? [], device: ClusterAPI.deviceID) else { return }
         var item = base
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(item as CFDictionary, nil)
     }
 
-    /// The widget's view of the session, if the app has signed in.
-    static func load() -> (server: URL, cookies: [HTTPCookie])? {
+    static func pack(server: URL, cookies: [HTTPCookie], device: String) -> Data? {
+        let cookies = cookies.map { cookie in
+            Dictionary(uniqueKeysWithValues: (cookie.properties ?? [:]).compactMap { entry -> (String, String)? in
+                let text = entry.value as? String ?? (entry.value as? Date).map(ClusterDate.string)
+                return text.map { (entry.key.rawValue, $0) }
+            })
+        }
+        return try? JSONEncoder().encode(Session(server: server.absoluteString, cookies: cookies, device: device))
+    }
+
+    /// The app's session for widgets, shortcuts and lock-screen buttons, if it has signed in.
+    static func load() -> ClusterAPI? {
         guard var item = query() else { return nil }
         item[kSecReturnData as String] = true
         var result: AnyObject?
-        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
-              let session = try? JSONDecoder().decode(Session.self, from: data), let server = URL(string: session.server) else { return nil }
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data, let session = unpack(data) else { return nil }
+        return ClusterAPI(baseURL: session.server, cookies: session.cookies, device: session.device)
+    }
+
+    static func unpack(_ data: Data) -> (server: URL, cookies: [HTTPCookie], device: String?)? {
+        guard let session = try? JSONDecoder().decode(Session.self, from: data), let server = URL(string: session.server) else { return nil }
         let cookies = session.cookies.compactMap { fields -> HTTPCookie? in
             var properties: [HTTPCookiePropertyKey: Any] = [:]
             for (key, value) in fields {
@@ -425,7 +438,7 @@ enum SharedStore {
             }
             return HTTPCookie(properties: properties)
         }
-        return (server, cookies)
+        return (server, cookies, session.device)
     }
 }
 

@@ -15,8 +15,8 @@ enum IntentBridge {
 }
 
 private func sharedAPI() throws -> ClusterAPI {
-    guard let session = SharedStore.load() else { throw IntentFailure.signedOut }
-    return ClusterAPI(baseURL: session.server, cookies: session.cookies)
+    guard let api = SharedStore.load() else { throw IntentFailure.signedOut }
+    return api
 }
 
 enum IntentFailure: Error, CustomLocalizedStringResourceConvertible {
