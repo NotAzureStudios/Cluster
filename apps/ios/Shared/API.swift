@@ -379,28 +379,19 @@ enum SharedStore {
     static let serverKey = "cluster.server"
     static var serverURL: URL? { UserDefaults.standard.string(forKey: serverKey).flatMap(URL.init(string:)) }
 
-    private static let accessGroup: String? = {
-        guard let prefix = Bundle.main.object(forInfoDictionaryKey: "ClusterKeychainPrefix") as? String,
-              prefix.count > 1, !prefix.contains("$") else { return nil }
-        return prefix + "dev.azurestudios.cluster.shared"
-    }()
-
     /// `device` is missing from copies saved by older versions.
     private struct Session: Codable { let server: String; let cookies: [[String: String]]; let device: String? }
 
-    private static func query() -> [String: Any]? {
-        guard let accessGroup else { return nil }
-        return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "cluster.session",
-                kSecAttrAccount as String: "current", kSecAttrAccessGroup as String: accessGroup]
-    }
+    /// No access group is named: new items go to the first group in the entitlements, which is
+    /// the shared one, and lookups cover every group the target can read.
+    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "cluster.session",
+                                               kSecAttrAccount as String: "current"]
 
     /// Called by the app whenever its session changes.
     static func save(server: URL?) {
-        guard let base = query() else { return }
-        SecItemDelete(base as CFDictionary)
-        guard let server else { return }
-        guard let data = pack(server: server, cookies: HTTPCookieStorage.shared.cookies(for: server) ?? [], device: ClusterAPI.deviceID) else { return }
-        var item = base
+        SecItemDelete(query as CFDictionary)
+        guard let server, let data = pack(server: server, cookies: HTTPCookieStorage.shared.cookies(for: server) ?? [], device: ClusterAPI.deviceID) else { return }
+        var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(item as CFDictionary, nil)
@@ -418,7 +409,7 @@ enum SharedStore {
 
     /// The app's session for widgets, shortcuts and lock-screen buttons, if it has signed in.
     static func load() -> ClusterAPI? {
-        guard var item = query() else { return nil }
+        var item = query
         item[kSecReturnData as String] = true
         var result: AnyObject?
         guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess, let data = result as? Data, let session = unpack(data) else { return nil }
