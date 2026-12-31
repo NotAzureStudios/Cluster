@@ -382,6 +382,8 @@
     "cluster:g27:p44:connected": "node tools/scripts/cluster-g27-p41-draft-order-tests.mjs && node tools/scripts/cluster-g27-p42-draft-feedback-tests.mjs && node tools/scripts/cluster-g27-p43-session-handoff-tests.mjs && node tools/scripts/cluster-g27-p44-create-postcommit-tests.mjs && npm run cluster:g27:p40:connected",
     "cluster:g27:p50:connected": "node tools/scripts/cluster-g27-p49-upload-session-ownership-tests.mjs && node tools/scripts/cluster-g27-p50-outbox-session-ownership-tests.mjs && node tools/scripts/cluster-g27-p50-queue-record-boundary-tests.mjs && npm run cluster:g27:p48:connected",
     "cluster:g27:p48:connected": "node tools/scripts/cluster-g27-p45-offline-cross-tab-tests.mjs && node tools/scripts/cluster-g27-p46-auth-response-ownership-tests.mjs && node tools/scripts/cluster-g27-p47-delta-session-tests.mjs && node tools/scripts/cluster-g27-p48-offline-scope-wipe-tests.mjs && npm run cluster:g27:p44:connected",
+    "cluster:contracts:database": "node tools/scripts/cluster-database-fields-tests.mjs",
+    "cluster:contracts:routes": "node tools/scripts/cluster-client-routes-tests.mjs",
     "cluster:g27:p53:notifications": "node tools/scripts/cluster-notifications-tests.mjs && node tools/scripts/cluster-g27-p51-native-delivery-recovery-tests.mjs && node tools/scripts/cluster-g27-p53-notification-side-effect-tests.mjs && npm run cluster:g27:p50:connected",
     "cluster:g27:p54:history": "node tools/scripts/cluster-g27-p54-history-resume-admission-tests.mjs && npm run cluster:g27:p53:notifications",
     "cluster:g27:p55:connected": "node tools/scripts/cluster-g27-p55-complete-help-coverage-tests.mjs && npm run cluster:g27:p54:history",

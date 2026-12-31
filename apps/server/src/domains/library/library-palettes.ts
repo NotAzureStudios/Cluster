@@ -138,7 +138,7 @@ export function registerLibraryPaletteRoutes(deps: PaletteRouteDependencies) {
             data: {
               ownerId: userId, creatorId: userId, lastEditorId: userId, generatedForUserId: userId,
               title: PERSONAL_PALETTE_TITLE, type: PALETTE_TYPE, status: "active", priority: "medium", tags: "[]", visibility: "private",
-              classification: "internal", lifecycleState: "active", metadata: "{}", source: PERSONAL_PALETTE_SOURCE, originKind: "manual", changelog: "[]",
+              classification: "internal", metadata: "{}", source: PERSONAL_PALETTE_SOURCE, originKind: "manual", changelog: "[]",
               body: serializePaletteBody({ colors: [], projectIds: [] }),
             },
             include: itemInclude,

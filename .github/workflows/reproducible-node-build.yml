@@ -75,6 +75,10 @@ jobs:
           node tools/scripts/cluster-0506-search-policy-assertions.mjs
           node tools/scripts/cluster-td4-r70-live-search-admission-tests.mjs
           node tools/scripts/cluster-search-contacts-tests.mjs
+      - name: Database calls and app requests match the schema and routes
+        run: |
+          node tools/scripts/cluster-database-fields-tests.mjs
+          node tools/scripts/cluster-client-routes-tests.mjs
       - name: Notes show their pages while writing
         run: node tools/scripts/cluster-note-pages-tests.mjs
       - name: Completed upload range and conditional-stream certification

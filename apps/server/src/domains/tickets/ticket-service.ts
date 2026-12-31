@@ -75,7 +75,7 @@ export function createTicketDestinationService({ prisma, enforceTargetAccess, en
           name: "Studio tickets",
           description: "Workspace-level Tickets independent of production Boards.",
           source: "system-tickets", projectType: "general", productionProfile: "generic", status: "active",
-          productionTracks: "[]", assignedUserIds: "[]",
+          productionTracks: "[]",
         },
       });
     }

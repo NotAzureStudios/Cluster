@@ -110,7 +110,7 @@ export function registerProjectIntelligenceOperationsRoutes({ app, prisma, getCu
   async function adminWorkspaceFor(request: any) {
     const user = await getCurrentUser(request);
     if (!user?.isAdmin) throw createHttpError("PERMISSION_DENIED", "Admin role required for Studio portfolio intelligence.", 403);
-    const membership = await prisma.workspaceMember.findFirst({ where: { userId: user.id }, select: { workspaceId: true }, orderBy: { createdAt: "asc" } });
+    const membership = await prisma.workspaceMember.findFirst({ where: { userId: user.id }, select: { workspaceId: true }, orderBy: { id: "asc" } });
     if (!membership?.workspaceId) throw createHttpError("WORKSPACE_NOT_READY", "No Studio workspace is available for portfolio intelligence.", 409);
     return { user, workspaceId: membership.workspaceId };
   }

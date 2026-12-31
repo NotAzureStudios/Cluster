@@ -285,11 +285,13 @@ export function createRequestSecurityServices(deps: Record<string, any>) {
     // Concurrent reads for the same token share one in-flight query; mutations
     // always read fresh. All validity checks below still run on every request.
     const fresh = !["GET", "HEAD"].includes(String(request.method || "").toUpperCase());
-    const session: any = await readSessionRow(tokenHash, { fresh }, () => prisma.session.findUnique({ where: { tokenHash }, include: { user: { include: WORKFORCE_USER_AUTHORITY_INCLUDE } } }) as Promise<any>);
+    const session: any = await readSessionRow(tokenHash, { fresh }, () => prisma.session.findUnique({ where: { tokenHash }, include: { user: { include: { ...WORKFORCE_USER_AUTHORITY_INCLUDE, memberships: { select: { workspaceId: true, role: true } } } } } }) as Promise<any>);
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) {
       sessionCache.set(request, null);
       return null;
     }
+    // Not a column: everything that asks a signed-in user "isAdmin?" relies on this.
+    if (session.user) session.user.isAdmin = Boolean(session.user.memberships?.some((membership: any) => ["owner", "admin"].includes(membership.role)));
     const currentAuthenticationGeneration = Math.max(1, Number(session.user?.authenticationGeneration || 1));
     if (Math.max(1, Number(session.authenticationGeneration || 1)) !== currentAuthenticationGeneration) {
       await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date(), revocationReason: "credential_generation_changed" } }).catch(() => null);

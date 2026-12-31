@@ -58,7 +58,7 @@ private struct ReviewEnvelope: Decodable { let review: SourceReview }
 private struct ProjectSource: Decodable { let reviews: [SourceReview]? }
 
 struct SourceChange: Decodable, Identifiable {
-    let id: String
+    var id: String { path }
     let path: String
     let previousPath: String?
     let changeType: String?
@@ -67,8 +67,14 @@ struct SourceChange: Decodable, Identifiable {
     let binary: Bool?
 }
 
-private struct ResolvedCommit: Decodable { let commitId: String }
-private struct CommitChanges: Decodable { let changes: [SourceChange]; let truncated: Bool? }
+/// A commit, what it's compared with, and the files between the two.
+private struct CommitChanges: Decodable {
+    struct Commit: Decodable { let revision: String }
+    let commit: Commit
+    let base: String
+    let total: Int
+    let files: [SourceChange]
+}
 private struct FilePatch: Decodable { let patch: String?; let binary: Bool?; let truncated: Bool? }
 
 enum ReviewState {
@@ -227,7 +233,7 @@ struct SourceReviewView: View {
                 if let revision = review.sourceRevision {
                     Section {
                         NavigationLink {
-                            ReviewFilesView(projectId: projectId, repositoryId: review.repositoryId, revision: revision)
+                            ReviewFilesView(projectId: projectId, revision: revision)
                         } label: {
                             Label("Files in the latest commit", systemImage: "doc.text.magnifyingglass")
                         }
@@ -331,16 +337,15 @@ struct SourceReviewView: View {
 struct ReviewFilesView: View {
     @Environment(AppModel.self) private var model
     let projectId: String
-    let repositoryId: String
     let revision: String
 
     var body: some View {
         Loader(load: load) { loaded, _ in
             List {
-                if loaded.changes.isEmpty { EmptyNote(text: "No file changes recorded for this commit") }
-                ForEach(loaded.changes) { change in
+                if loaded.files.isEmpty { EmptyNote(text: "No files changed") }
+                ForEach(loaded.files) { change in
                     NavigationLink {
-                        FilePatchView(projectId: projectId, commitId: loaded.commitId, path: change.path)
+                        FilePatchView(projectId: projectId, base: loaded.base, head: loaded.commit.revision, path: change.path, previousPath: change.previousPath)
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: Self.icon(change.changeType)).foregroundStyle(Self.color(change.changeType)).frame(width: 20)
@@ -351,19 +356,15 @@ struct ReviewFilesView: View {
                         }
                     }
                 }
-                if loaded.truncated { Text("Only the first 2,000 files are listed.").font(.cCaption).foregroundStyle(.secondary) }
+                if loaded.total > loaded.files.count { Text("Showing \(loaded.files.count) of \(loaded.total) files.").font(.cCaption).foregroundStyle(.secondary) }
             }
         }
         .navigationTitle("Files")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private struct Loaded { let commitId: String; let changes: [SourceChange]; let truncated: Bool }
-
-    private func load() async throws -> Loaded {
-        let resolved = try await model.client.get("/api/source-control/resolve-commit?repositoryId=\(repositoryId)&revision=\(revision)", as: ResolvedCommit.self)
-        let changes = try await model.client.get("/api/projects/\(projectId)/source-control/commits/\(resolved.commitId)/changes", as: CommitChanges.self)
-        return Loaded(commitId: resolved.commitId, changes: changes.changes, truncated: changes.truncated == true)
+    private func load() async throws -> CommitChanges {
+        try await model.client.get("/api/projects/\(projectId)/source-control/revisions/\(revision)", as: CommitChanges.self)
     }
 
     static func icon(_ type: String?) -> String {
@@ -388,8 +389,10 @@ struct ReviewFilesView: View {
 struct FilePatchView: View {
     @Environment(AppModel.self) private var model
     let projectId: String
-    let commitId: String
+    let base: String
+    let head: String
     let path: String
+    let previousPath: String?
 
     var body: some View {
         Loader(load: load) { patch, _ in
@@ -397,7 +400,8 @@ struct FilePatchView: View {
                 if patch.binary == true {
                     EmptyNote(text: "This file isn't text, so there are no lines to show.").padding()
                 } else {
-                    let lines = (patch.patch ?? "").components(separatedBy: "\n")
+                    // Git's own heading lines come before the first change.
+                    let lines = (patch.patch ?? "").components(separatedBy: "\n").drop { !$0.hasPrefix("@@") }
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                             Text(line.isEmpty ? " " : line)
@@ -420,8 +424,11 @@ struct FilePatchView: View {
     }
 
     private func load() async throws -> FilePatch {
-        let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))) ?? path
-        return try await model.client.get("/api/projects/\(projectId)/source-control/commits/\(commitId)/patch?path=\(encoded)", as: FilePatch.self)
+        func encoded(_ value: String) -> String {
+            value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))) ?? value
+        }
+        let previous = previousPath.map { "&previousPath=\(encoded($0))" } ?? ""
+        return try await model.client.get("/api/projects/\(projectId)/source-control/diff?base=\(base)&head=\(head)&path=\(encoded(path))\(previous)", as: FilePatch.self)
     }
 
     static func color(_ line: String) -> Color {
