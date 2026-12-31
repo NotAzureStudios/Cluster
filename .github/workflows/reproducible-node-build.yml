@@ -79,6 +79,7 @@ jobs:
         run: |
           node tools/scripts/cluster-database-fields-tests.mjs
           node tools/scripts/cluster-client-routes-tests.mjs
+          node tools/scripts/cluster-client-bodies-tests.mjs
       - name: Notes show their pages while writing
         run: node tools/scripts/cluster-note-pages-tests.mjs
       - name: Completed upload range and conditional-stream certification
