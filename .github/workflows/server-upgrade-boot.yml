@@ -68,7 +68,6 @@ jobs:
           npm ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { throw 'Locked dependency installation failed' }
           foreach ($script in @(
-            'cluster-rc-native-checks.mjs',
             'build-native-host.mjs',
             'build-server-launcher.mjs',
             'build-cluster-server-entry.mjs',

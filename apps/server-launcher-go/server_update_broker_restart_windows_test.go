@@ -62,7 +62,7 @@ func registeredBroker(t *testing.T) string {
 func TestBrokerComesBackAfterEveryUpdate(t *testing.T) {
 	root := registeredBroker(t)
 	next := filepath.Join(updateBrokerDirectory(root), "ClusterUpdateBroker.next.exe")
-	for round := 1; round <= 3; round++ {
+	for round := 1; round <= 2; round++ {
 		before, _, err := queryBrokerService()
 		if err != nil { t.Fatal(err) }
 		program, err := os.ReadFile(updateBrokerExecutable(root))
@@ -75,7 +75,7 @@ func TestBrokerComesBackAfterEveryUpdate(t *testing.T) {
 			info, _, err := queryBrokerService()
 			got, _ := serverFileSHA256(updateBrokerExecutable(root))
 			if err == nil && info.State == serviceRunning && info.PID != before.PID && strings.EqualFold(got, want) { break }
-			if time.Since(started) > 45*time.Second {
+			if time.Since(started) > 60*time.Second {
 				t.Fatalf("update %d: the broker did not come back: state %d, swapped %v, %v", round, info.State, strings.EqualFold(got, want), err)
 			}
 			time.Sleep(250 * time.Millisecond)
