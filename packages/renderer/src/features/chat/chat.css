@@ -1,12 +1,12 @@
 /* Chat: channel rail + conversation. Dense, no side borders. */
-.chat { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 72px); min-height: 0; padding: var(--cl-page-inset); }
+.chat { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 72px); min-height: 0; padding: var(--cl-page-inset); }
 .chat__rail { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 14px 10px; border-radius: 14px; background: var(--cluster-surface-1); }
-.chat__rail h1 { margin: 0 6px 10px; font-size: 1.15rem; }
+.chat__rail h1 { margin: 0 6px 6px; font-size: 1.15rem; }
 .chat__rail h2 { margin: 8px 6px 4px; color: var(--muted); font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .chat__channel.chat__channel { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .chat__channel { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--soft-text, var(--text)); font-size: .8rem; text-align: left; }
 .chat__channel svg { width: 15px; height: 15px; flex: none; }
-.chat__channel > span:not(.chat__avatar) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat__channel > span:not(.chat__avatar, .chat__mark) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat__channel b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--cluster-black, #000); font-size: .62rem; line-height: 18px; text-align: center; }
 .chat__channel.chat__channel:hover { background: var(--surface-hover); }
 .chat__channel.chat__channel.is-active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
@@ -140,12 +140,6 @@
 .chat__quote span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat__media { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat__media img, .chat__media video { display: block; max-width: min(320px, 100%); max-height: 260px; border-radius: 10px; object-fit: cover; background: var(--cluster-surface-2); }
-.chat__library { display: grid; gap: 4px; max-width: 360px; }
-.chat__library button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--cluster-surface-2); color: var(--text); font: inherit; font-size: .78rem; text-align: left; cursor: pointer; }
-.chat__library button:hover { background: color-mix(in srgb, var(--accent) 14%, var(--cluster-surface-2)); }
-.chat__library svg { flex: none; width: 15px; height: 15px; color: var(--accent); }
-.chat__library svg:last-child { width: 12px; height: 12px; margin-left: auto; color: var(--muted); }
-.chat__library span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat__reactions { display: flex; flex-wrap: wrap; gap: 4px; }
 .chat__reactions button { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 7px; border: 1px solid transparent; border-radius: 999px; background: var(--cluster-surface-2); color: var(--text); font: inherit; font-size: .78rem; cursor: pointer; }
 .chat__reactions button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 16%, var(--cluster-surface-2)); }
@@ -191,13 +185,6 @@
 .chat__setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: .78rem; }
 .chat__room > .chat__stream, .chat__room > .chat__dm, .chat__room > .chat__new { flex: 1 1 auto; min-height: 0; }
 .chat__room > * { flex: none; }
-/* Shared Cluster objects: an icon (or the person's picture), the name and what it is. */
-.chat__library button > span { display: grid; flex: 1; min-width: 0; }
-.chat__library button > span strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.chat__library button > span small { overflow: hidden; color: var(--muted); font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
-.chat__library button > img { flex: none; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
-.chat__library button { min-height: 44px; }
-
 /* Dates, emails and phone numbers in a message: tap for actions. */
 .chat__md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .chat__detect-anchor { position: relative; }

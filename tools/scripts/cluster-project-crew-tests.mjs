@@ -44,7 +44,7 @@ await check("Crew is a project tab right after Source Control, not a settings se
   const ids = [...CLUSTER_PROJECT_TOOL_IDS];
   assert.equal(ids[ids.indexOf("source") + 1], "people");
   const page = read("packages/renderer/src/features/projects/ProjectDetailPage.tsx");
-  assert.match(page, /PROJECT_SETTINGS_SECTION_IDS: readonly string\[\] = \["plan", "setup", "links", "access"\]/);
+  assert.match(page, /PROJECT_SETTINGS_SECTION_IDS: readonly string\[\] = \["plan", "setup", "portal", "links", "access"\]/);
   assert.match(page, /\{activeTab === "people" && <ProjectTeamPanel project=\{project\}/);
 });
 

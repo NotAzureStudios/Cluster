@@ -1,31 +1,146 @@
-// Portal applications: an admin picks which forms are offered, and each one
-// shows as its own bar under the player portal's request box.
+// The player portal and its tickets: numbers and keys, what shows, what waits, and what keeps bots out.
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import ts from "typescript";
 
-const read = (path) => fs.readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const routes = read("apps/server/src/domains/portal/portal-routes.ts");
-const cover = read("apps/server/src/domains/studio-systems/studio-workflow-routes.ts");
-const portal = read("packages/renderer/src/features/portal/PlayerPortal.tsx");
-const settings = read("packages/renderer/src/features/portal/PortalSettingsPanel.tsx");
+process.env.CLUSTER_SECRET_KEY ||= "a-test-key-for-messages-that-is-long-enough";
+const require = createRequire(import.meta.url), server = (file) => require(`../../apps/server/dist/${file}`);
 let passed = 0;
-const check = (name, condition) => { assert.ok(condition, name); passed += 1; console.log(`PASS ${name}`); };
+const check = async (name, run) => { await run(); passed += 1; console.log(`PASS ${name}`); };
 
-const put = routes.slice(routes.indexOf('app.put("/api/admin/portal/applications"'), routes.indexOf("// Contractor home"));
-check("only admins read or change portal applications", /app\.get\("\/api\/admin\/portal\/applications"[\s\S]{0,120}requireAdmin/.test(routes) && /requireAdmin/.test(put));
-check("a form must be published to be offered", put.includes("FORM_NOT_PUBLISHED"));
-check("offering a form makes it an application form", /purpose !== "application"\) await tx\.studioForm\.update\(\{ where: \{ id: form\.id \}, data: \{ purpose: "application" \} \}\)/.test(put));
-check("the switch lives on the published version, opened to responses when offered", /publicApplication: on, \.\.\.\(on \? \{ acceptingResponses: true \} : \{\}\)/.test(put));
-check("changes are written together", put.includes("prisma.$transaction"));
-check("the public list uses the same three conditions", /purpose: "application", status: "active"/.test(cover) && /publicApplication !== true \|\| formSettings\.acceptingResponses === false/.test(cover));
-check("selection mirrors what the public list shows", /selected: form\.purpose === "application" && Boolean\(version\) && settings\.publicApplication === true && settings\.acceptingResponses !== false/.test(routes));
+const shared = await import("../../packages/shared/src/ticket-contracts.ts"), portal = await import("../../packages/shared/src/external-portal-contracts.ts");
+const { heldReason, plainText, ticketKeyMatches, applicationStage } = server("domains/portal/ticket-service.js");
+const { createPortalGuard } = server("domains/portal/portal-guard.js");
+const { outsideStatusLabel } = server("domains/portal/outside-view.js");
+const { linkTokenHash } = server("domains/portal/player-routes.js");
+const { encryptClusterValue } = server("core/crypto-service.js");
+const { cleanFile, FileRefused } = server("core/file-cleaning.js");
+const { formTakesAnswers } = server("domains/studio-systems/studio-form-runtime.js");
+const policy = server("domains/access/request-policy.js");
 
-const composer = portal.indexOf('<div id="pp-composer">');
-const bars = portal.indexOf('<nav className="pp__apps" aria-label="Applications">');
-check("each application is its own bar right under the request box", composer > 0 && bars > composer && bars < portal.indexOf("{shownProjects.length ? <section"));
-check("a bar opens that application", /go\(\{ name: "apply", key: item\.key \}\)/.test(portal) && /useState\(initialKey\)/.test(portal));
-check("the old catch-all bar is gone", !portal.includes("Apply to join the team"));
-check("consent sits above the submit button", /beforeSubmit=\{<label className="pp__consent">/.test(portal));
-check("the picker lives in the player portal settings", /site\.key === "player" \? <PortalApplicationsPicker \/>/.test(settings));
+await check("tickets are numbered in short", () => {
+  assert.equal(shared.clusterTicketCode(1), "#0001");
+  assert.equal(shared.clusterTicketCode(142), "#0142");
+  assert.equal(shared.clusterTicketCode(12345), "#12345");
+});
+await check("a number is read however it's typed, with or without its key", () => {
+  for (const [typed, number, key] of [["#0142", 142, ""], ["142", 142, ""], [" 0142 ", 142, ""], ["142-k7qf2p", 142, "K7QF2P"], ["#0142 - K7QF2P", 142, "K7QF2P"], ["#142 K7QF2P", 142, "K7QF2P"]]) assert.deepEqual(shared.parseClusterTicketCode(typed), { number, key }, typed);
+  for (const typed of ["", "#", "0", "#0000", "abc", "142-", "142-k7", "1e5"]) assert.equal(shared.parseClusterTicketCode(typed), null, typed);
+});
+await check("a key opens its own ticket only, in any case", () => {
+  const row = { accessKey: encryptClusterValue("ticket-key", "K7QF2P") };
+  assert.ok(ticketKeyMatches(row, "K7QF2P") && ticketKeyMatches(row, " k7qf2p "));
+  for (const key of ["", "K7QF2Q", "K7QF2", undefined]) assert.ok(!ticketKeyMatches(row, key));
+  assert.ok(!ticketKeyMatches({ accessKey: null }, "") && !ticketKeyMatches({ accessKey: "broken" }, "K7QF2P"));
+});
+await check("each kind has its own steps, and every step is either open or done", () => {
+  for (const kind of shared.CLUSTER_TICKET_KINDS) { const steps = shared.clusterTicketStatuses(kind); assert.ok(!steps[0].done && steps.some((step) => step.done)); assert.equal(shared.clusterTicketFirstStatus(kind), steps[0].id); }
+  assert.equal(shared.CLUSTER_TICKET_ACTIVE.filter((id) => shared.CLUSTER_TICKET_DONE.includes(id)).length, 0);
+  assert.equal(shared.clusterTicketStatusLabel("bug", "fixed", "0.6"), "Fixed in 0.6");
+  assert.equal(shared.clusterTicketStatusLabel("idea", "declined"), "Not planned");
+});
+await check("only bugs and ideas can show on the portal", () => assert.deepEqual(shared.CLUSTER_TICKET_KINDS.filter((kind) => shared.CLUSTER_TICKET_KIND_INFO[kind].listed), ["bug", "idea"]));
+await check("someone outside reads who it's waiting on from their side", () => {
+  assert.equal(outsideStatusLabel({ kind: "support", status: "waiting" }), "Waiting on you");
+  assert.equal(outsideStatusLabel({ kind: "bug", status: "fixed", fixedIn: "1.2" }), "Fixed in 1.2");
+});
+await check("applicants see a stage, never the studio's own status", () => {
+  assert.equal(applicationStage("shortlisted"), "In review");
+  assert.equal(applicationStage("rejected"), "Closed");
+  assert.equal(applicationStage("something new"), "Received");
+});
 
-console.log(`Portal applications: ${passed}/${passed} passed`);
+await check("links, emails, phone numbers and blocked words wait for the studio", () => {
+  for (const text of ["see https://spam.example", "visit cheap-gold.shop now", "mail me robin@example.com", "call +1 (555) 010-2233 44"]) assert.ok(heldReason(text, []), text);
+  assert.match(heldReason("This is Sp4m, honestly", ["spam"]), /blocked list/);
+  assert.match(heldReason("buy g0ld here", ["gold"]), /blocked list/);
+});
+await check("ordinary reports show right away", () => {
+  for (const text of ["The raft sinks at 10:32 on 0.5.2", "Crashes after 3 minutes. Build 1024, map 4.", "Add spammy fishing? classic goldfish"]) assert.equal(heldReason(text, ["spam", "gold"]), "", text);
+});
+await check("hidden and direction-changing characters are taken out", () => assert.equal(plainText("a\u202Eb\u200Bc\u0007\r\nd\n\n\n\n\n\ne"), "abc\nd\n\n\ne"));
+
+const source = readFileSync(new URL("../../packages/renderer/src/features/portal/player/player-api.ts", import.meta.url), "utf8"), sum = source.slice(source.indexOf("const K = "), source.indexOf("export async function proof"));
+const { sha256Head } = await import(`data:text/javascript,${encodeURIComponent(ts.transpileModule(sum, { compilerOptions: { target: "ES2022", module: "ES2022" } }).outputText)}`);
+await check("the browser's own SHA-256 matches the server's", () => { for (const length of [0, 1, 54, 55, 56, 63, 64, 65, 200]) { const text = "abc123.-_".repeat(30).slice(0, length); assert.equal(sha256Head(text), createHash("sha256").update(text).digest().readUInt32BE(0), String(length)); } });
+
+const blocks = [{ kind: "email", value: "@spam.example" }, { kind: "sender", value: "s1" }];
+const guard = createPortalGuard({ portalBlock: { findFirst: async ({ where }) => blocks.find((row) => where.OR.some((wanted) => wanted.kind === row.kind && wanted.value === row.value)) || null } }), from = (ip) => ({ ip });
+const solve = ({ challenge, bits }) => { for (let answer = 0; ; answer += 1) if (sha256Head(`${challenge}:${answer}`) >>> (32 - bits) === 0) return String(answer); };
+await check("a sum works once, and only for the challenge it was given", () => {
+  const first = guard.challenge(), answer = solve(first);
+  assert.ok(guard.solved(first.challenge, answer));
+  assert.ok(!guard.solved(first.challenge, answer));
+  const second = guard.challenge(), [at, random] = second.challenge.split(".");
+  assert.ok(!guard.solved(`${at}.${random}x.${second.challenge.split(".")[2]}`, solve(second)));
+  assert.ok(!guard.solved("", "") && !guard.solved("a.b.c", "1"));
+});
+await check("five things in a quarter of an hour, for one connection", () => {
+  assert.deepEqual(Array.from({ length: 6 }, () => guard.tooMany(from("1.1.1.1"))), [false, false, false, false, false, true]);
+  assert.ok(!guard.tooMany(from("2.2.2.2")));
+});
+await check("guessing a key locks that ticket for the one guessing", () => {
+  for (let i = 0; i < 6; i += 1) { assert.ok(!guard.keyLocked(from("3.3.3.3"), 9)); guard.wrongKey(from("3.3.3.3"), 9); }
+  assert.ok(guard.keyLocked(from("3.3.3.3"), 9) && !guard.keyLocked(from("4.4.4.4"), 9) && !guard.keyLocked(from("3.3.3.3"), 10));
+});
+await check("blocks stop a connection, an email or a whole domain", async () => {
+  assert.ok(await guard.blocked("s1") && await guard.blocked("s2", "Someone@Spam.example"));
+  assert.ok(!(await guard.blocked("s2", "robin@example.com")) && !(await guard.blocked("s2")));
+});
+await check("a connection is kept as a mark that can't be read back", () => { const mark = guard.senderHash(from("9.9.9.9")); assert.ok(!mark.includes("9.9.9.9")); assert.equal(mark, guard.senderHash(from("9.9.9.9"))); assert.notEqual(linkTokenHash("a"), linkTokenHash("b")); });
+
+await check("players reach the portal without signing in, and nothing else", () => {
+  assert.ok(policy.isPublicRequest("/api/portal/public/home") && policy.isPublicRequest("/api/portal/public/tickets/142/files/abc123", "PUT"));
+  assert.ok(!policy.isPublicRequest("/api/portal/public/tickets/142", "PUT") && !policy.isPublicRequest("/api/portal/public/tickets/142/files/abc/extra", "PUT") && !policy.isPublicRequest("/api/portal/public/tickets/142/files/abc123", "DELETE"));
+  assert.ok(!policy.isPublicRequest("/api/admin/portal") && !policy.isPublicRequest("/api/projects/p1/public-page"));
+});
+
+await check("a new studio's portal is off, and takes bugs, ideas and support once on", () => {
+  const { player } = portal.normalizeExternalPortalSettings({});
+  assert.ok(!player.enabled && !player.join.enabled && !player.contact.enabled && player.requireSupportEmail);
+  assert.deepEqual(player.types, { bug: true, idea: true, support: true });
+  assert.equal(player.contact.reasons.length, portal.CLUSTER_CONTACT_REASONS.length);
+});
+await check("portal settings keep only what makes sense", () => {
+  const { player } = portal.normalizeExternalPortalSettings(JSON.stringify({ player: { enabled: true, faq: [{ question: "Why?", answer: "" }, { question: " Who? ", answer: "Us" }], blockedWords: ["Spam", "spam", ""], forms: ["f1", "f1", 3], contact: { enabled: true, reasons: [{ key: "press", enabled: false }, { key: "nope" }, { key: "legal", route: { kind: "planet", id: "x" } }, { key: "business", route: { kind: "department", id: "d1" } }] } } }));
+  assert.deepEqual(player.faq, [{ question: "Who?", answer: "Us" }]);
+  assert.deepEqual(player.blockedWords, ["spam"]);
+  assert.deepEqual(player.forms, ["f1"]);
+  const reason = (key) => player.contact.reasons.find((entry) => entry.key === key);
+  assert.ok(!reason("press").enabled && reason("legal").route === null && reason("business").route.id === "d1");
+});
+await check("a project page's addresses are web addresses", () => {
+  const page = portal.normalizeProjectPublicPage({ videoUrl: "youtu.be/abc", buyUrl: "javascript:alert(1)", links: [{ url: "https://discord.gg/x", label: "Discord" }, { url: "ftp://files.example" }, {}], screenshots: ["a", "a", "b"], versions: ["0.5", "0.5"], types: { idea: false } });
+  assert.equal(page.videoUrl, "https://youtu.be/abc");
+  assert.equal(page.buyUrl, "");
+  assert.deepEqual(page.links, [{ label: "Discord", url: "https://discord.gg/x" }]);
+  assert.deepEqual([page.screenshots, page.versions, page.types], [["a", "b"], ["0.5"], { bug: true, idea: false, support: true }]);
+});
+await check("a form closes on its day", () => {
+  assert.ok(formTakesAnswers({}) && formTakesAnswers({ closesAt: new Date(Date.now() + 60_000).toISOString() }));
+  assert.ok(!formTakesAnswers({ acceptingResponses: false }) && !formTakesAnswers({ closesAt: new Date(Date.now() - 60_000).toISOString() }));
+});
+
+const folder = mkdtempSync(path.join(os.tmpdir(), "cluster-clean-")), at = (name) => path.join(folder, name), sharp = createRequire(new URL("../../apps/server/package.json", import.meta.url))("sharp");
+await check("a picture from outside is drawn again without where it was taken", async () => {
+  await sharp({ create: { width: 40, height: 20, channels: 3, background: "#57c1ff" } }).withExif({ IFD0: { ImageDescription: "secret-place" } }).jpeg().toFile(at("in.jpg"));
+  writeFileSync(at("in.jpg"), Buffer.concat([readFileSync(at("in.jpg")), Buffer.from("PK\u0003\u0004 hidden zip")]));
+  assert.ok(readFileSync(at("in.jpg")).includes("secret-place"));
+  await cleanFile(at("in.jpg"), at("out.jpg"), "image/jpeg");
+  const clean = readFileSync(at("out.jpg")), info = await sharp(clean).metadata();
+  assert.ok(!clean.includes("secret-place") && !clean.includes("hidden zip"));
+  assert.deepEqual([info.width, info.height, info.exif], [40, 20, undefined]);
+});
+await check("something that only says it's a picture is refused", async () => {
+  writeFileSync(at("fake.png"), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("<script>alert(1)</script>")]));
+  await assert.rejects(cleanFile(at("fake.png"), at("fake-out.png"), "image/png"), FileRefused);
+  writeFileSync(at("fake.pdf"), "%PDF-1.7 nothing here");
+  await assert.rejects(cleanFile(at("fake.pdf"), at("fake-out.pdf"), "application/pdf"), FileRefused);
+});
+rmSync(folder, { recursive: true, force: true });
+
+console.log(`\n${passed} portal checks passed.`);

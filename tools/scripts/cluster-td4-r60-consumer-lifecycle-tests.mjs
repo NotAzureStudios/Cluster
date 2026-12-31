@@ -108,9 +108,9 @@ await test('production startup declares finite mandatory outbox consumer owners'
  const names=[...start[1].matchAll(/key: "([a-z0-9.:-]+)"/g)].map(m=>m[1]);
  assert.deepEqual(names.slice().sort(), [
   'resource-change-runtime-wake','projects.read-model-invalidation','integrations.webhooks',
-  'notifications.materialize-activity','automation.studio-activity','projects.automation-activity','search.activity-changes'
+  'notifications.materialize-activity','automation.studio-activity','projects.automation-activity','search.activity-changes','chat.project-updates'
  ].sort());
- assert.equal((start[1].match(/type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type/g)||[]).length,4);
+ assert.equal((start[1].match(/type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type/g)||[]).length,5);
  assert.equal((start[1].match(/type: "\*"/g)||[]).length,3);
  assert.ok(app.indexOf('webhooks.startEventSubscription();')<app.indexOf('eventRuntime.start(['));
 });

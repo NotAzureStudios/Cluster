@@ -19,7 +19,7 @@ check("The shared picture looks people up by id and falls back to the letter onl
 const spots = {
   "packages/renderer/src/features/notes/NoteDocument.tsx": [/<PersonPicture userId=\{person\.userId\} name=\{person\.userName\} \/>/, /<PersonPicture userId=\{version\.actorId\}/],
   "packages/renderer/src/features/collaboration/index.tsx": [/<PersonPicture userId=\{item\.userId\} name=\{item\.userName\} imageUrl=\{item\.avatarUrl\} \/>/],
-  "packages/renderer/src/features/chat/ChatConversation.tsx": [/<PersonPicture userId=\{person\?\.id\}/],
+  "packages/renderer/src/features/chat/ChatMessage.tsx": [/<PersonPicture userId=\{person\?\.external/],
   "packages/renderer/src/features/boards/BoardCardTile.tsx": [/<PersonPicture userId=\{member\.id\}/],
   "packages/renderer/src/features/boards/BoardCardPlanningFields.tsx": [/<PersonPicture userId=\{member\.id\}/],
   "packages/renderer/src/features/projects/ProjectWorkList.tsx": [/<PersonPicture userId=\{card\.assigneeId\}/],

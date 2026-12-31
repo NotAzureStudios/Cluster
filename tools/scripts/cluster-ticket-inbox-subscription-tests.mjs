@@ -5,10 +5,8 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const contracts = await import("../../packages/shared/src/notification-contracts.ts");
 const { canSeeTicket } = await import("../../apps/server/src/domains/portal/ticket-visibility.ts");
-const routes = read("../../apps/server/src/domains/portal/portal-requests-routes.ts");
+const service = read("../../apps/server/src/domains/portal/ticket-service.ts");
 const preferences = read("../../apps/server/src/domains/users/user-preference-routes.ts");
-const server = read("../../apps/server/src/app/cluster-server.ts");
-const workflow = read("../../apps/server/src/domains/studio-systems/studio-workflow-routes.ts");
 const menu = read("../../packages/renderer/src/features/tickets/TicketInboxNotificationMenu.tsx");
 const page = read("../../packages/renderer/src/features/tickets/TicketsPage.tsx");
 const app = read("../../packages/renderer/src/features/application/ClusterApplication.tsx");
@@ -19,7 +17,8 @@ const check = (name, condition) => { assert.ok(condition, name); passed += 1; co
 const { ticketInboxFor, normalizeTicketInboxSubscriptions: normalize, ticketInboxSubscribed: subscribed } = contracts;
 check("each ticket comes in through one inbox", ticketInboxFor({ audience: "player", kind: "bug" }) === "players"
   && ticketInboxFor({ audience: "client", kind: "request" }) === "clients"
-  && ticketInboxFor({ audience: "player", kind: "application" }) === "applications");
+  && ticketInboxFor({ audience: "player", kind: "application" }) === "applications"
+  && ticketInboxFor({ audience: "player", kind: "contact" }) === "contact");
 check("all stands alone, and unknown inboxes are dropped", JSON.stringify(normalize(["clients", "all"])) === '["all"]'
   && JSON.stringify(normalize(["clients", "nope", "players", "clients"])) === '["players","clients"]'
   && JSON.stringify(normalize("players")) === "[]");
@@ -31,14 +30,9 @@ check("subscribers only hear about tickets they could open", canSeeTicket(me, {}
   && !canSeeTicket(me, { teamId: "t2" }) && !canSeeTicket(me, { assigneeUserId: "u2" }) && !canSeeTicket(me, { departmentId: "d2" })
   && canSeeTicket({ ...me, manager: true }, { assigneeUserId: "u2", teamId: "t2" }));
 
-check("new player and client tickets tell subscribers; replies don't", (routes.match(/body\.title, true\);/g) || []).length === 1
-  && (routes.match(/\$\{body\.title\}`, true\);/g) || []).length === 1
-  && /"New reply on a ticket", `\$\{row\.code\} · \$\{row\.title\}`, false, posted\.id\);/.test(routes));
-check("subscribers need Tickets and are checked against the ticket", /hasToolPermission\(user, role, "tickets", "view"\)/.test(routes) && /scope && canSeeTicket\(scope, row\)/.test(routes));
-check("whoever the ticket is routed to isn't told twice", /notifySubscribers\(row, userIds\)/.test(routes) && /skip\.has\(String\(user\.id\)\)/.test(routes));
-check("subscription notifications go to Work, where Settings sends them", /notificationCategory: "work"/.test(routes) && /notificationTool: "tickets"/.test(routes) && !/ticketInboxSubscription: true[^}]*requiresAction/.test(routes));
-check("new applications tell subscribers, apart from admins who already heard", /portalTickets\.ticketCreated\(created\.request, input\.notifiedUserIds/.test(server) && /notifiedUserIds: adminIds/.test(workflow));
-check("the preference accepts only known inboxes and is kept tidy", preferences.includes(`ticketInboxSubscriptions: z.array(z.enum(${JSON.stringify(["all", ...contracts.CLUSTER_TICKET_INBOXES]).replaceAll(",", ", ")})).max(4)`) && /chosen\.includes\("all"\) \? \["all"\]/.test(preferences));
+check("only a new ticket tells subscribers, and only those who could open it", /if \(options\.isNew\) await notifySubscribers\(row, \[\.\.\.userIds, \.\.\.\(options\.notified \|\| \[\]\)\]\)/.test(service) && /scope && canSeeTicket\(scope, row\)/.test(service));
+check("subscription notifications go to Work, where Settings sends them", /notificationTool: "tickets", notificationCategory: "work"/.test(service));
+check("every inbox can be subscribed to, all together too", preferences.includes('z.enum(["all", ...CLUSTER_TICKET_INBOXES])).max(CLUSTER_TICKET_INBOXES.length)') && normalize(contracts.CLUSTER_TICKET_INBOXES).length === contracts.CLUSTER_TICKET_INBOXES.length);
 check("Tickets has a bell for its inboxes", /icon="bell"/.test(menu) && /ticketInboxSubscriptions: next/.test(menu) && page.includes("<TicketInboxNotificationMenu") && /<LazyTicketsPage currentUserId=\{activeUser\.id\} currentUser=\{activeUser\} onUserUpdated=/.test(app));
 
 console.log(`\n${passed} ticket inbox subscription checks passed.`);

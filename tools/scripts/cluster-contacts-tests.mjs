@@ -13,7 +13,7 @@ const manifest = read("../../packages/shared/src/cluster-manifest.ts");
 const toolSettings = read("../../packages/shared/src/tool-settings-contract.ts");
 const authorization = read("../../apps/server/src/domains/access/authorization.ts");
 const chatObjects = read("../../apps/server/src/domains/chat/chat-objects.ts");
-const chatUi = read("../../packages/renderer/src/features/chat/ChatConversation.tsx");
+const chatUi = read("../../packages/renderer/src/features/chat/ChatComposer.tsx");
 const page = read("../../packages/renderer/src/features/contacts/ContactsPage.tsx");
 const css = read("../../packages/renderer/src/features/contacts/contacts.css");
 const navigation = read("../../packages/renderer/src/features/workflow/resource-navigation.ts");
@@ -31,7 +31,7 @@ check("you see your own contacts and shared ones while sharing is on", /\{ OR: \
 check("a contact sent to you in a chat opens for you", /objects: \{ contains: JSON\.stringify\(\{ kind: "contact", id \}\) \}, conversation: \{ participants: \{ some: \{ userId: user\.id \} \} \}/.test(routes));
 check("only whoever added a contact deletes it or changes who sees it", /canDelete: row\.ownerId === user\.id \|\| manages\(user\)/.test(routes) && /Only the person who added it can change who sees it/.test(routes));
 check("a PATCH leaves out what it doesn't change", /const patchSchema = z\.object\(fields\)\.partial\(\);/.test(routes) && !/fields = \{[^}]*\.default\(/.test(routes));
-check("contacts can be shared in chat", /"user", "contact"\] as const/.test(chatObjects) && /if \(ref\.kind === "contact"\) return deps\.canSeeContact\(ref\.id\)/.test(chatObjects) && chatUi.includes("<ItemPicker ") && read("../../packages/renderer/src/features/picker/pick-data.ts").includes("/api/contacts?"));
+check("contacts can be shared in chat", /"user", "contact", "ticket", "video", "build", "event"\] as const/.test(chatObjects) && /if \(ref\.kind === "contact"\) return deps\.canSeeContact\(ref\.id\)/.test(chatObjects) && chatUi.includes("<ItemPicker ") && read("../../packages/renderer/src/features/picker/pick-data.ts").includes("/api/contacts?"));
 check("a shared contact opens in Contacts", /kind === "contact"\) return \{ screen: "contacts", inspectScope: "contact", inspectId: id \}/.test(navigation) && /target\.screen === "contacts" && target\.inspectScope === "contact"/.test(app) && /\["people", "contacts"\]/.test(sidebar) && /canOpenScreen\(user, "contacts"\)/.test(app));
 check("someone sent a contact can keep a private copy", page.includes("Add to my contacts") && /\/api\/contacts\/:id\/copy/.test(routes));
 check("contacts styles don't collide with toasts (.ct)", !/^\.ct[\s{.:]/m.test(css) && !/className="ct"/.test(page));

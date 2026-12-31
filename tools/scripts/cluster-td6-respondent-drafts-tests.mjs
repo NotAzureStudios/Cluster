@@ -16,7 +16,7 @@ const modules={
   'zod': {z},
   '../../core/data-query.js': {normalizeClusterDataQuery:x=>x},
   '../access/studio-audience.js': {parseStudioJson:parser,studioAudienceMatchesUser:async(_db,audience,user)=>!audience.includes('restricted') || user.id==='owner'},
-  './studio-form-runtime.js': {serializeStudioFormVersion:serializeVersion,serializeStudioForm:row=>({...row,versions:row.versions?.map(v=>serializeVersion(v))}),validateStudioFormAnswers:(_schema,answers)=>answers.invalid?{ok:false,error:'invalid'}:{ok:true}},
+  './studio-form-runtime.js': {formTakesAnswers:settings=>settings?.acceptingResponses!==false,serializeStudioFormVersion:serializeVersion,serializeStudioForm:row=>({...row,versions:row.versions?.map(v=>serializeVersion(v))}),validateStudioFormAnswers:(_schema,answers)=>answers.invalid?{ok:false,error:'invalid'}:{ok:true}},
   './studio-knowledge-runtime.js': {reconcileStudioKnowledgeAssignments:async()=>{}},
   './studio-knowledge-evidence.js': {ensureStudioKnowledgePersonnelRecord:async()=>{}},
   './studio-form-target-admission.js': loadFormTargetAdmission(),

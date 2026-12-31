@@ -24,9 +24,9 @@ check("plain words aren't dates", !one("may be later, the sun is out").length);
 check("years and short numbers aren't phone numbers", !one("build 2026 has 12 fixes").length);
 check("an impossible date is ignored", !one("on 2/31").length);
 
-const chat = readFileSync(new URL("../../packages/renderer/src/features/chat/ChatConversation.tsx", import.meta.url), "utf8");
+const chat = readFileSync(new URL("../../packages/renderer/src/features/chat/ChatMessage.tsx", import.meta.url), "utf8");
 check("chat offers calendar, contact and copy, and no calling", /Add to calendar/.test(chat) && /Save as contact/.test(chat) && !/tel:/.test(chat));
-check("any emoji can be a reaction", /<EmojiPicker open anchorRef=\{moreEmoji\}/.test(chat));
+check("any emoji can be a reaction", /<EmojiPicker open anchorRef=\{more\}/.test(chat));
 const ios = readFileSync(new URL("../../apps/ios/Cluster/Features/Chat/ConversationView.swift", import.meta.url), "utf8");
 check("the iPhone app does the same", /MessageDetectors\.text\(message\.body\)/.test(ios) && /Button\("Any emoji"/.test(ios) && !/tel:/.test(ios));
 

@@ -68,8 +68,17 @@ import { registerStudioWorkflowRoutes } from "../domains/studio-systems/studio-w
 import { registerAnnouncementFeedRoutes } from "../domains/studio-systems/announcement-feed-routes.js";
 import { registerChangelogRoutes } from "../domains/changelog/changelog-routes.js";
 import { registerPortalRoutes } from "../domains/portal/portal-routes.js";
-import { createPortalRequest, registerPortalRequestRoutes } from "../domains/portal/portal-requests-routes.js";
-import { registerChatRoutes } from "../domains/chat/chat-routes.js";
+import { createChatBackground } from "../domains/chat/chat-background.js";
+import { createChatCore } from "../domains/chat/chat-core.js";
+import { createChatAccess, registerChatRoutes } from "../domains/chat/chat-routes.js";
+import { createChatSender } from "../domains/chat/chat-send.js";
+import { registerChatToolRoutes } from "../domains/chat/chat-tools-routes.js";
+import { registerClientPortalRoutes } from "../domains/portal/client-routes.js";
+import { registerContactLinkRoutes } from "../domains/portal/contact-link-routes.js";
+import { registerPlayerRoutes } from "../domains/portal/player-routes.js";
+import { createPortalGuard } from "../domains/portal/portal-guard.js";
+import { registerStudioTicketRoutes } from "../domains/portal/studio-ticket-routes.js";
+import { createTicketService } from "../domains/portal/ticket-service.js";
 import { contactAccess, registerContactsRoutes } from "../domains/contacts/contacts-routes.js";
 import { registerStudioInventoryVaultRoutes } from "../domains/inventory/studio-inventory-vault-routes.js";
 import { registerDomainManagementRoutes } from "../domains/domains/domain-management-routes.js";
@@ -736,13 +745,26 @@ registerDataRetentionRoutes({ app, prisma, authorization, readSettings, requireC
 registerPublicLegalRoutes({ app, prisma, authorization, readSettings });
 const studioForms = registerStudioSystemsRoutes({ app, prisma, authorization, getCurrentUser, logActivity });
 registerStudioOnboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, jobQueue });
-registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events: eventRuntime , trackApplication: async (input: any) => { const created = await createPortalRequest(prisma, { audience: "player", kind: "application", title: input.title, body: "", contactName: input.contactName, contactEmail: input.contactEmail, submissionId: input.submissionId }); await portalTickets.ticketCreated(created.request, input.notifiedUserIds || []); return { code: created.request.code, key: created.key }; } });
+const chatCore = createChatCore({ prisma, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Chat"), portalRoot: path.join(DATA_LAYOUT.uploadsRoot, "Portal Requests"), warn: (error, message) => app.log.warn({ error }, message) });
+const ticketService = createTicketService({ prisma, authorization, chat: chatCore, readSettings, logActivity, jobQueue, decorateUserForClient });
+const workflow = registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events: eventRuntime,
+  trackApplication: async (input: any) => { const created = await ticketService.open({ audience: "player", kind: "application", title: input.title, body: "", contactName: input.contactName, contactEmail: input.contactEmail, submissionId: input.submissionId, notified: input.notifiedUserIds }); return { number: created.row.number, key: created.key }; } });
 registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
 registerChangelogRoutes({ app, getCurrentUser, fetchWithTimeout });
-registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity });
-const portalTickets = registerPortalRequestRoutes({ app, prisma, authorization, getCurrentUser, readSettings, logActivity, jobQueue, decorateUserForClient, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Portal Requests") });
+const viewLibraryItem = (request: any, itemId: string) => libraryAccess.canAccessItemId(request, itemId, "view");
+registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity, canViewLibraryItem: viewLibraryItem });
+registerPlayerRoutes({ app, prisma, chat: chatCore, tickets: ticketService, guard: createPortalGuard(prisma), layout: DATA_LAYOUT, readSettings, submitPublicForm: workflow.submitPublicForm });
+registerClientPortalRoutes({ app, prisma, chat: chatCore, tickets: ticketService, getCurrentUser, readSettings });
+registerStudioTicketRoutes({ app, prisma, authorization, chat: chatCore, tickets: ticketService, logActivity });
 const contacts = contactAccess(prisma, () => readSettings());
-registerChatRoutes({ app, prisma, authorization, getCurrentUser, notifications: notificationService, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Chat"), canViewLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view"), canSeeContact: async (contactId, user) => Boolean(await contacts.contactFor(contactId, user)) });
+const chatSender = createChatSender({ prisma, chat: chatCore, tickets: ticketService, notifications: notificationService });
+const chatAccess = createChatAccess({ prisma, authorization, getCurrentUser, chat: chatCore });
+registerChatRoutes({ app, prisma, authorization, chat: chatCore, tickets: ticketService, sender: chatSender, access: chatAccess, getCurrentUser, canViewLibraryItem: viewLibraryItem, canSeeContact: async (contactId, user) => Boolean(await contacts.contactFor(contactId, user)) });
+registerChatToolRoutes({ app, prisma, authorization, chat: chatCore, tickets: ticketService, access: chatAccess, readSettings, discordRequest, logSecurityEvent, isOwner: isOwnerRequest });
+const chatBackground = createChatBackground({ prisma, chat: chatCore, tickets: ticketService, sender: chatSender, readSettings, discordRequest, warn: (error, message) => app.log.warn({ error }, message) });
+ticketService.onOpened(chatBackground.ticketOpened);
+eventRuntime.subscribe(CLUSTER_DOMAIN_EVENTS.activityRecorded.type, "chat.project-updates", (event: any) => chatBackground.followActivity(event));
+registerContactLinkRoutes({ app, prisma, authorization, tickets: ticketService, contacts, getCurrentUser, logActivity });
 registerContactsRoutes({ app, prisma, authorization, getCurrentUser, access: contacts });
 registerStudioOffboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent });
 registerStudioInventoryVaultRoutes({ app, prisma, authorization, requireConfirmation, logSecurityEvent, getCurrentUser, verifyUserPin, auditService });
@@ -1534,6 +1556,7 @@ export async function startClusterServer() {
           { key: "automation.studio-activity", type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type },
           { key: "projects.automation-activity", type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type },
           { key: "search.activity-changes", type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type },
+          { key: "chat.project-updates", type: CLUSTER_DOMAIN_EVENTS.activityRecorded.type },
         ]);
         jobRuntime.start();
         notificationService.startAnnouncing();
@@ -1576,6 +1599,9 @@ export async function startClusterServer() {
       // distributed revocation guarantee; API authorization stays authoritative.
       // One bounded escalation sweep for durable, unacknowledged incidents.
       // The dispatch receipt key fences duplicate Inbox messages across workers.
+      backgroundTasks.scheduleAdaptive("chat-later", 30_000, async () => { await chatBackground.tick(); return { nextDelayMs: 30_000 }; }, { maxBackoffMs: 5 * 60_000, slowTaskMs: 20_000, workloadClass: "interactive" });
+      backgroundTasks.scheduleAdaptive("chat-tidy", 20_000, async () => ({ nextDelayMs: await chatBackground.tidy() ? 5_000 : 600_000 }), { maxBackoffMs: 30 * 60_000, slowTaskMs: 60_000, workloadClass: "background" });
+      backgroundTasks.scheduleAdaptive("chat-discord", 15_000, async () => ({ nextDelayMs: await chatBackground.syncDiscord() ? 5_000 : 60_000 }), { maxBackoffMs: 5 * 60_000, slowTaskMs: 30_000, workloadClass: "interactive" });
       backgroundTasks.scheduleAdaptive("operations-incident-alert-escalation", 120_000, async () => {
         const nextDelayMs = operationsCadenceMilliseconds("operationsEscalationIntervalMinutes", (await readSettings()).operationsEscalationIntervalMinutes);
         if (!backgroundMutationPermitted()) return { nextDelayMs };

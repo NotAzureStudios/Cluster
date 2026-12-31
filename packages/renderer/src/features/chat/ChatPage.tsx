@@ -11,7 +11,11 @@ import { PresenceAvatar } from "../../components/PresenceAvatar";
 import { type StudioAudience } from "@cluster/shared";
 import { AnnouncementComposer, AnnouncementReaders, WaitingAnnouncements, loadWaiting, type WaitingAnnouncement } from "./AnnouncementTools";
 import { describeAudience, useAudienceCatalog } from "./AudienceField";
-import { ChatPrivacy, ConversationMark, ConversationRoom, MUTE_FOR, NewConversation, isMuted, type Conversation } from "./ChatConversation";
+import { ChatPrivacy, ConversationMark, ConversationRoom, MUTE_FOR, NewConversation } from "./ChatConversation";
+import { SearchPanel } from "./ChatPanel";
+import { OwnerLookIn, Reminders } from "./ChatExtras";
+import { isMuted, type Conversation } from "./chat-types";
+import { openTicket } from "../tickets/ticket-navigation";
 import { CHAT_OPEN_EVENT, takePendingChatConversation } from "./chat-navigation";
 import { popOutChat } from "./chat-dock";
 import { ContactsButton } from "../contacts/ContactsPopup";
@@ -26,7 +30,7 @@ type Announcement = {
   homeBanner: boolean; bannerActive: boolean; audience: StudioAudience | null; channels?: string[];
 };
 type Feed = { manager: boolean; announcements: Announcement[] };
-type Room = { kind: "announcements" } | { kind: "conversation"; id: string } | { kind: "new" };
+type Room = { kind: "announcements" } | { kind: "conversation"; id: string } | { kind: "new" } | { kind: "search" } | { kind: "reminders" } | { kind: "lookin" };
 
 const PRIORITY_LABEL: Record<string, string> = { high: "Important", urgent: "Urgent" };
 
@@ -38,7 +42,8 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
   const [feed, setFeed] = useState<Feed | null>(null);
   const [error, setError] = useState("");
   const [room, setRoom] = useState<Room>(() => { const pending = takePendingChatConversation(); return pending ? { kind: "conversation", id: pending } : { kind: "announcements" }; });
-  const [privacy, setPrivacy] = useState(false);
+  const [privacy, setPrivacy] = useState(false), [jump, setJump] = useState<{ id: string } | null>(null), [owner, setOwner] = useState(false);
+  const [closed, setClosed] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("cluster.chat.closed") || "[]"); } catch { return []; } });
   const [contacts, setContacts] = useState(false);
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const catalog = useAudienceCatalog(Boolean(feed?.manager));
@@ -55,7 +60,7 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
   useEffect(() => { void load(); void loadConversations(); }, []);
   // An Inbox mention or reply opens its conversation.
   useEffect(() => {
-    const open = () => { const pending = takePendingChatConversation(); if (pending) setRoom({ kind: "conversation", id: pending }); };
+    const open = () => { const pending = takePendingChatConversation(); if (pending) { setRoom({ kind: "conversation", id: pending }); void loadConversations(); } };
     window.addEventListener(CHAT_OPEN_EVENT, open);
     return () => window.removeEventListener(CHAT_OPEN_EVENT, open);
   }, []);
@@ -88,36 +93,50 @@ export function ChatPage({ me = "", messages = true, external = false }: { me?: 
   const conversationMenu = (entry: Conversation): ClusterActionMenuItem[] => {
     const mute = (hours: number | null | undefined) => api(`/api/chat/conversations/${entry.id}/settings`, { method: "PATCH", body: JSON.stringify({ mutedUntil: hours === undefined ? null : new Date(hours ? Date.now() + hours * 3_600_000 : Date.UTC(9999, 0, 1)).toISOString() }) }).then(() => loadConversations()).then(() => undefined);
     return [
-      { id: "open", label: "Open", icon: "comment", onSelect: () => setRoom({ kind: "conversation", id: entry.id }) },
+      { id: "open", label: "Open", icon: "comment", onSelect: () => enter(entry.id) },
+      ...(entry.ticket ? [{ id: "ticket", label: `Open ${entry.ticket.code}`, icon: "ticket", onSelect: () => openTicket(entry.ticket!.id) } as ClusterActionMenuItem] : []),
       ...(external ? [] : [{ id: "pop-out", label: "Pop out", icon: "arrow", onSelect: () => { popOutChat(entry.id); } } as ClusterActionMenuItem]),
-      isMuted(entry.settings) ? { id: "unmute", label: "Unmute", icon: "volume", onSelect: () => mute(undefined) } : { id: "mute", label: "Mute", icon: "mute", items: MUTE_FOR.map(([label, hours]) => ({ id: label, label, onSelect: () => mute(hours) })) },
+      ...(!entry.member ? [] : [isMuted(entry.settings) ? { id: "unmute", label: "Unmute", icon: "volume", onSelect: () => mute(undefined) } as ClusterActionMenuItem : { id: "mute", label: "Mute", icon: "mute", items: MUTE_FOR.map(([label, hours]) => ({ id: label, label, onSelect: () => mute(hours) })) } as ClusterActionMenuItem]),
     ];
   };
+  const enter = (id: string, messageId?: string) => { setRoom({ kind: "conversation", id }); setJump(messageId ? { id: messageId } : null); };
+  const toggleSection = (key: string) => { const next = closed.includes(key) ? closed.filter((entry) => entry !== key) : [...closed, key]; setClosed(next); try { localStorage.setItem("cluster.chat.closed", JSON.stringify(next)); } catch { /* private mode */ } };
+  useEffect(() => { if (!external && messages) void api<{ owner?: boolean }>("/api/chat/oversight").then(() => setOwner(true)).catch(() => undefined); }, []);
+  // Whoever has a ticket sees it with the rest of theirs; the others wait under Outside, unclaimed first.
+  const sections = useMemo(() => {
+    const list = conversations || [], outside = list.filter((entry) => entry.kind === "outside" && !entry.ticket?.done), rank = (entry: Conversation) => entry.unread ? 0 : entry.ticket?.assigneeUserId === me ? 1 : entry.ticket?.assigneeUserId ? 3 : 2;
+    return [["people", "Messages", list.filter((entry) => entry.kind === "direct" || entry.kind === "group" || entry.visiting)], ["projects", "Projects", list.filter((entry) => entry.space?.kind === "project" && !entry.visiting)], ["teams", "Teams", list.filter((entry) => entry.space && entry.space.kind !== "project" && !entry.visiting)], ["outside", "Outside", [...outside].sort((a, b) => rank(a) - rank(b) || b.lastMessageAt.localeCompare(a.lastMessageAt))]] as Array<[string, string, Conversation[]]>;
+  }, [conversations, me]);
   const open = conversations?.find((entry) => room.kind === "conversation" && entry.id === room.id) || null;
 
   return <main className="chat" aria-label="Chat">
     <nav className="chat__rail" aria-label="Channels">
       <h1>Chat</h1>
-      <h2>Channels</h2>
       <ClusterButton unstyled type="button" className={`chat__channel${room.kind === "announcements" ? " is-active" : ""}`} aria-current={room.kind === "announcements" ? "page" : undefined} onClick={() => setRoom({ kind: "announcements" })}>
         <ClusterIcon name="bell" /><span>Announcements</span>{unread.length ? <b>{unread.length}</b> : null}
       </ClusterButton>
       {messages ? <>
-        <div className="chat__rail-head"><h2>Messages</h2>{external ? null : <span>
-          <button type="button" title="Read receipts and typing" aria-label="Chat privacy" aria-pressed={privacy} onClick={() => setPrivacy(!privacy)}><ClusterIcon name="settings" /></button>
-          <button type="button" title="New message" aria-label="New message" onClick={() => setRoom({ kind: "new" })}><ClusterIcon name="plus" /></button></span>}</div>
+        {external ? null : <div className="chat__rail-tools"><button type="button" aria-pressed={room.kind === "search"} onClick={() => setRoom({ kind: "search" })}><ClusterIcon name="search" />Search</button>
+          <button type="button" title="New message" aria-label="New message" onClick={() => setRoom({ kind: "new" })}><ClusterIcon name="plus" /></button>
+          <button type="button" title="More" aria-label="More" onClick={(event) => openClusterMenu(event, "Chat", [{ id: "reminders", label: "Reminders", icon: "clock", onSelect: () => setRoom({ kind: "reminders" }) }, { id: "privacy", label: "Privacy", icon: "lock", onSelect: () => setPrivacy(!privacy) }, ...(owner ? [{ id: "lookin", label: "Look into a chat", description: "Written down, and its people are told", icon: "info", separatorBefore: true, onSelect: () => setRoom({ kind: "lookin" }) } as ClusterActionMenuItem] : [])])}><ClusterIcon name="more" /></button></div>}
         {privacy ? <ChatPrivacy onClose={() => setPrivacy(false)} /> : null}
         <div className="chat__convos">
           {conversations && !conversations.length && external ? <p className="chat__note">Messages from the studio show here.</p> : null}
-          {conversations?.map((entry) => <ClusterButton key={entry.id} unstyled type="button" data-unread={entry.unread ? "" : undefined}
-            className={`chat__channel${room.kind === "conversation" && room.id === entry.id ? " is-active" : ""}`} onClick={() => setRoom({ kind: "conversation", id: entry.id })} onContextMenu={(event) => openClusterMenu(event, entry.title, conversationMenu(entry))}>
-            <ConversationMark conversation={entry} /><span>{entry.title}</span>{entry.priority ? <ClusterIcon name="star-filled" className="chat__vip" /> : null}{isMuted(entry.settings) ? <ClusterIcon name="mute" className="chat__mute-mark" /> : null}{entry.unread ? <b data-muted={isMuted(entry.settings) ? "" : undefined}>{entry.unread}</b> : null}
-          </ClusterButton>)}
+          {sections.map(([key, label, list]) => list.length ? <section key={key}>
+            {external ? null : <button type="button" className="chat__section" aria-expanded={!closed.includes(key)} onClick={() => toggleSection(key)}>{label}<ClusterIcon name="chevron-down" />{closed.includes(key) && list.some((entry) => entry.unread) ? <b>{list.reduce((sum, entry) => sum + entry.unread, 0)}</b> : null}</button>}
+            {closed.includes(key) && !external ? null : list.map((entry) => <ClusterButton key={entry.id} unstyled type="button" data-unread={entry.unread ? "" : undefined}
+              className={`chat__channel${room.kind === "conversation" && room.id === entry.id ? " is-active" : ""}`} onClick={() => enter(entry.id)} onContextMenu={(event) => openClusterMenu(event, entry.title, conversationMenu(entry))}>
+              <ConversationMark conversation={entry} /><span>{entry.title}{entry.ticket ? <small>{entry.ticket.code} · {entry.ticket.assigneeUserId === me ? "You" : entry.ticket.assignee || "Nobody has it"}</small> : null}</span>{entry.priority ? <ClusterIcon name="star-filled" className="chat__vip" /> : null}{isMuted(entry.settings) ? <ClusterIcon name="mute" className="chat__mute-mark" /> : null}{entry.unread ? <b data-muted={isMuted(entry.settings) ? "" : undefined}>{entry.unread}</b> : null}
+            </ClusterButton>)}
+          </section> : null)}
         </div>
       </> : null}
     </nav>
-    {room.kind === "new" ? <NewConversation onStarted={(id) => { void loadConversations(); setRoom({ kind: "conversation", id }); }} />
-      : room.kind === "conversation" ? <ConversationRoom key={room.id} id={room.id} conversation={open} me={me} onRead={() => { void loadConversations(); emitLive("chat-read", {}); }} onChanged={() => void loadConversations()}
+    {room.kind === "search" ? <section className="chat__room chat__room--find"><SearchPanel onClose={() => setRoom({ kind: "announcements" })} onOpen={(found) => enter(found.conversationId, found.id)} /></section>
+      : room.kind === "reminders" ? <Reminders onOpen={enter} />
+      : room.kind === "lookin" ? <OwnerLookIn onOpened={(id) => { void loadConversations(); enter(id); }} />
+      : room.kind === "new" ? <NewConversation onStarted={(id) => { void loadConversations(); setRoom({ kind: "conversation", id }); }} />
+      : room.kind === "conversation" ? <ConversationRoom key={room.id} id={room.id} conversation={open} me={me} jump={jump} onRead={() => { void loadConversations(); emitLive("chat-read", {}); }} onChanged={() => void loadConversations()}
         actions={<button type="button" className="chat__head-btn" aria-label="Pop out" title="Pop out: keep this chat open while you work" onClick={() => { popOutChat(room.id); setRoom({ kind: "announcements" }); }}><ClusterIcon name="arrow" /></button>} />
       : <section className="chat__room">
         <header className="chat__head"><div><h2>Announcements</h2></div>{external ? null : <ContactsButton open={contacts} onOpenChange={setContacts} />}{feed?.manager ? <div className="chat__seg" role="radiogroup" aria-label="Show">

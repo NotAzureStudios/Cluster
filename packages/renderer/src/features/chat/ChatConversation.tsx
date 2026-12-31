@@ -1,359 +1,216 @@
-import { openClusterMenu } from "../../components/cluster-menu-service";
-import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, API_URL, mutateApi } from "../../core/api";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, mutateApi } from "../../core/api";
+import { copyClusterText } from "../../core/clipboard";
 import { listOfflineMutations } from "../../core/offline-storage";
 import { useLiveEvent } from "../../core/live-events";
+import { showToast } from "../../core/toasts";
 import { ClusterButton } from "../../components/ClusterButton";
-import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
+import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
+import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterToggle } from "../../components/ClusterToggle";
 import { ColorField } from "../../components/ColorField";
-import { EmojiPicker } from "../../components/EmojiPicker";
-import { LibraryIcon } from "../../components/LibraryIcon";
-import { copyClusterText } from "../../core/clipboard";
-import { detectData, type Detected } from "../../core/data-detectors";
-import { showToast } from "../../core/toasts";
+import { confirmCluster } from "../../components/cluster-dialog-service";
 import { ResourceIconPicker } from "../../components/ResourceIconPicker";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
-import { uploadPortalAttachments } from "../portal/PortalRequestForm";
-import { openClusterWorkNavigation } from "../workflow/work-navigation";
-import { clusterResourceNavigation } from "../workflow/resource-navigation";
-import { PersonPicture } from "../../components/PersonAvatar";
-import { ItemPicker } from "../picker";
 import { ContactsButton } from "../contacts/ContactsPopup";
+import { sendFiles } from "../portal/player/player-api";
+import { openTicket } from "../tickets/ticket-navigation";
+import { ChatComposer, type ComposerHandle } from "./ChatComposer";
+import { MakeDialog } from "./ChatDialogs";
+import { Avatar, MessageView, QUICK, type MessageHandlers } from "./ChatMessage";
+import { CatchUpPanel, ChatPanel, SearchPanel, SideHead } from "./ChatPanel";
+import { takePendingShare } from "./chat-navigation";
+import { isMuted, type ChatKind, type ChatSettings, type ChatTicket, type Conversation, type MakeKind, type Message, type Outgoing, type Person, type Seen } from "./chat-types";
+import "./chat-room.css";
 
-export type Person = { id: string; name: string; avatarUrl: string | null; external?: boolean };
-export type ChatSettings = { readReceipts: boolean | null; typing: boolean | null; mutedUntil: string | null };
-export type Conversation = { id: string; kind: "direct" | "group"; title: string; named: boolean; iconId: string | null; color: string | null; people: Person[]; basic: boolean; lastMessageAt: string; unread: number; preview: string; priority: boolean; settings: ChatSettings };
-export const isMuted = (settings?: ChatSettings | null) => Boolean(settings?.mutedUntil && new Date(settings.mutedUntil).getTime() > Date.now());
-type Attachment = { id: string; name: string; type: string; size: number; url: string };
-type ObjectKind = "project" | "board" | "card" | "whiteboard" | "library" | "packet" | "user" | "contact";
-type ChatObject = { kind: ObjectKind; id: string; title: string; detail: string; projectId: string | null; avatarUrl?: string | null };
-const OBJECT_ICON: Record<ObjectKind, ClusterIconName> = { project: "project", board: "board", card: "ticket", whiteboard: "whiteboard", library: "file", packet: "packet", user: "user", contact: "book" };
-const LIBRARY_ICON: Record<string, ClusterIconName> = { Board: "board", Whiteboard: "whiteboard", Folder: "folder" };
-const iconFor = (item: ChatObject): ClusterIconName => item.kind === "library" ? LIBRARY_ICON[item.detail.split(" · ")[0]] || "file" : OBJECT_ICON[item.kind];
-const objectKey = (item: { kind: string; id: string }) => `${item.kind}:${item.id}`;
-const openObject = (item: ChatObject) => openClusterWorkNavigation(clusterResourceNavigation({ kind: item.kind, id: item.id, projectId: item.projectId } as never));
-type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
-type Message = {
-  id: string; conversationId: string; body: string; createdAt: string; editedAt: string | null; deleted: boolean; priority: "normal" | "high";
-  author: Person; replyTo: { id: string; author: string; body: string; deleted: boolean } | null;
-  reactions: Reaction[]; attachments: Attachment[]; objects: ChatObject[]; pendingAttachments: number; pending?: boolean; waiting?: boolean;
-};
-type Seen = Person & { lastReadAt: string };
-
-const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
-const ACCEPT = "image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm";
-const MAX_FILES = 10;
-
-export function Avatar({ person }: { person: Person | null }) {
-  return <span className="chat__avatar"><PersonPicture userId={person?.id} name={person?.name || "?"} imageUrl={person?.avatarUrl} /></span>;
-}
-
-/** A group shows its icon; a direct conversation shows the other person. */
+/** A group shows its icon, a project's chat the project's, and a direct chat the other person. */
 export function ConversationMark({ conversation }: { conversation: Conversation }) {
-  if (conversation.kind === "group") return <span className="chat__mark" style={{ background: conversation.color || undefined }}>{conversation.iconId ? <ResourceIdentityMark iconId={conversation.iconId} label={conversation.title} /> : <ClusterIcon name="users" />}</span>;
-  return <Avatar person={conversation.people[0] || null} />;
+  if (conversation.kind === "direct") return <Avatar person={conversation.people[0] || null} />;
+  if (conversation.kind === "outside") return <span className="chat__mark chat__mark--outside" data-new={!conversation.ticket?.assigneeUserId || undefined}><ClusterIcon name={conversation.ticket?.kind === "contact" ? "mail" : conversation.ticket?.kind === "request" ? "ticket" : "comment"} /></span>;
+  return <span className="chat__mark" style={{ background: conversation.color || undefined }}>{conversation.iconId ? <ResourceIdentityMark iconId={conversation.iconId} label={conversation.title} /> : <ClusterIcon name={conversation.space?.kind === "project" ? "project" : "users"} />}</span>;
 }
 
 const dayLabel = (value: string) => {
-  const date = new Date(value);
-  const today = new Date();
-  const yesterday = new Date(today.getTime() - 86_400_000);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+  const date = new Date(value), today = new Date(), yesterday = new Date(today.getTime() - 86_400_000);
+  return date.toDateString() === today.toDateString() ? "Today" : date.toDateString() === yesterday.toDateString() ? "Yesterday" : date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
 };
-const clock = (value: string) => new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-
-/** Plain text with @mentions picked out. */
-/** A message's text: @mentions, links, and dates, emails and phone numbers you can act on. */
-function Body({ text }: { text: string }) {
-  const parts: ReactNode[] = [];
-  const spans = [
-    ...[...text.matchAll(/@[\w.-]{2,64}/g)].map((match) => ({ start: match.index || 0, end: (match.index || 0) + match[0].length, node: <span key={`m${match.index}`} className="chat__mention">{match[0]}</span> })),
-    ...detectData(text).map((item) => ({ start: item.start, end: item.end, node: item.kind === "url"
-      ? <a key={`d${item.start}`} href={item.url} target="_blank" rel="noopener noreferrer">{item.text}</a>
-      : <Detail key={`d${item.start}`} item={item} message={text} /> })),
-  ].sort((a, b) => a.start - b.start);
-  let last = 0;
-  for (const span of spans) {
-    if (span.start < last) continue;
-    parts.push(text.slice(last, span.start), span.node);
-    last = span.end;
-  }
-  parts.push(text.slice(last));
-  return <div className="chat__md">{parts}</div>;
-}
-
-const titleCase = (value: string) => value.replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()).trim();
-
-/** A date, email or phone number in a message, with what you can do with it. */
-function Detail({ item, message }: { item: Exclude<Detected, { kind: "url" }>; message: string }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const anchor = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: Event) => { if (event instanceof KeyboardEvent ? event.key === "Escape" : !anchor.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
-  }, [open]);
-  async function run(work: () => Promise<void>) {
-    setBusy(true);
-    try { await work(); setOpen(false); }
-    catch (reason) { showToast({ tone: "danger", title: reason instanceof Error ? reason.message : "That didn't work." }); }
-    finally { setBusy(false); }
-  }
-  const addToCalendar = () => run(async () => {
-    if (item.kind !== "date") return;
-    const title = (message.slice(0, item.start) + message.slice(item.end)).replace(/\s+/g, " ").replace(/\s+([,.!?])/g, "$1").trim().slice(0, 120) || "Event";
-    const end = new Date(item.date);
-    if (item.hasTime) end.setHours(end.getHours() + 1); else end.setDate(end.getDate() + 1);
-    await api("/api/calendar/events", { method: "POST", body: JSON.stringify({ title, eventType: "event", allDay: !item.hasTime, startsAt: item.date.toISOString(), endsAt: end.toISOString(),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, visibility: "private", attendeeIds: [], reminderAudience: "owner", reminderMinutes: item.hasTime ? 15 : null }) });
-    showToast({ tone: "success", icon: "calendar", title: "Added to your calendar", message: `${title} · ${item.date.toLocaleString([], item.hasTime ? { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { weekday: "short", month: "short", day: "numeric" })}` });
-  });
-  const saveContact = () => run(async () => {
-    const name = item.kind === "email" ? titleCase(item.email.split("@")[0]) : item.text.trim();
-    const body = item.kind === "email" ? { name, emails: [{ label: "", value: item.email }] } : { name, phones: [{ label: "", value: item.text.trim() }] };
-    const result = await api<{ contact: { id: string } }>("/api/contacts", { method: "POST", body: JSON.stringify(body) });
-    showToast({ tone: "success", icon: "book", title: "Saved to Contacts", message: name, action: { label: "Open", onSelect: () => openObject({ kind: "contact", id: result.contact.id } as ChatObject) } });
-  });
-  return <span ref={anchor} className="chat__detect-anchor">
-    <button type="button" className="chat__detect" data-kind={item.kind} aria-expanded={open} onClick={() => setOpen(!open)}>{item.text}</button>
-    {open ? <span className="chat__detect-menu" role="menu">
-      {item.kind === "date" ? <button type="button" role="menuitem" disabled={busy} onClick={() => void addToCalendar()}><ClusterIcon name="calendar" />Add to calendar</button> : null}
-      {item.kind === "email" ? <a role="menuitem" href={`mailto:${item.email}`} onClick={() => setOpen(false)}><ClusterIcon name="mail" />Email</a> : null}
-      {item.kind !== "date" ? <button type="button" role="menuitem" disabled={busy} onClick={() => void saveContact()}><ClusterIcon name="book" />Save as contact</button> : null}
-      <button type="button" role="menuitem" onClick={() => { void copyClusterText(item.text.trim()); setOpen(false); }}><LibraryIcon set="tabler" name="copy" />Copy</button>
-    </span> : null}
-  </span>;
-}
-
+const blank = (id: string, me: string, body: string, extra: Partial<Message> = {}): Message => ({ id: `pending-${Date.now()}`, conversationId: id, kind: "message", body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, priority: "normal", author: { id: me, name: "You", avatarUrl: null }, threadId: null, replyTo: null, reactions: [], attachments: [], files: [], objects: [], pendingAttachments: 0, thread: null, pinned: false, decided: null, pending: true, ...extra });
 /** Messages written without a connection, not sent yet. */
 async function waitingMessages(id: string, me: string): Promise<Message[]> {
   const rows = await listOfflineMutations().catch(() => []);
-  return rows.filter((row) => row.path === `/api/chat/conversations/${id}/messages` && row.status !== "failed").map((row) => ({ id: `pending-${row.id}`, conversationId: id, body: String((row.body as { body?: string })?.body || ""), createdAt: new Date(row.createdAt).toISOString(), editedAt: null, deleted: false, priority: "normal", author: { id: me, name: "You", avatarUrl: null }, replyTo: null, reactions: [], attachments: [], objects: [], pendingAttachments: 0, pending: true, waiting: true }));
+  return rows.filter((row) => row.path === `/api/chat/conversations/${id}/messages` && row.status !== "failed").map((row) => blank(id, me, String((row.body as { body?: string })?.body || ""), { id: `pending-${row.id}`, createdAt: new Date(row.createdAt).toISOString(), waiting: true }));
 }
 
-/** One conversation: messages as they arrive, replies, reactions, pictures, receipts. */
-export function ConversationRoom({ id, conversation, me, onRead, onChanged, actions }: { id: string; conversation: Conversation | null; me: string; onRead: () => void; onChanged: () => void; actions?: ReactNode }) {
-  const [items, setItems] = useState<Message[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [basic, setBasic] = useState(Boolean(conversation?.basic));
-  const [seen, setSeen] = useState<Seen[]>([]);
-  const [typing, setTyping] = useState<Record<string, { name: string; until: number }>>({});
-  const [draft, setDraft] = useState("");
-  const [replying, setReplying] = useState<Message | null>(null);
-  const [editing, setEditing] = useState<Message | null>(null);
-  const [files, setFiles] = useState<File[]>([]);
-  const [dropping, setDropping] = useState(false);
-  const [shared, setShared] = useState<ChatObject[]>([]);
-  const [browsing, setBrowsing] = useState(false);
-  const [contacts, setContacts] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
-  const [picking, setPicking] = useState<string | null>(null);
-  const [anyEmoji, setAnyEmoji] = useState<string | null>(null);
-  const moreEmoji = useRef<HTMLButtonElement | null>(null);
-  const [error, setError] = useState("");
-  const [editingGroup, setEditingGroup] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [important, setImportant] = useState(false);
-  const stream = useRef<HTMLDivElement | null>(null);
-  const box = useRef<HTMLTextAreaElement | null>(null);
-  const picker = useRef<HTMLInputElement | null>(null);
-  const stick = useRef(true);
-  const lastTyping = useRef(0);
-  const markRead = () => api(`/api/chat/conversations/${id}/read`, { method: "POST", body: "{}" }).then(onRead).catch(() => undefined);
+type Page = { messages: Message[]; more: boolean; newer: boolean; basic: boolean; seen: Seen[]; kind: ChatKind; member: boolean; visiting: boolean; ticket: ChatTicket | null; note: string | null; expireDays: number | null; lastReadAt: string | null };
+type Side = { kind: "details" } | { kind: "search" } | { kind: "catchup" } | { kind: "thread"; message: Message } | null;
 
-  useEffect(() => {
-    void api<{ messages: Message[]; more: boolean; basic: boolean; seen: Seen[] }>(`/api/chat/conversations/${id}/messages`)
-      .then(async (value) => { const waiting = await waitingMessages(id, me); setItems([...value.messages, ...waiting]); setMore(value.more); setBasic(value.basic); setSeen(value.seen); void markRead(); })
-      .catch(() => setError("This conversation couldn't be opened."));
+/** One conversation: messages as they arrive, and everything that can be done with them. */
+export function ConversationRoom({ id, conversation, me, onRead, onChanged, actions, inTicket = false, jump }: { id: string; conversation: Conversation | null; me: string; onRead: () => void; onChanged: () => void; actions?: ReactNode; /** Shown inside a ticket, which has its own header. */ inTicket?: boolean; jump?: { id: string } | null }) {
+  const [items, setItems] = useState<Message[] | null>(null), [page, setPage] = useState<Omit<Page, "messages" | "seen"> | null>(null), [seen, setSeen] = useState<Seen[]>([]), [error, setError] = useState("");
+  const [typing, setTyping] = useState<Record<string, { name: string; until: number }>>({}), [replying, setReplying] = useState<Message | null>(null), [editing, setEditing] = useState<Message | null>(null), [dropping, setDropping] = useState(false), [side, setSide] = useState<Side>(null);
+  const [contacts, setContacts] = useState<{ open: boolean; id: string | null }>({ open: false, id: null }), [editingGroup, setEditingGroup] = useState(false), [settingsOpen, setSettingsOpen] = useState(false), [make, setMake] = useState<{ kind: MakeKind; text: string; message?: Message } | null>(null), [flash, setFlash] = useState("");
+  const stream = useRef<HTMLDivElement | null>(null), composer = useRef<ComposerHandle | null>(null), stick = useRef(true), lastTyping = useRef(0), openedAt = useRef<string | null>(null);
+  const basic = page?.basic ?? Boolean(conversation?.basic), outside = (page?.kind || conversation?.kind) === "outside", newer = Boolean(page?.newer), external = Boolean(basic && conversation?.people.every((person) => !person.external));
+  const base = `/api/chat/conversations/${id}`, markRead = () => api(`${base}/read`, { method: "POST", body: "{}" }).then(onRead).catch(() => undefined);
+  const show = useCallback(({ messages, seen: readers, ...rest }: Page, extra: Message[] = []) => { setItems([...messages, ...extra]); setSeen(readers); setPage(rest); }, []);
+  const load = useCallback(async () => { try { const value = await api<Page>(`${base}/messages`); openedAt.current ??= value.lastReadAt; show(value, await waitingMessages(id, me)); setError(""); void markRead(); } catch { setError("This conversation couldn't be opened."); } }, [id]);
+  useEffect(() => { void load(); }, [load]);
+  const goTo = useCallback(async (messageId: string) => {
+    if (!document.getElementById(`chat-msg-${messageId}`)) { stick.current = false; try { show(await api<Page>(`${base}/messages?around=${messageId}`)); } catch { setError("That message is gone."); return; } }
+    window.setTimeout(() => { document.getElementById(`chat-msg-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); setFlash(messageId); window.setTimeout(() => setFlash(""), 1800); }, 60);
   }, [id]);
+  useEffect(() => { if (jump && items) void goTo(jump.id); }, [jump, items === null]);
+  useEffect(() => { if (!items) return; const share = takePendingShare(id); if (share.length) { composer.current?.share(share); composer.current?.focus(); } }, [items === null]);
   // Typing fades on its own if no message follows.
   useEffect(() => {
-    const names = Object.keys(typing);
-    if (!names.length) return;
+    if (!Object.keys(typing).length) return;
     const timer = window.setTimeout(() => setTyping((current) => Object.fromEntries(Object.entries(current).filter(([, value]) => value.until > Date.now()))), 1000);
     return () => window.clearTimeout(timer);
   }, [typing]);
 
   useLiveEvent(["chat"], (_type, payload) => {
-    if (payload?.conversationId && payload.conversationId !== id && !payload.message) return;
     const message = payload?.message as Message | undefined;
-    if (message && message.conversationId !== id) return;
-    if (payload?.kind === "message" && message) {
-      setItems((current) => current && !current.some((entry) => entry.id === message.id) ? [...current.filter((entry) => !(entry.pending && entry.body === message.body && message.author.id === me)), message] : current);
+    if ((message?.conversationId || payload?.conversationId) !== id) return;
+    // Someone reading a ticket's chat without being in it is only told that something changed.
+    if (payload?.kind === "outside" && page && !page.member && !newer) { void api<Page>(`${base}/messages`).then((value) => show(value)).catch(() => undefined); return; }
+    if (payload?.kind === "message" && message && !message.threadId) {
+      if (!newer) setItems((current) => current && !current.some((entry) => entry.id === message.id) ? [...current.filter((entry) => !(entry.pending && entry.body === message.body && message.author.id === me)), message] : current);
       setTyping((current) => { const next = { ...current }; delete next[message.author.id]; return next; });
-      if (document.visibilityState === "visible") void markRead();
+      if (document.visibilityState === "visible" && !newer) void markRead();
     }
     if (payload?.kind === "updated" && message) setItems((current) => current?.map((entry) => entry.id === message.id ? message : entry) || current);
     if (payload?.kind === "typing" && payload.person) setTyping((current) => ({ ...current, [payload.person.id]: { name: payload.person.name, until: Date.now() + 5000 } }));
     if (payload?.kind === "seen" && payload.person) setSeen((current) => [...current.filter((entry) => entry.id !== payload.person.id), { ...payload.person, lastReadAt: payload.at }]);
-    if (payload?.kind === "conversation") onChanged();
+    if (payload?.kind === "conversation") { onChanged(); void api<Page>(`${base}/messages`).then((value) => { if (!newer) show(value); }).catch(() => undefined); }
   });
-  useEffect(() => { if (stick.current) stream.current?.scrollTo({ top: stream.current.scrollHeight }); }, [items?.length]);
+  useEffect(() => { if (stick.current) stream.current?.scrollTo({ top: stream.current.scrollHeight }); }, [items]);
 
-  async function older() {
+  async function more(direction: "before" | "after") {
     if (!items?.length) return;
-    const value = await api<{ messages: Message[]; more: boolean }>(`/api/chat/conversations/${id}/messages?before=${encodeURIComponent(items[0].createdAt)}`);
+    const edge = direction === "before" ? items[0]! : items[items.length - 1]!, value = await api<Page>(`${base}/messages?${direction}=${encodeURIComponent(edge.createdAt)}`), el = stream.current, height = el?.scrollHeight || 0;
     stick.current = false;
-    setItems([...value.messages, ...items]);
-    setMore(value.more);
+    setItems(direction === "before" ? [...value.messages, ...items] : [...items, ...value.messages]);
+    setPage((current) => current && { ...current, ...(direction === "before" ? { more: value.more } : { newer: value.newer }) });
+    if (direction === "before" && el) requestAnimationFrame(() => { el.scrollTop += el.scrollHeight - height; });
   }
-  function addFiles(list: FileList | File[] | null) {
-    const picked = Array.from(list || []).filter((file) => ACCEPT.split(",").includes(file.type));
-    setError(picked.length < (list?.length || 0) ? "Only pictures and videos can be sent." : "");
-    setFiles([...files, ...picked].slice(0, MAX_FILES));
-    if (picker.current) picker.current.value = "";
-  }
-  function noteTyping() {
-    if (basic || Date.now() - lastTyping.current < 3000) return;
-    lastTyping.current = Date.now();
-    void api(`/api/chat/conversations/${id}/typing`, { method: "POST", body: "{}" }).catch(() => undefined);
-  }
-  function startEdit(message: Message) { setEditing(message); setReplying(null); setDraft(message.body); window.setTimeout(() => box.current?.focus(), 0); }
-  function messageMenu(message: Message): ClusterActionMenuItem[] {
-    const own = message.author.id === me;
-    return [
-      ...(!basic ? [{ id: "reply", label: "Reply", icon: "undo", quick: true, onSelect: () => { setReplying(message); setEditing(null); window.setTimeout(() => box.current?.focus(), 0); } } as ClusterActionMenuItem] : []),
-      ...(message.body ? [{ id: "copy", label: "Copy text", icon: "copy", quick: true, onSelect: () => copyClusterText(message.body).then(() => undefined) } as ClusterActionMenuItem] : []),
-      ...(own && message.body ? [{ id: "edit", label: "Edit", icon: "pen", quick: true, onSelect: () => startEdit(message) } as ClusterActionMenuItem] : []),
-      ...(own ? [{ id: "delete", label: "Delete", icon: "trash", quick: true, danger: true, onSelect: () => { remove(message); } } as ClusterActionMenuItem] : []),
-      ...(!basic ? QUICK.map((emoji, index) => ({ id: `react-${index}`, label: `React ${emoji}`, onSelect: () => { react(message, emoji); } } as ClusterActionMenuItem)) : []),
-    ];
-  }
-  const share = (items: ChatObject[]) => setShared((current) => [...current, ...items.filter((item) => !current.some((entry) => objectKey(entry) === objectKey(item)))].slice(0, MAX_FILES));
-  // After the dialog has handed focus back.
-  const backToMessage = () => window.setTimeout(() => box.current?.focus(), 80);
-  function cancel() { setEditing(null); setReplying(null); setDraft(""); }
+  const noteTyping = () => { if (basic || page?.member === false || Date.now() - lastTyping.current < 3000) return; lastTyping.current = Date.now(); void api(`${base}/typing`, { method: "POST", body: "{}" }).catch(() => undefined); };
 
-  async function send() {
-    const body = draft.trim();
-    if (editing) {
-      if (!body || body === editing.body) { cancel(); return; }
-      try { await api(`/api/chat/messages/${editing.id}`, { method: "PATCH", body: JSON.stringify({ body }) }); cancel(); }
-      catch (reason) { setError(reason instanceof Error ? reason.message : "That edit didn't save."); }
-      return;
-    }
-    if (!body && !files.length && !shared.length) return;
-    const sending = files;
-    const sharing = shared;
-    const priority = important ? "high" : "normal";
-    const replyTo = replying;
-    setDraft(""); setFiles([]); setShared([]); setBrowsing(false); setReplying(null); setImportant(false); setError("");
-    stick.current = true;
-    const pending: Message = { id: `pending-${Date.now()}`, conversationId: id, body, createdAt: new Date().toISOString(), editedAt: null, deleted: false, priority, author: { id: me, name: "You", avatarUrl: null }, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null, reactions: [], attachments: [], objects: sharing, pendingAttachments: sending.length, pending: true };
+  async function post(outgoing: Outgoing, options: { replyTo?: Message | null; threadId?: string; pendingId?: string } = {}): Promise<{ id: string } | null> {
+    const files = outgoing.files || [], body = { body: outgoing.body, ...(options.replyTo ? { replyToId: options.replyTo.id } : {}), ...(options.threadId ? { threadId: options.threadId } : {}), ...(files.length ? { attachments: files.map((file) => ({ name: file.name, type: file.type, size: file.size })) } : {}), ...(outgoing.objects?.length ? { objects: outgoing.objects.map((item) => ({ kind: item.kind, id: item.id })) } : {}), ...(outgoing.priority === "high" ? { priority: "high" } : {}), ...(outgoing.note ? { note: true } : {}), ...(outgoing.sendAt ? { sendAt: outgoing.sendAt } : {}), ...(outgoing.poll ? { poll: outgoing.poll } : {}) };
+    const sent = await mutateApi<{ message: Message; scheduled?: { sendAt: string }; uploads: Array<{ id: string; name: string }> }>(`${base}/messages`, { method: "POST", label: `Message to ${conversation?.title || "a conversation"}`, dedupeKey: options.pendingId || `send-${Date.now()}`, entityType: "chat-message", queueWhenOffline: !files.length && !outgoing.sendAt && !outgoing.poll, body });
+    if (sent.queued) { if (options.pendingId) setItems((current) => (current || []).map((entry) => entry.id === options.pendingId ? { ...entry, waiting: true } : entry)); return null; }
+    const result = sent.result!;
+    if (result.scheduled) { showToast({ tone: "success", icon: "clock", title: "It's set to send", message: new Date(result.scheduled.sendAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) }); return null; }
+    if (!options.threadId) setItems((current) => (current || []).filter((entry) => entry.id !== options.pendingId && entry.id !== result.message.id).concat(result.message));
+    if (files.length) { const failed = await sendFiles((file, offset) => `/api/chat/attachments/${file}?offset=${offset}`, result.uploads, files, () => undefined); if (failed.length) setError(`${failed.join(", ")} didn't upload.`); }
+    return { id: result.message.id };
+  }
+  /** Shows the message right away, and takes it back if it didn't go. */
+  async function send(outgoing: Outgoing, replyTo: Message | null | undefined = replying) {
+    if (outgoing.sendAt) return post(outgoing);
+    if (newer) await load();
+    stick.current = true; setReplying(null); setError("");
+    const pending = blank(id, me, outgoing.body, { kind: outgoing.note ? "note" : "message", priority: outgoing.priority || "normal", objects: (outgoing.objects || []).filter((item) => item.title), pendingAttachments: outgoing.files?.length || 0, replyTo: replyTo ? { id: replyTo.id, author: replyTo.author.name, body: replyTo.body, deleted: false } : null });
     setItems((current) => [...(current || []), pending]);
-    try {
-      const sent = await mutateApi<{ message: Message; uploads: Array<{ id: string; name: string }> }>(`/api/chat/conversations/${id}/messages`, { method: "POST", label: `Message to ${conversation?.title || "a conversation"}`, dedupeKey: pending.id, entityType: "chat-message", queueWhenOffline: !sending.length, body: { body, ...(replyTo ? { replyToId: replyTo.id } : {}), attachments: sending.map((file) => ({ name: file.name, type: file.type, size: file.size })), objects: sharing.map((item) => ({ kind: item.kind, id: item.id })), priority } });
-      if (sent.queued) { setItems((current) => (current || []).map((entry) => entry.id === pending.id ? { ...entry, waiting: true } : entry)); return; }
-      const result = sent.result!;
-      setItems((current) => (current || []).filter((entry) => entry.id !== pending.id && entry.id !== result.message.id).concat(result.message));
-      if (sending.length) await uploadPortalAttachments("/api/chat/attachments", "", result.uploads, sending, () => undefined).catch(() => setError("Some files didn't upload."));
-    } catch (reason) {
-      setItems((current) => (current || []).filter((entry) => entry.id !== pending.id));
-      setDraft(body); setFiles(sending); setShared(sharing); setReplying(replyTo); setImportant(priority === "high");
-      setError(reason instanceof Error ? reason.message : "That didn't send.");
-    }
+    try { return await post(outgoing, { replyTo, pendingId: pending.id }); }
+    catch (reason) { setItems((current) => (current || []).filter((entry) => entry.id !== pending.id)); throw reason; }
   }
-  const react = (message: Message, emoji: string) => { setPicking(null); void api(`/api/chat/messages/${message.id}/reactions`, { method: "POST", body: JSON.stringify({ emoji }) }).catch((reason) => setError(reason instanceof Error ? reason.message : "That reaction didn't save.")); };
-  const remove = (message: Message) => { if (window.confirm("Delete this message for everyone?")) void api(`/api/chat/messages/${message.id}`, { method: "DELETE" }).catch(() => setError("That message couldn't be deleted.")); };
-  const jumpTo = (messageId: string) => document.getElementById(`chat-msg-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-
-  // Your latest message, and who has read up to it.
+  const act = (work: Promise<unknown>, message = "That didn't save.") => { void work.catch((reason) => setError(reason instanceof Error ? reason.message : message)); };
   const mine = [...(items || [])].reverse().find((entry) => entry.author.id === me && !entry.pending && !entry.deleted);
-  const readers = mine ? seen.filter((entry) => new Date(entry.lastReadAt).getTime() >= new Date(mine.createdAt).getTime()) : [];
-  const typers = Object.values(typing).filter((entry) => entry.until > Date.now()).map((entry) => entry.name);
+  const canThread = !basic && !outside && !external;
 
-  const rows: Array<{ day?: string; message: Message; first: boolean }> = [];
-  (items || []).forEach((message, index) => {
-    const previous = items![index - 1];
-    const day = !previous || dayLabel(previous.createdAt) !== dayLabel(message.createdAt) ? dayLabel(message.createdAt) : undefined;
-    const first = Boolean(day) || !previous || previous.author.id !== message.author.id || Boolean(message.replyTo) || new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() > 5 * 60_000;
-    rows.push({ day, message, first });
-  });
+  const on = useMemo<MessageHandlers>(() => {
+    const toggle = (message: Message, what: string) => act(api(`/api/chat/messages/${message.id}/${what}`, { method: "POST", body: "{}" }));
+    const handlers: MessageHandlers = {
+      react: (message, emoji) => act(api(`/api/chat/messages/${message.id}/reactions`, { method: "POST", body: JSON.stringify({ emoji }) })),
+      reply: (message) => { setEditing(null); setReplying(message); }, thread: canThread ? (message) => setSide({ kind: "thread", message }) : undefined, edit: (message) => { setReplying(null); setEditing(message); },
+      remove: (message) => { void confirmCluster({ title: "Delete this message?", message: "It goes for everyone.", confirmLabel: "Delete", tone: "danger" }).then((yes) => { if (yes) act(api(`/api/chat/messages/${message.id}`, { method: "DELETE" })); }); },
+      jump: (messageId) => void goTo(messageId), contact: (contactId) => setContacts({ open: true, id: contactId }),
+      menu: (message) => {
+        const own = message.author.id === me, into = (kind: MakeKind) => () => setMake({ kind, text: message.body || message.attachments[0]?.name || "", message }), items: ClusterActionMenuItem[] = [];
+        if (!basic) items.push({ id: "reply", label: "Reply", icon: "undo", quick: true, onSelect: () => handlers.reply!(message) });
+        if (message.body) items.push({ id: "copy", label: "Copy text", icon: "copy", quick: true, onSelect: () => copyClusterText(message.body).then(() => undefined) });
+        if (own && message.body) items.push({ id: "edit", label: "Edit", icon: "pen", quick: true, onSelect: () => handlers.edit(message) });
+        if (own) items.push({ id: "delete", label: "Delete", icon: "trash", quick: true, danger: true, onSelect: () => handlers.remove(message) });
+        if (external) return items;
+        items.push({ id: "into", label: "Turn into", icon: "spark", items: [{ id: "into-card", label: "Card", icon: "board", onSelect: into("card") }, { id: "into-ticket", label: "Ticket", icon: "ticket", onSelect: into("ticket") }, { id: "into-event", label: "Event", icon: "calendar", onSelect: into("event") }, { id: "into-note", label: "Note", icon: "note", onSelect: into("note") }] });
+        items.push({ id: "remind", label: "Remind me", icon: "clock", onSelect: into("remind") }, { id: "pin", label: message.pinned ? "Unpin" : "Pin", icon: "pin", onSelect: () => toggle(message, "pin") }, { id: "decision", label: message.decided ? "Not a decision" : "Mark as decision", icon: "check", onSelect: () => toggle(message, "decision") });
+        if (own && message.poll && !message.poll.closed) items.push({ id: "close-poll", label: "Close the poll", icon: "lock", onSelect: () => toggle(message, "close-poll") });
+        if (!basic) QUICK.forEach((emoji, index) => items.push({ id: `react-${index}`, label: `React ${emoji}`, onSelect: () => handlers.react(message, emoji) }));
+        return items;
+      },
+    };
+    return handlers;
+  }, [id, me, basic, external, canThread, goTo]);
 
-  const takesFiles = !basic && !editing;
-  return <section className="chat__room" data-drop={dropping || undefined}
+  const readers = mine ? seen.filter((entry) => new Date(entry.lastReadAt).getTime() >= new Date(mine.createdAt).getTime()) : [], typers = Object.values(typing).filter((entry) => entry.until > Date.now()).map((entry) => entry.name);
+  const rows = useMemo(() => (items || []).map((message, index) => {
+    const previous = items![index - 1], day = !previous || dayLabel(previous.createdAt) !== dayLabel(message.createdAt) ? dayLabel(message.createdAt) : undefined;
+    return { day, message, first: Boolean(day) || !previous || previous.kind === "event" || previous.kind !== message.kind || previous.author.id !== message.author.id || Boolean(message.replyTo) || new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() > 5 * 60_000 };
+  }), [items]);
+  const fresh = openedAt.current ? rows.find(({ message }) => message.createdAt > openedAt.current! && message.author.id !== me && message.kind !== "event") : null, title = conversation?.title || page?.ticket?.contactName || "", takesFiles = !basic && !editing, visiting = Boolean(page?.visiting), ticket = page?.ticket || conversation?.ticket || null;
+  const toggleSide = (kind: "details" | "search" | "catchup") => setSide(side?.kind === kind ? null : { kind });
+  const context = { id, kind: page?.kind || conversation?.kind || "direct" as ChatKind, projectId: conversation?.space?.kind === "project" ? conversation.space.id : null, people: (conversation?.people || []) as Person[] };
+
+  return <section className="chat__room" data-drop={dropping || undefined} data-in-ticket={inTicket || undefined}
     onDragOver={(event) => { if (!takesFiles || !event.dataTransfer.types.includes("Files")) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDropping(true); }}
     onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
-    onDrop={(event) => { setDropping(false); if (!takesFiles || !event.dataTransfer.files.length) return; event.preventDefault(); addFiles(event.dataTransfer.files); }}>
-    <header className="chat__head">
+    onDrop={(event) => { setDropping(false); if (!takesFiles || !event.dataTransfer.files.length) return; event.preventDefault(); composer.current?.files([...event.dataTransfer.files]); }}>
+    {inTicket ? null : <header className="chat__head">
       {conversation ? <ConversationMark conversation={conversation} /> : null}
-      <div><h2>{conversation?.title || "Conversation"}</h2>{conversation?.kind === "group" ? <span>{conversation.people.length + 1} people</span> : basic ? <span>Text only</span> : null}</div>
+      <div><h2>{title || "Conversation"}</h2>{ticket ? <button type="button" className="chat__ticket" onClick={() => openTicket(ticket.id)} title="Open the ticket"><b>{ticket.code}</b>{ticket.statusLabel}<i>{ticket.assignee || "Nobody has it"}</i></button> : conversation?.kind === "group" || conversation?.kind === "space" ? <span>{conversation.count} people{page?.expireDays ? ` · messages last ${page.expireDays} days` : ""}{conversation.discord ? ` · #${conversation.discord.name}` : ""}</span> : basic ? <span>Text only</span> : page?.expireDays ? <span>Messages last {page.expireDays} days</span> : null}</div>
       {isMuted(conversation?.settings) ? <span className="chat__muted" title={`Muted until ${new Date(conversation!.settings.mutedUntil!).toLocaleString()}`}><ClusterIcon name="mute" /></span> : null}
-      <ContactsButton open={contacts.open} openId={contacts.id} onOpenChange={(open) => setContacts({ open, id: null })}
-        onSend={basic ? undefined : (contact) => { share([{ kind: "contact", id: contact.id, title: contact.name, detail: [contact.role, contact.company].filter(Boolean).join(" · ") || "Contact", projectId: null }]); backToMessage(); }} />
+      {external ? null : <><button type="button" className="chat__head-btn" aria-label="Catch up" aria-pressed={side?.kind === "catchup"} title="Catch up" onClick={() => toggleSide("catchup")}><ClusterIcon name="spark" /></button>
+        <button type="button" className="chat__head-btn" aria-label="Search" aria-pressed={side?.kind === "search"} title="Search" onClick={() => toggleSide("search")}><ClusterIcon name="search" /></button></>}
+      {external ? null : <ContactsButton open={contacts.open} openId={contacts.id} onOpenChange={(open) => setContacts({ open, id: null })} onSend={basic || outside ? undefined : (contact) => { composer.current?.share([{ kind: "contact", id: contact.id, title: contact.name, detail: [contact.role, contact.company].filter(Boolean).join(" · ") || "Contact", projectId: null }]); composer.current?.focus(); }} />}
       {conversation?.kind === "group" && !basic ? <button type="button" className="chat__head-btn" aria-label="Edit group" title="Name and icon" onClick={() => setEditingGroup(!editingGroup)}><ClusterIcon name="pen" /></button> : null}
-      {conversation ? <button type="button" className="chat__head-btn" aria-label="Conversation settings" aria-pressed={settingsOpen} title="Mute, receipts, typing" onClick={() => setSettingsOpen(!settingsOpen)}><ClusterIcon name="more" /></button> : null}
+      {external ? null : <button type="button" className="chat__head-btn" aria-label="Details" aria-pressed={side?.kind === "details"} title="People, pins and files" onClick={() => toggleSide("details")}><ClusterIcon name="info" /></button>}
+      {conversation?.member ? <button type="button" className="chat__head-btn" aria-label="Conversation settings" aria-pressed={settingsOpen} title="Mute, receipts, typing" onClick={() => setSettingsOpen(!settingsOpen)}><ClusterIcon name="more" /></button> : null}
       {actions}
-    </header>
+    </header>}
     {settingsOpen && conversation ? <ConversationSettings conversation={conversation} basic={basic} onChanged={onChanged} /> : null}
     {editingGroup && conversation ? <GroupEditor conversation={conversation} onDone={() => { setEditingGroup(false); onChanged(); }} /> : null}
-    <div className="chat__dm" ref={stream} onScroll={(event) => { const el = event.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-      {more ? <ClusterButton size="compact" variant="quiet" onClick={() => void older()}>Earlier messages</ClusterButton> : null}
-      {items === null ? <p className="chat__empty">{error || "Loading…"}</p> : !items.length ? <p className="chat__empty">Say hello.</p>
-        : rows.map(({ day, message, first }) => <Fragment key={message.id}>
-          {day ? <span className="chat__day">{day}</span> : null}
-          <article id={`chat-msg-${message.id}`} onContextMenu={(event) => { if (!message.pending && !message.deleted && !(event.target as HTMLElement).closest("a, img, video") && !String(window.getSelection() || "")) openClusterMenu(event, "Message", messageMenu(message)); }} className="chat__bubble" data-important={message.priority === "high" && !message.deleted ? "" : undefined} data-first={first ? "" : undefined} data-pending={message.pending ? "" : undefined} data-mine={message.author.id === me ? "" : undefined}>
-            <Avatar person={message.author} />
-            <div className="chat__bubble-main">
-              {first ? <header>{message.author.id === me ? null : <strong>{message.author.name}</strong>}<time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()}>{clock(message.createdAt)}</time></header> : null}
-              {message.priority === "high" && !message.deleted ? <span className="chat__important"><ClusterIcon name="warning" />Important</span> : null}
-              {message.replyTo ? <button type="button" className="chat__quote" onClick={() => jumpTo(message.replyTo!.id)}><ClusterIcon name="undo" /><strong>{message.replyTo.author}</strong><span>{message.replyTo.deleted ? "Deleted message" : message.replyTo.body || "Attachment"}</span></button> : null}
-              {message.deleted ? <div className="chat__md chat__deleted">Message deleted</div> : message.body ? <Body text={message.body} /> : null}
-              {message.attachments.length ? <div className="chat__media">{message.attachments.map((file) => file.type.startsWith("video/")
-                ? <video key={file.id} src={`${API_URL}${file.url}`} controls preload="metadata" />
-                : <a key={file.id} href={`${API_URL}${file.url}`} target="_blank" rel="noreferrer"><img src={`${API_URL}${file.url}`} alt={file.name} loading="lazy" /></a>)}</div> : null}
-              {message.objects.length ? <div className="chat__library">{message.objects.map((item) => <button key={objectKey(item)} type="button" data-kind={item.kind} onClick={() => item.kind === "contact" ? setContacts({ open: true, id: item.id }) : openObject(item)}>
-                {item.kind === "user" && item.avatarUrl ? <img src={`${API_URL}${item.avatarUrl}`} alt="" /> : <ClusterIcon name={iconFor(item)} />}<span><strong>{item.title}</strong><small>{item.detail}</small></span><ClusterIcon name="chevron-right" /></button>)}</div> : null}
-              {message.waiting ? <small className="chat__note"><ClusterIcon name="clock" /> Sends when you're back online</small> : null}
-              {message.pendingAttachments ? <small className="chat__note">Uploading {message.pendingAttachments} file{message.pendingAttachments === 1 ? "" : "s"}…</small> : null}
-              {message.editedAt && !message.deleted ? <small className="chat__note">Edited</small> : null}
-              {message.reactions.length ? <div className="chat__reactions">{message.reactions.map((reaction) => <button key={reaction.emoji} type="button" aria-pressed={reaction.mine} title={reaction.names.join(", ")} onClick={() => react(message, reaction.emoji)}>{reaction.emoji}<span>{reaction.count}</span></button>)}</div> : null}
-              {picking === message.id ? <div className="chat__quick" role="menu">{QUICK.map((emoji) => <button key={emoji} type="button" role="menuitem" onClick={() => react(message, emoji)}>{emoji}</button>)}<button ref={moreEmoji} type="button" role="menuitem" aria-label="Any emoji" title="Any emoji" onClick={() => setAnyEmoji(message.id)}><ClusterIcon name="plus" /></button></div> : null}
-              {anyEmoji === message.id ? <EmojiPicker open anchorRef={moreEmoji} onClose={() => { setAnyEmoji(null); setPicking(null); }} onPick={(emoji) => react(message, emoji)} /> : null}
-            </div>
-            {!message.pending && !message.deleted ? <div className="chat__actions">
-              {!basic ? <button type="button" aria-label="React" title="React" onClick={() => setPicking(picking === message.id ? null : message.id)}><ClusterIcon name="spark" /></button> : null}
-              {!basic ? <button type="button" aria-label="Reply" title="Reply" onClick={() => { setReplying(message); setEditing(null); box.current?.focus(); }}><ClusterIcon name="undo" /></button> : null}
-              {message.author.id === me && message.body ? <button type="button" aria-label="Edit" title="Edit" onClick={() => startEdit(message)}><ClusterIcon name="pen" /></button> : null}
-              {message.author.id === me ? <button type="button" aria-label="Delete" title="Delete" onClick={() => remove(message)}><ClusterIcon name="trash" /></button> : null}
-            </div> : null}
-          </article>
-          {mine && message.id === mine.id && readers.length ? <small className="chat__seen">{conversation?.kind === "group" ? `Seen by ${readers.map((entry) => entry.name).join(", ")}` : "Seen"}</small> : null}
-        </Fragment>)}
-    </div>
-    <div className="chat__typing" aria-live="polite">{typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : ""}</div>
-    <form className="chat__send" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      {replying || editing ? <div className="chat__context"><ClusterIcon name={editing ? "pen" : "undo"} /><span>{editing ? "Editing" : <>Replying to <strong>{replying!.author.name}</strong></>}</span><button type="button" aria-label="Cancel" onClick={cancel}><ClusterIcon name="close" /></button></div> : null}
-      {browsing ? <ItemPicker multiple max={MAX_FILES - shared.length} title="Share from Cluster" action="Add" added={shared} onClose={() => setBrowsing(false)}
-        onChoose={(items) => { share(items.map(({ kind, id: itemId, title, detail, projectId, avatarUrl }) => ({ kind, id: itemId, title, detail, projectId, avatarUrl }))); setBrowsing(false); backToMessage(); }} /> : null}
-      {shared.length ? <div className="chat__files">{shared.map((item) => <span key={objectKey(item)}><ClusterIcon name={iconFor(item)} />{item.title}<button type="button" aria-label={`Remove ${item.title}`} onClick={() => setShared(shared.filter((entry) => objectKey(entry) !== objectKey(item)))}><ClusterIcon name="close" /></button></span>)}</div> : null}
-      {files.length ? <div className="chat__files">{files.map((file, index) => <span key={`${file.name}-${index}`}><ClusterIcon name={file.type.startsWith("video/") ? "video" : "image"} />{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}</div> : null}
-      <div className="chat__send-row">
-        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Attach pictures or videos" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button> : null}
-        {!editing && !basic ? <button type="button" className="chat__attach chat__flag" aria-label="Mark important" title="Important: notifies everyone, even if they muted this chat" aria-pressed={important} onClick={() => setImportant(!important)}><ClusterIcon name="warning" /></button> : null}
-        {!basic && !editing ? <button type="button" className="chat__attach" aria-label="Share a project, board, card, file, person or contact" title="Share from Cluster" aria-pressed={browsing} onClick={() => setBrowsing(!browsing)}><ClusterIcon name="link" /></button> : null}
-        <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(event) => addFiles(event.target.files)} />
-        <textarea ref={box} rows={1} value={draft} placeholder={`Message ${conversation?.title || ""}`.trim()} aria-label="Message" maxLength={8000}
-          onChange={(event) => { setDraft(event.target.value); noteTyping(); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px`; }}
-          onPaste={(event) => { if (!basic && event.clipboardData.files.length) { event.preventDefault(); addFiles(event.clipboardData.files); } }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && (editing || replying)) { event.preventDefault(); cancel(); }
-            if (event.key === "ArrowUp" && !draft && mine) { event.preventDefault(); startEdit(mine); }
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
-          }} />
-        <ClusterButton type="submit" variant="primary" size="compact" disabled={!draft.trim() && !files.length && !shared.length} aria-label={editing ? "Save" : "Send"}><ClusterIcon name={editing ? "check" : "forward"} /></ClusterButton>
+    <div className="chat__body"><div className="chat__main">
+      {page?.note && !inTicket ? <button type="button" className="chat__topnote" onClick={() => setSide({ kind: "details" })}><ClusterIcon name="sticky" /><span>{page.note.split("\n")[0]}</span></button> : null}
+      <div className="chat__dm" ref={stream} onScroll={(event) => { const el = event.currentTarget; stick.current = !newer && el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+        {page?.more ? <ClusterButton size="compact" variant="quiet" onClick={() => void more("before")}>Earlier messages</ClusterButton> : null}
+        {items === null ? <p className="chat__empty">{error || "Loading…"}</p> : !items.length ? <p className="chat__empty">{outside ? "Nothing said yet." : "Say hello."}</p>
+          : rows.map(({ day, message, first }) => <Fragment key={message.id}>
+            {day ? <span className="chat__day">{day}</span> : null}{fresh?.message.id === message.id ? <span className="chat__new-line">New</span> : null}
+            <div className="chat__row" data-flash={flash === message.id || undefined}><MessageView message={message} me={me} first={first} basic={basic} on={on} /></div>
+            {mine && message.id === mine.id && readers.length ? <small className="chat__seen">{conversation?.kind === "direct" ? "Seen" : `Seen by ${readers.length > 4 ? `${readers.length} people` : readers.map((entry) => entry.name).join(", ")}`}</small> : null}
+          </Fragment>)}
+        {newer ? <ClusterButton size="compact" variant="quiet" onClick={() => void more("after")}>Later messages</ClusterButton> : null}
       </div>
-      {error ? <span className="chat__error" role="alert">{error}</span> : null}
-    </form>
+      {newer ? <button type="button" className="chat__latest" onClick={() => { stick.current = true; void load(); }}><ClusterIcon name="chevron-down" />Latest</button> : null}
+      <div className="chat__typing" aria-live="polite">{typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : ""}</div>
+      {error && items ? <p className="chat__error chat__error--row" role="alert">{error}<button type="button" aria-label="Dismiss" onClick={() => setError("")}><ClusterIcon name="close" /></button></p> : null}
+      {visiting ? <p className="chat__visiting"><ClusterIcon name="info" />You're looking in as the owner. Everyone here was told.</p>
+        : <ChatComposer title={title} basic={basic} outside={outside} replying={replying} editing={editing} handle={composer} onCancel={() => { setEditing(null); setReplying(null); }} onTyping={noteTyping} onSend={(outgoing) => send(outgoing)}
+          onEdit={(message, body) => api(`/api/chat/messages/${message.id}`, { method: "PATCH", body: JSON.stringify({ body }) }).then(() => undefined)} onMake={(kind, text) => setMake({ kind, text })} onEditLast={() => { if (mine?.body) on.edit(mine); }} />}
+    </div>
+    {side?.kind === "details" ? <ChatPanel id={id} me={me} onClose={() => setSide(null)} onJump={(messageId) => void goTo(messageId)} onChanged={onChanged} /> : null}
+    {side?.kind === "search" ? <SearchPanel conversationId={id} onClose={() => setSide(null)} onOpen={(found) => void goTo(found.id)} /> : null}
+    {side?.kind === "catchup" ? <CatchUpPanel id={id} since={openedAt.current} onClose={() => setSide(null)} onJump={(messageId) => void goTo(messageId)} /> : null}
+    {side?.kind === "thread" ? <Thread key={side.message.id} root={side.message} me={me} on={on} onClose={() => setSide(null)} onSend={(outgoing) => post(outgoing, { threadId: side.message.id })} onMake={(kind, text) => setMake({ kind, text })} /> : null}</div>
+    {make ? <MakeDialog kind={make.kind} text={make.text} message={make.message} conversation={context} onSend={(outgoing, replyTo) => send(outgoing, replyTo || null)} onClose={() => setMake(null)} /> : null}
   </section>;
 }
 
+/** The replies under one message. */
+function Thread({ root, me, on, onClose, onSend, onMake }: { root: Message; me: string; on: MessageHandlers; onClose: () => void; onSend: (outgoing: Outgoing) => Promise<unknown>; onMake: (kind: MakeKind, text: string) => void }) {
+  const [items, setItems] = useState<Message[]>([root]), [editing, setEditing] = useState<Message | null>(null), end = useRef<HTMLDivElement | null>(null);
+  // The same menu, but an edit happens in this box.
+  const here = useMemo<MessageHandlers>(() => ({ ...on, reply: undefined, thread: undefined, edit: setEditing, menu: (message) => on.menu(message).filter((item) => item.id !== "reply").map((item) => item.id === "edit" ? { ...item, onSelect: () => setEditing(message) } as ClusterActionMenuItem : item) }), [on]);
+  const load = () => api<{ messages: Message[] }>(`/api/chat/conversations/${root.conversationId}/messages?thread=${root.id}`).then((value) => setItems(value.messages)).catch(() => undefined);
+  useEffect(() => { void load(); }, [root.id]);
+  useLiveEvent(["chat"], (_type, payload) => { const message = payload?.message as Message | undefined; if (message && (message.threadId === root.id || message.id === root.id)) void load(); });
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [items.length]);
+  return <aside className="chat__side chat__side--thread" aria-label="Thread"><SideHead title="Thread" onClose={onClose} />
+    <div className="chat__dm">{items.map((message, index) => <Fragment key={message.id}><MessageView message={{ ...message, thread: null, kind: message.kind === "checkin" ? "message" : message.kind }} me={me} first basic={false} on={here} />{index === 0 && items.length > 1 ? <span className="chat__day">{items.length - 1} {items.length === 2 ? "reply" : "replies"}</span> : null}</Fragment>)}<div ref={end} /></div>
+    <ChatComposer title="" thread basic={false} replying={null} editing={editing} onCancel={() => setEditing(null)} onTyping={() => undefined} onSend={onSend} onEdit={(message, body) => api(`/api/chat/messages/${message.id}`, { method: "PATCH", body: JSON.stringify({ body }) }).then(() => load()).then(() => undefined)} onMake={onMake} onEditLast={() => { const last = [...items].reverse().find((entry) => entry.author.id === me && entry.body); if (last) setEditing(last); }} />
+  </aside>;
+}
 export const MUTE_FOR: Array<[string, number | null]> = [["1 hour", 1], ["8 hours", 8], ["1 day", 24], ["1 week", 168], ["Until I unmute", null]];
 const choice = (value: boolean | null) => value === null ? "default" : value ? "on" : "off";
 
@@ -447,19 +304,19 @@ export function NewConversation({ onStarted }: { onStarted: (id: string) => void
   </section>;
 }
 
-/** Whether others see that you've read their messages or are typing. */
+const PRIVACY = [["userChatReadReceipts", "Read receipts", "Let people see when you've read their messages", true], ["userChatTyping", "Typing indicator", "Let people see when you're typing", true], ["userChatPrivateNotifications", "Hide text in notifications", "They only say who wrote and where", false]] as const;
+/** What others see of you, and what your notifications give away. */
 export function ChatPrivacy({ onClose }: { onClose: () => void }) {
-  const [prefs, setPrefs] = useState<{ receipts: boolean; typing: boolean } | null>(null);
-  useEffect(() => {
-    void api<{ preferences: Record<string, unknown> }>("/api/me/preferences").then((value) => setPrefs({ receipts: value.preferences.userChatReadReceipts !== false, typing: value.preferences.userChatTyping !== false })).catch(() => setPrefs({ receipts: true, typing: true }));
-  }, []);
-  async function set(key: "receipts" | "typing", value: boolean) {
-    setPrefs((current) => current ? { ...current, [key]: value } : current);
-    await api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ preferences: key === "receipts" ? { userChatReadReceipts: value } : { userChatTyping: value } }) }).catch(() => setPrefs((current) => current ? { ...current, [key]: !value } : current));
+  const [prefs, setPrefs] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => { void api<{ preferences: Record<string, unknown> }>("/api/me/preferences").then((value) => setPrefs(value.preferences)).catch(() => setPrefs({})); }, []);
+  async function set(key: string, value: boolean) {
+    const before = prefs;
+    setPrefs({ ...prefs, [key]: value });
+    await api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ preferences: { [key]: value } }) }).catch(() => setPrefs(before));
   }
   return <div className="chat__privacy" role="dialog" aria-label="Chat privacy">
-    <ClusterToggle checked={prefs?.receipts ?? true} disabled={!prefs} onCheckedChange={(value) => void set("receipts", value)} label="Read receipts" description="Let people see when you've read their messages" />
-    <ClusterToggle checked={prefs?.typing ?? true} disabled={!prefs} onCheckedChange={(value) => void set("typing", value)} label="Typing indicator" description="Let people see when you're typing" />
+    {PRIVACY.map(([key, label, description, normal]) => <ClusterToggle key={key} checked={normal ? prefs?.[key] !== false : prefs?.[key] === true} disabled={!prefs} onCheckedChange={(value) => void set(key, value)} label={label} description={description} />)}
     <ClusterButton size="compact" variant="quiet" onClick={onClose}>Done</ClusterButton>
   </div>;
 }
+

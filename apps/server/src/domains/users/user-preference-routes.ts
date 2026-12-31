@@ -2,7 +2,7 @@ import { normalizeLoginEmail, normalizePhoneLookup } from "@cluster/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { CLOCK_FORMATS, CLUSTER_CREATE_MODE_IDS, CLUSTER_NOTIFICATION_GROUPS, WEEK_START_PREFERENCES, type ClusterCreateMode } from "@cluster/shared";
+import { CLOCK_FORMATS, CLUSTER_CREATE_MODE_IDS, CLUSTER_NOTIFICATION_GROUPS, CLUSTER_TICKET_INBOXES, WEEK_START_PREFERENCES, normalizeTicketInboxSubscriptions, type ClusterCreateMode } from "@cluster/shared";
 import { expertiseSchema, normalizeExpertise, parseJsonRecord as parsePeopleJsonRecord, profileFieldDefinitionsSchema, validateCustomProfileFields, workingHoursSchema } from "./people-profile-contract.js";
 import { PeopleGovernanceError, lockPeopleProfile } from "./people-governance.js";
 import { nextVerificationGeneration, revokeUserSecurityVerifications } from "../../core/security-verification.js";
@@ -72,6 +72,7 @@ const userPreferenceSchema = z
     userAutoSaveDrafts: z.boolean().optional(),
     userChatReadReceipts: z.boolean().optional(),
     userChatTyping: z.boolean().optional(),
+    userChatPrivateNotifications: z.boolean().optional(),
     userChatPriorityPeople: z.array(z.string().min(1).max(200)).max(200).optional(),
     userCalendarDefaultView: z
       .enum(["day", "week", "month", "agenda"])
@@ -127,7 +128,7 @@ const userPreferenceSchema = z
       .optional(),
     // Ticket inboxes to hear about new tickets from, set from Tickets.
     // The same list as CLUSTER_TICKET_INBOXES in @cluster/shared.
-    ticketInboxSubscriptions: z.array(z.enum(["all", "players", "clients", "applications"])).max(4).optional(),
+    ticketInboxSubscriptions: z.array(z.enum(["all", ...CLUSTER_TICKET_INBOXES])).max(CLUSTER_TICKET_INBOXES.length).optional(),
     // Retired; accepted from older apps, then dropped on save.
     notificationToolModes: z
       .record(z.enum(["project", "boards", "whiteboards", "review", "builds", "qa", "tickets", "scheduler", "calendar", "timeline", "library", "people", "automation", "system"]), z.enum(["all", "important", "off"]))
@@ -273,9 +274,7 @@ export function registerUserPreferenceRoutes(deps: RouteDependencies) {
     }
     if (body.preferences?.notificationsPausedUntil === null) delete preferences.notificationsPausedUntil;
     if (body.preferences?.ticketInboxSubscriptions) {
-      // "all" stands alone; otherwise each inbox once, in order.
-      const chosen = body.preferences.ticketInboxSubscriptions;
-      const subscriptions = chosen.includes("all") ? ["all"] : (["players", "clients", "applications"] as const).filter((inbox) => chosen.includes(inbox));
+      const subscriptions = normalizeTicketInboxSubscriptions(body.preferences.ticketInboxSubscriptions);
       if (subscriptions.length) preferences.ticketInboxSubscriptions = subscriptions;
       else delete preferences.ticketInboxSubscriptions;
     }

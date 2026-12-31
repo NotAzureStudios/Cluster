@@ -1,90 +1,125 @@
-// Chat messages, the ticket inbox and the portal request forms.
+// Messages: what's encrypted, who's in a chat, polls, check-ins, and what may be sent.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-const policy = await import("../../apps/server/src/domains/access/request-policy.ts");
-const { liveEvents } = await import("../../apps/server/src/core/live-events.ts");
-const chatRoutes = read("../../apps/server/src/domains/chat/chat-routes.ts");
-const ticketRoutes = read("../../apps/server/src/domains/portal/portal-requests-routes.ts");
-const stream = read("../../apps/server/src/domains/notifications/notification-routes.ts");
-const migration = read("../../apps/server/prisma/migrations/20261210060000_chat_and_tickets/migration.sql");
-const publicMigration = read("../../apps/server/prisma/migrations/20261210090000_public_projects/migration.sql");
-const projectRoutes = read("../../apps/server/src/domains/projects/project-routes.ts");
-const chunked = read("../../apps/server/src/core/chunked-attachments.ts");
-const chatUi = read("../../packages/renderer/src/features/chat/ChatConversation.tsx");
-const boundary = read("../../apps/server/src/domains/portal/portal-boundary.ts");
-const chatMigration = read("../../apps/server/prisma/migrations/20261210120000_chat_round_one/migration.sql");
-const objectsMigration = read("../../apps/server/prisma/migrations/20261210170000_chat_objects/migration.sql");
-const chatObjects = read("../../apps/server/src/domains/chat/chat-objects.ts");
-const storage = read("../../apps/server/src/core/storage-migrations.ts");
-const sidebar = read("../../packages/renderer/src/features/application/modules/ApplicationSidebar.tsx");
-const chatPage = read("../../packages/renderer/src/features/chat/ChatPage.tsx");
-const form = read("../../packages/renderer/src/features/portal/PortalRequestForm.tsx");
-const player = read("../../packages/renderer/src/features/portal/PlayerPortal.tsx");
-const portalCss = read("../../packages/renderer/src/features/portal/portal.css");
-
+const folder = mkdtempSync(path.join(os.tmpdir(), "cluster-chat-"));
+process.env.CLUSTER_SECRET_KEY ||= "a-test-key-for-messages-that-is-long-enough";
+const require = createRequire(import.meta.url), server = (file) => require(`../../apps/server/dist/${file}`);
+const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 let passed = 0;
-const check = (name, condition) => { assert.ok(condition, name); passed += 1; console.log(`PASS ${name}`); };
+const check = async (name, run) => { await run(); passed += 1; console.log(`PASS ${name}`); };
 
-check("players may upload attachments to their own request without signing in",
-  policy.isPublicRequest("/api/portal/public/requests/ABCD-1234/attachments/abc123", "PUT")
-  && !policy.isPublicRequest("/api/portal/public/requests/ABCD-1234", "PUT")
-  && !policy.isPublicRequest("/api/portal/public/requests/ABCD-1234/attachments/abc/extra", "PUT")
-  && !policy.isPublicRequest("/api/portal/public/requests/ABCD-1234/attachments/abc123", "DELETE"));
-check("chat and the ticket inbox need a session", !policy.isPublicRequest("/api/chat/summary") && !policy.isPublicRequest("/api/studio/tickets/summary"));
+const { sealText, openText, isSealedText } = server("core/sealed-text.js");
+const { sealFile, openSealedFile } = server("core/sealed-files.js");
+const { nextCheckIn, checkInSchema, readCheckIn, isMuted } = server("domains/chat/chat-send.js");
+const { readSpaceKey } = server("domains/chat/chat-core.js");
+const { chatObjectsSchema, parseChatObjects, CHAT_OBJECT_KINDS } = server("domains/chat/chat-objects.js");
+const { attachmentsSchema } = server("core/chunked-attachments.js");
+const policy = server("domains/access/request-policy.js");
+const { liveEvents } = server("core/live-events.js");
+const { looksLikeSecret } = await import("../../packages/renderer/src/core/secret-catcher.ts");
 
-const seen = [];
-const stop = liveEvents.subscribe("user-a", (type, payload) => seen.push({ type, payload }));
-liveEvents.publish(["user-a", "user-b"], "chat", { kind: "message" });
-liveEvents.publish(["user-b"], "chat", { kind: "message" });
-liveEvents.broadcast("tickets", { id: "t1" });
-stop();
-liveEvents.publish(["user-a"], "chat", { kind: "late" });
-check("live events reach only their recipients, and broadcasts reach everyone", seen.length === 2 && seen[0].type === "chat" && seen[1].type === "tickets");
-check("the notification stream carries chat and ticket events", /liveEvents\.subscribe/.test(stream) && stream.includes("chat") && stream.includes("tickets"));
+await check("messages are encrypted, and two alike don't look alike", () => {
+  const one = sealText("Meet at ten"), two = sealText("Meet at ten");
+  assert.ok(isSealedText(one) && one !== two && !one.includes("Meet"));
+  assert.equal(openText(one), "Meet at ten");
+  assert.equal(openText(two), "Meet at ten");
+});
+await check("messages from before still read, and an empty one stays empty", () => {
+  assert.equal(openText("From last year"), "From last year");
+  assert.equal(sealText(""), "");
+  assert.equal(openText(null), "");
+});
+await check("a message that pastes encrypted text stays that text", () => {
+  const pasted = sealText("inner");
+  assert.equal(openText(sealText(pasted)), pasted);
+});
+await check("a message with a broken seal says why instead of failing", () => {
+  const value = sealText("hello");
+  assert.match(openText(`${value.slice(0, -6)}AAAAAA`), /recovery key/);
+});
 
-check("chat and ticket tables exist", true
-  && /CREATE TABLE "ChatConversation"/.test(migration) && /CREATE TABLE "PortalRequestAttachment"/.test(migration) && /"assigneeUserId"/.test(migration));
-check("chat refuses portal accounts and dedupes direct conversations", chatRoutes.includes("isExternalAccount(user)") && chatRoutes.includes("directKey") && chatRoutes.includes('"/api/chat/people"'));
-check("new messages go live to the conversation", /liveEvents\.publish\([^)]*"chat"/.test(chatRoutes));
-check("ticket visibility covers assignee, teams, departments and unrouted", /export function ticketVisibilityWhere/.test(ticketRoutes)
-  && ticketRoutes.includes("assigneeUserId") && ticketRoutes.includes("teamId") && ticketRoutes.includes("departmentId"));
-check("attachments are sniffed, size-capped and Range-served, for tickets and chat", /sniff/i.test(chunked) && /Content-Range/i.test(chunked) && ticketRoutes.includes("receiveAttachmentChunk") && chatRoutes.includes("receiveAttachmentChunk"));
-check("bug reports route to the project's team", /projectId/.test(ticketRoutes) && /studioTeam/.test(ticketRoutes));
-check("the old portal request room is gone", !ticketRoutes.includes("/api/studio/portal-requests") && !chatPage.includes("PortalRequestsRoom"));
+const collect = async (stream) => { const parts = []; for await (const part of stream) parts.push(part); return Buffer.concat(parts); };
+await check("files are encrypted on disk and can be read from any point", async () => {
+  const plain = randomBytes(300_007), input = path.join(folder, "in"), output = path.join(folder, "out");
+  writeFileSync(input, plain);
+  await sealFile("file-1", input, output);
+  const sealed = readFileSync(output);
+  assert.ok(!sealed.includes(plain.subarray(0, 32)));
+  for (const [start, end] of [[0, plain.length - 1], [0, 0], [15, 16], [17, 4096], [200_001, 300_006]]) assert.deepEqual(await collect(await openSealedFile("file-1", output, { start, end })), plain.subarray(start, end + 1));
+  assert.notDeepEqual(await collect(await openSealedFile("file-2", output, { start: 0, end: 63 })), plain.subarray(0, 64));
+});
 
-const topBar = read("../../packages/renderer/src/features/application/modules/ApplicationProjectTabs.tsx");
-check("the sidebar badges Chat and the top bar Tickets", /badge=\{chatUnread/.test(sidebar) && /cl-tb-badge \$\{ticketsWaiting/.test(topBar) && topBar.includes("/api/studio/tickets/summary") && sidebar.includes("/api/chat/summary"));
-check("one composer covers each kind, asking for what it needs", form.includes("export function PortalComposer") && form.includes("Platform") && form.includes("Topic") && form.includes("FEEDBACK_TYPES") && /needsProject/.test(form));
-check("portal uploads go in chunks", /uploadPortalAttachments/.test(form) && /octet-stream/.test(form));
-check("the portal keeps no filler hero", !player.includes("How can we help") && !portalCss.includes(".pp__hero"));
-check("the portal follows the studio's primary colour", /--portal-accent:\s*var\(--accent\)/.test(portalCss));
+await check("a check-in asks at that time where it was set up, on its days", () => {
+  const weekdays = { question: "What's next?", days: [1, 2, 3, 4, 5], time: "09:30", tz: "America/New_York" };
+  assert.equal(nextCheckIn(weekdays, new Date("2027-01-01T15:00:00Z")).toISOString(), "2027-01-04T14:30:00.000Z");
+  assert.equal(nextCheckIn(weekdays, new Date("2027-01-04T14:30:00Z")).toISOString(), "2027-01-05T14:30:00.000Z");
+});
+await check("a check-in keeps its hour when the clocks change", () => {
+  const sunday = { question: "Weekly look back", days: [0], time: "09:00", tz: "America/New_York" };
+  assert.equal(nextCheckIn(sunday, new Date("2027-03-08T00:00:00Z")).toISOString(), "2027-03-14T13:00:00.000Z");
+  assert.equal(nextCheckIn(sunday, new Date("2027-03-01T00:00:00Z")).toISOString(), "2027-03-07T14:00:00.000Z");
+});
+await check("a check-in far ahead of UTC lands on the right day", () => {
+  assert.equal(nextCheckIn({ question: "Standup", days: [1], time: "08:00", tz: "Pacific/Auckland" }, new Date("2027-01-02T00:00:00Z")).toISOString(), "2027-01-03T19:00:00.000Z");
+});
+await check("a check-in needs a real time zone and at least a day", () => {
+  assert.ok(!checkInSchema.safeParse({ question: "Hello?", days: [1], time: "09:00", tz: "Moon/Base" }).success);
+  assert.ok(!checkInSchema.safeParse({ question: "Hello?", days: [], time: "09:00", tz: "UTC" }).success);
+  assert.equal(readCheckIn("not json"), null);
+});
 
-check("public projects are settable on create and edit",  /"isPublic" BOOLEAN NOT NULL DEFAULT false/.test(publicMigration) && (projectRoutes.match(/isPublic: z\.boolean\(\)/g) || []).length === 2);
-check("the portal lists public projects and archives the archived ones", /isPublic: true, archived/.test(ticketRoutes) && ticketRoutes.includes("playerProjects(true)") && player.includes("<h2>Archive</h2>"));
-check("chat tables for reactions, attachments and Library items exist", /CREATE TABLE "ChatReaction"/.test(chatMigration) && /CREATE TABLE "ChatAttachment"/.test(chatMigration) && /"libraryItemIds"/.test(chatMigration));
-check("read receipts and typing respect each person's choice", chatRoutes.includes("userChatReadReceipts !== false") && chatRoutes.includes("userChatTyping !== false") && /sharesReceipts\(user, own\)/.test(chatRoutes) && /sharesTyping\(user, own\)/.test(chatRoutes));
-check("conversations with clients and contractors stay text only", /conversation\.basic && \(body\.attachments\.length \|\| body\.replyToId \|\| objects\.length\)/.test(chatRoutes) && /CHAT = \[/.test(boundary));
-check("shared objects must be ones the sender can open", /canShareChatObject\(\{ prisma, authorization, canViewLibraryItem, canSeeContact: /.test(chatRoutes) && /canViewLibraryItem\(request, ref\.id\)/.test(chatObjects) && /requestCanTarget\(request, "card"/.test(chatObjects));
-check("messages carry projects, boards, cards, whiteboards, Library items, packets and people", /CHAT_OBJECT_KINDS = \["project", "board", "card", "whiteboard", "library", "packet", "user", "contact"\]/.test(chatObjects) && /\.max\(10\)/.test(chatObjects));
-check("existing Library shares become objects", /RENAME COLUMN "libraryItemIds" TO "objects"/.test(objectsMigration) && /'kind', 'library'/.test(objectsMigration));
-check("shared objects open where they live", chatUi.includes("<ItemPicker ") && chatUi.includes("clusterResourceNavigation") && chatUi.includes("/api/chat/people"));
-check("mentions and replies reach the Inbox and open the conversation", chatRoutes.includes('entityType: "chat_conversation"') && chatUi.includes("ChatPrivacy") && chatUi.includes("<ItemPicker "));
-const settingsMigration = read("../../apps/server/prisma/migrations/20261210150000_chat_settings/migration.sql");
-check("per-chat receipts, typing and mute have a migration", /"mutedUntil"/.test(settingsMigration) && /"priority"/.test(settingsMigration));
-check("a per-chat choice overrides the Chat setting", chatRoutes.includes("entry?.readReceipts ??") && chatRoutes.includes("entry?.typing ??"));
-check("muted chats only count important messages and priority people", /FILTER \(WHERE m\."priority" = 'high' OR m\."authorId" = ANY/.test(chatRoutes));
-check("important messages notify everyone in the conversation", /if \(important\) for \(const entry of others\)/.test(chatRoutes));
-check("your own messages sit on the right", /\.chat__bubble\[data-mine\] \.chat__bubble-main \{ justify-items: end; \}/.test(read("../../packages/renderer/src/features/chat/chat.css")));
+await check("a chat belongs to a project, a team or a department", () => {
+  assert.deepEqual(readSpaceKey("project:p1"), { kind: "project", id: "p1" });
+  assert.deepEqual(readSpaceKey("department:d:1"), { kind: "department", id: "d:1" });
+  assert.equal(readSpaceKey("user:u1"), null);
+  assert.equal(readSpaceKey(null), null);
+});
+await check("mute ends by itself", () => {
+  assert.ok(isMuted({ mutedUntil: new Date(Date.now() + 60_000) }));
+  assert.ok(!isMuted({ mutedUntil: new Date(Date.now() - 60_000) }) && !isMuted(null));
+});
+await check("up to ten things from Cluster go with a message", () => {
+  assert.ok(CHAT_OBJECT_KINDS.includes("ticket") && CHAT_OBJECT_KINDS.includes("build"));
+  assert.ok(chatObjectsSchema.safeParse(Array.from({ length: 10 }, (_, id) => ({ kind: "card", id: `c${id}` }))).success);
+  assert.ok(!chatObjectsSchema.safeParse(Array.from({ length: 11 }, (_, id) => ({ kind: "card", id: `c${id}` }))).success);
+  assert.ok(!chatObjectsSchema.safeParse([{ kind: "vault", id: "v" }]).success);
+  assert.deepEqual(parseChatObjects({ objects: "broken" }), []);
+});
+await check("pictures, videos and PDFs can be sent; people outside have smaller limits", () => {
+  const ok = (type, size, outside) => attachmentsSchema(6, { outside }).safeParse([{ name: "file", type, size }]).success;
+  assert.ok(ok("image/png", 1e6) && ok("application/pdf", 1e6) && ok("video/mp4", 200e6));
+  assert.ok(!ok("application/zip", 10) && !ok("image/svg+xml", 10) && !ok("text/html", 10));
+  assert.ok(!ok("video/mp4", 299e6, true) && ok("video/mp4", 5e6, true));
+});
+await check("chat and tickets need a session", () => {
+  for (const url of ["/api/chat/summary", "/api/studio/tickets/summary", "/api/chat/attachments/a", "/api/chat/oversight"]) assert.ok(!policy.isPublicRequest(url));
+});
+await check("live events reach only their people, and broadcasts reach everyone", () => {
+  const seen = [], stop = liveEvents.subscribe("user-a", (type) => seen.push(type));
+  liveEvents.publish(["user-a", "user-b"], "chat", { kind: "message" });
+  liveEvents.publish(["user-b"], "chat", { kind: "message" });
+  liveEvents.broadcast("tickets", { id: "t1" });
+  stop();
+  liveEvents.publish(["user-a"], "chat", { kind: "late" });
+  assert.deepEqual(seen, ["chat", "tickets"]);
+});
+await check("passwords and keys are caught before they're sent", () => {
+  for (const text of ["password: Hunter2!", "the pin is 4821", "api key = a8f9-22bb", `ghp_${"a1".repeat(18)}`, "AKIAABCDEFGHIJKLMNOP", "-----BEGIN RSA PRIVATE KEY-----"]) assert.ok(looksLikeSecret(text), text);
+});
+await check("talking about passwords isn't one", () => {
+  for (const text of ["the password is wrong", "Did you reset the login?", "pin: https://example.com/board", "Can you pass me the scissors", "Token economy looks good"]) assert.ok(!looksLikeSecret(text), text);
+});
 
-// Found in the pre-release bug hunt.
-const { attachmentsSchema } = await import("../../apps/server/src/core/chunked-attachments.ts");
-check("attachment names in any script or emoji download (headers are Latin-1)", /filename\*=UTF-8''\$\{encodeURIComponent\(attachment\.fileName\)\}/.test(chunked) && /replace\(\/\[\^\\x20-\\x7e\]\+\/g, "_"\)/.test(chunked));
-check("anonymous player tickets carry at most 300 MB of attachments", !attachmentsSchema(6, 300 * 1024 * 1024).safeParse([{ name: "a.mp4", type: "video/mp4", size: 200e6 }, { name: "b.mp4", type: "video/mp4", size: 200e6 }]).success && attachmentsSchema(6, 300 * 1024 * 1024).safeParse([{ name: "a.mp4", type: "video/mp4", size: 200e6 }]).success && /attachments: publicAttachmentsSchema/.test(ticketRoutes));
-const emoji = new RegExp(chatRoutes.match(/const EMOJI = \/(.+)\/u;/)[1], "u");
-check("reactions are emoji, not digits or #", emoji.test("👍") && emoji.test("🇺🇸") && emoji.test("1️⃣") && emoji.test("👍🏽") && !emoji.test("123") && !emoji.test("#"));
-check("only studio members mark a message important", /body\.priority === "high" && isExternalAccount\(user\)/.test(chatRoutes) && /\{!editing && !basic \? <button type="button" className="chat__attach chat__flag"/.test(chatUi));
-check("a project archived since the caller listed it doesn't fail a cross-project read", /const projectIds: string\[\] = requested\.filter/.test(read("../../apps/server/src/domains/projects/project-workflow-routes.ts")));
-check("message actions sit over the bubble's own edge", /\.chat__bubble\[data-mine\] \.chat__actions \{ left: auto; right: 8px; \}/.test(read("../../packages/renderer/src/features/chat/chat.css")));
-console.log(`\n${passed} chat and ticket inbox checks passed.`);
+const routes = read("apps/server/src/domains/chat/chat-routes.ts"), emoji = new RegExp(/const EMOJI = \/(.+)\/u;/.exec(routes)[1], "u");
+await check("reactions are emoji, not digits or #", () => {
+  for (const sign of ["👍", "🇺🇸", "1️⃣", "👍🏽"]) assert.ok(emoji.test(sign));
+  for (const sign of ["123", "#", "ok"]) assert.ok(!emoji.test(sign));
+});
+
+rmSync(folder, { recursive: true, force: true });
+console.log(`\n${passed} chat checks passed.`);

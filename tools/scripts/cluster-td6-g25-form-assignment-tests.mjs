@@ -19,7 +19,7 @@ const mods={
  'zod':{z},
  '../../core/data-query.js':{normalizeClusterDataQuery:x=>x},
  '../access/studio-audience.js':{parseStudioJson:(x,f)=>{try{return JSON.parse(x)}catch{return f}},studioAudienceMatchesUser:async(_p,a,user)=>JSON.parse(a).targets.some(t=>t.id===user.id),parseStudioAudience:JSON.parse,loadStudioAudienceUserContext:async()=>({}),studioAudienceMatchesContext:(a,id)=>a.targets.some(t=>t.id===id)},
- './studio-form-runtime.js':{serializeStudioForm:x=>x,serializeStudioFormVersion:x=>x,validateStudioFormAnswers:()=>({ok:true})},
+ './studio-form-runtime.js':{serializeStudioForm:x=>x,serializeStudioFormVersion:x=>x,validateStudioFormAnswers:()=>({ok:true}),formTakesAnswers:settings=>settings?.acceptingResponses!==false},
  './studio-form-target-admission.js': loadFormTargetAdmission(), './studio-onboarding-attention.js': { summarizeStudioOnboardingAttention: async () => ({ overdue: 0, dueSoon: 0, assignments: [] }) }, './studio-knowledge-attention.js': { summarizeStudioKnowledgeAttention: async () => ({ overdue: 0, dueSoon: 0, assignments: [] }) }, './studio-knowledge-runtime.js':{}, './studio-knowledge-evidence.js':{}, './studio-knowledge-compliance.js':{},
 };
 const script=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;

@@ -115,7 +115,7 @@ export function isPublicRequest(pathname: string, method = "GET") {
   // The player portal has no sign-in; codes and secret keys guard each request.
   if (path.startsWith("/api/portal/public/")) return ["GET", "POST"].includes(normalizedMethod)
     // Pictures and videos for a ticket arrive in chunks, guarded by the same key.
-    || (normalizedMethod === "PUT" && /^\/api\/portal\/public\/requests\/[^/]+\/attachments\/[^/]+$/.test(path));
+    || (normalizedMethod === "PUT" && /^\/api\/portal\/public\/tickets\/[^/]+\/files\/[^/]+$/.test(path));
   if (path === "/api/setup/complete") return normalizedMethod === "POST";
   if (path === "/api/auth/discord/callback" || path === "/api/auth/discord/link") return normalizedMethod === "GET";
   // Google returns here from its own site, so the browser leaves out Cluster's

@@ -21,7 +21,7 @@ check("the sidebar no longer swaps Cluster's logo for the studio's", /<ClusterSt
 check("sign-in gets the studio logo before anyone signs in", /studioLogoUrl: studioLogoUrl\(settings\)/.test(read("../../apps/server/src/app/server-services-request-domain.ts"))
   && /studioLogoUrl=\{setupStatus\?\.studioLogoUrl\}/.test(read("../../packages/renderer/src/features/application/ClusterApplication.tsx")));
 check("the portal shows both", /studioLogoUrl: studioLogoUrl\(settings\)/.test(read("../../apps/server/src/domains/portal/portal-routes.ts"))
-  && ["PortalApp", "ClientPortal", "PlayerPortal"].every((name) => /<ClusterStudioMark/.test(read(`../../packages/renderer/src/features/portal/${name}.tsx`))));
+  && ["PortalApp", "ClientPortal", "player/PlayerPortal"].every((name) => /<ClusterStudioMark/.test(read(`../../packages/renderer/src/features/portal/${name}.tsx`))));
 check("the iPhone app shows both", /StudioMark\(height: 84\)/.test(read("../../apps/ios/Cluster/Features/Auth/AuthViews.swift"))
   && /StudioMark\(height: 22\)/.test(read("../../apps/ios/Cluster/Features/Home/HomeView.swift")));
 

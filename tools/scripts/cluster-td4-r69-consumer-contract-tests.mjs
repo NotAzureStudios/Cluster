@@ -103,13 +103,13 @@ await check('production manifest contains seven typed owner obligations, no unty
   const registration = app.match(/eventRuntime\.start\(\[([\s\S]*?)\]\);/)?.[1];
   assert.ok(registration);
   const keys = [...registration.matchAll(/key: "([a-z0-9.:-]+)"/g)].map(m => m[1]);
-  assert.equal(keys.length, 7);
-  assert.equal(new Set(keys).size, 7);
+  assert.equal(keys.length, 8);
+  assert.equal(new Set(keys).size, 8);
   assert.equal((registration.match(/type: "\*"/g) || []).length, 3);
-  assert.equal((registration.match(/type: CLUSTER_DOMAIN_EVENTS\.activityRecorded\.type/g) || []).length, 4);
-  assert.equal((registration.match(/type:/g) || []).length, 7);
+  assert.equal((registration.match(/type: CLUSTER_DOMAIN_EVENTS\.activityRecorded\.type/g) || []).length, 5);
+  assert.equal((registration.match(/type:/g) || []).length, 8);
 });
-await check('all seven subscriber declarations retain their intended owners', () => {
+await check('all eight subscriber declarations retain their intended owners', () => {
   const server = app;
   const readModel = readFileSync('apps/server/src/app/server-read-model-runtime.ts', 'utf8');
   const notification = readFileSync('apps/server/src/domains/notifications/notification-service.ts', 'utf8');

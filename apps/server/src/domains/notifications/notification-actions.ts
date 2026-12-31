@@ -1,3 +1,5 @@
+import { CLUSTER_TICKET_DONE } from "@cluster/shared";
+import { openText } from "../../core/sealed-text.js";
 import { SHARED_WORK_WATCH_ENTITY_KINDS, type NotificationAction } from "@cluster/shared";
 import { parseObject } from "./notification-classify.js";
 
@@ -46,14 +48,13 @@ export function createNotificationDetails(prisma: any) {
     const isReview = (item: (typeof items)[number]) => item.row.entityType === "review_comment";
     const isCard = (item: (typeof items)[number]) => item.metadata.cardComment === true;
 
-    const [events, comments, cardComments, reviewComments, chat, tickets, ticketMessages, approvals, avatars, videos, files, meetings, resets, incidents, onboarding, channels, sources, decided, forms, projectReviews] = await Promise.all([
+    const [events, comments, cardComments, reviewComments, chat, tickets, approvals, avatars, videos, files, meetings, resets, incidents, onboarding, channels, sources, decided, forms, projectReviews] = await Promise.all([
       byId("activityEvent", items.map((item) => item.row.activityEventId), { id: true, userId: true }),
       byId("entityComment", commentsIn((item) => !isReview(item) && !isCard(item))),
       byId("cardComment", commentsIn(isCard)),
       byId("reviewComment", items.filter(isReview).map((item) => item.row.entityId)),
-      byId("chatMessage", of("chat_conversation").map((item) => item.metadata.messageId), { id: true, body: true, deletedAt: true }),
+      byId("chatMessage", [...of("chat_conversation"), ...of("portal_request")].map((item) => item.metadata.messageId), { id: true, body: true, deletedAt: true }),
       byId("portalRequest", of("portal_request").map((item) => item.row.entityId), { id: true, status: true, requesterUserId: true }),
-      byId("portalRequestMessage", of("portal_request").map((item) => item.metadata.messageId), { id: true, body: true }),
       byId("clusterPersistenceRecord", items.map((item) => item.metadata.approvalId).filter((value) => value && !String(value).startsWith("avatar:"))),
       byId("avatarAudit", items.map((item) => String(item.metadata.approvalId || "")).filter((value) => value.startsWith("avatar:")).map((value) => value.slice(7)), { id: true, status: true }),
       byId("reviewAsset", items.map((item) => item.reviewId), { id: true, approvalState: true, versionNumber: true, updatedAt: true, reviewerId: true }),
@@ -84,7 +85,7 @@ export function createNotificationDetails(prisma: any) {
 
       if (row.entityType === "chat_conversation") {
         const message = chat.get(String(metadata.messageId));
-        quote = !message ? short(row.message) : message.deletedAt ? null : short(message.body);
+        quote = !message || metadata.quiet ? short(row.message) : message.deletedAt ? null : short(openText(message.body));
         reply(`/api/chat/conversations/${id(row.entityId)}/messages`, message && !message.deletedAt && !metadata.basic ? { replyToId: message.id } : {});
       } else if (isReview(item)) {
         const comment = reviewComments.get(String(row.entityId));
@@ -102,8 +103,8 @@ export function createNotificationDetails(prisma: any) {
         }
       } else if (row.entityType === "portal_request") {
         const ticket = tickets.get(String(row.entityId));
-        quote = short(ticketMessages.get(String(metadata.messageId))?.body);
-        if (!ticket || ["resolved", "closed"].includes(ticket.status)) settled = true;
+        quote = short(openText(chat.get(String(metadata.messageId))?.body || ""));
+        if (!ticket || CLUSTER_TICKET_DONE.includes(ticket.status)) settled = true;
         else if (ticket.requesterUserId !== userId) reply(`/api/studio/tickets/${id(ticket.id)}/messages`);
       }
 

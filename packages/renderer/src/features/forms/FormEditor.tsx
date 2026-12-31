@@ -162,12 +162,14 @@ function FormEditor({ form, closeLabel, onClose, onChanged, onDeleted, targetSub
       <section className="fe-card fe-set">
         <h3>Who can fill it</h3>
         <StudioAudiencePicker value={audience} onChange={touch(setAudience)} compact />
-        {application ? <label className="fe-check"><input type="checkbox" checked={Boolean(settings.publicApplication)} onChange={(event) => touch(setSettings)({ ...settings, publicApplication: event.target.checked })} /> Show on the public sign-in page (anyone can apply)</label> : null}
+        {application ? <label className="fe-check"><input type="checkbox" checked={Boolean(settings.publicApplication)} onChange={(event) => touch(setSettings)({ ...settings, publicApplication: event.target.checked })} /> Anyone can apply, without an account</label> : null}
       </section>
       <section className="fe-card fe-set">
         <h3>Responses</h3>
         {["general", "application"].includes(form.purpose) && !isPublished ? <label className="fe-check"><input type="checkbox" checked={application} onChange={(event) => touch(setPurpose)(event.target.checked ? "application" : "general")} /> This is an application to join the studio</label> : null}
         <label className="fe-check"><input type="checkbox" checked={Boolean(settings.acceptingResponses)} onChange={(event) => touch(setSettings)({ ...settings, acceptingResponses: event.target.checked })} /> Accepting responses</label>
+        <label className="fe-field"><span>Closes on</span><input type="datetime-local" value={localTime(settings.closesAt)} onChange={(event) => touch(setSettings)({ ...settings, closesAt: event.target.value ? new Date(event.target.value).toISOString() : null })} /></label>
+        <label className="fe-field"><span>Closes after this many responses</span><input type="number" min={1} max={100000} value={settings.maxResponses || ""} placeholder="No limit" onChange={(event) => touch(setSettings)({ ...settings, maxResponses: Math.max(0, Math.floor(Number(event.target.value))) || null })} /></label>
         {!application ? <label className="fe-check"><input type="checkbox" checked={Boolean(settings.allowMultipleSubmissions)} onChange={(event) => touch(setSettings)({ ...settings, allowMultipleSubmissions: event.target.checked })} /> Allow more than one response per person</label> : null}
         <label className="fe-check"><input type="checkbox" checked={Boolean(settings.notifyAdminsOnSubmission)} onChange={(event) => touch(setSettings)({ ...settings, notifyAdminsOnSubmission: event.target.checked })} /> Notify admins on each response</label>
         {application ? null : <>

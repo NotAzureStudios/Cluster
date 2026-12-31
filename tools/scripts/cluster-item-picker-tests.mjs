@@ -31,7 +31,7 @@ assert.equal((await make({ id: "u2", accountType: "client" })({ kind: "board" })
 assert.match(read("apps/server/src/domains/library/library-search-where.ts"), /contains: value, mode: "insensitive"/);
 
 // Everywhere that picks something uses the same picker.
-for (const file of ["components/UploadSourceChooser.tsx", "features/chat/ChatConversation.tsx", "features/notes/NoteDocument.tsx", "features/youtube/YouTubeStudio.tsx", "features/inventory/InventoryAssetExtras.tsx"]) assert.match(read(R + file), /<ItemPicker /, `${file} uses the item picker`);
+for (const file of ["components/UploadSourceChooser.tsx", "features/chat/ChatComposer.tsx", "features/notes/NoteDocument.tsx", "features/youtube/YouTubeStudio.tsx", "features/inventory/InventoryAssetExtras.tsx"]) assert.match(read(R + file), /<ItemPicker /, `${file} uses the item picker`);
 assert.match(read(`${R}features/picker/index.tsx`), /lazy\(\(\) => import\("\.\/ItemPicker"\)\)/, "it loads when it's first opened");
 assert.match(read(`${R}features/picker/pick-data.ts`), /item\.boardId \? \{ \.\.\.target, boardId: item\.boardId \}/, "a card's link names its board");
 
@@ -41,7 +41,7 @@ assert.match(frame, /label: "Contacts", icon: "book", needs: "contacts"/);
 const sidebar = read(`${R}features/application/modules/ApplicationSidebar.tsx`);
 assert.ok(!sidebar.includes('screenLabel("contacts")'));
 assert.match(sidebar, /\["people", "contacts"\] as const\)\.find\(\(entry\) => canOpenScreen\(user, entry\)\)/, "someone with only Contacts still gets there");
-assert.match(read(`${R}features/chat/ChatConversation.tsx`), /item\.kind === "contact" \? setContacts\(\{ open: true, id: item\.id \}\)/, "a contact in a message opens in the pop-up");
+assert.match(read(`${R}features/chat/ChatMessage.tsx`), /item\.kind === "contact" \? onContact\(item\.id\)/, "a contact in a message opens in the pop-up");
 assert.match(read(`${R}features/contacts/ContactsPopup.tsx`), /useToolAccess\("contacts"\)\) return null/);
 assert.match(read("apps/desktop/Features/Shell/ShellViewModel.cs"), /new\("people", "People", "users", "people"\)/);
 
