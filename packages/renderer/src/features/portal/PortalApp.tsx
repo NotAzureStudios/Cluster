@@ -1,3 +1,4 @@
+import { formatProjectDate } from "../projects/project-portfolio-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO, type ClusterContractorPortalFeature } from "@cluster/shared";
 import { api, API_URL } from "../../core/api";
@@ -149,7 +150,7 @@ function PortalHome({ context, home, expires, onOpen, onChanged, readOnly }: { c
       <section className="portal__panel">
         <header><h2>Projects</h2></header>
         {home === null ? <p className="portal__empty">Loading…</p> : home.projects.length ? <ul className="portal__projects">{home.projects.map((project) => <li key={project.id}>
-          <i style={{ background: project.color || "var(--accent)" }} /><span><strong>{project.name}</strong><small>{project.access === "view" ? "View only" : "Contributor"}{project.targetDate ? ` · due ${new Date(project.targetDate).toLocaleDateString()}` : ""}</small></span>
+          <i style={{ background: project.color || "var(--accent)" }} /><span><strong>{project.name}</strong><small>{project.access === "view" ? "View only" : "Contributor"}{project.targetDate ? ` · due ${formatProjectDate(project.targetDate)}` : ""}</small></span>
           {features.includes("files") && project.libraryFolderId ? <button type="button" onClick={() => onOpen("files")}>Files</button> : null}
         </li>)}</ul> : <p className="portal__empty">You're not on any projects yet.</p>}
       </section>

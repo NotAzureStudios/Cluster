@@ -558,9 +558,9 @@ struct ProjectSettingsView: View {
             status = project.status ?? "active"
             priority = project.priority ?? "medium"
             hasStart = project.startDate != nil
-            start = project.startDate ?? .now
+            start = project.startDate.map(ClusterDate.calendarDay) ?? .now
             hasTarget = project.targetDate != nil
-            target = project.targetDate ?? Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now
+            target = project.targetDate.map(ClusterDate.calendarDay) ?? Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now
             color = project.color ?? NewProjectView.colors[0]
             tags = (project.tags ?? []).joined(separator: ", ")
             health = project.healthNote ?? ""

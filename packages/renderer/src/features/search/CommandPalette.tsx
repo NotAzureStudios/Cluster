@@ -1,3 +1,4 @@
+import { formatProjectDate } from "../projects/project-portfolio-model";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
@@ -561,7 +562,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       kind: "project",
       group: "matches",
       title: project.name,
-      detail: `${projectTypeLabel(project)} · ${project.clientName || "Internal"}${project.targetDate ? ` · ${new Date(project.targetDate).toLocaleDateString()}` : ""}`,
+      detail: `${projectTypeLabel(project)} · ${project.clientName || "Internal"}${project.targetDate ? ` · ${formatProjectDate(project.targetDate)}` : ""}`,
       updatedAt: project.updatedAt,
       score: 0,
       workContext: { source: { kind: "project", id: project.id, projectId: project.id, label: project.name }, navigation: { screen: "project", projectId: project.id }, projectId: project.id },

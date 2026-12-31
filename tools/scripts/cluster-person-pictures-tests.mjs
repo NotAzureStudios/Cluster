@@ -24,7 +24,7 @@ const spots = {
   "packages/renderer/src/features/boards/BoardCardPlanningFields.tsx": [/<PersonPicture userId=\{member\.id\}/],
   "packages/renderer/src/features/projects/ProjectWorkList.tsx": [/<PersonPicture userId=\{card\.assigneeId\}/],
   "packages/renderer/src/features/projects/ProjectAccessPanel.tsx": [/<PersonPicture userId=\{person\.userId\}/],
-  "packages/renderer/src/features/projects/ProjectPortfolioInspector.tsx": [/<PersonPicture userId=\{member\.id\}/],
+  "packages/renderer/src/features/projects/ProjectCard.tsx": [/<PersonPicture userId=\{id\}/],
   "packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx": [/<PersonPicture userId=\{item\.user\.id\}/],
   "packages/renderer/src/features/library/LibraryFolderManager.tsx": [/<PersonPicture userId=\{id\} name=\{name\} \/>/],
   "packages/renderer/src/features/admin/AdminUsersPage.tsx": [/<PersonPicture userId=\{account\.id\}/],

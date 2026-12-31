@@ -1583,25 +1583,12 @@ export default function App() {
         {screen === "projects" && (
           <LazyFeatureBoundary label="Projects"><LazyProjectsRoute
             projects={visibleProjects}
-            whiteboards={whiteboards}
-            onOpenGit={() => setScreen("toolInfrastructure", { section: "source-control" })}
-            onOpenTimeline={() => setScreen("timeline")}
-            onOpenBuilds={() => setScreen("projects")}
-            onOpenNotifications={() => setScreen("inbox")}
-            onOpenActivity={() => setScreen(activeUser.isAdmin ? "admin" : "activity")}
-            onOpenReports={() => setScreen("tickets")}
+            currentUserId={activeUser.id}
             isAdmin={Boolean(activeUser.isAdmin)}
             onReloadProjects={loadProjects}
             onCreateProject={() => openSharedCreate("project")}
             onOpenProject={openProject}
-            onOpenBoard={(id) => {
-              setBoardId(id);
-              setScreen("board");
-            }}
-            onOpenWhiteboard={(id) => {
-              setWhiteboardId(id);
-              setScreen("whiteboard");
-            }}
+            onOpenBoard={(id: string) => { setBoardId(id); void setScreen("board"); }}
           /></LazyFeatureBoundary>
         )}
         {screen === "project" && (

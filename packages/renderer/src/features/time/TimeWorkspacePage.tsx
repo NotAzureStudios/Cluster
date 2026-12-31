@@ -1,3 +1,4 @@
+import { formatProjectDate } from "../projects/project-portfolio-model";
 import { HoursTrendPanel } from "../trends/TrendPanels";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { ClusterTextArea } from "../../components/ClusterTextArea";
@@ -967,7 +968,7 @@ export default function TimeWorkspacePage({
                 {(workspace?.planning?.milestones || []).slice(0, 6).map((milestone) => (
                   <div key={milestone.projectId}>
                     <span>{milestone.projectName}</span>
-                    <strong>{new Date(milestone.targetDate).toLocaleDateString([], { month: "short", day: "numeric" })}</strong>
+                    <strong>{formatProjectDate(milestone.targetDate)}</strong>
                   </div>
                 ))}
                 {!workspace?.planning?.milestones.length && <p className="time-clear-state-v212">No nearby project milestones.</p>}

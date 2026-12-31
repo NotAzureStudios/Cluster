@@ -1,3 +1,4 @@
+import { formatProjectDate } from "../projects/project-portfolio-model";
 import { MyFormsPanel } from "../settings/MyFormsPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CLUSTER_WORK_ASSIGNMENT_CHANGED_EVENT, type ClusterAssignmentChange } from "@cluster/shared";
@@ -583,7 +584,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
                     <strong>{snapshot?.readiness.score ?? getProjectCompleteness(project)}%</strong>
                   </div>
                   <footer>
-                    <span>{snapshot?.schedule.label || (project.targetDate ? new Date(project.targetDate).toLocaleDateString() : "Unscheduled")}</span>
+                    <span>{snapshot?.schedule.label || (project.targetDate ? formatProjectDate(project.targetDate) : "Unscheduled")}</span>
                     <span>{myCards.filter((card) => card.projectId === project.id || card.projectName === project.name).length} cards</span>
                   </footer>
                 </ClusterButton>

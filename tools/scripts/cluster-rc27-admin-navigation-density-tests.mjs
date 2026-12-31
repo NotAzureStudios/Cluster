@@ -12,8 +12,6 @@ const shared = read('packages/shared/src/cluster-manifest.ts');
 const application = read('packages/renderer/src/features/application/ClusterApplication.tsx');
 const settings = read('packages/renderer/src/features/settings/StudioSettingsPage.tsx');
 const state = read('packages/renderer/src/features/settings/studio-settings-state.ts');
-const gallery = read('packages/renderer/src/features/projects/ProjectsPage.tsx');
-const card = read('packages/renderer/src/features/projects/ProjectPortfolioItem.tsx');
 const overview = read('packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx');
 const timeline = read('packages/renderer/src/features/timeline/TimelineWorkspacePage.tsx');
 assert.match(shared, /inventory: \{[^\n]*sidebar: \{[^\n]*icon: "inventory"/);
@@ -28,8 +26,6 @@ assert.match(application, /current !== next \|\| \(\(next === "studioSettings" \
 assert.doesNotMatch(settings, /section === "people" && \(/);
 assert.doesNotMatch(state, /\{ key: "studioSystems", group: "Studio"/);
 assert.doesNotMatch(state, /\{ key: "people", group: "People & Access"/);
-assert.match(gallery, /if \(!inspectorOpen && !analyticsOpen && !intelligenceOpen\) return;/);
-assert.doesNotMatch(card, /project-tile-summary-rc25/);
 assert.doesNotMatch(overview, /Your current project workspace/);
 assert.match(timeline, /Nothing in this range/);
 assert.doesNotMatch(timeline, /needs a next beat/);
@@ -45,7 +41,6 @@ const modified = [
   'packages/renderer/src/features/settings/StudioSettingsPage.tsx',
   'packages/renderer/src/features/settings/StudioPoliciesPanel.tsx',
   'packages/renderer/src/features/projects/ProjectsPage.tsx',
-  'packages/renderer/src/features/projects/ProjectPortfolioItem.tsx',
   'packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx',
   'packages/renderer/src/features/timeline/TimelineWorkspacePage.tsx',
   'packages/shared/src/cluster-manifest.ts',

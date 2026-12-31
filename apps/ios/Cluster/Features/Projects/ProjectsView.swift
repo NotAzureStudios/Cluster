@@ -132,7 +132,7 @@ struct ProjectDetailView: View {
                                 Text(description).font(.cFootnote).foregroundStyle(.secondary).lineLimit(3)
                             }
                             if let target = snapshot.project?.targetDate {
-                                Label("Due \(target.formatted(date: .abbreviated, time: .omitted))", systemImage: "flag").font(.cCaption)
+                                Label("Due \(ClusterDate.calendarDay(target).formatted(date: .abbreviated, time: .omitted))", systemImage: "flag").font(.cCaption)
                             }
                         }
                     }

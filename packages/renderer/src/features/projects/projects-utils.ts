@@ -2,7 +2,7 @@ import { resolveClusterProjectRole } from "@cluster/shared";
 import type { ClusterIconName } from "../../components/ClusterIcon";
 import { CLUSTER_PROJECT_STATUS_DEFINITIONS } from "@cluster/shared";
 import { unique } from "../../core/storage";
-import type { Board, BuildMilestonePlanItem, Project, ProjectStatus, TicketCard, TimelineEntry, UserActivitySummary } from "../application/application-models";
+import type { Board, Project, ProjectStatus, TicketCard, TimelineEntry } from "../application/application-models";
 
 function projectMilestoneDateTime(value?: string | null) {
   if (!value) return "";
@@ -103,11 +103,6 @@ export function projectSetupGaps(project: Project) {
   return gaps;
 }
 
-export function projectMembers(project: Project, users: UserActivitySummary[] = []) {
-  const ids = projectAssignedIds(project);
-  const userMap = new Map(users.map((user) => [user.id, user]));
-  return ids.map((id) => userMap.get(id)).filter(Boolean) as UserActivitySummary[];
-}
 
 export function projectCompleteness(project: Project) {
   const checks = [Boolean(project.name), Boolean(project.description), Boolean(project.objective), Boolean(project.targetDate), Boolean(projectAssignedIds(project).length), project.boards.length > 0];
@@ -177,57 +172,7 @@ export function importantBuildEntries(entries: TimelineEntry[]) {
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 }
 
-export function projectBuildStage(project: Project, entries: TimelineEntry[] = []) {
-  const text = `${projectPlanningText(project)} ${importantBuildEntries(entries)
-    .map((entry) => `${entry.title} ${entry.type}`)
-    .join(" ")}`;
-  const found = [...BUILD_MILESTONE_TEMPLATES].reverse().find((template) => template.aliases.some((alias) => text.includes(alias)));
-  if (found) return { label: found.label, detail: found.goal };
-  if (!project.boards.length) return { label: "Setup", detail: "Create the first production board." };
-  if (projectCompleteness(project) >= 72)
-    return {
-      label: "Production",
-      detail: "Project basics are wired up. Add dated milestones next.",
-    };
-  return {
-    label: "Planning",
-    detail: "Add stage, project leads, and milestone dates.",
-  };
-}
 
-export function projectBuildMilestones(project: Project, entries: TimelineEntry[] = []): BuildMilestonePlanItem[] {
-  const text = projectPlanningText(project);
-  const importantEntries = importantBuildEntries(entries);
-  return BUILD_MILESTONE_TEMPLATES.map((template) => {
-    const matchedEntry = importantEntries.find((entry) => {
-      const entryText = `${entry.type || ""} ${entry.title || ""} ${entry.description || ""}`.toLowerCase();
-      return template.aliases.some((alias) => entryText.includes(alias));
-    });
-    if (matchedEntry) {
-      return {
-        label: template.label,
-        goal: template.goal,
-        status: "scheduled",
-        meta: projectMilestoneDateTime(matchedEntry.startsAt),
-        date: matchedEntry.startsAt,
-      };
-    }
-    const mentioned = template.aliases.some((alias) => text.includes(alias));
-    if (mentioned)
-      return {
-        label: template.label,
-        goal: template.goal,
-        status: "tracked",
-        meta: "Mentioned in board/project text",
-      };
-    return {
-      label: template.label,
-      goal: template.goal,
-      status: "missing",
-      meta: "Needs date/project lead",
-    };
-  });
-}
 
 export function collectBoardCards(boards: Board[]): TicketCard[] {
   return boards.flatMap((board) =>

@@ -451,6 +451,15 @@ enum ClusterDate {
     }
 
     static func string(_ date: Date) -> String { fractional.string(from: date) }
+
+    /// The day a date-only value means. The web saves those as midnight UTC, which reads as
+    /// the evening before in America, so midnight UTC is taken as that day wherever you are.
+    static func calendarDay(_ date: Date) -> Date {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC") ?? .current
+        guard utc.startOfDay(for: date) == date else { return Calendar.current.startOfDay(for: date) }
+        return Calendar.current.date(from: utc.dateComponents([.year, .month, .day], from: date)) ?? date
+    }
 }
 
 extension JSONDecoder {

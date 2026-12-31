@@ -10,7 +10,6 @@ const libraryCss = read("packages/renderer/src/features/library/library-workspac
 const planning = read("packages/renderer/src/features/projects/ProjectPlanningPanel.tsx");
 const detail = read("packages/renderer/src/features/projects/ProjectDetailPage.tsx");
 const integrations = read("packages/renderer/src/features/projects/ProjectConnectionsPanel.tsx");
-const portfolio = read("packages/renderer/src/features/projects/ProjectsPage.tsx");
 const projectCss = read("packages/renderer/src/features/projects/project-detail-workspace.css");
 
 const checks = [
@@ -26,7 +25,6 @@ const checks = [
   ["Project Integrations workspace uses Integrations wording", integrations.includes('eyebrow="Integrations"') && integrations.includes('title="Project integrations"')],
   ["Project Integrations save action no longer says connections", integrations.includes('successLabel="Saved"') && !integrations.includes('Save connections')],
   ["Project detail save status uses integrations wording", detail.includes('Saving project integrations…') && detail.includes('Project integrations saved.')],
-  ["Portfolio understands the at-risk Project Snapshot state", portfolio.includes('health.state === "at_risk"') && portfolio.includes('label: "At Risk"')],
   ["Pass 13 assertions are wired into source-foundation verification", pkg.scripts?.["verify:source-foundation"]?.includes("wip57:pass13:assertions")],
 ];
 

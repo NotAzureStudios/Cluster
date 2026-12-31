@@ -10,7 +10,7 @@ const mark=read('packages/renderer/src/components/ResourceIdentityMark.tsx');
 const picker=read('packages/renderer/src/components/ResourceIconPicker.tsx');
 const panel=read('packages/renderer/src/features/projects/ProjectPlanningPanel.tsx');
 const overview=read('packages/renderer/src/features/projects/ProjectDetailHeader.tsx');
-const cards=read('packages/renderer/src/features/projects/ProjectPortfolioItem.tsx');
+const cards=read('packages/renderer/src/features/projects/ProjectCard.tsx');
 check('Project owns an optional persistent icon, not embedded image data',/model Project \{[\s\S]*?iconId\s+String\?/.test(schema));
 check('SQL migration adds Project icon without rewriting existing identities',read('apps/server/prisma/migrations/20261112000000_rc38_project_visual_identity/migration.sql').includes('ADD COLUMN "iconId" TEXT'));
 check('Project mutation validates built-in and library icon IDs',route.includes('iconId: z.union([')&&route.includes('refine(isResourceIconId)')&&read('apps/server/src/core/resource-icon.ts').includes('brand:as-git'));

@@ -9,6 +9,7 @@
 .cluster-search.cluster-search:focus-within { background: color-mix(in srgb, var(--text) 8%, transparent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #57c1ff) 55%, transparent) !important; }
 .cluster-search.cluster-search[data-disabled] { opacity: .55; cursor: default; }
 .cluster-search.cluster-search > svg { flex: none; width: 14px !important; height: 14px !important; margin: 0 !important; color: var(--muted); pointer-events: none; }
+:root[data-theme="light"] .cluster-search.cluster-search.cluster-search > input.cluster-search__input.cluster-search__input:not([type="checkbox"]):not([type="radio"]),
 .cluster-search.cluster-search.cluster-search > input.cluster-search__input.cluster-search__input {
   flex: 1; width: 100%; min-width: 0; height: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;
   border: 0 !important; border-radius: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent !important;

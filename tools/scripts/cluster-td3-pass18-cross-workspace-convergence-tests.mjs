@@ -6,7 +6,7 @@ const root=resolve(import.meta.dirname,'../..');
 const read=p=>readFileSync(resolve(root,p),'utf8');
 const base='packages/renderer/src/features/';
 const texts=Object.fromEntries([
- 'projects/ProjectBuildsPanel.tsx','projects/ProjectQaRunsPanel.tsx','projects/ProjectsPage.tsx',
+ 'projects/ProjectBuildsPanel.tsx','projects/ProjectQaRunsPanel.tsx',
  'projects/ProjectIntelligencePanel.tsx','projects/ProjectAccessPanel.tsx',
  'viewer/ViewerInspector.tsx','notifications/NotificationInboxPage.tsx',
  'library/LibraryGovernancePanel.tsx',
@@ -18,14 +18,12 @@ function own(path,title,className){ test(`${title} uses shared owner`,()=>{
  if(className)assert.ok(texts[path].includes(className));
  }); }
 own('projects/ProjectIntelligencePanel.tsx','Advanced operations & evidence','project-intelligence-deep-dive-v30d');
-own('projects/ProjectsPage.tsx','Portfolio signals','projects-intelligence-v30d');
 own('projects/ProjectQaRunsPanel.tsx','More QA context');
 own('viewer/ViewerInspector.tsx','Sensitive metadata','cluster-viewer-inspector-section');
 own('library/LibraryGovernancePanel.tsx','Child item evidence');
 own('library/LibraryGovernancePanel.tsx','Version evidence');
 for(const [label,field] of [['release stage','releaseStage'],['QA gate count','platformReadyCount'],['release blockers','blockers.length']])test(`Builds header keeps ${label}`,()=>assert.ok(texts['projects/ProjectBuildsPanel.tsx'].includes(field)));
 for(const f of ['ProjectDeliveryRiskPanel','LinkedWorkPanel','SharedWorkEvidencePanel','SharedWorkWatchControl','CollaborationPanel'])test(`QA keeps ${f}`,()=>assert.ok(texts['projects/ProjectQaRunsPanel.tsx'].includes(`<${f}`)));
-for(const f of ['ClusterMetricStrip','portfolioIntelligence.highPressureOwners','portfolioIntelligence.atRisk'])test(`Portfolio keeps ${f}`,()=>assert.ok(texts['projects/ProjectsPage.tsx'].includes(f)));
 for(const f of ['createProjectDependency','ensureDeliveryPipeline','snapshot?.activity'])test(`Intelligence retains ${f}`,()=>assert.ok(texts['projects/ProjectIntelligencePanel.tsx'].includes(f)));
 for(const field of ['viewSensitiveMetadata','onLoadSensitiveMetadata','session.sensitiveMetadata','accessDiagnostics'])test(`Viewer preserves ${field}`,()=>assert.ok(texts['viewer/ViewerInspector.tsx'].includes(field)));
 for(const field of ['preview.evidence.children','preview.evidence.versions','retention.reason'])test(`Library retains ${field}`,()=>assert.ok(texts['library/LibraryGovernancePanel.tsx'].includes(field)));

@@ -6,7 +6,7 @@ struct NewProjectView: View {
     @Environment(\.dismiss) private var dismiss
     let created: (Project) -> Void
 
-    private struct ProjectType: Decodable, Identifiable, Hashable { let id: String; let label: String; let starterBoardName: String? }
+    private struct ProjectType: Decodable, Identifiable, Hashable { let id: String; let label: String }
     private struct Types: Decodable { let types: [ProjectType] }
     static let colors = ["#57c1ff", "#7aa8ff", "#a78bfa", "#f472b6", "#f87171", "#fb923c", "#facc15", "#4ade80", "#2dd4bf", "#94a3b8"]
 
@@ -85,8 +85,6 @@ struct NewProjectView: View {
         defer { busy = false }
         var body: [String: Any] = [
             "name": name, "projectType": type, "status": "active", "color": color, "memberIds": [lead.id],
-            "createDefaultBoard": true, "boardName": types.first { $0.id == type }?.starterBoardName ?? "Project Delivery",
-            "createLibraryFolder": true,
         ]
         if let text = description.nonEmpty { body["description"] = text }
         if hasTarget { body["targetDate"] = ClusterDate.string(Calendar.current.startOfDay(for: target)) }

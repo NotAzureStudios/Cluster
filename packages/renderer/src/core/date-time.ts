@@ -37,6 +37,18 @@ export function compactDateTime(value?: string | null) {
   });
 }
 
+/** The day a date-only value means. The web saves those as midnight UTC, which reads as the
+ * evening before in America, so midnight UTC is taken as that day wherever you are. */
+export function calendarDay(value: string | Date): Date {
+  const date = new Date(value);
+  return date.getTime() % 86_400_000 === 0 ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) : new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+/** Whole days from today: 0 today, negative once it has passed. */
+export function daysUntil(value: string | Date): number {
+  const now = new Date();
+  return Math.round((calendarDay(value).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000);
+}
+
 /** Date-only native fields and create handoffs are local civil dates, not
  * midnight-UTC timestamps. The latter can shift to yesterday/tomorrow in
  * time zones far from UTC. */
