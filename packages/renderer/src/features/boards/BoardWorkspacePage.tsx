@@ -1,3 +1,4 @@
+import { openChatWith } from "../chat/chat-navigation";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { copyWorkLink } from "../workflow/work-actions";
 import { CrewScope } from "../people/crew-scope";
@@ -906,6 +907,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
     } catch (error) { setCategoryStatus(error instanceof ApiError ? error.userMessage : "That didn't save."); }
     await onRefresh().catch(() => undefined);
   }
+  const talkAbout = (card: Card, target: { space: string } | { userId: string }) => openChatWith(target, [{ kind: "card", id: card.id, title: card.title, detail: board?.name || "Card", projectId: board?.project?.id || null }]).catch((reason) => setCategoryStatus(reason instanceof Error ? reason.message : "That chat didn't open."));
   function cardMenu(card: Card): ClusterActionMenuItem[] {
     const day = (offset: number) => { const date = new Date(); date.setDate(date.getDate() + offset); date.setHours(12, 0, 0, 0); return date.toISOString(); };
     const due = (id: string, label: string, dueDate: string | null, separatorBefore = false): ClusterActionMenuItem => ({ id, label, separatorBefore, onSelect: () => changeCard(card, { dueDate }, dueDate ? `Due date set for ${card.title}.` : `Due date cleared for ${card.title}.`) });
@@ -920,6 +922,7 @@ export function BoardWorkspacePage({ board, projects, currentUser, currentBoardI
         { id: "nobody", label: "Nobody", separatorBefore: true, checked: !card.assigneeId, onSelect: () => changeCard(card, { assigneeId: null }, `${card.title} unassigned.`) }] },
       { id: "priority", label: "Priority", icon: "warning", items: (["urgent", "high", "medium", "low"] as const).map((priority) => ({ id: priority, label: priority[0].toUpperCase() + priority.slice(1), checked: card.priority === priority, onSelect: () => changeCard(card, { priority }, `${card.title} set to ${priority}.`) })) },
       { id: "due", label: "Due", icon: "calendar", items: [due("today", "Today", day(0)), due("tomorrow", "Tomorrow", day(1)), due("week", "In a week", day(7)), ...(card.dueDate ? [due("clear", "No date", null, true)] : [])] },
+      { id: "message", label: "Talk about it", icon: "comment", separatorBefore: true, items: [...(board?.project?.id ? [{ id: "space", label: "In the project's chat", icon: "project", onSelect: () => talkAbout(card, { space: `project:${board.project!.id}` }) } as ClusterActionMenuItem] : []), ...users.filter((user) => !user.archived && user.id !== currentUser.id).slice(0, 30).map((user) => ({ id: user.id, label: user.displayName || user.username, checked: card.assigneeId === user.id, onSelect: () => talkAbout(card, { userId: user.id }) }) as ClusterActionMenuItem)] },
     ];
   }
   const latestCardMenu = useRef(cardMenu);

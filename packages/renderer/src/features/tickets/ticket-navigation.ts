@@ -1,3 +1,6 @@
+import { clusterTicketCode } from "@cluster/shared";
+import { api } from "../../core/api";
+import { showToast } from "../../core/toasts";
 import { bindSessionHandoff, unwrapSessionHandoff, type SessionBoundHandoff } from "../../core/session-bound-handoff";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 
@@ -42,4 +45,19 @@ export function readPendingTicketWorkspaceContext(): ClusterTicketWorkspaceConte
 /** Whether a ticket workspace handoff is waiting, without taking it. */
 export function hasPendingTicketWorkspaceContext() {
   return Boolean(pendingTicketWorkspaceContext);
+}
+
+export const CLUSTER_TICKET_OPEN_EVENT = "cluster:ticket-open";
+let pendingTicket: string | null = null;
+/** Open one ticket in Tickets, by its id. */
+export function openTicket(id: string) {
+  pendingTicket = id;
+  openClusterWorkNavigation({ screen: "tickets" });
+  window.setTimeout(() => window.dispatchEvent(new CustomEvent(CLUSTER_TICKET_OPEN_EVENT)), 0);
+}
+export function takePendingTicket() { const id = pendingTicket; pendingTicket = null; return id; }
+/** "#0142" written anywhere opens that ticket. */
+export async function openTicketNumber(number: number) {
+  try { openTicket((await api<{ ticket: { id: string } }>(`/api/studio/tickets/number/${number}`)).ticket.id); }
+  catch { showToast({ tone: "warning", title: `There's no ${clusterTicketCode(number)} you can see` }); }
 }

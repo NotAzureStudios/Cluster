@@ -1,3 +1,4 @@
+import { CardTickets } from "../tickets/CardTickets";
 import { useCrewPeople } from "../people/crew-scope";
 import { isWaitingItem, withWaitingCardWork } from "./waiting-card-work";
 import { listOfflineMutations } from "../../core/offline-storage";
@@ -1126,6 +1127,7 @@ export function CardModal({ mode, listId, projectId, boardId, card: initialCard,
               <ClusterTextArea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Add a description…" />
             </div>
             {card && <div className="card-subsections">
+              <CardTickets cardId={card.id} canEdit />
               <section>
                 <h3>Checklist</h3>
                 <div className="checklist">

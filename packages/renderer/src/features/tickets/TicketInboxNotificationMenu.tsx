@@ -4,7 +4,8 @@ import { api } from "../../core/api";
 import type { User } from "../application/application-models";
 
 const DETAILS: Record<TicketInbox, string> = {
-  players: "Bug reports, help and feedback from players.",
+  players: "Bugs, ideas and support from players.",
+  contact: "People writing through Contact.",
   clients: "Requests from clients.",
   applications: "People applying to the studio.",
 };
@@ -14,7 +15,7 @@ export function ticketInboxSubscriptions(user: User | null | undefined): TicketI
   return normalizeTicketInboxSubscriptions(user?.preferences?.ticketInboxSubscriptions);
 }
 
-/** Turning one inbox on or off. All three on is the same as "All inboxes". */
+/** Turning one inbox on or off. All of them on is the same as "All inboxes". */
 export function toggleTicketInbox(current: readonly TicketInboxSubscription[], inbox: TicketInbox): TicketInboxSubscription[] {
   const on = new Set<TicketInbox>(current.includes("all") ? CLUSTER_TICKET_INBOXES : current.filter((value): value is TicketInbox => value !== "all"));
   if (on.has(inbox)) on.delete(inbox); else on.add(inbox);
