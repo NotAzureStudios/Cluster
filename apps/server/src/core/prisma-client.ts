@@ -1,4 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import { Client } from "pg";
 import { PrismaClient } from "../generated/prisma/client.js";
 import { databaseResourceBudget } from "./database-resource-budget.js";
 import { userIdentityNormalizationExtension } from "./user-identity-normalization.js";
@@ -12,6 +13,22 @@ type ClientOptions = Omit<DirectClientOptions, "adapter">;
 function positiveInteger(value: string | null, fallback: number) {
   const parsed = Number.parseInt(String(value || ""), 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * One connection runs one query at a time. Reading several relations inside a
+ * transaction makes Prisma send them side by side; pg queues those for now and
+ * refuses them from version 9.
+ */
+class OrderedClient extends Client {
+  private last: Promise<unknown> = Promise.resolve();
+  override query(...args: any[]): any {
+    const run = (super.query as (...input: any[]) => any).bind(this);
+    if (typeof args[args.length - 1] === "function" || typeof args[0]?.submit === "function") return run(...args);
+    const result = this.last.then(() => run(...args));
+    this.last = result.catch(() => undefined);
+    return result;
+  }
 }
 
 function postgresPoolConfiguration() {
@@ -31,6 +48,7 @@ function postgresPoolConfiguration() {
   if (budget.poolMode !== "transaction") url.searchParams.set("options", [url.searchParams.get("options"), "-c timezone=UTC"].filter(Boolean).join(" "));
   return {
     connectionString: url.toString(),
+    Client: OrderedClient,
     max,
     connectionTimeoutMillis: connectSeconds * 1000,
     idleTimeoutMillis: budget.poolMode === "transaction" ? 2_000 : 10_000,
