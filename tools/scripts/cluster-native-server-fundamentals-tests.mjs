@@ -44,7 +44,7 @@ assert.match(panel, /scanBoundedNativeLines\(reader,/);
 assert.match(panel, /redactNativeLogLine\(raw\)/);
 assert.match(logging, /func scanBoundedNativeLines/);
 assert.match(panel, /openNativeLineLogWriter\(logPath, 32\*1024\*1024, 4\)/);
-assert.match(service, /openNativeLineLogWriter\(logPath, 32\*1024\*1024, 4\)/);
+assert.match(service, /openNativeLineLogWriter\(serviceLogPath\(root\), 32\*1024\*1024, 4\)/);
 assert.match(service, /errServiceHostUnexpectedExit/);
 // A Server that was running and crashed is always started again; one that never
 // came up fails the service, so the updater can put the previous version back.

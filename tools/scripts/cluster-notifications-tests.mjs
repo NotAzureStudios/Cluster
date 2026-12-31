@@ -38,6 +38,7 @@ function store(tables = {}) {
     return {
       findMany: async ({ where, orderBy, take } = {}) => sorted(rows.filter((row) => matches(row, where)), orderBy).slice(0, take ?? Infinity).map((row) => ({ ...row })),
       findUnique: async ({ where }) => { const row = rows.find((entry) => matches(entry, where)); return row ? { ...row } : null; },
+      createManyAndReturn: async ({ data, skipDuplicates }) => { const made = []; for (const entry of data) { try { made.push(await model(name).create({ data: entry })); } catch (error) { if (!skipDuplicates || error.code !== "P2002") throw error; } } return made; },
       create: async ({ data }) => {
         if (data.activityEventId && rows.some((entry) => entry.userId === data.userId && entry.activityEventId === data.activityEventId)) throw Object.assign(new Error("unique"), { code: "P2002" });
         const row = { id: `${name}${serial += 1}`, readAt: null, dismissedAt: null, snoozedUntil: null, acknowledgedAt: null, announcedAt: null, audience: null, escalationLevel: 0, createdAt: new Date(), ...data }; rows.push(row); return { ...row }; },

@@ -49,7 +49,7 @@ check(!service.includes('"taskkill.exe"'),'SCM no longer relies on taskkill proc
 check(!launcher.includes('"taskkill.exe"'),'GUI no longer relies on taskkill process enumeration');
 check(service.includes('windows-service.ready'),'unique ready marker owned by service');
 check(service.includes('_ = os.Remove(readyFile)'),'old readiness marker invalidated');
-check(service.includes('Host did not publish confirmed readiness within 90 seconds'),'bounded readiness handshake');
+check(service.includes('time.NewTimer(managedHostReadyLimit)'),'bounded readiness handshake');
 check(service.includes('onReady()'),'RUNNING signaled after readiness');
 check(service.includes('serviceStartPending'),'startup check-in state');
 check(service.includes('previous != serviceStartPending'),'late startup signals cannot overwrite running/stopping');

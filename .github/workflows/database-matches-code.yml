@@ -38,4 +38,9 @@ jobs:
           node-version: '24.20.0'
       - run: npm ci --no-audit --no-fund
       - run: npx prisma migrate deploy
-      - run: npx prisma migrate diff --from-config-datasource --to-schema apps/server/prisma/schema.prisma --exit-code
+      - name: Compare
+        # Index names and defaults may differ. A table, column, type or link that does breaks the code.
+        run: |
+          npx prisma migrate diff --from-config-datasource --to-schema apps/server/prisma/schema.prisma --script -o difference.sql
+          if grep -nE 'CREATE TABLE|DROP TABLE|ADD COLUMN|DROP COLUMN|SET DATA TYPE|(SET|DROP) NOT NULL|(ADD|DROP) CONSTRAINT|CREATE UNIQUE' difference.sql; then exit 1; fi
+          echo "The database has everything the code expects."

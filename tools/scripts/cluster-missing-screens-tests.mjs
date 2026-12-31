@@ -46,7 +46,7 @@ const people = [{ id: "lead", accountType: "employee" }, { id: "artist", account
 const delivered = [];
 const prisma = new Proxy({
   user: { findMany: async ({ where }) => people.filter((person) => (!where.id || where.id.in.includes(person.id)) && (!where.accountType || where.accountType === person.accountType)) },
-  notificationInboxItem: { create: async ({ data }) => { delivered.push(data); return { id: String(delivered.length), ...data }; } },
+  notificationInboxItem: { createManyAndReturn: async ({ data }) => data.map((row) => { delivered.push(row); return { id: String(delivered.length), ...row }; }) },
 }, { get: (target, key) => target[key] ?? { findMany: async () => [], findFirst: async () => null } });
 const event = (metadata) => ({ id: `event-${delivered.length}-${Math.random()}`, userId: "lead", type: "published", entityType: "announcement", entityId: "a1", title: "Playtest", message: "Friday", metadata, createdAt: new Date() });
 

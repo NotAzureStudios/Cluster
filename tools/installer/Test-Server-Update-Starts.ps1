@@ -79,7 +79,12 @@ if (-not (Test-Path $root)) {
     return
   }
 }
-# As a Windows service, like on a real server.
+# The first start, in a window, fetches PostgreSQL. After that it's a Windows
+# service, like on a real server.
+$first = Start-Process (Join-Path $root 'bin\ClusterServer.exe') -ArgumentList @('--root', "`"$root`"", '--command-line') -WorkingDirectory $root -PassThru -WindowStyle Hidden
+for ($i = 0; -not (Test-Ready); $i++) { if ($i -gt 300 -or $first.HasExited) { throw "$From did not start in a window" }; Start-Sleep 1 }
+taskkill /PID $first.Id /T /F | Out-Null
+Start-Sleep 5
 & (Join-Path $root 'bin\ClusterServer.exe') --root $root --service-install | Out-Host
 if (-not (Get-Service ClusterStudioServer -ErrorAction SilentlyContinue)) { throw 'The Windows service was not installed.' }
 $script:web = New-Object Microsoft.PowerShell.Commands.WebRequestSession

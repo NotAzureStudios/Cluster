@@ -20,10 +20,10 @@ check('all six npm workspaces repaired',installer.includes('integrations/discord
 const launch=ui.slice(ui.indexOf("func runPlatformLauncher(options launcherOptions) error {"), ui.indexOf("func runWindowsControlPanel("));
 check('ordinary Win32 UI no forced UAC',!launch.includes('ensureWindowsAdministrator'));
 check('service management still elevates',services.includes('ensureWindowsAdministrator()'));
-check('native interface shows RC display name',ui.includes('Release: strings.TrimPrefix(displayReleaseVersion(root), "v")'));
+check('native interface shows RC display name',ui.includes('Release: shownRelease(root)'));
 for(const section of ['apps/server-launcher-go','apps/host-go']) {
  const code=fs.readFileSync(path.join(root,section,'release_display.go'),'utf8');
- check(section+' release label tied to managed marker',code.includes('marker.ClusterVersion != version')&&code.includes('marker.ManagedInstaller'));
+ check(section+' release label tied to managed marker',/[cC]lusterVersion [!=]= version/.test(code)&&code.includes('marker.ManagedInstaller'));
 }
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'cluster-deploy-test-'));
 try{

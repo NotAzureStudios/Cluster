@@ -107,10 +107,10 @@ const jobInput = { queue: 'default', type: 'test.commit' };
 
 // PostgreSQL rollback / commit are simulated here so every ordering branch can
 // be forced deterministically, including the moments between SQL and commit.
-test('committed enqueue succeeds even when info logger throws', async () => {
+test('committed enqueue succeeds even when the logger throws', async () => {
   const { db, state } = dbFixture();
   let loggedAfterCommit = false;
-  const queue = new BackgroundJobQueue(db, { info() { loggedAfterCommit = !state.transactionOpen && state.jobs.length === 1; throw Error('telemetry down'); } });
+  const queue = new BackgroundJobQueue(db, { debug() { loggedAfterCommit = !state.transactionOpen && state.jobs.length === 1; throw Error('telemetry down'); } });
   const job = await queue.enqueue(jobInput);
   assert.equal(state.jobs.length, 1);
   assert.equal(job.id, state.jobs[0].id);
@@ -120,13 +120,13 @@ test('committed enqueue succeeds even when info logger throws', async () => {
 test('an enqueue whose transaction aborts emits no success logging or wake and does not reset cache', async () => {
   const { db, state } = dbFixture();
   state.failCommit = true;
-  let infoCalls = 0, wakeCalls = 0;
-  const queue = new BackgroundJobQueue(db, { info() { infoCalls++; } }, { wakePublisher() { wakeCalls++; } });
+  let logCalls = 0, wakeCalls = 0;
+  const queue = new BackgroundJobQueue(db, { debug() { logCalls++; } }, { wakePublisher() { wakeCalls++; } });
   await queue.counts();
   const previouslyCached = queue.snapshot();
   await assert.rejects(queue.enqueue(jobInput), /simulated database commit rejection/);
   assert.equal(state.jobs.length, 0);
-  assert.equal(infoCalls, 0);
+  assert.equal(logCalls, 0);
   assert.equal(wakeCalls, 0);
   assert.equal(queue.snapshot(), previouslyCached);
 });
@@ -148,16 +148,16 @@ test('cache remains valid until transaction commits; then it is invalidated', as
 
 test('deduplicated enqueue reuses committed record without claiming a second insert or logging it again', async () => {
   const { db, state } = dbFixture();
-  let infoCalls = 0;
-  const queue = new BackgroundJobQueue(db, { info() { infoCalls++; } });
+  let logCalls = 0;
+  const queue = new BackgroundJobQueue(db, { debug() { logCalls++; } });
   const input = { ...jobInput, dedupeKey: 'shared-request' };
   const first = await queue.enqueue(input);
-  assert.equal(infoCalls, 1);
+  assert.equal(logCalls, 1);
   await queue.counts();
   const saved = queue.snapshot();
   const second = await queue.enqueue(input);
   assert.equal(second.id, first.id);
-  assert.equal(infoCalls, 1);
+  assert.equal(logCalls, 1);
   assert.equal(state.jobs.length, 1);
   assert.equal(queue.snapshot(), saved);
 });
