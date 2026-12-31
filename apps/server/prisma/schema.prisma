@@ -85,6 +85,8 @@ model User {
   convertedApplications StudioFormSubmission[] @relation("StudioApplicationConvertedUser")
   studioPolicyAcceptances StudioPolicyAcceptance[] @relation("StudioPolicyAcceptanceUser")
   packetCompletions PacketCompletion[] @relation("PacketCompletionUser")
+  packetTicks PacketTick[] @relation("PacketTickUser")
+  packetReaders PacketReader[] @relation("PacketReaderUser")
   studioKnowledgeAssignments StudioKnowledgeAssignment[] @relation("StudioKnowledgeAssignmentUser")
   studioAnnouncementsCreated StudioAnnouncement[] @relation("StudioAnnouncementCreator")
   studioAnnouncementsPublished StudioAnnouncement[] @relation("StudioAnnouncementPublisher")
@@ -2729,6 +2731,7 @@ model LibraryItem {
   boundProject Project? @relation("ProjectLibraryFolder")
   folderPermissions FolderPermission[]
   packetDefinition PacketDefinition?
+  packetParts PacketPart[]
   versions LibraryVersion[]
   backlinks LibraryBacklink[]
   favorites LibraryFavorite[]
@@ -3188,50 +3191,158 @@ model FolderPermission {
   @@index([folderId, access])
 }
 
+// A packet: a Library folder read as one page, part by part.
 model PacketDefinition {
   id               String   @id @default(cuid())
   libraryFolderId  String   @unique
-  kind             String   @default("knowledge")
-  versionLabel     String   @default("1.0")
+  kind             String   @default("guide")
+  coverColor       String?
+  coverItemId      String?
   audienceJson     String   @default("{\"mode\":\"all\",\"targets\":[]}")
-  completionMode   String   @default("none")
-  completionFormId String?
+  // Client and contractor accounts who can read it: none, all, or some people and projects.
+  outsideJson      String   @default("{\"mode\":\"none\",\"targets\":[]}")
   required         Boolean  @default(false)
+  // "new": only people it starts to reach from now on; exemptIds are those it already reached.
+  startsFor        String   @default("everyone")
+  exemptIds        String   @default("[]")
   dueDays          Int?
   recertifyDays    Int?
   recordCompletion Boolean  @default(false)
+  // Moves on when a new version asks people to go through what changed.
+  cycle            Int      @default(1)
+  liveReleaseId    String?  @unique
+  editedAt         DateTime @default(now())
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   libraryFolder LibraryItem @relation(fields: [libraryFolderId], references: [id], onDelete: Cascade)
+  liveRelease   PacketRelease? @relation("PacketLiveRelease", fields: [liveReleaseId], references: [id], onDelete: SetNull)
+  parts         PacketPart[]
+  releases      PacketRelease[] @relation("PacketReleases")
   completions   PacketCompletion[]
-  releases      PacketRelease[]
+  ticks         PacketTick[]
+  readers       PacketReader[]
 
   @@index([kind, required])
-  @@index([completionFormId])
 }
 
-model PacketCompletion {
+// What an editor is working on. Readers see the published copy instead.
+model PacketPart {
   id                 String   @id @default(cuid())
   packetDefinitionId String
-  userId             String
-  mode               String
-  formSubmissionId   String?
-  packetVersionLabel String   @default("1.0")
-  evidenceJson       String   @default("{}")
-  validUntil         DateTime?
-  completedAt        DateTime @default(now())
+  position           Int      @default(0)
+  // section, item (a Library item), link, or policy.
+  kind               String
+  title              String   @default("")
+  note               String   @default("")
+  libraryItemId      String?
+  policyId           String?
+  url                String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  packetDefinition PacketDefinition     @relation(fields: [packetDefinitionId], references: [id], onDelete: Cascade)
-  user             User                 @relation("PacketCompletionUser", fields: [userId], references: [id], onDelete: Cascade)
-  formSubmission   StudioFormSubmission? @relation(fields: [formSubmissionId], references: [id], onDelete: SetNull)
+  packetDefinition PacketDefinition @relation(fields: [packetDefinitionId], references: [id], onDelete: Cascade)
+  item             LibraryItem?     @relation(fields: [libraryItemId], references: [id], onDelete: Cascade)
+  policy           StudioPolicy?    @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([packetDefinitionId, position])
+  @@index([libraryItemId])
+  @@index([policyId])
+}
+
+model PacketRelease {
+  id                 String   @id @default(cuid())
+  packetDefinitionId String
+  number             Int
+  note               String   @default("")
+  changesJson        String   @default("[]")
+  publishedById      String?
+  publishedAt        DateTime @default(now())
+
+  packetDefinition PacketDefinition    @relation("PacketReleases", fields: [packetDefinitionId], references: [id], onDelete: Cascade)
+  liveFor          PacketDefinition?   @relation("PacketLiveRelease")
+  parts            PacketReleasePart[]
+
+  @@unique([packetDefinitionId, number])
+}
+
+// A part as it was when published. Files point at the stored version they had.
+model PacketReleasePart {
+  id            String  @id @default(cuid())
+  releaseId     String
+  partId        String
+  position      Int
+  kind          String
+  type          String
+  title         String
+  note          String  @default("")
+  hash          String
+  content       String?
+  // A note's font and size.
+  look          String?
+  url           String?
+  libraryItemId String?
+  policyId      String?
+  fileName      String?
+  fileStore     String?
+  originalName  String?
+  mimeType      String?
+  extension     String?
+  sizeBytes     Int?
+  checksum      String?
+
+  release PacketRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@unique([releaseId, partId])
+  @@index([libraryItemId])
+}
+
+model PacketTick {
+  packetDefinitionId String
+  userId             String
+  partId             String
+  hash               String
+  tickedAt           DateTime @default(now())
+
+  packetDefinition PacketDefinition @relation(fields: [packetDefinitionId], references: [id], onDelete: Cascade)
+  user             User             @relation("PacketTickUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([packetDefinitionId, userId, partId])
+  @@index([userId])
+}
+
+// Where someone stopped, and when they were last reminded.
+model PacketReader {
+  packetDefinitionId String
+  userId             String
+  partId             String?
+  openedAt           DateTime?
+  remindedAt         DateTime?
+
+  packetDefinition PacketDefinition @relation(fields: [packetDefinitionId], references: [id], onDelete: Cascade)
+  user             User             @relation("PacketReaderUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([packetDefinitionId, userId])
+  @@index([userId])
+}
+
+model PacketCompletion {
+  id                 String    @id @default(cuid())
+  packetDefinitionId String
+  userId             String
+  releaseNumber      Int       @default(1)
+  // False once a newer version asked them to go through what changed.
+  current            Boolean   @default(true)
+  validUntil         DateTime?
+  completedAt        DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  packetDefinition PacketDefinition @relation(fields: [packetDefinitionId], references: [id], onDelete: Cascade)
+  user             User             @relation("PacketCompletionUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([packetDefinitionId, userId, completedAt])
   @@index([userId, completedAt])
-  @@index([packetDefinitionId, completedAt])
-  @@index([formSubmissionId])
 }
 
 model StudioForm {
@@ -3385,7 +3496,6 @@ model StudioFormSubmission {
   formVersion   StudioFormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
   user          User?             @relation("StudioFormSubmissionUser", fields: [userId], references: [id], onDelete: SetNull)
   convertedUser User?             @relation("StudioApplicationConvertedUser", fields: [convertedUserId], references: [id], onDelete: SetNull)
-  packetCompletions PacketCompletion[]
   projectFollowups StudioFormProjectFollowup[]
 
   @@index([formId, status, submittedAt])
@@ -3456,6 +3566,7 @@ model StudioPolicy {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   versions          StudioPolicyVersion[]
+  packetParts       PacketPart[]
 
   @@index([status, requiredForAccess])
 }
@@ -4781,118 +4892,6 @@ model StudioVaultRotationReview {
   @@index([secretId, status, expiresAt])
   @@index([status, requestedAt])
   @@index([requestedById, status])
-}
-
-// Published Packet snapshots are immutable source/provenance manifests, not a source ACL grant.
-// No ordinary recipient endpoint may expose manifestJson or use it for raw Library downloads.
-// Immutable recipient artifacts are detached from Library source storage. A
-// release grants no direct Library access. Bounded detached text/PDF/image and
-// PCM WAV excerpt adapters are opt-in; native-heavy formats are not supported.
-model PacketReleaseDerivative {
-  format    String @default("txt")
-  id        String   @id @default(cuid())
-  releaseId String
-  position  Int
-  content   Bytes
-  sha256    String
-  sizeBytes Int
-  createdAt DateTime @default(now())
-  release   PacketRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-
-  @@unique([releaseId, position])
-}
-
-// Authoritative evidence of a permitted detached Packet delivery issuance.
-// This proves Cluster authorized and prepared bytes, not that the browser
-// saved/received them. Never references or grants the Library source.
-model PacketDeliveryReceipt {
-  id             String   @id @default(cuid())
-  releaseId      String
-  recipientId    String
-  kind           String
-  position       Int?
-  derivativeHash String
-  sizeBytes      Int
-  issuedAt       DateTime @default(now())
-  release        PacketRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-
-  @@index([releaseId, issuedAt, id])
-  @@index([recipientId, issuedAt])
-}
-
-// A human-triggered assertion for one immutable published Packet release.
-// Issuance receipts do not imply that a recipient read, saved or accepted it.
-model PacketReleaseAcknowledgment {
-  id             String   @id @default(cuid())
-  releaseId      String
-  recipientId    String
-  versionLabel   String
-  manifestSha256 String
-  acknowledgedAt DateTime @default(now())
-  release        PacketRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-
-  @@unique([releaseId, recipientId])
-  @@index([releaseId, acknowledgedAt, id])
-  @@index([recipientId, acknowledgedAt])
-}
-
-// Explicit requirement to acknowledge a particular immutable published release.
-// Unlike ordinary completion, this record is never transferred to a new version.
-model PacketReleaseRequirement {
-  id             String   @id @default(cuid())
-  releaseId      String
-  recipientId    String
-  assignedById   String
-  manifestSha256 String
-  dueAt          DateTime?
-  assignedAt     DateTime @default(now())
-  release        PacketRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-  reminderDeliveries PacketReleaseReminderDelivery[]
-
-  @@unique([releaseId, recipientId])
-  @@index([recipientId, dueAt])
-  @@index([releaseId, assignedAt, id])
-}
-
-// A committed, explicitly requested reminder about one exact Packet release.
-// Requirement and release rows are preserved so compliance history survives edits.
-model PacketReleaseReminderDelivery {
-  id             String   @id @default(cuid())
-  requirementId  String
-  releaseId      String
-  recipientId    String
-  sentById       String
-  manifestSha256 String
-  sentAt         DateTime @default(now())
-  requirement    PacketReleaseRequirement @relation(fields: [requirementId], references: [id], onDelete: Restrict)
-  release        PacketRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
-
-  @@index([requirementId, sentAt])
-  @@index([recipientId, sentAt])
-  @@index([releaseId, sentAt])
-}
-
-model PacketRelease {
-  id                String   @id @default(cuid())
-  packetDefinitionId String
-  versionLabel      String
-  manifestJson      String
-  manifestSha256    String
-  publishedById     String?
-  publishedAt       DateTime @default(now())
-  revokedAt         DateTime?
-  revokedById       String?
-  revocationReason  String?
-  packetDefinition  PacketDefinition @relation(fields: [packetDefinitionId], references: [id], onDelete: Restrict)
-  derivatives     PacketReleaseDerivative[]
-  deliveryReceipts PacketDeliveryReceipt[]
-  acknowledgments PacketReleaseAcknowledgment[]
-  requirements PacketReleaseRequirement[]
-  reminderDeliveries PacketReleaseReminderDelivery[]
-
-  @@unique([packetDefinitionId, versionLabel])
-  @@index([packetDefinitionId, publishedAt])
-  @@index([packetDefinitionId, revokedAt])
 }
 
 // Managed Packages: the server stores detached signed artifacts and distribution

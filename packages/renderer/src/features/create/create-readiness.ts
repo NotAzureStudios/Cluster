@@ -19,10 +19,6 @@ export type CreateReadinessInput = {
   meetingEndDate: string;
   whiteboardWidth: string;
   whiteboardHeight: string;
-  packetAudienceMode?: "all" | "include" | "exclude";
-  packetAudienceTargetCount?: number;
-  packetCompletionMode?: "none" | "read" | "acknowledge" | "form";
-  packetCompletionFormId?: string;
 };
 
 function validDateTime(value: string) {
@@ -78,10 +74,6 @@ export function createReadinessIssues(input: CreateReadinessInput) {
     if (!Number.isFinite(height) || height < 480 || height > 8000) issues.push("Canvas height must be between 480 and 8000.");
   }
 
-  if (input.mode === "packet") {
-    if (input.packetAudienceMode && input.packetAudienceMode !== "all" && !(input.packetAudienceTargetCount || 0)) issues.push("Choose an audience or use Whole studio.");
-    if (input.packetCompletionMode === "form" && !input.packetCompletionFormId) issues.push("Choose a completion form.");
-  }
 
   return issues;
 }

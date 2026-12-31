@@ -29,7 +29,7 @@ function fixture(extra={}){
   libraryItem:{findUnique:async()=>state.item,count:async()=>state.children},
   libraryBacklink:{count:async()=>state.backlinks}, libraryVersion:{count:async()=>state.versions}, libraryDerivative:{count:async()=>state.derivatives},
   libraryHierarchyLifecycleEntry:{count:async()=>state.hierarchy},libraryAssetLock:{findUnique:async()=>state.locks},
-  personnelRecordAttachment:{count:async()=>state.protectedRecords},packetRelease:{count:async()=>state.releases},
+  personnelRecordAttachment:{count:async()=>state.protectedRecords},packetReleasePart:{count:async()=>state.releases},
   libraryDispositionRequest:{
    findFirst:async({where})=>state.requests.find(r=>r.itemId===where.itemId&&r.status===where.status)||null,
    create:async({data})=>{if(state.requests.some(r=>r.status==='PENDING_REVIEW'))throw Error('UNIQUE_PENDING');state.requests.push({...data});return data},

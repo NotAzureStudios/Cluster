@@ -38,7 +38,7 @@ export async function inspectLibraryDisposition(tx: any, itemId: string, now = n
     tx.personnelRecordAttachment.count({ where: { libraryItemId: itemId } }),
     // Immutable snapshots are an independent authority; backlinks alone
     // can be stale or missing after a failed indexing/rebuild operation.
-    tx.packetRelease.count({ where: { manifestJson: { contains: `"sourceId":"${itemId}"` } } }),
+    tx.packetReleasePart.count({ where: { libraryItemId: itemId } }),
   ]);
   const blockers: string[] = [];
   if (!decision.eligible) blockers.push(decision.code);

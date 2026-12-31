@@ -59,10 +59,10 @@ export async function studioKnowledgeComplianceRows(prisma: any, resourceKind: "
     take: 20_000,
   });
   const resourceIds = [...new Set(assignments.map((row: any) => String(row.resourceId)).filter(Boolean))];
-  const titles = new Map<string, string>();
+  const titles = new Map<string, string>(), versions = new Map<string, string>();
   if (resourceKind === "packet" && resourceIds.length) {
-    const definitions = await prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: resourceIds } }, include: { libraryFolder: { select: { id: true, title: true } } } });
-    for (const definition of definitions) titles.set(String(definition.libraryFolderId), String(definition.libraryFolder?.title || "Packet"));
+    const definitions = await prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: resourceIds } }, include: { libraryFolder: { select: { id: true, title: true } }, liveRelease: { select: { number: true } } } });
+    for (const definition of definitions) { titles.set(String(definition.libraryFolderId), String(definition.libraryFolder?.title || "Packet")); versions.set(String(definition.libraryFolderId), String(definition.liveRelease?.number || "")); }
   } else if (resourceKind === "policy" && resourceIds.length) {
     const policies = await prisma.studioPolicy.findMany({ where: { id: { in: resourceIds } }, select: { id: true, title: true } });
     for (const policy of policies) titles.set(String(policy.id), String(policy.title || "Policy"));
@@ -75,7 +75,7 @@ export async function studioKnowledgeComplianceRows(prisma: any, resourceKind: "
     person: assignment.user?.preferredName || assignment.user?.displayName || assignment.user?.username || "Unknown user",
     userId: assignment.userId,
     username: assignment.user?.username || "",
-    version: assignment.versionKey,
+    version: versions.get(String(assignment.resourceId)) ?? assignment.versionKey,
     state: assignment.state,
     overdue: assignment.state === "active" && Boolean(assignment.dueAt) && new Date(assignment.dueAt).getTime() < now,
     cycleStartedAt: iso(assignment.cycleStartedAt),

@@ -87,14 +87,14 @@ export function StudioOnboardingPanel() {
     setLoadError(null);
     const [onboarding, packetResult, formResult, policyResult] = await Promise.all([
       queryApi<{ plans: Plan[] }>("/api/studio-systems/onboarding", { force, staleMs: 5_000, tags: ["studio-systems", "onboarding"] }),
-      queryApi<{ packets: Array<{ title: string; packetDefinition?: { id?: string; versionLabel?: string } }> }>("/api/packets", { force, staleMs: 10_000, tags: ["packets"] }),
+      queryApi<{ packets: Array<{ title: string; definitionId: string }> }>("/api/packets", { force, staleMs: 10_000, tags: ["packets"] }),
       queryApi<{ forms: Array<{ title: string; status: string; purpose?: string; versions?: Array<{ id: string; version: number; status: string }> }> }>("/api/studio-systems/forms", { force, staleMs: 10_000, tags: ["studio-systems", "forms"] }),
       queryApi<{ policies: Array<{ title: string; status: string; versions?: Array<{ id: string; versionLabel: string; status: string }> }> }>("/api/studio-systems/policies", { force, staleMs: 10_000, tags: ["studio-systems", "policies"] }),
     ]);
     setPlans(onboarding.plans || []);
     setSelectedPlanId((current) => onboarding.plans.some((plan) => plan.id === current) ? current : "");
     const next: ResourceOption[] = [];
-    for (const packet of packetResult.packets || []) if (packet.packetDefinition?.id) next.push({ id: packet.packetDefinition.id, label: `${packet.title} · ${packet.packetDefinition.versionLabel || "1.0"}`, kind: "packet" });
+    for (const packet of packetResult.packets || []) next.push({ id: packet.definitionId, label: packet.title, kind: "packet" });
     for (const form of formResult.forms || []) { const version = form.versions?.find((item) => item.status === "published"); if (form.status === "active" && form.purpose !== "application" && version) next.push({ id: version.id, label: `${form.title} · v${version.version}`, kind: "form" }); }
     for (const policy of policyResult.policies || []) { const version = policy.versions?.find((item) => item.status === "published"); if (policy.status === "active" && version) next.push({ id: version.id, label: `${policy.title} · ${version.versionLabel}`, kind: "policy" }); }
     setResources(next);

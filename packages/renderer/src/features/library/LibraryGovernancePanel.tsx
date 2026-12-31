@@ -88,8 +88,7 @@ type StorageOwnershipReport = {
     contentPointersWithoutVerifiedDigest: number;
     managedBlobs: Array<{ id: string; provider: string; tier: string; referenceCount: number; gcState: string }>;
     uploadSessions: Array<{ id: string; status: string; provider?: string | null; tier?: string | null }>;
-    publishedReleases: Array<{ id: string; versionLabel: string; revokedAt?: string | null }>;
-    publishedDerivativeRows: number;
+    publishedReleases: Array<{ id: string; releaseId: string; checksum: string | null }>;
     blockers: string[];
     providerGenerationVerified: false;
     quarantineAllowed: false;
@@ -461,7 +460,7 @@ export function LibraryGovernancePanel({ item, onSaved }: Props) {
           <small>{object.owners?.length || 0} known owners</small>
         </article>)}
         <article><div><strong>Related storage authority</strong><span>SQL correlation only</span></div>
-          <p>{storageOwnership.relatedAuthority.knownDigests} content digests · {storageOwnership.relatedAuthority.managedBlobs.length} managed blobs · {storageOwnership.relatedAuthority.uploadSessions.length} upload sessions · {storageOwnership.relatedAuthority.publishedReleases.length} published releases ({storageOwnership.relatedAuthority.publishedDerivativeRows} detached derivatives)</p>
+          <p>{storageOwnership.relatedAuthority.knownDigests} content digests · {storageOwnership.relatedAuthority.managedBlobs.length} managed blobs · {storageOwnership.relatedAuthority.uploadSessions.length} upload sessions · {storageOwnership.relatedAuthority.publishedReleases.length} in published packets</p>
           {storageOwnership.relatedAuthority.contentPointersWithoutVerifiedDigest > 0 &&
             <small>{storageOwnership.relatedAuthority.contentPointersWithoutVerifiedDigest} pointers have no valid content hash. Correlation is incomplete.</small>}
           <small>Published derivatives are stored independently; content matches do not establish identical storage ownership.</small>
@@ -476,8 +475,8 @@ export function LibraryGovernancePanel({ item, onSaved }: Props) {
           <p>{session.provider || "Unknown provider"} / {session.tier || "Unknown tier"}</p>
         </article>)}
         {storageOwnership.relatedAuthority.publishedReleases.map((release) => <article key={`release-${release.id}`}>
-          <div><strong>Published Packet source reference</strong><span>v{release.versionLabel}</span></div>
-          <p>{release.revokedAt ? "Revoked release retained as historical evidence" : "Published immutable source reference"}</p>
+          <div><strong>In a published packet</strong></div>
+          <p>People reading it would lose this file.</p>
         </article>)}
         <article><div><strong>Unresolved safety constraints</strong></div><p>{storageOwnership.blockers.map(readableKind).join(" · ")}</p></article>
       </ClusterDisclosureGroup>}

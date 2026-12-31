@@ -513,7 +513,7 @@ export function Dashboard({ projects, onOpenBoard, onOpenProjects, onOpenProject
   const homeKnowledgeWorkItems = homeKnowledgeAssignments.map((assignment) => ({
     id: `knowledge:${assignment.id}`,
     title: assignment.title,
-    detail: `${assignment.kind === "policy" ? "Policy" : "Packet"}${assignment.versionLabel ? ` · ${assignment.versionLabel}` : ""}`,
+    detail: `${assignment.kind === "policy" ? `Policy${assignment.versionLabel ? ` · ${assignment.versionLabel}` : ""}` : "Packet"}`,
     value: assignment.dueAt ? formatDueDate(assignment.dueAt) : "Required",
     workTarget: {
       screen: "packets" as const,

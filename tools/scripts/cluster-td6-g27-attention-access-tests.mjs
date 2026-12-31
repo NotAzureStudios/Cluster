@@ -21,6 +21,8 @@ const original=load('apps/server/src/domains/studio-systems/studio-onboarding-ro
   '@cluster/shared':Object.fromEntries(['studioAudienceSchema','studioOnboardingAssignmentLifecycleSchema','studioOnboardingPlanCreateSchema','studioOnboardingPlanVersionCreateSchema'].map(x=>[x,schema])),
   'zod':{z:{object:()=>schema,string:()=>schema}},
   '../access/studio-audience.js':{parseStudioJson:()=>({}),resolveStudioAudienceUserIds:async()=>[],studioAudienceMatchesUser:async()=>true},
+  '../portal/portal-boundary.js':{isExternalAccount:()=>false},
+  '../packets/packet-audience.js':{packetReaches:async()=>true},
   './studio-form-runtime.js':{serializeStudioForm:row=>row,serializeStudioFormVersion:row=>row},
   './studio-onboarding-runtime.js':runtime,
   './studio-onboarding-publication.js':{commitStudioOnboardingPublication:async()=>({})},

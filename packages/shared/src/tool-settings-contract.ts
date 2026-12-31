@@ -13,7 +13,7 @@ export const CLUSTER_TOOL_SETTING_KEYS: Readonly<Record<ClusterAdminConfigurable
       calendar: { enabled: "calendarEnabled", defaultView: "calendarDefaultView", weekStartsMonday: "calendarWeekStartsMonday", includeDueCards: "calendarIncludeDueCards" },
       scheduler: { enabled: "schedulerEnabled", defaultBillable: "schedulerDefaultBillable", billableProjectIds: "schedulerBillableProjectIds", billableCategories: "schedulerBillableCategories", autoCloseHours: "schedulerAutoCloseHours", allowManualEntries: "schedulerAllowManualEntries", resourcePlanningEnabled: "schedulerResourcePlanningEnabled", conflictWarnings: "schedulerConflictWarnings", calendarMirrorDefault: "schedulerCalendarMirrorDefault", requireProject: "schedulerRequireProject", timezone: "studioTimezone" },
       library: { enabled: "libraryEnabled", tagPresetCsv: "tagPresetCsv", maxUploadMb: "libraryMaxUploadMb", modelPreviewMaxMb: "libraryModelPreviewMaxMb", allowExternalLinks: "libraryAllowExternalLinks", allowYoutube: "libraryAllowYoutube", allowModelPreviews: "libraryAllowModelPreviews", allowBlendPreviews: "libraryAllowBlendPreviews", desktopMountPolicy: "libraryDesktopMountPolicy", desktopMountIsolation: "libraryDesktopMountIsolation", sensitiveOfflineCachePolicy: "librarySensitiveOfflineCachePolicy", crossServerTransferPolicy: "libraryCrossServerTransferPolicy", desktopMountReadOnly: "libraryDesktopMountReadOnly" },
-      packets: { enabled: "packetsEnabled", rootName: "packetsRootName", defaultView: "packetsDefaultView", showDescriptions: "packetsShowDescriptions", allowYoutube: "packetsAllowYoutube", allowPdf: "packetsAllowPdf", allowExternalLinks: "packetsAllowExternalLinks", featuredLimit: "packetsFeaturedLimit" },
+      packets: { enabled: "packetsEnabled", rootName: "packetsRootName" },
       youtube: { enabled: "youtubeEnabled" },
       contacts: { enabled: "contactsEnabled", allowShared: "contactsAllowShared" },
       whiteboards: { enabled: "whiteboardsEnabled", defaultWidth: "whiteboardDefaultWidth", defaultHeight: "whiteboardDefaultHeight" }
@@ -168,12 +168,6 @@ export const CLUSTER_TOOL_CONFIG_FIELDS = {
   packets: {
     enabled: { kind: "boolean" },
     rootName: { kind: "string", min: 1, max: 100 },
-    defaultView: { kind: "enum", values: ["grid", "list"] },
-    showDescriptions: { kind: "boolean" },
-    allowYoutube: { kind: "boolean" },
-    allowPdf: { kind: "boolean" },
-    allowExternalLinks: { kind: "boolean" },
-    featuredLimit: { kind: "number", integer: true, min: 1, max: 100 },
   },
   youtube: {
     enabled: { kind: "boolean" },
@@ -244,12 +238,6 @@ export function clusterResolveToolConfig(tool: ClusterAdminConfigurableToolId, s
     if (tool === "packets") return {
       enabled: settings.packetsEnabled !== false,
       rootName: settings.packetsRootName || "Packets",
-      defaultView: settings.packetsDefaultView || "grid",
-      showDescriptions: settings.packetsShowDescriptions !== false,
-      allowYoutube: settings.packetsAllowYoutube !== false,
-      allowPdf: settings.packetsAllowPdf !== false,
-      allowExternalLinks: settings.packetsAllowExternalLinks !== false,
-      featuredLimit: settings.packetsFeaturedLimit || 12
     };
     return {
       enabled: settings.libraryEnabled !== false,

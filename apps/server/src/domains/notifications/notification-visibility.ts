@@ -111,6 +111,8 @@ export function configureNotificationVisibility(deps: {
         if (addressedTo(event.metadata, String(userId)) && (!posts || (post && announcementReachesClient(post, String(userId))))) visibleEventIds.add(String(event.id));
         else visibleEventIds.delete(String(event.id));
       }
+      // Being asked to go through a packet reaches whoever was asked, clients included. It only says its name.
+      for (const event of events) if (event.entityType === "packet" && addressedTo(event.metadata, String(userId))) visibleEventIds.add(String(event.id));
     }
 
     // Chat mentions and replies: only while the person is still in the conversation.
@@ -127,15 +129,9 @@ export function configureNotificationVisibility(deps: {
       if (item?.signal === "offboarding_key_rotation_review") return false;
       if (item?.projectId || item?.boardId || item?.cardId) return false;
       const entityType = String(item?.entityType || "").trim().toLowerCase();
-      // A committed Packet reminder contains only generic text and is sent
-      // directly to the verified recipient. Do not authorize arbitrary Packet
-      // entity notifications here: those require a separate visibility model.
-      const scopedPacketReminder = entityType === "packet" && item?.signal === "packet_acknowledgment_due"
-        && item?.resourceKind === "packet" && String(item?.userId || "") === String(userId)
-        && Boolean(item?.entityId) && String(item?.entityId) === String(item?.resourceId || "");
       // The answer to something this person asked for, or their own upload and onboarding. The words are generic and theirs to read.
       const ownAnswer = /^(access-renewal-decision|scoped-grant-decision|inventory-decision|package-entitlement-decision|youtube-upload|onboarding|seat-idle|equipment-due):/.test(String(item?.groupKey || "")) && String(item?.userId || "") === String(userId);
-      return ownAnswer || scopedPacketReminder || ["notification_digest", "password_reset_request", "account", "session", "security", "announcement"].includes(entityType) || !item?.entityId;
+      return ownAnswer || ["notification_digest", "password_reset_request", "account", "session", "security", "announcement"].includes(entityType) || !item?.entityId;
     });
   });
 

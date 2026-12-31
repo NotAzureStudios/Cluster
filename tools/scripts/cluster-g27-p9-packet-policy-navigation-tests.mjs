@@ -65,8 +65,8 @@ await check('mounted Packets page consumes only admitted navigation, not the raw
   const app = read('packages/renderer/src/features/application/ClusterApplication.tsx');
   const guard = read('packages/renderer/src/features/workflow/authorized-packet-navigation.ts');
   assert.match(guard, /CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT = "cluster:authorized-packet-navigation"/);
-  assert.match(page, /addEventListener\(CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT, openKnowledgeTarget\)/);
-  assert.match(page, /removeEventListener\(CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT, openKnowledgeTarget\)/);
+  assert.match(page, /addEventListener\(CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT, onTarget\)/);
+  assert.match(page, /removeEventListener\(CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT, onTarget\)/);
   assert.doesNotMatch(page, /CLUSTER_OPEN_WORK_SOURCE_EVENT/);
   assert.match(app, /acceptedSequence === navigationSequence/);
   assert.match(app, /dispatchEvent\(new CustomEvent\(CLUSTER_AUTHORIZED_PACKET_NAVIGATION_EVENT/);
@@ -78,19 +78,15 @@ await check('Copy Link keeps Card-only Desktop deep links resolvable', async () 
   assert.doesNotMatch(actions, /context\.source\.kind === "card" && !\(context\.boardId/);
   assert.match(bridge, /desktopDeepLinkNavigation/);
 });
-await check('Packets UI refuses explicit revoked links without substituting first available record', async () => {
-  const page = read('packages/renderer/src/features/packets/PacketsPage.tsx');
-  assert.match(page, /if \(selectId && !exists\) \{\s*setActivePacketId\(""\);\s*setLoadError\(new Error\("The linked Packet is not available to you\."\)\)/);
-  assert.match(page, /if \(selectId && !exists\) \{\s*if \(keepSelection\) return false;\s*setActivePolicyId\(""\);\s*setPolicyError\("The linked Studio Policy is not available to you\."\)/);
-  assert.match(page, /const activePolicy = policyFeed\.policies\.find\(\(entry\) => entry\.policy\.id === activePolicyId\) \|\| null;/);
+await check('a link to something that is not for you never opens something else', async () => {
+  const policies = read('packages/renderer/src/features/packets/PoliciesView.tsx');
+  assert.match(policies, /\|\| \(policyId && at === policyId \? null : sorted\[0\]!\)/);
+  const reader = read('packages/renderer/src/features/packets/PacketReader.tsx');
+  assert.doesNotMatch(reader, /packets\[0\]/);
 });
-await check('catalog server authority filters by visibility, audience and recipient', async () => {
-  const routes = read('apps/server/src/domains/library/packet-routes.ts');
-  assert.match(routes,/app\.get\("\/api\/packets"[\s\S]*?requirePacketsAccess\(request, reply\)/);
-  assert.match(routes,/if \(!visibleFor\(context, item\)\) continue/);
-  assert.match(routes,/loadStudioAudienceUserContext\(prisma, context\.user, \{ strict: true \}\)/);
-  assert.match(routes,/studioAudienceMatchesContext\(item\.packetDefinition\?\.audienceJson, context\.user\.id, audienceContext\)/);
-  const policies = read('apps/server/src/domains/studio-systems/studio-systems-routes.ts');
-  assert.match(policies, /"\/api\/studio-policies\/required"/);
+await check('the list only holds packets the person can see and that are meant for them', async () => {
+  const routes = read('apps/server/src/domains/packets/packet-routes.ts');
+  assert.match(routes, /canEdit \|\| \(packet\.packetDefinition\.liveReleaseId && libraryAccess\.visibleFor\(context, packet\) && await packetReaches\(/);
+  assert.match(read('apps/server/src/domains/studio-systems/studio-systems-routes.ts'), /"\/api\/studio-policies\/required"/);
 });
 console.log(`${checks}/${checks} G27 Pass 9 packet/policy admission checks passed`);

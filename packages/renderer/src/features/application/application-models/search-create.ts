@@ -178,15 +178,6 @@ export type SmartCreateDraftSnapshot = {
   projectTargetDate?: string;
   projectColor?: string;
   buildMeta?: Record<string, string>;
-  packetPurpose?: "knowledge" | "training" | "onboarding" | "policy" | "procedure" | "handoff";
-  packetVersionLabel?: string;
-  packetAudience?: import("@cluster/shared").StudioAudience;
-  packetCompletionMode?: "none" | "read" | "acknowledge" | "form";
-  packetCompletionFormId?: string;
-  packetRequired?: boolean;
-  packetDueDays?: string;
-  packetRecertifyDays?: string;
-  packetRecordCompletion?: boolean;
   timelineColor?: string;
   timeColor?: string;
 };

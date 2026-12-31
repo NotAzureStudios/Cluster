@@ -24,7 +24,7 @@ function fixture(){
   libraryItem:{findUnique:async()=>state.item,count:async()=>state.children},libraryBacklink:{count:async()=>state.backlinks},
   libraryVersion:{count:async()=>state.versions},libraryDerivative:{count:async()=>state.derivatives},
   libraryHierarchyLifecycleEntry:{count:async()=>0},libraryAssetLock:{findUnique:async()=>null},
-  personnelRecordAttachment:{count:async()=>0},packetRelease:{count:async()=>state.releases},
+  personnelRecordAttachment:{count:async()=>0},packetReleasePart:{count:async()=>state.releases},
   libraryDispositionRequest:{
    findFirst:async({where})=>state.requests.find(r=>r.itemId===where.itemId&&r.status===where.status)||null,
    create:async({data})=>{if(state.requests.some(r=>r.itemId===data.itemId&&['PENDING_REVIEW','REVIEW_APPROVED'].includes(r.status)))throw Error('ACTIVE_UNIQUE_CONFLICT');state.requests.push({...data});return data},

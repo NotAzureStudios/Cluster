@@ -68,7 +68,8 @@ export async function readShare(prisma: any, token: string, visitorToken: string
 /** An item reached through a share: the shared item itself, or something inside the shared folder. */
 export async function itemInShare(prisma: any, view: ShareView, itemId: string) {
   if (itemId === view.root.id) return view.root;
-  if (view.root.type !== "folder") return null;
+  // A packet shows what was published, never what's in its folder.
+  if (view.root.type !== "folder" || view.root.source === "packet") return null;
   const item = await prisma.libraryItem.findUnique({ where: { id: itemId } });
   if (!item || !item.parentId || !visibleChildren.type.in.includes(item.type)) return null;
   if (item.type !== "link" && await shareProblem(prisma, item)) return null;

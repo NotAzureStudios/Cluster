@@ -14,29 +14,30 @@ export const studioAudienceSchema = z.object({
 });
 export type StudioAudience = z.infer<typeof studioAudienceSchema>;
 
-export const PACKET_KINDS = ["knowledge", "training", "onboarding", "policy", "procedure", "handoff"] as const;
-export const PACKET_COMPLETION_MODES = ["none", "read", "acknowledge", "form"] as const;
-export const packetDefinitionInputSchema = z.object({
+export const PACKET_KINDS = ["onboarding", "training", "guide", "policy", "handoff"] as const;
+export type PacketKind = typeof PACKET_KINDS[number];
+/** Which clients and contractors can read a packet. */
+export const packetOutsideSchema = z.object({
+  mode: z.enum(["none", "all", "include"]).default("none"),
+  targets: z.array(z.object({ kind: z.enum(["user", "project"]), id: z.string().trim().min(1).max(160) })).max(200).default([]),
+});
+export type PacketOutside = z.infer<typeof packetOutsideSchema>;
+export const packetSettingsSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  description: z.string().trim().max(5000).default(""),
-  kind: z.enum(PACKET_KINDS).default("knowledge"),
-  versionLabel: z.string().trim().min(1).max(80).default("1.0"),
-  audience: studioAudienceSchema.default({ mode: "all", targets: [] }),
-  completionMode: z.enum(PACKET_COMPLETION_MODES).default("none"),
-  completionFormId: z.string().trim().min(1).max(160).nullable().optional(),
-  required: z.boolean().default(false),
-  dueDays: z.number().int().min(1).max(3650).nullable().optional(),
-  recertifyDays: z.number().int().min(1).max(3650).nullable().optional(),
-  recordCompletion: z.boolean().default(false),
-});
-export const packetDefinitionPatchSchema = patchOf(packetDefinitionInputSchema);
-export type PacketDefinitionInput = z.infer<typeof packetDefinitionInputSchema>;
-
-export const packetCompletionInputSchema = z.object({
-  action: z.enum(["read", "acknowledge", "form"]),
-  formSubmissionId: z.string().trim().min(1).max(160).nullable().optional(),
-});
-export type PacketCompletionInput = z.infer<typeof packetCompletionInputSchema>;
+  description: z.string().trim().max(2000),
+  kind: z.enum(PACKET_KINDS),
+  coverColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(),
+  coverItemId: z.string().trim().min(1).max(160).nullable(),
+  audience: studioAudienceSchema,
+  outside: packetOutsideSchema,
+  required: z.boolean(),
+  /** "new" leaves out everyone it already reaches. */
+  startsFor: z.enum(["everyone", "new"]),
+  dueDays: z.number().int().min(1).max(3650).nullable(),
+  recertifyDays: z.number().int().min(1).max(3650).nullable(),
+  recordCompletion: z.boolean(),
+}).partial().strict();
+export type PacketSettings = z.infer<typeof packetSettingsSchema>;
 
 export const STUDIO_FORM_PURPOSES = ["general", "policy", "application", "onboarding", "access_request", "equipment", "incident", "completion", "release_signoff"] as const;
 export const STUDIO_FORM_TEMPLATES = [

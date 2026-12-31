@@ -19,8 +19,6 @@ const checks=[
  ['network rollout accepts validated journal ID',()=>/id: string = randomUUID\(\)/.test(src('core/server-network-deployment.ts'))],
  ['search ranking handles missing cache candidate safely',()=>/const candidates = rankedCandidates \?\? \[\]/.test(src('domains/search/search-service.ts'))],
  ['library bulk selections preserve revision and lifecycle metadata',()=>/collectLibraryMatchingSelection<LibraryMatchingItem & LibraryLifecycleCandidate>/.test(src('domains/library/library-routes.ts'))&&/collectLibraryMatchingSelection<LibraryMatchingItem & LibraryLifecycleCandidate>/.test(src('domains/library/library-bulk-collection-selection.ts'))],
- ['recipient Packet acknowledgment records have keyed types',()=>/Map<string, \{manifestSha256: string;/.test(src('domains/library/packet-routes.ts'))],
- ['PDF conversion retains safety flags',()=>/isEvalSupported: false, enableXfa: false/.test(src('domains/library/packet-file-pdf-derivative.ts'))],
  ['Calendar recurrence and Scheduler optional exclusion are guarded',()=>/!result\.valid \|\| !result\.occurrences/.test(src('domains/planning/calendar-series-horizon.ts'))&&/input\.excludeOccurrence\?\.occurrenceStartsAt/.test(src('domains/time/scheduler-calendar-availability.ts'))],
  ['no implicit Prisma transaction parameter in media routes',()=>!/\$transaction\(async \(tx\) =>/.test(src('domains/media/review-routes.ts'))],
  ['live Search project bindings have typed map',()=>/new Map<string, any>\(scopeRows/.test(src('domains/search/search-live-admission.ts'))],

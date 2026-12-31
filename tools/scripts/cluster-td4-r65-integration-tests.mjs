@@ -29,11 +29,10 @@ test('original and child pointer checksum freshness is checked',()=>{
  assert.match(scanner,/item\.checksumSha256 !== reread\.checksumSha256/);
 });
 test('cross-system SQL models actually exist',()=>{
- for(const m of ['ManagedBlob','UploadSession','PacketRelease','PacketReleaseDerivative']) assert.match(schema,new RegExp(`model ${m} \\{`));
+ for(const m of ['ManagedBlob','UploadSession','PacketRelease','PacketReleasePart']) assert.match(schema,new RegExp(`model ${m} \\{`));
 });
-test('published Packet derivative remains independent of Library file path',()=>{
- assert.match(schema,/model PacketReleaseDerivative\s*\{[\s\S]*?content\s+Bytes/);
- assert.match(related,/packetReleaseDerivative.count/); assert.doesNotMatch(related,/packetReleaseDerivative.findMany/);
+test('files a published packet points at count as in use',()=>{
+ assert.match(related,/packetReleasePart.findMany/);
 });
 test('cross-domain storage locators are never used for provider operations',()=>{
  assert.doesNotMatch(related,/\.delete\(|\.unlink\(|\.rename\(|\.copy\(|\.putFile\(|\.openRead\(/);

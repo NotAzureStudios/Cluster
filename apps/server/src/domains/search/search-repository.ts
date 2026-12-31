@@ -339,8 +339,8 @@ export function createSearchRepository(prisma: any) {
         take: SEARCH_CORPUS_LIMITS.projectRelationships,
       }),
       prisma.packetDefinition.findMany({
-        where: { libraryFolder: { status: { notIn: ["archived", "trashed"] } } },
-        include: { libraryFolder: { include: { project: { include: { memberships: { where: { status: "active" } } } } } } },
+        where: { liveReleaseId: { not: null }, libraryFolder: { status: { notIn: ["archived", "trashed"] } } },
+        include: { liveRelease: { select: { number: true, parts: { select: { title: true, type: true }, orderBy: { position: "asc" } } } }, libraryFolder: { include: { project: { include: { memberships: { where: { status: "active" } } } } } } },
         orderBy: { updatedAt: "desc" },
         take: SEARCH_CORPUS_LIMITS.packetDefinitions,
       }),

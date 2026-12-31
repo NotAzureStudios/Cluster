@@ -541,15 +541,15 @@ export function buildIndex(corpus: SearchCorpus, options: { deferPostings?: bool
       id: String(definition.libraryFolderId || folder.id),
       kind: "packet",
       title: String(folder.title || "Packet"),
-      detail: `Packet · v${definition.versionLabel || "1.0"}${definition.required ? " · Required" : ""}`,
-      text: `${folder.body || ""} ${folder.previewText || ""} ${folder.originalName || ""} ${definition.kind || ""} ${definition.completionMode || ""}`,
+      detail: `Packet${definition.required ? " · Required" : ""}`,
+      text: `${folder.body || ""} ${folder.previewText || ""} ${folder.originalName || ""} ${definition.kind || ""} ${(definition.liveRelease?.parts || []).map((part: any) => part.title).join(" ")}`,
       status: definition.required ? "required" : "optional",
       createdAt: iso(definition.createdAt || folder.createdAt),
       updatedAt: iso(definition.updatedAt || folder.updatedAt),
       categories: unique([definition.kind, "packet"]),
       flags: unique([definition.required ? "required" : "optional", definition.recertifyDays ? "recertification" : null, definition.recordCompletion ? "personnel-record-evidence" : null]),
       facets: { id: [String(definition.libraryFolderId || folder.id)], status: [definition.required ? "required" : "optional"], source: ["packet"], category: unique([definition.kind]) },
-      raw: { ...definition, libraryFolder: folder },
+      raw: { ...definition, liveRelease: undefined, libraryFolder: folder },
     }));
   }
 

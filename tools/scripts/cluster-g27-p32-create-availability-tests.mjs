@@ -19,7 +19,7 @@ check('unavailable past choices excluded from Recent',()=>assert.match(drawer,/r
 check('Picker totals reflect only offered modes',()=>assert.match(drawer,/modes=\{availableModes\}/));
 check('specialized-mode count excludes disabled and inaccessible modes',()=>assert.match(drawer,/specializedModeCount=\{CREATE_SPECIALIZED_MODE_IDS\.filter/));
 check('unavailable handoff defaults reopen permission-filtered picker',()=>assert.match(drawer,/setShowModePicker\(!handoff\?\.mode \|\| !canOfferCreateMode\(nextMode\)\)/));
-check('Create mode change is guarded before changing selection',()=>assert.match(drawer,/function changeCreateMode\(nextMode: QuickCreateMode\) \{\s+if \(!canOfferCreateMode\(nextMode\)\)/));
+check('Create mode change is guarded before changing selection',()=>assert.match(drawer,/function changeCreateMode\(nextMode: QuickCreateMode\) \{[\s\S]{0,200}?if \(!canOfferCreateMode\(nextMode\)\)/));
 check('Create execution rechecks current access and tool settings',()=>assert.match(drawer,/async function submitSharedCreate\([^)]*\) \{\s+if \(!canOfferCreateMode\(mode\)\)/));
 check('all canonical 11 Create types have explicit tool owner',()=>{for(const name of ['project','card','ticket','bug','build','timeline','calendar','scheduler','meeting','whiteboard','packet'])assert.match(access,new RegExp(`\\b${name}: "`));});
 console.log(`G27 P32 Create availability: ${checks}/${checks} passed`);

@@ -60,8 +60,7 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
     ],
     packets: [
       { id: "ensure-root", label: "Create or repair Packets root" },
-      { id: "archive-empty", label: "Archive empty packets", danger: true },
-      { id: "normalize-folders", label: "Normalize packet folder metadata" }
+      { id: "archive-empty", label: "Archive empty packets", danger: true }
     ],
     youtube: [
       { id: "sync-now", label: "Sync channels now" }
@@ -172,12 +171,9 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       return { records, active, videos, detail: `${records} channel${records === 1 ? "" : "s"} · ${videos} videos` };
     }
     if (tool === "packets") {
-      const root = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } }, select: { id: true } });
-      if (!root) return { records: 0, active: 0, items: 0, detail: "Packets root is not initialized" };
-      const packets = await prisma.libraryItem.findMany({ where: { parentId: root.id, type: "folder", status: { not: "archived" } }, select: { id: true } });
-      const packetIds = packets.map((packet: { id: string }) => packet.id);
-      const items = packetIds.length ? await prisma.libraryItem.count({ where: { parentId: { in: packetIds }, status: { not: "archived" } } }) : 0;
-      return { records: packets.length, active: packets.length, items, rootId: root.id, detail: `${packets.length} packets · ${items} resources` };
+      const live = { libraryFolder: { status: { notIn: ["archived", "trashed", "destroyed"] } } };
+      const [packets, published, parts] = await Promise.all([prisma.packetDefinition.count({ where: live }), prisma.packetDefinition.count({ where: { ...live, liveReleaseId: { not: null } } }), prisma.packetPart.count({ where: { kind: { not: "section" }, packetDefinition: live } })]);
+      return { records: packets, active: published, items: parts, detail: `${published} of ${packets} published · ${parts} parts` };
     }
     const [records, files, folders, links, archived, staleDrafts] = await Promise.all([
       prisma.libraryItem.count({ where: { status: { not: "archived" } } }),
@@ -264,19 +260,9 @@ export function registerAdminToolRoutes(app: FastifyInstance, deps: AdminToolRou
       return { affected: result.channels - result.failed, message: result.failed ? `${result.failed} of ${result.channels} channels failed to sync.` : `${result.channels} channel${result.channels === 1 ? "" : "s"} synced.` };
     }
     if (tool === "packets" && action === "archive-empty") {
-      const root = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } }, select: { id: true } });
-      if (!root) return { affected: 0, message: "Packets root is not initialized." };
-      const packets = await prisma.libraryItem.findMany({ where: { parentId: root.id, type: "folder", status: { not: "archived" } }, include: { _count: { select: { children: true } } } });
-      const emptyIds = packets.filter((packet: any) => Number(packet._count?.children || 0) === 0).map((packet: any) => packet.id);
-      if (emptyIds.length) await prisma.libraryItem.updateMany({ where: { id: { in: emptyIds } }, data: { status: "archived" } });
-      return { affected: emptyIds.length, message: `${emptyIds.length} empty packet${emptyIds.length === 1 ? "" : "s"} archived.` };
-    }
-    if (tool === "packets" && action === "normalize-folders") {
-      const root = await prisma.libraryItem.findFirst({ where: { type: "folder", source: "packets-root", status: { not: "archived" } }, select: { id: true } });
-      if (!root) return { affected: 0, message: "Packets root is not initialized." };
-      const packets = await prisma.libraryItem.findMany({ where: { parentId: root.id, type: "folder", status: { not: "archived" } }, select: { id: true } });
-      if (packets.length) await prisma.$transaction(packets.map((packet: { id: string }) => prisma.libraryItem.update({ where: { id: packet.id }, data: { source: "packet", metadata: JSON.stringify({ packet: true, folderColor: "#7aa8ff", folderIcon: "icon:tabler:notes" }) } })));
-      return { affected: packets.length, message: `${packets.length} packet folder${packets.length === 1 ? "" : "s"} normalized.` };
+      const empty = await prisma.packetDefinition.findMany({ where: { parts: { none: {} }, liveReleaseId: null, libraryFolder: { status: { notIn: ["archived", "trashed", "destroyed"] } } }, select: { libraryFolderId: true } });
+      if (empty.length) await prisma.libraryItem.updateMany({ where: { id: { in: empty.map((row: any) => row.libraryFolderId) } }, data: { status: "archived" } });
+      return { affected: empty.length, message: `${empty.length} empty packet${empty.length === 1 ? "" : "s"} archived.` };
     }
 
     if (tool === "library" && action === "verify-storage") {

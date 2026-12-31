@@ -1,4 +1,4 @@
-import { CLUSTER_CREATE_MODE_IDS, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, CLUSTER_PROJECT_TYPE_TEAMS, enabledClusterProductionProfiles, type StudioAudience } from "@cluster/shared";
+import { CLUSTER_CREATE_MODE_IDS, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, CLUSTER_PROJECT_TYPE_TEAMS, enabledClusterProductionProfiles } from "@cluster/shared";
 import { ClusterMultiSelect } from "../../components/ClusterMultiSelect";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -35,8 +35,7 @@ import { PROJECT_STATUS_OPTIONS, projectMemberIds } from "../projects/projects-u
 import { CrewScope } from "../people/crew-scope";
 import { displayUserName, profileWorkloadLabel, profileWorkloadTone } from "../people/people-utils";
 import { PeopleMultiPicker, PeoplePicker } from "../people/PeoplePicker";
-import { StudioAudiencePicker } from "../studio-systems/StudioAudiencePicker";
-import { emitSharedCreateCompleted, readSharedCreateHandoff } from "./shared-create-handoff";
+import { emitSharedCreateCompleted, openSharedCreate, readSharedCreateHandoff } from "./shared-create-handoff";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import type {
   BoardSummary, BuildArtifactRecord, Card, CommandSearchPayload, Priority, Project, ProjectKind, ProjectStatus, QuickCreateMode, Settings,
@@ -55,9 +54,6 @@ export interface SharedCreateDrawerDependencies {
 }
 
 type ProjectProvisionOperation = { id: string; status: string; progress: number; progressMessage?: string | null; lastError?: string | null; result?: { projectId?: string; provisioningKey?: string; source?: { state?: string; repositoryId?: string | null; bindingId?: string | null; hostingMode?: string | null; defaultBranch?: string; lfs?: boolean; ignoreTemplate?: string; capability?: string; required?: boolean; reason?: string | null }; steps?: Array<{ id: string; state: string }> } | null };
-type PacketPurpose = "knowledge" | "training" | "onboarding" | "policy" | "procedure" | "handoff";
-type PacketCompletionMode = "none" | "read" | "acknowledge" | "form";
-type PacketCompletionFormOption = { id: string; key: string; title: string; purpose: string; version: number };
 
 export interface SharedCreateDrawerFeatureProps {
   open: boolean;
@@ -196,16 +192,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const [timeStartsAt, setTimeStartsAt] = useState(() => toDateTimeLocalInput(new Date().toISOString()));
   const [timeEndsAt, setTimeEndsAt] = useState(() => toDateTimeLocalInput(new Date(Date.now() + 60 * 60 * 1000).toISOString()));
   const [timeColor, setTimeColor] = useState("#4f8df7");
-  const [packetPurpose, setPacketPurpose] = useState<PacketPurpose>("knowledge");
-  const [packetVersionLabel, setPacketVersionLabel] = useState("1.0");
-  const [packetAudience, setPacketAudience] = useState<StudioAudience>({ mode: "all", targets: [] });
-  const [packetCompletionMode, setPacketCompletionMode] = useState<PacketCompletionMode>("none");
-  const [packetCompletionFormId, setPacketCompletionFormId] = useState("");
-  const [packetRequired, setPacketRequired] = useState(false);
-  const [packetDueDays, setPacketDueDays] = useState("");
-  const [packetRecertifyDays, setPacketRecertifyDays] = useState("");
-  const [packetRecordCompletion, setPacketRecordCompletion] = useState(false);
-  const [packetCompletionForms, setPacketCompletionForms] = useState<PacketCompletionFormOption[]>([]);
   const draftKey = `cluster-shared-create:${currentUser.id}`;
   const draftSnapshot: SmartCreateDraftSnapshot = {
     mode,
@@ -261,18 +247,9 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     buildMeta,
     timelineColor,
     timeColor,
-    packetPurpose,
-    packetVersionLabel,
-    packetAudience,
-    packetCompletionMode,
-    packetCompletionFormId,
-    packetRequired,
-    packetDueDays,
-    packetRecertifyDays,
-    packetRecordCompletion,
   };
   const serializedDraftSnapshot = JSON.stringify(draftSnapshot);
-  const draftMeaningful = Boolean(title.trim() || details.trim() || labelsText.trim() || bugEnvironment.trim() || bugSteps.trim() || bugExpected.trim() || bugActual.trim() || buildVersion.trim() || buildRevision.trim() || buildArtifactUrl.trim() || calendarLocation.trim() || (mode === "packet" && (packetVersionLabel.trim() !== "1.0" || packetAudience.mode !== "all" || packetCompletionMode !== "none" || packetRequired || packetDueDays.trim() || packetRecertifyDays.trim() || packetRecordCompletion)));
+  const draftMeaningful = Boolean(title.trim() || details.trim() || labelsText.trim() || bugEnvironment.trim() || bugSteps.trim() || bugExpected.trim() || bugActual.trim() || buildVersion.trim() || buildRevision.trim() || buildArtifactUrl.trim() || calendarLocation.trim());
   useEffect(() => {
     if (!projectId && projects[0] && CREATE_PROJECT_REQUIRED.has(mode)) setProjectId(projects[0].id);
     if (!boardId && boards[0]) setBoardId(boards[0].id);
@@ -359,15 +336,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setTimeStartsAt(toDateTimeLocalInput(now.toISOString()));
     setTimeEndsAt(toDateTimeLocalInput(later.toISOString()));
     setTimeColor("#4f8df7");
-    setPacketPurpose("knowledge");
-    setPacketVersionLabel("1.0");
-    setPacketAudience({ mode: "all", targets: [] });
-    setPacketCompletionMode("none");
-    setPacketCompletionFormId("");
-    setPacketRequired(false);
-    setPacketDueDays("");
-    setPacketRecertifyDays("");
-    setPacketRecordCompletion(false);
     setDuplicateMatches([]);
     setDuplicateOverride(false);
     const defaultMessage = handoff
@@ -550,14 +518,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     return () => { cancelled = true; };
   }, [mode, selectedProject?.id]);
   useEffect(() => {
-    if (!open || mode !== "packet") return;
-    let cancelled = false;
-    void queryApi<{ forms: PacketCompletionFormOption[] }>("/api/packets/completion-forms", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["packets", "studio-systems", "forms"] })
-      .then((result) => { if (!cancelled) setPacketCompletionForms(result.forms || []); })
-      .catch(() => { if (!cancelled) setPacketCompletionForms([]); });
-    return () => { cancelled = true; };
-  }, [open, mode]);
-  useEffect(() => {
     setDuplicateOverride(false);
     if (!open || title.trim().length < 3 || !["project", "card", "ticket", "bug"].includes(mode)) {
       setDuplicateMatches([]);
@@ -615,10 +575,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     meetingEndDate,
     whiteboardWidth,
     whiteboardHeight,
-    packetAudienceMode: packetAudience.mode,
-    packetAudienceTargetCount: packetAudience.targets.length,
-    packetCompletionMode,
-    packetCompletionFormId,
   });
   const createPeople = createUserActivity.length ? createUserActivity : createUsers;
   const selectedAssigneeActivity = assigneeId ? createUserActivity.find((user) => user.id === assigneeId) : null;
@@ -644,6 +600,8 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     if (nextBoard?.projectId) setProjectId(nextBoard.projectId);
   }
   function changeCreateMode(nextMode: QuickCreateMode) {
+    // Packets start from their own page, where the starters are.
+    if (nextMode === "packet") { onClose(); openSharedCreate("packet"); return; }
     if (!canOfferCreateMode(nextMode)) { setStatus("This item type is not available for your current access or Studio configuration."); return; }
     createIntentRef.current.reset();
     setShowModePicker(false);
@@ -730,15 +688,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setBuildMeta(value.buildMeta || buildMeta);
     setTimelineColor(value.timelineColor || timelineColor);
     setTimeColor(value.timeColor || timeColor);
-    setPacketPurpose(value.packetPurpose || "knowledge");
-    setPacketVersionLabel(value.packetVersionLabel || "1.0");
-    setPacketAudience(value.packetAudience || { mode: "all", targets: [] });
-    setPacketCompletionMode(value.packetCompletionMode || "none");
-    setPacketCompletionFormId(value.packetCompletionFormId || "");
-    setPacketRequired(Boolean(value.packetRequired));
-    setPacketDueDays(value.packetDueDays || "");
-    setPacketRecertifyDays(value.packetRecertifyDays || "");
-    setPacketRecordCompletion(Boolean(value.packetRecordCompletion));
     setShowValidation(false);
     setRecoveredDraft(null);
     setStatus(`Draft restored from ${formatRelativeTime(new Date(recoveredDraft.updatedAt).toISOString())}.`);
@@ -1146,28 +1095,6 @@ ${bugActual}`,
         }
         setStatus(`Whiteboard created.${completionWarning}`);
       }
-      if (mode === "packet") {
-        if (packetAudience.mode !== "all" && !packetAudience.targets.length) throw new Error("Choose a packet audience target or use Whole studio.");
-        if (packetCompletionMode === "form" && !packetCompletionFormId) throw new Error("Choose a reusable completion form.");
-        const createdPacket = await createMutation<{ id: string; title: string }>("/api/packets", {
-          method: "POST",
-          body: JSON.stringify({
-            title: title.trim(),
-            description: details.trim(),
-            kind: packetPurpose,
-            versionLabel: packetVersionLabel.trim() || "1.0",
-            audience: packetAudience,
-            completionMode: packetCompletionMode,
-            completionFormId: packetCompletionMode === "form" ? packetCompletionFormId || null : null,
-            required: packetRequired,
-            dueDays: packetDueDays.trim() ? Number(packetDueDays) : null,
-            recertifyDays: packetRecertifyDays.trim() ? Number(packetRecertifyDays) : null,
-            recordCompletion: packetRecordCompletion,
-          }),
-        });
-        completionWarning = await finalizeCreatedEntity({ kind: "packet", id: createdPacket.id, label: createdPacket.title }, disposition);
-        setStatus(`Packet created.${completionWarning}`);
-      }
       if (mode === "timeline") {
         const startsAtDate = new Date(`${date}T${timelineStartTime || "09:00"}:00`);
         const endsAtDate = new Date(`${timelineEndDate || date}T${timelineEndTime || timelineStartTime || "10:00"}:00`);
@@ -1490,7 +1417,7 @@ ${bugActual}`,
             }} />}
             <div className={`create-form-v161 create-form-${mode}-v228`}>
               <div className="field full">
-                <label>{mode === "bug" ? "Bug title" : mode === "ticket" ? "Ticket title" : mode === "timeline" ? "Timeline title" : mode === "calendar" ? "Event title" : mode === "scheduler" ? "Schedule block title" : mode === "meeting" ? "Meeting name" : mode === "build" ? selectedBuildProfile.artifactLabel : mode === "packet" ? "Packet name" : "Title"}</label>
+                <label>{mode === "bug" ? "Bug title" : mode === "ticket" ? "Ticket title" : mode === "timeline" ? "Timeline title" : mode === "calendar" ? "Event title" : mode === "scheduler" ? "Schedule block title" : mode === "meeting" ? "Meeting name" : mode === "build" ? selectedBuildProfile.artifactLabel : "Title"}</label>
                 <ClusterTextInput value={title} onChange={(event) => setTitle(event.target.value)} placeholder={mode === "project" ? "New project" : mode === "build" ? `${selectedBuildProfile.artifactLabel} ${buildVersion || "0.1.0"}` : "Name it"} />
               </div>
 
@@ -1652,51 +1579,6 @@ ${bugActual}`,
                   )}
                 </>
               )}
-              {mode === "packet" && (
-                <>
-                  <div className="field full">
-                    <label>Description</label>
-                    <ClusterTextArea value={details} onChange={(event) => setDetails(event.target.value)} placeholder="What this packet is for." />
-                  </div>
-                  <div className="field">
-                    <label>Purpose</label>
-                    <ClusterNativeSelect value={packetPurpose} onChange={(event) => setPacketPurpose(event.target.value as PacketPurpose)}>
-                      <option value="knowledge">Knowledge</option><option value="training">Training</option><option value="onboarding">Onboarding</option><option value="policy">Policy</option><option value="procedure">Procedure</option><option value="handoff">Handoff</option>
-                    </ClusterNativeSelect>
-                  </div>
-                  <div className="field">
-                    <label>Version</label>
-                    <ClusterInput value={packetVersionLabel} onChange={(event) => setPacketVersionLabel(event.target.value)} placeholder="1.0" />
-                  </div>
-                  <div className="field">
-                    <label>Completion</label>
-                    <ClusterNativeSelect value={packetCompletionMode} onChange={(event) => { const next = event.target.value as PacketCompletionMode; setPacketCompletionMode(next); if (next !== "form") setPacketCompletionFormId(""); }}>
-                      <option value="none">None</option><option value="read">Read</option><option value="acknowledge">Acknowledge</option><option value="form">Reusable form</option>
-                    </ClusterNativeSelect>
-                  </div>
-                  {packetCompletionMode === "form" && <div className="field">
-                    <label>Completion form</label>
-                    <ClusterNativeSelect value={packetCompletionFormId} onChange={(event) => setPacketCompletionFormId(event.target.value)}>
-                      <option value="">Choose form…</option>{packetCompletionForms.map((form) => <option key={form.id} value={form.id}>{form.title} · v{form.version}</option>)}
-                    </ClusterNativeSelect>
-                  </div>}
-                  <div className="field">
-                    <label>Due after</label>
-                    <ClusterInput type="number" min="1" max="3650" value={packetDueDays} onChange={(event) => setPacketDueDays(event.target.value)} placeholder="Optional days" />
-                  </div>
-                  <div className="field">
-                    <label>Recertify after</label>
-                    <ClusterInput type="number" min="1" max="3650" value={packetRecertifyDays} onChange={(event) => setPacketRecertifyDays(event.target.value)} placeholder="Optional days" />
-                  </div>
-                  <div className="field full shared-create-packet-audience-v521">
-                    <label>Audience</label>
-                    <StudioAudiencePicker value={packetAudience} onChange={setPacketAudience} compact />
-                  </div>
-                  <label className="field shared-create-check-v521"><ClusterInput type="checkbox" checked={packetRequired} onChange={(event) => setPacketRequired(event.target.checked)} /><span>Required packet</span></label>
-                  <label className="field shared-create-check-v521"><ClusterInput type="checkbox" checked={packetRecordCompletion} onChange={(event) => setPacketRecordCompletion(event.target.checked)} /><span>Personnel Record evidence</span></label>
-                </>
-              )}
-
               {mode === "timeline" && (
                 <>
                   <div className="field">
@@ -1962,7 +1844,7 @@ ${bugActual}`,
                 </>
               )}
 
-              {mode !== "packet" && (showAdvanced || mode === "bug" || mode === "meeting") ? <div className="field full">
+              {showAdvanced || mode === "bug" || mode === "meeting" ? <div className="field full">
                 <label>{mode === "meeting" ? "Meeting agenda / outcome" : mode === "build" ? "Build notes / changelog" : mode === "bug" ? "Additional evidence / notes" : mode === "ticket" ? "Ticket details and acceptance criteria" : mode === "timeline" ? "Timeline notes" : mode === "whiteboard" ? "Whiteboard purpose" : mode === "project" ? "Project brief" : mode === "card" ? "Description" : "Notes"}</label>
                 <ClusterTextArea value={details} onChange={(event) => setDetails(event.target.value)} placeholder={mode === "bug" ? "Logs, screenshots, frequency, workaround, or related ticket." : mode === "ticket" ? "Context, requested outcome, acceptance criteria, links, and dependencies." : mode === "project" ? "Goals, scope, deliverables, stakeholders, and constraints." : "Add the context required for this item."} />
               </div> : null}

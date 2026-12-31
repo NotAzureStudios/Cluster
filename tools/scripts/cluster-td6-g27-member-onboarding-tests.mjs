@@ -27,6 +27,8 @@ const routes = load(sourcePath,{
     resolveStudioAudienceUserIds:async()=>[],
     studioAudienceMatchesUser:async(_db,audience)=>audience!=='restricted',
   },
+  '../portal/portal-boundary.js':{isExternalAccount:()=>false},
+  '../packets/packet-audience.js':{packetReaches:async(_db,packet)=>packet.audienceJson!=='restricted'},
   './studio-form-runtime.js':{serializeStudioForm:row=>row,serializeStudioFormVersion:row=>row},
   './studio-onboarding-runtime.js':runtime,
   './studio-onboarding-publication.js':{commitStudioOnboardingPublication:async()=>({})},
@@ -73,7 +75,7 @@ await check('deleted packet dependency is unavailable instead of crashing',async
 });
 await check('unauthorized packet remains inaccessible through onboarding action',async()=>{
   const step={id:'step1',kind:'packet',resourceId:'packet1',resourceLabel:'Editing kit',required:true};
-  const result=await fixture({steps:[step],packets:[{id:'packet1',audienceJson:'restricted',libraryFolder:{id:'restricted-folder',status:'active'}}]}).member();
+  const result=await fixture({steps:[step],packets:[{id:'packet1',liveReleaseId:'release1',audienceJson:'restricted',libraryFolder:{id:'restricted-folder',status:'active'}}]}).member();
   assert.equal(result.data.plans[0].steps[0].action.kind,'unavailable');
   assert.equal(JSON.stringify(result.data).includes('restricted-folder'),false);
   assert.equal(result.data.plans[0].steps[0].resourceLabel,'Restricted onboarding resource');
@@ -81,7 +83,7 @@ await check('unauthorized packet remains inaccessible through onboarding action'
 });
 await check('eligible packet uses its Library folder navigation and canonical completion',async()=>{
   const step={id:'step1',kind:'packet',resourceId:'packet1',resourceLabel:'Editing kit',required:true};
-  const result=await fixture({steps:[step],packets:[{id:'packet1',audienceJson:'public',libraryFolder:{id:'folder1',status:'active'}}],completions:[{userId:'member1',packetDefinitionId:'packet1',completedAt:new Date()}]}).member();
+  const result=await fixture({steps:[step],packets:[{id:'packet1',liveReleaseId:'release1',audienceJson:'public',libraryFolder:{id:'folder1',status:'active'}}],completions:[{userId:'member1',packetDefinitionId:'packet1',completedAt:new Date()}]}).member();
   assert.equal(result.data.plans[0].steps[0].action.packetId,'folder1');
   assert.equal(result.data.plans[0].progress.done,true);
 });

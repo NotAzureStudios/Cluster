@@ -4,11 +4,14 @@ import {
   type ClusterWorkflowRelationship,
 } from "@cluster/shared";
 import type { QuickCreateMode, SharedCreateCompletion, SharedCreateHandoff } from "../application/application-models";
+import { askForNewPacket } from "../packets/new-packet";
+import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { bindSessionHandoff, unwrapSessionHandoff, type SessionBoundHandoff } from "../../core/session-bound-handoff";
 
 let pendingSharedCreateHandoff: SessionBoundHandoff<SharedCreateHandoff> | null = null;
 
 export function openSharedCreate(mode: QuickCreateMode, defaults: Omit<SharedCreateHandoff, "mode"> = {}) {
+  if (mode === "packet") { openClusterWorkNavigation({ screen: "packets" }); askForNewPacket(); return; }
   const detail: SharedCreateHandoff = { mode, ...defaults };
   pendingSharedCreateHandoff = bindSessionHandoff(detail);
   window.dispatchEvent(new CustomEvent<SharedCreateHandoff>("cluster:open-shared-create", { detail }));

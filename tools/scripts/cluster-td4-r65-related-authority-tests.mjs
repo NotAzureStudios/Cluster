@@ -22,8 +22,7 @@ function db(overrides={}){
  const models={
  managedBlob:{findMany:async args=>{log.push(['managedBlob',args]);return []; }},
  uploadSession:{findMany:async args=>{log.push(['uploadSession',args]);return []; }},
- packetRelease:{findMany:async args=>{log.push(['packetRelease',args]);return []; }},
- packetReleaseDerivative:{count:async args=>{log.push(['packetReleaseDerivative',args]);return 0; }},
+ packetReleasePart:{findMany:async args=>{log.push(['packetReleasePart',args]);return []; }},
  ...overrides};
  return {models,log};
 }
@@ -49,21 +48,17 @@ await test('managed blob and upload candidates reported without locator/secret k
  assert.equal(JSON.stringify(r).includes('PRIVATE-UPLOAD-KEY'),false);
  assert.equal(r.quarantineAllowed,false);
 });
-await test('published release, including revoked, retained as source authority',async()=>{
- const {models,log}=db({
- packetRelease:{findMany:async()=>[{id:'rel1',versionLabel:'1.0',revokedAt:new Date('2025-01-01'),manifestSha256:digest}]},
- packetReleaseDerivative:{count:async args=>{log.push(['count',args]);return 3;}}
- });
+await test('a published packet keeps the files it points at',async()=>{
+ const {models}=db({packetReleasePart:{findMany:async args=>{assert.equal(args.where.libraryItemId,'item');return [{id:'part1',releaseId:'rel1',checksum:digest}];}}});
  const r=await scan(models);
- assert.equal(r.publishedReleases.length,1);assert.equal(r.publishedDerivativeRows,3);
+ assert.equal(r.publishedReleases.length,1);
  assert.ok(r.blockers.includes('IMMUTABLE_PACKET_SOURCE_REFERENCE'));
- assert.deepEqual(Array.from(log.at(-1)[1].where.releaseId.in),['rel1']);
 });
 await test('missing and malformed digests do not silently become complete correlation',async()=>{
  const {models,log}=db();const r=await scan(models,[{id:'item',source:'libraryItem',checksum:null},{id:'v1',source:'libraryVersion',checksum:'oops'}]);
  assert.equal(r.knownDigests,0);assert.equal(r.contentPointersWithoutVerifiedDigest,2);
  assert.ok(r.blockers.includes('CONTENT_CHECKSUM_INCOMPLETE'));
- assert.deepEqual(log.map(x=>x[0]),['packetRelease']);
+ assert.deepEqual(log.map(x=>x[0]),['packetReleasePart']);
 });
 await test('case normalized and duplicate digests deduplicated',async()=>{
  const {models,log}=db();const r=await scan(models,[{source:'item',id:'1',checksum:'AB'.repeat(32)},{source:'version',id:'2',checksum:'ab'.repeat(32)}]);
@@ -81,7 +76,7 @@ await test('upload matches cap fails without a partial report',async()=>{
  await assert.rejects(scan(models),/LIBRARY_RELATED_MATCH_LIMIT/);
 });
 await test('published release cap fails closed',async()=>{
- const {models}=db({packetRelease:{findMany:async()=>Array.from({length:limits.publishedReleases+1},(_,i)=>({id:String(i)}))}});
+ const {models}=db({packetReleasePart:{findMany:async()=>Array.from({length:limits.publishedReleases+1},(_,i)=>({id:String(i)}))}});
  await assert.rejects(scan(models),/LIBRARY_RELATED_RELEASE_LIMIT/);
 });
 await test('query failure never becomes an empty ownership report',async()=>{
@@ -95,7 +90,7 @@ await test('expired scan is interrupted before later provider queries',async()=>
 await test('fingerprint remains deterministic and changes with related evidence',async()=>{
  const {models}=db();const a=await scan(models),b=await scan(models);
  assert.equal(a.fingerprint,b.fingerprint);
- const variant=db({packetRelease:{findMany:async()=>[{id:'r1',versionLabel:'2',revokedAt:null,manifestSha256:digest}]}});
+ const variant=db({packetReleasePart:{findMany:async()=>[{id:'p1',releaseId:'r1',checksum:digest}]}});
  const c=await scan(variant.models);assert.notEqual(a.fingerprint,c.fingerprint);
 });
 console.log(`R65 correlated ownership executable checks ${count}/${count}`);

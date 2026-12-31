@@ -72,6 +72,8 @@ function toolRequirement(pathname: string, method: string, tool: ClusterToolPerm
   }
   // Searching with a picture sends it in a POST but changes nothing.
   if (method === "POST" && pathname === "/api/library/picture-search") return { kind: "tool", tool, level: "view" };
+  // Ticking off, signing and answering in a packet is part of reading it.
+  if (/^\/api\/packets\/[^/]+\/read\//.test(pathname)) return { kind: "tool", tool, level: "view" };
   if (UNSAFE_METHODS.has(method)) {
     return { kind: "tool", tool, level: tool === "integrations" || tool === "serverConfig" ? "manage" : "edit" };
   }

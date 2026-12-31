@@ -18,15 +18,16 @@ import { loadPortalContext, type PortalContext } from "./portal-context";
 import { PlayerPortal } from "./PlayerPortal";
 import { ClientPortal } from "./ClientPortal";
 import { applyPortalTheme, PortalThemeToggle } from "./portal-theme";
+import { PacketsToRead, PortalPackets, usePortalPackets } from "./PortalPackets";
 import "./portal.css";
 import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 
 type Project = { id: string; name: string; color: string | null; status: string; targetDate: string | null; libraryFolderId: string | null; access: string };
 type WorkItem = { id: string; title: string; description: string; kind: string; priority: string; dueDate: string | null; projectId: string; projectName: string; boardName: string; listTitle: string; done: boolean; checklist: { done: number; total: number } };
 type Home = { projects: Project[]; work: WorkItem[]; time: { active: { id: string; title: string; startedAt: string } | null; weekMinutes: number } };
-type View = "home" | ClusterContractorPortalFeature;
+type View = "home" | "packets" | ClusterContractorPortalFeature;
 
-const VIEW_ICON: Record<View, ClusterIconName> = { home: "home", work: "check", forms: "list", files: "folder", time: "clock", calendar: "calendar", announcements: "comment" };
+const VIEW_ICON: Record<View, ClusterIconName> = { home: "home", packets: "packet", work: "check", forms: "list", files: "folder", time: "clock", calendar: "calendar", announcements: "comment" };
 const hours = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 const dayLabel = (value: string) => new Date(value).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 
@@ -89,8 +90,9 @@ function PortalNotice({ context, title, body, action, onSignOut }: { context: Po
 function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSignOut: () => void }) {
   const user = context.user!;
   const features = context.contractorFeatures;
-  const views: View[] = ["home", ...features];
-  const [view, setView] = useState<View>(() => { const hash = window.location.hash.slice(1) as View; return views.includes(hash) ? hash : "home"; });
+  const { packets, load: loadPackets } = usePortalPackets(), [packetId, setPacketId] = useState<string | null>(null);
+  const [view, setView] = useState<View>(() => { const hash = window.location.hash.slice(1) as View; return ["home", "packets", ...features].includes(hash) ? hash : "home"; });
+  const views: View[] = ["home", ...(packets.length || view === "packets" ? ["packets" as const] : []), ...features];
   const [home, setHome] = useState<Home | null>(null);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
@@ -104,8 +106,8 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
     <header className="portal__bar">
       <ClusterStudioMark className="portal__brand" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} label={`${info.label} portal`} />
       <nav className="portal__nav" aria-label="Portal">
-        {views.map((id) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
-          <ClusterIcon name={VIEW_ICON[id]} /><span>{id === "home" ? "Home" : id === "announcements" ? "Chat" : CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[id].label}</span>
+        {views.map((id) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => { setPacketId(null); setView(id); }}>
+          <ClusterIcon name={VIEW_ICON[id]} /><span>{id === "home" ? "Home" : id === "packets" ? "Packets" : id === "announcements" ? "Chat" : CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[id].label}</span>
         </button>)}
       </nav>
       <PortalThemeToggle />
@@ -122,7 +124,8 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
     </header>
     <main className="portal__main">
       {error ? <p className="portal__error" role="alert">{error}</p> : null}
-      {view === "home" ? <PortalHome context={context} home={home} expires={expires} onOpen={setView} onChanged={load} readOnly={user.readOnly} /> : null}
+      {view === "packets" ? <PortalPackets packets={packets} openId={packetId} onOpen={setPacketId} reload={() => void loadPackets()} /> : null}
+      {view === "home" ? <PortalHome context={context} home={home} expires={expires} onOpen={setView} onChanged={load} readOnly={user.readOnly} toRead={<PacketsToRead packets={packets} onOpen={(id) => { setPacketId(id); setView("packets"); }} />} /> : null}
       {view === "work" ? <WorkView home={home} onChanged={load} readOnly={user.readOnly} /> : null}
       {view === "calendar" ? <CalendarView home={home} /> : null}
       {view === "forms" ? <section className="portal__panel"><MyFormsPanel /></section> : null}
@@ -133,7 +136,7 @@ function ContractorPortal({ context, onSignOut }: { context: PortalContext; onSi
   </div>;
 }
 
-function PortalHome({ context, home, expires, onOpen, onChanged, readOnly }: { context: PortalContext; home: Home | null; expires: Date | null; onOpen: (view: View) => void; onChanged: () => void; readOnly: boolean }) {
+function PortalHome({ context, home, expires, onOpen, onChanged, readOnly, toRead }: { context: PortalContext; home: Home | null; expires: Date | null; onOpen: (view: View) => void; onChanged: () => void; readOnly: boolean; toRead: React.ReactNode }) {
   const features = context.contractorFeatures;
   const open = (home?.work || []).filter((item) => !item.done);
   return <div className="portal__home">
@@ -142,6 +145,7 @@ function PortalHome({ context, home, expires, onOpen, onChanged, readOnly }: { c
       {expires ? <p>Access until {expires.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })}</p> : null}
     </header>
     {features.includes("announcements") ? <HomeBanners /> : null}
+    {toRead}
     <div className="portal__grid">
       {features.includes("work") ? <section className="portal__panel">
         <header><h2>Up next</h2>{open.length ? <button type="button" onClick={() => onOpen("work")}>All {open.length}</button> : null}</header>

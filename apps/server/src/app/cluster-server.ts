@@ -51,6 +51,7 @@ import { registerUserPreferenceRoutes } from "../domains/users/user-preference-r
 import { registerSyncRoutes } from "../domains/sync/sync-routes.js";
 import { registerCalendarRoutes } from "../domains/planning/calendar-routes.js";
 import { reconcileLibraryArchiveStore } from "../domains/library/library-archive-store.js";
+import { registerPacketRoutes } from "../domains/packets/packet-routes.js";
 import { registerShareRoutes } from "../domains/sharing/share-routes.js";
 import { registerNoteLiveRoutes } from "../domains/library/note-live-routes.js";
 import { registerGridLiveRoutes } from "../domains/library/grid-live-routes.js";
@@ -733,7 +734,7 @@ registerMetaDiagnosticsRoutes({
 });
 registerDataRetentionRoutes({ app, prisma, authorization, readSettings, requireConfirmation, logSecurityEvent });
 registerPublicLegalRoutes({ app, prisma, authorization, readSettings });
-registerStudioSystemsRoutes({ app, prisma, authorization, getCurrentUser, logActivity });
+const studioForms = registerStudioSystemsRoutes({ app, prisma, authorization, getCurrentUser, logActivity });
 registerStudioOnboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, jobQueue });
 registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events: eventRuntime , trackApplication: async (input: any) => { const created = await createPortalRequest(prisma, { audience: "player", kind: "application", title: input.title, body: "", contactName: input.contactName, contactEmail: input.contactEmail, submissionId: input.submissionId }); await portalTickets.ticketCreated(created.request, input.notifiedUserIds || []); return { code: created.request.code, key: created.key }; } });
 registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
@@ -1121,9 +1122,10 @@ const libraryFiles = registerLibraryRoutes({
   jobQueue,
   notificationService,
 });
-registerShareRoutes({
+const sharing = registerShareRoutes({
   app, prisma, authorization, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, readSettings, logActivity, jobQueue, collaborationRuntime, noteLive, gridLive, libraryFiles, dataLayout: DATA_LAYOUT, rateLimitKey,
 });
+registerPacketRoutes({ app, prisma, authorization, readSettings, logActivity, libraryAccess, libraryFiles, hasToolPermission: hasToolPermission as any, dataLayout: DATA_LAYOUT, noteLive, gridLive, forms: studioForms, openShare: sharing.openShare });
 registerLibrary9E2Routes({ app, prisma, operationRuntime, collaborationRuntime, libraryAccess, dataLayout: DATA_LAYOUT, storageRuntime, getCurrentUser, decorateUserForClient, hasToolPermission, logActivity });
 registerMediaConversionRoutes({ app, prisma, operationRuntime, libraryAccess, authorization, getCurrentUser, decorateUserForClient });
 registerPersonnelRecordsRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, decorateUserForClient, hasToolPermission, logActivity, logSecurityEvent, dataLayout: DATA_LAYOUT });

@@ -39,7 +39,7 @@ function harness(data=rows){return {
  libraryVersion:{findMany:async(args)=>find(data.libraryVersion,'fileName',args)},
  libraryDerivative:{findMany:async(args)=>find(data.libraryDerivative,'storagePath',args)},
  managedBlob:{findMany:async()=>[]},uploadSession:{findMany:async()=>[]},
- packetRelease:{findMany:async()=>[]},packetReleaseDerivative:{count:async()=>0},
+ packetReleasePart:{findMany:async()=>[]},
 };}
 function find(arr,field,args){const results=arr.filter(row=>args.where?.itemId ? row.itemId===args.where.itemId : true)
  .filter(row=>args.where?.id?.gt?row.id>args.where.id.gt:true)

@@ -1676,13 +1676,7 @@ export default function App() {
         {screen === "library" && (appSettings.libraryEnabled !== false ? <LazyLibraryPage projects={visibleProjects} currentUser={activeUser} /> : <ToolDisabledPage label="Library" />)}
         {screen === "packets" &&
           (appSettings.packetsEnabled !== false ? (
-            <LazyPacketsPage
-              key={activeUser.id}
-              currentUser={activeUser}
-              settings={appSettings}
-              onOpenLibrary={(folderId) => openClusterWorkNavigation({ screen: "library", inspectScope: "library-item", inspectId: folderId })}
-              onOpenProject={(projectId) => openClusterWorkNavigation({ screen: "project", projectId })}
-            />
+            <LazyPacketsPage key={activeUser.id} onOpenLibrary={(folderId) => openClusterWorkNavigation({ screen: "library", inspectScope: "library-item", inspectId: folderId })} />
           ) : (
             <ToolDisabledPage label="Packets" />
           ))}

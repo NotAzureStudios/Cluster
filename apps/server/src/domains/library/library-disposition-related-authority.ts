@@ -41,19 +41,14 @@ export async function inspectRelatedLibraryStorageAuthority(input: {
     storageTier: true, expiresAt: true, updatedAt: true,
   });
   await check();
-  // Packet derivatives are immutable Bytes in PostgreSQL, not local Library
-  // paths. Do not mistake a published source reference for a file-system owner.
-  const releases = await prisma.packetRelease.findMany({
-    where: { manifestJson: { contains: `"sourceId":"${itemId}"` } },
-    select: { id: true, versionLabel: true, revokedAt: true, manifestSha256: true },
+  // A published packet points at stored files; readers lose them if these go.
+  const releases = await prisma.packetReleasePart.findMany({
+    where: { libraryItemId: itemId }, select: { id: true, releaseId: true, checksum: true },
     orderBy: { id: "asc" }, take: LIBRARY_RELATED_AUTHORITY_LIMITS.publishedReleases + 1,
   });
   if (releases.length > LIBRARY_RELATED_AUTHORITY_LIMITS.publishedReleases)
     throw new Error("LIBRARY_RELATED_RELEASE_LIMIT: no complete report produced");
   await check();
-  const derivativeCount = releases.length ? await prisma.packetReleaseDerivative.count({
-    where: { releaseId: { in: releases.map((row: any) => row.id) } },
-  }) : 0;
   const blockers = new Set<string>([
     "MANAGED_STORAGE_GENERATIONS_UNVERIFIED", "ACTIVE_UPLOAD_ADMISSION_UNFENCED",
     "PACKET_PUBLICATION_FRESHNESS_UNFENCED", "BACKUP_SNAPSHOT_RETENTION_UNVERIFIED",
@@ -72,9 +67,7 @@ export async function inspectRelatedLibraryStorageAuthority(input: {
       checksumSha256: String(row.checksumSha256).toLowerCase(), status: row.status,
       provider: row.storageProvider, tier: row.storageTier,
       expiresAt: row.expiresAt, updatedAt: row.updatedAt })),
-    publishedReleases: releases.map((row: any) => ({ id: row.id, versionLabel: row.versionLabel,
-      manifestSha256: row.manifestSha256, revokedAt: row.revokedAt })),
-    publishedDerivativeRows: derivativeCount,
+    publishedReleases: releases.map((row: any) => ({ id: row.id, releaseId: row.releaseId, checksum: row.checksum })),
   };
   return {
     ...evidence, fingerprint: createHash("sha256").update(JSON.stringify(evidence)).digest("hex"),

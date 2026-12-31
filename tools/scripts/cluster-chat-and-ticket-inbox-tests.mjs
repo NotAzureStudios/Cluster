@@ -87,5 +87,4 @@ check("reactions are emoji, not digits or #", emoji.test("👍") && emoji.test("
 check("only studio members mark a message important", /body\.priority === "high" && isExternalAccount\(user\)/.test(chatRoutes) && /\{!editing && !basic \? <button type="button" className="chat__attach chat__flag"/.test(chatUi));
 check("a project archived since the caller listed it doesn't fail a cross-project read", /const projectIds: string\[\] = requested\.filter/.test(read("../../apps/server/src/domains/projects/project-workflow-routes.ts")));
 check("message actions sit over the bubble's own edge", /\.chat__bubble\[data-mine\] \.chat__actions \{ left: auto; right: 8px; \}/.test(read("../../packages/renderer/src/features/chat/chat.css")));
-check("packet lists count notes and forms", /packet\.packetStats\.total - packet\.packetStats\.pdfs - packet\.packetStats\.videos/.test(read("../../packages/renderer/src/features/packets/PacketsPage.tsx")));
 console.log(`\n${passed} chat and ticket inbox checks passed.`);

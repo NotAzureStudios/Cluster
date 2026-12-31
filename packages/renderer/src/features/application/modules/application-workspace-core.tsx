@@ -28,10 +28,10 @@ export function LibraryPage({ projects, currentUser }: { projects: Project[]; cu
   );
 }
 
-export function PacketsPage({ currentUser, settings, onOpenLibrary, onOpenProject, initialView = "packets" }: { currentUser: User; settings: Settings; onOpenLibrary: (folderId: string) => void; onOpenProject?: (projectId: string) => void; initialView?: "packets" | "policies" }) {
+export function PacketsPage({ onOpenLibrary }: { onOpenLibrary: (folderId: string) => void }) {
   return (
     <LazyFeatureBoundary label="Packets">
-      <LazyPacketsPage currentUser={currentUser} settings={settings} initialView={initialView} onOpenLibrary={onOpenLibrary} onOpenProject={onOpenProject} />
+      <LazyPacketsPage onOpenLibrary={onOpenLibrary} />
     </LazyFeatureBoundary>
   );
 }

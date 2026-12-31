@@ -30,7 +30,7 @@ check('retention relaxation requires admin and audit reason',()=>{
  assert.match(block,/revision: body.expectedRevision/);assert.match(block,/tx.activityEvent.create/);
 });
 check('published releases are independently checked beyond backlinks',()=>{
- assert.match(logic,/tx.packetRelease.count/);assert.match(logic,/PUBLISHED_RELEASE_REFERENCE/);assert.match(logic,/BACKLINKS_PRESENT/);
+ assert.match(logic,/tx.packetReleasePart.count/);assert.match(logic,/PUBLISHED_RELEASE_REFERENCE/);assert.match(logic,/BACKLINKS_PRESENT/);
 });
 check('source versions and derivatives remain referenced and intact',()=>{
  assert.match(logic,/tx.libraryVersion.count/);assert.match(logic,/tx.libraryDerivative.count/);assert.doesNotMatch(logic,/\.(?:deleteMany|delete)\(/);

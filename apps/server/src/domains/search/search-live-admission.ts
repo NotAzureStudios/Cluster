@@ -156,7 +156,7 @@ export function createSearchLiveAdmission(prisma: any) {
           rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: PERSON_ADMISSION_SELECT });
           break;
         case "packet":
-          rows = await prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: ids } }, select: { libraryFolderId: true, updatedAt: true, libraryFolder: { select: { status: true, updatedAt: true } } } });
+          rows = await prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: ids } }, select: { libraryFolderId: true, liveReleaseId: true, updatedAt: true, libraryFolder: { select: { status: true, updatedAt: true } } } });
           break;
         case "policy":
           rows = await prisma.studioPolicy.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, updatedAt: true, versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1, select: { updatedAt: true } } } });
@@ -241,7 +241,7 @@ export function createSearchLiveAdmission(prisma: any) {
         if (["whiteboard", "library", "file", "review_asset", "calendar", "timeline", "control", "build", "release", "qa_plan", "qa_session"].includes(group)) accepted &&= sameProject(item, row?.projectId);
         if (["library", "file", "review_asset"].includes(group)) accepted &&= !["archived", "trashed", "destroyed"].includes(String(row?.status || ""));
         if (["control", "file", "build", "release", "qa_plan", "qa_session"].includes(group)) accepted &&= !row?.archived;
-        if (group === "packet") accepted &&= !["archived", "trashed", "destroyed"].includes(String(row?.libraryFolder?.status || "")) &&
+        if (group === "packet") accepted &&= Boolean(row?.liveReleaseId) && !["archived", "trashed", "destroyed"].includes(String(row?.libraryFolder?.status || "")) &&
           timestamp(item.raw?.libraryFolder?.updatedAt) === timestamp(row?.libraryFolder?.updatedAt);
         if (group === "policy") accepted &&= row?.status === "active" && !!row?.versions?.length &&
           timestamp(item.raw?.updatedAt) === timestamp(row?.updatedAt);

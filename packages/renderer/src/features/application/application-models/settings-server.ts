@@ -221,12 +221,6 @@ export type Settings = {
   libraryThumbnailQuality?: number;
   packetsEnabled?: boolean;
   packetsRootName?: string;
-  packetsDefaultView?: "grid" | "list";
-  packetsShowDescriptions?: boolean;
-  packetsAllowYoutube?: boolean;
-  packetsAllowPdf?: boolean;
-  packetsAllowExternalLinks?: boolean;
-  packetsFeaturedLimit?: number;
   approvalProjectCompletion?: boolean;
   approvalTimeOff?: boolean;
   approvalAvatarChanges?: boolean;

@@ -57,17 +57,4 @@ await test('People membership projection defaults to strict reads', async()=>{
  const bdb={...db,projectMembership:{findMany:async()=>{throw Error('membership read unavailable')}}};
  await assert.rejects(loadStudioAudienceUserContext(bdb,users), /membership read unavailable/);
 });
-const routes=readFileSync('apps/server/src/domains/library/packet-routes.ts','utf8');
-await test('packet lists reuse one strict user authority and skip source-stat queries for recipients',async()=>{
- assert.match(routes,/const audienceContext = !context\.decorated\?\.isAdmin/);
- assert.match(routes,/const recipientAudienceContext = !context\.decorated\?\.isAdmin && releases\.length/);
- assert.match(routes,/const authorPacketIds = packets\.filter/);
- assert.match(routes,/childCandidates = authorPacketIds\.length/);
-});
-await test('recipient catalog validates immutable digest before parsing or granting audience',async()=>{
- const start=routes.indexOf('app.get("/api/packets/:packetId/deliveries/:releaseId/catalog"');
- const end=routes.indexOf('app.get("/api/packets/:packetId/releases/:releaseId/requirement-candidates"');
- const piece=routes.slice(start,end);
- assert.ok(piece.indexOf('try { packetRecipientCatalog(release); }') < piece.indexOf('const frozenAudience = publishedPacketAudience(release);'));
-});
-console.log(`Strict audience / Packet read optimization ${count}/${count} passed`);
+console.log(`Strict audience ${count}/${count} passed`);

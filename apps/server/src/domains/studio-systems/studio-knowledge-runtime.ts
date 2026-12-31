@@ -1,5 +1,7 @@
 import { CLUSTER_WORK_ASSIGNMENT_ACTIVITY_TYPE, type ClusterAssignmentChange } from "@cluster/shared";
 import { resolveStudioAudienceUserIds } from "../access/studio-audience.js";
+import { packetReaderIds } from "../packets/packet-audience.js";
+import { packetCompletionState } from "../packets/packet-progress.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -12,16 +14,6 @@ function sameInstant(a: unknown, b: unknown) {
   const left = a ? new Date(a as any).getTime() : 0;
   const right = b ? new Date(b as any).getTime() : 0;
   return left === right;
-}
-
-export function packetCompletionState(definition: any, completions: any[], now: Date = new Date()) {
-  const ordered = [...(completions || [])].sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
-  const matching = ordered.find((entry) => String(entry.packetVersionLabel || "") === String(definition.versionLabel || ""));
-  const latest = ordered[0] || null;
-  if (!matching) return { state: latest ? "version_changed" : "pending", completion: null, latest, validUntil: null } as const;
-  const validUntil = matching.validUntil ? new Date(matching.validUntil) : addDays(new Date(matching.completedAt), definition.recertifyDays);
-  if (validUntil && validUntil.getTime() <= now.getTime()) return { state: "expired", completion: matching, latest, validUntil } as const;
-  return { state: "complete", completion: matching, latest, validUntil } as const;
 }
 
 function assignmentActivity(input: { userId: string; resourceKind: "packet" | "policy"; resourceId: string; resourceVersionId?: string | null; label: string; dueAt?: Date | null; active: boolean; previousActive: boolean; state: string; force?: boolean }) {
@@ -43,7 +35,7 @@ function assignmentActivity(input: { userId: string; resourceKind: "packet" | "p
     type: CLUSTER_WORK_ASSIGNMENT_ACTIVITY_TYPE,
     entityType: input.resourceKind,
     entityId: input.resourceId,
-    title: input.active ? "Required knowledge assigned" : "Required knowledge satisfied",
+    title: input.active ? input.resourceKind === "packet" ? "Packet to go through" : "Policy to accept" : input.resourceKind === "packet" ? "Packet finished" : "Policy accepted",
     message: input.label,
     metadata: {
       source: { kind: input.resourceKind, id: input.resourceId, label: input.label },
@@ -65,9 +57,14 @@ function assignmentActivity(input: { userId: string; resourceKind: "packet" | "p
 async function reconcilePacket(input: { prisma: any; definition: any; now: Date; logActivity?: any; userIds?: string[] }) {
   const { prisma, definition, now, logActivity } = input;
   const packetId = String(definition.libraryFolderId);
-  const eligible = definition.required && definition.completionMode !== "none"
-    ? new Set<string>(await resolveStudioAudienceUserIds(prisma, definition.audienceJson))
-    : new Set<string>();
+  const active = definition.required && definition.liveReleaseId && !["archived", "trashed", "destroyed"].includes(String(definition.libraryFolder?.status));
+  const eligible = new Set<string>(active ? await packetReaderIds(prisma, definition) : []);
+  if (active && definition.startsFor === "new") {
+    // Someone who left and comes back later starts it like anyone new.
+    const exempt: string[] = JSON.parse(definition.exemptIds || "[]"), still = exempt.filter((id) => eligible.has(id));
+    if (still.length !== exempt.length) await prisma.packetDefinition.update({ where: { id: definition.id }, data: { exemptIds: JSON.stringify(still) } });
+    for (const id of still) eligible.delete(id);
+  }
   if (input.userIds) {
     const requested = new Set<string>(input.userIds.map(String));
     for (const id of [...eligible]) if (!requested.has(id)) eligible.delete(id);
@@ -96,21 +93,21 @@ async function reconcilePacket(input: { prisma: any; definition: any; now: Date;
       }
       continue;
     }
-    const completion = packetCompletionState(definition, completionsByUser.get(userId) || [], now);
+    const completion = packetCompletionState(completionsByUser.get(userId) || [], now);
     const satisfied = completion.state === "complete";
-    const versionChanged = Boolean(prior && prior.versionKey !== String(definition.versionLabel));
+    const versionChanged = Boolean(prior && prior.versionKey !== String(definition.cycle));
     const reopening = Boolean(prior && (prior.state !== "active") && !satisfied);
     const cycleStartedAt = !prior || versionChanged || reopening ? now : new Date(prior.cycleStartedAt);
     const dueAt = satisfied ? null : addDays(cycleStartedAt, definition.dueDays);
     const next = {
       resourceVersionId: null,
-      versionKey: String(definition.versionLabel),
+      versionKey: String(definition.cycle),
       state: satisfied ? "completed" : "active",
       source: "audience",
       cycleStartedAt,
       dueAt,
       satisfiedAt: satisfied ? new Date(completion.completion!.completedAt) : null,
-      nextRequiredAt: satisfied ? completion.validUntil : null,
+      nextRequiredAt: satisfied ? completion.completion!.validUntil : null,
       evidenceId: satisfied ? completion.completion!.id : null,
       cancelledAt: null,
     };
@@ -202,7 +199,7 @@ export async function reconcileStudioKnowledgeAssignments(input: { prisma: any; 
       where: input.resourceId ? { libraryFolderId: input.resourceId } : undefined,
       include: { libraryFolder: { select: { id: true, title: true, status: true } } },
     });
-    for (const definition of definitions.filter((row: any) => row.libraryFolder?.status !== "archived")) {
+    for (const definition of definitions) {
       const result = await reconcilePacket({ ...input, definition, now });
       changed += result.changed; evaluated += result.evaluated;
     }

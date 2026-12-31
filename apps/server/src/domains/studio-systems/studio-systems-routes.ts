@@ -656,6 +656,11 @@ export function registerStudioSystemsRoutes(deps: any) {
     const form = await prisma.studioForm.findUnique({ where: { key: formKey } });
     if (!form || form.status !== "active") return reply.code(404).send({ ok: false, code: "FORM_NOT_FOUND", error: "Form not found." });
     if (!(await audienceMatchesUser(prisma, form.audienceJson, user))) return reply.code(404).send({ ok: false, code: "FORM_NOT_FOUND", error: "Form not found." });
+    return submitForm(reply, user, form, body);
+  });
+
+  /** Save someone's answers, once whoever put the form in front of them has checked it's theirs to fill in. */
+  async function submitForm(reply: any, user: any, form: any, body: z.infer<typeof studioFormSubmissionSchema>) {
     const version = await prisma.studioFormVersion.findFirst({ where: { id: body.formVersionId, formId: form.id, status: "published" } });
     if (!version) return reply.code(409).send({ ok: false, code: "FORM_VERSION_STALE", error: "This form version is no longer available." });
     // Submission is bound to the current published revision; older versions cannot bypass updated rules.
@@ -692,7 +697,7 @@ export function registerStudioSystemsRoutes(deps: any) {
     const adminIds = [...new Set(adminMemberships.map((item: any) => String(item.userId)).filter(Boolean))];
     await logActivity?.({ userId: user.id, type: "submitted", entityType: "studio_form_submission", entityId: submission.id, title: "Form submitted", message: form.title, metadata: { formId: form.id, formVersionId: version.id, ...(adminIds.length ? { userIds: adminIds, notifyInbox: true, notificationSignal: "review", notificationPriority: "normal", requiresAction: true, notificationGroupKey: `studio-form:${submission.id}` } : {}) } });
     return reply.code(201).send({ id: submission.id, formId: form.id, formVersionId: version.id, status: submission.status, submittedAt: submission.submittedAt });
-  });
+  }
 
   app.get("/api/studio-systems/policies", async (request: any, reply: any) => {
     if (!(await requireAdmin(request, reply))) return;
@@ -850,7 +855,7 @@ export function registerStudioSystemsRoutes(deps: any) {
     const packetIds = [...new Set(knowledge.overdueItems.filter((item: any) => item.resourceKind === "packet").map((item: any) => String(item.resourceId)))];
     const policyIds = [...new Set(knowledge.overdueItems.filter((item: any) => item.resourceKind === "policy").map((item: any) => String(item.resourceId)))];
     const [packetDefinitions, policies] = await Promise.all([
-      packetIds.length ? prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: packetIds } }, select: { libraryFolderId: true, versionLabel: true, libraryFolder: { select: { title: true } } } }) : [],
+      packetIds.length ? prisma.packetDefinition.findMany({ where: { libraryFolderId: { in: packetIds } }, select: { libraryFolderId: true, libraryFolder: { select: { title: true } } } }) : [],
       policyIds.length ? prisma.studioPolicy.findMany({ where: { id: { in: policyIds } }, select: { id: true, title: true, versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1, select: { versionLabel: true } } } }) : [],
     ]);
     const packetMap = new Map(packetDefinitions.map((item: any) => [String(item.libraryFolderId), item]));
@@ -859,7 +864,7 @@ export function registerStudioSystemsRoutes(deps: any) {
       const resource: any = item.resourceKind === "packet" ? packetMap.get(String(item.resourceId)) : policyMap.get(String(item.resourceId));
       return { id: item.id, kind: item.resourceKind, resourceId: item.resourceId,
         title: item.resourceKind === "packet" ? resource?.libraryFolder?.title || item.resourceId : resource?.title || item.resourceId,
-        versionLabel: item.resourceKind === "packet" ? resource?.versionLabel || null : resource?.versions?.[0]?.versionLabel || null,
+        versionLabel: item.resourceKind === "packet" ? null : resource?.versions?.[0]?.versionLabel || null,
         user: item.user, dueAt: item.dueAt, cycleStartedAt: item.cycleStartedAt };
     });
     return {
@@ -880,6 +885,11 @@ export function registerStudioSystemsRoutes(deps: any) {
     const version = await prisma.studioPolicyVersion.findUnique({ where: { id: versionId }, include: { policy: true } });
     if (!version || version.status !== "published" || version.policy?.status !== "active") return reply.code(404).send({ ok: false, code: "POLICY_NOT_FOUND", error: "Studio policy version not found." });
     if (!(await audienceMatchesUser(prisma, version.policy.audienceJson, user))) return reply.code(404).send({ ok: false, code: "POLICY_NOT_FOUND", error: "Studio policy version not found." });
+    return acceptPolicy(reply, user, version, body);
+  });
+
+  /** Record someone accepting a policy version they were shown. */
+  async function acceptPolicy(reply: any, user: any, version: any, body: z.infer<typeof studioPolicyAcceptanceSchema>) {
     if (version.acceptanceMode === "none") return reply.code(409).send({ ok: false, code: "POLICY_ACCEPTANCE_NOT_REQUIRED", error: "This policy does not require acceptance." });
     if (body.mode !== version.acceptanceMode) return reply.code(409).send({ ok: false, code: "POLICY_ACCEPTANCE_MODE_MISMATCH", error: "Use the acceptance method required by this policy version." });
     if (body.mode === "initials" && !body.initials) return reply.code(400).send({ ok: false, code: "POLICY_INITIALS_REQUIRED", error: "Initials are required." });
@@ -902,5 +912,7 @@ export function registerStudioSystemsRoutes(deps: any) {
     await reconcileStudioKnowledgeAssignments({ prisma, logActivity, resourceKind: "policy", resourceId: version.policyId, userIds: [user.id] });
     await logActivity?.({ userId: user.id, type: "accepted", entityType: "studio_policy_version", entityId: version.id, title: "Studio policy accepted", message: version.policy.title, metadata: { policyId: version.policyId, acceptanceMode: body.mode, acceptanceId: acceptance.id } });
     return { ok: true, acceptedAt: acceptance.acceptedAt, contentHash: acceptance.policyContentHash };
-  });
+  }
+
+  return { submitForm, acceptPolicy };
 }

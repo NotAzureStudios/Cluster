@@ -4,8 +4,7 @@
 // Background: PDF.js builds vector paths with the Path2D of the @napi-rs/canvas
 // copy it imports. If the server draws onto a canvas from a second copy of that
 // native module, every filled path throws ("Value is non of these types
-// `String`, `Path`") and flattened Packet PDFs fail with
-// PACKET_SOURCE_PDF_INVALID. The two must resolve to one installed copy.
+// `String`, `Path`"). The two must resolve to one installed copy.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -43,25 +42,6 @@ await check("one installed copy of @napi-rs/canvas is shared with PDF.js", async
   assert.deepEqual(copies, ["node_modules/@napi-rs/canvas"], "PDF.js and the server must resolve the same @napi-rs/canvas");
 });
 
-const { flattenPacketSourcePdf } = await tsImport("../../apps/server/src/domains/library/packet-file-pdf-derivative.ts", import.meta.url);
-const { PDFDocument } = await import("pdf-lib");
-
-await check("flattening renders filled shapes and images", async () => {
-  const flattened = await flattenPacketSourcePdf(await samplePdf({ text: false }), "CONFIDENTIAL");
-  const output = await PDFDocument.load(flattened);
-  assert.equal(output.getPageCount(), 3);
-  assert.ok(flattened.length > 5_000, "pages contain rendered pixels");
-});
-
-await check("flattening renders standard-font text", async () => {
-  const flattened = await flattenPacketSourcePdf(await samplePdf({ text: true }), "");
-  assert.equal((await PDFDocument.load(flattened)).getPageCount(), 3);
-});
-
-await check("flattening rejects bytes that are not a PDF", async () => {
-  await assert.rejects(flattenPacketSourcePdf(Buffer.from("not a pdf"), ""), /PACKET_SOURCE_PDF_INVALID/);
-});
-
 await check("text extraction and teardown work with the installed PDF.js", async () => {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdfjs.getDocument({ data: new Uint8Array(await samplePdf({ text: true })), isEvalSupported: false, useSystemFonts: true, verbosity: 0 });
@@ -76,4 +56,4 @@ await check("text extraction and teardown work with the installed PDF.js", async
   assert.equal(task.destroyed, true);
 });
 
-console.log(`${passed}/5 PDF runtime checks passed`);
+console.log(`${passed}/2 PDF runtime checks passed`);

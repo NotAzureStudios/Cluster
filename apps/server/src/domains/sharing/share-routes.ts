@@ -14,7 +14,7 @@ import { studioLogoUrl } from "../../core/studio-branding.js";
 import type { NoteLiveService } from "../library/note-live-routes.js";
 import type { GridLiveService } from "../library/grid-live-routes.js";
 import { noteEditInput } from "../library/note-live-routes.js";
-import { whiteboardPreview } from "../library/library-object-preview.js";
+import { readableContent } from "../library/readable-content.js";
 import { sendStoredResource } from "../media/resource-delivery.js";
 import { deckMediaRefs, parseDeckDocument } from "@cluster/shared";
 import { hashToken, itemInShare, newCode, newToken, openToken, readShare, roleAtLeast, sameHash, sealToken, SHARE_ROLES, shareBase, shareProblem, SHARING_SETTING, sharingPolicy, visibleChildren, type ShareRole, type ShareView } from "./share-access.js";
@@ -64,7 +64,7 @@ export function registerShareRoutes(deps: Deps) {
   }
   async function sharingView(request: any, item: any) {
     const [share, settings] = await Promise.all([prisma.resourceShare.findUnique({ where: { libraryItemId: item.id }, include: { guests: { orderBy: { createdAt: "asc" } } } }), readSettings()]);
-    const base = { ok: true, item: { id: item.id, title: item.title, type: item.type }, mailReady: describeMailConfiguration(settings).configured };
+    const base = { ok: true, item: { id: item.id, title: item.title, type: item.source === "packet" ? "packet" : item.type }, mailReady: describeMailConfiguration(settings).configured };
     if (!share) return { ...base, share: null };
     return { ...base, share: {
       url: `${shareBase(settings, String(request.headers.origin || ""))}/s/${openToken(share.id, share.tokenSecret)}`,
@@ -206,7 +206,7 @@ export function registerShareRoutes(deps: Deps) {
     reply.setCookie(cookieName(shareId), token, { path: "/api/public/shares", httpOnly: true, sameSite: "lax", secure: request.protocol === "https", expires: expiresAt });
     return visitor;
   }
-  const itemBrief = (item: any) => ({ id: item.id, title: item.title, type: item.type, mimeType: item.mimeType || null, extension: item.extension || null, sizeBytes: item.sizeBytes == null ? null : Number(item.sizeBytes), hasFile: Boolean(item.fileName), externalUrl: item.type === "link" ? item.externalUrl : null, updatedAt: item.updatedAt });
+  const itemBrief = (item: any) => ({ id: item.id, title: item.title, type: item.source === "packet" ? "packet" : item.type, mimeType: item.mimeType || null, extension: item.extension || null, sizeBytes: item.sizeBytes == null ? null : Number(item.sizeBytes), hasFile: Boolean(item.fileName), externalUrl: item.type === "link" ? item.externalUrl : null, updatedAt: item.updatedAt });
 
   app.get("/api/public/shares/:token", async (request: any, reply: any) => {
     const { token } = z.object({ token: z.string().max(100) }).parse(request.params);
@@ -221,7 +221,7 @@ export function registerShareRoutes(deps: Deps) {
     const { share, root, visitor, role: granted } = state.view;
     await prisma.resourceShare.update({ where: { id: share.id }, data: { openCount: { increment: 1 }, lastOpenedAt: new Date() } });
     if (visitor?.guestId) await prisma.resourceShareGuest.update({ where: { id: visitor.guestId }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
-    return { ok: true, state: "open", studio, item: itemBrief(root), role: granted, canDownload: share.allowDownload, canUpload: share.allowUpload && root.type === "folder",
+    return { ok: true, state: "open", studio, item: itemBrief(root), role: root.source === "packet" ? "view" : granted, canDownload: share.allowDownload, canUpload: share.allowUpload && root.type === "folder" && root.source !== "packet",
       visitor: visitor ? { id: visitor.id, name: visitor.name, email: visitor.guest?.email || null } : null, needs: visitor?.guestId || !share.guests.length ? null : { email: true } };
   });
 
@@ -307,25 +307,7 @@ export function registerShareRoutes(deps: Deps) {
       for (let cursor: any = item; cursor && trail.length < 40; cursor = cursor.id === root.id ? null : await prisma.libraryItem.findUnique({ where: { id: cursor.parentId || "" } })) trail.unshift({ id: cursor.id, title: cursor.title });
       return { ok: true, item: itemBrief(item), trail, items: rows.filter((row: any) => !hidden.has(row.id)).sort((a: any, b: any) => Number(b.type === "folder") - Number(a.type === "folder")).map(itemBrief) };
     }
-    // Slides only: speaker notes stay with the studio.
-    if (item.type === "deck") {
-      const deck = parseDeckDocument(item.body);
-      return { ok: true, item: itemBrief(item), deck: { ...deck, slides: deck.slides.filter((slide) => !slide.hidden).map((slide) => ({ ...slide, notes: "" })) } };
-    }
-    if (item.type === "whiteboard") {
-      const board = await prisma.whiteboard.findUnique({ where: { id: item.originRef || "" }, select: { elements: true, backgroundColor: true } });
-      return { ok: true, item: itemBrief(item), whiteboard: board ? whiteboardPreview(board, true) : null };
-    }
-    if (item.type === "board") {
-      const board = await prisma.board.findFirst({ where: { id: item.originRef || "", archived: false }, select: { lists: { where: { archived: false }, orderBy: { position: "asc" }, select: { id: true, title: true, color: true, isDone: true,
-        cards: { where: { archived: false }, orderBy: { position: "asc" }, take: 500, select: { id: true, title: true, description: true, dueDate: true, priority: true, coverColor: true, completedAt: true, checklistItems: { select: { completed: true } } } } } } } });
-      return { ok: true, item: itemBrief(item), board: board ? board.lists.map((list: any) => ({ id: list.id, title: list.title, color: list.color, cards: list.cards.map((card: any) => ({ id: card.id, title: card.title, description: card.description || "", dueDate: card.dueDate, priority: card.priority, color: card.coverColor, done: Boolean(card.completedAt || list.isDone), checklist: [card.checklistItems.filter((entry: any) => entry.completed).length, card.checklistItems.length] })) })) : null };
-    }
-    if (item.type === "grid") {
-      const grid = await gridLive.read(item.id);
-      return { ok: true, item: itemBrief(item), grid: grid?.doc || null };
-    }
-    return { ok: true, item: itemBrief(item) };
+    return { ok: true, item: itemBrief(item), ...await readableContent({ prisma, gridLive }, item) };
   });
 
   async function sendItemFile(request: any, reply: any, item: any, inline: boolean) {
@@ -541,4 +523,6 @@ export function registerShareRoutes(deps: Deps) {
     if (!row.noteId && owner) await logActivity({ projectId: found.item.projectId, type: "uploaded", entityType: "library", entityId: item.id, title: `${name} uploaded ${item.title}`, message: `To ${found.item.title}, from outside the studio`, metadata: { actorName: name, userIds: [owner], notifyInbox: true } }).catch(() => undefined);
     return { ok: true, complete: true, received: Number(row.sizeBytes), item: itemBrief(item), ref: `library:${item.id}`, kind: mimeType.startsWith("video/") ? "video" : "image" };
   }
+
+  return { openShare: opened };
 }

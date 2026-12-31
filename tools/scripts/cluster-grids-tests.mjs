@@ -344,13 +344,10 @@ check("an Excel file made from a grid comes back as the same grid", () => {
   assert.equal(csv.sheets[0].cells["1:1"].v, "10");
 });
 
-check("grids travel in .clo, open from packets and search by their words", () => {
+check("grids travel in .clo and search by their words", () => {
   const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
   assert.match(read("apps/server/src/domains/library/library-clo.ts"), /node\.type === "grid"/);
   assert.match(read("packages/renderer/src/features/library/LibraryWorkspacePage.tsx"), /item\.type === "grid"\) \? \[\{ id: "export-clo"/);
-  const packets = read("packages/renderer/src/features/packets/PacketsPage.tsx");
-  assert.match(packets, /<GridWindow id=\{gridOpenId\}/);
-  assert.match(packets, /id: "grid", label: "Grid"/);
   assert.match(read("apps/server/src/domains/search/search-index-builder.ts"), /GRID_TYPE \? String\(item\.previewText/);
 });
 

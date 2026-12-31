@@ -14,7 +14,7 @@ type PolicyAction = {
   existingFormSubmissionId?: string | null;
 };
 type StepAction =
-  | { kind: "packet"; packetId: string; completionMode: string }
+  | { kind: "packet"; packetId: string }
   | { kind: "form"; document: StudioFormDocument }
   | PolicyAction
   | { kind: "unavailable"; reason: string }

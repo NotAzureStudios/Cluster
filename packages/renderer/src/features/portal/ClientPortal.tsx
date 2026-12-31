@@ -10,6 +10,7 @@ import { nativeShell, switchServer } from "../mobile/native-shell";
 import type { PortalContext } from "./portal-context";
 import { PortalComposer, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
 import { PortalThemeToggle } from "./portal-theme";
+import { PacketsToRead, PortalPackets, usePortalPackets } from "./PortalPackets";
 import { PortalMedia } from "./PlayerPortal";
 import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 import { ClientSponsorships, type SponsorView } from "./ClientSponsorships";
@@ -17,11 +18,11 @@ import { ClientSponsorships, type SponsorView } from "./ClientSponsorships";
 type Ticket = { title: string; stage: string; done: boolean; archived: boolean } | null;
 type Row = { code: string; kind: string; title: string; status: string; lastActivityAt: string; studioReplied: boolean; ticket: Ticket };
 type Detail = { code: string; kind: string; title: string; body: string; status: string; createdAt: string; ticket: Ticket; attachments: Array<{ id: string; name: string; type: string; url: string }>; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
-type View = "home" | "projects" | "sponsorships" | "requests" | "announcements";
+type View = "home" | "projects" | "packets" | "sponsorships" | "requests" | "announcements";
 type ClientProject = { id: string; name: string; color: string | null; status: string; targetDate: string | null; progress: { done: number; total: number }; milestones: Array<{ id: string; title: string; date: string; past: boolean }>; deliveries: Array<{ id: string; title: string; version: string; platform: string; publishedAt: string | null; notes: string; features: string[]; fixes: string[] }> };
 const KIND: Record<string, string> = { request: "Request", bug: "Bug", help: "Get help", feedback: "Feedback" };
 const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
-const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["sponsorships", "Sponsorships", "video"], ["requests", "Requests", "ticket"], ["announcements", "Chat", "comment"]];
+const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["packets", "Packets", "packet"], ["sponsorships", "Sponsorships", "video"], ["requests", "Requests", "ticket"], ["announcements", "Chat", "comment"]];
 
 /** The client portal: send the studio requests and tickets, follow their
  *  status (and the tickets they became), talk it through, and read
@@ -39,7 +40,8 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
   const [sponsorships, setSponsorships] = useState<SponsorView[] | null>(null);
   const loadSponsorships = useCallback(() => api<{ sponsors: SponsorView[] }>("/api/portal/client/sponsorships").then((value) => setSponsorships(value.sponsors)).catch(() => setSponsorships([])), []);
   useEffect(() => { void loadSponsorships(); }, [loadSponsorships]);
-  const views = VIEWS.filter(([id]) => id !== "sponsorships" || Boolean(sponsorships?.length));
+  const { packets, load: loadPackets } = usePortalPackets(), [packetId, setPacketId] = useState<string | null>(null);
+  const views = VIEWS.filter(([id]) => id === "sponsorships" ? Boolean(sponsorships?.length) : id === "packets" ? packets.length > 0 || view === "packets" : true);
   const waitingOnYou = (sponsorships || []).flatMap((sponsor) => sponsor.deals.flatMap((deal) => deal.deliverables.filter((row) => row.status === "review").map((row) => ({ ...row, sponsor: sponsor.name }))));
   useEffect(() => { window.history.replaceState(null, "", `#${view}`); }, [view]);
   const open = (code: string) => { setView("requests"); setComposing(false); setOpenCode(code); };
@@ -48,7 +50,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
   return <div className="portal" data-audience="client">
     <header className="portal__bar">
       <ClusterStudioMark className="portal__brand" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} label="Client portal" />
-      <nav className="portal__nav" aria-label="Portal">{views.map(([id, label, icon]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setOpenCode(null); setComposing(false); void load(); }}><ClusterIcon name={icon} /><span>{label}</span></button>)}</nav>
+      <nav className="portal__nav" aria-label="Portal">{views.map(([id, label, icon]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setPacketId(null); setOpenCode(null); setComposing(false); void load(); }}><ClusterIcon name={icon} /><span>{label}</span></button>)}</nav>
       <PortalThemeToggle />
       <div className="portal__account">
         <button type="button" className="portal__me" aria-expanded={menu} onClick={() => setMenu(!menu)}>{user.avatarUrl ? <img src={`${API_URL}${user.avatarUrl}`} alt="" /> : <span>{user.name.slice(0, 1).toUpperCase()}</span>}</button>
@@ -62,6 +64,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
         <header className="portal__hello"><h1>Hi, {user.name.split(" ")[0]}</h1></header>
         <HomeBanners />
         <div className="portal__grid">
+          <PacketsToRead packets={packets} onOpen={(id) => { setPacketId(id); setView("packets"); }} />
           {waitingOnYou.length ? <section className="portal__panel">
             <header><h2>Waiting on you</h2><button type="button" onClick={() => setView("sponsorships")}>Sponsorships</button></header>
             <ul className="sp-portal__waiting">{waitingOnYou.map((row) => <li key={row.id}><button type="button" onClick={() => setView("sponsorships")}><strong>{row.title}</strong><small>{row.sponsor} · draft to review</small></button></li>)}</ul>
@@ -79,6 +82,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
           <section className="portal__panel">{rows === null ? <p className="portal__empty">Loading…</p> : rows.length ? <RequestList rows={rows} onOpen={open} /> : <p className="portal__empty">You haven't sent any requests yet.</p>}</section>
         </section> : null}
       {view === "projects" ? <ClientProjects /> : null}
+      {view === "packets" ? <PortalPackets packets={packets} openId={packetId} onOpen={setPacketId} reload={() => void loadPackets()} /> : null}
       {view === "sponsorships" ? <ClientSponsorships sponsors={sponsorships} onChanged={() => void loadSponsorships()} /> : null}
       {view === "announcements" ? <div className="portal__chat"><ChatPage me={user.id} external /></div> : null}
     </main>

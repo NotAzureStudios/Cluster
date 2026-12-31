@@ -1,6 +1,8 @@
 import { studioAudienceSchema, studioOnboardingAssignmentLifecycleSchema, studioOnboardingPlanCreateSchema, studioOnboardingPlanVersionCreateSchema } from "@cluster/shared";
 import { z } from "zod";
 import { parseStudioJson, resolveStudioAudienceUserIds, studioAudienceMatchesUser } from "../access/studio-audience.js";
+import { isExternalAccount } from "../portal/portal-boundary.js";
+import { packetReaches } from "../packets/packet-audience.js";
 import { serializeStudioForm, serializeStudioFormVersion } from "./studio-form-runtime.js";
 import { createStudioOnboardingAssignments, studioOnboardingAssignmentView, studioOnboardingDueAt } from "./studio-onboarding-runtime.js";
 import { commitStudioOnboardingPublication } from "./studio-onboarding-publication.js";
@@ -37,7 +39,7 @@ async function resolveStepResources(prisma: any, steps: Array<{ kind: string; re
     if (step.kind === "packet") {
       const record: any = packetMap.get(step.resourceId);
       if (!record) throw Object.assign(new Error("Choose an active packet."), { code: "ONBOARDING_PACKET_INVALID" });
-      return { ...step, position, resourceLabel: record.libraryFolder.title, resourceVersionLabel: record.versionLabel || null };
+      return { ...step, position, resourceLabel: record.libraryFolder.title, resourceVersionLabel: null };
     }
     if (step.kind === "policy") {
       const record: any = policyMap.get(step.resourceId);
@@ -113,8 +115,8 @@ async function memberStepActions(prisma: any, user: any, steps: any[]) {
   for (const step of steps) {
     if (step.kind === "packet") {
       const packet: any = packetMap.get(String(step.resourceId));
-      const visible = Boolean(packet?.libraryFolder && packet.libraryFolder.status !== "archived" && await studioAudienceMatchesUser(prisma, packet.audienceJson, user));
-      actions.set(String(step.id), visible ? { kind: "packet", packetId: packet.libraryFolder.id, completionMode: packet.completionMode } : { kind: "unavailable", reason: "This packet is outside your current access audience." });
+      const visible = Boolean(packet?.liveReleaseId && !["archived", "trashed"].includes(String(packet.libraryFolder?.status)) && await packetReaches(prisma, packet, user));
+      actions.set(String(step.id), visible ? { kind: "packet", packetId: packet.libraryFolder.id } : { kind: "unavailable", reason: "This packet is outside your current access audience." });
       continue;
     }
     if (step.kind === "form") {
@@ -185,7 +187,7 @@ export function registerStudioOnboardingRoutes(deps: any) {
   app.get("/api/studio-audience/options", async (request: any, reply: any) => {
     if (!(await requireUser(request, reply))) return;
     const [users, departments, teams, roles, projects] = await Promise.all([
-      prisma.user.findMany({ where: { archived: false, accountState: { notIn: ["PRIVACY_ERASED", "DISABLED"] } }, select: { id: true, username: true, displayName: true, preferredName: true }, orderBy: [{ displayName: "asc" }, { username: "asc" }], take: 5000 }),
+      prisma.user.findMany({ where: { archived: false, accountState: { notIn: ["PRIVACY_ERASED", "DISABLED"] } }, select: { id: true, username: true, displayName: true, preferredName: true, accountType: true }, orderBy: [{ displayName: "asc" }, { username: "asc" }], take: 5000 }),
       prisma.department.findMany({ where: { archived: false }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }),
       prisma.studioTeam.findMany({ where: { archived: false }, select: { id: true, name: true, departmentAuthority: { select: { name: true } } }, orderBy: { name: "asc" }, take: 1000 }),
       prisma.jobRole.findMany({ where: { archived: false }, select: { id: true, name: true, department: { select: { name: true } } }, orderBy: { name: "asc" }, take: 1000 }),
@@ -196,7 +198,7 @@ export function registerStudioOnboardingRoutes(deps: any) {
       teams: teams.map((team: any) => ({ id: team.id, label: team.name, detail: team.departmentAuthority?.name || undefined })),
       roles: roles.map((role: any) => ({ id: role.id, label: role.name, detail: role.department?.name || undefined })),
       projects: projects.map((project: any) => ({ id: project.id, label: project.name })),
-      users: users.map((item: any) => ({ id: item.id, label: item.preferredName || item.displayName || item.username, detail: item.username })),
+      users: users.map((item: any) => ({ id: item.id, label: item.preferredName || item.displayName || item.username, detail: item.username, ...(isExternalAccount(item) ? { external: true } : {}) })),
     };
   });
 

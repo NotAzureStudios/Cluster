@@ -268,7 +268,7 @@ export function MyWorkPage({ user, projects, onOpenBoard, onOpenTime, onOpenTime
       id: `knowledge:${assignment.id}`,
       kind: "knowledge" as const,
       title: assignment.title,
-      detail: `${assignment.kind === "policy" ? "Policy" : "Packet"}${assignment.versionLabel ? ` · ${assignment.versionLabel}` : ""}${assignment.dueAt ? ` · due ${formatDueDate(assignment.dueAt)}` : ""}`,
+      detail: `${assignment.kind === "policy" ? `Policy${assignment.versionLabel ? ` · ${assignment.versionLabel}` : ""}` : "Packet"}${assignment.dueAt ? ` · due ${formatDueDate(assignment.dueAt)}` : ""}`,
       dueAt: assignment.dueAt || null,
       tone: assignment.overdue ? "danger" as const : assignment.dueAt ? "warning" as const : "info" as const,
       navigation: assignment.navigation,

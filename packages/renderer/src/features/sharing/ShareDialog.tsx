@@ -21,7 +21,7 @@ export const SHAREABLE = new Set(["note", "file", "folder", "board", "whiteboard
 
 function RoleSelect({ value, onChange, type, label, disabled, remove }: { value: ShareRole; onChange: (role: ShareRole | "remove") => void; type: string; label: string; disabled?: boolean; remove?: boolean }) {
   return <ClusterNativeSelect className="shd__role" aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as ShareRole)}>
-    <option value="view">Can view</option><option value="comment">Can comment</option>
+    <option value="view">Can view</option>{type === "packet" ? null : <option value="comment">Can comment</option>}
     {type === "note" || type === "folder" ? <option value="edit">Can edit notes</option> : null}
     {remove ? <option value="remove">Remove</option> : null}
   </ClusterNativeSelect>;
@@ -75,7 +75,7 @@ export function ShareDialog({ itemId, onClose }: { itemId: string; onClose: () =
         <ClusterToggle label="Password" checked={share.hasPassword || password !== null} disabled={busy} onCheckedChange={(on) => { if (on) setPassword(""); else { setPassword(null); if (share.hasPassword) void save({ password: null }); } }} />
         {password !== null ? <form onSubmit={(event) => { event.preventDefault(); void save({ password }).then((saved) => { if (saved) setPassword(null); }); }}><ClusterInput autoFocus type="text" autoComplete="off" aria-label="Link password" placeholder="At least 4 characters" value={password} onChange={(event) => setPassword(event.target.value)} /><ClusterButton type="submit" variant="secondary" disabled={busy || password.length < 4}>Set</ClusterButton></form> : null}
         <label className="shd__date"><strong>Ends</strong><ClusterInput type="date" value={share.expiresAt ? localDay(share.expiresAt) : ""} min={localDay(new Date().toISOString())} disabled={busy} onChange={(event) => void save({ expiresAt: event.target.value ? new Date(`${event.target.value}T23:59:59`).toISOString() : null })} /></label>
-        {type === "file" || type === "folder" || type === "note" ? <ClusterToggle label={type === "note" ? "Allow printing" : "Allow downloads"} checked={share.allowDownload} disabled={busy} onCheckedChange={(allowDownload) => void save({ allowDownload })} /> : null}
+        {["file", "folder", "note", "packet"].includes(type) ? <ClusterToggle label={type === "note" ? "Allow printing" : "Allow downloads"} checked={share.allowDownload} disabled={busy} onCheckedChange={(allowDownload) => void save({ allowDownload })} /> : null}
         {type === "folder" ? <ClusterToggle label="Allow uploads" checked={share.allowUpload} disabled={busy} onCheckedChange={(allowUpload) => void save({ allowUpload })} /> : null}
       </div> : null}
       {comments ? <p className="shd__note"><ClusterIcon name="comment" />Anyone who can comment sees the comments already there.</p> : null}

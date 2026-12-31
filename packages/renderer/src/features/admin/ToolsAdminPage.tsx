@@ -62,15 +62,7 @@ const FIELDS: Record<ToolKey, Field[]> = {
     { field: "desktopMountReadOnly", label: "Read-only in File Explorer", kind: "toggle" },
     { field: "sensitiveOfflineCachePolicy", label: "Sensitive files kept on PCs", kind: "choice", options: [["disabled", "Never"], ["protected", "Encrypted"]] },
   ],
-  packets: [
-    { field: "defaultView", label: "Opens as", kind: "choice", options: [["grid", "Grid"], ["list", "List"]] },
-    { field: "featuredLimit", label: "Featured at most", kind: "number", unit: "packets" },
-    { field: "showDescriptions", label: "Show descriptions", kind: "toggle" },
-    { field: "allowPdf", label: "PDFs", kind: "toggle" },
-    { field: "allowYoutube", label: "YouTube videos", kind: "toggle" },
-    { field: "allowExternalLinks", label: "Links to other sites", kind: "toggle" },
-    { field: "rootName", label: "Library folder", hint: "Each folder inside it is a packet.", kind: "text" },
-  ],
+  packets: [{ field: "rootName", label: "Library folder", hint: "Where packets keep what's made in them.", kind: "text" }],
   youtube: [],
   contacts: [{ field: "allowShared", label: "Contacts can be shared with the studio", kind: "toggle" }],
   whiteboards: [

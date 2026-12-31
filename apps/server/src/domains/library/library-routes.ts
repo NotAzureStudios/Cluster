@@ -48,7 +48,6 @@ import { sendPrivateRevalidated } from "../../core/http-cache.js";
 import { consumeCompletedUpload, copyCompletedUploadToFile, resolveCompletedUpload } from "../uploads/upload-session-runtime.js";
 import { sendStoredResource } from "../media/resource-delivery.js";
 import { libraryItemViewableResource } from "../media/viewable-resource.js";
-import { registerPacketRoutes } from "./packet-routes.js";
 import type { LibraryAccessService } from "./library-access-service.js";
 import { libraryLockIsActive } from "./library-platform-9e2.js";
 import { libraryMimeFilter } from "./library-media-filters.js";
@@ -1005,22 +1004,6 @@ export function registerLibraryRoutes({
     }
     return root;
   }
-
-  registerPacketRoutes({
-    app,
-    prisma,
-    libraryFilesRoot: dataLayout,
-    readSettings,
-    accessContext,
-    hasToolPermission,
-    visibleFor,
-    ensurePacketsRoot,
-    serializeLibraryItem,
-    itemInclude,
-    clearLibraryContextCache,
-    logActivity,
-    notificationService,
-  });
 
   app.get("/api/library/navigation", async (request, reply) => {
     const context = await accessContext(request);
@@ -3300,5 +3283,5 @@ export function registerLibraryRoutes({
     return partial ? patchOf(schema) : schema;
   }
 
-  return { resolveStoredLibraryFile, clearLibraryContextCache, noteMediaRoot };
+  return { resolveStoredLibraryFile, clearLibraryContextCache, noteMediaRoot, ensurePacketsRoot };
 }

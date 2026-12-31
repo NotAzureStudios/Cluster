@@ -71,7 +71,7 @@ check("screens are wired", () => {
   assert.match(read("packages/renderer/src/features/youtube/YouTubeWorkTabs.tsx"), /<ProductionPlans channelId=\{channelId\} canEdit=\{canEdit\} \/>/);
   assert.match(read("packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx"), /<ProjectYouTubeCard projectId=\{project\.id\} \/>/);
   const portal = read("packages/renderer/src/features/portal/ClientPortal.tsx");
-  assert.match(portal, /VIEWS\.filter\(\(\[id\]\) => id !== "sponsorships" \|\| Boolean\(sponsorships\?\.length\)\)/, "only sponsor contacts see Sponsorships");
+  assert.match(portal, /VIEWS\.filter\(\(\[id\]\) => id === "sponsorships" \? Boolean\(sponsorships\?\.length\)/, "only sponsor contacts see Sponsorships");
 });
 
 console.log(`channels and sponsors: ${checks} checks passed`);
