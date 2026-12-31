@@ -670,7 +670,7 @@ func (ui *windowsControlPanel) refreshFacts() {
 			if readPCFile(pcHealthPath(root), &health) { facts.Health = &health }
 			var power pcPower
 			if readPCFile(pcPowerPath(root), &power) && time.Since(power.WrittenAt) < 5*time.Minute { facts.Power = &power }
-			facts.UpdaterReady = requireOwnedUpdateBroker(root) == nil && !updateBrokerStale(root)
+			facts.UpdaterReady = readyUpdateBroker(root) == nil && !updateBrokerStale(root)
 			if recovery, waiting := readServiceRecovery(root); waiting && !stopped { facts.Recovery = &recovery }
 			if stopped { facts.Failure = serviceFailure(filepath.Join(root, "data", "system", "logs", "windows-service.log")) }
 		}

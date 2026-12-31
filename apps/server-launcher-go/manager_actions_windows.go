@@ -396,7 +396,7 @@ func (c *windowsServerController) fixSteps() []fixStep {
 				changed = append(changed, "an update that never finished")
 			}
 			if status.State == "blocked" { return "", errors.New("the last update stopped partway, and Cluster is paused so nothing is lost: "+status.Message) }
-			if requireOwnedUpdateBroker(root) != nil || updateBrokerStale(root) {
+			if readyUpdateBroker(root) != nil || updateBrokerStale(root) {
 				if err := setUpUpdateBroker(c.ui.hwnd, root); err != nil { return "", fmt.Errorf("automatic updates aren't set up: %w", err) }
 				changed = append(changed, "automatic updates")
 			}

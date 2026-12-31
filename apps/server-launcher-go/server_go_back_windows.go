@@ -17,7 +17,7 @@ import (
 // in the updater's protected folder.
 func beginGoBack(root, version string) error {
 	if err := requireOwnedClusterUpdateService(root); err != nil { return err }
-	if err := requireOwnedUpdateBroker(root); err != nil { return err }
+	if err := readyUpdateBroker(root); err != nil { return err }
 	target, err := previousVersion(root, version)
 	if err != nil { return err }
 	id, err := newNativeServerUpdateID()

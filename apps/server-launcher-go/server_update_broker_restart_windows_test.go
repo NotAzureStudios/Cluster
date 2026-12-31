@@ -83,4 +83,25 @@ func TestBrokerComesBackAfterEveryUpdate(t *testing.T) {
 		t.Logf("update %d: back after %s", round, time.Since(started).Round(time.Second))
 	}
 	if err := requireOwnedUpdateBroker(root); err != nil { t.Fatal(err) }
+
+	// Stopped on purpose, Windows leaves it stopped. Cluster (LocalService) can
+	// start it, and so can this program.
+	brokerPowerShell(t, "Stop-Service "+clusterUpdateBrokerServiceName)
+	brokerPowerShell(t, "$a=New-ScheduledTaskAction -Execute sc.exe -Argument 'start "+clusterUpdateBrokerServiceName+"';"+
+		"$p=New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\\LOCAL SERVICE' -LogonType ServiceAccount;"+
+		"Register-ScheduledTask -TaskName ClusterBrokerTest -Action $a -Principal $p -Force | Out-Null; Start-ScheduledTask ClusterBrokerTest")
+	defer func() { _ = exec.Command("schtasks.exe", "/delete", "/tn", "ClusterBrokerTest", "/f").Run() }()
+	for deadline := time.Now().Add(20 * time.Second); requireOwnedUpdateBroker(root) != nil; time.Sleep(250 * time.Millisecond) {
+		if time.Now().After(deadline) { t.Fatal("LocalService could not start the broker") }
+	}
+	brokerPowerShell(t, "Stop-Service "+clusterUpdateBrokerServiceName)
+	if err := readyUpdateBroker(root); err != nil { t.Fatalf("the stopped broker was not started: %v", err) }
+}
+
+func TestInstallerLetsClusterStartTheBroker(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "tools", "installer", "Install-Cluster.ps1"))
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(string(script), "sdset "+clusterUpdateBrokerServiceName+" '"+updateBrokerServiceSDDL+"'") {
+		t.Fatal("Install-Cluster.ps1 and the Server Manager set different rights on the updater")
+	}
 }

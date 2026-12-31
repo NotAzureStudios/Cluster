@@ -192,6 +192,7 @@ func installUpdateBroker(root string) error {
 		defer closeServiceHandle(service)
 	}
 	runtime.KeepAlive(name)
+	if err := keepUpdateBrokerRunning(); err != nil { return err }
 	if ok, _, callErr := apiStartService.Call(service, 0, 0); ok == 0 && !errors.Is(callErr, syscall.Errno(1056)) {
 		return serviceError("start update broker", callErr)
 	}
@@ -438,13 +439,14 @@ func runBrokerQueue(root string, stop <-chan struct{}) error {
 	if err := secureUpdateBrokerDirectory(updateBrokerDirectory(root)); err != nil {
 		fmt.Fprintln(os.Stderr, "Update Broker folder permissions:", err)
 	}
+	if err := keepUpdateBrokerRunning(); err != nil { fmt.Fprintln(os.Stderr, "Update Broker restarts:", err) }
 	var tray trayKeeper
 	var health pcHealthKeeper
 	for {
 		if refreshed, err := swapInRefreshedBroker(root); err != nil {
 			fmt.Fprintln(os.Stderr, "Update Broker refresh failed:", err)
 		} else if refreshed {
-			return nil
+			return errBrokerReplaced
 		}
 		// A rejected request is set aside, never replayed; the broker keeps
 		// serving later requests instead of stopping for good.
@@ -582,8 +584,8 @@ func copyBrokerWorkerExecutable(sourcePath, dest string) error {
 }
 
 // swapInRefreshedBroker replaces this broker with the updater carried by the
-// last installed release (staged as .next by the SYSTEM worker), then restarts
-// the service so the new code runs. Windows allows renaming a running image.
+// last installed release (staged as .next by the SYSTEM worker). Windows allows
+// renaming a running image; the new code runs once the service starts again.
 func swapInRefreshedBroker(root string) (bool, error) {
 	current := updateBrokerExecutable(root)
 	next := filepath.Join(updateBrokerDirectory(root), "ClusterUpdateBroker.next.exe")
@@ -598,11 +600,6 @@ func swapInRefreshedBroker(root string) (bool, error) {
 		_ = os.Rename(old, current)
 		return false, err
 	}
-	restart := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"Start-Sleep -Seconds 5; Start-Service -Name "+clusterUpdateBrokerServiceName)
-	restart.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x00000200}
-	if err := restart.Start(); err != nil { return false, err }
-	_ = restart.Process.Release()
 	return true, nil
 }
 

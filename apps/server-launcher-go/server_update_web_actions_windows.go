@@ -54,7 +54,7 @@ func readWebUpdateStatus(root string)webServerUpdateStatus{
 // staged release. Only the separately provisioned broker can execute it.
 func queueBrokerSignedServerUpdate(root string) (webServerUpdateStatus,error) {
 	var result webServerUpdateStatus
-	if err:=requireOwnedUpdateBroker(root);err!=nil{return result,err}
+	if err:=readyUpdateBroker(root);err!=nil{return result,err}
 	if err:=requireOwnedClusterUpdateService(root);err!=nil{return result,err}
 	candidate,err:=inspectStagedServerUpdate(root,"main")
 	if err!=nil{return result,err}
@@ -108,7 +108,10 @@ func queueBrokerSignedServerUpdate(root string) (webServerUpdateStatus,error) {
 // the updater service, the Cluster service, room for the backup, and nothing
 // left over from an earlier update.
 func updateInstallBlocker(root string)string{
- if err:=requireOwnedUpdateBroker(root);err!=nil{return "The updater isn't set up on this server. Open Cluster Server there and choose Fix it."}
+ if err:=readyUpdateBroker(root);err!=nil{
+  if updateBrokerInstalled(root){return "The updater on this server stopped and won't start. Open Cluster Server there and choose Fix it."}
+  return "The updater isn't set up on this server. Open Cluster Server there and choose Fix it."
+ }
  if err:=requireOwnedClusterUpdateService(root);err!=nil{return "Cluster isn't running as this server's Windows service."}
  if _,err:=os.Lstat(updateBrokerDispatchPath(root));err==nil{return "An earlier update never finished. Open Cluster Server on the server and choose Fix it."}
  if candidate,err:=inspectStagedServerUpdate(root,"main");err==nil{

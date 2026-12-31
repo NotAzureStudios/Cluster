@@ -386,6 +386,17 @@ function ProvisionServiceAndUpdater([string]$root) {
   }
 }
 
+# Updaters up to 3.2.0 don't start again after replacing themselves. Letting
+# Cluster start it means the update that brings this in is the last to stop it.
+# The same list as updateBrokerServiceSDDL in the Server Manager.
+function LetClusterStartUpdater() {
+  $service = Get-CimInstance Win32_Service -Filter "Name='ClusterStudioUpdateBroker'" -ErrorAction SilentlyContinue
+  $folder = Join-Path $WorkRoot 'UpdateBroker'
+  if (-not $service -or ([string]$service.PathName).IndexOf($folder, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return }
+  & sc.exe sdset ClusterStudioUpdateBroker 'D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;LS)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)' | Out-Null
+  if ($LASTEXITCODE -ne 0) { Say 'The updater may need Fix it in Cluster Server after this update.' }
+}
+
 # Failed builds, superseded source archives and build temp files have no use
 # after a successful install. Rollback\ and UpdateRecovery\ are pruned by the
 # Server Manager, which never follows the junctions those snapshots contain.
@@ -952,6 +963,7 @@ try {
   # A copy of the tiny entry point is placed in the portable root only after
   # successful verified deployment. Never overwrite an unrelated root EXE.
   PublishRootServerLauncher $target
+  LetClusterStartUpdater
   if (-not $SkipLaunch) { LaunchClusterServer $target }
   Say 'Cluster managed release installed. The installed Server Manager remains available under Server\bin.'
   exit 0

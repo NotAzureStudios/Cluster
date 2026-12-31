@@ -47,7 +47,11 @@ func grantInteractiveServiceControl() error {
 		return serviceError("open service for permissions", callErr)
 	}
 	defer closeServiceHandle(service)
-	sddl := syscall.StringToUTF16Ptr(clusterServiceSDDL)
+	return setServiceSecurity(service, clusterServiceSDDL)
+}
+
+func setServiceSecurity(service uintptr, list string) error {
+	sddl := syscall.StringToUTF16Ptr(list)
 	var descriptor uintptr
 	ok, _, callErr := apiConvertSDDL.Call(uintptr(unsafe.Pointer(sddl)), sddlRevision1, uintptr(unsafe.Pointer(&descriptor)), 0)
 	runtime.KeepAlive(sddl)

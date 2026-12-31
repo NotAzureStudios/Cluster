@@ -978,7 +978,7 @@ func (c *windowsServerController) BeginSignedServerInstallation(){
   c.launchSignedServerInstall()
   return
  }
- if requireOwnedUpdateBroker(c.options.root)!=nil || updateBrokerStale(c.options.root) {
+ if readyUpdateBroker(c.options.root)!=nil || updateBrokerStale(c.options.root) {
   // Installs without the updater service, or with an older copy of it, get
   // it set up once; later releases refresh it themselves.
   c.mu.Lock(); c.updateInFlight=true; c.mu.Unlock()
