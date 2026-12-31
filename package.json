@@ -436,7 +436,8 @@
     "@types/react": "19.0.7",
     "@types/react-dom": "19.0.3",
     "cross-spawn": "^7.1.0",
-    "effect": "^3.22.1"
+    "effect": "^3.22.1",
+    "mysql2": "^3.25.0"
   },
   "allowScripts": {
     "prisma@7.9.1": true,
