@@ -51,7 +51,8 @@ JOIN LATERAL (SELECT "id" FROM "LibraryItem" WHERE "type" = 'form' AND "originRe
 WHERE d."completionMode" = 'form'
 ON CONFLICT ("id") DO NOTHING;
 
-CREATE TEMP TABLE "_live" ON COMMIT DROP AS
+-- A real table for the length of this migration: Prisma commits after every statement.
+CREATE TABLE "_PacketLive" AS
 SELECT d."id", d."versionLabel" AS "label", d."completionMode" AS "mode",
   (SELECT r."id" FROM "PacketRelease" r WHERE r."packetDefinitionId" = d."id" AND r."revokedAt" IS NULL ORDER BY r."publishedAt" DESC LIMIT 1) AS "oldReleaseId",
   GREATEST(1, (SELECT count(*) FROM "PacketRelease" r WHERE r."packetDefinitionId" = d."id"))::integer AS "number",
@@ -62,18 +63,18 @@ WHERE EXISTS (SELECT 1 FROM "PacketPart" p WHERE p."packetDefinitionId" = d."id"
 
 -- Acknowledging a version and finishing a packet were two records. Now it's one.
 ALTER TABLE "PacketCompletion" ADD COLUMN "releaseNumber" INTEGER NOT NULL DEFAULT 1, ADD COLUMN "current" BOOLEAN NOT NULL DEFAULT true;
-UPDATE "PacketCompletion" c SET "releaseNumber" = l."number" FROM "_live" l WHERE l."id" = c."packetDefinitionId";
+UPDATE "PacketCompletion" c SET "releaseNumber" = l."number" FROM "_PacketLive" l WHERE l."id" = c."packetDefinitionId";
 UPDATE "PacketCompletion" c SET "current" = false FROM "PacketDefinition" d WHERE d."id" = c."packetDefinitionId" AND c."packetVersionLabel" <> d."versionLabel";
 INSERT INTO "PacketCompletion" ("id", "packetDefinitionId", "userId", "mode", "releaseNumber", "current", "completedAt", "updatedAt")
 SELECT 'pc' || md5(a."id"), l."id", a."recipientId", 'read', l."number", true, a."acknowledgedAt", CURRENT_TIMESTAMP
-FROM "_live" l JOIN "PacketReleaseAcknowledgment" a ON a."releaseId" = l."oldReleaseId" JOIN "User" u ON u."id" = a."recipientId"
+FROM "_PacketLive" l JOIN "PacketReleaseAcknowledgment" a ON a."releaseId" = l."oldReleaseId" JOIN "User" u ON u."id" = a."recipientId"
 WHERE l."mode" = 'none' AND NOT EXISTS (SELECT 1 FROM "PacketCompletion" c WHERE c."packetDefinitionId" = l."id" AND c."userId" = a."recipientId" AND c."current");
 
 -- A version sent to chosen people stays required of them, and of nobody it already reached.
 UPDATE "PacketDefinition" d SET "required" = true, "startsFor" = 'new', "exemptIds" = (
   SELECT COALESCE(json_agg(u."id"), '[]'::json)::text FROM "User" u
   WHERE NOT EXISTS (SELECT 1 FROM "PacketReleaseRequirement" q WHERE q."releaseId" = l."oldReleaseId" AND q."recipientId" = u."id"))
-FROM "_live" l
+FROM "_PacketLive" l
 WHERE l."id" = d."id" AND NOT (d."required" AND d."completionMode" <> 'none')
   AND EXISTS (SELECT 1 FROM "PacketReleaseRequirement" q WHERE q."releaseId" = l."oldReleaseId");
 UPDATE "PacketDefinition" SET "required" = false WHERE "required" AND "completionMode" = 'none' AND "startsFor" = 'everyone';
@@ -160,17 +161,17 @@ ALTER TABLE "PacketReader" ADD CONSTRAINT "PacketReader_userId_fkey" FOREIGN KEY
 
 -- Packets people could already read stay readable: publish what's in them today.
 INSERT INTO "PacketRelease" ("id", "packetDefinitionId", "number", "publishedById")
-SELECT 'pr' || md5(l."id"), l."id", l."number", l."publishedById" FROM "_live" l;
+SELECT 'pr' || md5(l."id"), l."id", l."number", l."publishedById" FROM "_PacketLive" l;
 INSERT INTO "PacketReleasePart" ("id", "releaseId", "partId", "position", "kind", "type", "title", "hash", "content", "url", "libraryItemId", "fileName", "fileStore", "originalName", "mimeType", "extension", "sizeBytes", "checksum")
 SELECT 'pq' || md5(p."id"), 'pr' || md5(l."id"), p."id", p."position", 'item', i."type", CASE WHEN i."type" = 'file' THEN btrim(regexp_replace(i."title", '_+', ' ', 'g')) ELSE i."title" END,
   encode(sha256(convert_to(concat_ws(E'\n', i."type", COALESCE(i."checksumSha256", ''), COALESCE(i."externalUrl", ''), i."id",
     CASE WHEN i."type" IN ('note', 'deck', 'grid') THEN COALESCE(i."body", '') ELSE '' END), 'UTF8')), 'hex'),
   CASE WHEN i."type" IN ('note', 'deck', 'grid') THEN COALESCE(i."body", '') END,
   i."externalUrl", i."id", i."fileName", i."fileStore", i."originalName", i."mimeType", i."extension", i."sizeBytes", i."checksumSha256"
-FROM "_live" l JOIN "PacketPart" p ON p."packetDefinitionId" = l."id" JOIN "LibraryItem" i ON i."id" = p."libraryItemId"
+FROM "_PacketLive" l JOIN "PacketPart" p ON p."packetDefinitionId" = l."id" JOIN "LibraryItem" i ON i."id" = p."libraryItemId"
 WHERE i."classification" NOT IN ('confidential', 'restricted')
   AND NOT EXISTS (SELECT 1 FROM "PersonnelRecordAttachment" a WHERE a."libraryItemId" = i."id");
-UPDATE "PacketDefinition" d SET "liveReleaseId" = 'pr' || md5(d."id") FROM "_live" l WHERE l."id" = d."id";
+UPDATE "PacketDefinition" d SET "liveReleaseId" = 'pr' || md5(d."id") FROM "_PacketLive" l WHERE l."id" = d."id";
 CREATE UNIQUE INDEX "PacketDefinition_liveReleaseId_key" ON "PacketDefinition"("liveReleaseId");
 ALTER TABLE "PacketDefinition" ADD CONSTRAINT "PacketDefinition_liveReleaseId_fkey" FOREIGN KEY ("liveReleaseId") REFERENCES "PacketRelease"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 INSERT INTO "LibraryBacklink" ("id", "itemId", "sourceResourceKind", "sourceResourceId", "relationKind", "label", "updatedAt")
@@ -182,3 +183,5 @@ INSERT INTO "PacketTick" ("packetDefinitionId", "userId", "partId", "hash", "tic
 SELECT c."packetDefinitionId", c."userId", q."partId", q."hash", max(c."completedAt")
 FROM "PacketCompletion" c JOIN "PacketRelease" r ON r."packetDefinitionId" = c."packetDefinitionId" JOIN "PacketReleasePart" q ON q."releaseId" = r."id"
 WHERE c."current" GROUP BY 1, 2, 3, 4;
+
+DROP TABLE "_PacketLive";

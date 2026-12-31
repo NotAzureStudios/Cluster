@@ -31,6 +31,9 @@ check('deprecated index not required by startup verifier',!requiredIndexes.inclu
 const latest=migrations.at(-1);
 check('schema verifier requires the actual latest bundled migration',verification.includes(`const REQUIRED_LATEST_MIGRATION = "${latest}"`));
 check('RC retains its migration baseline with RC45 index correction',migrations.length>=157 && migrations.includes('20261114000000_rc45_discord_role_index_name'));
+// Prisma commits after every statement, so nothing may count on one transaction (3.2.0 couldn't start because of it).
+for(const name of migrations){const sql=fs.readFileSync(path.join(migrationRoot,name,'migration.sql'),'utf8').replace(/--.*$/gm,'');assert.ok(!/ON\s+COMMIT\s+(?:DROP|DELETE)|SET\s+LOCAL|SET\s+CONSTRAINTS/i.test(sql),`${name} counts on running in one transaction`);}
+check('no migration counts on running in one transaction',true);
 const baselineHistory=migrations.map((migration_name)=>({migration_name,started_at:new Date('2026-10-26'),finished_at:new Date('2026-10-26'),rolled_back_at:null,logs:null}));
 function mock({tables=requiredTables,indexes=requiredIndexes,history=baselineHistory}={}){
  return {$queryRawUnsafe:async(query)=>{
