@@ -24,11 +24,30 @@ func hostServerUpdateHold(root string) bool {
  return err==nil || !errors.Is(err,os.ErrNotExist)
 }
 
+// visitorAddress is who is behind a proxy or tunnel on this network, so the
+// player portal's limits count people and not the proxy. Empty when they're
+// connected directly: someone outside can't choose what it says.
+func visitorAddress(request *http.Request) string {
+	peer, _, err := net.SplitHostPort(request.RemoteAddr)
+	if err != nil { peer = request.RemoteAddr }
+	if ip := net.ParseIP(peer); ip == nil || !(ip.IsLoopback() || ip.IsPrivate()) { return "" }
+	if ip := net.ParseIP(strings.TrimSpace(request.Header.Get("CF-Connecting-IP"))); ip != nil { return ip.String() }
+	// Each proxy adds the address it saw at the end; the last public one is the visitor.
+	hops := strings.Split(strings.Join(request.Header.Values("X-Forwarded-For"), ","), ",")
+	for index := len(hops) - 1; index >= 0; index-- {
+		if ip := net.ParseIP(strings.TrimSpace(hops[index])); ip != nil && !ip.IsLoopback() && !ip.IsPrivate() { return ip.String() }
+	}
+	return ""
+}
+
 func (h *host) handler(target *url.URL) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	director := proxy.Director
 	proxy.Director = func(request *http.Request) {
 		originalHost := request.Host
+		visitor := visitorAddress(request)
+		request.Header.Del("X-Cluster-Visitor")
+		if visitor != "" { request.Header.Set("X-Cluster-Visitor", visitor) }
 		request.Header.Del("Forwarded")
 		request.Header.Del("X-Forwarded-For")
 		request.Header.Del("X-Forwarded-Host")

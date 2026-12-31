@@ -136,7 +136,7 @@ export function registerStudioTicketRoutes({ app, prisma, authorization, chat, t
       prisma.portalRequestEvent.findMany({ where: { requestId: row.id }, orderBy: { createdAt: "asc" }, take: 200 }), row.requesterUserId ? prisma.user.findUnique({ where: { id: row.requesterUserId }, select: personSelect }) : null,
       row.submissionId ? prisma.studioFormSubmission.findUnique({ where: { id: row.submissionId }, select: { status: true, formId: true } }) : null,
       row.cardId ? prisma.card.findUnique({ where: { id: row.cardId }, select: { id: true, title: true, archived: true, list: { select: { title: true, isDone: true, board: { select: { id: true, name: true, projectId: true } } } } } }) : null,
-      prisma.chatMessage.findMany({ where: { conversationId: row.conversationId, deletedAt: null, kind: { in: ["message", "note"] } }, orderBy: { createdAt: "asc" }, take: 500, include: { author: { select: personSelect }, attachments: { orderBy: { createdAt: "asc" } } } }),
+      prisma.chatMessage.findMany({ where: { conversationId: row.conversationId, deletedAt: null, kind: { in: ["message", "note"] } }, orderBy: { createdAt: "desc" }, take: 500, include: { author: { select: personSelect }, attachments: { orderBy: { createdAt: "asc" } } } }),
     ]);
     const actors = await by(prisma.user, events.map((event: any) => event.actorUserId), personSelect), link = (entry: any) => entry && { id: entry.id, code: clusterTicketCode(entry.number), title: entry.title };
     const attachments = (message: any) => chat.serialize({ ...message, reactions: [], pollVotes: [] }, scope.userId, new Map(), row);
@@ -146,7 +146,7 @@ export function registerStudioTicketRoutes({ app, prisma, authorization, chat, t
       assigneeUserId: row.assigneeUserId, teamId: row.teamId, departmentId: row.departmentId, claimedAt: row.claimedAt, firstResponseAt: row.firstResponseAt, submissionId: row.submissionId, formId: submission?.formId || null, stage: submission ? applicationStage(submission.status) : null, hasSender: Boolean(row.senderHash),
       statuses: clusterTicketStatuses(row.kind), duplicateOf: link(duplicateOf), duplicates: duplicates.map(link), card: card && !card.archived ? { id: card.id, title: card.title, list: card.list?.title || "", done: Boolean(card.list?.isDone), boardId: card.list?.board?.id, boardName: card.list?.board?.name, projectId: card.list?.board?.projectId } : null,
       history: events.map((event: any) => ({ id: event.id, type: event.type, at: event.createdAt, public: event.public, by: event.actorUserId && actors.get(event.actorUserId) ? personName(actors.get(event.actorUserId)) : null, ...readDetail(event.detail) })),
-      messages: messages.map((message: any) => { const view = attachments(message), studio = message.author ? !isExternalAccount(message.author) : view.author.id === "studio"; return { id: message.id, authorKind: studio ? "studio" : "requester", author: studio ? view.author.name : null, note: message.kind === "note", body: view.body, createdAt: message.createdAt, attachments: view.attachments, files: view.files }; }),
+      messages: messages.reverse().map((message: any) => { const view = attachments(message), studio = message.author ? !isExternalAccount(message.author) : view.author.id === "studio"; return { id: message.id, authorKind: studio ? "studio" : "requester", author: studio ? view.author.name : null, note: message.kind === "note", body: view.body, createdAt: message.createdAt, attachments: view.attachments, files: view.files }; }),
     };
   });
 

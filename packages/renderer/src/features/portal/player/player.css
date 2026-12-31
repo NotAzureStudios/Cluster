@@ -2,6 +2,11 @@
    cards on a tinted page, everything in one centred column. */
 .pw { --pw-card: color-mix(in srgb, var(--cluster-surface-1, var(--panel)) 92%, var(--portal-accent)); --pw-field: color-mix(in srgb, var(--text) 7%, var(--pw-card)); --pw-line: color-mix(in srgb, var(--text) 9%, transparent); --pw-radius: 22px;
   background: radial-gradient(90rem 40rem at 50% -18rem, color-mix(in srgb, var(--portal-accent) 20%, transparent), transparent 70%), var(--cluster-canvas, var(--bg)); }
+/* The accent, dark or light enough to read as text. */
+.portal { --portal-ink: color-mix(in oklab, var(--portal-accent) 88%, #fff); }
+:root[data-theme="light"] .portal { --portal-ink: color-mix(in oklab, var(--portal-accent) 60%, #000); }
+:root[data-theme="light"] .pw { --pw-card: #fff; --pw-field: color-mix(in srgb, var(--portal-accent) 9%, #f1f4f8); background: radial-gradient(90rem 40rem at 50% -18rem, color-mix(in srgb, var(--portal-accent) 26%, transparent), transparent 70%), color-mix(in srgb, var(--portal-accent) 7%, #eceff4); }
+.portal .cluster-button-v425.primary:not(#_) { color: #04141f; }
 .portal:not(.pw) { --pw-card: var(--cluster-surface-1, var(--panel)); --pw-field: var(--cluster-surface-2, var(--panel-2)); --pw-line: var(--cluster-border, var(--border)); --pw-radius: 14px; }
 .pw > main { width: min(1120px, 100%); margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) calc(72px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 .pw-top { position: sticky; top: 0; z-index: 20; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; pointer-events: none; }
@@ -14,10 +19,10 @@
 .pw .pw-top__link:hover, .pw .pw-top__link[aria-current] { background: var(--pw-field); }
 .pw-muted { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
 .pw-empty { margin: 0; padding: 26px 0; color: var(--muted); font-size: .88rem; text-align: center; }
-.pw-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--portal-accent, var(--accent)); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
+.pw-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--portal-ink); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
 .pw-error { margin: 0; color: var(--danger, #e35d6a); font-size: .82rem; }
 .pw-notice { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--portal-accent, var(--accent)) 14%, var(--pw-card)); font-size: .86rem; }
-.pw-notice svg { flex: none; width: 17px; height: 17px; color: var(--portal-accent, var(--accent)); }
+.pw-notice svg { flex: none; width: 17px; height: 17px; color: var(--portal-ink); }
 .pw-md { font-size: .9rem; line-height: 1.6; overflow-wrap: anywhere; }
 .pw-md > :first-child { margin-top: 0; } .pw-md > :last-child { margin-bottom: 0; }
 
@@ -92,7 +97,7 @@
 .pw-join > svg, .pw-forms svg:last-child { width: 18px; height: 18px; color: var(--muted); }
 .pw-forms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .pw .pw-forms button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 64px; padding: 0 18px; border: 0; border-radius: 18px; background: var(--pw-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.pw-forms svg:first-child { width: 20px; height: 20px; color: var(--portal-accent); }
+.pw-forms svg:first-child { width: 20px; height: 20px; color: var(--portal-ink); }
 .pw-forms span { display: grid; gap: 2px; min-width: 0; }
 .pw-news { display: grid; gap: 10px; }
 .pw-news article { display: grid; gap: 8px; padding: 18px 20px; border-radius: var(--pw-radius); background: var(--pw-card); }
@@ -124,7 +129,7 @@
 .pw-votes svg { width: 14px; height: 14px; }
 .pw-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--portal-accent, var(--accent)); }
 .pw-status { flex: none; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone); font-size: .74rem; font-weight: 700; white-space: nowrap; --tone: var(--muted); }
-.pw-status[data-tone="info"] { --tone: var(--portal-accent, var(--accent)); } .pw-status[data-tone="good"] { --tone: var(--success, #3fb950); } .pw-status[data-tone="warning"] { --tone: var(--warning, #f5a524); }
+.pw-status[data-tone="info"] { --tone: var(--portal-ink); } .pw-status[data-tone="good"] { --tone: var(--success, #3fb950); } .pw-status[data-tone="warning"] { --tone: var(--warning, #f5a524); }
 .pw-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--pw-card); }
 .pw .pw-seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: .82rem; cursor: pointer; }
 .pw .pw-seg button[aria-pressed="true"] { background: var(--pw-field); color: var(--text); font-weight: 700; }
@@ -169,7 +174,7 @@
 .pw .pw-similar > button, .pw-similar summary { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
 .pw .pw-similar > button:hover { background: var(--pw-field); }
 .pw-similar button b { color: var(--muted); font-weight: 600; } .pw-similar button > span:not(.pw-status) { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
-.pw-similar summary svg { width: 15px; height: 15px; color: var(--portal-accent); } .pw-similar .pw-md { padding: 0 8px 10px 34px; }
+.pw-similar summary svg { width: 15px; height: 15px; color: var(--portal-ink); } .pw-similar .pw-md { padding: 0 8px 10px 34px; }
 .pw-files { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .pw-files > span, .portal .pw-files__add { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--pw-field); color: var(--text); font: inherit; font-size: .82rem; }
 .portal .pw-files__add { background: none; box-shadow: inset 0 0 0 1.5px var(--pw-line); color: var(--muted); cursor: pointer; } .portal .pw-files__add:hover { color: var(--text); }
@@ -182,8 +187,8 @@
 .pw-form > footer { display: flex; align-items: center; justify-content: flex-end; gap: 14px; } .pw-form > footer .pw-link { margin-right: auto; }
 .pw-sent { display: grid; justify-items: center; gap: 12px; padding: 40px 20px; border-radius: 28px; background: var(--pw-card); text-align: center; }
 .pw-sent h2 { margin: 0; font-size: 1.5rem; } .pw-sent p { margin: 0; color: var(--muted); font-size: .92rem; } .pw-sent small { max-width: 42ch; color: var(--muted); font-size: .8rem; line-height: 1.5; }
-.pw-sent__tick { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: color-mix(in srgb, var(--success, #3fb950) 22%, transparent); color: var(--success, #3fb950); } .pw-sent__tick[data-waiting] { background: color-mix(in srgb, var(--portal-accent) 22%, transparent); color: var(--portal-accent); } .pw-sent__tick svg { width: 26px; height: 26px; }
-.pw-sent__code { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 24px; border-radius: 20px; background: var(--pw-field); } .pw .pw-sent__code code { padding: 0; background: none; font-family: inherit; font-size: clamp(1.5rem, 6vw, 2.2rem); font-weight: 700; letter-spacing: .02em; } .pw-sent__code i, .pw-mine i { color: var(--portal-accent, var(--accent)); font-style: normal; }
+.pw-sent__tick { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: color-mix(in srgb, var(--success, #3fb950) 22%, transparent); color: var(--success, #3fb950); } .pw-sent__tick[data-waiting] { background: color-mix(in srgb, var(--portal-accent) 22%, transparent); color: var(--portal-ink); } .pw-sent__tick svg { width: 26px; height: 26px; }
+.pw-sent__code { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 24px; border-radius: 20px; background: var(--pw-field); } .pw .pw-sent__code code { padding: 0; background: none; font-family: inherit; font-size: clamp(1.5rem, 6vw, 2.2rem); font-weight: 700; letter-spacing: .02em; } .pw-sent__code i, .pw-mine i { color: var(--portal-ink); font-style: normal; }
 .pw-sent footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .portal .pw-copy { display: grid; flex: none; place-items: center; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; } .portal .pw-copy:hover { background: var(--pw-field); color: var(--text); }
 .pw-copy svg { grid-area: 1 / 1; width: 17px; height: 17px; } .pw-copy svg:last-child, .pw-copy[data-done] svg:first-child { visibility: hidden; } .pw-copy[data-done] svg:last-child { visibility: visible; color: var(--success, #3fb950); }

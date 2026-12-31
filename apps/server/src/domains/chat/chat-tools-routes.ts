@@ -50,10 +50,13 @@ export function registerChatToolRoutes({ app, prisma, authorization, chat, ticke
       if (rows.length < 1000) break;
       cursor = rows[rows.length - 1].createdAt;
     }
-    const titles = new Map<string, string>();
-    for (const { row } of results) if (!titles.has(row.conversationId)) titles.set(row.conversationId, row.conversation.title || (row.conversation.kind === "space" ? (await chat.spaceInfo(row.conversation.spaceKey))?.title : row.conversation.request ? row.conversation.request.contactName || row.conversation.request.title : row.conversation.participants.map((entry: any) => personName(entry.user)).join(", ")) || "Chat");
+    // Someone who just left a project may still have a place in its chat for a few minutes.
+    const open = new Map<string, boolean>();
+    for (const { row } of results) if (row.conversation.kind === "space" && !open.has(row.conversationId)) open.set(row.conversationId, Boolean(await chat.conversationFor(row.conversationId, user)));
+    const shown = results.filter(({ row }) => open.get(row.conversationId) !== false), titles = new Map<string, string>();
+    for (const { row } of shown) if (!titles.has(row.conversationId)) titles.set(row.conversationId, row.conversation.title || (row.conversation.kind === "space" ? (await chat.spaceInfo(row.conversation.spaceKey))?.title : row.conversation.request ? row.conversation.request.contactName || row.conversation.request.title : row.conversation.participants.map((entry: any) => personName(entry.user)).join(", ")) || "Chat");
     reply.header("Cache-Control", "private, no-store");
-    return { ok: true, results: results.map(({ row, body }) => {
+    return { ok: true, results: shown.map(({ row, body }) => {
       const at = Math.max(0, body.toLowerCase().indexOf(words[0] || "") - 60);
       return { id: row.id, conversationId: row.conversationId, conversation: titles.get(row.conversationId), threadId: row.threadId, author: chat.authorOf(row, row.conversation.request), createdAt: row.createdAt, text: `${at ? "…" : ""}${body.slice(at, at + 240)}` || row.attachments.map((file: any) => file.fileName).join(", "), files: row.attachments.length };
     }) };

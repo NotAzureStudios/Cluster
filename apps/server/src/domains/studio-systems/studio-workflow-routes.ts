@@ -402,7 +402,7 @@ export function registerStudioWorkflowRoutes(deps: any) {
         OR: [{ status: "draft" }, { status: "scheduled", scheduledAt: { gt: new Date(Date.now() + 60_000) } }],
       },
       data: {
-        title: body.title, body: body.body, audienceJson: JSON.stringify(body.audience),
+        title: body.title, body: body.body, audienceJson: JSON.stringify(body.audience), projectId: body.projectId,
         priority: body.priority, requiresAcknowledgement: body.requiresAcknowledgement,
         discordDeliveryRequested: body.discordDeliveryRequested, channels: [...new Set(body.channels)].join(","),
         homeBanner: body.homeBanner, bannerEndsAt: body.homeBanner ? body.bannerEndsAt ?? null : null, revision: { increment: 1 },

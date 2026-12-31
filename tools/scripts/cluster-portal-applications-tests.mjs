@@ -13,7 +13,7 @@ let passed = 0;
 const check = async (name, run) => { await run(); passed += 1; console.log(`PASS ${name}`); };
 
 const shared = await import("../../packages/shared/src/ticket-contracts.ts"), portal = await import("../../packages/shared/src/external-portal-contracts.ts");
-const { heldReason, plainText, ticketKeyMatches, applicationStage } = server("domains/portal/ticket-service.js");
+const { heldReason, plainText, ticketKeyMatches, applicationStage, createTicketService } = server("domains/portal/ticket-service.js");
 const { createPortalGuard } = server("domains/portal/portal-guard.js");
 const { outsideStatusLabel } = server("domains/portal/outside-view.js");
 const { linkTokenHash } = server("domains/portal/player-routes.js");
@@ -123,6 +123,27 @@ await check("a project page's addresses are web addresses", () => {
 await check("a form closes on its day", () => {
   assert.ok(formTakesAnswers({}) && formTakesAnswers({ closesAt: new Date(Date.now() + 60_000).toISOString() }));
   assert.ok(!formTakesAnswers({ acceptingResponses: false }) && !formTakesAnswers({ closesAt: new Date(Date.now() - 60_000).toISOString() }));
+});
+
+await check("a message through Contact waits until its email is confirmed", async () => {
+  const mails = [], told = [], base = { id: "t1", number: 7, conversationId: "c1" };
+  let row = null;
+  const nothing = async () => null, prisma = new Proxy({
+    portalRequest: { create: async ({ data }) => (row = { ...base, ...data, accessKey: data.accessKey }), update: async ({ data }) => (row = { ...row, ...data }), findUnique: async () => row },
+    workspaceMember: { findMany: async () => [{ userId: "u1" }] }, user: { findMany: async () => [], findUnique: nothing },
+  }, { get: (tables, name) => tables[name] || new Proxy({}, { get: (_, method) => method === "findMany" ? async () => [] : nothing }) });
+  const settings = { publicWebUrl: "https://studio.example/", studioName: "Raft Studio", mailEnabled: true, mailHost: "mail.example", mailPort: 587, mailUsername: "hi@studio.example", mailPassword: "abcd", mailFromAddress: "hi@studio.example", externalPortal: JSON.stringify({ player: { enabled: true, contact: { enabled: true } } }) };
+  const service = createTicketService({ prisma, authorization: { hasToolPermission: () => true }, chat: { setTicketAccess() {}, post: async () => ({ id: "m1", uploads: [] }), spaceMembers: async () => [] }, readSettings: async () => settings, logActivity: async (entry) => { told.push(entry); }, jobQueue: { enqueue: async (job) => { mails.push(job.payload); } }, decorateUserForClient: async (user) => user });
+  assert.ok(await service.canConfirm());
+  const { key } = await service.open({ audience: "player", kind: "contact", title: "Press question", body: "Hello", contactName: "Robin", contactEmail: "robin@example.com", pending: true });
+  assert.equal(told.length, 0);
+  assert.equal(mails.length, 1);
+  const link = /https:\S+/.exec(mails[0].text)[0], token = /confirm=([^&\s]+)/.exec(link)[1];
+  assert.ok(link.startsWith(`https://studio.example/portal/t/7#k=${key}&confirm=`), link);
+  assert.equal(await service.confirm(row, "nope"), null);
+  assert.ok(row.pending);
+  assert.ok(await service.confirm(row, token));
+  assert.ok(!row.pending && told.length === 1);
 });
 
 const folder = mkdtempSync(path.join(os.tmpdir(), "cluster-clean-")), at = (name) => path.join(folder, name), sharp = createRequire(new URL("../../apps/server/package.json", import.meta.url))("sharp");

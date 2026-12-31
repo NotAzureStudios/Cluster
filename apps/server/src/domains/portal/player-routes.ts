@@ -264,7 +264,7 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
     const created = await tickets.open({
       audience: "player", kind: body.kind as ClusterTicketKind, title: body.title, body: body.body, files: body.files, projectId: project?.id, category: body.kind === "contact" ? body.category : null,
       version: page.versions.length && !page.versions.includes(body.version) ? null : body.version, platform: page.platforms.length && !page.platforms.includes(body.platform) ? null : body.platform,
-      contactName: body.name, contactEmail: body.email, contactCompany: body.company, contactId: known?.id, senderHash: guard.senderHash(request), keepPrivate: body.keepPrivate, pending: body.kind === "contact" && await tickets.mailOn(),
+      contactName: body.name, contactEmail: body.email, contactCompany: body.company, contactId: known?.id, senderHash: guard.senderHash(request), keepPrivate: body.keepPrivate, pending: body.kind === "contact" && await tickets.canConfirm(),
     });
     if (body.voter && created.row.visibility !== "private") {
       await prisma.portalRequestVote.create({ data: { requestId: created.row.id, voter: guard.voter(body.voter) } }).catch(() => undefined);
@@ -315,7 +315,7 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
     const found = await openable(request, reply, number, "");
     if (!found) return;
     const id = guard.voter(voter), existing = await prisma.portalRequestVote.findUnique({ where: { requestId_voter: { requestId: found.ticket.id, voter: id } } });
-    if (existing) await prisma.portalRequestVote.delete({ where: { id: existing.id } });
+    if (existing) await prisma.portalRequestVote.deleteMany({ where: { id: existing.id } });
     else {
       if (guard.over(`vote:${guard.ip(request)}:${number}`, 3, 86_400_000) || guard.over(`vote:${guard.ip(request)}`, 60)) return reply.code(429).send({ ok: false, error: "That's enough votes from here for now." });
       await prisma.portalRequestVote.create({ data: { requestId: found.ticket.id, voter: id } }).catch(() => undefined);

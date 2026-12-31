@@ -49,6 +49,15 @@ export function createChatBackground({ prisma, chat, tickets, sender, readSettin
     return messages.length === 300;
   }
 
+  /** Messages through Contact that nobody confirmed by email. */
+  async function dropUnconfirmed(now: Date) {
+    for (const row of await prisma.portalRequest.findMany({ where: { pending: true, createdAt: { lt: new Date(now.getTime() - 3 * 86_400_000) } }, select: { id: true, conversationId: true }, take: 100 })) {
+      await chat.erase({ conversationId: row.conversationId });
+      await prisma.portalRequest.delete({ where: { id: row.id } });
+      await prisma.chatConversation.deleteMany({ where: { id: row.conversationId } });
+    }
+  }
+
   // ---- What happens in a project shows in its chat ------------------------------------------------
   const live: Record<string, string> = { card: "card", review_asset: "video", build: "build", portal_request: "ticket", calendar_event: "event" };
   /** Something changed that a recent message shows: everyone reading it sees how it stands now. */
@@ -135,6 +144,6 @@ export function createChatBackground({ prisma, chat, tickets, sender, readSettin
     /** Every half minute. */
     async tick() { const now = new Date(); await safely("sending later", () => sendDue(now)); await safely("reminders", () => remindDue(now)); await safely("check-ins", () => askDue(now)); },
     /** Every ten minutes. */
-    async tidy() { await safely("disappearing messages", () => forget(new Date())); await safely("members", () => chat.syncSpaces()); await safely("files", () => chat.files.tidy()); await safely("cards", () => tickets.followCards()); return Boolean(await safely("encrypting", sealOld)); },
+    async tidy() { await safely("disappearing messages", () => forget(new Date())); await safely("unconfirmed", () => dropUnconfirmed(new Date())); await safely("members", () => chat.syncSpaces()); await safely("files", () => chat.files.tidy()); await safely("cards", () => tickets.followCards()); return Boolean(await safely("encrypting", sealOld)); },
   };
 }

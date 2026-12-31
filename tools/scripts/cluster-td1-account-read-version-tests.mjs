@@ -14,7 +14,7 @@ const src = read('apps/server/src/domains/users/user-preference-routes.ts');
 const compiled=ts.transpileModule(src,{fileName:'user-preference-routes.ts',reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
 const imports = {
-  zod:{z}, 'node:crypto':require('node:crypto'), '@cluster/shared':{CLUSTER_CREATE_MODE_IDS:[]},
+  zod:{z}, 'node:crypto':require('node:crypto'), '@cluster/shared':{CLUSTER_CREATE_MODE_IDS:[],CLUSTER_TICKET_INBOXES:[]},
   '../../core/policy-acceptance.js':{policyAcceptanceStatus:async()=>null},
   './people-profile-contract.js':{}, './people-governance.js':{},
   '../../core/security-verification.js':{}, '../workforce/workforce-normalization.js':{},

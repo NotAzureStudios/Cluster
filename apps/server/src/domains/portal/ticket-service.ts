@@ -67,6 +67,8 @@ export function createTicketService({ prisma, authorization, chat, readSettings,
   let opened: (row: any) => Promise<unknown> = async () => undefined;
   const portal = async () => readPortalSettings(await readSettings());
   const mailOn = async () => describeMailConfiguration(await readSettings()).configured;
+  /** An email address can only be confirmed when there's mail, and an address for the link in it. */
+  const canConfirm = async () => await mailOn() && Boolean((await addressOf("player")).url);
   /** Tickets pages and badges refresh; the event carries only the ticket's id. */
   const changed = (id: string) => liveEvents.broadcast("tickets", { id });
 
@@ -314,7 +316,7 @@ export function createTicketService({ prisma, authorization, chat, readSettings,
     }
   }
 
-  return { onOpened(run: typeof opened) { opened = run; }, portal, mailOn, changed, scopeFor, visibleWhere, audienceOf, notifyStudio, addressOf, linkFor, renewKey, readKey, event, open, confirm, join, requesterWrote, studioWrote, setStatus, mergeInto, transfer, changeKind, setVisibility, followCards, requesterEmail };
+  return { onOpened(run: typeof opened) { opened = run; }, portal, canConfirm, changed, scopeFor, visibleWhere, audienceOf, notifyStudio, addressOf, linkFor, renewKey, readKey, event, open, confirm, join, requesterWrote, studioWrote, setStatus, mergeInto, transfer, changeKind, setVisibility, followCards, requesterEmail };
 }
 export type TicketService = ReturnType<typeof createTicketService>;
 export const contactReasonLabel = (key: string | null | undefined) => CLUSTER_CONTACT_REASONS.find((reason) => reason.key === key)?.label || "";

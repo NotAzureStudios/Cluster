@@ -7,7 +7,8 @@ const BITS = 14, CHALLENGE_LIFE = 10 * 60_000, QUARTER = 15 * 60_000, DAY = 86_4
 
 export function createPortalGuard(prisma: any) {
   const seen = new Map<string, number[]>(), used = new Map<string, number>();
-  const ip = (request: any) => String(request.ip || "local");
+  /** Behind a proxy or tunnel at the studio, Cluster Host says who's really there; it never passes on what a visitor claims. */
+  const ip = (request: any) => String(request.headers?.["x-cluster-visitor"] || request.ip || "local").slice(0, 60);
   /** Counts this try; true once there were more than `max` in the window. */
   function over(key: string, max: number, windowMs = QUARTER) {
     const now = Date.now(), recent = (seen.get(key) || []).filter((at) => now - at < windowMs);

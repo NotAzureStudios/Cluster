@@ -50,7 +50,7 @@ await test('null, empty or unrecognized user values cannot shadow inherited defa
 const validator=new Proxy({}, {get(_t,name) {if(name==='parse') return input=>input;return (..._args)=>validator;}});
 const z=new Proxy({}, {get:()=> (..._args)=>validator});
 const userRoute=load('apps/server/src/domains/users/user-preference-routes.ts', {
- zod:{z}, 'node:crypto':require('node:crypto'), '@cluster/shared':{CLUSTER_CREATE_MODE_IDS:[]},
+ zod:{z}, 'node:crypto':require('node:crypto'), '@cluster/shared':{CLUSTER_CREATE_MODE_IDS:[],CLUSTER_TICKET_INBOXES:[]},
  '../../core/policy-acceptance.js':{policyAcceptanceStatus:async()=>null},
  './people-profile-contract.js':{}, './people-governance.js':{},
  '../../core/security-verification.js':{}, '../workforce/workforce-normalization.js':{},

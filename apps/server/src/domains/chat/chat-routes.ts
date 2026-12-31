@@ -248,7 +248,7 @@ export function registerChatRoutes({ app, prisma, authorization, chat, tickets, 
     const seen = conversation.basic ? [] : conversation.participants.filter((entry: any) => entry.userId !== user.id && sharesReceipts(entry.user, entry)).map((entry: any) => ({ ...person(entry.user), lastReadAt: entry.lastReadAt }));
     reply.header("Cache-Control", "private, no-store");
     const objects = await chat.objectViews(rows);
-    return { ok: true, kind: conversation.kind, member: Boolean(conversation.own && !conversation.visiting), ticket: chat.ticketView(conversation.request), note: conversation.note && !conversation.basic ? openText(conversation.note) : null, expireDays: conversation.expireDays, basic: conversation.basic, visiting: conversation.visiting, lastReadAt: conversation.own?.lastReadAt || null, seen, messages: rows.map((row) => chat.serialize(row, user.id, objects, conversation.request)), more, newer };
+    return { ok: true, kind: conversation.kind, member: Boolean(conversation.own && !conversation.visiting), ticket: await chat.ticketOf(conversation.request), note: conversation.note && !conversation.basic ? openText(conversation.note) : null, expireDays: conversation.expireDays, basic: conversation.basic, visiting: conversation.visiting, lastReadAt: conversation.own?.lastReadAt || null, seen, messages: rows.map((row) => chat.serialize(row, user.id, objects, conversation.request)), more, newer };
   });
 
   // Everything around the messages: people, the note, pins, decisions, files and how the chat is set up.
@@ -265,7 +265,7 @@ export function registerChatRoutes({ app, prisma, authorization, chat, tickets, 
     const objects = await chat.objectViews(kept), list = kept.map((row: any) => chat.serialize(row, user.id, objects, conversation.request));
     reply.header("Cache-Control", "private, no-store");
     return {
-      ok: true, id: conversation.id, kind: conversation.kind, title: conversation.title || space?.title || null, space: conversation.spaceKey ? readSpaceKey(conversation.spaceKey) : null, ticket: chat.ticketView(conversation.request), canManage: await canManage(request, conversation, user), canRemove: conversation.createdById === user.id,
+      ok: true, id: conversation.id, kind: conversation.kind, title: conversation.title || space?.title || null, space: conversation.spaceKey ? readSpaceKey(conversation.spaceKey) : null, ticket: await chat.ticketOf(conversation.request), canManage: await canManage(request, conversation, user), canRemove: conversation.createdById === user.id,
       people: members.map(person).sort((a: any, b: any) => a.name.localeCompare(b.name)), note: conversation.note ? { text: openText(conversation.note), by: noteBy ? personName(noteBy) : null, at: conversation.noteAt } : null,
       pins: list.filter((row: any) => row.pinned), decisions: list.filter((row: any) => row.decided),
       files: files.map((file: any) => ({ id: file.id, name: file.fileName, type: file.mimeType, size: file.sizeBytes, url: `/api/chat/attachments/${file.id}`, messageId: file.message.id, at: file.message.createdAt, by: chat.authorOf(file.message, conversation.request).name })),

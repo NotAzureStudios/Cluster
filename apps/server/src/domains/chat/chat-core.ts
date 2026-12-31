@@ -202,8 +202,13 @@ export function createChatCore({ prisma, attachmentsRoot, portalRoot, warn }: { 
     done: !CLUSTER_TICKET_ACTIVE.includes(request.status), priority: request.priority, contactName: request.contactName, contactCompany: request.contactCompany, contactId: request.contactId, assigneeUserId: request.assigneeUserId, assignee: names.get(String(request.assigneeUserId)) || null, awaitingStudio: request.lastFrom !== "studio",
   } : null;
 
+  const ticketOf = async (request: any) => {
+    const holder = request?.assigneeUserId ? await prisma.user.findUnique({ where: { id: request.assigneeUserId }, select: personSelect }) : null;
+    return ticketView(request, new Map(holder ? [[String(holder.id), personName(holder)]] : []));
+  };
+
   return {
-    files, conversationFor, spaceMembers, spaceInfo, ensureSpace, syncSpaces, serialize, objectViews, authorOf, broadcast, post, erase, ticketView, audienceOf, nudge,
+    files, conversationFor, spaceMembers, spaceInfo, ensureSpace, syncSpaces, serialize, objectViews, authorOf, broadcast, post, erase, ticketView, ticketOf, audienceOf, nudge,
     setTicketAccess(check: typeof ticketAccess) { ticketAccess = check; },
   };
 }

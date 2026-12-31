@@ -14,7 +14,7 @@ type Channel = "studio" | "player" | "client";
 export type WaitingAnnouncement = {
   id: string; revision: number; status: "draft" | "scheduled"; scheduledAt: string | null; title: string; body: string;
   priority: "low" | "normal" | "high" | "urgent"; requiresAcknowledgement: boolean; discordDeliveryRequested: boolean;
-  homeBanner: boolean; bannerEndsAt: string | null; channels: string; audience: StudioAudience | null;
+  homeBanner: boolean; bannerEndsAt: string | null; channels: string; audience: StudioAudience | null; projectId?: string | null;
 };
 const PRIORITY_LABEL: Record<string, string> = { normal: "Normal", high: "Important", urgent: "Urgent" };
 const CHANNEL_LABEL: Record<Channel, string> = { studio: "Studio", client: "Clients", player: "Players" };
@@ -38,6 +38,7 @@ export function AnnouncementComposer({ editing, onDone, catalog }: { editing: Wa
   const [title, setTitle] = useState(editing?.title || ""), [body, setBody] = useState(editing?.body || "");
   const [priority, setPriority] = useState<string>(editing?.priority || "normal"), [ack, setAck] = useState(Boolean(editing?.requiresAcknowledgement)), [discord, setDiscord] = useState(Boolean(editing?.discordDeliveryRequested));
   const [later, setLater] = useState(Boolean(editing?.scheduledAt)), [at, setAt] = useState(editing?.scheduledAt ? localTime(editing.scheduledAt) : "");
+  const [project, setProject] = useState(editing?.projectId || "");
   const [reach, setReach] = useState<number | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const ready = Boolean(title.trim() && body.trim() && !busy), studio = where.includes("studio");
 
@@ -52,7 +53,7 @@ export function AnnouncementComposer({ editing, onDone, catalog }: { editing: Wa
     if (!ready) return;
     if (how === "schedule" && !at) { setError("Pick a time."); return; }
     setBusy(true); setError("");
-    const content = { title: title.trim(), body: body.trim(), priority, requiresAcknowledgement: ack, discordDeliveryRequested: discord, audience, channels: where, homeBanner: banner, bannerEndsAt: banner && bannerUntil ? new Date(bannerUntil).toISOString() : null };
+    const content = { title: title.trim(), body: body.trim(), priority, requiresAcknowledgement: ack, discordDeliveryRequested: discord, audience, channels: where, projectId: where.includes("player") && project || null, homeBanner: banner, bannerEndsAt: banner && bannerUntil ? new Date(bannerUntil).toISOString() : null };
     const scheduledAt = how === "schedule" ? new Date(at).toISOString() : null;
     try {
       let id = editing?.id;
@@ -61,7 +62,7 @@ export function AnnouncementComposer({ editing, onDone, catalog }: { editing: Wa
         if (scheduledAt || editing.status === "scheduled") await send("PUT", path(editing.id, "/schedule"), { revision: saved.announcement.revision, scheduledAt });
       } else id = (await send<{ id: string }>("POST", "/api/studio-systems/announcements", { createIntentId: crypto.randomUUID(), ...content, scheduledAt })).id;
       if (how === "post") await send("POST", path(id!, "/publish"), {});
-      if (!editing) { setTitle(""); setBody(""); setPriority("normal"); setAck(false); setDiscord(false); setAudience(everyone); setBanner(false); setBannerUntil(""); setWhere(["studio"]); setLater(false); setAt(""); }
+      if (!editing) { setTitle(""); setBody(""); setPriority("normal"); setAck(false); setDiscord(false); setAudience(everyone); setBanner(false); setBannerUntil(""); setWhere(["studio"]); setProject(""); setLater(false); setAt(""); }
       await onDone(how === "post");
     } catch (cause) { setError(apiErrorText(cause)); }
     finally { setBusy(false); }
@@ -81,6 +82,8 @@ export function AnnouncementComposer({ editing, onDone, catalog }: { editing: Wa
       <div className="chat__seg" role="group" aria-label="Post to">
         {(["studio", "client", "player"] as const).map((value) => <button key={value} type="button" aria-pressed={where.includes(value)} aria-checked={where.includes(value)} onClick={() => setWhere((current) => current.includes(value) ? (current.length > 1 ? current.filter((entry) => entry !== value) : current) : [...current, value])}>{CHANNEL_LABEL[value]}</button>)}
       </div>
+      {where.includes("player") && catalog?.projects.length ? <select className="chat__about" value={project} onChange={(event) => setProject(event.target.value)} aria-label="Player portal page" title="Also shows on this project's page">
+        <option value="">Portal home</option>{catalog.projects.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select> : null}
       <label className="chat__opt" title="Show this as a banner on Home"><input type="checkbox" checked={banner} onChange={(event) => setBanner(event.target.checked)} /> Home banner</label>
       {banner ? <label className="chat__opt">until <input className="chat__until" type="datetime-local" value={bannerUntil} onChange={(event) => setBannerUntil(event.target.value)} aria-label="Banner ends" /></label> : null}
       <label className="chat__opt"><input type="checkbox" checked={discord} onChange={(event) => setDiscord(event.target.checked)} /> Discord</label>

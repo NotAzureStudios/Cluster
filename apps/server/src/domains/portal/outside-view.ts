@@ -6,8 +6,8 @@ import { isExternalAccount } from "./portal-boundary.js";
  *  team, or what the studio thinks of a file. They open what the studio sent;
  *  clients also what they sent themselves. */
 export async function outsideMessages(prisma: any, chat: ChatCore, ticket: any, fileUrl: (id: string) => string, ownFiles = false) {
-  const rows = await prisma.chatMessage.findMany({ where: { conversationId: ticket.conversationId, deletedAt: null, kind: "message", threadId: null }, orderBy: { createdAt: "asc" }, take: 500, include: { author: { select: { accountType: true, displayName: true } }, attachments: { orderBy: { createdAt: "asc" } } } });
-  return rows.map((message: any) => {
+  const rows = await prisma.chatMessage.findMany({ where: { conversationId: ticket.conversationId, deletedAt: null, kind: "message", threadId: null }, orderBy: { createdAt: "desc" }, take: 500, include: { author: { select: { accountType: true, displayName: true } }, attachments: { orderBy: { createdAt: "asc" } } } });
+  return rows.reverse().map((message: any) => {
     const view = chat.serialize({ ...message, author: null, reactions: [], pollVotes: [] }, "", new Map(), ticket), studio = message.author ? !isExternalAccount(message.author) : view.author.id === "studio";
     return {
       id: message.id, from: studio ? "studio" : "you", body: view.body, at: message.createdAt,
