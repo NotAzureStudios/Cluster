@@ -240,6 +240,7 @@ enum Route: Hashable {
         case "contact": .contact(id: object.id)
         case "library": .libraryItem(id: object.id)
         case "packet": .packet(id: object.id, title: object.title)
+        case "ticket": .ticket(id: object.id)
         default: nil
         }
     }

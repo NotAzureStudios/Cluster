@@ -5,6 +5,11 @@ private struct ChatSnapshot {
     let conversations: [ChatConversation]
 }
 
+private struct ChatSection {
+    let title: String
+    let rows: [ChatConversation]
+}
+
 struct ChatView: View {
     @Environment(AppModel.self) private var model
     @State private var path = SplitPath()
@@ -30,11 +35,13 @@ struct ChatView: View {
                             ChannelRow(title: "People", icon: "person.2.fill", detail: "Your studio, contractors and clients", badge: 0)
                         }
                     }
-                    Section("Messages") {
-                        if chat.conversations.isEmpty { EmptyNote(text: "No messages yet") }
-                        ForEach(chat.conversations) { conversation in
-                            RouteLink(value: Route.conversation(id: conversation.id, title: conversation.title)) {
-                                ConversationRow(conversation: conversation)
+                    if chat.conversations.isEmpty { Section("Messages") { EmptyNote(text: "No messages yet") } }
+                    ForEach(sections(chat.conversations), id: \.title) { section in
+                        Section(section.title) {
+                            ForEach(section.rows) { conversation in
+                                RouteLink(value: Route.conversation(id: conversation.id, title: conversation.title)) {
+                                    ConversationRow(conversation: conversation)
+                                }
                             }
                         }
                     }
@@ -55,6 +62,26 @@ struct ChatView: View {
                 NewConversationView { id, title in path.open(.conversation(id: id, title: title)) }
             }
         }
+    }
+
+    /// People first, then the chats of projects and teams, then people outside: unanswered and unclaimed ones on top.
+    private func sections(_ all: [ChatConversation]) -> [ChatSection] {
+        let projects = all.filter { $0.space?.kind == "project" }
+        let teams = all.filter { $0.space != nil && $0.space?.kind != "project" }
+        let people = all.filter { $0.kind == "direct" || $0.kind == "group" }
+        let open = all.filter { $0.kind == "outside" && $0.ticket?.done != true }
+        let outside: [ChatConversation] = (0...3).flatMap { place in open.filter { rank($0) == place } }
+        let sections = [
+            ChatSection(title: "Messages", rows: people), ChatSection(title: "Projects", rows: projects),
+            ChatSection(title: "Teams", rows: teams), ChatSection(title: "Outside", rows: outside),
+        ]
+        return sections.filter { !$0.rows.isEmpty }
+    }
+
+    private func rank(_ row: ChatConversation) -> Int {
+        if row.unread > 0 { return 0 }
+        guard let holder = row.ticket?.assigneeUserId else { return 2 }
+        return holder == model.user?.id ? 1 : 3
     }
 
     private func load() async throws -> ChatSnapshot {
@@ -81,6 +108,7 @@ struct ConversationRow: View {
                     Text(Format.relative(conversation.lastMessageAt)).font(.cCaption).foregroundStyle(.secondary)
                 }
                 HStack {
+                    if let ticket = conversation.ticket { Text(ticket.code).font(.cFootnote).foregroundStyle(Color.clusterAccent) }
                     Text(conversation.preview?.nonEmpty ?? (conversation.basic ? "Text only" : "No messages yet"))
                         .font(.cFootnote).foregroundStyle(.secondary).lineLimit(2)
                     Spacer(minLength: 6)
@@ -103,7 +131,7 @@ struct ConversationAvatar: View {
 
     var body: some View {
         if conversation.isGroup || conversation.people.count != 1 {
-            Image(systemName: "person.3.fill")
+            Image(systemName: conversation.kind == "outside" ? (conversation.ticket?.kind == "contact" ? "envelope.fill" : "bubble.left.fill") : conversation.space?.kind == "project" ? "square.stack.3d.up.fill" : "person.3.fill")
                 .font(.system(size: size * 0.36, weight: .semibold))
                 .foregroundStyle(Color(hex: conversation.color) ?? .clusterAccent)
                 .frame(width: size, height: size)

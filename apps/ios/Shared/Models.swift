@@ -106,6 +106,7 @@ struct MediaAttachment: Decodable, Identifiable, Hashable {
     let size: Int64?
     let url: String
     var isVideo: Bool { type.hasPrefix("video/") }
+    var isPicture: Bool { type.hasPrefix("image/") }
 }
 
 // MARK: Tickets
@@ -128,14 +129,21 @@ struct TicketRow: Decodable, Identifiable, Hashable {
     let team: Ref?
     let department: Ref?
     let project: Ref?
+    var number: Int? = nil
+    var statusLabel: String? = nil
+    var tone: String? = nil
+    var done: Bool? = nil
+    /// "public", "held" (waits for the studio) or "private".
+    var visibility: String? = nil
+    var votes: Int? = nil
 
-    var active: Bool { !["resolved", "closed"].contains(status) }
+    var active: Bool { done != true }
 }
 
 struct TicketList: Decodable { let manager: Bool?; let tickets: [TicketRow] }
 
 /// Tickets nobody has picked up, plus mine waiting on a reply.
-struct TicketSummary: Decodable { let unclaimed: Int; let waiting: Int; let total: Int }
+struct TicketSummary: Decodable { let unclaimed: Int; let waiting: Int; let total: Int; var held: Int? = nil }
 
 struct TicketDetail: Decodable, Identifiable {
     struct Message: Decodable, Identifiable {
@@ -144,15 +152,21 @@ struct TicketDetail: Decodable, Identifiable {
         let author: String?
         let body: String
         let createdAt: Date?
+        /// Only the studio reads it.
+        var note: Bool? = nil
+        var attachments: [MediaAttachment]? = nil
+        var files: [WaitingFile]? = nil
         var fromStudio: Bool { authorKind == "studio" }
     }
+    struct Status: Decodable, Hashable, Identifiable { let id: String; let label: String }
+    struct Card: Decodable, Hashable { let id: String; let title: String; let list: String? }
+    struct Event: Decodable, Identifiable { let id: String; let type: String; let at: Date?; let by: String?; let label: String?; let to: String? }
     let id: String
     let code: String
     let audience: String
     let kind: String
     let priority: String?
     let title: String
-    let body: String
     let status: String
     let contactName: String?
     let contactEmail: String?
@@ -160,29 +174,47 @@ struct TicketDetail: Decodable, Identifiable {
     let cardId: String?
     let assigneeUserId: String?
     let createdAt: Date?
-    let attachments: [MediaAttachment]?
     let messages: [Message]
+    var statusLabel: String? = nil
+    var statuses: [Status]? = nil
+    var visibility: String? = nil
+    var heldReason: String? = nil
+    var publicTitle: String? = nil
+    var votes: Int? = nil
+    var version: String? = nil
+    var platform: String? = nil
+    var stage: String? = nil
+    var card: Card? = nil
+    var assignee: TicketRow.Ref? = nil
+    var team: TicketRow.Ref? = nil
+    var department: TicketRow.Ref? = nil
+    var project: TicketRow.Ref? = nil
+    var history: [Event]? = nil
+
+    var holder: String? { assignee?.name ?? team?.name ?? department?.name }
+}
+
+/// A file that isn't there yet: on its way, being checked, or refused.
+struct WaitingFile: Decodable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let state: String
+    let note: String?
+    var line: String { state == "blocked" ? "\(name): \(note ?? "refused")" : state == "checking" ? "Checking \(name)" : "Uploading \(name)" }
+}
+
+/// Where a ticket can go.
+struct TicketRoutes: Decodable {
+    struct Place: Decodable, Identifiable { let id: String; let name: String }
+    let people: [Place]
+    let teams: [Place]
+    let departments: [Place]
 }
 
 enum TicketPriority: String, CaseIterable, Identifiable {
     case low, normal, high, urgent
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
-}
-
-enum TicketStatus: String, CaseIterable, Identifiable {
-    case open, in_progress, waiting, resolved, closed
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .open: "Open"
-        case .in_progress: "In progress"
-        case .waiting: "Waiting on them"
-        case .resolved: "Resolved"
-        case .closed: "Closed"
-        }
-    }
-    static func label(_ raw: String) -> String { TicketStatus(rawValue: raw)?.label ?? raw.capitalized }
 }
 
 // MARK: Work
@@ -543,8 +575,19 @@ struct ChatConversation: Decodable, Identifiable, Hashable {
     let priority: Bool?
     let settings: Settings?
     let preview: String?
+    /// The project, team or department this is the chat of.
+    var space: Space? = nil
+    /// The ticket this is the conversation of, with someone outside.
+    var ticket: Ticket? = nil
+    var member: Bool? = nil
+    var count: Int? = nil
 
-    var isGroup: Bool { kind == "group" }
+    struct Space: Decodable, Hashable { let kind: String; let id: String }
+    struct Ticket: Decodable, Hashable { let id: String; let code: String; let kind: String; let statusLabel: String; let done: Bool; let assigneeUserId: String?; let assignee: String? }
+    /// More than two people, whatever brought them together.
+    var isGroup: Bool { kind != "direct" }
+    /// A group someone made, with a name of its own.
+    var isNamedGroup: Bool { kind == "group" }
     var muted: Bool { (settings?.mutedUntil ?? .distantPast) > .now }
 }
 
@@ -558,6 +601,9 @@ struct ChatObject: Decodable, Hashable {
     let detail: String
     let projectId: String?
     let avatarUrl: String?
+    /// How it stands right now, for cards, tickets, videos and builds.
+    var live: Live? = nil
+    struct Live: Decodable, Hashable { let state: String; let tone: String }
     var key: String { "\(kind):\(id)" }
 }
 
@@ -578,6 +624,24 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     let attachments: [MediaAttachment]
     let objects: [ChatObject]
     let pendingAttachments: Int?
+    /// "message", "note" (only the studio), "poll", "checkin" or "event".
+    var kind: String? = nil
+    var threadId: String? = nil
+    var thread: Thread? = nil
+    var poll: Poll? = nil
+    var pinned: Bool? = nil
+    var decided: Date? = nil
+    var files: [WaitingFile]? = nil
+
+    struct Thread: Decodable, Hashable { let count: Int }
+    struct Poll: Decodable, Hashable {
+        struct Option: Decodable, Hashable { let label: String; let count: Int; let mine: Bool }
+        let options: [Option]
+        let closed: Bool
+        let voters: Int
+    }
+    var isEvent: Bool { kind == "event" }
+    var isNote: Bool { kind == "note" }
 
     var important: Bool { priority == "high" && !deleted }
     /// Written without a connection, not sent yet.
@@ -590,6 +654,10 @@ struct ChatThread: Decodable {
     let seen: [Seen]
     let messages: [ChatMessage]
     let more: Bool
+    var kind: String? = nil
+    var member: Bool? = nil
+    var visiting: Bool? = nil
+    var note: String? = nil
 }
 
 struct ChatSent: Decodable {
@@ -614,7 +682,7 @@ struct ChatPeople: Decodable {
 
 /// One event from the live stream about chat.
 struct ChatLiveEvent: Decodable {
-    /// "message", "updated", "typing", "seen", "read" or "conversation".
+    /// "message", "updated", "typing", "seen", "read", "conversation" or "outside".
     let kind: String
     let message: ChatMessage?
     let conversationId: String?

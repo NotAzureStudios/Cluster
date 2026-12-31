@@ -45,6 +45,8 @@ final class AppModel {
     // Badges and live updates while signed in.
     var chatUnread = 0
     var ticketsWaiting = 0
+    /// Bugs and ideas that wait before players see them.
+    var ticketsHeld = 0
     /// Tickets are only for people with the Tickets tool; the row hides otherwise.
     var ticketsAvailable = false
     /// Chat events from the live stream, newest last. Views remember the last id they handled.
@@ -310,6 +312,7 @@ final class AppModel {
             // Setting the same value would still redraw the tab bar.
             if !ticketsAvailable { ticketsAvailable = true }
             if ticketsWaiting != tickets.total { ticketsWaiting = tickets.total }
+            if ticketsHeld != tickets.held ?? 0 { ticketsHeld = tickets.held ?? 0 }
         } catch {
             if (error as? APIError)?.status == 403, ticketsAvailable { ticketsAvailable = false; ticketsWaiting = 0 }
         }
@@ -504,6 +507,7 @@ final class AppModel {
         user = nil
         chatUnread = 0
         ticketsWaiting = 0
+        ticketsHeld = 0
         chatLog = []
         presenceByPerson = [:]
         presenceAt = nil

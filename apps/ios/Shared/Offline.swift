@@ -167,6 +167,7 @@ final class OfflineStore: @unchecked Sendable {
             "createdAt": ClusterDate.string(row.at), "priority": fields["priority"] ?? "normal", "deleted": false, "body": fields["body"] ?? "",
             "author": ["id": me["id"] ?? "", "name": name ?? "You", "avatarUrl": me["avatarUrl"] ?? NSNull()],
             "reactions": [Any](), "attachments": [Any](), "objects": [Any](), "pendingAttachments": 0,
+            "kind": fields["note"] as? Bool == true ? "note" : "message", "threadId": fields["threadId"] ?? NSNull(),
         ]
     }
 
@@ -216,7 +217,7 @@ final class OfflineStore: @unchecked Sendable {
             edit("messages") { $0.append(message(row)) }
         case ("studio", "messages") where route + "/messages" == row.path:
             let author = (message(row)["author"] as? [String: Any])?["name"] ?? "You"
-            let reply: [String: Any] = ["id": "waiting-\(row.id)", "authorKind": "studio", "author": author, "body": fields["body"] ?? "", "createdAt": ClusterDate.string(row.at)]
+            let reply: [String: Any] = ["id": "waiting-\(row.id)", "authorKind": "studio", "author": author, "note": fields["note"] ?? false, "body": fields["body"] ?? "", "createdAt": ClusterDate.string(row.at)]
             edit("messages") { $0.append(reply) }
         case ("notifications", let change) where route == "/api/notifications/feed":
             let ids = Set(fields["ids"] as? [String] ?? [])

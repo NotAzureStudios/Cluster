@@ -59,21 +59,50 @@ final class DecodingTests: XCTestCase {
 
     func testTicket() throws {
         let list = try decode("""
-        {"ok":true,"manager":true,"tickets":[{"id":"t1","code":"K5AQ-KZPX","audience":"player","kind":"bug","category":null,"priority":"high",
-        "title":"Raft falls through","status":"open","contactName":"Sam","lastActivityAt":"2026-12-10T15:03:48.235Z","createdAt":"2026-12-10T14:03:48.235Z",
+        {"ok":true,"manager":true,"tickets":[{"id":"t1","number":142,"code":"#0142","audience":"player","kind":"bug","category":null,"priority":"high",
+        "title":"Raft falls through","status":"new","statusLabel":"New","tone":"info","done":false,"visibility":"public","votes":3,"contactName":"Sam",
+        "lastActivityAt":"2026-12-10T15:03:48.235Z","createdAt":"2026-12-10T14:03:48.235Z",
         "awaitingStudio":true,"preview":"Near the pier","attachments":1,"assignee":null,"team":null,"department":null,"project":{"id":"p1","name":"Azure Archipelago"}}]}
         """, as: TicketList.self)
         XCTAssertTrue(list.tickets[0].active)
         XCTAssertEqual(list.tickets[0].project?.name, "Azure Archipelago")
+        XCTAssertEqual(list.tickets[0].votes, 3)
         let detail = try decode("""
-        {"id":"r1","code":"X7WQ-NENV","audience":"client","kind":"request","priority":"normal","title":"Logo on end card","body":"Brand guide attached.",
-        "status":"waiting","contactName":"Rowan Hale","contactEmail":null,"projectId":null,"cardId":null,"assigneeUserId":"u1","createdAt":"2026-11-28T10:16:41.026Z",
-        "attachments":[{"id":"a1","name":"guide.png","type":"image/png","size":1484,"url":"/api/studio/tickets/r1/attachments/a1"}],
-        "messages":[{"id":"m1","authorKind":"studio","author":"Alex","body":"On it.","createdAt":"2026-11-28T10:16:52.572Z"}]}
+        {"id":"r1","number":7,"code":"#0007","audience":"client","kind":"request","priority":"normal","title":"Logo on end card",
+        "status":"waiting","statusLabel":"Waiting on them","statuses":[{"id":"open","label":"Open","tone":"info"},{"id":"waiting","label":"Waiting on them","tone":"warning"}],
+        "visibility":"private","votes":0,"contactName":"Robin Vale","contactEmail":null,"projectId":null,"cardId":"k1","card":{"id":"k1","title":"Logo","list":"To do","done":false},
+        "assigneeUserId":null,"assignee":null,"team":{"id":"t","name":"Art"},"department":null,"createdAt":"2026-11-28T10:16:41.026Z","history":[],
+        "messages":[{"id":"m0","authorKind":"requester","author":null,"note":false,"body":"Brand guide attached.","createdAt":"2026-11-28T10:16:41.026Z",
+        "attachments":[{"id":"a1","name":"guide.pdf","type":"application/pdf","size":1484,"url":"/api/chat/attachments/a1"}],"files":[{"id":"a2","name":"clip.mp4","state":"checking","note":null}]},
+        {"id":"m1","authorKind":"studio","author":"Alex","note":true,"body":"On it.","createdAt":"2026-11-28T10:16:52.572Z","attachments":[],"files":[]}]}
         """, as: TicketDetail.self)
-        XCTAssertTrue(detail.messages[0].fromStudio)
-        XCTAssertEqual(detail.attachments?.first?.isVideo, false)
-        XCTAssertEqual(TicketStatus.label(detail.status), "Waiting on them")
+        XCTAssertTrue(detail.messages[1].fromStudio)
+        XCTAssertEqual(detail.messages[1].note, true)
+        XCTAssertEqual(detail.messages[0].attachments?.first?.isPicture, false)
+        XCTAssertEqual(detail.messages[0].files?.first?.line, "Checking clip.mp4")
+        XCTAssertEqual(detail.statuses?.map(\.label), ["Open", "Waiting on them"])
+        XCTAssertEqual(detail.holder, "Art")
+    }
+
+    func testProjectAndOutsideChats() throws {
+        let list = try decode("""
+        {"ok":true,"conversations":[{"id":"c1","kind":"space","color":null,"named":true,"title":"Raft","space":{"kind":"project","id":"p1"},"ticket":null,"member":true,"count":3,
+        "people":[{"id":"u2","name":"Jules","avatarUrl":null}],"basic":false,"lastMessageAt":null,"unread":0,"priority":false,"settings":null,"preview":null},
+        {"id":"c2","kind":"outside","color":null,"named":true,"title":"Lost save","space":null,"ticket":{"id":"t1","number":9,"code":"#0009","kind":"support","statusLabel":"Open","done":false,
+        "assigneeUserId":null,"assignee":null},"member":false,"count":0,"people":[],"basic":false,"lastMessageAt":null,"unread":0,"priority":false,"settings":null,"preview":null}]}
+        """, as: ChatConversationList.self)
+        XCTAssertEqual(list.conversations[0].space?.kind, "project")
+        XCTAssertFalse(list.conversations[0].isNamedGroup)
+        XCTAssertEqual(list.conversations[1].ticket?.code, "#0009")
+        let message = try decode("""
+        {"id":"m1","conversationId":"c1","createdAt":"2026-12-10T16:01:00.000Z","editedAt":null,"priority":"normal","deleted":false,"body":"What should we call it?",
+        "author":{"id":"u2","name":"Jules","avatarUrl":null},"replyTo":null,"reactions":[],"attachments":[],"objects":[{"kind":"ticket","id":"t1","title":"Lost save","detail":"Support #0009","projectId":null,"live":{"state":"Open","tone":"info"}}],
+        "kind":"poll","threadId":null,"thread":{"count":2},"poll":{"options":[{"label":"Raft","count":1,"mine":true}],"closed":false,"voters":1},"pinned":true,"decided":null,"files":[]}
+        """, as: ChatMessage.self)
+        XCTAssertEqual(message.poll?.options.first?.mine, true)
+        XCTAssertEqual(message.thread?.count, 2)
+        XCTAssertEqual(message.objects.first?.live?.state, "Open")
+        XCTAssertEqual(Route.object(message.objects[0]), .ticket(id: "t1"))
     }
 
     func testChat() throws {

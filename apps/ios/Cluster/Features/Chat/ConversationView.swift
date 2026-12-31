@@ -27,10 +27,59 @@ struct ConversationView: View {
     @State private var settingsOpen = false
     @State private var preview: URL?
     @State private var video: ChatVideo?
+    @State private var outside = false
+    @State private var member = true
+    @State private var visiting = false
+    @State private var note: String?
+    @State private var thread: ChatMessage?
+    @State private var reminding: ChatMessage?
+    /// Shown as the replies under this message.
+    var root: ChatMessage?
 
     private var me: String { model.user?.id ?? "" }
 
     var body: some View {
+        screen
+        .sheet(item: $thread) { message in
+            NavigationStack {
+                ConversationView(conversationId: conversationId, title: "Thread", root: message)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { thread = nil } } }
+                    .clusterRoutes()
+            }
+        }
+        .confirmationDialog("Remind me", isPresented: Binding(get: { reminding != nil }, set: { if !$0 { reminding = nil } }), titleVisibility: .visible, presenting: reminding) { message in
+            ForEach(Self.reminders(), id: \.0) { label, date in
+                Button(label) { Task { await act { try await model.client.call("PUT", "/api/chat/messages/\(message.id)/reminder", ["at": ClusterDate.string(date)]) } } }
+            }
+        }
+    }
+
+    /// The ticket this is the chat of, and the note at the top.
+    @ViewBuilder private var banner: some View {
+        if root == nil, conversation?.ticket != nil || note?.nonEmpty != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                if let ticket = conversation?.ticket {
+                    NavigationLink(value: Route.ticket(id: ticket.id)) {
+                        HStack(spacing: 8) {
+                            Text(ticket.code).bold().foregroundStyle(Color.clusterAccent)
+                            Text(ticket.statusLabel)
+                            Spacer()
+                            Text(ticket.assignee ?? "Nobody has it").foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let note = note?.nonEmpty { Label(note, systemImage: "pin.fill").lineLimit(2) }
+            }
+            .font(.cFootnote)
+            .padding(.horizontal).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+        }
+    }
+
+    private var screen: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 3) {
@@ -46,7 +95,7 @@ struct ConversationView: View {
                             Text(message.createdAt.formatted(.dateTime.weekday(.wide).month().day()))
                                 .font(.cCaption).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 4)
                         }
-                        let first = previous == nil || previous?.author.id != message.author.id || message.createdAt.timeIntervalSince(previous!.createdAt) > 300
+                        let first = starts(message, after: previous)
                         MessageBubble(
                             message: message, mine: message.author.id == me, first: first, group: conversation?.isGroup == true, basic: basic,
                             seenBy: seenLine(for: message),
@@ -55,7 +104,11 @@ struct ConversationView: View {
                             edit: { editing = message; replying = nil },
                             delete: { Task { await act { try await model.client.call("DELETE", "/api/chat/messages/\(message.id)") } } },
                             jump: { id in withAnimation { proxy.scrollTo(id, anchor: .center) } },
-                            open: open
+                            open: open,
+                            vote: { option in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/vote", ["option": option]) } } },
+                            openThread: root == nil && !outside && !basic ? { thread = message } : nil,
+                            toggle: { what in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/\(what)") } } },
+                            remind: { reminding = message }
                         )
                         .id(message.id)
                         .padding(.top, first ? 6 : 0)
@@ -83,18 +136,25 @@ struct ConversationView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            ChatComposer(conversationId: conversationId, basic: basic, replying: $replying, editing: $editing) { sent in
-                merge([sent])
+            if visiting {
+                Label("You're looking in as the owner. Everyone here was told.", systemImage: "info.circle").font(.cFootnote).padding().frame(maxWidth: .infinity).background(.bar)
+            } else {
+                ChatComposer(conversationId: conversationId, basic: basic, outside: outside, threadId: root?.id, replying: $replying, editing: $editing) { sent in
+                    merge([sent])
+                }
             }
         }
-        .navigationTitle(conversation?.title ?? title)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            banner
+        }
+        .navigationTitle(root == nil ? conversation?.title ?? title : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            if root == nil, conversation?.member != false { ToolbarItem(placement: .topBarTrailing) {
                 Button { settingsOpen = true } label: { Image(systemName: conversation?.muted == true ? "bell.slash" : "ellipsis.circle") }
                     .disabled(conversation == nil)
                     .accessibilityLabel("Conversation settings")
-            }
+            } }
         }
         .sheet(isPresented: $settingsOpen) {
             if let conversation {
@@ -110,14 +170,36 @@ struct ConversationView: View {
 
     // MARK: Loading
 
+    private var latest: String { "/api/chat/conversations/\(conversationId)/messages" + (root.map { "?thread=\($0.id)" } ?? "") }
+
+    /// The first of a run of messages by one person.
+    private func starts(_ message: ChatMessage, after previous: ChatMessage?) -> Bool {
+        guard let previous, previous.kind == message.kind, previous.author.id == message.author.id else { return true }
+        return message.createdAt.timeIntervalSince(previous.createdAt) > 300
+    }
+
+    private static func reminders() -> [(String, Date)] {
+        let calendar = Calendar.current, tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
+        let monday = calendar.nextDate(after: .now, matching: DateComponents(hour: 9, minute: 0, weekday: 2), matchingPolicy: .nextTime) ?? tomorrow
+        return [("In an hour", Date.now.addingTimeInterval(3_600)), ("Tomorrow at 9", calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow), ("Monday at 9", monday)]
+    }
+
+    private func take(_ page: ChatThread) {
+        seen = page.seen
+        basic = page.basic
+        outside = page.kind == "outside"
+        member = page.member ?? true
+        visiting = page.visiting ?? false
+        note = page.note
+    }
+
     private func load() async {
         handled = model.chatLog.last?.id ?? 0
         do {
-            let thread = try await model.client.get("/api/chat/conversations/\(conversationId)/messages", as: ChatThread.self)
-            messages = thread.messages
-            seen = thread.seen
-            basic = thread.basic
-            more = thread.more
+            let page = try await model.client.get(latest, as: ChatThread.self)
+            messages = page.messages.filter(belongs)
+            take(page)
+            more = root == nil && page.more
             loaded = true
             await markRead()
         } catch {
@@ -143,11 +225,11 @@ struct ConversationView: View {
 
     /// The latest page again, after a change made here (the live stream may be down).
     private func refresh() async {
-        if let thread = try? await model.client.get("/api/chat/conversations/\(conversationId)/messages", as: ChatThread.self) {
+        if let page = try? await model.client.get(latest, as: ChatThread.self) {
             // Ones that waited are here under their own id now, or still waiting.
             messages.removeAll(where: \.isWaiting)
-            merge(thread.messages)
-            seen = thread.seen
+            merge(page.messages)
+            take(page)
         }
     }
 
@@ -158,9 +240,12 @@ struct ConversationView: View {
 
     private func merge(_ incoming: [ChatMessage]) {
         var byId = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) })
-        for message in incoming where message.conversationId == conversationId { byId[message.id] = message }
+        for message in incoming where message.conversationId == conversationId && belongs(message) { byId[message.id] = message }
         messages = byId.values.sorted { $0.createdAt < $1.createdAt }
     }
+
+    /// A thread shows its message and the replies; the chat shows everything else.
+    private func belongs(_ message: ChatMessage) -> Bool { root.map { message.id == $0.id || message.threadId == $0.id } ?? (message.threadId == nil) }
 
     private func markRead() async {
         try? await model.client.call("POST", "/api/chat/conversations/\(conversationId)/read")
@@ -196,7 +281,10 @@ struct ConversationView: View {
                     seen.append(ChatThread.Seen(id: person.id, name: person.name, avatarUrl: person.avatarUrl, lastReadAt: at))
                 }
             case "conversation":
-                Task { await loadConversation() }
+                Task { await loadConversation(); await refresh() }
+            // Reading a ticket's chat without being in it: only told that something changed.
+            case "outside":
+                if !member { Task { await refresh() } }
             default:
                 break
             }
@@ -243,11 +331,50 @@ private struct MessageBubble: View {
     let delete: () -> Void
     let jump: (String) -> Void
     let open: (MediaAttachment) -> Void
+    let vote: (Int) -> Void
+    let openThread: (() -> Void)?
+    /// "pin" or "decision".
+    let toggle: (String) -> Void
+    let remind: () -> Void
     @State private var detail: DetectedItem?
     @State private var pickingEmoji = false
     @State private var failure: String?
 
     var body: some View {
+        if message.isEvent { event } else { bubble }
+    }
+
+    /// Something Cluster says itself: who joined, a new build, a card that got done.
+    private var event: some View {
+        VStack(spacing: 5) {
+            Text(message.body).font(.cCaption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            ForEach(message.objects, id: \.key) { ObjectCard(object: $0) }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    private var bubbleColor: Color { message.isNote ? Color.orange.opacity(0.22) : mine ? Color.clusterAccent : Color(.secondarySystemGroupedBackground) }
+
+    @ViewBuilder private var marks: some View {
+        if message.isNote { Label("Only the studio", systemImage: "lock.fill").font(.cCaption).foregroundStyle(.orange) }
+        if message.decided != nil { Label("Decision", systemImage: "checkmark.seal.fill").font(.cCaption).foregroundStyle(.secondary) }
+        if message.pinned == true { Label("Pinned", systemImage: "pin.fill").font(.cCaption).foregroundStyle(.secondary) }
+    }
+
+    @ViewBuilder private var extras: some View {
+        if let poll = message.poll { PollView(poll: poll, vote: vote) }
+        ForEach(message.files ?? []) { file in
+            Label(file.line, systemImage: file.state == "blocked" ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath").font(.cCaption).foregroundStyle(.secondary)
+        }
+        if let openThread, let thread = message.thread {
+            Button("\(thread.count) \(thread.count == 1 ? "reply" : "replies")", systemImage: "bubble.left.and.bubble.right", action: openThread).font(.cCaption)
+        } else if let openThread, message.kind == "checkin" {
+            Button("Answer", systemImage: "bubble.left", action: openThread).font(.cCaption)
+        }
+    }
+
+    private var bubble: some View {
         HStack(alignment: .bottom, spacing: 8) {
             if !mine {
                 if first { Avatar(name: message.author.name, url: message.author.avatarUrl, size: 30) } else { Color.clear.frame(width: 30, height: 1) }
@@ -262,6 +389,7 @@ private struct MessageBubble: View {
                 if message.important {
                     Label("Important", systemImage: "exclamationmark.triangle.fill").font(.cCaption).foregroundStyle(.orange)
                 }
+                marks
                 if let quote = message.replyTo {
                     Button { jump(quote.id) } label: {
                         HStack(spacing: 6) {
@@ -287,10 +415,10 @@ private struct MessageBubble: View {
                             return .handled
                         })
                         .font(.cCallout)
-                        .foregroundStyle(mine ? Color.black : Color.primary)
-                        .tint(mine ? Color.black : Color.clusterAccent)
+                        .foregroundStyle(mine && !message.isNote ? Color.black : Color.primary)
+                        .tint(mine && !message.isNote ? Color.black : Color.clusterAccent)
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(mine ? Color.clusterAccent : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(bubbleColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay {
                             if message.important { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.orange, lineWidth: 1.5) }
                         }
@@ -300,9 +428,7 @@ private struct MessageBubble: View {
                     MediaStrip(attachments: message.attachments, alignment: mine ? .trailing : .leading, open: open)
                         .contextMenu { menu }
                 }
-                if let pending = message.pendingAttachments, pending > 0 {
-                    Text("Uploading \(pending) file\(pending == 1 ? "" : "s")…").font(.cCaption).foregroundStyle(.secondary)
-                }
+                extras
                 ForEach(message.objects, id: \.key) { object in
                     ObjectCard(object: object)
                 }
@@ -356,6 +482,7 @@ private struct MessageBubble: View {
                 Button("Any emoji", systemImage: "face.smiling") { pickingEmoji = true }
             }
             Button("Reply", systemImage: "arrowshape.turn.up.left") { reply() }
+            if let openThread { Button("Reply in a thread", systemImage: "bubble.left.and.bubble.right", action: openThread) }
         }
         if !message.body.isEmpty {
             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.body }
@@ -363,9 +490,38 @@ private struct MessageBubble: View {
         if mine && !message.body.isEmpty {
             Button("Edit", systemImage: "pencil") { edit() }
         }
+        Button("Remind me", systemImage: "clock") { remind() }
+        Button(message.pinned == true ? "Unpin" : "Pin", systemImage: "pin") { toggle("pin") }
+        Button(message.decided == nil ? "Mark as decision" : "Not a decision", systemImage: "checkmark.seal") { toggle("decision") }
         if mine {
             Button("Delete", systemImage: "trash", role: .destructive) { delete() }
         }
+    }
+}
+
+private struct PollView: View {
+    let poll: ChatMessage.Poll
+    let vote: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array(poll.options.enumerated()), id: \.offset) { index, option in
+                Button { vote(index) } label: {
+                    HStack {
+                        if option.mine { Image(systemName: "checkmark").foregroundStyle(Color.clusterAccent) }
+                        Text(option.label).font(.cFootnote)
+                        Spacer(minLength: 12)
+                        Text("\(option.count)").font(.cCaption).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(option.mine ? Color.clusterAccent.opacity(0.2) : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(poll.closed)
+            }
+            Text("\(poll.voters) \(poll.voters == 1 ? "vote" : "votes")\(poll.closed ? " · closed" : "")").font(.cCaption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: 260)
     }
 }
 
@@ -382,9 +538,10 @@ struct ObjectCard: View {
                 .background(Color.clusterAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(object.title).font(.cFootnote).bold().lineLimit(1)
-                Text(object.detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                Text(Self.detail(object)).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
+            if let live = object.live { Pill(text: live.state, color: live.tone == "good" ? .green : live.tone == "warning" ? .orange : live.tone == "info" ? .clusterAccent : .secondary) }
             if Route.object(object) != nil { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary) }
         }
         .padding(8)
@@ -398,8 +555,18 @@ struct ObjectCard: View {
         }
     }
 
+    /// An event's detail is when it starts.
+    static func detail(_ object: ChatObject) -> String {
+        guard object.kind == "event", let date = ClusterDate.parse(object.detail) else { return object.detail }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
     static func symbol(_ object: ChatObject) -> String {
         switch object.kind {
+        case "ticket": "ticket.fill"
+        case "video": "film.fill"
+        case "build": "shippingbox.fill"
+        case "event": "calendar"
         case "project": "square.stack.3d.up.fill"
         case "board": "cluster.board"
         case "card": "rectangle.portrait.on.rectangle.portrait.fill"
@@ -427,6 +594,9 @@ private struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     let conversationId: String
     let basic: Bool
+    /// The other side is outside the studio: a reply goes to them, a note stays here.
+    var outside = false
+    var threadId: String?
     @Binding var replying: ChatMessage?
     @Binding var editing: ChatMessage?
     let sent: (ChatMessage) -> Void
@@ -435,6 +605,7 @@ private struct ChatComposer: View {
     @State private var files: [OutgoingFile] = []
     @State private var objects: [ChatObject] = []
     @State private var important = false
+    @State private var note = false
     @State private var busy = false
     @State private var error: String?
     @State private var photos: [PhotosPickerItem] = []
@@ -448,6 +619,13 @@ private struct ChatComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let error { Text(error).font(.cCaption).foregroundStyle(.red).padding(.horizontal, 8) }
+            if outside && editing == nil {
+                Picker("Who sees it", selection: $note) {
+                    Text("Reply to them").tag(false)
+                    Label("Note for the studio", systemImage: "lock.fill").tag(true)
+                }
+                .pickerStyle(.segmented)
+            }
             if let target = editing ?? replying {
                 HStack(spacing: 8) {
                     Image(systemName: editing != nil ? "pencil" : "arrowshape.turn.up.left.fill").foregroundStyle(Color.clusterAccent)
@@ -493,8 +671,8 @@ private struct ChatComposer: View {
                     if !basic && editing == nil {
                         Menu {
                             Button("Photos and videos", systemImage: "photo.on.rectangle") { pickingPhotos = true }
-                            Button("From Cluster", systemImage: "link") { sharing = true }
-                            Toggle(isOn: $important) { Label("Important", systemImage: "exclamationmark.triangle") }
+                            if !outside || note { Button("From Cluster", systemImage: "link") { sharing = true } }
+                            if !outside { Toggle(isOn: $important) { Label("Important", systemImage: "exclamationmark.triangle") } }
                         } label: {
                             Image(systemName: important ? "exclamationmark.triangle.fill" : "plus")
                                 .font(.system(size: 17, weight: .bold))
@@ -505,7 +683,7 @@ private struct ChatComposer: View {
                         .buttonBorderShape(.circle)
                         .accessibilityLabel(important ? "Attach or share. Marked important" : "Attach or share")
                     }
-                    TextField(basic ? "Message (text only)" : "Message", text: $text, axis: .vertical)
+                    TextField(basic ? "Message (text only)" : note && outside ? "Note" : "Message", text: $text, axis: .vertical)
                         .font(.cBody)
                         .lineLimit(1...6)
                         .focused($focused)
@@ -544,7 +722,7 @@ private struct ChatComposer: View {
     }
 
     private func pingTyping(_ value: String) {
-        guard !basic, !value.isEmpty, Date.now.timeIntervalSince(lastTyping) > 4 else { return }
+        guard !basic, !(outside && note), !value.isEmpty, Date.now.timeIntervalSince(lastTyping) > 4 else { return }
         lastTyping = .now
         Task { try? await model.client.call("POST", "/api/chat/conversations/\(conversationId)/typing") }
     }
@@ -595,6 +773,8 @@ private struct ChatComposer: View {
                         "priority": important ? "high" : "normal",
                     ]
                     if let replying { payload["replyToId"] = replying.id }
+                    if let threadId { payload["threadId"] = threadId }
+                    if outside && note { payload["note"] = true }
                     let result = try await model.client.call("POST", "/api/chat/conversations/\(conversationId)/messages", payload, as: ChatSent.self)
                     sent(result.message)
                     model.refreshWaiting()
@@ -761,7 +941,7 @@ private struct ConversationSettingsView: View {
                         Text("\(person.name)'s chat stays at the top and reaches you when muted.")
                     }
                 }
-                if conversation.isGroup && !conversation.basic {
+                if conversation.isNamedGroup && !conversation.basic {
                     Section("Group") {
                         TextField("Group name", text: $name)
                             .onSubmit { rename() }
