@@ -1562,7 +1562,7 @@ export function registerLibraryRoutes({
         return reply.code(503).send({ ok: false, code: "MODEL_PREVIEW_BUSY", error: "Model preview conversion capacity is busy. Retry shortly." });
       }
       request.log.warn({ error, itemId: item.id }, "Built-in model preview conversion failed");
-      return reply.code(503).send({ ok: false, error: "Built-in model preview conversion is unavailable. Review the Library source and conversion service." });
+      return reply.code(503).send({ ok: false, code: "MODEL_PREVIEW_FAILED", error: "Built-in model preview conversion is unavailable. Review the Library source and conversion service." });
     }
   });
 

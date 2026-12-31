@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Every database call written out in the server names tables, fields and
    relations that exist. Most of that code takes `prisma: any`, so a field that
-   was dropped from the schema only showed up as a crash when somebody got there. */
+   was dropped from the schema only showed up as a crash when somebody got there.
+   What those calls return is followed too, one function at a time. */
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -120,14 +121,102 @@ function walker(file, tree) {
     ts.forEachChild(node, visit);
   })(tree);
 }
+/* Reading something the query never asked for gives "nothing" without an error,
+   so follow each result through the function it is used in. */
+const ONE = new Set(["findFirst", "findFirstOrThrow", "findUnique", "findUniqueOrThrow", "create", "update", "upsert"]);
+const EACH = new Set(["map", "filter", "find", "some", "every", "flatMap", "forEach", "sort", "toSorted", "findIndex", "findLast"]);
+const bare = (node) => { while (node && (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node))) node = node.expression; return node; };
+let followed = 0;
+/** What a query hands back: every field name, with the shape of the relations. Null when it can't be read off the page. */
+function selection(model, argument) {
+  let select, include;
+  if (argument) {
+    if (!ts.isObjectLiteralExpression(argument)) return null;
+    for (const property of argument.properties) {
+      if (ts.isSpreadAssignment(property)) return null;
+      const name = nameOf(property);
+      if (name !== "select" && name !== "include") continue;
+      if (!ts.isPropertyAssignment(property) || !ts.isObjectLiteralExpression(property.initializer)) return null;
+      if (name === "select") select = property.initializer; else include = property.initializer;
+    }
+  }
+  const { fields } = models.get(model), found = new Map();
+  if (!select) for (const [name, field] of fields) if (!isRelation(field)) found.set(name, null);
+  for (const property of (select || include)?.properties || []) {
+    const name = nameOf(property);
+    if (!name) return null;
+    const field = fields.get(name), value = ts.isPropertyAssignment(property) ? bare(property.initializer) : null;
+    if (!field || !isRelation(field)) { found.set(name, null); continue; }
+    const inner = value?.kind === ts.SyntaxKind.TrueKeyword ? selection(field.type) : value ? selection(field.type, value) : null;
+    found.set(name, inner && { ...inner, list: field.list });
+  }
+  return { model, fields: found, list: false };
+}
+function result(node) {
+  const call = bare(node);
+  if (!call || !ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return null;
+  const operation = call.expression.name.text, table = bare(call.expression.expression);
+  if (operation === "catch") return result(table);
+  if ((!ONE.has(operation) && operation !== "findMany") || !table || !ts.isPropertyAccessExpression(table)) return null;
+  const model = byClient.get(table.name.text), shape = model && selection(model, call.arguments[0]);
+  return shape ? { ...shape, list: operation === "findMany" } : null;
+}
+function follow(file, tree) {
+  const say = (node, shape, name) => problems.push(`${path.relative(root, file)}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1} reads ${shape.model}.${name}, which its query doesn't fetch`);
+  const holds = (names, name) => ts.isIdentifier(names) ? names.text === name : names.elements?.some((part) => part.name && holds(part.name, name));
+  /** A nested function or block with its own variable of the same name is about something else. */
+  const hidden = (node, name) => (ts.isFunctionLike(node) && node.parameters.some((parameter) => holds(parameter.name, name)))
+    || (ts.isBlock(node) && node.statements.some((line) => ts.isVariableStatement(line) && line.declarationList.declarations.some((made) => holds(made.name, name))))
+    || (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer) && holds(node.initializer.declarations[0].name, name));
+  function uses(scope, name, shape) {
+    const set = new Set();
+    let replaced = false;
+    const every = (node, visit) => { visit(node); ts.forEachChild(node, (child) => { if (!hidden(child, name)) every(child, visit); }); };
+    every(scope, (node) => {
+      if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return;
+      if (ts.isIdentifier(node.left) && node.left.text === name) replaced = true;
+      if (ts.isPropertyAccessExpression(node.left) && node.left.expression.getText(tree) === name) set.add(node.left.name.text);
+    });
+    if (!replaced) every(scope, (node) => { if (ts.isIdentifier(node) && node.text === name) reads(node, shape, set); });
+  }
+  function reads(node, shape, set = new Set()) {
+    let at = node.parent;
+    while (ts.isNonNullExpression(at) || ts.isParenthesizedExpression(at) || ts.isAsExpression(at)) { node = at; at = at.parent; }
+    if (shape.list) {
+      if (ts.isForOfStatement(at) && at.expression === node && ts.isVariableDeclarationList(at.initializer) && ts.isIdentifier(at.initializer.declarations[0].name)) uses(at.statement, at.initializer.declarations[0].name.text, { ...shape, list: false });
+      if (!ts.isPropertyAccessExpression(at) || at.expression !== node || !ts.isCallExpression(at.parent) || at.parent.expression !== at || !EACH.has(at.name.text)) return;
+      const visit = at.parent.arguments[0];
+      if (visit && ts.isArrowFunction(visit)) for (const parameter of visit.parameters.slice(0, /sort/i.test(at.name.text) ? 2 : 1)) if (ts.isIdentifier(parameter.name)) uses(visit.body, parameter.name.text, { ...shape, list: false });
+      return;
+    }
+    if (!ts.isPropertyAccessExpression(at) || at.expression !== node) return;
+    const name = at.name.text;
+    followed += 1;
+    if (["then", "catch", "finally"].includes(name)) return;
+    if (!shape.fields.has(name)) { if (!set.has(name)) say(at, shape, name); }
+    else if (shape.fields.get(name)) reads(at, shape.fields.get(name));
+  }
+  (function visit(node) {
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      let scope = node.parent;
+      while (!ts.isBlock(scope) && !ts.isSourceFile(scope) && !ts.isCaseClause(scope)) scope = scope.parent;
+      const all = bare(node.initializer);
+      if (ts.isIdentifier(node.name)) { const shape = result(node.initializer); if (shape) uses(scope, node.name.text, shape); }
+      else if (ts.isArrayBindingPattern(node.name) && ts.isCallExpression(all) && all.expression.getText(tree) === "Promise.all" && all.arguments[0] && ts.isArrayLiteralExpression(all.arguments[0])) {
+        node.name.elements.forEach((part, index) => { const shape = part.name && ts.isIdentifier(part.name) && result(all.arguments[0].elements[index]); if (shape) uses(scope, part.name.text, shape); });
+      }
+    }
+    ts.forEachChild(node, visit);
+  })(tree);
+}
 (function read(folder) {
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
     const file = path.join(folder, entry.name);
     if (entry.isDirectory()) { if (entry.name !== "generated") read(file); }
-    else if (entry.name.endsWith(".ts")) walker(file, ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true));
+    else if (entry.name.endsWith(".ts")) { const tree = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true); walker(file, tree); follow(file, tree); }
   }
 })(source);
 
 if (problems.length) { console.error([...new Set(problems)].join("\n")); console.error(`${problems.length} database calls name something the schema doesn't have.`); process.exit(1); }
-if (checked < 5000) { console.error(`Only ${checked} names were checked; the check no longer understands the code.`); process.exit(1); }
-console.log(`${checked} names in database calls match the schema.`);
+if (checked < 5000 || followed < 1000) { console.error(`Only ${checked} names and ${followed} reads were checked; the check no longer understands the code.`); process.exit(1); }
+console.log(`${checked} names in database calls and ${followed} reads of their results match the schema.`);

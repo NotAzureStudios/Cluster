@@ -40,7 +40,8 @@ export function registerChangelogRoutes(deps: { app: any; getCurrentUser: (reque
       return { ok: true, releases, checkedAt: new Date().toISOString() };
     } catch (error) {
       if (cache) return { ok: true, releases: cache.releases, checkedAt: new Date(cache.at).toISOString(), stale: true };
-      return reply.code(502).send({ ok: false, error: error instanceof Error ? error.message : "Release notes are unavailable." });
+      request.log?.warn({ error }, "Release notes could not be fetched");
+      return reply.code(502).send({ ok: false, code: "RELEASE_NOTES_UNAVAILABLE", error: "GitHub did not answer, so release notes are unavailable for now." });
     }
   });
 }

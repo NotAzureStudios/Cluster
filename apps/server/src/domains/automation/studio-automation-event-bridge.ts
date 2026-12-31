@@ -96,7 +96,6 @@ export function registerStudioAutomationEventBridge(input: {
             name: project.name,
             status: project.status,
             projectType: project.projectType,
-            external: Boolean(project.external),
             memberIds: (project.memberships || []).map((membership: any) => String(membership.userId || "")).filter(Boolean),
           },
         }, actorId);
