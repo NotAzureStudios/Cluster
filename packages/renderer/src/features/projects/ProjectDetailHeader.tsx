@@ -1,3 +1,5 @@
+import { daysUntil } from "../../core/date-time";
+import { formatProjectDate } from "./project-portfolio-model";
 import { ClusterButton, ClusterIconButton } from "../../components/ClusterButton";
 import type { ReactNode } from "react";
 import "./project-head.css";
@@ -47,9 +49,8 @@ type Props = {
 export function ProjectDetailHeader({ project, typeLabel, readiness, teamCount, primaryBoardId, tabs, primaryTabIds, activeTab, onTabChange, onBack, onOpenBoard, onOpenTimeline, onOpenTickets, allowCloseout = false, onLifecycle, links, notifications }: Props) {
   const status = projectStatusLabel(project);
   const statusTone = projectStatusMeta(project).tone;
-  const target = project.targetDate ? new Date(project.targetDate) : null;
-  const daysToTarget = target ? Math.ceil((target.getTime() - Date.now()) / 86_400_000) : null;
-  const targetLabel = target ? target.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
+  const daysToTarget = project.targetDate ? daysUntil(project.targetDate) : null;
+  const targetLabel = project.targetDate ? formatProjectDate(project.targetDate) : null;
   // Settings is a gear at the end of the tab bar, always visible; Closeout is
   // opened from the menu. Neither competes for a tab slot.
   const hasSettings = tabs.some((item) => item.id === "settings");
@@ -65,7 +66,7 @@ export function ProjectDetailHeader({ project, typeLabel, readiness, teamCount, 
         <span className="pj-status" data-tone={statusTone}>{status}</span>
         <ul className="pj-facts" aria-label="Project facts">
           <li title="Type">{typeLabel}</li>
-          {targetLabel ? <li title={`Target ${target!.toLocaleDateString()}`} data-tone={daysToTarget != null && daysToTarget < 0 ? "danger" : daysToTarget != null && daysToTarget <= 7 ? "warning" : undefined}><ClusterIcon name="calendar" />{targetLabel}{daysToTarget != null ? <small>{daysToTarget < 0 ? `${-daysToTarget}d late` : daysToTarget === 0 ? "today" : `${daysToTarget}d`}</small> : null}</li> : null}
+          {targetLabel ? <li title={`Target ${targetLabel}`} data-tone={daysToTarget != null && daysToTarget < 0 ? "danger" : daysToTarget != null && daysToTarget <= 7 ? "warning" : undefined}><ClusterIcon name="calendar" />{targetLabel}{daysToTarget != null ? <small>{daysToTarget < 0 ? `${-daysToTarget}d late` : daysToTarget === 0 ? "today" : `${daysToTarget}d`}</small> : null}</li> : null}
           <li title={`${teamCount} on the team`}><ClusterIcon name="users" />{teamCount}</li>
           {project.priority === "urgent" || project.priority === "high" ? <li data-tone={project.priority === "urgent" ? "danger" : "warning"}>{project.priority === "urgent" ? "Urgent" : "High priority"}</li> : null}
           {project.updatedAt ? <li className="pj-facts__soft" title={new Date(project.updatedAt).toLocaleString()}>Updated {formatRelativeTime(project.updatedAt)}</li> : null}

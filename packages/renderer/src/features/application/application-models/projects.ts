@@ -91,6 +91,9 @@ export type Project = {
   versions?: ProjectVersionSummary[];
   projectType?: ProjectKind | string | null;
   productionProfile?: string | null;
+  /** The lead's own changes to the project type, as JSON. */
+  setup?: string;
+  seriesId?: string | null;
   blueprintKey?: string | null;
   workspacePresetKey?: string | null;
   provisioningKey?: string | null;

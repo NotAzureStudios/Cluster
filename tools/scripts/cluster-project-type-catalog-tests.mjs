@@ -41,6 +41,6 @@ check('older partial lists still merge with the templates', () => {
   assert.equal(list.find((item) => item.id === 'general').label, 'Studio work');
 });
 check('the server schema accepts the studio tag and an icon', () => {
-  assert.ok(clusterProjectTypeDefinitionSchema.safeParse({ id: 'x', label: 'X', boardColumns: ['A'], source: 'studio', iconId: 'icon:tabler:rocket' }).success);
+  assert.ok(clusterProjectTypeDefinitionSchema.safeParse({ ...CLUSTER_PROJECT_TYPE_TEMPLATES[0], id: 'x', label: 'X', source: 'studio', iconId: 'icon:tabler:rocket' }).success);
 });
 console.log(`Project type catalog: ${n}/${n} passed`);

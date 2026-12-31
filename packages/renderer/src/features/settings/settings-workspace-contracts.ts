@@ -41,11 +41,6 @@ export type StudioSettingsDependencies = {
   rolePermissionTemplateOptions: () => RolePermissionTemplateOption[];
   permissionTemplateTools: (templateKey?: string | null) => ToolPermissions;
   departmentPermissionsFromSettings: (settings: Settings | null | undefined, departmentId?: string | null) => ToolPermissions;
-  DEFAULT_PROJECT_TYPE_PRESETS: ProjectTypePreset[];
-  slugProjectTypeId: (value: string) => string;
-  sanitizeProjectTypePreset: (input: Partial<ProjectTypePreset> | null | undefined, fallback?: ProjectTypePreset) => ProjectTypePreset;
-  mergeProjectTypePresets: (presets?: ProjectTypePreset[] | null) => ProjectTypePreset[];
-  writeProjectTypePresetsCache: (presets?: ProjectTypePreset[] | null) => void;
   projectTypePresetsFromSettings: (settings?: Settings | null) => ProjectTypePreset[];
   readFileAsDataUrl: (file: File) => Promise<string>;
   normalizeClusterAccent: (value: string | null | undefined, fallback: string) => string;

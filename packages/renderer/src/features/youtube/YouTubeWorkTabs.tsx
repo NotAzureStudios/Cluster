@@ -130,7 +130,7 @@ export function UploadPlanner({ channelId, canEdit, canManage, videos, typicalFi
       <Tile label="Usual gap" value={gaps.length ? `${Math.round(medianOf(gaps))} days` : "—"} note="Last 10" />
       <Tile label="Usual first week" value={typicalFirstWeek ? compact(typicalFirstWeek) : "—"} />
     </div>
-    <ProductionPlans channelId={channelId} canEdit={canEdit} canManage={canManage} />
+    <ProductionPlans channelId={channelId} canEdit={canEdit} />
     <div className="yt__grid">
       <section className="yt__panel"><header><strong>First week by publish day</strong>{enough ? <small>{settled.length} videos</small> : null}</header>
         {enough ? <Pattern rows={byDay.map((entry, index) => ({ label: DAYS[index], ...entry }))} /> : <p className="muted">Needs {ENOUGH} videos with a full first week; {settled.length} so far.</p>}</section>

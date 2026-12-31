@@ -4,7 +4,7 @@ import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
-import { VideoTimeline, type Timeline } from "../youtube/YouTubeTimeline";
+import type { Timeline } from "../youtube/YouTubeTimeline";
 
 type Video = { videoId: string; title: string; thumbnailUrl: string | null; publishedAt: string | null; privacyStatus: string | null; views: number; views28d: number; views7d: number | null; ctr28d: number; avgViewPercent28d: number };
 type Clip = { id: string; title: string; startSeconds: number; endSeconds: number; status: "planned" | "cut" | "published"; videoId: string | null };
@@ -31,9 +31,9 @@ const STATUS_LABEL: Record<string, string> = { planned: "Planned", drafting: "Dr
 /**
  * The project's video on the studio's channel: when it goes out, what's left
  * before uploading, the upload and how it's doing, Shorts cut from it and the
- * sponsor reads in it. Hidden for projects that aren't videos and have none.
+ * sponsor reads in it.
  */
-export function ProjectYouTubeCard({ projectId, isVideo }: { projectId: string; isVideo: boolean }) {
+export function ProjectYouTubeCard({ projectId }: { projectId: string }) {
   const [data, setData] = useState<ChannelData | null>(null);
   const [error, setError] = useState("");
   const [clip, setClip] = useState({ title: "", start: "", end: "" });
@@ -46,7 +46,7 @@ export function ProjectYouTubeCard({ projectId, isVideo }: { projectId: string; 
   }, [load]);
   if (!data || !data.channels.length) return null;
   const { plan, videos } = data;
-  if (!plan && !videos.length && (!isVideo || !data.canEdit)) return null;
+  if (!plan && !videos.length && !data.canEdit) return null;
   const put = (body: Record<string, unknown>) => apply(() => api<ChannelData>(`/api/projects/${encodeURIComponent(projectId)}/channel`, { method: "PUT", body: JSON.stringify(body) }));
   const channel = plan ? data.channels.find((entry) => entry.id === plan.channelId) : null;
   const total = videos.reduce((sum, video) => sum + video.views, 0);
@@ -72,8 +72,6 @@ export function ProjectYouTubeCard({ projectId, isVideo }: { projectId: string; 
         : <b>{plan.plannedAt ? new Date(plan.plannedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "No date"}</b>}</label>
       {late ? <span className="pv-channel__late">Past its date</span> : null}
     </div>
-
-    <VideoTimeline timeline={plan.timeline} onToggle={data.canEdit ? (key, done) => void put({ channelId: plan.channelId, steps: { [key]: done } }) : undefined} />
 
     {videos.length ? <VideoList videos={videos} /> : <>
       <ul className="pv-channel__checks">{plan.checklist.items.map((item) => <li key={item.key}>

@@ -3,7 +3,7 @@ import path from "node:path";
 import { requireClusterProjectRole, resolveClusterProjectRole } from "@cluster/shared";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { API_CONTRACT, CLUSTER_PROJECT_STATUSES, PROJECT_DATA_FIELDS, canTransitionClusterProjectStatus, resolveClusterProductionProfile, resolveClusterProjectDefinitionForProfile, resolveClusterProjectPurposeTypes, resolveClusterProjectType } from "@cluster/shared";
+import { API_CONTRACT, CLUSTER_PROJECT_STATUSES, PROJECT_DATA_FIELDS, canTransitionClusterProjectStatus, resolveClusterProductionProfile, resolveClusterProjectDefinitionForProfile, resolveClusterProjectTypes, resolveClusterProjectType } from "@cluster/shared";
 import type { ActivityRecordInput } from "../activity/activity-service.js";
 import { createProjectRepository } from "./project-repository.js";
 import { createProjectCapabilitySerializer } from "./project-capabilities.js";
@@ -11,7 +11,8 @@ import { replaceProjectMemberships, syncProjectTeam, writeProjectMembershipsInTr
 import { createHttpError } from "../../core/http-errors.js";
 import { sendPrivateRevalidated } from "../../core/http-cache.js";
 import { createDecisionService } from "../decisions/decision-service.js";
-import { projectTypeTemplateSeeds } from "./project-type-workspace-routes.js";
+import { projectStartChoices } from "./project-provisioning.js";
+import { applyTypeStart } from "./project-type-start.js";
 import { normalizeClusterDataQuery } from "../../core/data-query.js";
 import { parseClusterDataQueryParameter } from "../../core/data-query-http.js";
 import { buildProjectDataQueryWhere, PROJECT_SEMANTIC_CURSOR_FIELDS, projectDataQueryAnalytics } from "./project-data-query.js";
@@ -107,13 +108,13 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
   });
   app.get("/api/project-types", async (request, reply) => {
     const settings = await readSettings();
-    const types = resolveClusterProjectPurposeTypes(settings.projectTypePresets);
+    const types = resolveClusterProjectTypes(settings.projectTypePresets);
     const defaultType = resolveClusterProjectType(settings.defaultProjectTypeId || "general", settings.projectTypePresets);
     return sendPrivateRevalidated(request, reply, { types, defaultTypeId: defaultType.id, concepts: { projectType: "purpose", productionProfile: "technology", blueprint: "reusable-content", workspacePreset: "workspace-shape" } });
   });
   app.get("/api/production-profiles", async (request, reply) => {
     const settings = await readSettings();
-    const types = resolveClusterProjectPurposeTypes(settings.projectTypePresets);
+    const types = resolveClusterProjectTypes(settings.projectTypePresets);
     const profiles = (await import("@cluster/shared")).enabledClusterProductionProfiles(settings.studioEnabledProductionProfileIds);
     return sendPrivateRevalidated(request, reply, { profiles, purposeTypes: types.map((item: any) => ({ id: item.id, label: item.label })) });
   });
@@ -588,21 +589,21 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
         status: z.enum(CLUSTER_PROJECT_STATUSES).default("active"),
         external: z.boolean().default(false),
         isPublic: z.boolean().default(false),
-        createDefaultBoard: z.boolean().default(true),
-        boardName: z.string().optional().default("Main Board"),
-        createWhiteboard: z.boolean().default(false),
+        // Left out, the project type decides.
+        createDefaultBoard: z.boolean().optional(),
+        boardName: z.string().optional(),
+        createWhiteboard: z.boolean().optional(),
         whiteboardName: z.string().optional().nullable(),
         whiteboardDescription: z.string().optional().nullable(),
         whiteboardCanvasWidth: z.number().int().min(600).max(4000).optional(),
         whiteboardCanvasHeight: z.number().int().min(400).max(2400).optional(),
-        createLibraryFolder: z.boolean().default(true),
+        createLibraryFolder: z.boolean().optional(),
         libraryFolderName: z.string().optional().nullable(),
         libraryFolderDescription: z.string().optional().nullable(),
         libraryFolderUrl: z.string().optional().nullable(),
         memberIds: z.array(z.string().trim().min(1)).min(1, "Project lead is required."),
         productionTracks: z.array(z.string()).optional(),
         boardColumns: z.array(z.string()).optional(),
-        projectTypeTemplate: z.string().trim().min(1).max(120).optional().nullable(),
         sourceControl: z.enum(["auto", "enabled", "disabled"]).default("auto"),
       })
       .parse(request.body);
@@ -636,6 +637,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
     }
     const projectType = normalizeProjectType(body.projectType);
     const configuredType = await configuredProjectType(projectType);
+    const start = projectStartChoices(body, configuredType);
     const productionProfile = resolveClusterProductionProfile(body.productionProfile || "generic", configuredType);
     const enabledProfiles = (await import("@cluster/shared")).enabledClusterProductionProfiles((await readSettings()).studioEnabledProductionProfileIds, configuredType);
     if (!enabledProfiles.some((profile) => profile.id === (body.productionProfile || "generic"))) {
@@ -643,7 +645,6 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
     }
     const productionBehaviorType = resolveClusterProjectDefinitionForProfile(configuredType, productionProfile.id);
     const sourcePlan = projectSourceControlPlan(configuredType, productionProfile.id, body.sourceControl);
-    const projectCapabilities = sourcePlan.capabilities;
     const sourceControlDefaults = sourcePlan.defaults;
     if (sourcePlan.required && body.sourceControl === "disabled") throw createHttpError("PROJECT_SOURCE_REQUIRED", `${configuredType.label} projects require Cluster Source Control.`, 400);
     const shouldProvisionSource = sourcePlan.shouldProvision;
@@ -675,7 +676,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
         healthNote: body.healthNote || null,
         projectType,
         productionProfile: productionProfile.id,
-        blueprintKey: body.blueprintKey || body.projectTypeTemplate || null,
+        blueprintKey: body.blueprintKey || null,
         workspacePresetKey: body.workspacePresetKey || "standard",
         provisioningKey: body.provisioningKey || null,
         status: normalizeProjectStatus(body.status),
@@ -693,11 +694,11 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
           }),
         },
         source: body.external ? "external" : "manual",
-        boards: body.createDefaultBoard
+        boards: start.createDefaultBoard
           ? {
               create: {
-                name: body.boardName || "Main Board",
-                      lists: {
+                name: start.boardName,
+                lists: {
                   create: columns.map((title: string, position: number) => ({
                     title,
                     position,
@@ -707,7 +708,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
               },
             }
           : undefined,
-        whiteboards: body.createWhiteboard
+        whiteboards: start.createWhiteboard
           ? {
               create: {
                 name: body.whiteboardName?.trim() || `${body.name} Whiteboard`,
@@ -751,7 +752,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
         });
       }
     }
-    await logActivity({ userId: user?.id, projectId: project.id, type: "created", entityType: "project", entityId: project.id, title: "Project created", message: project.name, metadata: { sourceControl: provisionedSource ? "provisioned" : shouldProvisionSource ? "pending" : projectCapabilities.sourceControl, repositoryId: provisionedSource?.repository?.id || null } });
+    await logActivity({ userId: user?.id, projectId: project.id, type: "created", entityType: "project", entityId: project.id, title: "Project created", message: project.name, metadata: { sourceControl: provisionedSource ? "provisioned" : shouldProvisionSource ? "pending" : sourcePlan.capability, repositoryId: provisionedSource?.repository?.id || null } });
     if (provisionedSource) await logActivity({ userId: user?.id, projectId: project.id, type: "created", entityType: "source_repository", entityId: provisionedSource.repository.id, title: "Project repository created", message: `${provisionedSource.repository.name} · ${provisionedSource.initialized.defaultBranch}`, metadata: { hostingMode: "cluster", lfs: provisionedSource.initialized.lfs, projectType: configuredType.id } });
     const starterWhiteboard = project.whiteboards?.[0];
     if (starterWhiteboard) {
@@ -767,7 +768,7 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
       });
     }
     let libraryFolder: any = null;
-    if (body.createLibraryFolder) {
+    if (start.createLibraryFolder) {
       try {
         libraryFolder = await prisma.libraryItem.create({
         data: {
@@ -812,30 +813,15 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
         });
       }
     }
-    if (body.projectTypeTemplate && (configuredType.workspaceEntities || []).length) {
-      const availableTemplate = (configuredType.productionTemplates || []).find((template: string) => template.toLowerCase() === body.projectTypeTemplate!.toLowerCase());
-      if (!availableTemplate) {
-        creationWarnings.push({ code: "PROJECT_TYPE_TEMPLATE_INVALID", message: `The project was created, but ${body.projectTypeTemplate} is no longer available for ${configuredType.label}.` });
-      } else {
-        try {
-          const seeds = projectTypeTemplateSeeds(configuredType, availableTemplate).slice(0, 20);
-          for (const [index, seed] of seeds.entries()) {
-            const entity = (configuredType.workspaceEntities || []).find((item: any) => item.id === seed.entityKind);
-            if (!entity) continue;
-            const status = seed.status && entity.statuses.includes(seed.status) ? seed.status : entity.defaultStatus;
-            const stage = seed.stage && configuredType.deliveryStages?.includes(seed.stage) ? seed.stage : entity.stage || null;
-            await prisma.projectControlRecord.create({ data: { projectId: project.id, kind: entity.baseKind, title: seed.title, description: seed.description || null, status, priority: seed.priority || "medium", category: `type-workspace:${configuredType.id}:${entity.id}`, completedAt: ["done", "complete", "completed", "resolved", "approved", "released", "delivered", "retired", "rejected"].includes(String(status).toLowerCase()) ? new Date() : null, progress: ["done", "complete", "completed", "resolved", "approved", "released", "delivered", "retired", "rejected"].includes(String(status).toLowerCase()) ? 100 : 0, sortOrder: index * 100, payload: JSON.stringify({ ...(seed.payload || {}), projectTypeId: configuredType.id, projectTypeEntityKind: entity.id, projectTypeEntityLabel: entity.label, projectTypeStage: stage, projectTypeTemplate: availableTemplate, seededAtCreation: true }) } });
-          }
-          await logActivity({ userId: user?.id, projectId: project.id, type: "created", entityType: "project_type_template", entityId: project.id, title: `${configuredType.label} project initialized`, message: availableTemplate, metadata: { projectTypeId: configuredType.id, template: availableTemplate, dashboardWidgets: configuredType.dashboardWidgets || [], stageOwnership: configuredType.stageOwnership || {} } });
-        } catch (error) {
-          app.log.error({ err: error, projectId: project.id }, "project type creation template deferred");
-          creationWarnings.push({ code: "PROJECT_TYPE_TEMPLATE_DEFERRED", message: `The project was created, but its ${configuredType.label} starter workflow could not be initialized. Apply ${availableTemplate} from the Project production workspace.` });
-        }
+    if (libraryFolder) {
+      try { await applyTypeStart(prisma, project, configuredType, user?.id); } catch (error) {
+        app.log.error({ err: error, projectId: project.id }, "project type start deferred");
+        creationWarnings.push({ code: "PROJECT_TYPE_START_DEFERRED", message: "The project was created, but its starting folders or script weren't." });
       }
     }
     const decorated = await decorateUserForClient(user);
     const accessRules = decorated?.isAdmin ? [] : await projectRepository.listActiveAccessRulesForProject(project.id);
-    return { ...serializeWithCapabilities(project, user, decorated, accessRules), creationWarnings, projectTypeSetup: { typeId: configuredType.id, capabilities: projectCapabilities, sourceControlDefaults, sourceControlProvisioned: Boolean(provisionedSource), repositoryId: provisionedSource?.repository?.id || null, defaultTools: configuredType.defaultTools || [], optionalTools: configuredType.optionalTools || [], dashboardWidgets: configuredType.dashboardWidgets || [], stageOwnership: configuredType.stageOwnership || {}, productionTemplate: body.projectTypeTemplate || null } };
+    return { ...serializeWithCapabilities(project, user, decorated, accessRules), creationWarnings, projectTypeSetup: { typeId: configuredType.id, modules: configuredType.modules, sourceControlDefaults, sourceControlProvisioned: Boolean(provisionedSource), repositoryId: provisionedSource?.repository?.id || null } };
   });
   app.patch("/api/projects/:projectId", async (request, reply) => {
     const user = await getCurrentUser(request);
@@ -942,14 +928,6 @@ export function registerProjectRoutes(deps: ProjectRouteDependencies) {
     }
     if (body.expectedRevision !== undefined && body.expectedRevision !== existingProject.revision) {
       return sendRevisionConflict(reply, "project", serializeProjectSummary(existingProject));
-    }
-    if (body.projectType !== undefined) {
-      const currentType = normalizeProjectType(existingProject.projectType || "general");
-      const requestedType = normalizeProjectType(body.projectType);
-      if (requestedType !== currentType) {
-        reply.code(409).send({ ok: false, code: "PROJECT_TYPE_MIGRATION_REQUIRED", error: "Preview and apply Project Type changes from the specialized workspace so existing records, tools, and stages are migrated safely." });
-        return;
-      }
     }
     if (body.status && body.status !== existingProject.status && ["completed", "cancelled"].includes(body.status)) {
       return reply.code(409).send({ ok: false, code: body.status === "completed" ? "PROJECT_COMPLETION_CLOSEOUT_REQUIRED" : "PROJECT_CANCELLATION_LIFECYCLE_REQUIRED", error: body.status === "completed" ? "Complete projects from the Closeout workspace so verification and approval evidence remain authoritative." : "Cancel projects through the explicit lifecycle action so the reason and audit event are preserved." });

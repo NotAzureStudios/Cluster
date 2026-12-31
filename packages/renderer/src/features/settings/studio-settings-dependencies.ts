@@ -25,13 +25,8 @@ import {
 import {
   DEFAULT_CREATE_BUILD_FIELDS,
   DEFAULT_CREATE_PROJECT_FIELDS,
-  DEFAULT_PROJECT_TYPE_PRESETS,
   DEFAULT_ROLE_APPROVAL_ROLES,
-  mergeProjectTypePresets,
   projectTypePresetsFromSettings,
-  sanitizeProjectTypePreset,
-  slugProjectTypeId,
-  writeProjectTypePresetsCache,
 } from "../operations/modules/operations-foundation";
 import {
   AutomationRulesPanel,
@@ -60,11 +55,6 @@ export const STUDIO_SETTINGS_DEPENDENCIES: StudioSettingsDependencies = {
   rolePermissionTemplateOptions,
   permissionTemplateTools,
   departmentPermissionsFromSettings,
-  DEFAULT_PROJECT_TYPE_PRESETS,
-  slugProjectTypeId,
-  sanitizeProjectTypePreset,
-  mergeProjectTypePresets,
-  writeProjectTypePresetsCache,
   projectTypePresetsFromSettings,
   readFileAsDataUrl,
   normalizeClusterAccent,

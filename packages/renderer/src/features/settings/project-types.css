@@ -1,0 +1,21 @@
+.sp-list.pt-list button { grid-template-columns: 30px minmax(0, 1fr); justify-content: start; }
+.pt-list .resource-identity-mark { width: 28px; height: 28px; }
+.pt-list .resource-identity-mark svg { width: 20px !important; height: 20px !important; }
+.pt-stack { display: grid; gap: var(--space-3); min-width: 0; }
+.pt-sub { margin: 10px 0 2px; font-size: var(--cluster-font-size-sm); font-weight: 600; }
+.pt-list span { display: grid; min-width: 0; }
+.pt-edit { display: grid; gap: var(--space-3); min-width: 0; }
+.pt-head { display: flex; align-items: center; gap: 12px; padding: 4px 2px; }
+.pt-head > div:not([class]) { display: grid; flex: 1; min-width: 200px; }
+.pt-edit .pt-head.pt-head > div input { width: 100%; }
+.pt-head > small { flex: none; color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.pt-edit .pt-head.pt-head > div input { min-height: 28px !important; padding: 0 6px !important; border: 0 !important; background: transparent !important; box-shadow: none; }
+.pt-edit .pt-head.pt-head > div input:is(:hover, :focus) { background: var(--cluster-button-fill) !important; }
+.pt-edit .pt-head.pt-head > div input:first-child { font-size: 1.1rem; font-weight: 600; }
+.pt-edit .pt-head.pt-head > div input:last-child { color: var(--muted); font-size: var(--cluster-font-size-sm); }
+.pt-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: var(--space-3); align-items: start; }
+.pt-tech { margin-top: 10px; color: var(--muted); font-size: var(--cluster-font-size-sm); }
+.pt-tech summary { padding: 6px 2px; cursor: pointer; }
+.pt-tech > div { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
+.pt-tech button { padding: 5px 10px; border: 0; border-radius: 8px; background: var(--cluster-button-fill); color: var(--muted); font: inherit; font-size: var(--cluster-font-size-xs); cursor: pointer; }
+.pt-tech button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }

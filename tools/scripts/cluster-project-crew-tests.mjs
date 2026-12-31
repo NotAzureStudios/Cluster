@@ -44,8 +44,7 @@ await check("Crew is a project tab right after Source Control, not a settings se
   const ids = [...CLUSTER_PROJECT_TOOL_IDS];
   assert.equal(ids[ids.indexOf("source") + 1], "people");
   const page = read("packages/renderer/src/features/projects/ProjectDetailPage.tsx");
-  assert.match(page, /PROJECT_SETTINGS_SECTION_IDS: readonly string\[\] = \["plan", "links", "access"\]/);
-  assert.match(page, /PROJECT_SHELF_TABS: readonly string\[\] = \["media", "people"\]/);
+  assert.match(page, /PROJECT_SETTINGS_SECTION_IDS: readonly string\[\] = \["plan", "setup", "links", "access"\]/);
   assert.match(page, /\{activeTab === "people" && <ProjectTeamPanel project=\{project\}/);
 });
 
@@ -95,13 +94,10 @@ await check("Crew routes: anyone with access reads, only managers save", () => {
   assert.match(membership, /clusterCrewAccessLevel/);
 });
 
-await check("Cards and stage records default to the sole owner only when no assignee was given", () => {
+await check("Cards default to the sole owner only when no assignee was given", () => {
   const cards = read("apps/server/src/domains/cards/card-repository.ts");
   assert.match(cards, /body\.assigneeId === undefined/);
   assert.match(cards, /soleCrewOwner\(/);
-  const stages = read("apps/server/src/domains/projects/project-type-workspace-routes.ts");
-  assert.match(stages, /ownerUserIds/);
-  assert.match(stages, /soleCrewOwner\(/);
 });
 
 await check("People's Teams view loads studio data even when no person is selected", () => {

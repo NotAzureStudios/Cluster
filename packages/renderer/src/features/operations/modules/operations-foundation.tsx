@@ -1,79 +1,15 @@
 
-import { CLUSTER_CREATE_MODE_IDS, resolveClusterProductionProfile, resolveClusterProjectPurposeTypes, resolveClusterProjectType, sanitizeClusterProjectTypeDefinition } from "@cluster/shared";
+import { CLUSTER_CREATE_MODE_IDS, resolveClusterProductionProfile } from "@cluster/shared";
+import { projectTypeBadge, projectTypeMeta, projectTypePresetsFromSettings } from "../../application/modules/project-shell-helpers";
 import { unique } from "../../../core/storage";
 import { BUILD_PLATFORM_PROFILES } from "../../projects/ProjectBuildsPanel";
 import type { Project, ProjectTypePreset, Settings, QuickCreateMode, AttentionItem, StudioCustomFieldDefinition } from "../../application/application-models";
 
+export { projectTypeBadge, projectTypeMeta, projectTypePresetsFromSettings };
+
 export const DEFAULT_CREATE_PROJECT_FIELDS = ["name", "project type", "status", "visibility", "source", "description", "starter assets"];
-
 export const DEFAULT_CREATE_BUILD_FIELDS = ["project", "platform", "version", "lane", "branch", "commit", "artifact link", "release notes"];
-
 export const DEFAULT_ROLE_APPROVAL_ROLES = ["owner", "admin", "producer", "qa lead"];
-
-export const DEFAULT_PROJECT_TYPE_PRESETS: ProjectTypePreset[] = resolveClusterProjectPurposeTypes().map((preset) => ({ ...preset, locked: false }));
-
-export function slugProjectTypeId(value: string) {
-  return (
-    (value || "custom_project")
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 48) || "custom_project"
-  );
-}
-
-export function cleanPresetList(input: unknown, fallback: string[] = [], limit = 16) {
-  const source = Array.isArray(input) ? input : fallback;
-  return unique(source.map((item) => String(item || "").trim()).filter(Boolean)).slice(0, limit);
-}
-
-export function sanitizeProjectTypePreset(input: Partial<ProjectTypePreset> | null | undefined, fallback?: ProjectTypePreset): ProjectTypePreset {
-  const clean = sanitizeClusterProjectTypeDefinition(input, fallback || DEFAULT_PROJECT_TYPE_PRESETS[0]);
-  return {
-    ...clean,
-    createFields: cleanPresetList(clean.createFields, fallback?.createFields || DEFAULT_CREATE_PROJECT_FIELDS, 18),
-    requiredFields: cleanPresetList(clean.requiredFields, fallback?.requiredFields || ["name", "project type"], 18),
-    buildFields: cleanPresetList(clean.buildFields, fallback?.buildFields || DEFAULT_CREATE_BUILD_FIELDS, 18),
-    qaFields: cleanPresetList(clean.qaFields, fallback?.qaFields || ["build", "platform", "severity", "repro steps", "expected result", "actual result"], 18),
-    releaseFields: cleanPresetList(clean.releaseFields, fallback?.releaseFields || ["release channel", "version", "changelog", "approval", "publish target"], 18),
-    approvalRoles: cleanPresetList(clean.approvalRoles, fallback?.approvalRoles || DEFAULT_ROLE_APPROVAL_ROLES, 12),
-    locked: false,
-    // Saved lists are the studio's own: built-ins are templates, never merged back in.
-    source: "studio",
-  };
-}
-
-export function mergeProjectTypePresets(presets?: ProjectTypePreset[] | null) {
-  const resolved = resolveClusterProjectPurposeTypes(presets).map((preset) => sanitizeProjectTypePreset(preset, DEFAULT_PROJECT_TYPE_PRESETS.find((item) => item.id === preset.id)));
-  return resolved.length ? resolved : [sanitizeProjectTypePreset(DEFAULT_PROJECT_TYPE_PRESETS[0])];
-}
-
-export let projectTypePresetSnapshot: ProjectTypePreset[] | null = null;
-
-export function readProjectTypePresetsCache() {
-  if (!projectTypePresetSnapshot) projectTypePresetSnapshot = mergeProjectTypePresets();
-  return projectTypePresetSnapshot;
-}
-
-export function writeProjectTypePresetsCache(presets?: ProjectTypePreset[] | null) {
-  projectTypePresetSnapshot = mergeProjectTypePresets(presets);
-}
-
-export function projectTypePresetsFromSettings(settings?: Settings | null) {
-  const presets = mergeProjectTypePresets(settings?.projectTypePresets || readProjectTypePresetsCache());
-  if (settings?.projectTypePresets) writeProjectTypePresetsCache(settings.projectTypePresets);
-  return presets;
-}
-
-export function projectTypeMeta(type?: string | null, presets?: ProjectTypePreset[] | null) {
-  const source = presets?.length ? presets : readProjectTypePresetsCache();
-  return resolveClusterProjectType(type, source) || source[0] || DEFAULT_PROJECT_TYPE_PRESETS[0];
-}
-
-export function projectTypeBadge(project: Project) {
-  return projectTypeMeta(project.projectType).label;
-}
 
 export function dayStart(date = new Date()) {
   const next = new Date(date);
@@ -191,8 +127,7 @@ export function quickCreateModeFromSetting(value?: Settings["userQuickCreateTarg
 export function normalizeBuildPlatformKey(project?: Project | null) {
   const productionProfile = resolveClusterProductionProfile(project?.productionProfile || "generic", project?.projectType);
   if (project?.productionProfile && productionProfile.buildProfileKey) return productionProfile.buildProfileKey;
-  const preset = readProjectTypePresetsCache().find((item) => item.id === project?.projectType);
-  return preset?.buildProfileKey || "generic";
+  return projectTypeMeta(project?.projectType).buildProfileKey;
 }
 
 export function projectBuildProfile(project: Project) {

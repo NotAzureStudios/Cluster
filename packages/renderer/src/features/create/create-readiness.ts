@@ -6,8 +6,6 @@ export type CreateReadinessInput = {
   hasProject: boolean;
   hasBoardList: boolean;
   projectLeadId: string;
-  externalOwnerRequired: boolean;
-  externalOwnerId: string;
   buildVersion: string;
   date: string;
   timelineStartTime: string;
@@ -38,7 +36,6 @@ export function createReadinessIssues(input: CreateReadinessInput) {
 
   if (input.mode === "project") {
     if (!input.projectLeadId) issues.push("Select a project lead.");
-    if (input.externalOwnerRequired && !input.externalOwnerId) issues.push("Select the external project owner.");
   }
 
   if (input.mode === "card" && !input.hasBoardList) issues.push("Choose a board with at least one list.");

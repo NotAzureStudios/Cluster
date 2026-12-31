@@ -23,17 +23,17 @@ function load(file, imports={}) {
 const config=load('apps/server/src/core/setup-configuration.ts');
 let passed=0;
 async function test(name,fn){await fn();console.log(`PASS ${name}`);passed++;}
-const revision=[{key:'studioName',before:null,after:'Fresh Studio'}, {key:'defaultCreateStarterBoard',before:false,after:true}];
+const revision=[{key:'studioName',before:null,after:'Fresh Studio'}, {key:'calendarWeekStartsMonday',before:false,after:true}];
 await test('validates exact safe revision fields including an originally absent value',()=>{
   const parsed=config.parseSafeConfigurationRevisionChanges(revision);
   assert.equal(parsed.length,2);assert.equal(parsed[0].before,null);
-  const planned=config.planSafeConfigurationRollback(revision,{studioName:'Fresh Studio',defaultCreateStarterBoard:true});
+  const planned=config.planSafeConfigurationRollback(revision,{studioName:'Fresh Studio',calendarWeekStartsMonday:true});
   assert.equal(planned.conflictingKeys.length,0);
   assert.equal(planned.changes[0].after,null);
   assert.equal(planned.changes[1].after,false);
 });
 await test('rejects duplicated keys, unknown keys and suspicious revision contents',()=>{
-  for(const value of [[], [...revision, revision[0]], [{key:'discordBotToken',before:null,after:'SECRET'}], [{key:'studioName',before:null,after:'x', credential:'injected'}], [{key:'studioTimezone',before:null,after:'Not/A/Timezone'}], [{key:'defaultCreateStarterBoard',before:null,after:'true'}], [{key:'studioName',before:'A',after:'A'}]]) {
+  for(const value of [[], [...revision, revision[0]], [{key:'discordBotToken',before:null,after:'SECRET'}], [{key:'studioName',before:null,after:'x', credential:'injected'}], [{key:'studioTimezone',before:null,after:'Not/A/Timezone'}], [{key:'calendarWeekStartsMonday',before:null,after:'true'}], [{key:'studioName',before:'A',after:'A'}]]) {
     assert.throws(()=>config.parseSafeConfigurationRevisionChanges(value));
   }
 });
@@ -43,7 +43,7 @@ await test('explicit stored null is not mistaken for an absent original override
   assert.equal(config.planSafeConfigurationRollback(entry,{studioName:null}).conflictingKeys.length,1);
 });
 await test('detects later configuration edits instead of silently overwriting them',()=>{
-  const plan=config.planSafeConfigurationRollback(revision,{studioName:'Changed later',defaultCreateStarterBoard:true});
+  const plan=config.planSafeConfigurationRollback(revision,{studioName:'Changed later',calendarWeekStartsMonday:true});
   assert.equal(JSON.stringify(plan.conflictingKeys),JSON.stringify(['studioName']));
   assert.equal(plan.changes.length,1);
 });
@@ -62,8 +62,8 @@ const {registerSetupRoutes}=load('apps/server/src/app/server-routes-setup.ts',{
 });
 const handlers=new Map();
 let authorized=true, forceWriteFailure=false, forceAuditFailure=false, refreshes=0, audits=[];
-const initial=new Map([['studioName','Fresh Studio'],['defaultCreateStarterBoard',true],['studioTimezone','UTC'],['discordBotToken','DO_NOT_TOUCH']]);
-let values=new Map(initial), revisions=new Map([['rev-old',{id:'rev-old',requestedJson:JSON.stringify({studioName:'Fresh Studio',defaultCreateStarterBoard:true}),changesJson:JSON.stringify(revision),createdAt:new Date()}]]);
+const initial=new Map([['studioName','Fresh Studio'],['calendarWeekStartsMonday',true],['studioTimezone','UTC'],['discordBotToken','DO_NOT_TOUCH']]);
+let values=new Map(initial), revisions=new Map([['rev-old',{id:'rev-old',requestedJson:JSON.stringify({studioName:'Fresh Studio',calendarWeekStartsMonday:true}),changesJson:JSON.stringify(revision),createdAt:new Date()}]]);
 let next=0;
 function models(settings,history){return {
   appSetting:{
@@ -128,20 +128,20 @@ await test('database failure rolls back every field and creates no history entry
   forceWriteFailure=true;const originalCount=revisions.size;
   await assert.rejects(()=>apply({params,body:{previewId:previousPreview.previewId,reason:'revert full original config'}},response()),/DB_WRITE_FAILED/);
   forceWriteFailure=false;
-  assert.equal(values.get('studioName'),'Fresh Studio');assert.equal(values.get('defaultCreateStarterBoard'),true);
+  assert.equal(values.get('studioName'),'Fresh Studio');assert.equal(values.get('calendarWeekStartsMonday'),true);
   assert.equal(revisions.size,originalCount);
 });
 await test('failed security-audit append rolls back settings and new revision together',async()=>{
   forceAuditFailure=true;const before=revisions.size;
   await assert.rejects(()=>apply({params,body:{previewId:previousPreview.previewId,reason:'revert settings with audit'}},response()),/DB_AUDIT_FAILED/);
   forceAuditFailure=false;
-  assert.equal(values.get('studioName'),'Fresh Studio');assert.equal(values.get('defaultCreateStarterBoard'),true);
+  assert.equal(values.get('studioName'),'Fresh Studio');assert.equal(values.get('calendarWeekStartsMonday'),true);
   assert.equal(revisions.size,before);
 });
 await test('rollback deletes previously absent override and commits all fields with revision and audit',async()=>{
   const result=await apply({params,body:{previewId:previousPreview.previewId,reason:'restore initial studio defaults'}},response());
   assert.equal(result.ok,true);assert.equal(result.applied,2); rollbackRevisionId=result.revisionId;
-  assert.equal(values.has('studioName'),false);assert.equal(values.get('defaultCreateStarterBoard'),false);
+  assert.equal(values.has('studioName'),false);assert.equal(values.get('calendarWeekStartsMonday'),false);
   assert.equal(values.get('studioTimezone'),'UTC');assert.equal(values.get('discordBotToken'),'DO_NOT_TOUCH');
   assert.equal(revisions.size,3);assert.equal(audits.at(-1).event,'instance.configuration_rolled_back');
   assert.equal(audits.at(-1).metadata.reason,'restore initial studio defaults');
@@ -152,7 +152,7 @@ await test('rollback deletes previously absent override and commits all fields w
 });
 await test('rollback history remains parseable and a duplicate apply is refused',async()=>{
   const data=await historyEndpoint({},response());
-  assert.ok(data.revisions.some(r=>r.requested.defaultCreateStarterBoard===false));
+  assert.ok(data.revisions.some(r=>r.requested.calendarWeekStartsMonday===false));
   const again=response();const outcome=await apply({params,body:{previewId:previousPreview.previewId,reason:'replay a stale rollback'}},again);
   assert.equal(again.status,409);assert.equal(outcome.ok,false);
 });
@@ -171,7 +171,7 @@ await test('a rollback revision itself can be reversed through another explicit 
   const reverted=await apply({params:rev,body:{previewId:inspected.previewId,reason:'restore prior studio configuration'}},response());
   assert.equal(reverted.applied,2);
   assert.equal(values.get('studioName'),'Fresh Studio');
-  assert.equal(values.get('defaultCreateStarterBoard'),true);
+  assert.equal(values.get('calendarWeekStartsMonday'),true);
 });
 await test('safe import also rolls back atomically if audit persistence fails',async()=>{
   const bundle={format:'clusterconfig',schemaVersion:1,settings:{studioName:'A completely new studio'}};

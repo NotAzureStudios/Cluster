@@ -51,6 +51,8 @@ jobs:
         run: node tools/scripts/cluster-server-auto-update-tests.mjs
       - name: Studio project types are the studio's own list; built-ins are templates
         run: node tools/scripts/cluster-project-type-catalog-tests.mjs
+      - name: Project templates, steps, reviews, scenes and scripts
+        run: node tools/scripts/cluster-project-templates-tests.mjs
       - name: Request I/O coalescing and update hold safety
         run: node tools/scripts/cluster-request-io-coalescing-tests.mjs
       - name: Queue counts and pressure single-flight regression

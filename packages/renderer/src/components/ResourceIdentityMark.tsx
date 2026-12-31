@@ -11,6 +11,7 @@ export function resourceIconDefault(projectType?: string | null): string {
   if (/video|film|media/.test(type)) return "icon:tabler:video";
   if (/blender|3d|model/.test(type)) return "icon:tabler:cube";
   if (/code|software|git/.test(type)) return "icon:tabler:code";
+  if (/creative|design|\bart\b/.test(type)) return "icon:tabler:palette";
   return "icon:tabler:stack-2";
 }
 

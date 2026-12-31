@@ -31,6 +31,7 @@ export function notificationWorkNavigation(item: NotificationNavigationItem): Cl
   // even if a resource-address normalizer learns a more generic route later.
   if (item.entityType === "studio_onboarding_assignment" && stringValue(item.entityId))
     return { screen: "mywork", inspectScope: "onboarding", inspectId: stringValue(item.entityId) };
+  if (item.entityType === "project_review" && stringValue(item.projectId)) return { screen: "project", projectId: stringValue(item.projectId) };
   if (item.entityType === "youtube_channel") return { screen: "channels" };
   if (item.entityType === "youtube_video" && stringValue(item.entityId)) return { screen: "channels", inspectScope: "youtube-video", inspectId: stringValue(item.entityId) };
   if (item.entityType === "chat_conversation" && stringValue(item.entityId)) return { screen: "chat", inspectScope: "chat-conversation", inspectId: stringValue(item.entityId) };

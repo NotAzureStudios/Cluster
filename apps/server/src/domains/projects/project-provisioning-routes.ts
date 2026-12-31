@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { resolveClusterProductionProfile, resolveClusterProjectDefinitionForProfile } from "@cluster/shared";
 import type { ClusterOperationRuntime } from "../../core/operation-runtime.js";
-import { buildProjectProvisioningPreview, projectProvisioningRequestSchema } from "./project-provisioning.js";
+import { buildProjectProvisioningPreview, projectProvisioningRequestSchema, projectStartChoices } from "./project-provisioning.js";
 import { projectSourceControlPlan } from "./project-source-provisioning.js";
 
 export function registerProjectProvisioningRoutes(input: {
@@ -32,7 +32,7 @@ export function registerProjectProvisioningRoutes(input: {
     const source = await prisma.project.findFirst({
       where: { id: projectId, archived: false, ...(auth.decorated?.isAdmin ? {} : { memberships: { some: { userId: auth.user?.id, status: "active" } } }) },
       select: {
-        pinnedLinks: true, libraryFolderId: true,
+        pinnedLinks: true, libraryFolderId: true, projectType: true, setup: true,
         memberships: { where: { status: "active", user: { archived: false } }, select: { userId: true, roleLabel: true } },
         crewTeams: { orderBy: { position: "asc" }, select: { teamId: true } },
         boards: { where: { archived: false }, orderBy: { createdAt: "asc" }, take: 1, select: { lists: { where: { archived: false }, orderBy: { position: "asc" }, select: { title: true, isDone: true } } } },
@@ -47,6 +47,7 @@ export function registerProjectProvisioningRoutes(input: {
       folderNames: folders.map((folder: any) => String(folder.title)),
       teamIds: source.crewTeams.map((row: { teamId: string }) => row.teamId),
       pinnedLinks,
+      projectType: String(source.projectType || ""), setup: String(source.setup || "{}"),
       members: source.memberships.map((member: any) => ({ userId: String(member.userId), roleLabel: String(member.roleLabel || "Member") })),
     };
   }
@@ -58,11 +59,13 @@ export function registerProjectProvisioningRoutes(input: {
     if (body.startDate && body.targetDate && body.targetDate.getTime() < body.startDate.getTime()) return reply.code(400).send({ ok: false, code: "PROJECT_DATE_RANGE_INVALID", error: "Project target date must be on or after the start date." }) as any;
     const workspace = await prisma.workspace.findFirst();
     if (!workspace) return reply.code(409).send({ ok: false, code: "WORKSPACE_NOT_READY", error: "Complete workspace setup before creating projects." }) as any;
+    if (body.seriesId && !(await prisma.projectSeries.findFirst({ where: { id: body.seriesId, workspaceId: workspace.id }, select: { id: true } }))) return reply.code(400).send({ ok: false, code: "PROJECT_SERIES_NOT_FOUND", error: "That series isn't there any more." }) as any;
     const copied = body.copyFromProjectId ? await copiedSetup(body.copyFromProjectId, auth) : null;
     if (body.copyFromProjectId && !copied) return reply.code(404).send({ ok: false, code: "PROJECT_COPY_SOURCE_NOT_FOUND", error: "The project to copy from was not found." }) as any;
     body.copiedBoardColumns = copied?.boardColumns;
     body.copiedFolderNames = copied?.folderNames;
     body.copiedPinnedLinks = copied?.pinnedLinks;
+    body.copiedSetup = copied?.projectType === body.projectType ? copied.setup : undefined;
     if (copied) {
       body.memberIds = [...body.memberIds, ...copied.members.map((member: { userId: string }) => member.userId)];
       body.teamIds = Array.from(new Set([...body.teamIds, ...copied.teamIds]));
@@ -78,7 +81,7 @@ export function registerProjectProvisioningRoutes(input: {
     const definition = resolveClusterProjectDefinitionForProfile(baseDefinition, profile.id);
     const sourcePlan = projectSourceControlPlan(definition, profile.id, body.sourceControl);
     if (sourcePlan.required && body.sourceControl === "disabled" && !body.sourceRepositoryId) return reply.code(400).send({ ok: false, code: "PROJECT_SOURCE_REQUIRED", error: `${definition.label} projects require Source Control.` }) as any;
-    return { ...auth, workspace, body: { ...body, projectType: definition.id, productionProfile: profile.id, memberIds }, definition, profile };
+    return { ...auth, workspace, body: { ...body, ...projectStartChoices(body, definition), projectType: definition.id, productionProfile: profile.id, memberIds }, definition, profile };
   }
 
   app.post("/api/projects/provision/preview", async (request, reply) => {

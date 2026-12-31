@@ -13,7 +13,6 @@ check('Create active session owns an abort controller',()=>assert.match(drawer,/
 check('each mount starts a session and unmount invalidates its requests',()=>assert.match(drawer,/createSessionController\.current = new AbortController\(\);\s+return \(\) => \{ createSessionController\.current\.abort\(\); \};\s+\}, \[\]\)/));
 check('server mutations reject dead sessions',()=>assert.match(drawer,/if \(createSessionController\.current\.signal\.aborted\) return Promise\.reject/));
 check('idempotent mutations bind abort signal',()=>assert.match(drawer,/return api<T>\(path, \{ \.\.\.options, headers, signal: createSessionController\.current\.signal \}\)/));
-check('provision preview is bound to same Create session',()=>assert.match(drawer,/"\/api\/projects\/provision\/preview"[^\n]+signal: createSessionController\.current\.signal/));
 check('provisioning poll rejects late old-account continuation',()=>assert.match(drawer,/if \(createSessionController\.current\.signal\.aborted\) throw new Error\("Create session has changed\."\)/));
 check('workflow links are not attempted in a superseded session',()=>assert.match(drawer,/createIntentRef\.current\.commit\(\);\s+if \(createSessionController\.current\.signal\.aborted\) return ""/));
 check('completion events do not fire on a superseded session',()=>assert.match(drawer,/if \(createSessionController\.current\.signal\.aborted\) return linkWarning;\s+emitSharedCreateCompleted/));

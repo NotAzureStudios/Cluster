@@ -1,8 +1,8 @@
 /**
  * The teams a studio starts with. Each holds roles; a project adds teams and puts
  * people into their roles, several per person. Team and role keys are the names
- * project types use for stage owners (editorial, producer, qa…), so whoever holds a
- * matching role owns that stage. Areas are the stages, list titles and kinds of work a
+ * project types use for approvers (producer, qa_lead…), so whoever holds a
+ * matching role gets that review. Areas are the stages, list titles and kinds of work a
  * team picks up, for suggesting and assigning people to new work.
  */
 import type { ClusterProjectAccessLevel } from "./project-role-policy.js";
@@ -35,6 +35,7 @@ export const CLUSTER_PROJECT_TYPE_TEAMS: Record<string, string[]> = {
   video: ["direction", "production", "writing", "editorial", "audio", "vfx"],
   game: ["direction", "production", "design", "engineering", "art", "audio", "writing", "qa"],
   software: ["engineering", "design", "qa", "operations", "production"],
+  mod: ["design", "engineering", "art", "qa"],
   creative: ["creative", "production", "stakeholders"],
   marketing: ["marketing", "creative", "stakeholders"],
   event: ["production", "operations"],

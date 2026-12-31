@@ -27,9 +27,7 @@ type ConfigurationRevisionsResponse = { ok: boolean; revisions: ConfigurationRev
 type ConfigurationRollbackPreview = { ok: boolean; revisionId: string; previewId: string; changes: ConfigurationChange[] };
 const CONFIG_LABELS: Record<string, string> = {
   studioName: "Studio name", studioTimezone: "Studio timezone",
-  defaultCreateStarterBoard: "Create starter Board",
-  defaultCreateStarterWhiteboard: "Create starter Whiteboard",
-  defaultCreateStarterLibrary: "Create starter Library folder",
+  calendarWeekStartsMonday: "Week starts on Monday",
 };
 function configurationValue(value: string | boolean | null) {
   if (value === null) return "Not configured";

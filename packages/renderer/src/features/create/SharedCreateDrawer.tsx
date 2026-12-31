@@ -22,7 +22,6 @@ import { ClusterModal } from "../../components/ClusterModal";
 import { CreateErrorPanel } from "./CreateErrorPanel";
 import { confirmCluster } from "../../components/cluster-dialog-service";
 import { SharedCreateModePicker } from "./SharedCreateModePicker";
-import { SharedCreateProjectAdvancedOptions } from "./SharedCreateProjectAdvancedOptions";
 import { SharedCreateOptionalDisclosure } from "./SharedCreateOptionalDisclosure";
 import { useSmartCreateMemory } from "./use-smart-create-memory";
 import { createClusterCreateIntentControl } from "./create-intent-control";
@@ -31,6 +30,7 @@ import { createReadinessIssues } from "./create-readiness";
 import { canOfferCreateMode as canOfferMode } from "./create-mode-access";
 import { BUILD_PLATFORM_PROFILES, defaultPlatformMeta } from "../projects/ProjectBuildsPanel";
 import type { ProjectBuildSourceOptions } from "../projects/ProjectBuildComposer";
+import { ProjectTypeGallery } from "../projects/setup/ProjectTypeGallery";
 import { PROJECT_STATUS_OPTIONS, projectMemberIds } from "../projects/projects-utils";
 import { CrewScope } from "../people/crew-scope";
 import { displayUserName, profileWorkloadLabel, profileWorkloadTone } from "../people/people-utils";
@@ -132,31 +132,21 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const [createError, setCreateError] = useState<ReturnType<typeof apiErrorPresentation> | null>(null);
   const [projectType, setProjectType] = useState<ProjectKind>((settings?.defaultProjectTypeId || "general") as ProjectKind);
   const [productionProfile, setProductionProfile] = useState("generic");
-  const [projectExternalName, setProjectExternalName] = useState("");
   const [projectIsPublic, setProjectIsPublic] = useState(false);
-  const [projectCodename, setProjectCodename] = useState("");
-  const [projectAliases, setProjectAliases] = useState("");
-  const [workspacePresetKey, setWorkspacePresetKey] = useState("standard");
   const [projectProvisioningKey, setProjectProvisioningKey] = useState(() => crypto.randomUUID());
   // A failed async provisioning operation may have already saved the project.
   // Resume that exact operation instead of creating another project/folder.
   const [projectProvisionRetryId, setProjectProvisionRetryId] = useState<string | null>(null);
-  const [projectTypeTemplate, setProjectTypeTemplate] = useState("");
   const [projectStatus, setProjectStatus] = useState<ProjectStatus>(settings?.defaultProjectStatus || "active");
-  const [projectExternal, setProjectExternal] = useState((settings?.defaultProjectSource || "internal") === "external");
-  const [externalOwnerId, setExternalOwnerId] = useState("");
   const [projectLeadId, setProjectLeadId] = useState("");
   const [projectDepartmentIds, setProjectDepartmentIds] = useState<string[]>([]);
   const [projectTeamIds, setProjectTeamIds] = useState<string[] | null>(null); // null follows the project type's suggestions
   const [projectCrewIds, setProjectCrewIds] = useState<string[]>([]);
-  const [crewChoices, setCrewChoices] = useState<{ departments: Array<{ id: string; name: string; members: number }>; teams: Array<{ id: string; key?: string | null; name: string; projectId?: string | null; roles?: unknown[] }> } | null>(null);
+  const [crewChoices, setCrewChoices] = useState<{ departments: Array<{ id: string; name: string; members: number }>; series: Array<{ id: string; name: string }>; teams: Array<{ id: string; key?: string | null; name: string; projectId?: string | null; roles?: unknown[] }> } | null>(null);
   const [copyFromProjectId, setCopyFromProjectId] = useState("");
-  const [projectObjective, setProjectObjective] = useState("");
-  const [projectClientName, setProjectClientName] = useState("");
+  const [projectSeriesId, setProjectSeriesId] = useState("");
   const [projectStartDate, setProjectStartDate] = useState(() => toLocalDateInput());
   const [projectTargetDate, setProjectTargetDate] = useState("");
-  const [projectPriority, setProjectPriority] = useState<Priority>("medium");
-  const [projectTags, setProjectTags] = useState("");
   const [projectColor, setProjectColor] = useState("#60a5fa");
   const [createUsers, setCreateUsers] = useState<User[]>([]);
   const [createUserActivity, setCreateUserActivity] = useState<UserActivitySummary[]>([]);
@@ -164,9 +154,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const [duplicateOverride, setDuplicateOverride] = useState(false);
   const [recoveredDraft, setRecoveredDraft] = useState<{ value: SmartCreateDraftSnapshot; updatedAt: number } | null>(null);
   const [draftReady, setDraftReady] = useState(false);
-  const [createStarterBoard, setCreateStarterBoard] = useState(settings?.defaultCreateStarterBoard ?? true);
-  const [createStarterWhiteboard, setCreateStarterWhiteboard] = useState(settings?.defaultCreateStarterWhiteboard ?? true);
-  const [createStarterLibrary, setCreateStarterLibrary] = useState(settings?.defaultCreateStarterLibrary ?? true);
   const [cardPriority, setCardPriority] = useState<Priority>("medium");
   const [timelineType, setTimelineType] = useState("milestone");
   const [buildLane, setBuildLane] = useState("internal");
@@ -265,26 +252,12 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     timeEndsAt,
     projectType,
     productionProfile,
-    projectExternalName,
     projectIsPublic,
-    projectCodename,
-    projectAliases,
-    workspacePresetKey,
-    projectTypeTemplate,
     projectStatus,
-    projectExternal,
-    externalOwnerId,
     projectLeadId,
-    projectObjective,
-    projectClientName,
     projectStartDate,
     projectTargetDate,
-    projectPriority,
-    projectTags,
     projectColor,
-    createStarterBoard,
-    createStarterWhiteboard,
-    createStarterLibrary,
     buildMeta,
     timelineColor,
     timeColor,
@@ -299,7 +272,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     packetRecordCompletion,
   };
   const serializedDraftSnapshot = JSON.stringify(draftSnapshot);
-  const draftMeaningful = Boolean(title.trim() || details.trim() || labelsText.trim() || bugEnvironment.trim() || bugSteps.trim() || bugExpected.trim() || bugActual.trim() || buildVersion.trim() || buildRevision.trim() || buildArtifactUrl.trim() || calendarLocation.trim() || projectObjective.trim() || projectClientName.trim() || projectTags.trim() || (mode === "packet" && (packetVersionLabel.trim() !== "1.0" || packetAudience.mode !== "all" || packetCompletionMode !== "none" || packetRequired || packetDueDays.trim() || packetRecertifyDays.trim() || packetRecordCompletion)));
+  const draftMeaningful = Boolean(title.trim() || details.trim() || labelsText.trim() || bugEnvironment.trim() || bugSteps.trim() || bugExpected.trim() || bugActual.trim() || buildVersion.trim() || buildRevision.trim() || buildArtifactUrl.trim() || calendarLocation.trim() || (mode === "packet" && (packetVersionLabel.trim() !== "1.0" || packetAudience.mode !== "all" || packetCompletionMode !== "none" || packetRequired || packetDueDays.trim() || packetRecertifyDays.trim() || packetRecordCompletion)));
   useEffect(() => {
     if (!projectId && projects[0] && CREATE_PROJECT_REQUIRED.has(mode)) setProjectId(projects[0].id);
     if (!boardId && boards[0]) setBoardId(boards[0].id);
@@ -342,25 +315,16 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setDate(handoff?.date || toLocalDateInput());
     setProjectType((settings?.defaultProjectTypeId || "general") as ProjectKind);
     setProductionProfile("generic");
-    setProjectTypeTemplate("");
     setProjectStatus(settings?.defaultProjectStatus || "active");
-    setProjectExternal((settings?.defaultProjectSource || "internal") === "external");
-    setExternalOwnerId("");
     setProjectLeadId(currentUser.id);
     setProjectDepartmentIds([]);
     setProjectTeamIds(null);
     setProjectCrewIds([]);
     setCopyFromProjectId("");
-    setProjectObjective("");
-    setProjectClientName("");
+    setProjectSeriesId("");
     setProjectStartDate(toLocalDateInput());
     setProjectTargetDate("");
-    setProjectPriority("medium");
-    setProjectTags("");
     setProjectColor("#60a5fa");
-    setCreateStarterBoard(settings?.defaultCreateStarterBoard ?? true);
-    setCreateStarterWhiteboard(settings?.defaultCreateStarterWhiteboard ?? true);
-    setCreateStarterLibrary(settings?.defaultCreateStarterLibrary ?? true);
     setAssigneeId(handoff?.assigneeId || memory?.assigneeId || (context?.screen === "mywork" ? currentUser.id : ""));
     setAttendeeIds(handoff?.attendeeIds || []);
     setCardPriority(rememberedPriority);
@@ -423,13 +387,13 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
       .then((record) => {
         if (cancelled || createSessionController.current.signal.aborted) return;
         const value = record?.value;
-        const meaningful = Boolean(value && (value.title?.trim() || value.details?.trim() || value.labelsText?.trim() || value.bugSteps?.trim() || value.buildVersion?.trim() || value.calendarLocation?.trim() || value.projectObjective?.trim() || value.projectClientName?.trim() || value.projectTags?.trim()));
+        const meaningful = Boolean(value && (value.title?.trim() || value.details?.trim() || value.labelsText?.trim() || value.bugSteps?.trim() || value.buildVersion?.trim() || value.calendarLocation?.trim()));
         if (meaningful && !handoff?.title && !handoff?.details && record) setRecoveredDraft({ value: record.value, updatedAt: record.updatedAt });
       })
       .catch(() => { /* Unavailable local drafts are not evidence of a failed Create. */ })
       .finally(() => { if (!cancelled && !createSessionController.current.signal.aborted) setDraftReady(true); });
     return () => { cancelled = true; };
-  }, [open, currentUser.id, context?.screen, context?.projectId, context?.boardId, settings?.defaultProjectTypeId, settings?.defaultProjectStatus, settings?.defaultProjectSource, settings?.defaultCreateStarterBoard, settings?.defaultCreateStarterWhiteboard, settings?.defaultCreateStarterLibrary, createMemory.hydrated, handoffRevision]);
+  }, [open, currentUser.id, context?.screen, context?.projectId, context?.boardId, settings?.defaultProjectTypeId, settings?.defaultProjectStatus, createMemory.hydrated, handoffRevision]);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -537,12 +501,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const chosenTeamIds = projectTeamIds ?? (crewChoices?.teams || []).filter((team) => team.key && suggestedTeamKeys.includes(team.key)).map((team) => team.id);
   const productionProfiles = useMemo(() => enabledClusterProductionProfiles(settings?.studioEnabledProductionProfileIds, selectedProjectType), [settings?.studioEnabledProductionProfileIds, selectedProjectType.id, selectedProjectType.category]);
   const selectedProductionProfile = productionProfiles.find((profile) => profile.id === productionProfile) || productionProfiles[0] || CLUSTER_PRODUCTION_PROFILE_DEFINITIONS[0];
-  const selectedProjectTypeTemplates = selectedProjectType.productionTemplates || [];
-  // No blueprint by default: a new project starts clean instead of seeded
-  // with production records.
-  useEffect(() => {
-    if (projectTypeTemplate && !selectedProjectTypeTemplates.includes(projectTypeTemplate)) setProjectTypeTemplate("");
-  }, [selectedProjectType.id, selectedProjectTypeTemplates.join("|"), projectTypeTemplate]);
   const studioDefaultBuildProfile = BUILD_PLATFORM_PROFILES.find((profile) => profile.key === settings?.defaultBuildProfileKey);
   useEffect(() => {
     if (!projectTypePresets.some((preset) => preset.id === projectType)) setProjectType((projectTypePresets[0]?.id || "general") as ProjectKind);
@@ -568,7 +526,8 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     void Promise.all([
       queryApi<Array<{ id: string; name: string; members: number }>>("/api/departments", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["people"] }).catch(() => []),
       queryApi<Array<{ id: string; key?: string | null; name: string; projectId?: string | null }>>("/api/team/teams", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["people", "teams"] }).catch(() => []),
-    ]).then(([departments, teams]) => { if (!cancelled) setCrewChoices({ departments, teams: teams.filter((team) => !team.projectId) }); });
+      queryApi<{ series: Array<{ id: string; name: string }> }>("/api/project-series", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["projects"] }).then((result) => result.series).catch(() => []),
+    ]).then(([departments, teams, series]) => { if (!cancelled) setCrewChoices({ departments, series, teams: teams.filter((team) => !team.projectId) }); });
     return () => { cancelled = true; };
   }, [mode, crewChoices]);
   useEffect(() => {
@@ -643,8 +602,6 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     hasProject: Boolean(selectedProject),
     hasBoardList: Boolean(selectedBoard && firstList),
     projectLeadId,
-    externalOwnerRequired: mode === "project" && projectExternal && settings?.studioExternalProjectOwnerRequired !== false,
-    externalOwnerId,
     buildVersion,
     date,
     timelineStartTime,
@@ -764,26 +721,12 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     setTimeEndsAt(value.timeEndsAt || timeEndsAt);
     setProjectType(value.projectType || projectType);
     setProductionProfile(value.productionProfile || productionProfile);
-    setProjectExternalName(value.projectExternalName || "");
     setProjectIsPublic(Boolean(value.projectIsPublic));
-    setProjectCodename(value.projectCodename || "");
-    setProjectAliases(value.projectAliases || "");
-    setWorkspacePresetKey(value.workspacePresetKey || workspacePresetKey);
-    setProjectTypeTemplate(value.projectTypeTemplate || "");
     setProjectStatus(value.projectStatus || projectStatus);
-    setProjectExternal(value.projectExternal ?? projectExternal);
-    setExternalOwnerId(value.externalOwnerId || "");
     setProjectLeadId(value.projectLeadId || projectLeadId || currentUser.id);
-    setProjectObjective(value.projectObjective || "");
-    setProjectClientName(value.projectClientName || "");
     setProjectStartDate(value.projectStartDate || projectStartDate);
     setProjectTargetDate(value.projectTargetDate || "");
-    setProjectPriority(value.projectPriority || projectPriority);
-    setProjectTags(value.projectTags || "");
     setProjectColor(value.projectColor || projectColor);
-    setCreateStarterBoard(value.createStarterBoard ?? createStarterBoard);
-    setCreateStarterWhiteboard(value.createStarterWhiteboard ?? createStarterWhiteboard);
-    setCreateStarterLibrary(value.createStarterLibrary ?? createStarterLibrary);
     setBuildMeta(value.buildMeta || buildMeta);
     setTimelineColor(value.timelineColor || timelineColor);
     setTimeColor(value.timeColor || timeColor);
@@ -1072,26 +1015,14 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     try {
       let completionWarning = "";
       if (mode === "project") {
-        const memberIds = unique([projectLeadId, projectExternal ? externalOwnerId : "", ...projectCrewIds].filter(Boolean));
-        const roleLabels = Object.fromEntries(memberIds.map((id, index) => [id, index === 0 ? "Project Lead" : "Partner Owner"]));
+        const memberIds = unique([projectLeadId, ...projectCrewIds].filter(Boolean));
+        // The type decides the rest: its board, folders, steps and modules.
         const provisioningRequest = {
-          name: title.trim(), externalName: projectExternalName.trim() || null, isPublic: projectIsPublic, codename: projectCodename.trim() || null, aliases: projectAliases.split(",").map((alias) => alias.trim()).filter(Boolean), description: details || null, objective: projectObjective.trim() || null, clientName: projectClientName.trim() || null,
-          startDate: projectStartDate || null, targetDate: projectTargetDate || null, priority: projectPriority,
-          tags: projectTags.split(",").map((tag) => tag.trim()).filter(Boolean), color: projectColor, healthNote: null,
-          projectType: selectedProjectType.id, productionProfile: selectedProductionProfile.id, blueprintKey: projectTypeTemplate || null, workspacePresetKey, projectTypeTemplate: projectTypeTemplate || null,
-          status: projectStatus, external: projectExternal, memberIds, leadId: projectLeadId, roleLabels, departmentIds: projectDepartmentIds, teamIds: chosenTeamIds, provisioningKey: projectProvisioningKey, sourceControl: "auto" as const, copyFromProjectId: copyFromProjectId || null,
-          createDefaultBoard: createStarterBoard, boardName: settings?.defaultProjectBoardNameMode === "project" ? `${title.trim()} Board` : selectedProjectType.starterBoardName || `${selectedProjectType.label} Board`,
-          createWhiteboard: createStarterWhiteboard, whiteboardName: `${title.trim()} Whiteboard`, whiteboardDescription: details || selectedProjectType.note || null,
-          createLibraryFolder: createStarterLibrary, libraryFolderName: `${title.trim()} Library`, libraryFolderDescription: details || selectedProjectType.note || null,
+          name: title.trim(), isPublic: projectIsPublic, description: details || null,
+          startDate: projectStartDate || null, targetDate: projectTargetDate || null, color: projectColor,
+          projectType: selectedProjectType.id, productionProfile: selectedProductionProfile.id, seriesId: projectSeriesId || null,
+          status: projectStatus, external: settings?.defaultProjectSource === "external", memberIds, leadId: projectLeadId, departmentIds: projectDepartmentIds, teamIds: chosenTeamIds, provisioningKey: projectProvisioningKey, sourceControl: "auto" as const, copyFromProjectId: copyFromProjectId || null,
         };
-        const verifiedPreview = await api<{ ok: boolean; preview: { steps: Array<{ id: string; label: string; action: string }>; sourceControl: { requested: "auto" | "enabled" | "disabled"; capability: "off" | "optional" | "default" | "required"; required: boolean; shouldProvision: boolean; defaults: { defaultBranch: string; lfs: boolean; ignoreTemplate: "generic" | "unreal" | "software" }; selectedRepositoryId: string | null } } }>("/api/projects/provision/preview", { method: "POST", body: JSON.stringify(provisioningRequest), signal: createSessionController.current.signal });
-        const sourcePreview = verifiedPreview.preview.sourceControl;
-        const sourceSummary = sourcePreview.selectedRepositoryId
-          ? `bind existing repository · ${sourcePreview.defaults.defaultBranch}`
-          : sourcePreview.shouldProvision
-            ? `Cluster repo · ${sourcePreview.defaults.defaultBranch} · ${sourcePreview.defaults.ignoreTemplate}${sourcePreview.defaults.lfs ? " · LFS" : ""}`
-            : `off by default · ${sourcePreview.capability}`;
-        setStatus(`Plan verified · ${verifiedPreview.preview.steps.filter((step) => step.action !== "skip").length} active steps · Source Control: ${sourceSummary}.`);
         const started = projectProvisionRetryId
           ? await api<{ ok: boolean; operation: ProjectProvisionOperation }>(`/api/projects/provision/${encodeURIComponent(projectProvisionRetryId)}/retry`, { method: "POST", signal: createSessionController.current.signal })
           : await createMutation<{ ok: boolean; operation: ProjectProvisionOperation }>("/api/projects/provision", { method: "POST", body: JSON.stringify(provisioningRequest) });
@@ -1120,13 +1051,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
         const createdProjectId = operation.result.projectId;
         completionWarning = (await finalizeCreatedEntity({ kind: "project", id: createdProjectId, projectId: createdProjectId, label: title.trim() }, disposition)) + projectReloadWarning;
         setProjectProvisioningKey(crypto.randomUUID());
-        const sourceResult = operation.result?.source;
-        const sourceCompletion = sourceResult?.repositoryId
-          ? ` Source Control ready · ${sourceResult.defaultBranch || "main"}${sourceResult.lfs ? " · LFS" : ""}.`
-          : sourceResult?.state === "skipped"
-            ? " Source Control not provisioned for this project type."
-            : "";
-        setStatus(`${selectedProjectType.label} · ${selectedProductionProfile.label} project provisioned.${sourceCompletion}${completionWarning}`);
+        setStatus(`Project created.${completionWarning}`);
       }
       if (mode === "card") {
         if (!firstList || !selectedBoard) throw new Error("Pick a board with at least one list first.");
@@ -1391,7 +1316,6 @@ ${bugActual}`,
       setShowValidation(false);
       setTitle("");
       setDetails("");
-      setExternalOwnerId("");
       setProjectLeadId(currentUser.id);
       setBuildVersion("");
       setBuildRevision("");
@@ -1572,36 +1496,7 @@ ${bugActual}`,
 
               {mode === "project" && (
                 <>
-                  {projects.some((project) => !project.archived) ? <div className="field">
-                    <label>Copy setup from</label>
-                    <ClusterSelect
-                      value={copyFromProjectId}
-                      onChange={(value) => {
-                        setCopyFromProjectId(value);
-                        const source = projects.find((project) => project.id === value);
-                        if (source && projectTypePresets.some((preset) => preset.id === source.projectType)) setProjectType(source.projectType as ProjectKind);
-                      }}
-                      ariaLabel="Copy setup from"
-                      options={[{ value: "", label: "Nothing (blank)" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]}
-                    />
-                  </div> : null}
-                  <div className="field">
-                    <label>Project type</label>
-                    <ClusterSelect
-                      value={projectType}
-                      onChange={setProjectType}
-                      ariaLabel="Project type"
-                      options={projectTypePresets.map((option) => ({
-                        value: option.id,
-                        label: option.label,
-                      }))}
-                    />
-                  </div>
-                  {productionProfiles.length > 1 && <div className="field">
-                    <label>Technology profile</label>
-                    <ClusterSelect value={selectedProductionProfile.id} onChange={setProductionProfile} ariaLabel="Technology profile" options={productionProfiles.map((profile) => ({ value: profile.id, label: profile.label }))} />
-                    <small>Optional technology specialization enabled by Studio Settings. Project Type controls the workflow.</small>
-                  </div>}
+                  <div className="create-types"><ProjectTypeGallery types={projectTypePresets} value={selectedProjectType.id} onChange={(id) => { setProjectType(id as ProjectKind); setProjectTeamIds(null); }} /></div>
                   <div className="field">
                     <label>Project lead</label>
                     <ClusterSelect
@@ -1620,6 +1515,7 @@ ${bugActual}`,
                       ]}
                     />
                   </div>
+                  <div className="field"><label>Due date</label><ClusterTextInput type="date" value={projectTargetDate} onChange={(event) => setProjectTargetDate(event.target.value)} /></div>
                   {crewChoices?.departments.length ? <div className="field">
                     <label>Departments</label>
                     <ClusterMultiSelect values={projectDepartmentIds} onChange={setProjectDepartmentIds} ariaLabel="Departments" placeholder="Add a department" options={crewChoices.departments.map((department) => ({ value: department.id, label: department.name, meta: `${department.members} ${department.members === 1 ? "person" : "people"}` }))} />
@@ -1630,50 +1526,14 @@ ${bugActual}`,
                   </div> : null}
                   <div className="span-2"><PeopleMultiPicker values={projectCrewIds.filter((id) => id !== projectLeadId)} onChange={setProjectCrewIds} people={createUsers.filter((person) => person.id !== projectLeadId)} label="People" emptyLabel="Add people" /></div>
                   <div className="field"><ClusterToggle checked={projectIsPublic} onCheckedChange={setProjectIsPublic} label="Public" description="Show on the player portal" /></div>
-                  {showAdvanced && <SharedCreateProjectAdvancedOptions
-                    projectExternalName={projectExternalName}
-                    setProjectExternalName={setProjectExternalName}
-                    projectCodename={projectCodename}
-                    setProjectCodename={setProjectCodename}
-                    projectAliases={projectAliases}
-                    setProjectAliases={setProjectAliases}
-                    workspacePresetKey={workspacePresetKey}
-                    setWorkspacePresetKey={setWorkspacePresetKey}
-                    projectTypeTemplate={projectTypeTemplate}
-                    setProjectTypeTemplate={setProjectTypeTemplate}
-                    projectTypeTemplates={selectedProjectTypeTemplates}
-                    projectStatus={projectStatus}
-                    setProjectStatus={setProjectStatus}
-                    projectStatusOptions={PROJECT_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-                    projectPriority={projectPriority}
-                    setProjectPriority={setProjectPriority}
-                    priorityOptions={Array.from(PRIORITY_CREATE_OPTIONS, (option) => ({ value: option.value, label: option.label }))}
-                    projectStartDate={projectStartDate}
-                    setProjectStartDate={setProjectStartDate}
-                    projectTargetDate={projectTargetDate}
-                    setProjectTargetDate={setProjectTargetDate}
-                    projectObjective={projectObjective}
-                    setProjectObjective={setProjectObjective}
-                    projectClientName={projectClientName}
-                    setProjectClientName={setProjectClientName}
-                    projectTags={projectTags}
-                    setProjectTags={setProjectTags}
-                    projectColor={projectColor}
-                    setProjectColor={setProjectColor}
-                    selectedProjectType={selectedProjectType}
-                    createStarterBoard={createStarterBoard}
-                    setCreateStarterBoard={setCreateStarterBoard}
-                    createStarterWhiteboard={createStarterWhiteboard}
-                    setCreateStarterWhiteboard={setCreateStarterWhiteboard}
-                    createStarterLibrary={createStarterLibrary}
-                    setCreateStarterLibrary={setCreateStarterLibrary}
-                    projectExternal={projectExternal}
-                    setProjectExternal={setProjectExternal}
-                    settings={settings}
-                    externalOwnerId={externalOwnerId}
-                    setExternalOwnerId={setExternalOwnerId}
-                    createUsers={createUsers}
-                  />}
+                  {showAdvanced && <>
+                    <div className="field"><label>Copy setup from</label><ClusterSelect value={copyFromProjectId} onChange={(value) => { setCopyFromProjectId(value); const source = projects.find((project) => project.id === value); if (source && projectTypePresets.some((preset) => preset.id === source.projectType)) setProjectType(source.projectType as ProjectKind); }} ariaLabel="Copy setup from" options={[{ value: "", label: "Nothing" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]} /></div>
+                    {productionProfiles.length > 1 ? <div className="field"><label>Technology</label><ClusterSelect value={selectedProductionProfile.id} onChange={setProductionProfile} ariaLabel="Technology" options={productionProfiles.map((profile) => ({ value: profile.id, label: profile.label }))} /></div> : null}
+                    <div className="field"><label>Status</label><ClusterSelect value={projectStatus} onChange={(value) => setProjectStatus(value as ProjectStatus)} ariaLabel="Project status" options={PROJECT_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))} /></div>
+                    {crewChoices?.series.length ? <div className="field"><label>Series</label><ClusterSelect value={projectSeriesId} onChange={setProjectSeriesId} ariaLabel="Series" options={[{ value: "", label: "None" }, ...crewChoices.series.map((entry) => ({ value: entry.id, label: entry.name }))]} /></div> : null}
+                    <div className="field"><label>Start date</label><ClusterTextInput type="date" value={projectStartDate} onChange={(event) => setProjectStartDate(event.target.value)} /></div>
+                    <ColorField value={projectColor} onChange={setProjectColor} label="Color" />
+                  </>}
                 </>
               )}
 

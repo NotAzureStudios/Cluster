@@ -21,6 +21,7 @@ const reviewed=[
  'apps/server/src/domains/integrations/integration-routes.ts',
  'apps/server/src/domains/portal/portal-routes.ts', // portal links: saveSettings with expectedSettings (CAS)
  'apps/server/src/domains/downloads/downloads-routes.ts', // TestFlight link: admin-only patchSettings with expectedSettings (CAS)
+ 'apps/server/src/domains/projects/project-setup-routes.ts', // project types: admin-only patchSettings against the list as it was read (CAS)
 ].sort();
 check('Studio setting writer inventory has no unreviewed new source locations',()=>{
  assert.deepEqual([...writers].sort(),reviewed);

@@ -40,7 +40,7 @@ import { LazyLibraryWorkspacePage, LazyPacketsPage, LazyTimeWorkspacePage } from
 import { CardSelect } from "./application-utility-workspaces";
 import type { User, Project, Priority, Card, Settings, LibraryItem, TimeEntry, TimeSummary, ActivityEvent, TeamAssignment, UserActivitySummary, AvatarAudit, ClockIntentPayload, ImportPreviewRecord, ToolInfrastructureSnapshot, OperationsReportRequest } from "../application-models";import { SharedCreateDrawer, TimeCorrectionRequestPanel, TimeRulesPanel } from "../../operations/modules/operations-admin";
 import { CustomFieldValuesPanel, PersistenceBridgePanel } from "../../operations/modules/operations-workflows";
-import { DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_PROJECT_TYPE_PRESETS, DEFAULT_ROLE_APPROVAL_ROLES, boardOptions, fromDateTimeLocalInput, mergeProjectTypePresets, projectTypeBadge, projectTypePresetsFromSettings, sanitizeProjectTypePreset, slugProjectTypeId, writeProjectTypePresetsCache } from "../../operations/modules/operations-foundation";
+import { boardOptions, fromDateTimeLocalInput, projectTypeBadge, projectTypePresetsFromSettings } from "../../operations/modules/operations-foundation";
 import { EditableAvailabilityPlanner, PermissionMatrixControls, WorkloadCommandPanel } from "../../operations/modules/operations-dashboard";
 import { getProjectPermission, projectPermissionReason } from "../../projects/project-access-policy";
 

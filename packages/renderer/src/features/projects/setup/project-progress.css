@@ -1,0 +1,45 @@
+/* Where a project is: a row of steps, then the open step's reviews. */
+.pg { display: grid; gap: 4px; padding: 10px 14px 12px; border-radius: var(--cluster-radius-card); background: var(--cluster-workbench-panel); box-shadow: var(--cluster-elevation-card); }
+.pg-steps { display: flex; gap: 6px; margin: 0; padding: 0; overflow-x: auto; list-style: none; scrollbar-width: none; }
+.pg-steps li { position: relative; display: flex; flex: 1 0 auto; align-items: center; gap: 6px; min-width: 96px; padding: 4px 0 10px; }
+.pg-steps li::after { content: ""; position: absolute; right: 0; bottom: 2px; left: 0; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 11%, transparent); }
+.pg-steps li[data-state="done"]::after { background: var(--accent); }
+.pg-steps li[data-state="current"]::after { background: linear-gradient(90deg, var(--accent) 45%, color-mix(in srgb, var(--accent) 26%, transparent) 45%); }
+.pg-tick { display: grid; flex: none; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 30%, transparent); color: #fff; cursor: pointer; }
+.pg-tick:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--accent); }
+.pg-tick:disabled { cursor: default; }
+.pg-tick svg.cluster-icon-svg { width: 12px; height: 12px; stroke-width: 3; }
+[data-state="done"] > .pg-tick { background: var(--accent); box-shadow: none; }
+[data-state="current"] > .pg-tick { box-shadow: inset 0 0 0 5px var(--accent); }
+.pg-name { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: var(--cluster-font-size-sm); white-space: nowrap; cursor: pointer; }
+.pg-name:hover { background: var(--cluster-button-fill); }
+[data-open] > .pg-name, [data-state="current"] > .pg-name { color: var(--text); font-weight: 600; }
+.pg-name i { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
+.pg-body > header { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.pg-body > header small { flex: 1; color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.pg-reviews { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pg-reviews li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; min-height: 44px; padding: 5px 8px; border-radius: 9px; }
+.pg-reviews li:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.pg-dot { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 24%, transparent); color: #fff; }
+.pg-dot svg.cluster-icon-svg { width: 11px; height: 11px; }
+li[data-status="waiting"] > .pg-dot { background: var(--warning); box-shadow: none; }
+li[data-status="approved"] > .pg-dot { background: var(--success); box-shadow: none; }
+li[data-status="changes"] > .pg-dot { background: var(--danger); box-shadow: none; }
+.pg-copy { display: grid; min-width: 0; font-size: var(--cluster-font-size-sm); }
+.pg-copy b { font-weight: 600; }
+.pg-copy small { color: var(--muted); font-size: var(--cluster-font-size-xs); }
+.pg-copy small button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.pg-copy small button:hover { text-decoration: underline; }
+.pg-copy q { margin-top: 2px; color: var(--text); font-size: var(--cluster-font-size-xs); quotes: none; }
+.pg-copy cite { color: var(--muted); font-style: normal; }
+.pg-people { display: inline-flex; padding-left: 6px; }
+.pg-people > span { position: relative; width: 24px; height: 24px; margin-left: -6px; overflow: hidden; border-radius: var(--cluster-avatar-radius); box-shadow: 0 0 0 2px var(--cluster-workbench-panel); font-size: 11px; }
+.pg-people > span > * { width: 100%; height: 100%; object-fit: cover; }
+.pg-people > [data-approved] { box-shadow: 0 0 0 2px var(--success); }
+.pg-act { display: inline-flex; gap: 6px; }
+.pg-error { margin: 6px 0 0; color: var(--danger); font-size: var(--cluster-font-size-sm); }
+@media (max-width: 700px) {
+  .pg-reviews li { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .pg-act { grid-column: 2 / -1; }
+}
+.pg .pg-tick { width: 20px !important; min-width: 20px; height: 20px !important; min-height: 20px !important; }

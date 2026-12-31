@@ -94,29 +94,6 @@ html,body,#root,.visual-overhaul-v139 { min-height: 100%; }
 :root { --cluster-readable-content-surface: var(--cluster-workbench-panel-raised); }
 :root[data-theme="dark"] { --cluster-readable-content-surface: rgb(24 26 28 / 96%); }
 :root[data-theme="light"] { --cluster-readable-content-surface: rgb(248 249 250 / 96%); }
-.visual-overhaul-v139 :where(
-  .panel,
-  .card,
-  .management-panel,
-  .admin-resource-panel,
-  .project-resource-panel-v044,
-  .project-overview-panel-v147,
-  .flat-panel-v159,
-  .people-private-v244,
-  .people-layout-v244,
-  .projects-intelligence-v30d,
-  .project-index-v146,
-  .operations-action-queue,
-  .operations-system-health,
-  .server-admin-experience-v420,
-  .cluster-data-projection-composer-v504,
-  .cluster-data-projections-v504,
-  .cluster-data-aggregation-strip-v504,
-  .cluster-data-facet-bar-v504
-) {
-  background-color: var(--cluster-readable-content-surface) !important;
-  background-image: none;
-}
 /* Nested cells can remain flatter, but should inherit a readable parent rather than the grid canvas. */
 .visual-overhaul-v139 :where(.people-profile-grid-v244, .profile-summary-grid-v250, .profile-access-grid-v250) {
   background-color: var(--cluster-readable-content-surface) !important;

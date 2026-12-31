@@ -12,7 +12,6 @@ import { useServerState } from "../../../core/server-state";
 import { compactDateTime, minutesToHuman } from "../../../core/date-time";
 import { formatDueDate, levelLabel } from "../../../core/format";
 import { LazyFeatureBoundary } from "../../../components/FeatureBoundary";
-import type { ProjectListHelpers } from "../../projects/ProjectsPage";
 import type { ProjectDetailComponents, ProjectDetailHelpers } from "../../projects/ProjectDetailPage";
 
 import { ProjectBuildsPanelFeature, projectHasBuildSignals } from "../../projects/ProjectBuildsPanel";
@@ -20,13 +19,13 @@ import { ProjectQAPanelFeature } from "../../projects/ProjectQAPanel";
 import { ProjectAccessPanelFeature } from "../../projects/ProjectAccessPanel";
 import { CloseoutPortalPanelFeature } from "../../projects/CloseoutPortalPanel";
 import { ProjectHealthStrip, RelatedRecordsPanelFeature, VersionHistoryPanelFeature } from "../../projects/ProjectMetadataPanels";
-import { importantBuildEntries, isExternalProject, isVideoProject, normalizeProjectStatus, projectAssignedIds, projectBuildMilestones, projectBuildStage, projectCompleteness, projectHasDiscord, projectHasGit, projectHealth, projectLatestTimestamp, projectMembers, projectSetupGaps, projectSourceMeta, projectStatusLabel, projectStatusMeta } from "../../projects/projects-utils";
+import { isExternalProject, normalizeProjectStatus, projectAssignedIds, projectCompleteness, projectHasDiscord, projectHasGit, projectHealth, projectLatestTimestamp, projectSetupGaps, projectSourceMeta, projectStatusLabel, projectStatusMeta } from "../../projects/projects-utils";
 import { displayUserName, profileWorkloadTone } from "../../people/people-utils";
 import { openSharedCreate as openSharedCreateHandoff } from "../../create/shared-create-handoff";
 import type { AdminPageProps } from "../../admin/AdminWorkspacePage";
 import type { AccountSettingsPageProps, ServerConfigPageProps, StudioSettingsPageProps } from "../../settings/settings-workspace-contracts";
 import type { EntityReference, User, Project, Priority, Board, AppTheme, ProjectKind, ProjectMediaPayload, StudioDepartmentDefinition, StudioRoleDefinition, Settings, LibrarySummary, TimelineItem, TimelineEntry, UpcomingPayload, TimeEntry, TimeSummary, QuickCreateMode, SharedCreateHandoff, ActivityEvent, UserActivitySummary, WorkLinkRecord, RecurringWorkRecord, WatcherRecord, ProjectCloseoutRecord, ExternalPortalRule, AttentionSeverity, AttentionItem, CommandBrief, AttachmentRecord, TimeCorrectionRequest, ShiftRuleSettings, BreakLedgerEntry, QATestPlan, StudioTemplateRecord, TicketCard } from "../application-models";import { CLOSEOUT_CHECKLIST, CustomFieldValuesPanel, ENTITY_KIND_OPTIONS, attachmentAttentionItems, externalPortalAttentionItems, closeoutCheckEvaluations, closeoutReadinessScore, closeoutStatusLabel, closeoutSubmissionReady, entityRefDisplay, isBlockingRelationship, maintenanceAttentionItems, normalizeCloseout, normalizeLinkRecord, portalAccessLabel, projectExternalPortalSummary, workflowAttentionItems } from "../../operations/modules/operations-workflows";
-import { DEFAULT_PROJECT_TYPE_PRESETS, isPast, isToday, makeAttentionItem, projectBuildProfile, projectTypeBadge, projectTypeMeta } from "../../operations/modules/operations-foundation";
+import { isPast, isToday, makeAttentionItem, projectBuildProfile, projectTypeBadge, projectTypeMeta } from "../../operations/modules/operations-foundation";
 import { QATestPlansPanel, normalizeTestPlan } from "../../operations/modules/operations-delivery";
 import { accessTargetLabel, canUseEntityAccess, canUseLibraryItem, canUseProject, getProjectPermission, projectPermissionReason } from "../../projects/project-access-policy";
 import { normalizeCorrectionRequest, readShiftRules, shiftRuleWarnings, timeCorrectionIssueLabel } from "../../operations/modules/time-rules";
@@ -65,27 +64,6 @@ export function StudioSettingsPage(props: StudioSettingsPageProps) {
 export function ServerConfigPage(props: ServerConfigPageProps) {
   return <LazyFeatureBoundary label="Server configuration"><LazyServerConfigPage {...props} /></LazyFeatureBoundary>;
 }
-
-export const PROJECT_LIST_HELPERS: ProjectListHelpers = {
-  projectMembers,
-  projectSetupGaps,
-  projectBuildStage,
-  importantBuildEntries,
-  projectTypeBadge,
-  projectStatusLabel,
-  projectSourceMeta,
-  projectHealth,
-  normalizeProjectStatus,
-  projectHasGit,
-  isExternalProject,
-  projectCompleteness,
-  projectLatestTimestamp,
-  projectBuildMilestones,
-  projectAssignedIds,
-  projectHasDiscord,
-  isVideoProject,
-  projectStatusMeta,
-};
 
 export const PROJECT_DETAIL_HELPERS: ProjectDetailHelpers = {
   readFileAsDataUrl,
@@ -632,13 +610,6 @@ export function rolePermissionsFromSettings(settings: Settings | null | undefine
 export function studioDepartmentLabelById(settings: Settings | null | undefined, id?: string | null) {
   return enabledStudioDepartmentsFromSettings(settings).find((department) => department.id === id)?.label || "";
 }
-
-export const PROJECT_TYPE_OPTIONS = DEFAULT_PROJECT_TYPE_PRESETS.map((preset) => ({
-  value: preset.id as ProjectKind,
-  label: preset.label,
-  tracks: preset.tracks,
-  note: preset.note,
-}));
 
 export const PROJECT_INTAKE_TEMPLATES: Array<{
   key: string;

@@ -23,8 +23,7 @@ type SetupForm = {
 };
 const MODE_LABEL: Record<SetupMode, string> = { guided: "Studio defaults", quick: "Quick", import: "Imported configuration", skip: "Owner only" };
 const ALLOWED_CONFIG_SETTINGS = new Set([
-  "studioName", "studioTimezone", "defaultCreateStarterBoard",
-  "defaultCreateStarterWhiteboard", "defaultCreateStarterLibrary",
+  "studioName", "studioTimezone", "calendarWeekStartsMonday",
 ]);
 
 type ImportedBundle = { format: "clusterconfig"; schemaVersion: 1; settings: Record<string, unknown> };
@@ -41,7 +40,7 @@ function inspectImportedBundle(value: unknown): ImportedBundle {
   const settings = input.settings as Record<string, unknown>;
   for (const [key, value] of Object.entries(settings)) {
     if (!ALLOWED_CONFIG_SETTINGS.has(key)) throw new Error(`The setting '${key}' cannot be imported during setup.`);
-    if (key.startsWith("defaultCreateStarter") && typeof value !== "boolean") throw new Error(`${key} must be true or false.`);
+    if (key === "calendarWeekStartsMonday" && typeof value !== "boolean") throw new Error(`${key} must be true or false.`);
     if ((key === "studioName" || key === "studioTimezone") && (typeof value !== "string" || !value.trim() || value.length > 120)) {
       throw new Error(`${key} must be a non-empty string of at most 120 characters.`);
     }

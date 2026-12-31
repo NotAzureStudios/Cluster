@@ -154,11 +154,7 @@ export type Settings = {
   defaultProjectStatus?: ProjectStatus;
   defaultProjectSource?: "internal" | "external";
   defaultProjectVisibility?: "private" | "studio" | "external_review";
-  defaultCreateStarterBoard?: boolean;
-  defaultCreateStarterWhiteboard?: boolean;
-  defaultCreateStarterLibrary?: boolean;
   defaultBuildProfileKey?: string;
-  defaultProjectBoardNameMode?: "type" | "project";
   timelineEnabled?: boolean;
   timelineDefaultView?: string;
   timelineIncludeCalendar?: boolean;

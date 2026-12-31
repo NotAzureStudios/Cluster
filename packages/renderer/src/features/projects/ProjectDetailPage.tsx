@@ -2,9 +2,14 @@ import { CrewScope } from "../people/crew-scope";
 import { ClusterButton } from "../../components/ClusterButton";
 import { CollaborationPanel } from "../../components/CollaborationPanel";
 import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
-import { clusterProjectCapabilitiesForDefinition } from "@cluster/shared";
+import { clusterProjectShape, parseClusterProjectSetup } from "@cluster/shared";
+import { openItemInNewTab } from "../library/open-item";
+import { formatProjectDate } from "./project-portfolio-model";
+import { useProjectSetup } from "./setup/use-project-setup";
+import { ProjectProgress } from "./setup/ProjectProgress";
+import { ProjectSetupPanel } from "./setup/ProjectSetupPanel";
 import type * as React from "react";
-import { Suspense, useState, type ComponentType } from "react";
+import { lazy, Suspense, useState, type ComponentType } from "react";
 import { ClusterStatus } from "../../components/ClusterStatus";
 import { ProjectFileDropZone, ProjectOverviewWorkbench } from "./ProjectOverviewWorkbench";
 import { ProjectPinnedLinks } from "./ProjectPinnedLinks";
@@ -17,7 +22,6 @@ import { ProjectNotificationMenu } from "./ProjectNotificationMenu";
 import { canUseTool } from "../../core/permissions";
 import { requestSecurityPin, requestSecurityPinSetup } from "../../core/security-pin";
 import {
-  isVideoProject,
   projectAssignedIds,
   projectCompleteness,
   projectMemberIds,
@@ -51,18 +55,15 @@ import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell"
    Plan (the control center) is work and has its own tab; Closeout is a
    lifecycle step opened from the header menu. */
 // Settings holds project details, crew, integrations and access.
-const PROJECT_SETTINGS_SECTION_IDS: readonly string[] = ["plan", "links", "access"];
-// Parked: the planning console, intelligence, production entities, assets,
+const PROJECT_SETTINGS_SECTION_IDS: readonly string[] = ["plan", "setup", "links", "access"];
+// Parked: the planning console, intelligence, assets,
 // closeout and whiteboards stay built but leave the tab bar for now. QA is
 // reached from Builds rather than its own tab.
-// Media (with its Notes and References folders) is every project's, not an opt-in tool.
-const PROJECT_SHELF_TABS: readonly string[] = ["media", "people"];
-const PARKED_PROJECT_TABS: readonly string[] = ["intelligence", "control", "production", "assets", "closeout", "whiteboards"];
+const PARKED_PROJECT_TABS: readonly string[] = ["intelligence", "control", "assets", "closeout", "whiteboards"];
 const SECONDARY_PROJECT_TABS: readonly string[] = ["qa"];
 import { ProjectIntelligencePanel } from "./ProjectIntelligencePanel";
 import { ProjectVideoWorkspace } from "./ProjectVideoWorkspace";
 import { ProjectAssetWorkspace } from "./ProjectAssetWorkspace";
-import { ProjectTypeProductionWorkspace } from "./ProjectTypeProductionWorkspace";
 import { ProjectWorkflowHandoffPanel } from "./ProjectWorkflowHandoffPanel";
 import { getProjectCapabilities } from "./project-access-policy";
 import { useProjectDetailWorkspace } from "./useProjectDetailWorkspace";
@@ -73,6 +74,9 @@ import "./project-detail-workspace.css";
 import "./project-portfolio.css";
 import { runtimeStyle } from "../../core/runtime-style";
 import { ProjectCollaborationStrip } from "../collaboration";
+
+const StoryWorkspace = lazy(() => import("./story/StoryWorkspace"));
+const ScriptWorkspace = lazy(() => import("./story/ScriptWorkspace"));
 
 export interface ProjectDetailHelpers {
   readFileAsDataUrl: (file: File) => Promise<string>;
@@ -149,6 +153,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
     loadProjectIntelligence,
   } = useProjectDetailWorkspace(project?.id);
   const { focus: projectFocus, reload: reloadProjectFocus } = useProjectFocus(project?.id || "");
+  const setupControl = useProjectSetup(project?.id, project?.revision);
   const [projectSaveBusy, setProjectSaveBusy] = useState(false);
   const [projectSaveStatus, setProjectSaveStatus] = useState("");
   const projectWhiteboards = project ? (project.whiteboards?.length ? project.whiteboards : whiteboards.filter((whiteboard) => whiteboard.projectId === project.id)) : [];
@@ -319,8 +324,9 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
   }
   const type = projectTypeMeta(project.projectType);
   const capabilities = getProjectCapabilities(currentUser, project);
-  const videoEnabled = isVideoProject(project);
-  const isVideoType = type.category === "video" || type.id === "video";
+  // The type and this project's own changes until the server says what has work in it too.
+  const modules = setupControl.setup?.modules || clusterProjectShape(type, parseClusterProjectSetup(project.setup)).modules;
+  const has = (id: (typeof modules)[number]) => modules.includes(id);
   const readiness = snapshot?.readiness.score ?? projectCompleteness(project);
   const assignedIds = projectAssignedIds(project);
   const setupGaps = snapshot?.readiness.gaps ?? projectSetupGaps(project);
@@ -349,10 +355,9 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
   const projectQaPlanCount = workflowQaPlans.length;
   const projectBuildArtifacts = workflowBuildArtifacts;
   const projectQaSessions = workflowQaSessions;
-  const projectTypeCapabilities = clusterProjectCapabilitiesForDefinition(type, project.productionProfile);
-  const supportsBuilds = projectTypeCapabilities.builds;
-  const supportsQa = projectTypeCapabilities.qa;
-  const supportsSource = projectTypeCapabilities.sourceControl !== "off";
+  const supportsBuilds = has("builds");
+  const supportsQa = has("qa");
+  const supportsSource = has("source");
   const setupChecklist = [
     { label: "Brief", done: Boolean(project.description) },
     { label: "Objective", done: Boolean(project.objective) },
@@ -360,7 +365,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
     { label: "Board", done: visibleBoards.length > 0 },
     { label: "Lead", done: assignedIds.length > 0 },
     { label: "Library", done: Boolean(project.libraryFolderId) },
-    ...(isVideoType ? [{ label: "Review media", done: visibleVideos.length > 0 }] : []),
+    ...(has("viewer") ? [{ label: "Review media", done: visibleVideos.length > 0 }] : []),
     ...(supportsBuilds ? [{ label: "Build track", done: projectHasBuildSignals(project, projectBuildArtifacts) }] : []),
     ...(supportsSource ? [{ label: "Source", done: projectHasGit(project) }] : []),
   ];
@@ -376,16 +381,10 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
   const projectBlockerCount = projectRelationshipLinks.filter((link) => link.status === "blocked" || isBlockingRelationship(link.relationship)).length
     + durableRelationships.filter((link) => link.critical || isBlockingRelationship(link.relationship)).length;
   const projectOverdueLinkCount = projectRelationshipLinks.filter((link) => link.dueDate && isPast(link.dueDate) && link.status !== "resolved").length;
-  const projectToolIds = new Set([...(type.defaultTools || []), ...(type.optionalTools || [])]);
-  const hiddenToolIds = new Set(type.hiddenTools || []);
-  const applyCapability = (tool: "source" | "builds" | "qa" | "viewer", enabled: boolean) => { if (enabled) { projectToolIds.add(tool); hiddenToolIds.delete(tool); } else { projectToolIds.delete(tool); hiddenToolIds.add(tool); } };
-  applyCapability("source", supportsSource); applyCapability("builds", supportsBuilds); applyCapability("qa", supportsQa); applyCapability("viewer", projectTypeCapabilities.videoReview);
-  const toolLabel = (id: string, fallback: string) => type.terminology?.[id] || fallback;
-  const productionLabel = type.category === "game" ? "Production" : type.category === "software" ? "Delivery" : type.category === "creative" ? "Studio" : "Production";
   const tabDetails: Record<ProjectWorkspaceTabId, string> = {
     overview: "",
     intelligence: intelligence ? `${intelligence.score}%` : "",
-    plan: project.targetDate ? new Date(project.targetDate).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "setup",
+    plan: project.targetDate ? formatProjectDate(project.targetDate) : "setup",
     control: controlCenter?.summary.attention.length ? `${controlCenter.summary.attention.length}` : controlCenter?.records.length ? `${controlCenter.records.length}` : "setup",
     tickets: projectTicketLinkCount ? `${projectTicketLinkCount}` : "",
     source: projectHasGit(project) ? (project.sourceBindings?.find((binding) => binding.isPrimary)?.repository?.defaultBranch || "linked") : "",
@@ -396,21 +395,27 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
     library: project.libraryFolderId ? "linked" : "",
     media: "",
     assets: visibleFiles.length ? `${visibleFiles.length}` : "",
-    production: type.workspaceEntities?.length ? `${type.workspaceEntities.length} types` : "",
-    viewer: videoEnabled && visibleVideos.length ? `${visibleVideos.length}` : "",
+    viewer: visibleVideos.length ? `${visibleVideos.length}` : "",
     people: assignedIds.length ? `${assignedIds.length}` : "",
     links: projectHasGit(project) ? "linked" : "",
     access: "",
     closeout: project.archived ? "archived" : "",
     settings: "",
+    setup: "",
+    story: "",
+    script: "",
   };
-  const tabLabelFallbacks: Partial<Record<ProjectWorkspaceTabId, string>> = { production: productionLabel, library: "Files", viewer: "Review" };
+  const tabLabels: Partial<Record<ProjectWorkspaceTabId, string>> = { library: "Files", source: "Source" };
+  const shown = (id: ProjectWorkspaceTabId) => {
+    if (["overview", "people", "settings"].includes(id) || PROJECT_SETTINGS_SECTION_IDS.includes(id)) return true;
+    if (!has(id as (typeof modules)[number])) return false;
+    return (id !== "media" || Boolean(project.libraryFolderId)) && (!["media", "library"].includes(id) || canUseTool(currentUser, "library", "view"));
+  };
   const allTabs = PROJECT_WORKSPACE_SECTIONS
-    .filter((item) => !PARKED_PROJECT_TABS.includes(item.id))
-    .filter((item) => item.id === "settings" || !hiddenToolIds.has(item.id as any) && (!projectToolIds.size || projectToolIds.has(item.id as any) || PROJECT_SETTINGS_SECTION_IDS.includes(item.id) || PROJECT_SHELF_TABS.includes(item.id)) && (!PROJECT_SHELF_TABS.includes(item.id) || (Boolean(project.libraryFolderId) && canUseTool(currentUser, "library", "view"))) && (item.id !== "assets" || canUseTool(currentUser, "library", "view")) && (item.id !== "source" || canUseTool(currentUser, "sourceControl", "view")))
+    .filter((item) => !PARKED_PROJECT_TABS.includes(item.id) && shown(item.id))
     .map((item): ProjectDetailTab => ({
       id: item.id,
-      label: toolLabel(item.id, tabLabelFallbacks[item.id] || item.defaultLabel),
+      label: tabLabels[item.id] || item.defaultLabel,
       detail: tabDetails[item.id],
       group: item.mode,
     }));
@@ -421,6 +426,13 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
   const settingsSection = (settingsSections.some((item) => item.id === tab) ? tab : settingsSections[0]?.id) as ProjectWorkspaceTabId | undefined;
   const activeTab = PROJECT_SETTINGS_SECTION_IDS.includes(tab) && settingsSection ? "settings" : tabs.some((item: ProjectDetailTab) => item.id === tab) ? tab : (tabs[0]?.id || "overview");
   const view = activeTab === "settings" ? settingsSection : activeTab;
+  /** Go to what a review is about. */
+  function openReviewSubject(kind: string, id: string) {
+    if (kind === "script" || kind === "scene") { try { sessionStorage.setItem(`cluster:open-script:${project!.id}`, id); } catch { /* opens the last one instead */ } setTab(kind === "scene" ? "story" : "script"); }
+    else if (kind === "video") setTab("viewer");
+    else if (kind === "build") setTab("builds");
+    else if (kind === "file") openItemInNewTab({ id, type: "file" });
+  }
   const restoreProjectSnapshot = async (snapshot: Project) => {
                 await api(`/api/projects/${project.id}`, {
                   method: "PATCH",
@@ -446,9 +458,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
                 await onReloadProjects();
                 await loadProjectDashboard();
               };
-  const primaryTabCandidates: ProjectWorkspaceTabId[] = isVideoType
-    ? ["overview", "viewer", "tickets", "boards", "media", "library", "settings"]
-    : ["overview", "tickets", "boards", ...(supportsBuilds ? ["builds" as const] : []), ...(supportsQa && tab === "qa" ? ["qa" as const] : []), ...(supportsSource ? ["source" as const] : []), "media", "library", "settings"];
+  const primaryTabCandidates: ProjectWorkspaceTabId[] = ["overview", "story", "script", "boards", "tickets", "viewer", "source", "builds", ...(tab === "qa" ? ["qa" as const] : []), "media", "library", "settings"];
   const primaryTabIds = primaryTabCandidates.filter((id, index) => primaryTabCandidates.indexOf(id) === index && tabs.some((item: ProjectDetailTab) => item.id === id));
   return (
     <CrewScope memberIds={projectMemberIds(project)}>
@@ -478,9 +488,10 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
         <main className="project-content-v312">
           {activeTab === "overview" && (
             <ProjectFileDropZone project={project} enabled={capabilities.canContribute && canUseTool(currentUser, "library", "edit")} onUploaded={onReloadProjects}>
+            <ProjectProgress control={setupControl} users={projectUsers} me={currentUser.id} onOpenSubject={openReviewSubject} />
             <ProjectOverviewDashboard
               project={project}
-              projectType={type}
+              modules={modules}
               snapshot={snapshot}
               reviewAssetCount={visibleVideos.length}
               reviewOpenNoteCount={reviewOpenNoteCount}
@@ -552,6 +563,8 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
             </>
           )}
 
+          {view === "setup" && <ProjectSetupPanel control={setupControl} projectName={project.name} isAdmin={Boolean(currentUser.isAdmin)} onChanged={() => void onReloadProjects()} />}
+
           {view === "links" && (
             <ProjectConnectionsPanel project={project} onChanged={onReloadProjects} canManage={capabilities.canManageConnections} permissionReason={capabilities.reason} busy={projectSaveBusy} status={projectSaveStatus} onSave={saveProjectConnections} />
           )}
@@ -575,18 +588,20 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
             <ProjectSpaces project={project} boards={visibleBoards} whiteboards={visibleWhiteboards} onCreateBoard={capabilities.canCreateSpaces ? createBoardForProject : undefined} onCreateWhiteboard={capabilities.canCreateSpaces ? createWhiteboardForProject : undefined} onOpenBoard={onOpenBoard} onOpenWhiteboard={onOpenWhiteboard} />
           )}
 
-          {activeTab === "production" && <ProjectTypeProductionWorkspace project={project} type={type} users={projectUsers} canContribute={capabilities.canContribute} canManage={capabilities.canManage} isAdmin={Boolean(currentUser.isAdmin)} onReloadProjects={onReloadProjects} />}
+          {activeTab === "story" && <Suspense fallback={<ClusterStatus state="loading">Loading story…</ClusterStatus>}><StoryWorkspace key={project.id} project={project} canEdit={capabilities.canContribute} setup={setupControl} /></Suspense>}
+
+          {activeTab === "script" && <Suspense fallback={<ClusterStatus state="loading">Loading script…</ClusterStatus>}><ScriptWorkspace key={project.id} project={project} canEdit={capabilities.canContribute} setup={setupControl} /></Suspense>}
 
           {activeTab === "viewer" && (
             <ProjectVideoWorkspace
               project={project}
               media={{ ...media, reviewAssets: visibleVideos, files: visibleFiles }}
               users={projectUsers}
-              videoEnabled={videoEnabled}
+              videoEnabled={has("viewer")}
               buildArtifacts={projectBuildArtifacts}
               qaSessions={projectQaSessions}
               onOpenBuilds={supportsBuilds ? () => setTab("builds") : undefined}
-              onOpenQa={isVideoType ? undefined : supportsQa ? () => setTab("qa") : undefined}
+              onOpenQa={supportsQa ? () => setTab("qa") : undefined}
               canContribute={capabilities.canContribute}
               canManage={capabilities.canManage}
               isAdmin={Boolean(currentUser.isAdmin)}

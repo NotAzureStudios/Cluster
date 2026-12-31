@@ -1,12 +1,12 @@
 import { reconcileAfterCommit } from "../../core/post-commit-reconciliation";
 import { decideDraftRecovery, studioSettingsDraftBaseline } from "./settings-draft-authority";
-import { ClusterDisclosureGroup } from "../../components/ClusterDisclosureGroup";
 import "../application/admin-control-center.css";
+import { ProjectTypesSettings } from "./ProjectTypesSettings";
 import { ClusterNativeSelect, ClusterInput, ClusterTextarea } from "../../components/ClusterNativeControls";
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, queryApi } from "../../core/api";
-import { clusterProjectBundleCap, CLUSTER_PROJECT_TOOL_IDS, CLUSTER_PROJECT_TOOL_MANIFEST, setClusterProjectToolState, CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, CLUSTER_PROJECT_TYPE_TEMPLATES, CLUSTER_PROJECT_TYPE_STARTERS, CLUSTER_TOOL_PERMISSION_KEYS, resolveAssignedPermissionBundles, type ClusterPermissionBundle, CLUSTER_PROFILE_FIELD_TYPES, CLUSTER_PROFILE_FIELD_VISIBILITIES, DEFAULT_CLUSTER_KIOSK_PROFILES } from "@cluster/shared";
+import { CLUSTER_PRODUCTION_PROFILE_DEFINITIONS, clusterProjectBundleCap, CLUSTER_TOOL_PERMISSION_KEYS, resolveAssignedPermissionBundles, type ClusterPermissionBundle, CLUSTER_PROFILE_FIELD_TYPES, CLUSTER_PROFILE_FIELD_VISIBILITIES, DEFAULT_CLUSTER_KIOSK_PROFILES } from "@cluster/shared";
 import { clearOfflineDraft, readOfflineDraft, saveOfflineDraft } from "../../core/offline-storage";
 import { DEFAULT_MEMBER_TOOL_PERMISSIONS, TOOL_PERMISSION_OPTIONS, type ToolPermissionKey, type ToolPermissionLevel } from "../../core/permissions";
 import { unique } from "../../core/storage";
@@ -18,8 +18,6 @@ import { buildStudioSettingsSearchEntries } from "./studio-settings-search";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { SettingsStateChip } from "../../components/SettingsStateChip";
 import { ResourceIdentityMark } from "../../components/ResourceIdentityMark";
-import { ResourceIconPicker } from "../../components/ResourceIconPicker";
-import { ClusterActionMenu } from "../../components/ClusterContextActions";
 import { DepartmentIdentityMark } from "../../components/DepartmentIdentityMark";
 import { ClusterFileButton } from "../../components/ClusterFileButton";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -75,7 +73,7 @@ const ROLE_DIRECTORY_FILTER_OPTIONS: readonly { value: RoleDirectoryFilter; labe
 ];
 
 export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSection, initialSubsection, onSubsectionChange, onSectionChange, scope = "studio" }: StudioSettingsPageProps) {
-  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, DEFAULT_PROJECT_TYPE_PRESETS, slugProjectTypeId, sanitizeProjectTypePreset, mergeProjectTypePresets, writeProjectTypePresetsCache, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
+  const { withoutServerManagedSettings, DEFAULT_CREATE_PROJECT_FIELDS, DEFAULT_CREATE_BUILD_FIELDS, DEFAULT_BUILD_STATUSES, DEFAULT_QA_CHECKLIST, DEFAULT_QA_SEVERITIES, DEFAULT_QA_CATEGORIES, DEFAULT_ROLE_CREATE_ROLES, DEFAULT_ROLE_APPROVAL_ROLES, studioSlug, splitCsv, normalizeRoleId, mergeStudioDepartments, mergeStudioRoles, rolesCsvFromIds, rolePermissionTemplateOptions, permissionTemplateTools, departmentPermissionsFromSettings, projectTypePresetsFromSettings, readFileAsDataUrl, normalizeClusterAccent, applyCustomization, CustomFieldDefinitionsPanel, AutomationRulesPanel, StudioPermissionEditor } = STUDIO_SETTINGS_DEPENDENCIES;
   const [settings, setSettings] = useState<Settings>({});
   const [heldStudioDraft, setHeldStudioDraft] = useState<{ settings?: Settings; section?: StudioSettingsSection } | null>(null);
   const [projectBundleTarget, setProjectBundleTarget] = useState("");
@@ -153,7 +151,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   useEffect(() => { setWorkforceDepartmentRows([]); }, [currentUser.id]);
   const workforceDepartmentById = useMemo(() => new Map(workforceDepartmentRows.map((department) => [department.id, department])), [workforceDepartmentRows]);
 
-  const [selectedProjectTypeId, setSelectedProjectTypeId] = useState("");
   const studioDraftTimer = useRef<number | null>(null);
   const studioDraftKey = `studio-settings:${currentUser.id}`;
   const projectTypePresets = useMemo(() => projectTypePresetsFromSettings(settings), [settings.projectTypePresets]);
@@ -207,11 +204,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           defaultProjectStatus: "active",
           defaultProjectSource: "internal",
           defaultProjectVisibility: "studio",
-          defaultCreateStarterBoard: true,
-          defaultCreateStarterWhiteboard: true,
-          defaultCreateStarterLibrary: true,
           defaultBuildProfileKey: "generic",
-          defaultProjectBoardNameMode: "type",
           studioReleaseChannel: "internal",
           studioVersioningScheme: "semver",
           studioBuildRetentionDays: 30,
@@ -275,7 +268,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
           ...loaded,
           studioDepartmentDefinitions: mergeStudioDepartments(loaded.studioDepartmentDefinitions),
           studioRoleDefinitions: mergeStudioRoles(loaded),
-          projectTypePresets: mergeProjectTypePresets(loaded.projectTypePresets),
         };
         const recoveredDraft = await readOfflineDraft<{ settings?: Settings; section?: StudioSettingsSection; baseSignature?: string }>(studioDraftKey);
         const pendingConflictDraft = conflictDraftRef.current;
@@ -289,7 +281,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
               ...recoveredSettings,
               studioDepartmentDefinitions: mergeStudioDepartments(recoveredSettings.studioDepartmentDefinitions || merged.studioDepartmentDefinitions),
               studioRoleDefinitions: mergeStudioRoles({ ...merged, ...recoveredSettings }),
-              projectTypePresets: mergeProjectTypePresets(recoveredSettings.projectTypePresets || merged.projectTypePresets),
+              projectTypePresets: merged.projectTypePresets,
             }
           : merged;
         if (controller.signal.aborted) return;
@@ -646,9 +638,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
     patch("studioDepartmentDefinitions", mergeStudioDepartments(settings.studioDepartmentDefinitions).map((department) =>
       department.leadRoleId === id ? { ...department, leadRoleId: undefined } : department,
     ));
-    patch("projectTypePresets", projectTypePresets.map((preset) => ({
-      ...preset, approvalRoles: (preset.approvalRoles || []).filter((roleId) => normalizeRoleId(roleId) !== id),
-    })));
     setSelectedRoleId("member");
     setStatus(`Removed unassigned role definition ${target.label} and its policy references from the draft.`);
   }
@@ -710,48 +699,16 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
     if (department.leadRoleId) patch("studioDefaultWorkspaceRole", department.leadRoleId);
     setStatus(`${department.label} is now the default department for new users and intake suggestions.`);
   }
-  function updateProjectTypePreset(id: string, patchPreset: Partial<ProjectTypePreset>) {
-    const next = projectTypePresets.map((preset) => (preset.id === id ? sanitizeProjectTypePreset({ ...preset, ...patchPreset }, preset) : preset));
-    patch("projectTypePresets", next);
-  }
-  function addProjectTypePreset(baseKey = settings.defaultProjectTypeId || "general") {
-    const base = projectTypePresets.find((preset) => preset.id === baseKey) || DEFAULT_PROJECT_TYPE_PRESETS[0];
-    const id = `${base.id}_custom_${Date.now().toString(36)}`.slice(0, 48);
-    const next = sanitizeProjectTypePreset(
-      {
-        ...base,
-        id,
-        label: `${base.label} copy`,
-        locked: false,
-        enabled: true,
-      },
-      base,
-    );
-    patch("projectTypePresets", [...projectTypePresets, next]);
-    setSelectedProjectTypeId(next.id);
-    setSection("projectTypes");
-  }
-  function removeProjectTypePreset(id: string) {
-    const target = projectTypePresets.find((preset) => preset.id === id);
-    if (!target) return;
-    if (projectTypePresets.length <= 1) {
-      setStatus("Keep at least one project type so project creation remains usable.");
-      return;
+  /** Types save themselves; the rest of this page and the app just need to know. */
+  function projectTypesChanged(types: ProjectTypePreset[], defaultProjectTypeId: string) {
+    const change = { projectTypePresets: types, defaultProjectTypeId };
+    setSettings((current) => ({ ...current, ...change }));
+    if (loadedSettingsRef.current) loadedSettingsRef.current = { ...loadedSettingsRef.current, ...change };
+    if (loadedRawSettingsRef.current) {
+      loadedRawSettingsRef.current = { ...loadedRawSettingsRef.current, ...change };
+      void studioSettingsDraftBaseline(loadedRawSettingsRef.current).then((digest) => { studioSettingsBaseDigestRef.current = digest; });
+      onSettingsSaved?.({ ...loadedRawSettingsRef.current, appDisplayName: "Cluster" });
     }
-    const next = projectTypePresets.filter((preset) => preset.id !== id);
-    patch("projectTypePresets", next);
-    if (selectedProjectTypeId === id) setSelectedProjectTypeId(next[0]?.id || "");
-    if (settings.defaultProjectTypeId === id) patch("defaultProjectTypeId", next[0]?.id || "general");
-  }
-  function addProjectTypeFromTemplate(templateId: string) {
-    const template = CLUSTER_PROJECT_TYPE_TEMPLATES.find((item) => item.id === templateId);
-    const base = template || CLUSTER_PROJECT_TYPE_TEMPLATES[0];
-    const label = template ? template.label : "New project type";
-    let id = slugProjectTypeId(template ? template.id : label);
-    if (projectTypePresets.some((preset) => preset.id === id)) id = `${id}_${Date.now().toString(36)}`.slice(0, 48);
-    const next = sanitizeProjectTypePreset({ ...base, id, label, note: template ? base.note : "", enabled: true, locked: false }, base);
-    patch("projectTypePresets", [...projectTypePresets, next]);
-    setSelectedProjectTypeId(next.id);
   }
   function reviewHeldStudioDraft() {
     if (!heldStudioDraft) return;
@@ -760,7 +717,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
       ...settings, ...draft,
       studioDepartmentDefinitions: mergeStudioDepartments(draft.studioDepartmentDefinitions || settings.studioDepartmentDefinitions),
       studioRoleDefinitions: mergeStudioRoles({ ...settings, ...draft }),
-      projectTypePresets: mergeProjectTypePresets(draft.projectTypePresets || settings.projectTypePresets),
+      projectTypePresets: settings.projectTypePresets,
     };
     setSettings(next);
     if (heldStudioDraft.section) setSection(validStudioSection(heldStudioDraft.section));
@@ -793,7 +750,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
             purpose: "setup_for_apply_studio_settings",
           });
       if (!pin || studioSaveOwnerRef.current !== ticket.ownerId) return;
-      const nextSettings: Settings = { ...settings, projectTypePresets };
+      const nextSettings: Settings = { ...settings };
       const allowedNext = withoutServerManagedSettings(nextSettings);
       const original = withoutServerManagedSettings(loadedSettingsRef.current);
       const changedSettings: Record<string, unknown> = {};
@@ -827,7 +784,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
         studioSettingsBaseDigestRef.current = await studioSettingsDraftBaseline(loadedRawSettingsRef.current);
         setDirty(false);
         const presentationWarning = await reconcileAfterCommit(async () => {
-          writeProjectTypePresetsCache(nextSettings.projectTypePresets);
           onSettingsSaved?.({ ...nextSettings, appDisplayName: "Cluster" });
         });
         if (studioDraftTimer.current !== null) window.clearTimeout(studioDraftTimer.current);
@@ -855,7 +811,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
   function refreshAfterConflict() {
     // Preserve only fields the administrator changed; reapplying a complete old
     // snapshot after refresh would silently undo other administrators' edits.
-    const allowedDraft = withoutServerManagedSettings({ ...settings, projectTypePresets });
+    const allowedDraft = withoutServerManagedSettings({ ...settings });
     const previous = withoutServerManagedSettings(loadedSettingsRef.current);
     const overrides: Partial<Settings> = {};
     for (const [key, value] of Object.entries(allowedDraft)) {
@@ -886,11 +842,6 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
     ...department,
     roles: enabledStudioRoles.filter((role) => role.departmentId === department.id),
   }));
-  const selectedProjectTypePreset = projectTypePresets.find((preset) => preset.id === selectedProjectTypeId) || projectTypePresets[0];
-  useEffect(() => {
-    if (projectTypePresets.length && !projectTypePresets.some((preset) => preset.id === selectedProjectTypeId)) setSelectedProjectTypeId(projectTypePresets[0].id);
-  }, [projectTypePresets, selectedProjectTypeId]);
-  const enabledPresetCount = projectTypePresets.filter((preset) => preset.enabled !== false).length;
   const roleDepartmentLabels = Object.fromEntries(studioDepartments.map((department) => [department.id, department.label]));
   const visibleStudioRoles = filterRoleDirectory(studioRoles, {
     search: roleDirectorySearch,
@@ -1407,84 +1358,7 @@ export function StudioSettingsPage({ onSettingsSaved, currentUser, initialSectio
 
           {section === "versioning" && <div className="settings-section-v092 studio-versioning-v535"><VersioningAdminPage /></div>}
 
-          {section === "projectTypes" && (
-            <div className="settings-section-v092 studio-project-types-v470">
-              <div className="settings-panel-head-v092 project-type-page-head-v470">
-                <div><h2>Project types</h2><span>Your studio's own list. Templates are copies you can change or delete.</span></div>
-                <ClusterActionMenu label="Add project type" triggerLabel="Add type" items={[
-                  { id: "blank", label: "Blank type", icon: "plus", onSelect: () => addProjectTypeFromTemplate("blank") },
-                  ...CLUSTER_PROJECT_TYPE_STARTERS.map((template, index) => ({ id: template.id, label: template.label, description: template.note, icon: "project" as const, separatorBefore: index === 0, onSelect: () => addProjectTypeFromTemplate(template.id) })),
-                ]} />
-              </div>
-              <section className="pt-profiles" aria-label="Technology profiles">
-                <header><strong>Technology profiles</strong><small>Offer engine and platform pipelines when creating projects. Existing projects keep theirs.</small></header>
-                <div className="pt-profiles__chips">
-                  {CLUSTER_PRODUCTION_PROFILE_DEFINITIONS.filter((profile) => profile.classification === "specialized").map((profile) => {
-                    const on = (settings.studioEnabledProductionProfileIds || []).includes(profile.id);
-                    return <ClusterButton key={profile.id} unstyled type="button" aria-pressed={on} title={profile.note} onClick={() => patch("studioEnabledProductionProfileIds", on ? (settings.studioEnabledProductionProfileIds || []).filter((id) => id !== profile.id) : unique([...(settings.studioEnabledProductionProfileIds || []), profile.id]))}>{on ? <ClusterIcon name="check" /> : null}{profile.label}</ClusterButton>;
-                  })}
-                </div>
-              </section>
-              <div className="project-type-workbench-v470">
-                <aside className="project-type-list-v470" aria-label="Project types">
-                  <header><strong>{projectTypePresets.length} types</strong><small>{enabledPresetCount} enabled</small></header>
-                  <div>{projectTypePresets.map((preset) => <ClusterButton type="button" key={preset.id} className={`pt-item ${selectedProjectTypePreset?.id === preset.id ? "active" : ""}`} aria-pressed={selectedProjectTypePreset?.id === preset.id} onClick={() => setSelectedProjectTypeId(preset.id)}><ResourceIdentityMark iconId={preset.iconId} projectType={preset.category || preset.id} label={preset.label} /><span><strong>{preset.label}</strong><small>{preset.note}</small></span>{preset.enabled === false ? <em>Off</em> : null}</ClusterButton>)}</div>
-                </aside>
-                {selectedProjectTypePreset ? (() => {
-                  const preset = selectedProjectTypePreset;
-                  const csv = (value?: readonly string[]) => (value || []).join(", ");
-                  const fromCsv = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
-                  const terminologyCsv = (value?: Record<string, string>) => Object.entries(value || {}).map(([key, label]) => `${key}=${label}`).join(", ");
-                  const terminologyFromCsv = (value: string) => Object.fromEntries(value.split(",").map((item) => item.trim()).filter(Boolean).map((item) => { const [key, ...rest] = item.split("="); return [key.trim(), rest.join("=").trim()]; }).filter(([key, label]) => key && label));
-                  const ownershipCsv = (value?: Record<string, string[]>) => Object.entries(value || {}).map(([stage, owners]) => `${stage}=${owners.join("|")}`).join(", ");
-                  const ownershipFromCsv = (value: string) => Object.fromEntries(value.split(",").map((item) => item.trim()).filter(Boolean).map((item) => { const [stage, ...rest] = item.split("="); return [stage.trim(), rest.join("=").split("|").map((owner) => owner.trim()).filter(Boolean)]; }).filter(([stage, owners]) => Boolean(stage) && Array.isArray(owners) && owners.length));
-                  const workspaceEntitiesCsv = (value?: typeof preset.workspaceEntities) => (value || []).map((entity) => `${entity.id}=${entity.label}|${entity.plural}|${entity.baseKind}|${entity.statuses.join(">")}|${entity.defaultStatus}|${entity.stage || ""}`).join("; ");
-                  const workspaceEntitiesFromCsv = (value: string) => value.split(";").map((item) => item.trim()).filter(Boolean).map((item) => { const [idPart, ...rest] = item.split("="); const [label, plural, baseKind, statusesRaw, defaultStatus, stage] = rest.join("=").split("|"); const statuses = (statusesRaw || "planned").split(">").map((status) => status.trim()).filter(Boolean); return { id: idPart.trim(), label: (label || idPart).trim(), plural: (plural || `${label || idPart}s`).trim(), baseKind: (["phase", "milestone", "deliverable", "issue", "change_request", "decision", "baseline"].includes(baseKind) ? baseKind : "deliverable") as "phase" | "milestone" | "deliverable" | "issue" | "change_request" | "decision" | "baseline", statuses, defaultStatus: (defaultStatus || statuses[0] || "planned").trim(), stage: stage?.trim() || undefined }; }).filter((entity) => entity.id && entity.label && entity.statuses.length).slice(0, 16);
-                  return <section className="project-type-editor-v470">
-                    <header><ResourceIconPicker label={preset.label} projectType={preset.category || preset.id} value={preset.iconId} onChange={(iconId) => updateProjectTypePreset(preset.id, { iconId: iconId || undefined })} /><div className="button-row"><label className="project-type-enabled-v470"><ClusterInput type="checkbox" checked={preset.enabled !== false} onChange={(e) => updateProjectTypePreset(preset.id, { enabled: e.target.checked })} />Offer for new projects</label><ClusterButton type="button" size="compact" variant="quiet" onClick={() => addProjectTypePreset(preset.id)}>Duplicate</ClusterButton><ClusterButton type="button" variant="quiet" size="compact" className="pt-delete" onClick={() => removeProjectTypePreset(preset.id)}>Delete</ClusterButton></div></header>
-                    <div className="project-type-editor-grid-v470">
-                      <div className="field"><label>Name</label><ClusterInput value={preset.label} onChange={(e) => updateProjectTypePreset(preset.id, { label: e.target.value })} /></div>
-                      <div className="field"><label>Build profile</label><ClusterNativeSelect value={preset.buildProfileKey} onChange={(e) => updateProjectTypePreset(preset.id, { buildProfileKey: e.target.value })}>{availableBuildProfiles.some((profile) => profile.key === preset.buildProfileKey) ? availableBuildProfiles.map((profile) => <option key={profile.key} value={profile.key}>{profile.label}</option>) : [<option key={preset.buildProfileKey} value={preset.buildProfileKey}>{preset.buildProfileKey} (legacy selection)</option>, ...availableBuildProfiles.map((profile) => <option key={profile.key} value={profile.key}>{profile.label}</option>)]}</ClusterNativeSelect></div>
-                      <div className="field span-2"><label>Description</label><ClusterInput value={preset.note} onChange={(e) => updateProjectTypePreset(preset.id, { note: e.target.value })} placeholder="What this project type is for" /></div>
-                      <div className="field"><label>Starter board</label><ClusterInput value={preset.starterBoardName || ""} onChange={(e) => updateProjectTypePreset(preset.id, { starterBoardName: e.target.value })} /></div>
-                      <div className="field"><label>Workflow statuses</label><ClusterInput value={csv(preset.defaultStatuses)} onChange={(e) => updateProjectTypePreset(preset.id, { defaultStatuses: fromCsv(e.target.value) })} placeholder="active, review, done" /></div>
-                      <div className="field span-2"><label>Board columns</label><ClusterInput value={csv(preset.boardColumns)} onChange={(e) => updateProjectTypePreset(preset.id, { boardColumns: fromCsv(e.target.value) })} /></div>
-                    </div>
-                    <ClusterDisclosureGroup className="project-type-advanced-v470" title="Advanced behavior" summary="Creation, delivery, metadata, approvals" contentClassName="project-type-advanced-content-v547"><div className="project-type-editor-grid-v470">
-                      <div className="field"><label>Slug</label><ClusterInput value={preset.id} disabled={preset.locked} onChange={(e) => { const nextId = slugProjectTypeId(e.target.value); updateProjectTypePreset(preset.id, { id: nextId }); setSelectedProjectTypeId(nextId); }} /></div>
-                      <div className="field"><label>Tracks</label><ClusterInput value={csv(preset.tracks)} onChange={(e) => updateProjectTypePreset(preset.id, { tracks: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Category</label><ClusterInput value={preset.category || "general"} onChange={(e) => updateProjectTypePreset(preset.id, { category: e.target.value })} /></div>
-                      <div className="field span-2"><label>Project tool availability</label>
-                        <small>One state per tool. On = shown by default, Optional = available when needed, Off = hidden for this Project Type.</small>
-                        <div className="project-type-tool-matrix-v5123">
-                          {CLUSTER_PROJECT_TOOL_IDS.filter((tool) => ["tickets", "boards", "builds", "qa", "library", "source", "viewer"].includes(tool)).map((tool) => {
-                            const state = (preset.defaultTools || []).includes(tool) ? "on" : (preset.hiddenTools || []).includes(tool) ? "off" : "optional";
-                            return <label key={tool} className="project-type-tool-row-v5123"><span>{CLUSTER_PROJECT_TOOL_MANIFEST[tool].label}</span><ClusterNativeSelect aria-label={`${CLUSTER_PROJECT_TOOL_MANIFEST[tool].label} availability`} value={state} onChange={(event) => updateProjectTypePreset(preset.id, setClusterProjectToolState(preset, tool, event.target.value as "on" | "optional" | "off"))}><option value="on">On</option><option value="optional">Optional</option><option value="off">Off</option></ClusterNativeSelect></label>;
-                          })}
-                        </div>
-                      </div>
-                      <div className="field"><label>Production hierarchy</label><ClusterTextarea value={csv(preset.productionHierarchy)} onChange={(e) => updateProjectTypePreset(preset.id, { productionHierarchy: fromCsv(e.target.value) })} placeholder="sequence, scene, shot, take" /></div>
-                      <div className="field"><label>Delivery stages</label><ClusterTextarea value={csv(preset.deliveryStages)} onChange={(e) => updateProjectTypePreset(preset.id, { deliveryStages: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Review stages</label><ClusterTextarea value={csv(preset.reviewStages)} onChange={(e) => updateProjectTypePreset(preset.id, { reviewStages: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Production templates</label><ClusterTextarea value={csv(preset.productionTemplates)} onChange={(e) => updateProjectTypePreset(preset.id, { productionTemplates: fromCsv(e.target.value) })} placeholder="YouTube Video, Commercial, Short Film" /></div>
-                      <div className="field"><label>Stage ownership</label><ClusterTextarea value={ownershipCsv(preset.stageOwnership)} onChange={(e) => updateProjectTypePreset(preset.id, { stageOwnership: ownershipFromCsv(e.target.value) })} placeholder="edit=editorial|producer, review=producer|director" /></div><div className="field"><label>Required delivery gates</label><ClusterTextarea value={csv(preset.deliveryGatePolicy?.requiredGateIds)} onChange={(e) => updateProjectTypePreset(preset.id, { deliveryGatePolicy: { requiredGateIds: fromCsv(e.target.value), optionalGateIds: preset.deliveryGatePolicy?.optionalGateIds || [], channels: preset.deliveryGatePolicy?.channels || ["internal", "release"] } })} placeholder="qa_pass, build_approval, reviewer_approval" /></div><div className="field"><label>Advisory delivery gates</label><ClusterTextarea value={csv(preset.deliveryGatePolicy?.optionalGateIds)} onChange={(e) => updateProjectTypePreset(preset.id, { deliveryGatePolicy: { requiredGateIds: preset.deliveryGatePolicy?.requiredGateIds || [], optionalGateIds: fromCsv(e.target.value), channels: preset.deliveryGatePolicy?.channels || ["internal", "release"] } })} placeholder="release_notes, delivery_schedule" /></div>
-                      <div className="field span-2"><label>Specialized workspace entities</label><ClusterTextarea value={workspaceEntitiesCsv(preset.workspaceEntities)} onChange={(e) => updateProjectTypePreset(preset.id, { workspaceEntities: workspaceEntitiesFromCsv(e.target.value) })} placeholder="feature=Feature|Features|deliverable|backlog>ready>in_progress>done|backlog|development" /><small>entity=Label|Plural|base kind|status&gt;status|default status|stage. Up to 16 entities.</small></div>
-                      <div className="field span-2"><label>Terminology overrides</label><ClusterTextarea value={terminologyCsv(preset.terminology)} onChange={(e) => updateProjectTypePreset(preset.id, { terminology: terminologyFromCsv(e.target.value) })} placeholder="video=Production Review, builds=Exports" /></div>
-                      <div className="field"><label>Create fields</label><ClusterTextarea value={csv(preset.createFields || DEFAULT_CREATE_PROJECT_FIELDS)} onChange={(e) => updateProjectTypePreset(preset.id, { createFields: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Required fields</label><ClusterTextarea value={csv(preset.requiredFields)} onChange={(e) => updateProjectTypePreset(preset.id, { requiredFields: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Build fields</label><ClusterTextarea value={csv(preset.buildFields || DEFAULT_CREATE_BUILD_FIELDS)} onChange={(e) => updateProjectTypePreset(preset.id, { buildFields: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>QA fields</label><ClusterTextarea value={csv(preset.qaFields)} onChange={(e) => updateProjectTypePreset(preset.id, { qaFields: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Release fields</label><ClusterTextarea value={csv(preset.releaseFields)} onChange={(e) => updateProjectTypePreset(preset.id, { releaseFields: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Metadata fields</label><ClusterTextarea value={csv(preset.metadataFields)} onChange={(e) => updateProjectTypePreset(preset.id, { metadataFields: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Task templates</label><ClusterTextarea value={csv(preset.taskTemplates)} onChange={(e) => updateProjectTypePreset(preset.id, { taskTemplates: fromCsv(e.target.value) })} /></div>
-                      <div className="field"><label>Timeline template</label><ClusterTextarea value={preset.timelineTemplate || ""} onChange={(e) => updateProjectTypePreset(preset.id, { timelineTemplate: e.target.value })} /></div>
-                      <div className="field span-2"><label>Approval roles</label><div className="role-toggle-grid-v172">{enabledStudioRoles.map((role) => <label key={`${preset.id}-approval-${role.id}`} className="role-toggle-v172"><ClusterInput type="checkbox" checked={(preset.approvalRoles || DEFAULT_ROLE_APPROVAL_ROLES).map(normalizeRoleId).includes(role.id)} onChange={(e) => { const current = (preset.approvalRoles || DEFAULT_ROLE_APPROVAL_ROLES).map(normalizeRoleId); updateProjectTypePreset(preset.id, { approvalRoles: e.target.checked ? unique([...current, role.id]) : current.filter((item) => item !== role.id) }); }} /><span>{role.label}</span></label>)}</div></div>
-                    </div></ClusterDisclosureGroup>
-                  </section>;
-                })() : <ClusterEmptyState kind="first-use" title="No project types configured" description="Add a project type to define its workflow, defaults, and production surfaces." />}
-              </div>
-            </div>
-          )}
+          {section === "projectTypes" && <ProjectTypesSettings buildProfiles={availableBuildProfiles} technologies={settings.studioEnabledProductionProfileIds || []} onTechnologies={(ids) => patch("studioEnabledProductionProfileIds", ids)} onChange={projectTypesChanged} />}
 
         </div>
       </div>

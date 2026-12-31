@@ -170,7 +170,7 @@ function ChannelAnalytics({ analytics, canEdit, canManage, live, report, project
     {shown === "overview" ? <ChannelOverview analytics={analytics} report={data} live={live} onOpen={show} onTab={setTab}>{data ? <DiscoveryPanels report={data} /> : waiting}</ChannelOverview>
     : shown === "content" ? <>
       {canManage && !channel.canWrite ? <ReconnectToEdit what="Editing and uploading" /> : null}
-      <ProductionPlans channelId={channel.id} canEdit={canEdit} canManage={canManage} quiet />
+      <ProductionPlans channelId={channel.id} canEdit={canEdit} quiet />
       <VideoLibrary videos={analytics.videos} live={live} projects={projects} onLinkProject={onLinkProject} onOpen={(video) => show(video.videoId)} onUpload={canManage && channel.canWrite ? () => setUploading(true) : undefined} />
       {data ? <ContentPanels report={data} /> : waiting}
     </>

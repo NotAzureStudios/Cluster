@@ -1,5 +1,5 @@
 import { scanById } from "../../core/batched-scan.js";
-import { resolveClusterProjectType, type ClusterProjectTypeDefinition } from "@cluster/shared";
+import { clusterProjectGatePolicy, resolveClusterProjectType, type ClusterProjectTypeDefinition } from "@cluster/shared";
 import { createProjectDeliveryLifecycleService } from "./project-delivery-lifecycle-service.js";
 import type { ProjectReadModelRuntime } from "../../core/project-read-model-runtime.js";
 
@@ -30,7 +30,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
 
   async function loadPipelineSnapshot(project: any) {
     const definition = await projectType(project);
-    const stages = (definition.deliveryStages || []).slice(0, 16);
+    const stages = definition.steps.map((step) => step.key);
     const [records, relationships, scheduleBlocks, deliveryLifecycle] = await Promise.all([
       prisma.projectControlRecord.findMany({ where: { projectId: project.id, archived: false, category: { startsWith: "delivery-pipeline:" } }, orderBy: [{ sortOrder: "asc" }, { updatedAt: "asc" }], take: 100 }),
       prisma.projectRelationship.findMany({ where: { AND: [{ relationship: { in: ["blocks", "depends_on", "blocked_by"] } }, { OR: [{ projectId: project.id }, { sourceType: "project", sourceId: project.id }, { targetType: "project", targetId: project.id }] }] }, take: 1000 }),
@@ -61,7 +61,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
       const dueAt = record?.dueDate ? new Date(record.dueDate) : expectedFinish;
       const slipDays = record && !closed(record.status) && dueAt.getTime() < now ? Math.ceil((now - dueAt.getTime()) / DAY) : 0;
       const schedule = scheduleBlocks.filter((block: any) => String(block.title || "").toLowerCase().includes(stage.replaceAll("_", " ").toLowerCase()));
-      const ownerDepartments = definition.stageOwnership?.[stage] || [];
+      const ownerDepartments = [] as string[];
       const normalizedStage = stage.replaceAll("_", "-").toLowerCase();
       const lifecycleStage = (deliveryLifecycle?.stages || []).find((item: any) => normalizedStage.includes(String(item.id || "").replaceAll("_", "-").toLowerCase()) || String(item.id || "").replaceAll("_", "-").toLowerCase().includes(normalizedStage));
       const schedulerSuggestion = !schedule.length && record?.ownerId ? { ownerId: record.ownerId, startsAt: (record.startDate || expectedStart).toISOString?.() || record.startDate || expectedStart.toISOString(), endsAt: (record.dueDate || expectedFinish).toISOString?.() || record.dueDate || expectedFinish.toISOString(), reason: `No Scheduler block is mapped for ${humanize(stage)}.` } : null;
@@ -98,7 +98,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
       dependencyDelayDays ? `Cross-project prerequisites push the forecast start by ${dependencyDelayDays} day${dependencyDelayDays === 1 ? "" : "s"}; latest constraint is ${latestConstraint?.name || "another project"}.` : prerequisiteProjects.length ? `${prerequisiteProjects.length} cross-project prerequisite${prerequisiteProjects.length === 1 ? " is" : "s are"} visible without moving the current forecast start.` : "No cross-project prerequisite currently constrains the forecast start.",
     ];
     const deliveryGates = (deliveryLifecycle?.readiness?.gates || []).slice(0, 24).map((gate: any) => ({ id: gate.id, label: gate.label, required: Boolean(gate.required), state: gate.state, passed: Boolean(gate.passed), detail: gate.detail }));
-    const projectTypeGatePolicy = definition.deliveryGatePolicy || { requiredGateIds: [], optionalGateIds: [], channels: [] };
+    const projectTypeGatePolicy = clusterProjectGatePolicy(definition) || { requiredGateIds: [], optionalGateIds: [], channels: [] };
     const activeGatePolicy = deliveryLifecycle?.readiness?.policy || null;
     const schedulerSuggestions = rows.filter((row: any) => row.schedulerSuggestion).map((row: any) => ({ stage: row.stage, label: row.label, ...row.schedulerSuggestion }));
     return { typeId: definition.id, typeLabel: definition.label, configured, stageCount: stages.length, overdue: overdue.length, blocked: blocked.length, linkedDependencies: linked, confidence, dependencyDelayDays, dependencyConstraints, forecastReasons, deliveryReady: Boolean(deliveryLifecycle?.releaseReady), deliveryRecommendedAction: deliveryLifecycle?.recommendedAction || null, deliveryGates, projectTypeGatePolicy, activeGatePolicy, schedulerSuggestions, stages: rows };
@@ -115,7 +115,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
 
   async function ensurePipeline(project: any, actorId?: string | null) {
     const definition = await projectType(project);
-    const stages = (definition.deliveryStages || []).slice(0, 16);
+    const stages = definition.steps.map((step) => step.key);
     if (!stages.length) return { created: 0, linked: 0, stages: [] };
     const existing = await prisma.projectControlRecord.findMany({ where: { projectId: project.id, archived: false, category: { startsWith: "delivery-pipeline:" } }, take: 100 });
     const byStage = new Map(existing.map((record: any) => [String(parseJson(record.payload).pipelineStage || String(record.category || "").slice("delivery-pipeline:".length)), record]));
@@ -143,7 +143,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
           dueDate: stageDue,
           progress: 0,
           sortOrder: index * 100,
-          payload: JSON.stringify({ pipelineStage: stage, projectTypeId: definition.id, expectedOwnerDepartments: definition.stageOwnership?.[stage] || [], generatedBy: "project-intelligence-c2", generatedByUserId: actorId || null }),
+          payload: JSON.stringify({ pipelineStage: stage, projectTypeId: definition.id, expectedOwnerDepartments: [] as string[], generatedBy: "project-intelligence-c2", generatedByUserId: actorId || null }),
         } });
         byStage.set(stage, record);
         created += 1;
@@ -167,7 +167,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
 
   async function reconcilePipeline(project: any) {
     const definition = await projectType(project);
-    const stages = (definition.deliveryStages || []).slice(0, 16);
+    const stages = definition.steps.map((step) => step.key);
     const records = await prisma.projectControlRecord.findMany({ where: { projectId: project.id, archived: false, category: { startsWith: "delivery-pipeline:" } }, orderBy: [{ sortOrder: "asc" }, { updatedAt: "asc" }], take: 100 });
     const byStage = new Map(records.map((record: any) => [String(parseJson(record.payload).pipelineStage || String(record.category || "").slice("delivery-pipeline:".length)), record]));
     let activated = 0;
@@ -209,7 +209,7 @@ export function createProjectIntelligenceOperationsService(prisma: any, readSett
 
   async function applyProjectTypeGatePolicy(project: any, actorId?: string | null, channel = "release") {
     const definition = await projectType(project);
-    const policy = definition.deliveryGatePolicy;
+    const policy = clusterProjectGatePolicy(definition);
     if (!policy || (!policy.requiredGateIds.length && !policy.optionalGateIds.length)) return { applied: false, reason: "This Project Type has no delivery-gate policy." };
     const normalizedChannel = String(channel || "release").trim().toLowerCase().slice(0, 40) || "release";
     if (policy.channels?.length && !policy.channels.includes(normalizedChannel)) return { applied: false, reason: `The ${definition.label} policy does not define the ${normalizedChannel} channel.` };

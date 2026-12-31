@@ -1,15 +1,12 @@
 /** The ONLY non-secret settings accepted from a first-run .clusterconfig bundle. */
 export const CLUSTER_CONFIG_FIELDS = [
-  "studioName", "studioTimezone", "defaultCreateStarterBoard",
-  "defaultCreateStarterWhiteboard", "defaultCreateStarterLibrary",
+  "studioName", "studioTimezone", "calendarWeekStartsMonday",
 ] as const;
 export type ClusterConfigField = typeof CLUSTER_CONFIG_FIELDS[number];
 export type SafeStudioConfig = Partial<{
   studioName: string;
   studioTimezone: string;
-  defaultCreateStarterBoard: boolean;
-  defaultCreateStarterWhiteboard: boolean;
-  defaultCreateStarterLibrary: boolean;
+  calendarWeekStartsMonday: boolean;
 }>;
 export type ClusterConfigBundle = {
   format: "clusterconfig";
@@ -17,9 +14,7 @@ export type ClusterConfigBundle = {
   settings: SafeStudioConfig;
 };
 const FIELDS: ReadonlySet<string> = new Set(CLUSTER_CONFIG_FIELDS);
-const BOOLEAN_FIELDS: ReadonlySet<string> = new Set([
-  "defaultCreateStarterBoard", "defaultCreateStarterWhiteboard", "defaultCreateStarterLibrary",
-]);
+const BOOLEAN_FIELDS: ReadonlySet<string> = new Set(["calendarWeekStartsMonday"]);
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

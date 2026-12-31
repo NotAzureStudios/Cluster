@@ -1,5 +1,5 @@
 import { HoursTrendPanel, WorkTrendPanel } from "../trends/TrendPanels";
-import { CLUSTER_WORKFLOW_RELATIONSHIP_META, type ClusterProjectTypeDefinition, type ClusterWorkflowRelationship } from "@cluster/shared";
+import { CLUSTER_WORKFLOW_RELATIONSHIP_META, type ClusterWorkflowRelationship } from "@cluster/shared";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { api, queryApi } from "../../core/api";
 import { useServerState } from "../../core/server-state";
@@ -40,9 +40,9 @@ type ProjectTeamMember = {
 type MilestoneProgress = { id: string; total: number; done: number };
 type ProjectAttentionItem = { id: string; label: string; detail: string; tone: "warning" | "danger"; action: () => void };
 
-export function ProjectOverviewDashboard({ project, projectType, snapshot, reviewAssetCount = 0, reviewOpenNoteCount = 0, dashboard, controlCenter, loading, setupChecklist, setupGaps, teamMembers, primaryBoard, primaryWhiteboard, onOpenBoard, onOpenWhiteboard, onOpenTimeline, onOpenTickets, onOpenTime, onOpenPlan, onOpenSection, availableSections = [], onRefresh, RelatedRecordsPanel, CustomFieldValuesPanel, VersionHistoryPanel, onRestore, children, canContribute = false, currentUserId, addableUsers = [], onAddMember, department = "", teams = [] }: {
+export function ProjectOverviewDashboard({ project, modules, snapshot, reviewAssetCount = 0, reviewOpenNoteCount = 0, dashboard, controlCenter, loading, setupChecklist, setupGaps, teamMembers, primaryBoard, primaryWhiteboard, onOpenBoard, onOpenWhiteboard, onOpenTimeline, onOpenTickets, onOpenTime, onOpenPlan, onOpenSection, availableSections = [], onRefresh, RelatedRecordsPanel, CustomFieldValuesPanel, VersionHistoryPanel, onRestore, children, canContribute = false, currentUserId, addableUsers = [], onAddMember, department = "", teams = [] }: {
   project: Project;
-  projectType: ClusterProjectTypeDefinition;
+  modules: readonly string[];
   snapshot: ProjectSnapshot | null;
   reviewAssetCount?: number;
   reviewOpenNoteCount?: number;
@@ -99,12 +99,9 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
       onRefresh();
     } finally { setMilestoneBusy(false); }
   }
-  const projectToolSet = new Set([...(projectType.defaultTools || []), ...(projectType.optionalTools || [])]);
-  const hiddenToolSet = new Set(projectType.hiddenTools || []);
-  const isVideoType = projectType.category === "video" || projectType.id === "video";
-  const supportsBuilds = !isVideoType && projectToolSet.has("builds") && !hiddenToolSet.has("builds");
-  const supportsQa = projectToolSet.has("qa") && !hiddenToolSet.has("qa");
-  const supportsReview = (projectToolSet.has("viewer") || isVideoType) && !hiddenToolSet.has("viewer");
+  const supportsBuilds = modules.includes("builds");
+  const supportsQa = modules.includes("qa");
+  const supportsReview = modules.includes("viewer");
   const progress = dashboard?.progress || 0;
   const readiness = snapshot?.readiness.score ?? (setupChecklist.length ? Math.round((setupChecklist.filter((item) => item.done).length / setupChecklist.length) * 100) : 0);
   const fallbackSchedule = projectScheduleMeta(project, project.archived ? "archived" : String(project.status || "active"));
@@ -150,7 +147,7 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
     { key: "blocked", label: "Blocked", value: blockedTotal, sub: overdueWork ? `${overdueWork} overdue` : undefined, tone: blockedTotal ? "danger" : overdueWork ? "warning" : "good", viz: "dot", onSelect: onOpenTickets },
     ...(supportsReview ? [{ key: "review", label: "Open notes", value: reviewOpenNoteCount, tone: reviewOpenNoteCount ? "warning" as const : "good" as const, viz: "dot" as const, onSelect: () => onOpenSection("viewer") }] : []),
     ...(supportsBuilds ? [{ key: "builds", label: "Builds", value: dashboard?.workflow.builds.total || 0, sub: buildFailures ? `${buildFailures} failed` : delivery?.published ? "Published" : delivery?.ready ? "Ready" : undefined, tone: buildFailures || delivery?.blocked || delivery?.activeHold ? "danger" as const : delivery?.ready || delivery?.published ? "good" as const : "neutral" as const, viz: "dot" as const, onSelect: () => onOpenSection("builds") }] : []),
-    ...(supportsQa ? [{ key: "qa", label: projectType.terminology?.qa || "QA", value: qaTotal, sub: qaAttention ? `${qaAttention} flagged` : undefined, tone: qaAttention ? "danger" as const : qaTotal ? "good" as const : "neutral" as const, viz: "dot" as const, onSelect: () => onOpenSection("qa") }] : []),
+    ...(supportsQa ? [{ key: "qa", label: "QA", value: qaTotal, sub: qaAttention ? `${qaAttention} flagged` : undefined, tone: qaAttention ? "danger" as const : qaTotal ? "good" as const : "neutral" as const, viz: "dot" as const, onSelect: () => onOpenSection("qa") }] : []),
     { key: "time", label: "Logged", value: durationLabel(dashboard?.time.loggedMinutes || 0), tone: "neutral", viz: "icon", icon: "clock", onSelect: onOpenTime },
   ];
 
@@ -231,7 +228,7 @@ export function ProjectOverviewDashboard({ project, projectType, snapshot, revie
         </div>
         <div className="pv-col">
         <WorkTrendPanel projectId={project.id} />
-        <ProjectYouTubeCard projectId={project.id} isVideo={isVideoType} />
+        {modules.includes("channel") ? <ProjectYouTubeCard projectId={project.id} /> : null}
         <HoursTrendPanel projectId={project.id} quiet />
         <section className="pv-card">
           <header><h3>Activity</h3>{newActivity ? <span className="pv-count pv-count--new">{newActivity} new</span> : null}{attentionItems.length ? null : <ClusterIconButton size="compact" className="pv-refresh" label={loading ? "Refreshing" : "Refresh"} disabled={loading} onClick={onRefresh}><ClusterIcon name="refresh" /></ClusterIconButton>}</header>

@@ -160,11 +160,7 @@ export type SettingPayload = Record<string, unknown> & PacketsSettingsPayload & 
   defaultProjectStatus?: string;
   defaultProjectSource?: string;
   defaultProjectVisibility?: string;
-  defaultCreateStarterBoard?: boolean;
-  defaultCreateStarterWhiteboard?: boolean;
-  defaultCreateStarterLibrary?: boolean;
   defaultBuildProfileKey?: string;
-  defaultProjectBoardNameMode?: string;
   timelineEnabled?: boolean;
   timelineDefaultView?: string;
   timelineIncludeCalendar?: boolean;

@@ -406,9 +406,6 @@
 .yt__barend .cluster-icon-svg, .yt__pick .cluster-icon-svg, .yt-steps i .cluster-icon-svg { color: inherit !important; }
 .yt__panel > header > strong { font-size: 14px; font-weight: 600; }
 .yt__panel > p.muted { margin: 0; font-size: 13px; }
-.yt-stepedit { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.yt-stepedit li { display: flex; align-items: center; gap: 4px; }
-.yt-stepedit li > input { flex: 1; min-width: 0; }
 @media (max-width: 1000px) {
   .yt__hero, .yt__studio { grid-template-columns: minmax(0, 1fr); }
   .yt__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

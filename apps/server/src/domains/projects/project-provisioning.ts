@@ -5,12 +5,13 @@ import {
   CLUSTER_PROJECT_STATUSES,
   normalizeClusterProjectTypeId,
   resolveClusterProductionProfile,
+  clusterProjectGatePolicy,
   type ClusterProjectTypeDefinition,
 } from "@cluster/shared";
 import { projectSourceControlPlan, provisionClusterManagedProjectRepository, type ClusterManagedGitRuntime } from "./project-source-provisioning.js";
 import { projectStorageDirectory, type ClusterDataLayout } from "../../core/data-layout.js";
 import type { DurableJobWorker } from "../jobs/job-worker.js";
-import { projectTypeTemplateSeeds } from "./project-type-workspace-routes.js";
+import { applyTypeStart } from "./project-type-start.js";
 
 export const projectProvisioningRequestSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -39,32 +40,45 @@ export const projectProvisioningRequestSchema = z.object({
   departmentIds: z.array(z.string().trim().min(1)).max(20).default([]),
   // Preset teams the crew starts with.
   teamIds: z.array(z.string().trim().min(1)).max(30).default([]),
-  createDefaultBoard: z.boolean().default(true),
-  boardName: z.string().trim().max(120).default("Main Board"),
-  createWhiteboard: z.boolean().default(false),
+  // Left out, the project type decides.
+  createDefaultBoard: z.boolean().optional(),
+  boardName: z.string().trim().max(120).optional(),
+  createWhiteboard: z.boolean().optional(),
   whiteboardName: z.string().trim().max(120).optional().nullable(),
   whiteboardDescription: z.string().max(4000).optional().nullable(),
   whiteboardCanvasWidth: z.number().int().min(600).max(4000).default(1800),
   whiteboardCanvasHeight: z.number().int().min(400).max(2400).default(950),
-  createLibraryFolder: z.boolean().default(true),
+  createLibraryFolder: z.boolean().optional(),
   libraryFolderName: z.string().trim().max(200).optional().nullable(),
   libraryFolderDescription: z.string().max(4000).optional().nullable(),
-  projectTypeTemplate: z.string().trim().max(120).optional().nullable(),
   sourceControl: z.enum(["auto", "enabled", "disabled"]).default("auto"),
   sourceRepositoryId: z.string().trim().min(1).max(200).optional().nullable(),
   sourceDefaultBranch: z.string().trim().min(1).max(200).optional().nullable(),
   sourceRequireQa: z.boolean().default(false),
   sourceRequireBuild: z.boolean().default(false),
   provisioningKey: z.string().trim().min(8).max(160),
+  seriesId: z.string().trim().min(1).max(200).optional().nullable(),
   // "Copy setup from" another project. The route fills the copied* fields
   // from the source project; client values for them are discarded.
   copyFromProjectId: z.string().trim().min(1).max(200).optional().nullable(),
   copiedBoardColumns: z.array(z.object({ title: z.string().max(120), isDone: z.boolean() })).max(40).optional(),
+  copiedSetup: z.string().max(20_000).optional(),
   copiedFolderNames: z.array(z.string().max(200)).max(60).optional(),
   copiedPinnedLinks: z.array(z.object({ label: z.string().max(60), url: z.string().max(2000) })).max(12).optional(),
 });
 
-export type ProjectProvisioningRequest = z.infer<typeof projectProvisioningRequestSchema>;
+type ProvisioningInput = z.infer<typeof projectProvisioningRequestSchema>;
+export type ProjectProvisioningRequest = ProvisioningInput & ReturnType<typeof projectStartChoices>;
+
+/** What a new project is made with: whatever the request says, and the type's own answer for the rest. */
+export function projectStartChoices(request: { createDefaultBoard?: boolean; boardName?: string | null; createWhiteboard?: boolean; createLibraryFolder?: boolean }, type: ClusterProjectTypeDefinition) {
+  return {
+    createDefaultBoard: request.createDefaultBoard ?? type.modules.includes("boards"),
+    boardName: request.boardName?.trim() || type.starterBoardName || "Main Board",
+    createWhiteboard: request.createWhiteboard ?? type.starterWhiteboard,
+    createLibraryFolder: request.createLibraryFolder ?? true,
+  };
+}
 
 type ProvisioningPayload = {
   actorId: string;
@@ -74,16 +88,15 @@ type ProvisioningPayload = {
 };
 
 function unique(values: string[]) { return Array.from(new Set(values.map((value) => String(value || "").trim()).filter(Boolean))); }
-function completeStatus(status: string) { return ["done", "complete", "completed", "resolved", "approved", "released", "delivered", "retired", "rejected"].includes(status.toLowerCase()); }
 
 export function buildProjectProvisioningPreview(input: ProjectProvisioningRequest, definition: ClusterProjectTypeDefinition) {
   const projectType = normalizeClusterProjectTypeId(input.projectType);
   const profile = resolveClusterProductionProfile(input.productionProfile || "generic", definition);
   const sourcePlan = projectSourceControlPlan(definition, profile.id, input.sourceControl);
   return {
-    project: { name: input.name, externalName: input.externalName || null, codename: input.codename || null, aliases: unique(input.aliases), projectType, productionProfile: profile.id, blueprintKey: input.blueprintKey || input.projectTypeTemplate || null, workspacePresetKey: input.workspacePresetKey },
+    project: { name: input.name, externalName: input.externalName || null, codename: input.codename || null, aliases: unique(input.aliases), projectType, productionProfile: profile.id, blueprintKey: input.blueprintKey || null, workspacePresetKey: input.workspacePresetKey },
     membership: { leadId: input.leadId, members: unique([input.leadId, ...input.memberIds]).length, departments: input.departmentIds.length, teams: input.teamIds.length },
-    sourceControl: { requested: input.sourceControl, capability: sourcePlan.capabilities.sourceControl, required: sourcePlan.required, shouldProvision: sourcePlan.shouldProvision, defaults: sourcePlan.defaults, selectedRepositoryId: input.sourceRepositoryId || null },
+    sourceControl: { requested: input.sourceControl, capability: sourcePlan.capability, required: sourcePlan.required, shouldProvision: sourcePlan.shouldProvision, defaults: sourcePlan.defaults, selectedRepositoryId: input.sourceRepositoryId || null },
     steps: [
       { id: "project", label: "Project record", action: "create-or-resume", required: true },
       { id: "membership", label: "People & access", action: "normalize-memberships", required: true },
@@ -91,10 +104,10 @@ export function buildProjectProvisioningPreview(input: ProjectProvisioningReques
       { id: "whiteboard", label: "Working space", action: input.createWhiteboard ? "provision" : "skip", required: false },
       { id: "library", label: "Project Library", action: input.createLibraryFolder ? "provision" : "skip", required: false },
       { id: "source", label: "Source Control", action: input.sourceRepositoryId ? "bind-repository" : sourcePlan.shouldProvision ? "provision-cluster-repository" : "skip", required: sourcePlan.required },
-      { id: "blueprint", label: "Blueprint content", action: input.projectTypeTemplate || input.blueprintKey ? "apply-idempotently" : "skip", required: false },
+      { id: "start", label: "Folders and starting items", action: "apply-idempotently", required: false },
       { id: "production", label: "Builds / QA production context", action: profile.id === "generic" ? "generic-ready" : `profile:${profile.id}`, required: false },
       { id: "dashboard", label: "Dashboard preset", action: `workspace:${input.workspacePresetKey}`, required: false },
-      { id: "automation", label: "Automation hooks", action: input.projectTypeTemplate || input.blueprintKey ? "blueprint-defined" : "not-configured", required: false },
+      { id: "automation", label: "Automation hooks", action: "not-configured", required: false },
     ],
     boardColumns: definition.boardColumns,
     productionTracks: unique([...(definition.tracks || []), ...(profile.tracks || [])]),
@@ -163,9 +176,11 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
           color: request.color || null,
           healthNote: request.healthNote || null,
           pinnedLinks: JSON.stringify(request.copiedPinnedLinks || []),
+          setup: request.copiedSetup || "{}",
+          seriesId: request.seriesId || null,
           projectType,
           productionProfile: profile.id,
-          blueprintKey: request.blueprintKey || request.projectTypeTemplate || null,
+          blueprintKey: request.blueprintKey || null,
           workspacePresetKey: request.workspacePresetKey,
           provisioningKey: request.provisioningKey,
           status: request.status,
@@ -244,7 +259,7 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
 
     await throwIfCancelled();
     await updateProgress(68, request.sourceRepositoryId ? "Binding selected Source repository" : sourcePlan.shouldProvision ? "Provisioning Cluster Source Control" : "Source Control not required");
-    let sourceOutcome: Record<string, unknown> = { state: "skipped", bindingId: null, repositoryId: null, hostingMode: null, defaultBranch: sourcePlan.defaults.defaultBranch, lfs: sourcePlan.defaults.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, requestedRepositoryId: request.sourceRepositoryId || null, mode: request.sourceControl, capability: sourcePlan.capabilities.sourceControl, required: sourcePlan.required, reason: "Project capabilities do not require Source Control by default." };
+    let sourceOutcome: Record<string, unknown> = { state: "skipped", bindingId: null, repositoryId: null, hostingMode: null, defaultBranch: sourcePlan.defaults.defaultBranch, lfs: sourcePlan.defaults.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, requestedRepositoryId: request.sourceRepositoryId || null, mode: request.sourceControl, capability: sourcePlan.capability, required: sourcePlan.required, reason: "Project capabilities do not require Source Control by default." };
     if (request.sourceRepositoryId) {
       const repository = await input.prisma.sourceRepository.findFirst({ where: { id: request.sourceRepositoryId, workspaceId: parsed.workspaceId, archived: false } });
       if (!repository) throw Object.assign(new Error("The selected Source repository is unavailable in this workspace."), { code: "PROJECT_PROVISION_SOURCE_REPOSITORY_NOT_FOUND" });
@@ -253,7 +268,7 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
       await input.prisma.projectSourceBinding.updateMany({ where: { projectId: project.id, id: { not: binding.id }, isPrimary: true }, data: { isPrimary: false } });
       await input.prisma.sourceBranchPolicy.upsert({ where: { bindingId: binding.id }, create: { bindingId: binding.id, requireQa: request.sourceRequireQa, requireBuild: request.sourceRequireBuild }, update: { requireQa: request.sourceRequireQa, requireBuild: request.sourceRequireBuild } });
       const sourceState = existingBinding ? "reused" : "created";
-      sourceOutcome = { state: sourceState, bindingId: binding.id, repositoryId: repository.id, hostingMode: repository.hostingMode || (repository.connectionId ? "provider" : "cluster"), defaultBranch: binding.defaultBranch || repository.defaultBranch || sourcePlan.defaults.defaultBranch, lfs: sourcePlan.defaults.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, requestedRepositoryId: request.sourceRepositoryId, mode: request.sourceControl, capability: sourcePlan.capabilities.sourceControl, required: sourcePlan.required, reason: null };
+      sourceOutcome = { state: sourceState, bindingId: binding.id, repositoryId: repository.id, hostingMode: repository.hostingMode || (repository.connectionId ? "provider" : "cluster"), defaultBranch: binding.defaultBranch || repository.defaultBranch || sourcePlan.defaults.defaultBranch, lfs: sourcePlan.defaults.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, requestedRepositoryId: request.sourceRepositoryId, mode: request.sourceControl, capability: sourcePlan.capability, required: sourcePlan.required, reason: null };
       stepReceipts.push({ id: "source", state: sourceState, resourceId: binding.id });
     } else if (sourcePlan.shouldProvision) {
       try {
@@ -261,7 +276,7 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
         const projectDirectory = await projectStorageDirectory(input.prisma, input.dataLayout, project.id);
         const source = await provisionClusterManagedProjectRepository({ prisma: input.prisma, gitRuntime: input.gitRuntime, workspaceId: parsed.workspaceId, project, projectDirectory, definition: parsed.typeDefinition, productionProfile: profile.id, defaults: sourcePlan.defaults });
         const sourceState = source.reused ? "reused" : "created";
-        sourceOutcome = { state: sourceState, bindingId: source.binding.id, repositoryId: source.repository.id, hostingMode: "cluster", defaultBranch: source.initialized.defaultBranch, lfs: source.initialized.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, requestedRepositoryId: null, mode: request.sourceControl, capability: sourcePlan.capabilities.sourceControl, required: sourcePlan.required, reason: null };
+        sourceOutcome = { state: sourceState, bindingId: source.binding.id, repositoryId: source.repository.id, hostingMode: "cluster", defaultBranch: source.initialized.defaultBranch, lfs: source.initialized.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, requestedRepositoryId: null, mode: request.sourceControl, capability: sourcePlan.capability, required: sourcePlan.required, reason: null };
         stepReceipts.push({ id: "source", state: sourceState, resourceId: source.binding.id });
         if (!source.reused) await input.logActivity?.({ userId: parsed.actorId, projectId: project.id, type: "created", entityType: "source_repository", entityId: source.repository.id, title: "Project repository created", message: `${source.repository.name} · ${source.initialized.defaultBranch}`, metadata: { hostingMode: "cluster", lfs: source.initialized.lfs, ignoreTemplate: sourcePlan.defaults.ignoreTemplate, projectType: parsed.typeDefinition.id, productionProfile: profile.id } });
       } catch (error) {
@@ -278,30 +293,17 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
     } else stepReceipts.push({ id: "source", state: "skipped" });
 
     await throwIfCancelled();
-    await updateProgress(74, "Applying Project Blueprint");
-    const template = request.projectTypeTemplate || request.blueprintKey;
-    if (template && (parsed.typeDefinition.workspaceEntities || []).length) {
-      const available = (parsed.typeDefinition.productionTemplates || []).find((candidate: string) => candidate.toLowerCase() === template.toLowerCase());
-      if (available) {
-        for (const [index, seed] of projectTypeTemplateSeeds(parsed.typeDefinition, available).slice(0, 20).entries()) {
-          const entity = (parsed.typeDefinition.workspaceEntities || []).find((item: any) => item.id === seed.entityKind);
-          if (!entity) continue;
-          const category = `type-workspace:${parsed.typeDefinition.id}:${entity.id}`;
-          const exists = await input.prisma.projectControlRecord.findFirst({ where: { projectId: project.id, category, title: seed.title } });
-          if (exists) continue;
-          const status = seed.status && entity.statuses.includes(seed.status) ? seed.status : entity.defaultStatus;
-          await input.prisma.projectControlRecord.create({ data: { projectId: project.id, kind: entity.baseKind, title: seed.title, description: seed.description || null, status, priority: seed.priority || "medium", category, completedAt: completeStatus(status) ? new Date() : null, progress: completeStatus(status) ? 100 : 0, sortOrder: index * 100, payload: JSON.stringify({ ...(seed.payload || {}), projectTypeId: parsed.typeDefinition.id, projectTypeEntityKind: entity.id, projectTypeTemplate: available, provisionedByOperation: true }) } });
-        }
-        stepReceipts.push({ id: "blueprint", state: "ready", resourceId: project.id });
-      } else stepReceipts.push({ id: "blueprint", state: "skipped" });
-    } else stepReceipts.push({ id: "blueprint", state: "skipped" });
+    await updateProgress(74, "Adding what the project type starts with");
+    // Copying another project's setup brings that project's folders instead.
+    await applyTypeStart(input.prisma, project, request.copyFromProjectId || !request.createLibraryFolder ? { ...parsed.typeDefinition, starterFolders: [], starterWhiteboard: false } : parsed.typeDefinition, parsed.actorId);
+    stepReceipts.push({ id: "start", state: "ready", resourceId: project.id });
 
     await throwIfCancelled();
     await updateProgress(86, "Finalizing Project workspace preset and production context");
     stepReceipts.push({ id: "production", state: "ready", resourceId: project.id });
 
     const dashboardSourceKey = `project-dashboard:${project.id}`;
-    const dashboardPayload = { workspacePresetKey: request.workspacePresetKey, widgets: parsed.typeDefinition.dashboardWidgets || [], projectType, productionProfile: profile.id };
+    const dashboardPayload = { workspacePresetKey: request.workspacePresetKey, projectType, productionProfile: profile.id };
     const dashboardRecord = await input.prisma.clusterPersistenceRecord.findFirst({ where: { projectId: project.id, kind: "projectDashboardPreset", sourceKey: dashboardSourceKey, archived: false } });
     if (dashboardRecord) {
       await input.prisma.clusterPersistenceRecord.update({ where: { id: dashboardRecord.id }, data: { payload: JSON.stringify(dashboardPayload), status: "active", validationState: "valid", lastValidatedAt: new Date(), revision: { increment: 1 } } });
@@ -317,9 +319,8 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
     const automationReceipt = stepReceipts.find((step) => step.id === "automation");
     const receiptPayload = {
       provisioningKey: request.provisioningKey, workspacePresetKey: request.workspacePresetKey, projectType, productionProfile: profile.id,
-      dashboardWidgets: parsed.typeDefinition.dashboardWidgets || [],
       source: { ...sourceOutcome, state: sourceReceipt?.state || String(sourceOutcome["state"] || "skipped"), bindingId: sourceReceipt?.resourceId || sourceOutcome["bindingId"] || null },
-      productionContext: { state: "ready", buildProfileKey: parsed.typeDefinition.buildProfileKey, tracks: unique([...(parsed.typeDefinition.tracks || []), ...(profile.tracks || [])]), deliveryGatePolicy: parsed.typeDefinition.deliveryGatePolicy || null },
+      productionContext: { state: "ready", buildProfileKey: parsed.typeDefinition.buildProfileKey, tracks: unique([...(parsed.typeDefinition.tracks || []), ...(profile.tracks || [])]), deliveryGatePolicy: clusterProjectGatePolicy(parsed.typeDefinition) },
       automation: { state: automationReceipt?.state || "skipped", configuredRules: automationCount },
       accessPolicy: "project-membership", steps: stepReceipts,
     };

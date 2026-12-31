@@ -1,9 +1,10 @@
 import { projectCapsuleLayout } from "../../core/data-layout.js";
-import { clusterProjectCapabilitiesForDefinition, clusterProjectSourceControlDefaultsForDefinition, type ClusterProjectCapabilities, type ClusterProjectSourceControlDefaults, type ClusterProjectTypeDefinition } from "@cluster/shared";
+import { clusterProjectSourceControlDefaultsForDefinition, clusterProjectSourceControlMode, type ClusterProjectSourceControlDefaults, type ClusterProjectTypeDefinition } from "@cluster/shared";
 export type ProjectSourceControlCreateMode = "auto" | "enabled" | "disabled";
 export type ClusterManagedGitRuntime = { initializeManagedRepository: (input: { repositoryId: string; repositoryPath?: string | null; defaultBranch?: string; projectName?: string; lfs?: boolean; ignoreTemplate?: "generic" | "unreal" | "software" }) => Promise<{ defaultBranch: string; headRevision: string; lfs: boolean }>; deleteManagedRepository: (repositoryId: string, repositoryPath?: string | null) => Promise<void>; inspect?: (force?: boolean) => Promise<{ available: boolean; lfsAvailable: boolean; message: string }>; };
 export function projectSourceControlPlan(definition: ClusterProjectTypeDefinition, productionProfile: unknown, mode: ProjectSourceControlCreateMode = "auto") {
-  const capabilities = clusterProjectCapabilitiesForDefinition(definition, productionProfile); const defaults = clusterProjectSourceControlDefaultsForDefinition(definition, productionProfile); const required = capabilities.sourceControl === "required"; const shouldProvision = mode === "enabled" || (mode === "auto" && ["default", "required"].includes(capabilities.sourceControl)); return { capabilities, defaults, required, shouldProvision };
+  const capability = clusterProjectSourceControlMode(definition, productionProfile);
+  return { capability, defaults: clusterProjectSourceControlDefaultsForDefinition(definition, productionProfile), required: capability === "required", shouldProvision: mode === "enabled" || (mode === "auto" && capability !== "optional") };
 }
 export async function provisionClusterManagedProjectRepository(input: {
   prisma: any;

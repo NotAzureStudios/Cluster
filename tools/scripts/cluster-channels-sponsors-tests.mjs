@@ -21,7 +21,7 @@ check("every new table has a migration", () => {
 });
 
 check("routes are registered", () => {
-  assert.match(server, /registerChannelPlanRoutes\(\{ app, prisma, authorization, logActivity \}\)/);
+  assert.match(server, /registerChannelPlanRoutes\(\{ app, prisma, authorization, readSettings, logActivity/);
   assert.match(server, /registerSponsorRoutes\(\{ app, prisma, authorization, getCurrentUser, readSettings: \(\) => readSettings\(\), managers: youtubeManagers \}\)/);
 });
 
@@ -68,8 +68,8 @@ check("screens are wired", () => {
   const page = read("packages/renderer/src/features/youtube/YouTubeWorkspacePage.tsx");
   assert.match(page, /shown === "sponsors" \? <SponsorsPanel/);
   assert.match(read("packages/renderer/src/features/youtube/YouTubeInsights.tsx"), /<VariantTests videoId=\{video\.videoId\} \/>/);
-  assert.match(read("packages/renderer/src/features/youtube/YouTubeWorkTabs.tsx"), /<ProductionPlans channelId=\{channelId\} canEdit=\{canEdit\} canManage=\{canManage\} \/>/);
-  assert.match(read("packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx"), /<ProjectYouTubeCard projectId=\{project\.id\} isVideo=\{isVideoType\} \/>/);
+  assert.match(read("packages/renderer/src/features/youtube/YouTubeWorkTabs.tsx"), /<ProductionPlans channelId=\{channelId\} canEdit=\{canEdit\} \/>/);
+  assert.match(read("packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx"), /<ProjectYouTubeCard projectId=\{project\.id\} \/>/);
   const portal = read("packages/renderer/src/features/portal/ClientPortal.tsx");
   assert.match(portal, /VIEWS\.filter\(\(\[id\]\) => id !== "sponsorships" \|\| Boolean\(sponsorships\?\.length\)\)/, "only sponsor contacts see Sponsorships");
 });

@@ -46,7 +46,7 @@ export function createNotificationDetails(prisma: any) {
     const isReview = (item: (typeof items)[number]) => item.row.entityType === "review_comment";
     const isCard = (item: (typeof items)[number]) => item.metadata.cardComment === true;
 
-    const [events, comments, cardComments, reviewComments, chat, tickets, ticketMessages, approvals, avatars, videos, files, meetings, resets, incidents, onboarding, channels, sources, decided, forms] = await Promise.all([
+    const [events, comments, cardComments, reviewComments, chat, tickets, ticketMessages, approvals, avatars, videos, files, meetings, resets, incidents, onboarding, channels, sources, decided, forms, projectReviews] = await Promise.all([
       byId("activityEvent", items.map((item) => item.row.activityEventId), { id: true, userId: true }),
       byId("entityComment", commentsIn((item) => !isReview(item) && !isCard(item))),
       byId("cardComment", commentsIn(isCard)),
@@ -66,6 +66,7 @@ export function createNotificationDetails(prisma: any) {
       byId("sourceReview", of("source_review").map((item) => item.row.entityId), { id: true, status: true, projectId: true, createdById: true }),
       prisma.sourceReviewDecision.findMany({ where: { userId, reviewId: { in: unique(of("source_review").map((item) => item.row.entityId)) } }, select: { reviewId: true, updatedAt: true } }).then((found: any[]) => new Map<string, Date>(found.map((row) => [row.reviewId, new Date(row.updatedAt)]))),
       prisma.studioFormSubmission.findMany({ where: { userId, formId: { in: unique(of("studio_form").map((item) => item.row.entityId)) } }, select: { formId: true, submittedAt: true }, orderBy: { submittedAt: "asc" } }).then((found: any[]) => new Map<string, Date>(found.map((row) => [row.formId, new Date(row.submittedAt)]))),
+      prisma.projectReview.findMany({ where: { id: { in: unique(of("project_review").map((item) => item.row.entityId)) } }, select: { id: true, status: true, note: true, approverIds: true, decisions: { where: { userId }, select: { id: true } } } }).then((found: any[]) => new Map<string, any>(found.map((row) => [row.id, row]))),
     ]);
     const keyed = new Map<string, Map<string, any>>();
     for (const kind of unique(items.map((item) => item.keyed?.kind))) keyed.set(kind, await byId(KEYED[kind].model, items.filter((item) => item.keyed?.kind === kind).map((item) => item.keyed!.id)));
@@ -134,6 +135,15 @@ export function createNotificationDetails(prisma: any) {
           const path = `/api/library/${id(file.id)}/review`;
           actions.push({ id: "approve", label: "Approve", tone: "primary", method: "PATCH", path, body: { state: "approved", expectedRevision: file.revision }, finishes: true },
             { id: "changes", label: "Ask for changes", method: "PATCH", path, body: { state: "changes-requested", expectedRevision: file.revision }, input: { field: "note", placeholder: "What should change?" }, finishes: true });
+        }
+      } else if (row.entityType === "project_review" && open) {
+        const review = projectReviews.get(String(row.entityId));
+        quote = short(review?.note);
+        if (review?.status !== "waiting" || review.decisions.length) settled = true;
+        else {
+          const path = `/api/project-reviews/${id(review.id)}/decision`;
+          actions.push({ id: "approve", label: "Approve", tone: "primary", method: "POST", path, body: { decision: "approved" }, finishes: true },
+            { id: "changes", label: "Ask for changes", method: "POST", path, body: { decision: "changes" }, input: { field: "note", placeholder: "What should change?" }, finishes: true });
         }
       } else if (row.entityType === "source_review" && open) {
         const review = sources.get(String(row.entityId));

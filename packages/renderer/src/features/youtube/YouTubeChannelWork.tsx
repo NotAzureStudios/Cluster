@@ -7,7 +7,7 @@ import { ClusterSegmentedControl } from "../../components/ClusterSegmentedContro
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
-import { StepsEditor, VideoTimeline, type Timeline } from "./YouTubeTimeline";
+import { VideoTimeline, type Timeline } from "./YouTubeTimeline";
 
 const shortDate = (value: string | null | undefined, withYear = false) => value ? new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}) }) : "";
 const todayInput = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
@@ -88,11 +88,10 @@ type Plan = { projectId: string; name: string; color: string | null; status: str
   checklist: { done: number; total: number }; clips: { total: number; published: number }; videos: Array<{ videoId: string; title: string; thumbnailUrl: string | null; views: number }>; sponsors: string[] };
 
 /** Video projects on the channel as timelines, soonest first, and on the Planner what's just gone out. */
-export function ProductionPlans({ channelId, canEdit, canManage, quiet = false }: { channelId: string; canEdit: boolean; canManage: boolean; quiet?: boolean }) {
-  const [data, setData] = useState<{ plans: Plan[]; steps: Array<{ key: string; label: string }> } | null>(null);
-  const [editing, setEditing] = useState(false);
+export function ProductionPlans({ channelId, canEdit, quiet = false }: { channelId: string; canEdit: boolean; quiet?: boolean }) {
+  const [data, setData] = useState<{ plans: Plan[] } | null>(null);
   const [error, setError] = useState("");
-  const load = useCallback(() => api<{ plans: Plan[]; steps: Array<{ key: string; label: string }> }>(`/api/youtube/channels/${channelId}/plans`).then(setData).catch(() => setData({ plans: [], steps: [] })), [channelId]);
+  const load = useCallback(() => api<{ plans: Plan[] }>(`/api/youtube/channels/${channelId}/plans`).then(setData).catch(() => setData({ plans: [] })), [channelId]);
   useEffect(() => { void load(); }, [load]);
   if (!data) return null;
   const coming = data.plans.filter((plan) => !plan.published);
@@ -108,7 +107,7 @@ export function ProductionPlans({ channelId, canEdit, canManage, quiet = false }
     await load();
   }
   return <section className="yt__panel yt__plans">
-    <header><strong>In production <span className="muted">{coming.length}</span></strong>{canManage ? <ClusterButton size="compact" variant="quiet" onClick={() => setEditing(true)}>Edit steps</ClusterButton> : null}</header>
+    <header><strong>In production <span className="muted">{coming.length}</span></strong></header>
     {error ? <p className="yt__error" role="alert">{error}</p> : null}
     {!coming.length ? <p className="muted">No video projects yet. Open a project and add it to the channel.</p>
       : <ul className="yt__production">{coming.map((plan) => {
@@ -127,7 +126,6 @@ export function ProductionPlans({ channelId, canEdit, canManage, quiet = false }
       <span><strong>{plan.name}</strong><small>{plan.clips.total ? `${plan.clips.published}/${plan.clips.total} Shorts out` : "No Shorts"}</small></span>
       <b>{compact(plan.videos.reduce((sum, video) => sum + video.views, 0))} views</b>
     </button></li>)}</ul></> : null}
-    {editing ? <StepsEditor steps={data.steps} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} /> : null}
   </section>;
 }
 

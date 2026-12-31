@@ -52,7 +52,7 @@ await check('Owner recovery cannot be skipped, studio timezone can', () => {
   assert.equal(JSON.stringify(cleaned), JSON.stringify(['studio-timezone']));
 });
 await check('selective configurations only contain explicitly chosen safe keys', () => {
-  const exported = config.exportSafeStudioConfiguration({ studioName: 'Studio', studioTimezone: 'UTC', defaultCreateStarterBoard: false, discordBotToken: 'DONTEXPORT' });
+  const exported = config.exportSafeStudioConfiguration({ studioName: 'Studio', studioTimezone: 'UTC', calendarWeekStartsMonday: false, discordBotToken: 'DONTEXPORT' });
   const narrowed = { ...exported, settings: { studioName: exported.settings.studioName } };
   const changes = config.planSafeStudioConfiguration(narrowed, { studioName:'Old', studioTimezone:'America/New_York' });
   assert.equal(changes.changes.length, 1);

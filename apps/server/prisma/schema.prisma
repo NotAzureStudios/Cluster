@@ -534,6 +534,7 @@ model Workspace {
 
   members  WorkspaceMember[]
   accountInvitations StudioAccountInvitation[]
+  projectSeries ProjectSeries[]
   projects Project[]
   studioTeams StudioTeam[]
   departments Department[]
@@ -975,6 +976,19 @@ model Project {
   departmentId String?
   department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
+  /// What a lead changed from the project type: modules, steps, reviews, blocking.
+  setup       String         @default("{}")
+  /// Steps done: a JSON object of step key to when.
+  stepsDone   String         @default("{}")
+  seriesId    String?
+  series      ProjectSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  /// The picture on the project's card; null picks one.
+  coverItemId String?
+  reviews       ProjectReview[]
+  scripts       ProjectScript[]
+  storyChapters StoryChapter[]
+  storyEntries  StoryEntry[]
+
   channelPlan ChannelVideoPlan?
 
   @@index([workspaceId, archived, updatedAt])
@@ -986,6 +1000,7 @@ model Project {
   @@index([codename])
   @@index([departmentId, archived])
   @@index([isPublic, archived])
+  @@index([seriesId])
 }
 
 model IntegrationConnection {
@@ -2725,6 +2740,7 @@ model LibraryItem {
     pictureEmbedding LibraryPictureEmbedding?
     mediaInfo LibraryMediaInfo?
 
+  projectScript ProjectScript?
   externalShare ResourceShare?
 
   @@index([projectId])
@@ -5570,8 +5586,6 @@ model ChannelVideoPlan {
   plannedAt DateTime?
   /// Upload checklist ticks: a JSON object of item key to true.
   checklist String    @default("{}")
-  /// Production steps done: a JSON object of step key to when.
-  steps     String    @default("{}")
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -5757,4 +5771,132 @@ model SponsorInvoice {
   deal SponsorDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
   @@index([dealId])
+}
+
+/// Projects that belong together: a video series, or a game with its trailer and DLC.
+model ProjectSeries {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projects  Project[]
+
+  @@unique([workspaceId, name])
+}
+
+/// One round of one of a project's reviews. Asking again after changes starts the next round.
+model ProjectReview {
+  id            String    @id @default(cuid())
+  projectId     String
+  key           String
+  label         String
+  round         Int       @default(1)
+  /// waiting, approved, changes or cancelled
+  status        String    @default("waiting")
+  subjectType   String    @default("none")
+  subjectId     String?
+  subjectTitle  String?
+  note          String?
+  approverIds   String    @default("[]")
+  everyone      Boolean   @default(false)
+  requestedById String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  project   Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  decisions ProjectReviewDecision[]
+
+  @@unique([projectId, key, round])
+  @@index([status, projectId])
+}
+
+model ProjectReviewDecision {
+  id        String   @id @default(cuid())
+  reviewId  String
+  userId    String
+  decision  String
+  note      String?
+  createdAt DateTime @default(now())
+
+  review ProjectReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+}
+
+model StoryChapter {
+  id        String   @id @default(cuid())
+  projectId String
+  title     String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  project Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scenes  ProjectScript[]
+
+  @@index([projectId, position])
+}
+
+/// A story scene ("scene") or a video script ("video"). The writing is a note in the Library.
+model ProjectScript {
+  id              String   @id @default(cuid())
+  projectId       String
+  kind            String
+  noteId          String   @unique
+  chapterId       String?
+  summary         String?
+  /// draft, review or locked. A locked one can't be edited.
+  status          String   @default("draft")
+  position        Int      @default(0)
+  lockedVersionId String?
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  note    LibraryItem   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  chapter StoryChapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  links   StoryLink[]
+
+  @@index([projectId, kind, position])
+}
+
+/// A character, place, faction, item or piece of lore.
+model StoryEntry {
+  id            String   @id @default(cuid())
+  projectId     String
+  kind          String
+  name          String
+  aliases       String   @default("[]")
+  summary       String?
+  details       String   @default("{}")
+  pictureItemId String?
+  color         String?
+  position      Int      @default(0)
+  revision      Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  links   StoryLink[]
+
+  @@index([projectId, kind, position])
+}
+
+model StoryLink {
+  id         String   @id @default(cuid())
+  scriptId   String?
+  entryId    String?
+  targetType String
+  targetId   String
+  createdAt  DateTime @default(now())
+
+  script ProjectScript? @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  entry  StoryEntry?    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([scriptId, targetType, targetId])
+  @@unique([entryId, targetType, targetId])
 }

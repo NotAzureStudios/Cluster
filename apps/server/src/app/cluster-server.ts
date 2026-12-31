@@ -1,3 +1,4 @@
+import type { FastifyRequest } from "fastify";
 import { registerInventoryAssetExtras } from "../domains/inventory/inventory-asset-extras.js";
 import { registerChannelPlanRoutes } from "../domains/youtube/channel-plan-routes.js";
 import { registerSponsorRoutes } from "../domains/youtube/sponsor-routes.js";
@@ -88,7 +89,8 @@ import { registerProjectIntelligenceRoutes } from "../domains/projects/project-i
 import { registerProjectIntelligenceOperationsRoutes } from "../domains/projects/project-intelligence-operations-routes.js";
 import { registerProjectDeliveryLifecycleRoutes } from "../domains/projects/project-delivery-lifecycle-routes.js";
 import { registerProjectDeliveryRoutes } from "../domains/projects/project-delivery-routes.js";
-import { registerProjectTypeWorkspaceRoutes } from "../domains/projects/project-type-workspace-routes.js";
+import { registerProjectSetupRoutes } from "../domains/projects/project-setup-routes.js";
+import { registerStoryRoutes } from "../domains/projects/story-routes.js";
 import { registerProjectCrewRoutes } from "../domains/projects/project-crew.js";
 import { createProjectRepository } from "../domains/projects/project-repository.js";
 import { registerProjectAssetRoutes } from "../domains/projects/project-asset-routes.js";
@@ -751,7 +753,7 @@ registerYouTubeRoutes({
     return user ? decorateUserForClient(user) : null;
   },
 });
-registerChannelPlanRoutes({ app, prisma, authorization, logActivity });
+registerChannelPlanRoutes({ app, prisma, authorization, readSettings, logActivity });
 registerWorkTrendRoutes({ app, prisma, authorization });
 registerYouTubeStudioRoutes({ app, prisma, authorization, logActivity,
   canUseLibraryItem: (request, itemId) => libraryAccess.canAccessItemId(request, itemId, "view"),
@@ -998,15 +1000,23 @@ registerProjectIntelligenceRoutes({ app, prisma, enforceTargetAccess, authorizat
 registerProjectIntelligenceOperationsRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, readSettings, logActivity, projectReadModels });
 registerProjectDeliveryLifecycleRoutes({ app, prisma, enforceTargetAccess, getCurrentUser, buildPersistenceStorageData, logActivity, projectReadModels });
 registerProjectDeliveryRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, logActivity, studioAutomation, projectReadModels });
-registerProjectTypeWorkspaceRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, logActivity, readSettings });
 const crewProjects = createProjectRepository(prisma);
-registerProjectCrewRoutes({ app, prisma, enforceTargetAccess, canManageProject: async (request, project) => {
+async function canProject(request: FastifyRequest, project: any, level: "view" | "contribute" | "manage") {
   const user = await getCurrentUser(request);
   if (!user) return false;
   const decorated = await decorateUserForClient(user);
   if (decorated?.isAdmin) return true;
-  return Boolean(hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, await crewProjects.listActiveAccessRulesForProject(project.id), "manage"));
-} });
+  return Boolean(hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, await crewProjects.listActiveAccessRulesForProject(project.id), level));
+}
+/** Of these projects (with their active memberships), the ones this person can open. */
+async function visibleProjects(request: FastifyRequest, projects: any[]) {
+  const user = await getCurrentUser(request);
+  if (!user) return [];
+  const decorated = await decorateUserForClient(user), rules = await crewProjects.listActiveAccessRules();
+  const kiosk = (request as FastifyRequest & { clusterKioskProfile?: { allowedProjectIds?: string[] } }).clusterKioskProfile?.allowedProjectIds;
+  return projects.filter((project) => (decorated?.isAdmin || (!project.archived && hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, rules, "view"))) && (!kiosk?.length || kiosk.includes(project.id)));
+}
+registerProjectCrewRoutes({ app, prisma, enforceTargetAccess, canManageProject: (request, project) => canProject(request, project, "manage") });
 registerProjectWorkflowRoutes({
   app,
   prisma,
@@ -1062,6 +1072,8 @@ const enforceCollaborationResourceAccess = createCollaborationAccessBoundary({
   isToolEnabled: (owner) => backgroundTasks.isOwnerEnabled(owner),
 });
 const noteLive = registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
+const story = registerStoryRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, visibleProjects, logActivity, noteLive });
+registerProjectSetupRoutes({ app, prisma, getCurrentUser, requireAdminUserForRequest, enforceTargetAccess, canProject, visibleProjects, readSettings, readSettingPreconditions, patchSettings, logActivity, onScriptReview: ({ scriptId, status, userId }) => story.setStatus(scriptId, status, userId, "Approved") });
 const gridLive = registerGridLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
 registerCollaborationRoutes({
   app,

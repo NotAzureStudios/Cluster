@@ -202,11 +202,15 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
 
   const snapshot = (note: LiveNote) => ({ ok: true as const, text: note.text, title: note.title, style: note.style, seq: note.seq });
 
+  /** A note that is a scene or a script: how it's laid out, and whether it's locked. */
+  const scriptOf = (id: string): Promise<{ id: string; projectId: string; kind: string; status: string } | null> => prisma.projectScript.findUnique({ where: { noteId: id }, select: { id: true, projectId: true, kind: true, status: true } });
+
   /** Put one edit in order, apply it and tell everyone. `suggestOnly` takes suggestions and nothing else. */
   async function apply(id: string, input: { clientId: string; baseSeq: number; op?: unknown; title?: string; style?: NoteStyle }, actor: { userId: string | null; label: string; suggestOnly?: boolean }): Promise<{ status: number; body: Record<string, unknown> }> {
     const fail = (status: number, code: string, error: string, extra = {}) => ({ status, body: { ok: false, code, error, ...extra } });
     const note = await open(id);
     if (!note) return fail(404, "NOTE_NOT_FOUND", "Note not found.");
+    if ((await scriptOf(id))?.status === "locked") return fail(423, "NOTE_LOCKED", "This is locked. Unlock it to keep writing.");
     // Saved some other way since we loaded it: start over from the database.
     if (!note.persistTimer && !note.persisting) {
       const row = await prisma.libraryItem.findUnique({ where: { id }, select: { revision: true } });
@@ -254,7 +258,7 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
     const note = await open(id);
     if (!note) return reply.code(404).send({ ok: false, error: "Note not found." });
     reply.header("Cache-Control", "no-store");
-    return snapshot(note);
+    return { ...snapshot(note), script: await scriptOf(id) };
   });
 
   app.get("/api/library/:id/live/anchors", async (request, reply) => {
@@ -276,6 +280,20 @@ export function registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCol
     return reply.code(result.status).send(result.body);
   });
 
-  return { open: async (id: string) => { const note = await open(id); return note ? snapshot(note) : null; }, apply, anchors: anchorsOf };
+  /** Save what's been typed so far, now. */
+  async function flush(id: string) {
+    const note = notes.get(id);
+    if (!note) return;
+    if (note.saving) await note.saving;
+    if (note.persistTimer) { clearTimeout(note.persistTimer); note.persistTimer = null; note.dirtyAgain = true; }
+    if (note.dirtyAgain) await persist(id, note);
+  }
+
+  return {
+    open: async (id: string) => { const note = await open(id); return note ? { ...snapshot(note), script: await scriptOf(id) } : null; },
+    apply, anchors: anchorsOf, flush,
+    /** Everyone with the note open loads it again. */
+    reload: (id: string) => { collaborationRuntime.sendToRoom("library", id, "note", { resync: true }); },
+  };
 }
 export type NoteLiveService = ReturnType<typeof registerNoteLiveRoutes>;

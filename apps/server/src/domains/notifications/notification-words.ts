@@ -79,6 +79,7 @@ export function notificationWords(event: any, input: { recipientId: string; sign
       : /note resolved/i.test(stored) ? "resolved a note on" : /note/i.test(stored) ? "updated a note on" : /uploaded/i.test(stored) ? "uploaded" : "updated";
     return say(verb, subject, null);
   }
+  if (kind === "project_review") return say(type === "project_review_approved" ? "approved" : type === "project_review_changes" ? "asked for changes to" : "asked you to review", input.subject, message && !message.includes(input.subject?.split(" · ")[0] || "\u0000") ? message : null);
   if (kind === "source_review") {
     const asked = ["source_review_opened", "source_review_assignments_changed"].includes(type) && Array.isArray(meta.userIds) && meta.userIds.map(String).includes(input.recipientId);
     const verb = asked ? "asked you to review" : type === "source_review_approved" ? "approved" : type === "source_review_changes_requested" ? "asked for changes to" : null;
