@@ -5,28 +5,9 @@ package main
 // Plain-language progress for the panel and Web Admin. Every phase the
 // transaction records becomes one status line; failures say where and why.
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
-
-var updatePhaseSteps = map[serverUpdatePhase]struct {
-	label    string
-	progress int
-}{
-	updatePhaseAuthorized:     {"Preparing", 5},
-	updatePhaseWriteHold:      {"Pausing changes", 10},
-	updatePhaseStopped:        {"Stopping Cluster", 20},
-	updatePhaseBackupVerified: {"Backing up the database", 35},
-	updatePhaseApplying:       {"Installing", 60},
-	updatePhaseStarting:       {"Starting Cluster", 80},
-	updatePhaseProbing:        {"Checking health", 90},
-	updatePhaseCommitted:      {"Finishing", 95},
-	updatePhaseReopenAccess:   {"Finishing", 98},
-	updatePhaseRollingBack:    {"Restoring the previous version", 70},
-	updatePhaseRecovered:      {"Previous version restored", 100},
-}
 
 func publishUpdateProgress(root string, candidate inspectedStagedServerUpdate, phase serverUpdatePhase, state string) {
 	step, ok := updatePhaseSteps[phase]
@@ -39,21 +20,10 @@ func publishUpdateProgress(root string, candidate inspectedStagedServerUpdate, p
 }
 
 func publishUpdateFailure(root string, candidate inspectedStagedServerUpdate, result serverUpdateTransactionResult) {
-	step := updatePhaseSteps[result.Phase].label
-	if step == "" {
-		step = string(result.Phase)
-	}
-	reason := plainUpdateReason(strings.TrimSpace(fmt.Sprint(result.Err)))
-	if len(reason) > 300 {
-		reason = reason[:300] + "…"
-	}
-	status := webServerUpdateStatus{OK: false, Release: candidate.Release, Sequence: candidate.Sequence, Step: step, FailedSequence: candidate.Sequence}
+	step, message := updateFailureMessage(candidate.Release, result)
+	status := webServerUpdateStatus{OK: false, State: "blocked", Release: candidate.Release, Sequence: candidate.Sequence, Step: step, FailedSequence: candidate.Sequence, Message: message}
 	if result.Recovered {
 		status.State = "recovered"
-		status.Message = fmt.Sprintf("%s failed while %s: %s. The previous version is running.", candidate.Release, strings.ToLower(step), reason)
-	} else {
-		status.State = "blocked"
-		status.Message = fmt.Sprintf("%s failed while %s and couldn't be undone: %s. Cluster is paused.", candidate.Release, strings.ToLower(step), reason)
 	}
 	_ = publishWebUpdateStatus(root, status)
 }

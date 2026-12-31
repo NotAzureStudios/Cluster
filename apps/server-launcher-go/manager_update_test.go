@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,4 +96,14 @@ func TestAnyKeptVersionCanBeGoneBackTo(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(root, "data", "postgresql", "base", "1")); err != nil || string(data) != "before the update" { t.Fatalf("%q %v", data, err) }
 	// 1.0.4 is newer than what's installed now, so it's no longer a step back.
 	if kept := previousVersions(root); len(kept) != 0 { t.Fatalf("%+v", kept) }
+}
+
+func TestUpdateFailureNamesTheStepThatFailed(t *testing.T) {
+	broken := errors.New("starting: The database couldn't be updated: 20270101_cards: division by zero")
+	if step, message := updateFailureMessage("3.2.9", serverUpdateTransactionResult{Phase: updatePhaseRecovered, Err: broken, Recovered: true}); step != "Starting Cluster" || message != "3.2.9 failed while starting Cluster: The database couldn't be updated: 20270101_cards: division by zero. The previous version is running." {
+		t.Fatalf("%q %q", step, message)
+	}
+	if _, message := updateFailureMessage("3.2.9", serverUpdateTransactionResult{Phase: updatePhaseBlocked, Err: errors.New("disk full.")}); !strings.HasSuffix(message, "3.2.9 failed and couldn't be undone: disk full. Cluster is paused.") {
+		t.Fatal(message)
+	}
 }

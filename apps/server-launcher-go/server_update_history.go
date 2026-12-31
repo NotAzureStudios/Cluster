@@ -76,7 +76,7 @@ func pruneOldest(dir string, match func(os.FileInfo) bool, keep int, activeID st
 			kept++
 			continue
 		}
-		if err := removeTreeNoFollow(filepath.Join(dir, info.Name())); err != nil { errs = append(errs, err) }
+		if err := removeTreeNoFollow(filepath.Join(dir, info.Name())); err != nil && !os.IsNotExist(err) { errs = append(errs, err) }
 	}
 	return errors.Join(errs...)
 }
