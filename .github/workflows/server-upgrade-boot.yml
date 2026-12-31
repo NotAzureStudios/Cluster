@@ -1,0 +1,35 @@
+name: Server update starts
+
+# Installs the published Server, starts it, updates it and starts it again:
+# what an update does on a real PC. Packaging tests never start the result.
+on:
+  push:
+    branches: ['server/**']
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Release to update from
+        default: v3.1.10
+      to:
+        description: Release to update to
+        default: v3.2.0
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    name: Update and start
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install, start, update, start
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from || 'v3.1.10' }}
+          TO: ${{ inputs.to || 'v3.2.0' }}
+        run: ./tools/installer/Test-Server-Update-Starts.ps1 -From $env:FROM -To $env:TO
