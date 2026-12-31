@@ -87,12 +87,13 @@ export type NotificationFeedFilter = "all" | "unread" | "snoozed" | Notification
 
 /** Where tickets come in. Anyone with Tickets can subscribe to one inbox,
  *  several, or all of them, and hears about each new ticket they can see. */
-export const CLUSTER_TICKET_INBOXES = ["players", "clients", "applications"] as const;
+export const CLUSTER_TICKET_INBOXES = ["players", "contact", "clients", "applications"] as const;
 export type TicketInbox = (typeof CLUSTER_TICKET_INBOXES)[number];
 export type TicketInboxSubscription = TicketInbox | "all";
 
 export const CLUSTER_TICKET_INBOX_LABELS: Record<TicketInbox, string> = {
   players: "Player portal",
+  contact: "Contact",
   clients: "Client portal",
   applications: "Applications",
 };
@@ -100,6 +101,7 @@ export const CLUSTER_TICKET_INBOX_LABELS: Record<TicketInbox, string> = {
 /** Which inbox a ticket came in through. */
 export function ticketInboxFor(ticket: { audience?: string | null; kind?: string | null }): TicketInbox {
   if (ticket.kind === "application") return "applications";
+  if (ticket.kind === "contact") return "contact";
   return ticket.audience === "client" ? "clients" : "players";
 }
 

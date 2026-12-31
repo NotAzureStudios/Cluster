@@ -7,6 +7,8 @@ import { openItemInNewTab } from "../library/open-item";
 import { formatProjectDate } from "./project-portfolio-model";
 import { useProjectSetup } from "./setup/use-project-setup";
 import { ProjectProgress } from "./setup/ProjectProgress";
+import { SpaceChat } from "../chat/SpaceChat";
+import { ProjectPublicPage } from "./ProjectPublicPage";
 import { ProjectSetupPanel } from "./setup/ProjectSetupPanel";
 import type * as React from "react";
 import { lazy, Suspense, useState, type ComponentType } from "react";
@@ -55,7 +57,7 @@ import { SettingsWorkspaceShell } from "../../components/SettingsWorkspaceShell"
    Plan (the control center) is work and has its own tab; Closeout is a
    lifecycle step opened from the header menu. */
 // Settings holds project details, crew, integrations and access.
-const PROJECT_SETTINGS_SECTION_IDS: readonly string[] = ["plan", "setup", "links", "access"];
+const PROJECT_SETTINGS_SECTION_IDS: readonly string[] = ["plan", "setup", "portal", "links", "access"];
 // Parked: the planning console, intelligence, assets,
 // closeout and whiteboards stay built but leave the tab bar for now. QA is
 // reached from Builds rather than its own tab.
@@ -404,9 +406,12 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
     setup: "",
     story: "",
     script: "",
+    chat: "",
+    portal: project.isPublic ? "public" : "",
   };
   const tabLabels: Partial<Record<ProjectWorkspaceTabId, string>> = { library: "Files", source: "Source" };
   const shown = (id: ProjectWorkspaceTabId) => {
+    if (id === "chat") return canUseTool(currentUser, "inbox", "view") && assignedIds.includes(currentUser.id);
     if (["overview", "people", "settings"].includes(id) || PROJECT_SETTINGS_SECTION_IDS.includes(id)) return true;
     if (!has(id as (typeof modules)[number])) return false;
     return (id !== "media" || Boolean(project.libraryFolderId)) && (!["media", "library"].includes(id) || canUseTool(currentUser, "library", "view"));
@@ -458,7 +463,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
                 await onReloadProjects();
                 await loadProjectDashboard();
               };
-  const primaryTabCandidates: ProjectWorkspaceTabId[] = ["overview", "story", "script", "boards", "tickets", "viewer", "source", "builds", ...(tab === "qa" ? ["qa" as const] : []), "media", "library", "settings"];
+  const primaryTabCandidates: ProjectWorkspaceTabId[] = ["overview", "story", "script", "boards", "tickets", "viewer", "source", "builds", "chat", ...(tab === "qa" ? ["qa" as const] : []), "media", "library", "settings"];
   const primaryTabIds = primaryTabCandidates.filter((id, index) => primaryTabCandidates.indexOf(id) === index && tabs.some((item: ProjectDetailTab) => item.id === id));
   return (
     <CrewScope memberIds={projectMemberIds(project)}>
@@ -565,6 +570,8 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
 
           {view === "setup" && <ProjectSetupPanel control={setupControl} projectName={project.name} isAdmin={Boolean(currentUser.isAdmin)} onChanged={() => void onReloadProjects()} />}
 
+          {view === "portal" && <ProjectPublicPage projectId={project.id} canManage={capabilities.canManage} onChanged={() => void onReloadProjects()} />}
+
           {view === "links" && (
             <ProjectConnectionsPanel project={project} onChanged={onReloadProjects} canManage={capabilities.canManageConnections} permissionReason={capabilities.reason} busy={projectSaveBusy} status={projectSaveStatus} onSave={saveProjectConnections} />
           )}
@@ -575,6 +582,7 @@ export function ProjectDetailPage({ project, projects, whiteboards, currentUser,
 
           {activeTab === "control" && <ProjectControlCenterPanel project={project} projects={projects} users={projectUsers} currentUser={currentUser} canManage={capabilities.canManage} permissionReason={capabilities.reason} data={controlCenter} loading={controlLoading} onReload={loadProjectControlCenter} onReloadProjectResources={async () => { await Promise.all([onReloadProjects(), onReloadWhiteboards(), loadProjectControlCenter()]); }} />}
 
+          {activeTab === "chat" && <SpaceChat key={project.id} space={`project:${project.id}`} me={currentUser.id} />}
           {activeTab === "closeout" && <CloseoutPortalPanel project={project} projects={projects} media={media} currentUser={currentUser} onArchiveProject={refreshAfterCloseout} />}
 
 

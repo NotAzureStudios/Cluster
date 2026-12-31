@@ -185,12 +185,15 @@ export const studioFormVersionCreateSchema = z.object({
     dueAt: z.string().datetime({ offset: true }).nullable().default(null),
     reminderDaysBefore: z.number().int().min(1).max(30).nullable().default(null),
     remindWhenOverdue: z.boolean().default(false),
+    // Unlike the deadline, these stop new answers.
+    closesAt: z.string().datetime({ offset: true }).nullable().default(null),
+    maxResponses: z.number().int().min(1).max(100_000).nullable().default(null),
   }).superRefine((settings, ctx) => {
     if (settings.reminderDaysBefore !== null && !settings.dueAt)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reminderDaysBefore"], message: "Reminders require a deadline." });
     if (settings.remindWhenOverdue && !settings.dueAt)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["remindWhenOverdue"], message: "Overdue reminders require a deadline." });
-  }).default({ allowDrafts: true, allowMultipleSubmissions: false, confirmationMessage: "Submitted.", publicApplication: false, acceptingResponses: true, privacyNotice: "", notifyAdminsOnSubmission: true, dueAt: null, reminderDaysBefore: null, remindWhenOverdue: false }),
+  }).default({ allowDrafts: true, allowMultipleSubmissions: false, confirmationMessage: "Submitted.", publicApplication: false, acceptingResponses: true, privacyNotice: "", notifyAdminsOnSubmission: true, dueAt: null, reminderDaysBefore: null, remindWhenOverdue: false, closesAt: null, maxResponses: null }),
   publish: z.boolean().default(false),
 });
 export const studioFormSubmissionSchema = z.object({
@@ -264,6 +267,8 @@ export const studioAnnouncementCreateSchema = z.object({
   body: z.string().trim().min(1).max(20_000),
   audience: studioAudienceSchema.default({ mode: "all", targets: [] }),
   priority: z.enum(STUDIO_ANNOUNCEMENT_PRIORITIES).default("normal"),
+  /** The project it's about; the player portal shows it on that project's page. */
+  projectId: z.string().max(200).nullish(),
   requiresAcknowledgement: z.boolean().default(false),
   discordDeliveryRequested: z.boolean().default(false),
   /** Also shown as a banner on Home until bannerEndsAt (or until ended). */

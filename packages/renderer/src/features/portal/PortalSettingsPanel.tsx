@@ -3,13 +3,14 @@ import { CLUSTER_ACCOUNT_TYPES, CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PO
 import { api } from "../../core/api";
 import { copyClusterText } from "../../core/clipboard";
 import { ClusterButton } from "../../components/ClusterButton";
+import { PlayerPortalSetup, type PortalForm } from "./PlayerPortalSetup";
 import { OutsideSharingPanel } from "../sharing/ShareDialog";
 import "./portal-settings.css";
 
 const SITES: Array<{ key: ClusterPortalAudience; label: string; description: string }> = [
   { key: "contractor", label: "Contractor portal", description: "A slim Cluster for contractors and guests, limited to the projects they're on." },
   { key: "client", label: "Client portal", description: "Clients send tickets and requests, follow them, and talk with the studio." },
-  { key: "player", label: "Player portal", description: "No sign-in: applications, bug reports, help requests and ticket status." },
+  { key: "player", label: "Player portal", description: "Your public page: projects, bugs and ideas, support, applications and contact. No sign-in." },
 ];
 
 const portalUrl = (host: string) => host.trim() ? `https://${host.trim()}` : `${window.location.origin}/portal`;
@@ -18,10 +19,10 @@ const portalUrl = (host: string) => host.trim() ? `https://${host.trim()}` : `${
  *  what contractors can use. */
 export function PortalSettingsPanel() {
   const [settings, setSettings] = useState<ClusterExternalPortalSettings | null>(null);
-  const [saved, setSaved] = useState("");
+  const [saved, setSaved] = useState(""), [forms, setForms] = useState<PortalForm[]>([]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void api<{ settings: ClusterExternalPortalSettings }>("/api/admin/portal").then((result) => { setSettings(result.settings); setSaved(JSON.stringify(result.settings)); }).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Portal settings couldn't load.")); }, []);
+  useEffect(() => { void api<{ settings: ClusterExternalPortalSettings; forms: PortalForm[] }>("/api/admin/portal").then((result) => { setForms(result.forms); setSettings(result.settings); setSaved(JSON.stringify(result.settings)); }).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Portal settings couldn't load.")); }, []);
   if (!settings) return <p className="psp__muted">{status || "Loading…"}</p>;
   const dirty = JSON.stringify(settings) !== saved;
   const patchSite = (key: ClusterPortalAudience, patch: Partial<{ enabled: boolean; host: string }>) => setSettings({ ...settings, [key]: { ...settings[key], ...patch } });
@@ -58,7 +59,7 @@ export function PortalSettingsPanel() {
           {CLUSTER_CONTRACTOR_PORTAL_FEATURES.map((feature) => <label key={feature}><input type="checkbox" checked={settings.contractor.features.includes(feature)} onChange={(event) => setSettings({ ...settings, contractor: { ...settings.contractor, features: event.target.checked ? CLUSTER_CONTRACTOR_PORTAL_FEATURES.filter((entry) => entry === feature || settings.contractor.features.includes(entry)) : settings.contractor.features.filter((entry) => entry !== feature) } })} />
             <span><strong>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].label}</strong><small>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].description}</small></span></label>)}
         </fieldset> : null}
-        {site.key === "player" ? <PortalApplicationsPicker /> : null}
+        {site.key === "player" ? <PlayerPortalSetup value={settings.player} forms={forms} url={portalUrl(settings.player.host)} onChange={(player) => setSettings({ ...settings, player })} /> : null}
       </div> : null}
     </section>)}
     {shared ? <p className="psp__muted">Portals sharing an address are told apart by who signs in: contractors and guests get the contractor portal, clients the client portal, and visitors who don't sign in the player portal.</p> : null}
@@ -67,30 +68,4 @@ export function PortalSettingsPanel() {
       <dl>{CLUSTER_ACCOUNT_TYPES.map((type) => <div key={type}><dt>{CLUSTER_ACCOUNT_TYPE_INFO[type].label}</dt><dd>{CLUSTER_ACCOUNT_TYPE_INFO[type].description}{CLUSTER_ACCOUNT_TYPE_INFO[type].requiresExpiry ? " Needs an access end date." : ""}</dd></div>)}</dl>
     </section>
   </div>;
-}
-
-type ApplicationForm = { id: string; title: string; application: boolean; published: boolean; selected: boolean };
-
-/** Forms offered as applications on the player portal; each shows as its own
- *  bar under the request box. Saved as soon as it's ticked. */
-function PortalApplicationsPicker() {
-  const [forms, setForms] = useState<ApplicationForm[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
-  useEffect(() => { void api<{ forms: ApplicationForm[] }>("/api/admin/portal/applications").then((result) => setForms(result.forms)).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Forms couldn't load.")); }, []);
-  async function toggle(form: ApplicationForm, on: boolean) {
-    if (!forms || busy) return;
-    setBusy(true); setStatus("");
-    const formIds = forms.filter((entry) => entry.id === form.id ? on : entry.selected).map((entry) => entry.id);
-    try { setForms((await api<{ forms: ApplicationForm[] }>("/api/admin/portal/applications", { method: "PUT", body: JSON.stringify({ formIds }) })).forms); }
-    catch (reason) { setStatus(reason instanceof Error ? reason.message : "Not saved."); }
-    finally { setBusy(false); }
-  }
-  return <fieldset className="psp__features psp__apps" disabled={busy}><legend>Applications</legend>
-    {forms === null ? <p className="psp__muted">{status || "Loading…"}</p> : !forms.length ? <p className="psp__muted">No forms yet. Make one in Studio settings › Forms &amp; policies.</p> : forms.map((form) => <label key={form.id} data-off={!form.published || undefined}>
-      <input type="checkbox" checked={form.selected} disabled={!form.published} onChange={(event) => void toggle(form, event.target.checked)} />
-      <span><strong>{form.title}</strong><small>{!form.published ? "Not published" : form.selected ? "Open on the portal" : form.application ? "Closed" : "Becomes an application form"}</small></span>
-    </label>)}
-    {forms && status ? <p className="psp__muted" role="alert">{status}</p> : null}
-  </fieldset>;
 }

@@ -12,7 +12,7 @@ import { z } from "zod";
 import { buildCursorPage, cursorWhere, decodeCursor } from "../../core/cursor-pagination.js";
 import { announcementRecipientIds, parseStudioAudience, parseStudioJson, studioAudienceMatchesUser } from "../access/studio-audience.js";
 import { projectVisibleStudioFormAnswers } from "@cluster/shared";
-import { applicationRespondentMetadata, serializeStudioForm, serializeStudioFormVersion, validateStudioFormAnswers } from "./studio-form-runtime.js";
+import { applicationRespondentMetadata, formTakesAnswers, serializeStudioForm, serializeStudioFormVersion, validateStudioFormAnswers } from "./studio-form-runtime.js";
 import { createStudioOnboardingAssignment } from "./studio-onboarding-runtime.js";
 import { syncUserWorkforceAuthorities } from "../workforce/workforce-normalization.js";
 import { createStudioAnnouncementDelivery } from "./studio-announcement-delivery.js";
@@ -77,49 +77,50 @@ export function registerStudioWorkflowRoutes(deps: any) {
     const applications = forms.flatMap((form: any) => {
       const version = form.versions?.[0];
       const formSettings = version ? parseStudioJson(version.settingsJson, {}) : {};
-      if (!version || formSettings.publicApplication !== true || formSettings.acceptingResponses === false) return [];
+      if (!version || formSettings.publicApplication !== true || !formTakesAnswers(formSettings)) return [];
       const serialized = serializeStudioForm(form, { publicView: true });
       return [{ ...serialized, versions: [serializeStudioFormVersion(version, { publicView: true })] }];
     });
     return { ok: true, studioName: String(settings.studioName || settings.workspaceName || "Studio").slice(0, 120), studioLogoUrl: studioLogoUrl(settings), applications };
   });
 
-  app.post("/api/public/v1/applications/:formKey/submissions", async (request: any, reply: any) => {
-    const { formKey } = z.object({ formKey: z.string().min(1).max(120) }).parse(request.params);
+  /** Someone without an account sends a form: an application, or any form the player portal offers (`offered`). */
+  async function submitPublicForm(request: any, reply: any, formKey: string, offered?: (form: any) => boolean) {
     const rateKey = `public-application:${formKey}:${hashToken(String(request.ip || "local")).slice(0, 20)}`;
     if (await rateLimitKey(reply, rateKey, 5, Math.max(apiRateLimitWindowMs, 15 * 60_000))) return;
     const body = publicApplicationSubmissionSchema.parse(request.body || {});
     if (body.website) return reply.code(201).send({ ok: true, submitted: true, confirmationMessage: "Application received." });
     const form = await prisma.studioForm.findUnique({ where: { key: formKey } });
-    if (!form || form.purpose !== "application" || form.status !== "active") return reply.code(404).send({ ok: false, code: "APPLICATION_NOT_FOUND", error: "Application form not found." });
+    if (!form || form.status !== "active" || !(offered ? offered(form) : form.purpose === "application")) return reply.code(404).send({ ok: false, code: "APPLICATION_NOT_FOUND", error: "Application form not found." });
     const version = await prisma.studioFormVersion.findFirst({ where: { id: body.formVersionId, formId: form.id, status: "published" } });
     if (!version) return reply.code(409).send({ ok: false, code: "FORM_VERSION_STALE", error: "This application form has changed. Reload and try again." });
     const currentVersion = await prisma.studioFormVersion.findFirst({ where: { formId: form.id, status: "published" }, orderBy: { version: "desc" }, select: { id: true } });
     if (currentVersion?.id !== version.id) return reply.code(409).send({ ok: false, code: "FORM_VERSION_STALE", error: "This application has changed. Reload the current version." });
     const settings = parseStudioJson(version.settingsJson, {});
-    if (settings.publicApplication !== true || settings.acceptingResponses === false) return reply.code(404).send({ ok: false, code: "APPLICATION_CLOSED", error: "This application is not accepting responses." });
+    if ((!offered && settings.publicApplication !== true) || !formTakesAnswers(settings) || (settings.maxResponses && await prisma.studioFormSubmission.count({ where: { formId: form.id, status: { not: "draft" } } }) >= settings.maxResponses)) return reply.code(404).send({ ok: false, code: "APPLICATION_CLOSED", error: "This form is closed." });
     const definition = parseStudioJson(version.schemaJson, { fields: [] });
     const checked = validateStudioFormAnswers(definition, body.answers);
     if (!checked.ok) return reply.code(400).send({ ok: false, code: "FORM_ANSWERS_INVALID", error: checked.error });
     const effectiveAnswers = projectVisibleStudioFormAnswers(definition.fields || [], body.answers);
     const respondent = applicationRespondentMetadata(definition, effectiveAnswers);
     if (settings.allowMultipleSubmissions !== true && respondent.respondentEmail) {
-      const existing = await prisma.studioFormSubmission.findFirst({ where: { formId: form.id, respondentEmail: respondent.respondentEmail, submissionSource: "public_application", status: { not: "rejected" } }, select: { id: true } });
+      const existing = await prisma.studioFormSubmission.findFirst({ where: { formId: form.id, respondentEmail: respondent.respondentEmail, submissionSource: { in: ["public_application", "public_form"] }, status: { not: "rejected" } }, select: { id: true } });
       if (existing) return reply.code(409).send({ ok: false, code: "APPLICATION_ALREADY_SUBMITTED", error: "An application with this email has already been received." });
     }
     const submission = await prisma.studioFormSubmission.create({ data: {
       formId: form.id, formVersionId: version.id, userId: null, respondentName: respondent.respondentName,
       respondentEmail: respondent.respondentEmail, answersJson: JSON.stringify(effectiveAnswers), status: "submitted",
-      submissionSource: "public_application", privacyConsentAt: new Date(),
+      submissionSource: form.purpose === "application" ? "public_application" : "public_form", privacyConsentAt: new Date(),
     } });
     const notifyAdmins = settings.notifyAdminsOnSubmission !== false;
     const adminMemberships = notifyAdmins ? await prisma.workspaceMember.findMany({ where: { role: { in: ["owner", "admin"] }, user: { archived: false, accountState: { notIn: ["SUSPENDED", "DISABLED", "PRIVACY_ERASED"] } } }, select: { userId: true } }) : [];
     const adminIds = [...new Set(adminMemberships.map((item: any) => String(item.userId)).filter(Boolean))];
-    await logActivity?.({ type: "submitted", entityType: "studio_application", entityId: submission.id, title: "Application submitted", message: form.title, metadata: adminIds.length ? { userIds: adminIds, notifyInbox: true, notificationSignal: "application", notificationPriority: "normal", requiresAction: true, notificationGroupKey: `application:${submission.id}` } : {} });
+    await logActivity?.({ type: "submitted", ...(form.purpose === "application" ? { entityType: "studio_application", entityId: submission.id, title: "Application submitted" } : { entityType: "studio_form", entityId: form.id, title: "Form answered" }), message: form.title, metadata: adminIds.length ? { userIds: adminIds, notifyInbox: true, notificationSignal: "application", notificationPriority: "normal", requiresAction: true, notificationGroupKey: `application:${submission.id}` } : {} });
     // Applicants follow their application, and talk with the studio, by code.
-    const tracking = trackApplication ? await trackApplication({ title: form.title, contactName: respondent.respondentName || null, contactEmail: respondent.respondentEmail || null, submissionId: submission.id, notifiedUserIds: adminIds }) : null;
-    return reply.code(201).send({ ok: true, submitted: true, confirmationMessage: String(settings.confirmationMessage || "Application received.").slice(0, 1000), ...(tracking ? { code: tracking.code, key: tracking.key } : {}) });
-  });
+    const tracking = trackApplication && form.purpose === "application" ? await trackApplication({ title: form.title, contactName: respondent.respondentName || null, contactEmail: respondent.respondentEmail || null, submissionId: submission.id, notifiedUserIds: adminIds }) : null;
+    return reply.code(201).send({ ok: true, submitted: true, confirmationMessage: String(settings.confirmationMessage || "Application received.").slice(0, 1000), ...(tracking ? { number: tracking.number, key: tracking.key } : {}) });
+  }
+  app.post("/api/public/v1/applications/:formKey/submissions", async (request: any, reply: any) => submitPublicForm(request, reply, z.object({ formKey: z.string().min(1).max(120) }).parse(request.params).formKey));
 
   app.get("/api/studio-systems/applications", async (request: any, reply: any) => {
     if (!(await requireAdmin(request, reply))) return;
@@ -363,7 +364,7 @@ export function registerStudioWorkflowRoutes(deps: any) {
     if (prior) return prior;
     if (scheduledAt && (scheduledAt.getTime() <= Date.now() + 60_000 || scheduledAt.getTime() > Date.now() + 366 * 86_400_000)) return reply.code(400).send({ ok: false, code: "ANNOUNCEMENT_SCHEDULE_INVALID", error: "Choose a time at least one minute ahead and within one year." });
     try {
-      const saved = await prisma.studioAnnouncement.create({ data: { title: body.title, body: body.body, audienceJson: JSON.stringify(body.audience), priority: body.priority, requiresAcknowledgement: body.requiresAcknowledgement, discordDeliveryRequested: body.discordDeliveryRequested, channels: [...new Set(body.channels)].join(","), homeBanner: body.homeBanner, bannerEndsAt: body.homeBanner ? body.bannerEndsAt ?? null : null, status: scheduledAt ? "scheduled" : "draft", scheduledAt, createdById: actor.id, createIntentId: body.createIntentId ?? null, createPayloadSha256: body.createIntentId ? digest : null } });
+      const saved = await prisma.studioAnnouncement.create({ data: { title: body.title, body: body.body, projectId: body.projectId || null, audienceJson: JSON.stringify(body.audience), priority: body.priority, requiresAcknowledgement: body.requiresAcknowledgement, discordDeliveryRequested: body.discordDeliveryRequested, channels: [...new Set(body.channels)].join(","), homeBanner: body.homeBanner, bannerEndsAt: body.homeBanner ? body.bannerEndsAt ?? null : null, status: scheduledAt ? "scheduled" : "draft", scheduledAt, createdById: actor.id, createIntentId: body.createIntentId ?? null, createPayloadSha256: body.createIntentId ? digest : null } });
       reply.header("Cache-Control", "private, no-store");
       return reply.code(201).send(serializeAnnouncement(saved));
     } catch (error) {
@@ -462,4 +463,6 @@ export function registerStudioWorkflowRoutes(deps: any) {
     if (result.outcome !== "published") return reply.code(result.outcome === "not_found" ? 404 : 409).send({ ok: false, code: "ANNOUNCEMENT_NOT_DRAFT", error: "Only an unpublished draft can be published manually. Cancel its schedule first." });
     return { ok: true, announcement: serializeAnnouncement(await prisma.studioAnnouncement.findUnique({ where: { id: announcementId } })), deliveryCount: result.deliveryCount };
   });
+
+  return { submitPublicForm };
 }

@@ -30,10 +30,10 @@ const KNOWN_HOSTS: Array<[RegExp, string, string]> = [
   [/(^|\.)sketchfab\.com$/, "sketchfab", "Sketchfab"],
 ];
 
-function hostOf(url: string) {
+export function hostOf(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; }
 }
-function knownHost(url: string) {
+export function knownHost(url: string) {
   const host = hostOf(url);
   return KNOWN_HOSTS.find(([pattern]) => pattern.test(host));
 }

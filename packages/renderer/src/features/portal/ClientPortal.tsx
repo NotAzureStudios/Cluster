@@ -1,3 +1,4 @@
+import { CLUSTER_TICKET_ACTIVE } from "@cluster/shared";
 import { useCallback, useEffect, useState } from "react";
 import { api, API_URL } from "../../core/api";
 import { renderMarkdown } from "../../core/markdown";
@@ -8,20 +9,20 @@ import { ChatPage } from "../chat/ChatPage";
 import { HomeBanners } from "../chat/HomeBanners";
 import { nativeShell, switchServer } from "../mobile/native-shell";
 import type { PortalContext } from "./portal-context";
-import { PortalComposer, type PortalProject, type PortalSubmitResult } from "./PortalRequestForm";
 import { PortalThemeToggle } from "./portal-theme";
 import { PacketsToRead, PortalPackets, usePortalPackets } from "./PortalPackets";
-import { PortalMedia } from "./PlayerPortal";
+import { sendFiles, type TicketMessage } from "./player/player-api";
+import { FilePicker, KIND, Status } from "./player/player-parts";
+import { Files } from "./player/PlayerTicket";
+import "./player/player.css";
 import { ClusterStudioMark } from "../../components/ClusterStudioMark";
 import { ClientSponsorships, type SponsorView } from "./ClientSponsorships";
 
-type Ticket = { title: string; stage: string; done: boolean; archived: boolean } | null;
-type Row = { code: string; kind: string; title: string; status: string; lastActivityAt: string; studioReplied: boolean; ticket: Ticket };
-type Detail = { code: string; kind: string; title: string; body: string; status: string; createdAt: string; ticket: Ticket; attachments: Array<{ id: string; name: string; type: string; url: string }>; messages: Array<{ id: string; from: "studio" | "you"; body: string; createdAt: string }> };
+type Card = { title: string; stage: string; done: boolean; archived: boolean } | null;
+type Row = { number: number; code: string; kind: string; title: string; status: string; statusLabel: string; tone: string; lastActivityAt: string; studioReplied: boolean; ticket: Card };
+type Detail = Row & { messages: TicketMessage[] };
 type View = "home" | "projects" | "packets" | "sponsorships" | "requests" | "announcements";
 type ClientProject = { id: string; name: string; color: string | null; status: string; targetDate: string | null; progress: { done: number; total: number }; milestones: Array<{ id: string; title: string; date: string; past: boolean }>; deliveries: Array<{ id: string; title: string; version: string; platform: string; publishedAt: string | null; notes: string; features: string[]; fixes: string[] }> };
-const KIND: Record<string, string> = { request: "Request", bug: "Bug", help: "Get help", feedback: "Feedback" };
-const STATUS: Record<string, string> = { open: "Open", in_progress: "In progress", waiting: "Waiting on you", resolved: "Resolved", closed: "Closed" };
 const VIEWS: Array<[View, string, ClusterIconName]> = [["home", "Home", "home"], ["projects", "Projects", "project"], ["packets", "Packets", "packet"], ["sponsorships", "Sponsorships", "video"], ["requests", "Requests", "ticket"], ["announcements", "Chat", "comment"]];
 
 /** The client portal: send the studio requests and tickets, follow their
@@ -31,7 +32,7 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
   const user = context.user!;
   const [view, setView] = useState<View>(() => { const hash = window.location.hash.slice(1) as View; return VIEWS.some(([id]) => id === hash) ? hash : "home"; });
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [openCode, setOpenCode] = useState<string | null>(null);
+  const [openCode, setOpenCode] = useState<number | null>(null);
   const [composing, setComposing] = useState(false);
   const [menu, setMenu] = useState(false);
   const load = useCallback(() => api<{ requests: Row[] }>("/api/portal/client/requests").then((value) => setRows(value.requests)).catch(() => setRows([])), []);
@@ -44,8 +45,8 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
   const views = VIEWS.filter(([id]) => id === "sponsorships" ? Boolean(sponsorships?.length) : id === "packets" ? packets.length > 0 || view === "packets" : true);
   const waitingOnYou = (sponsorships || []).flatMap((sponsor) => sponsor.deals.flatMap((deal) => deal.deliverables.filter((row) => row.status === "review").map((row) => ({ ...row, sponsor: sponsor.name }))));
   useEffect(() => { window.history.replaceState(null, "", `#${view}`); }, [view]);
-  const open = (code: string) => { setView("requests"); setComposing(false); setOpenCode(code); };
-  const active = (rows || []).filter((row) => !["resolved", "closed"].includes(row.status));
+  const open = (code: number) => { setView("requests"); setComposing(false); setOpenCode(code); };
+  const active = (rows || []).filter((row) => CLUSTER_TICKET_ACTIVE.includes(row.status));
 
   return <div className="portal" data-audience="client">
     <header className="portal__bar">
@@ -75,8 +76,8 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
           </section>
         </div>
       </div> : null}
-      {view === "requests" ? composing ? <NewClientRequest onCancel={() => setComposing(false)} onCreated={(code) => { void load(); open(code); }} />
-        : openCode ? <ClientThread code={openCode} onBack={() => { setOpenCode(null); void load(); }} />
+      {view === "requests" ? composing ? <NewClientRequest onCancel={() => setComposing(false)} onCreated={(number) => { void load(); open(number); }} />
+        : openCode ? <ClientThread number={openCode} onBack={() => { setOpenCode(null); void load(); }} />
         : <section className="portal__page">
           <header className="portal__page-head"><h1>Requests</h1><ClusterButton size="compact" variant="primary" onClick={() => setComposing(true)}><ClusterIcon name="plus" />New request</ClusterButton></header>
           <section className="portal__panel">{rows === null ? <p className="portal__empty">Loading…</p> : rows.length ? <RequestList rows={rows} onOpen={open} /> : <p className="portal__empty">You haven't sent any requests yet.</p>}</section>
@@ -89,55 +90,68 @@ export function ClientPortal({ context, onSignOut }: { context: PortalContext; o
   </div>;
 }
 
-function RequestList({ rows, onOpen }: { rows: Row[]; onOpen: (code: string) => void }) {
-  return <ul className="pp__list cp__list">{rows.map((row) => <li key={row.code}><button type="button" onClick={() => onOpen(row.code)}>
-    <code>{row.code}</code>
-    <span><strong>{row.title}</strong><small>{KIND[row.kind] || row.kind} · {row.ticket ? `Ticket: ${row.ticket.done ? "Done" : row.ticket.stage}` : STATUS[row.status] || row.status} · {formatRelativeTime(row.lastActivityAt)}</small></span>
-    {row.studioReplied && !["resolved", "closed"].includes(row.status) ? <i className="cp__dot" aria-label="Studio replied" /> : <ClusterIcon name="chevron-right" />}
+function RequestList({ rows, onOpen }: { rows: Row[]; onOpen: (number: number) => void }) {
+  return <ul className="pw-list cp__list">{rows.map((row) => <li key={row.number}><button type="button" className="pw-row" onClick={() => onOpen(row.number)}>
+    <span className="pw-row__kind" data-kind={row.kind}><ClusterIcon name={KIND[row.kind]?.icon || "ticket"} /></span>
+    <span className="pw-row__main"><strong>{row.title}</strong><small><b>{row.code}</b>{row.ticket ? <span>{row.ticket.done ? "Work done" : row.ticket.stage}</span> : null}<time>{formatRelativeTime(row.lastActivityAt)}</time></small></span>
+    {row.studioReplied && CLUSTER_TICKET_ACTIVE.includes(row.status) ? <i className="pw-dot" aria-label="The studio replied" /> : null}<Status ticket={row} />
   </button></li>)}</ul>;
 }
 
-function NewClientRequest({ onCancel, onCreated }: { onCancel: () => void; onCreated: (code: string) => void }) {
-  const [projects, setProjects] = useState<PortalProject[]>([]);
-  useEffect(() => { void api<{ projects: PortalProject[] }>("/api/portal/client/projects").then((value) => setProjects(value.projects.map((project) => ({ id: project.id, name: project.name })))).catch(() => undefined); }, []);
-  return <section className="portal__page">
-    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onCancel} aria-label="Back"><ClusterIcon name="chevron-left" /></button><h1>New request</h1></header>
-    <PortalComposer kinds={["request", "bug", "help", "feedback"]} projects={projects} contact={false}
-      onSubmit={(payload) => api<PortalSubmitResult>("/api/portal/client/requests", { method: "POST", body: JSON.stringify(payload) })}
-      attachmentTarget={(result) => ({ base: `/api/portal/client/requests/${result.code}/attachments`, query: "" })}
-      onDone={(result) => onCreated(result.code)} />
+const CLIENT_KINDS = ["request", "bug", "support"] as const;
+function NewClientRequest({ onCancel, onCreated }: { onCancel: () => void; onCreated: (number: number) => void }) {
+  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]), [draft, setDraft] = useState({ kind: "request" as string, title: "", body: "", projectId: "" }), [files, setFiles] = useState<File[]>([]), [busy, setBusy] = useState(false), [progress, setProgress] = useState<number | null>(null), [error, setError] = useState("");
+  const set = (patch: Partial<typeof draft>) => setDraft({ ...draft, ...patch });
+  useEffect(() => { void api<{ projects: Array<{ id: string; name: string }> }>("/api/portal/client/projects").then((value) => { setProjects(value.projects); if (value.projects.length === 1) setDraft((current) => ({ ...current, projectId: value.projects[0]!.id })); }).catch(() => undefined); }, []);
+  async function send() {
+    if (busy) return;
+    if (draft.title.trim().length < 3 || !draft.body.trim()) { setError("Add a title and some details."); return; }
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ number: number; uploads: Array<{ id: string; name: string }> }>("/api/portal/client/requests", { method: "POST", body: JSON.stringify({ ...draft, files: files.map((file) => ({ name: file.name, type: file.type, size: file.size })) }) });
+      if (result.uploads.length) await sendFiles((id, offset) => `/api/portal/client/requests/${result.number}/files/${id}?offset=${offset}`, result.uploads, files, setProgress);
+      onCreated(result.number);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); } finally { setBusy(false); setProgress(null); }
+  }
+  return <section className="pw-page pw-page--narrow">
+    <header className="pw-page__head"><button type="button" className="pw-back" onClick={onCancel} aria-label="Back"><ClusterIcon name="chevron-left" /></button><h1>New request</h1></header>
+    <form className="pw-card pw-form" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+      <div className="pw-kinds" role="tablist">{CLIENT_KINDS.map((kind) => <button key={kind} type="button" role="tab" aria-selected={draft.kind === kind} onClick={() => set({ kind })}><ClusterIcon name={KIND[kind]!.icon} />{KIND[kind]!.label}</button>)}</div>
+      {projects.length ? <label><span>Project</span><select value={draft.projectId} onChange={(event) => set({ projectId: event.target.value })}><option value="">None in particular</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label> : null}
+      <label><span>Title</span><input value={draft.title} maxLength={120} onChange={(event) => set({ title: event.target.value })} /></label>
+      <label><span>Details</span><textarea value={draft.body} rows={6} maxLength={8000} onChange={(event) => set({ body: event.target.value })} /></label>
+      <FilePicker files={files} onChange={setFiles} onError={setError} pdf />
+      {progress !== null ? <div className="pw-progress"><i style={{ width: `${progress}%` }} /></div> : null}{error ? <p className="pw-error" role="alert">{error}</p> : null}
+      <footer><ClusterButton type="submit" variant="primary" busy={busy}>Send</ClusterButton></footer>
+    </form>
   </section>;
 }
 
-function ClientThread({ code, onBack }: { code: string; onBack: () => void }) {
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [reply, setReply] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const load = useCallback(() => api<Detail>(`/api/portal/client/requests/${code}`).then(setDetail).catch(() => setError("That request isn't available.")), [code]);
+function ClientThread({ number, onBack }: { number: number; onBack: () => void }) {
+  const [detail, setDetail] = useState<Detail | null>(null), [reply, setReply] = useState(""), [files, setFiles] = useState<File[]>([]), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const load = useCallback(() => api<Detail>(`/api/portal/client/requests/${number}`).then(setDetail).catch(() => setError("That request isn't available.")), [number]);
   useEffect(() => { void load(); const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 20_000); return () => window.clearInterval(timer); }, [load]);
   async function send() {
-    if (!reply.trim()) return;
-    setBusy(true);
-    try { await api(`/api/portal/client/requests/${code}/messages`, { method: "POST", body: JSON.stringify({ body: reply.trim() }) }); setReply(""); await load(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); }
-    finally { setBusy(false); }
+    if (busy || (!reply.trim() && !files.length)) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ uploads: Array<{ id: string; name: string }> }>(`/api/portal/client/requests/${number}/messages`, { method: "POST", body: JSON.stringify({ body: reply.trim(), files: files.map((file) => ({ name: file.name, type: file.type, size: file.size })) }) });
+      const failed = await sendFiles((id, offset) => `/api/portal/client/requests/${number}/files/${id}?offset=${offset}`, result.uploads, files, () => undefined);
+      if (failed.length) setError(`${failed.join(", ")} didn't upload.`);
+      setReply(""); setFiles([]); await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); } finally { setBusy(false); }
   }
-  return <section className="portal__page">
-    <header className="portal__page-head"><button type="button" className="pp__back" onClick={onBack}><ClusterIcon name="chevron-left" /></button><h1>{detail?.title || code}</h1>
-      {detail ? <span className="pp__status" data-status={detail.status}>{STATUS[detail.status] || detail.status}</span> : null}</header>
-    {error && !detail ? <p className="portal__empty">{error}</p> : null}
+  return <section className="pw-page">
+    <header className="pw-page__head"><button type="button" className="pw-back" aria-label="Back" onClick={onBack}><ClusterIcon name="chevron-left" /></button><div>{detail ? <small className="pw-kicker" data-kind={detail.kind}><ClusterIcon name={KIND[detail.kind]?.icon || "ticket"} />{KIND[detail.kind]?.label}<code>{detail.code}</code></small> : null}<h1>{detail?.title || ""}</h1></div>{detail ? <Status ticket={detail} /> : null}</header>
+    {error && !detail ? <p className="pw-empty">{error}</p> : null}
     {detail ? <>
-      {detail.ticket ? <p className="cp__ticket"><ClusterIcon name="ticket" /> Ticket <strong>{detail.ticket.title}</strong> · {detail.ticket.done ? "Done" : detail.ticket.stage}</p> : null}
-      <div className="portal__panel pp__thread">
-        <article className="pp__msg" data-from="you"><div className="pp__md">{renderMarkdown(detail.body)}</div>{detail.attachments?.length ? <PortalMedia files={detail.attachments} /> : null}<time>{formatRelativeTime(detail.createdAt)}</time></article>
-        {detail.messages.map((message) => <article key={message.id} className="pp__msg" data-from={message.from}><strong>{message.from === "studio" ? "Studio" : "You"}</strong><div className="pp__md">{renderMarkdown(message.body)}</div><time>{formatRelativeTime(message.createdAt)}</time></article>)}
-      </div>
-      {detail.status !== "closed" ? <form className="portal__panel pp__reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        <textarea value={reply} rows={3} maxLength={8000} placeholder="Reply" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
-        <ClusterButton type="submit" variant="primary" busy={busy} disabled={!reply.trim()}>Send</ClusterButton>
-        {error ? <p className="portal__error" role="alert">{error}</p> : null}
-      </form> : <p className="portal__muted">This conversation is closed.</p>}
+      {detail.ticket ? <p className="cp__ticket"><ClusterIcon name="board" /><strong>{detail.ticket.title}</strong>{detail.ticket.done ? "Done" : detail.ticket.stage}</p> : null}
+      <section className="pw-card pw-thread">{detail.messages.map((message) => <article key={message.id} data-from={message.from}><small>{message.from === "studio" ? "Studio" : "You"}<time>{formatRelativeTime(message.at)}</time></small>{message.body ? <p>{message.body}</p> : null}<Files message={message} /></article>)}
+        {detail.status !== "closed" ? <form onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          <textarea value={reply} rows={3} maxLength={8000} placeholder="Write a reply" onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
+          {error ? <p className="pw-error" role="alert">{error}</p> : null}
+          <footer><FilePicker files={files} onChange={setFiles} onError={setError} pdf /><ClusterButton type="submit" variant="primary" size="compact" busy={busy} disabled={!reply.trim() && !files.length}>Send</ClusterButton></footer>
+        </form> : <p className="pw-empty">This one is closed.</p>}</section>
     </> : null}
   </section>;
 }

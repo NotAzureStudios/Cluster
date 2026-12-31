@@ -76,3 +76,6 @@ export function applicationRespondentMetadata(definition: any, answers: Record<s
   }
   return { respondentName: name, respondentEmail: email };
 }
+
+/** Whether a published form still takes answers: it's switched on and hasn't closed. */
+export const formTakesAnswers = (settings: any) => settings?.acceptingResponses !== false && !(settings?.closesAt && new Date(settings.closesAt).getTime() <= Date.now());

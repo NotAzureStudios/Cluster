@@ -157,6 +157,9 @@ model User {
   pushDevices  PushDevice[]
   biometricKeys BiometricKey[]
   chatReactions ChatReaction[]
+  chatPollVotes ChatPollVote[]
+  chatReminders ChatReminder[]
+  chatScheduled ChatScheduledMessage[]
   managedEmployments Employment[] @relation("EmploymentManager")
   workforceStatus WorkforceStatus?
   presenceContext PresenceContext?
@@ -936,6 +939,8 @@ model Project {
   status        String   @default("active")
   productionTracks String @default("[\"studio\"]")
   isPublic      Boolean  @default(false)
+  // JSON: what the player portal shows about it.
+  publicPage    String   @default("{}")
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -3545,6 +3550,9 @@ model StudioAnnouncement {
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 
+  // The project a player announcement is about.
+  projectId               String?
+
   createdBy   User? @relation("StudioAnnouncementCreator", fields: [createdById], references: [id], onDelete: SetNull)
   publishedBy User? @relation("StudioAnnouncementPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
 
@@ -5201,24 +5209,44 @@ model StudioManagedDomain {
   @@index([expiresOn])
 }
 
-/// A conversation started from the external portal: a player's bug report or
-/// help request, an applicant's application, or a client's request. Players
-/// have no account, so they hold a public code plus a secret key.
+/// A ticket: a bug, an idea, a support or contact chat, an application, or a
+/// client's request. Every ticket has one number, counted in the order they
+/// come in. Private ones also need the short key they were sent with.
 model PortalRequest {
   id              String   @id @default(cuid())
-  code            String   @unique
-  keyHash         String
+  number          Int      @unique @default(autoincrement())
+  // The short key, encrypted.
+  accessKey       String?
   audience        String   @default("player")
+  // bug, idea, support, contact, application or request.
   kind            String
   title           String
-  body            String   @default("")
+  status          String   @default("open")
+  // public, held (waits for the studio) or private.
+  visibility      String   @default("private")
+  heldReason      String?
+  // What the public page shows, once it may.
+  publicTitle     String?
+  publicBody      String?
+  version         String?
+  platform        String?
+  fixedIn         String?
+  duplicateOfId   String?
+  votes           Int      @default(0)
   contactName     String?
   contactEmail    String?
-  status          String   @default("open")
+  contactCompany  String?
+  contactId       String?
+  // Waits for the sender to confirm their email; the studio sees it only then.
+  pending         Boolean  @default(false)
+  senderHash      String?
   projectId       String?
   cardId          String?
+  // Where its card was last time (todo, started or done), so moving the card moves the ticket once.
+  cardStage       String?
   submissionId    String?  @unique
   requesterUserId String?
+  conversationId  String?  @unique
   // Ticket routing: a team, department or person picks it up.
   category        String?
   priority        String    @default("normal")
@@ -5227,46 +5255,109 @@ model PortalRequest {
   departmentId    String?
   claimedAt       DateTime?
   firstResponseAt DateTime?
+  // Who wrote last: requester or studio.
+  lastFrom        String    @default("requester")
+  studioRepliedAt DateTime?
   lastActivityAt  DateTime  @default(now())
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  messages    PortalRequestMessage[]
-  attachments PortalRequestAttachment[]
+  conversation ChatConversation?    @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  duplicateOf  PortalRequest?       @relation("PortalRequestDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates   PortalRequest[]      @relation("PortalRequestDuplicates")
+  events       PortalRequestEvent[]
+  voters       PortalRequestVote[]
 
   @@index([audience, status, lastActivityAt])
+  @@index([visibility, kind, projectId, lastActivityAt])
   @@index([requesterUserId, lastActivityAt])
   @@index([assigneeUserId, status])
   @@index([teamId, status])
   @@index([departmentId, status])
+  @@index([cardId])
+  @@index([contactId])
 }
 
-/// A picture or video sent with a portal request, uploaded in chunks.
-model PortalRequestAttachment {
-  id            String   @id @default(cuid())
-  requestId     String
-  fileName      String
-  mimeType      String
-  sizeBytes     Int
-  receivedBytes Int      @default(0)
-  storagePath   String
-  complete      Boolean  @default(false)
-  createdAt     DateTime @default(now())
+/// A ticket's history. Public entries show on the ticket's page.
+model PortalRequestEvent {
+  id          String   @id @default(cuid())
+  requestId   String
+  type        String
+  detail      String   @default("{}")
+  public      Boolean  @default(false)
+  actorUserId String?
+  createdAt   DateTime @default(now())
 
   request PortalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
-  @@index([requestId])
+  @@index([requestId, createdAt])
 }
 
-/// Chat: a direct (two people) or group conversation between studio members.
+/// "Me too" on a bug, or a vote for an idea: one per browser.
+model PortalRequestVote {
+  id        String   @id @default(cuid())
+  requestId String
+  voter     String
+  createdAt DateTime @default(now())
+
+  request PortalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, voter])
+}
+
+/// An email or a connection that can't send anything through the portal.
+model PortalBlock {
+  id          String   @id @default(cuid())
+  kind        String
+  value       String
+  label       String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([kind, value])
+}
+
+/// A private link that opens a chat with one contact.
+model ContactChatLink {
+  id          String    @id @default(cuid())
+  contactId   String
+  tokenHash   String    @unique
+  requestId   String?
+  createdById String?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+}
+
+/// A chat: two people, a group, a space (everyone on a project, team or
+/// department) or an outside chat (a ticket's conversation).
 model ChatConversation {
   id            String   @id @default(cuid())
   kind          String   @default("direct")
   title         String?
   // Sorted participant ids of a direct conversation, so two people share one.
   directKey     String?  @unique
+  // "project:id", "team:id" or "department:id".
+  spaceKey      String?  @unique
   iconId        String?
   color         String?
+  note          String?
+  noteAt        DateTime?
+  noteById      String?
+  // Messages are deleted for good after this many days.
+  expireDays    Int?
+  // JSON: which project updates post here, and the check-in.
+  updates       String   @default("[]")
+  checkIn       String?
+  checkInAt     DateTime?
+  discordChannelId   String?
+  discordChannelName String?
+  discordCursor      String?
+  discordError       String?
   createdById   String?
   lastMessageAt DateTime @default(now())
   createdAt     DateTime @default(now())
@@ -5274,8 +5365,11 @@ model ChatConversation {
 
   participants ChatParticipant[]
   messages     ChatMessage[]
+  scheduled    ChatScheduledMessage[]
+  request      PortalRequest?
 
   @@index([lastMessageAt])
+  @@index([kind, lastMessageAt])
 }
 
 model ChatParticipant {
@@ -5284,6 +5378,10 @@ model ChatParticipant {
   userId         String
   lastReadAt     DateTime @default(now())
   joinedAt       DateTime @default(now())
+  // Brought into an outside chat by hand, so handing the ticket on keeps them.
+  added          Boolean  @default(false)
+  // An owner looking in: until when.
+  visitingUntil  DateTime?
   // This person's choices for this conversation; null follows their Chat setting.
   readReceipts   Boolean?
   typing         Boolean?
@@ -5297,27 +5395,43 @@ model ChatParticipant {
 }
 
 model ChatMessage {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   conversationId String
-  authorId       String
+  // Nobody for the person outside, Discord and Cluster itself.
+  authorId       String?
+  // message, note (internal), poll, checkin or event.
+  kind           String    @default("message")
+  // Encrypted (core/sealed-text.ts).
   body           String
+  data           String    @default("{}")
   replyToId      String?
+  threadId       String?
   // "high" marks a message important: it notifies everyone, even in a muted chat.
   priority       String    @default("normal")
   // Cluster objects shared in the message: a JSON array of {"kind","id"}.
   objects        String    @default("[]")
+  pinnedAt       DateTime?
+  pinnedById     String?
+  decidedAt      DateTime?
+  decidedById    String?
+  discordId      String?   @unique
   editedAt       DateTime?
   deletedAt      DateTime?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  author       User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author       User?            @relation(fields: [authorId], references: [id], onDelete: Cascade)
   replyTo      ChatMessage?     @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies      ChatMessage[]    @relation("ChatReplies")
+  thread       ChatMessage?     @relation("ChatThreads", fields: [threadId], references: [id], onDelete: Cascade)
+  threadReplies ChatMessage[]   @relation("ChatThreads")
   reactions    ChatReaction[]
   attachments  ChatAttachment[]
+  pollVotes    ChatPollVote[]
+  reminders    ChatReminder[]
 
   @@index([conversationId, createdAt])
+  @@index([threadId, createdAt])
 }
 
 model ChatReaction {
@@ -5333,6 +5447,50 @@ model ChatReaction {
   @@unique([messageId, userId, emoji])
 }
 
+model ChatPollVote {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  option    Int
+  createdAt DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, option])
+}
+
+/// "Remind me about this message."
+model ChatReminder {
+  id        String   @id @default(cuid())
+  userId    String
+  messageId String
+  remindAt  DateTime
+  createdAt DateTime @default(now())
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, messageId])
+  @@index([remindAt])
+}
+
+model ChatScheduledMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  authorId       String
+  body           String
+  sendAt         DateTime
+  error          String?
+  createdAt      DateTime @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author       User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([sendAt])
+  @@index([conversationId, authorId])
+}
+
 model ChatAttachment {
   id            String   @id
   messageId     String
@@ -5341,25 +5499,17 @@ model ChatAttachment {
   sizeBytes     Int
   receivedBytes Int      @default(0)
   storagePath   String
-  complete      Boolean  @default(false)
+  // uploading, checking, ready or blocked.
+  state         String   @default("uploading")
+  note          String?
+  // Encrypted on disk (core/sealed-files.ts).
+  sealed        Boolean  @default(false)
   createdAt     DateTime @default(now())
 
   message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([messageId])
-}
-
-model PortalRequestMessage {
-  id           String   @id @default(cuid())
-  requestId    String
-  authorKind   String
-  authorUserId String?
-  body         String
-  createdAt    DateTime @default(now())
-
-  request PortalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-
-  @@index([requestId, createdAt])
+  @@index([state, createdAt])
 }
 
 // A YouTube channel connected through the studio's own Google OAuth client.
@@ -5509,6 +5659,8 @@ model Contact {
   updatedAt DateTime @updatedAt
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  chatLinks ContactChatLink[]
 
   @@index([ownerId])
   @@index([shared])

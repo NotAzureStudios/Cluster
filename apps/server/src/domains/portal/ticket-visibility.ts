@@ -1,6 +1,6 @@
 export type TicketViewerScope = { manager: boolean; userId: string; teamIds: string[]; departmentIds: string[] };
 
-/** The same rule as ticketVisibilityWhere, for one ticket that's already loaded. */
+/** Who a ticket is for, for one that's already loaded: whoever has it, its team or department, or everyone while nobody does. */
 export function canSeeTicket(scope: TicketViewerScope, row: { assigneeUserId?: string | null; teamId?: string | null; departmentId?: string | null }) {
   if (scope.manager) return true;
   return row.assigneeUserId === scope.userId

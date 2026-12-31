@@ -165,9 +165,9 @@ export function requestWorkPolicy(input: {
     return { cost: 12, workClass: "critical", bodyLimitBytes: Math.min(globalLimit, 46 * MIB) };
   }
 
-  // Pictures and videos sent with a portal ticket, in 4 MB chunks.
-  if ((/^\/api\/portal\/(?:public|client)\/requests\/[^/]+\/attachments\/[^/]+$/.test(path) || /^\/api\/chat\/attachments\/[^/]+$/.test(path)) && method === "PUT") {
-    return { cost: 4, workClass: "heavy", bodyLimitBytes: Math.min(globalLimit, 5 * MIB) };
+  // Files sent in a chat or with a ticket, in 4 MB chunks.
+  if ((/^\/api\/portal\/(?:public\/tickets|client\/requests)\/[^/]+\/files\/[^/]+$/.test(path) || /^\/api\/chat\/attachments\/[^/]+$/.test(path)) && method === "PUT") {
+    return { cost: 4, workClass: "normal", bodyLimitBytes: Math.min(globalLimit, 5 * MIB) };
   }
 
   if (/\/api\/uploads\/[^/]+\/chunks$/.test(path) && method === "PUT") {
@@ -210,7 +210,7 @@ export function isTransferRequest(pathname: string, method: string) {
   // These wait for Server Manager to check a file or the update feed.
   if (/^\/api\/admin\/server-updates\/(?:check|status|install)$/.test(pathname)) return true;
   if (verb === "PUT" && /^\/api\/uploads\/[^/]+\/chunks$/.test(pathname)) return true;
-  if (verb === "PUT" && (/^\/api\/portal\/(?:public|client)\/requests\/[^/]+\/attachments\/[^/]+$/.test(pathname) || /^\/api\/chat\/attachments\/[^/]+$/.test(pathname))) return true;
+  if (verb === "PUT" && (/^\/api\/portal\/(?:public\/tickets|client\/requests)\/[^/]+\/files\/[^/]+$/.test(pathname) || /^\/api\/chat\/attachments\/[^/]+$/.test(pathname))) return true;
   if (verb !== "GET" && verb !== "HEAD") return false;
   return /^\/api\/.+\/(?:file|download)$/.test(pathname) || /^\/api\/portal\/files\/[^/]+$/.test(pathname);
 }

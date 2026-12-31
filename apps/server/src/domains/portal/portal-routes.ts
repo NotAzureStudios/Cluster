@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, clusterAccountType, normalizeExternalPortalSettings, normalizePortalHost, type ClusterPortalAudience } from "@cluster/shared";
+import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, clusterAccountType, normalizeExternalPortalSettings, normalizePortalHost, normalizeProjectPublicPage, type ClusterPlayerPortalSettings, type ClusterPortalAudience } from "@cluster/shared";
 import { expectedServerConfigFields } from "../../core/server-config-preconditions.js";
 import { activeProjectMemberships } from "../projects/project-membership.js";
 import { audiencesForRequest, isExternalAccount, readPortalSettings } from "./portal-boundary.js";
 import { studioLogoUrl } from "../../core/studio-branding.js";
 import { parseStudioJson } from "../access/studio-audience.js";
+import { readPlayerPortal } from "./player-routes.js";
 
 type Deps = {
   app: any; prisma: any; authorization: any;
@@ -13,12 +14,13 @@ type Deps = {
   saveSettings: (payload: any, options: any) => Promise<void>;
   settingsForClient: (settings: any) => Record<string, unknown>;
   logActivity: (input: any) => Promise<unknown>;
+  canViewLibraryItem: (request: any, itemId: string) => Promise<boolean>;
 };
 
 const startOfWeek = () => { const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() - ((date.getDay() + 6) % 7)); return date; };
 
 export function registerPortalRoutes(deps: Deps) {
-  const { app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity } = deps;
+  const { app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity, canViewLibraryItem } = deps;
 
   /** Projects an external person is on the crew of, with their access level. */
   async function crewProjects(user: any) {
@@ -67,7 +69,8 @@ export function registerPortalRoutes(deps: Deps) {
 
   app.get("/api/admin/portal", async (request: any, reply: any) => {
     if (!(await authorization.requireAdmin(request, reply))) return;
-    return { ok: true, settings: readPortalSettings(await readSettings(true)) };
+    const settings = await readSettings(true);
+    return { ok: true, settings: { ...readPortalSettings(settings), player: await readPlayerPortal(prisma, settings) }, forms: await publicForms() };
   });
 
   app.put("/api/admin/portal", async (request: any, reply: any) => {
@@ -76,69 +79,72 @@ export function registerPortalRoutes(deps: Deps) {
     const site = z.object({ enabled: z.boolean(), host: z.string().max(253) });
     const body = z.object({
       contractor: site.extend({ features: z.array(z.enum(CLUSTER_CONTRACTOR_PORTAL_FEATURES)).max(CLUSTER_CONTRACTOR_PORTAL_FEATURES.length) }),
-      client: site, player: site,
+      client: site, player: site.passthrough(),
     }).parse(request.body || {});
     for (const key of ["contractor", "client", "player"] as const) {
       if (body[key].host.trim() && !normalizePortalHost(body[key].host)) return reply.code(400).send({ ok: false, error: `The ${key} portal address isn't a valid host name.` });
     }
     const next = normalizeExternalPortalSettings(body);
-    const settings = await readSettings(true);
+    const settings = await readSettings(true), before = await readPlayerPortal(prisma, settings);
     const mainHost = normalizePortalHost(settings.publicWebUrl);
     if (mainHost && (["contractor", "client", "player"] as const).some((key) => next[key].host === mainHost)) {
       return reply.code(400).send({ ok: false, error: "A portal can't use the main Cluster address. Leave it blank to serve the portal at /portal." });
     }
+    const problem = await openForms(before, next.player, admin.id);
+    if (problem) return reply.code(409).send({ ok: false, error: problem });
     const changes = { externalPortal: next };
     await saveSettings({}, { changedFields: changes, expectedSettings: expectedServerConfigFields(settingsForClient(settings), changes) });
     await logActivity({ userId: admin.id, type: "updated", entityType: "settings", entityId: "external-portal", title: "External portal settings updated" });
     return { ok: true, settings: next };
   });
 
-  // Applications on the player portal. A form is offered there when its purpose
-  // is "application" and its published version is public and accepting; this
-  // is the one place to switch that, form by form.
-  async function applicationForms() {
-    const forms = await prisma.studioForm.findMany({
-      where: { status: "active" },
-      include: { versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1, select: { id: true, settingsJson: true } } },
-      orderBy: { title: "asc" }, take: 200,
-    });
-    return forms.map((form: any) => {
-      const version = form.versions?.[0];
-      const settings = version ? parseStudioJson(version.settingsJson, {}) : {};
-      return {
-        id: form.id, title: form.title, purpose: form.purpose, versionId: version?.id || null, settings,
-        selected: form.purpose === "application" && Boolean(version) && settings.publicApplication === true && settings.acceptingResponses !== false,
-      };
-    });
+  // Forms the player portal can offer: any that's published. The studio's own
+  // application is one of them, on a page of its own.
+  async function publicForms() {
+    const forms = await prisma.studioForm.findMany({ where: { status: "active", versions: { some: { status: "published" } } }, select: { id: true, key: true, title: true, purpose: true }, orderBy: { title: "asc" }, take: 200 });
+    return forms.map((form: any) => ({ id: form.id, key: form.key, title: form.title, application: form.purpose === "application" }));
   }
-  const applicationView = (rows: any[]) => rows.map(({ id, title, purpose, versionId, selected }) => ({ id, title, application: purpose === "application", published: Boolean(versionId), selected }));
+  /** Picking a form opens it to people without an account; dropping one closes it again. */
+  async function openForms(before: ClusterPlayerPortalSettings, next: ClusterPlayerPortalSettings, userId: string): Promise<string | null> {
+    const picked = (player: ClusterPlayerPortalSettings) => new Set([...player.forms, ...(player.join.enabled && player.join.formId ? [player.join.formId] : [])]);
+    const was = picked(before), now = picked(next), changed = [...new Set([...was, ...now])].filter((id) => was.has(id) !== now.has(id) || id === next.join.formId);
+    if (next.join.enabled && !next.join.formId) return "Pick the form for the Join page.";
+    const forms = await prisma.studioForm.findMany({ where: { id: { in: [...changed, ...now] } }, include: { versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1 } } });
+    if ([...now].some((id) => !forms.find((form: any) => form.id === id)?.versions[0])) return "Publish a form before offering it.";
+    for (const form of forms) {
+      const version = form.versions[0], settings = version ? parseStudioJson(version.settingsJson, {}) as any : {};
+      if (now.has(form.id) && form.id === next.join.formId && form.purpose !== "application") await prisma.studioForm.update({ where: { id: form.id }, data: { purpose: "application" } });
+      if (version && changed.includes(form.id) && settings.publicApplication !== now.has(form.id)) await prisma.studioFormVersion.update({ where: { id: version.id }, data: { settingsJson: JSON.stringify({ ...settings, publicApplication: now.has(form.id) }) } });
+    }
+    if (changed.length) await logActivity({ userId, type: "updated", entityType: "settings", entityId: "external-portal", title: "Portal forms updated" });
+    return null;
+  }
 
-  app.get("/api/admin/portal/applications", async (request: any, reply: any) => {
-    if (!(await authorization.requireAdmin(request, reply))) return;
-    reply.header("Cache-Control", "no-store");
-    return { ok: true, forms: applicationView(await applicationForms()) };
+  // What the player portal says about one project.
+  app.get("/api/projects/:projectId/public-page", async (request: any, reply: any) => {
+    const project = await authorization.requireProject(request, reply, z.object({ projectId: z.string().max(200) }).parse(request.params).projectId, "view");
+    if (!project) return;
+    const row = await prisma.project.findUnique({ where: { id: project.id }, select: { publicPage: true, isPublic: true } });
+    reply.header("Cache-Control", "private, no-store");
+    return { ok: true, page: normalizeProjectPublicPage(row.publicPage), public: Boolean(row.isPublic), ...(await address(project.id)) };
   });
-
-  app.put("/api/admin/portal/applications", async (request: any, reply: any) => {
-    const admin = await authorization.requireAdmin(request, reply);
-    if (!admin) return;
-    const { formIds } = z.object({ formIds: z.array(z.string().min(1).max(160)).max(50) }).parse(request.body || {});
-    const wanted = new Set(formIds);
-    const forms = await applicationForms();
-    const missing = formIds.find((id) => !forms.some((form: any) => form.id === id && form.versionId));
-    if (missing) return reply.code(409).send({ ok: false, code: "FORM_NOT_PUBLISHED", error: "Publish the form before offering it as an application." });
-    const changed = forms.filter((form: any) => form.versionId && wanted.has(form.id) !== form.selected);
-    await prisma.$transaction(async (tx: any) => {
-      for (const form of changed) {
-        const on = wanted.has(form.id);
-        // Application forms leave internal assignment and reminders by design.
-        if (on && form.purpose !== "application") await tx.studioForm.update({ where: { id: form.id }, data: { purpose: "application" } });
-        await tx.studioFormVersion.update({ where: { id: form.versionId }, data: { settingsJson: JSON.stringify({ ...form.settings, publicApplication: on, ...(on ? { acceptingResponses: true } : {}) }) } });
-      }
-    });
-    if (changed.length) await logActivity({ userId: admin.id, type: "updated", entityType: "settings", entityId: "external-portal", title: `Portal applications updated (${wanted.size} open)` });
-    return { ok: true, forms: applicationView(await applicationForms()) };
+  app.put("/api/projects/:projectId/public-page", async (request: any, reply: any) => {
+    const { projectId } = z.object({ projectId: z.string().max(200) }).parse(request.params);
+    if (!(await authorization.requireProject(request, reply, projectId, "manage"))) return;
+    const { public: shown, ...page } = z.object({ public: z.boolean().optional() }).passthrough().parse(request.body || {});
+    const next = normalizeProjectPublicPage(page), before = normalizeProjectPublicPage((await prisma.project.findUnique({ where: { id: projectId }, select: { publicPage: true } }))?.publicPage);
+    // Everyone will see these pictures, so whoever adds one must be able to open it.
+    const pictures = (value: typeof next) => [value.coverItemId, value.logoItemId, ...value.screenshots].filter(Boolean) as string[];
+    for (const id of pictures(next)) if (!pictures(before).includes(id) && !(await canViewLibraryItem(request, id))) return reply.code(400).send({ ok: false, error: "One of those pictures isn't yours to share." });
+    const user = await getCurrentUser(request);
+    await prisma.project.update({ where: { id: projectId }, data: { publicPage: JSON.stringify(next), ...(shown === undefined ? {} : { isPublic: shown }) } });
+    await logActivity({ userId: user?.id, projectId, type: "updated", entityType: "project", entityId: projectId, title: "Public page updated" });
+    return { ok: true, page: next };
   });
+  async function address(projectId: string) {
+    const settings = await readSettings(), portal = readPortalSettings(settings), main = String(settings.publicWebUrl || "").replace(/\/+$/, "");
+    return { portalEnabled: portal.player.enabled, url: portal.player.host ? `https://${portal.player.host}/p/${projectId}` : `${main}/portal/p/${projectId}` };
+  }
 
   // Contractor home: their projects, assigned work, and this week's time.
   app.get("/api/portal/home", async (request: any, reply: any) => {

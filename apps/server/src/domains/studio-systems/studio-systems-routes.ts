@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 import { normalizeClusterDataQuery } from "../../core/data-query.js";
 import { parseStudioJson as parseJson, studioAudienceMatchesUser as audienceMatchesUser, parseStudioAudience, loadStudioAudienceUserContext, studioAudienceMatchesContext } from "../access/studio-audience.js";
-import { serializeStudioForm as serializeForm, serializeStudioFormVersion as serializeFormVersion, validateStudioFormAnswers as validateAnswers } from "./studio-form-runtime.js";
+import { formTakesAnswers, serializeStudioForm as serializeForm, serializeStudioFormVersion as serializeFormVersion, validateStudioFormAnswers as validateAnswers } from "./studio-form-runtime.js";
 import { reconcileStudioKnowledgeAssignments } from "./studio-knowledge-runtime.js";
 import { summarizeStudioOnboardingAttention } from "./studio-onboarding-attention.js";
 import { summarizeStudioKnowledgeAttention } from "./studio-knowledge-attention.js";
@@ -383,11 +383,11 @@ export function registerStudioSystemsRoutes(deps: any) {
           ? "completed"
           : !effectiveDue ? "none" : new Date(effectiveDue) < new Date() ? "overdue" : "upcoming",
         // Summary only, never responses. A form list must not leak draft answers.
-        savedDraft: settings.allowDrafts !== false && settings.acceptingResponses !== false && draftsByForm.has(form.id)
+        savedDraft: settings.allowDrafts !== false && formTakesAnswers(settings) && draftsByForm.has(form.id)
           ? { updatedAt: draftsByForm.get(form.id).updatedAt, stale: draftsByForm.get(form.id).formVersionId !== version.id }
           : null,
-        acceptingResponses: settings.acceptingResponses !== false,
-        canSubmit: settings.acceptingResponses !== false && (settings.allowMultipleSubmissions === true || !submissions.some((entry: any) => entry.formId === form.id && ["submitted", "under_review", "approved"].includes(entry.status))),
+        acceptingResponses: formTakesAnswers(settings),
+        canSubmit: formTakesAnswers(settings) && (settings.allowMultipleSubmissions === true || !submissions.some((entry: any) => entry.formId === form.id && ["submitted", "under_review", "approved"].includes(entry.status))),
       };
     }) };
   });
@@ -588,7 +588,7 @@ export function registerStudioSystemsRoutes(deps: any) {
     const version = await prisma.studioFormVersion.findFirst({ where: { formId: form.id, status: "published" }, orderBy: { version: "desc" } });
     if (!version) { reply.code(404).send({ ok: false, code: "FORM_NOT_FOUND", error: "Form not found." }); return null; }
     const settings = parseJson(version.settingsJson, {});
-    if (requireEnabled && (settings.allowDrafts === false || settings.acceptingResponses === false)) {
+    if (requireEnabled && (settings.allowDrafts === false || !formTakesAnswers(settings))) {
       reply.code(403).send({ ok: false, code: "FORM_DRAFTS_DISABLED", error: "This form does not allow saving drafts." }); return null;
     }
     return { user, form, version, settings };
@@ -671,7 +671,7 @@ export function registerStudioSystemsRoutes(deps: any) {
     if (!checked.ok) return reply.code(400).send({ ok: false, code: "FORM_ANSWERS_INVALID", error: checked.error });
     const effectiveAnswers = projectVisibleStudioFormAnswers(definition.fields || [], body.answers);
     const settings = parseJson(version.settingsJson, {});
-    if (settings.acceptingResponses === false) return reply.code(409).send({ ok: false, code: "FORM_CLOSED", error: "This form is not accepting responses." });
+    if (!formTakesAnswers(settings) || (settings.maxResponses && await prisma.studioFormSubmission.count({ where: { formId: version.formId, status: { not: "draft" } } }) >= settings.maxResponses)) return reply.code(409).send({ ok: false, code: "FORM_CLOSED", error: "This form is not accepting responses." });
     // Serializable write protects the one-response rule across multiple tabs/clients.
     // Checking for a previous submission outside this transaction is not sufficient.
     let outcome: { submission?: any; code?: string };

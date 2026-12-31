@@ -165,6 +165,13 @@ export function verifyClusterPayload(
   return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
 }
 
+/** A key of its own for one stored file, from the server's secret. Pass the key id a file was written with to read it back. */
+export function clusterFileKey(purpose: string, fileId: string, id?: string, env: NodeJS.ProcessEnv = process.env) {
+  const secret = id ? secretCandidates(env).find((candidate) => keyId(candidate) === id) : currentSecret(env);
+  if (!secret) throw new Error(`Encrypted file for ${purpose} requires unavailable Cluster secret key ${id}.`);
+  return { keyId: keyId(secret), key: crypto.createHmac("sha256", purposeKey(secret, purpose)).update(fileId).digest() };
+}
+
 export function clusterSecretFingerprint(value: string | Buffer, purpose = "secret") {
   const digest = crypto.createHash("sha256").update(`cluster-secret-fingerprint:v1:${purpose}:`).update(value).digest("hex");
   return `sha256:${digest.slice(0, 16)}`;

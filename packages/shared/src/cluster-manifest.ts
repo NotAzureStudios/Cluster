@@ -268,8 +268,10 @@ export type ClusterProjectToolDefinition = {
 export const CLUSTER_PROJECT_TOOL_MANIFEST = {
   overview: { label: "Overview", mode: "Overview", order: 10, lifecycle: "active" },
   intelligence: { label: "Intelligence", mode: "Overview", order: 20, lifecycle: "active" },
+  chat: { label: "Chat", mode: "Overview", order: 25, lifecycle: "active" },
   plan: { label: "Details", mode: "Plan & Control", order: 30, lifecycle: "active" },
   setup: { label: "Modules & steps", mode: "Plan & Control", order: 35, lifecycle: "active" },
+  portal: { label: "Public page", mode: "Plan & Control", order: 37, lifecycle: "active" },
   control: { label: "Plan", mode: "Plan & Control", order: 40, lifecycle: "active" },
   tickets: { label: PRODUCT_TERMS.tickets, mode: "Plan & Control", order: 50, lifecycle: "active" },
   source: { label: "Source Control", mode: "Produce & Validate", order: 55, lifecycle: "active" },

@@ -15,7 +15,7 @@ import { ChatPage } from "../chat/ChatPage";
 import { HomeBanners } from "../chat/HomeBanners";
 import { nativeShell, switchServer } from "../mobile/native-shell";
 import { loadPortalContext, type PortalContext } from "./portal-context";
-import { PlayerPortal } from "./PlayerPortal";
+import { PlayerPortal } from "./player/PlayerPortal";
 import { ClientPortal } from "./ClientPortal";
 import { applyPortalTheme, PortalThemeToggle } from "./portal-theme";
 import { PacketsToRead, PortalPackets, usePortalPackets } from "./PortalPackets";

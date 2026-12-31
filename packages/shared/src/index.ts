@@ -23,6 +23,7 @@ export * from "./notification-quiet-hours.js";
 export * from "./date-time-preferences.js";
 export * from "./delivery-contracts.js";
 export * from "./external-portal-contracts.js";
+export * from "./ticket-contracts.js";
 export const CLUSTER_SHARED_VERSION = "3.1.0";
 
 export type ClusterEntityKind = ClusterResourceKind | "milestone" | "comment" | "notification" | "approval" | "time";

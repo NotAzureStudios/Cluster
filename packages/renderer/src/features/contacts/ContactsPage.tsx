@@ -1,3 +1,4 @@
+import { ContactOutside } from "../portal/ContactOutside";
 import { openClusterMenu } from "../../components/cluster-menu-service";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { copyClusterText } from "../../core/clipboard";
@@ -217,6 +218,7 @@ function ContactCard({ contact, sharing, onBack, onEdit, onDelete, onShare, onEx
       {birthdayText(contact.birthday) ? <div><dt>Birthday</dt><dd>{birthdayText(contact.birthday)}</dd></div> : null}
       {contact.notes ? <div><dt>Notes</dt><dd className="contacts__pre">{contact.notes}</dd></div> : null}
     </dl>
+    {sentToYou ? null : <ContactOutside contactId={contact.id} />}
     <footer className="contacts__foot">
       {sentToYou ? <span>Sent to you by chat · added by {contact.owner.name}</span>
         : contact.mine && sharing ? <ClusterToggle checked={contact.shared} onCheckedChange={onShare} label="Shared with the studio" description={contact.shared ? "Everyone can see and edit it." : "Only you can see it."} />
