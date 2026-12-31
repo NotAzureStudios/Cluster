@@ -24,13 +24,21 @@ function Install([string]$tag, [string]$installer) {
   & (Join-Path $base 'Cluster-Installer.exe') | Out-Host
   if ($LASTEXITCODE) { throw "Installing $tag failed: $LASTEXITCODE" }
 }
+function Test-Ready { try { return (Invoke-WebRequest 'http://127.0.0.1:3000/health/ready' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { return $false } }
+function Invoke-Sql([string[]]$arguments) {
+  $line = Get-Content (Join-Path $root 'apps\server\.env') | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1
+  $url = ($line -replace '^DATABASE_URL=', '').Trim('"') -replace '\?.*$', ''
+  & (Join-Path $root 'runtime\postgresql\bin\psql.exe') $url -v ON_ERROR_STOP=1 -qAt @arguments
+  if ($LASTEXITCODE) { throw 'The database refused a query.' }
+}
 function Start-Cluster([string]$tag, [scriptblock]$whileRunning) {
   $out = Join-Path $env:RUNNER_TEMP "$tag.out.log"; $err = Join-Path $env:RUNNER_TEMP "$tag.err.log"
+  if (Test-Ready) { throw "Another Cluster is still running before $tag" }
   $started = Get-Date
   $process = Start-Process (Join-Path $root 'bin\ClusterServer.exe') -ArgumentList @('--root', "`"$root`"", '--command-line') -WorkingDirectory $root -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
   $ready = $false
   while (((Get-Date) - $started).TotalMinutes -lt 12 -and -not $process.HasExited) {
-    try { if ((Invoke-WebRequest 'http://127.0.0.1:3000/health/ready' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200) { $ready = $true; break } } catch { }
+    if (Test-Ready) { $ready = $true; break }
     Start-Sleep 2
   }
   Write-Host "::group::$tag output"; Get-Content $out, $err -Tail 150 | Out-Host; Write-Host '::endgroup::'
@@ -58,11 +66,13 @@ if (-not (Test-Path $root)) {
     return
   }
 }
-Start-Cluster $From {
-  $line = Get-Content (Join-Path $root 'apps\server\.env') | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1
-  $url = ($line -replace '^DATABASE_URL=', '').Trim('"') -replace '\?.*$', ''
-  & (Join-Path $root 'runtime\postgresql\bin\psql.exe') $url -v ON_ERROR_STOP=1 -q -f $seed
-  if ($LASTEXITCODE) { throw 'The example data did not go in.' }
-}
+Start-Cluster $From { Invoke-Sql @('-f', $seed) }
 Install 'candidate' (Resolve-Path -LiteralPath $Candidate).Path
-Start-Cluster 'candidate'
+$latest = (Get-ChildItem (Join-Path $repo 'apps\server\prisma\migrations') -Directory | Sort-Object Name | Select-Object -Last 1).Name
+Start-Cluster 'candidate' {
+  $applied = Invoke-Sql @('-c', 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name DESC LIMIT 1')
+  if ($applied -ne $latest) { throw "The database is at $applied, not $latest" }
+  $kept = Invoke-Sql @('-c', "SELECT (SELECT count(*) FROM \`"PortalRequest\`" WHERE id LIKE 'bt_%') || ' tickets, ' || (SELECT count(*) FROM \`"User\`" WHERE id LIKE 'bt_%') || ' people, ' || (SELECT count(*) FROM \`"PacketDefinition\`" WHERE id LIKE 'bt_%') || ' packets'")
+  if ($kept -ne '60 tickets, 4 people, 4 packets') { throw "Data went missing: $kept" }
+  Write-Host "Updated to $applied with $kept"
+}
