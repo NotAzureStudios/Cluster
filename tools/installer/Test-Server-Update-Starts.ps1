@@ -55,15 +55,14 @@ function Get-Kept {
 }
 function Assert-Kept { $kept = Get-Kept; if ($kept -ne '60 tickets, 4 people, 4 packets') { throw "Data went missing: $kept" }; Write-Host "Still there: $kept" }
 function Invoke-Cluster([string]$method, [string]$path, $body, [int]$port = 3000) {
-  $headers = @{ Origin = 'http://127.0.0.1:3000' }
+  $headers = @{ Origin = 'http://localhost:3000' }
   if ($script:csrf) { $headers['X-Cluster-CSRF'] = $script:csrf }
-  $request = @{ Uri = "http://127.0.0.1:$port$path"; Method = $method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = 600; WebSession = $script:web }
+  $request = @{ Uri = "http://localhost:$port$path"; Method = $method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = 600; WebSession = $script:web }
   if ($method -ne 'GET') { $request.ContentType = 'application/json'; $request.Body = ConvertTo-Json -Compress $(if ($body) { $body } else { @{} }) }
   try { return (Invoke-WebRequest @request).Content | ConvertFrom-Json }
   catch {
-    $answer = $_.Exception.Response
-    $text = if ($answer) { (New-Object IO.StreamReader($answer.GetResponseStream())).ReadToEnd() } else { '' }
-    throw "$method $path failed: $($_.Exception.Message) $text"
+    Get-Content $serviceLog -Tail 60 | Where-Object { $_ -notmatch '"level":30' } | Out-Host
+    throw "$method $path failed: $($_.Exception.Message) $($_.ErrorDetails.Message)"
   }
 }
 
@@ -120,8 +119,8 @@ Assert-Kept
 
 # An update places its hold first and stops Cluster second. With someone still
 # connected, it has to close by itself.
-$cookies = $script:web.Cookies.GetCookieHeader('http://127.0.0.1:3000/')
-$person = Start-Process curl.exe -ArgumentList @('-sN', '-o', 'NUL', '-H', "`"Cookie: $cookies`"", 'http://127.0.0.1:3000/api/notifications/stream') -PassThru -WindowStyle Hidden
+$cookies = $script:web.Cookies.GetCookieHeader('http://localhost:3000/')
+$person = Start-Process curl.exe -ArgumentList @('-sN', '-o', 'NUL', '-H', "`"Cookie: $cookies`"", 'http://localhost:3000/api/notifications/stream') -PassThru -WindowStyle Hidden
 Start-Sleep 3
 if ($person.HasExited) { throw 'Nobody could stay connected.' }
 $hold = Join-Path $root 'data\system\runtime\cluster-update-hold.json'
