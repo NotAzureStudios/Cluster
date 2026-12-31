@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Every field the web app writes into a request is one its route takes. The
+/* Every field the web and iPhone apps write into a request is one its route takes. The
    server drops fields it doesn't know, so a wrong name looks saved and isn't. */
 import fs from "node:fs";
 import path from "node:path";
@@ -88,6 +88,15 @@ for (const tree of server) {
 
 const problems = [];
 let checked = 0;
+/** The names in one request that none of its routes take. */
+function ignored(method, address, names) {
+  const called = parts(address.replace(/\?.*$/s, "")), found = routes.filter((route) => route.method === method && route.parts.length === called.length && route.parts.every((part, index) => part === null || called[index] === null || part === called[index]));
+  const exact = found.filter((route) => route.parts.every((part, index) => (part === null) === (called[index] === null))), answers = exact.length ? exact : found;
+  if (!answers.length || !answers.every((route) => route.takes && !route.takes.open)) return new Set();
+  checked += 1;
+  return new Set(names.filter((name) => !answers.some((route) => route.takes.keys.has(name))));
+}
+const report = (file, line, name, method, address) => problems.push(`${path.relative(root, file)}:${line} sends "${name}", which ${method} ${address.replaceAll("\u0000", "…")} ignores`);
 for (const file of files(renderer, /\.tsx?$/)) {
   const tree = parse(file);
   walk(tree, (node) => {
@@ -96,15 +105,30 @@ for (const file of files(renderer, /\.tsx?$/)) {
     const address = (ts.isStringLiteralLike(at) ? at.text : ts.isTemplateExpression(at) ? at.head.text + at.templateSpans.map((span) => `\u0000${span.literal.text}`).join("") : "").replace(/\?.*$/s, "");
     const method = given("method"), body = given("body");
     if (!address.startsWith("/api/") || !method || !ts.isStringLiteralLike(method) || !body || !ts.isCallExpression(body) || body.expression.getText(tree) !== "JSON.stringify" || !body.arguments[0] || !ts.isObjectLiteralExpression(body.arguments[0])) return;
-    const called = parts(address), found = routes.filter((route) => route.method === method.text && route.parts.length === called.length && route.parts.every((part, index) => part === null || called[index] === null || part === called[index]));
-    const exact = found.filter((route) => route.parts.every((part, index) => (part === null) === (called[index] === null))), answers = exact.length ? exact : found;
-    if (!answers.length || !answers.every((route) => route.takes && !route.takes.open)) return;
-    checked += 1;
-    for (const property of body.arguments[0].properties) {
-      const name = nameOf(property);
-      if (name && !answers.some((route) => route.takes.keys.has(name))) problems.push(`${path.relative(root, file)}:${tree.getLineAndCharacterOfPosition(property.getStart(tree)).line + 1} sends "${name}", which ${method.text} ${address.replaceAll("\u0000", "…")} ignores`);
-    }
+    const properties = body.arguments[0].properties, lost = ignored(method.text, address, properties.map(nameOf).filter(Boolean));
+    for (const property of properties) if (lost.has(nameOf(property))) report(file, tree.getLineAndCharacterOfPosition(property.getStart(tree)).line + 1, nameOf(property), method.text, address);
   });
+}
+/** The names at the top level of a Swift dictionary that starts at `[`. */
+function dictionary(text, start) {
+  const names = [];
+  let depth = 0;
+  for (let at = start; at < text.length; at += 1) {
+    if (text[at] === '"') {
+      const from = at + 1;
+      for (at = from; text[at] !== '"'; at += 1) if (text[at] === "\\") { at += 1; if (text[at] === "(") { let open = 1; while (open) { at += 1; if (text[at] === "(") open += 1; if (text[at] === ")") open -= 1; } } }
+      if (depth === 1 && /[[,]\s*$/.test(text.slice(start, from - 1)) && /^\s*:/.test(text.slice(at + 1, at + 4))) names.push(text.slice(from, at));
+    } else if ("[({".includes(text[at])) depth += 1;
+    else if ("])}".includes(text[at]) && (depth -= 1) === 0) return names;
+  }
+  return names;
+}
+for (const file of files(path.join(root, "apps/ios/Cluster"), /\.swift$/)) {
+  const text = fs.readFileSync(file, "utf8");
+  for (const match of text.matchAll(/"(POST|PUT|PATCH|DELETE)",\s*"(\/api\/(?:[^"\\]|\\\((?:[^()]|\([^()]*(?:\([^()]*\)[^()]*)*\))*\))*)",\s*(?=\[)/g)) {
+    const address = match[2].replace(/\\\((?:[^()]|\([^()]*(?:\([^()]*\)[^()]*)*\))*\)/g, "\u0000");
+    for (const name of ignored(match[1], address, dictionary(text, match.index + match[0].length))) report(file, text.slice(0, match.index).split("\n").length, name, match[1], address);
+  }
 }
 if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
 if (checked < 350) { console.error(`Only ${checked} requests were checked; the check no longer understands the code.`); process.exit(1); }
