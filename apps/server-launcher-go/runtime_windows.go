@@ -260,7 +260,7 @@ func ensureDatabase(root string) (databaseConfig, cleanupFunc, error) {
 		return databaseConfig{}, nil, fmt.Errorf("cannot supervise private PostgreSQL: %w", err)
 	}
 	stopPostgres := func() error {
-		cmd := exec.Command(filepath.Join(bin, "pg_ctl.exe"), "-D", data, "-m", "fast", "-w", "stop")
+		cmd := exec.Command(filepath.Join(bin, "pg_ctl.exe"), "-D", data, "-m", "fast", "-w", "-t", "120", "stop")
 		configureChildProcess(cmd)
 		cmd.Dir = root
 		return cmd.Run()
@@ -272,7 +272,9 @@ func ensureDatabase(root string) (databaseConfig, cleanupFunc, error) {
 			_ = pgJob.Close()
 		}
 	}()
-	startCmd := exec.Command(filepath.Join(bin, "pg_ctl.exe"), "-D", data, "-l", logFile, "-w", "start")
+	// After a power cut PostgreSQL replays its log first, which can take longer
+	// than the minute pg_ctl waits by default. One that fails is noticed at once.
+	startCmd := exec.Command(filepath.Join(bin, "pg_ctl.exe"), "-D", data, "-l", logFile, "-w", "-t", "600", "start")
 	configureChildProcess(startCmd)
 	startCmd.Dir = root
 	startCmd.Stdout, startCmd.Stderr = os.Stdout, os.Stderr
