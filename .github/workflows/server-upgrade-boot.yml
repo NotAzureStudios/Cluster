@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
     inputs:
       from:
-        description: Published release to update from
-        default: v3.1.10
+        description: Published release to update from (newest known to start if empty)
+        required: false
 
 permissions:
   contents: read
@@ -55,6 +55,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Candidate version contract failed' }
           node tools/scripts/cluster-release-lockfile-check.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Lockfile verification failed' }
+      - name: Install the published release
+        # Windows' own PowerShell, like on a PC: PowerShell 7 hides Get-FileHash from the installer.
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+        run: |
+          $from = @{}; if ($env:FROM) { $from.From = $env:FROM }
+          ./tools/installer/Test-Server-Update-Starts.ps1 @from -InstallPublished
       - name: Build unsigned candidate without bypassing main release branch protection
         shell: pwsh
         env:
@@ -84,10 +93,6 @@ jobs:
           npm run cluster:installer:build
           if ($LASTEXITCODE -ne 0) { throw 'Unsigned test installer packaging failed' }
           if (!(Test-Path bin/Cluster-Installer.exe)) { throw 'No candidate installer' }
-      - name: Install, start, update, start
-        # Windows' own PowerShell, like on a PC: PowerShell 7 hides Get-FileHash from the installer.
+      - name: Start it, update it, start it again
         shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FROM: ${{ inputs.from || 'v3.1.10' }}
-        run: ./tools/installer/Test-Server-Update-Starts.ps1 -From $env:FROM -Candidate bin\Cluster-Installer.exe
+        run: ./tools/installer/Test-Server-Update-Starts.ps1 -Candidate bin\Cluster-Installer.exe

@@ -179,6 +179,12 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/installer/Smoke-Cluster-Windows-Install.ps1 -InstallerPath bin/Cluster-Installer.exe
           if ($LASTEXITCODE -ne 0) { throw 'Compiled Windows installer failed actual first-install smoke' }
+      - name: Update a published Server to this one and start it
+        # 3.2.0 installed fine and then couldn't start. Nothing is published unless this passes.
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/installer/Test-Server-Update-Starts.ps1 -Candidate bin\Cluster-Installer.exe
       - name: Retain unsigned Server test binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
