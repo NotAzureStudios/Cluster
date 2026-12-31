@@ -84,6 +84,14 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
     if (payload?.kind === "conversation") { onChanged(); void api<Page>(`${base}/messages`).then((value) => { if (!newer) show(value); }).catch(() => undefined); }
   });
   useEffect(() => { if (stick.current) stream.current?.scrollTo({ top: stream.current.scrollHeight }); }, [items]);
+  // The box below grows and shrinks; whoever's at the end stays there.
+  useEffect(() => {
+    const el = stream.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => { if (stick.current) el.scrollTo({ top: el.scrollHeight }); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [Boolean(items)]);
 
   async function more(direction: "before" | "after") {
     if (!items?.length) return;
@@ -186,7 +194,7 @@ export function ConversationRoom({ id, conversation, me, onRead, onChanged, acti
       <div className="chat__typing" aria-live="polite">{typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : ""}</div>
       {error && items ? <p className="chat__error chat__error--row" role="alert">{error}<button type="button" aria-label="Dismiss" onClick={() => setError("")}><ClusterIcon name="close" /></button></p> : null}
       {visiting ? <p className="chat__visiting"><ClusterIcon name="info" />You're looking in as the owner. Everyone here was told.</p>
-        : <ChatComposer title={title} basic={basic} outside={outside} replying={replying} editing={editing} handle={composer} onCancel={() => { setEditing(null); setReplying(null); }} onTyping={noteTyping} onSend={(outgoing) => send(outgoing)}
+        : <ChatComposer id={id} title={title} basic={basic} outside={outside} replying={replying} editing={editing} handle={composer} onCancel={() => { setEditing(null); setReplying(null); }} onTyping={noteTyping} onSend={(outgoing) => send(outgoing)}
           onEdit={(message, body) => api(`/api/chat/messages/${message.id}`, { method: "PATCH", body: JSON.stringify({ body }) }).then(() => undefined)} onMake={(kind, text) => setMake({ kind, text })} onEditLast={() => { if (mine?.body) on.edit(mine); }} />}
     </div>
     {side?.kind === "details" ? <ChatPanel id={id} me={me} onClose={() => setSide(null)} onJump={(messageId) => void goTo(messageId)} onChanged={onChanged} /> : null}
@@ -208,7 +216,7 @@ function Thread({ root, me, on, onClose, onSend, onMake }: { root: Message; me: 
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [items.length]);
   return <aside className="chat__side chat__side--thread" aria-label="Thread"><SideHead title="Thread" onClose={onClose} />
     <div className="chat__dm">{items.map((message, index) => <Fragment key={message.id}><MessageView message={{ ...message, thread: null, kind: message.kind === "checkin" ? "message" : message.kind }} me={me} first basic={false} on={here} />{index === 0 && items.length > 1 ? <span className="chat__day">{items.length - 1} {items.length === 2 ? "reply" : "replies"}</span> : null}</Fragment>)}<div ref={end} /></div>
-    <ChatComposer title="" thread basic={false} replying={null} editing={editing} onCancel={() => setEditing(null)} onTyping={() => undefined} onSend={onSend} onEdit={(message, body) => api(`/api/chat/messages/${message.id}`, { method: "PATCH", body: JSON.stringify({ body }) }).then(() => load()).then(() => undefined)} onMake={onMake} onEditLast={() => { const last = [...items].reverse().find((entry) => entry.author.id === me && entry.body); if (last) setEditing(last); }} />
+    <ChatComposer id={root.conversationId} title="" thread basic={false} replying={null} editing={editing} onCancel={() => setEditing(null)} onTyping={() => undefined} onSend={onSend} onEdit={(message, body) => api(`/api/chat/messages/${message.id}`, { method: "PATCH", body: JSON.stringify({ body }) }).then(() => load()).then(() => undefined)} onMake={onMake} onEditLast={() => { const last = [...items].reverse().find((entry) => entry.author.id === me && entry.body); if (last) setEditing(last); }} />
   </aside>;
 }
 export const MUTE_FOR: Array<[string, number | null]> = [["1 hour", 1], ["8 hours", 8], ["1 day", 24], ["1 week", 168], ["Until I unmute", null]];

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { api } from "../../core/api";
 import { showToast } from "../../core/toasts";
 import { looksLikeSecret } from "../../core/secret-catcher";
 import { ClusterButton } from "../../components/ClusterButton";
@@ -8,15 +9,16 @@ import { openClusterMenu } from "../../components/cluster-menu-service";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { ItemPicker } from "../picker";
-import { CHAT_FILES, fileIcon, iconFor, objectKey, type ChatObject, type MakeKind, type Message, type Outgoing } from "./chat-types";
+import { Avatar } from "./ChatMessage";
+import { CHAT_FILES, fileIcon, iconFor, objectKey, type ChatObject, type MakeKind, type Message, type Outgoing, type Person } from "./chat-types";
 
 const MAX_FILES = 10, MB = 1024 * 1024;
 const COMMANDS: Array<[Extract<MakeKind, "card" | "ticket" | "poll" | "event" | "remind">, ClusterIconName, string]> = [["card", "board", "Add a card to a board"], ["ticket", "ticket", "Open a ticket"], ["poll", "chart", "Ask everyone to pick"], ["event", "calendar", "Put it in the calendar"], ["remind", "clock", "Remind yourself"]];
 export type ComposerHandle = { focus: () => void; share: (items: ChatObject[]) => void; files: (files: File[]) => void };
 
 /** Where a message is written: the room's box and a thread's. */
-export function ChatComposer({ title, basic, outside = false, thread = false, replying, editing, handle, onCancel, onTyping, onSend, onEdit, onMake, onEditLast }: {
-  title: string; basic: boolean; outside?: boolean; thread?: boolean; replying: Message | null; editing: Message | null; handle?: { current: ComposerHandle | null };
+export function ChatComposer({ id, title, basic, outside = false, thread = false, replying, editing, handle, onCancel, onTyping, onSend, onEdit, onMake, onEditLast }: {
+  id: string; title: string; basic: boolean; outside?: boolean; thread?: boolean; replying: Message | null; editing: Message | null; handle?: { current: ComposerHandle | null };
   onCancel: () => void; onTyping: () => void; onSend: (outgoing: Outgoing) => Promise<unknown>; onEdit: (message: Message, body: string) => Promise<void>; onMake: (kind: MakeKind, text: string) => void; onEditLast: () => void;
 }) {
   const [draft, setDraft] = useState(""), [files, setFiles] = useState<File[]>([]), [shared, setShared] = useState<ChatObject[]>([]), [browsing, setBrowsing] = useState(false), [important, setImportant] = useState(false), [note, setNote] = useState(false), [error, setError] = useState(""), [caught, setCaught] = useState(false), [active, setActive] = useState(0);
@@ -27,6 +29,12 @@ export function ChatComposer({ title, basic, outside = false, thread = false, re
   useEffect(() => { if (replying) focus(); }, [replying]);
   useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [draft]);
   const typed = /^\/(\w*)$/.exec(draft), commands = typed && !basic && !editing ? COMMANDS.filter(([id]) => id.startsWith(typed[1]!.toLowerCase()) && !(outside && id === "poll")) : [];
+  // An @ offers the people in this chat.
+  const [people, setPeople] = useState<Array<Person & { username: string }> | null>(null), at = basic ? null : /(?:^|\s)@([\w.-]*)$/.exec(draft);
+  useEffect(() => { if (at && !people) void api<{ people: Array<Person & { username: string }> }>(`/api/chat/conversations/${id}/handles`).then((value) => setPeople(value.people)).catch(() => setPeople([])); }, [Boolean(at)]);
+  const handles = at && people?.length ? [...people.map((person) => ({ handle: person.username, name: person.name, person: person as Person | null })), ...(people.length > 1 && !outside ? [{ handle: "everyone", name: "Everyone here", person: null }] : [])].filter((entry) => `${entry.handle} ${entry.name}`.toLowerCase().split(" ").some((word) => word.startsWith(at[1]!.toLowerCase())) && entry.handle !== at[1]).slice(0, 7) : [];
+  const mention = (handle: string) => { setDraft(draft.replace(/@[\w.-]*$/, `@${handle} `)); setActive(0); box.current?.focus(); };
+  const choices = commands.length || handles.length;
   const empty = !draft.trim() && !files.length && !shared.length, inside = outside && note;
 
   function addFiles(list: FileList | File[] | null) {
@@ -60,6 +68,7 @@ export function ChatComposer({ title, basic, outside = false, thread = false, re
       {files.map((file, index) => <span key={`${file.name}-${index}`}><ClusterIcon name={fileIcon(file.type)} />{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}</div> : null}
     {caught ? <div className="chat__caught" role="alert"><ClusterIcon name="lock" /><span>That looks like a password. Everyone here could read it.</span><button type="button" onClick={() => { openClusterWorkNavigation({ screen: "vault" }); showToast({ tone: "info", title: "Save it in the Vault, then share who may see it" }); }}>Open the Vault</button><button type="button" data-quiet onClick={() => void submit({ anyway: true })}>Send anyway</button></div> : null}
     {commands.length ? <div className="chat__commands" role="listbox">{commands.map(([id, icon, label], index) => <button key={id} type="button" role="option" aria-selected={index === active % commands.length} onClick={() => { setDraft(""); onMake(id, ""); }}><ClusterIcon name={icon} /><b>/{id}</b><span>{label}</span></button>)}</div> : null}
+    {handles.length ? <div className="chat__commands" role="listbox" aria-label="Mention">{handles.map((entry, index) => <button key={entry.handle} type="button" role="option" aria-selected={index === active % handles.length} onMouseDown={(event) => event.preventDefault()} onClick={() => mention(entry.handle)}>{entry.person ? <Avatar person={entry.person} /> : <ClusterIcon name="users" />}<b>{entry.name}</b><span>@{entry.handle}</span></button>)}</div> : null}
     <div className="chat__send-row">
       {!basic && !editing ? <><button type="button" className="chat__attach" aria-label="More to add" title="Add" onClick={(event) => openClusterMenu(event, "Add", extras)}><ClusterIcon name="plus" /></button><button type="button" className="chat__attach" aria-label="Attach pictures, videos or PDFs" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button></> : null}
       <input ref={picker} type="file" hidden multiple accept={CHAT_FILES} onChange={(event) => addFiles(event.target.files)} />
@@ -68,7 +77,8 @@ export function ChatComposer({ title, basic, outside = false, thread = false, re
         onPaste={(event) => { if (!basic && event.clipboardData.files.length) { event.preventDefault(); addFiles(event.clipboardData.files); } }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && (editing || replying)) { event.preventDefault(); if (editing) setDraft(""); onCancel(); }
-          if (commands.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length); return; }
+          if (choices && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : choices - 1)) % choices); return; }
+          if (handles.length && !event.shiftKey && (event.key === "Enter" || event.key === "Tab") && !event.nativeEvent.isComposing) { event.preventDefault(); mention(handles[active % handles.length]!.handle); return; }
           if (event.key === "ArrowUp" && !draft && !editing) { event.preventDefault(); onEditLast(); }
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (commands.length) { setDraft(""); onMake(commands[active % commands.length]![0], ""); } else void submit(); }
         }} />

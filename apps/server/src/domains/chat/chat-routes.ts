@@ -274,6 +274,15 @@ export function registerChatRoutes({ app, prisma, authorization, chat, tickets, 
     };
   });
 
+  // Who an @ can reach here.
+  app.get("/api/chat/conversations/:id/handles", async (request: any, reply: any) => {
+    const found = await room(request, reply, { studioOnly: true });
+    if (!found) return;
+    const rows = await prisma.user.findMany({ where: { id: { in: found.conversation.userIds.filter((id: string) => id !== found.user.id) } }, select: personSelect, orderBy: { username: "asc" } });
+    reply.header("Cache-Control", "private, no-store");
+    return { ok: true, people: rows.map((row: any) => ({ ...person(row), username: row.username })) };
+  });
+
   app.post("/api/chat/conversations/:id/messages", async (request: any, reply: any) => {
     const found = await room(request, reply);
     if (!found) return;
