@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install, start, update, start
-        shell: pwsh
+        shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
           FROM: ${{ inputs.from || 'v3.1.10' }}
