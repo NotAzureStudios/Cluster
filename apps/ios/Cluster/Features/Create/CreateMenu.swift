@@ -84,7 +84,7 @@ struct CreateSheet: View {
         }
         case .build: ProjectFirst(title: "New build") { projectId in NewBuildView(projectId: projectId) }
         case .whiteboard: NewWhiteboardView()
-        case .packet: PacketEditor(packet: nil)
+        case .packet: NewPacketView()
         }
     }
 }

@@ -122,7 +122,7 @@ enum Attention {
             let policy = item.kind == "policy"
             items.append(AttentionItem(
                 id: "knowledge:\(item.id)", kind: policy ? .policy : .knowledge, title: item.title,
-                detail: [policy ? "Policy to accept" : "Packet to read", item.versionLabel].compactMap { $0 }.joined(separator: " · "),
+                detail: [policy ? "Policy to accept" : "Packet to read", policy ? item.versionLabel : nil].compactMap { $0 }.joined(separator: " · "),
                 dueAt: item.dueAt, overdue: item.overdue == true,
                 destination: policy ? .route(.policy(id: item.resourceId)) : .route(.packet(id: item.resourceId, title: item.title))))
         }

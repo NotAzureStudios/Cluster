@@ -109,6 +109,7 @@ final class ScreenshotTour: XCTestCase {
             snap("26 Packets")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'New starter pack'")).firstMatch) {
                 snap("27 Packet")
+                if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tools and accounts'")).firstMatch) { snap("27b Packet part"); back() }
                 back()
             }
             back()

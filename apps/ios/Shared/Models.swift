@@ -808,67 +808,109 @@ enum FormLogic {
 // MARK: Packets
 
 struct Packet: Decodable, Identifiable, Hashable {
-    struct Definition: Decodable, Hashable {
-        let versionLabel: String?
-        let completionMode: String
-        let required: Bool?
-        let recertifyDays: Int?
-    }
-    struct Completion: Decodable, Hashable { let completedAt: Date?; let validUntil: Date? }
-    struct FormRef: Decodable, Hashable { let id: String; let key: String; let title: String }
-    struct Metadata: Decodable, Hashable { let folderIcon: String?; let folderColor: String? }
+    struct Cover: Decodable, Hashable { let color: String?; let itemId: String? }
+    struct People: Decodable, Hashable { let done: Int; let total: Int }
     let id: String
     let title: String
     let description: String?
-    let packetDefinition: Definition?
-    let completion: Completion?
-    let completionState: String?
-    let completionForm: FormRef?
-    var canAuthor: Bool? = nil
-    let completionFormSubmissionId: String?
-    let metadata: Metadata?
+    let kind: String
+    let cover: Cover?
+    let live: Bool
+    let partCount: Int
+    let done: Int
+    let finishedAt: Date?
+    let openedAt: Date?
+    /// Required of you and not finished.
+    let needsMe: Bool
+    let dueAt: Date?
+    let canEdit: Bool
+    let people: People?
 
-    var mode: String { packetDefinition?.completionMode ?? "none" }
-    var isComplete: Bool { completionState == "complete" }
-    /// Needs something from you: a completion step not yet done.
-    var needsAction: Bool { mode != "none" && !isComplete }
+    var isDone: Bool { finishedAt != nil }
 }
 
-struct PacketList: Decodable { let packets: [Packet] }
+struct PacketList: Decodable { let packets: [Packet]; let canCreate: Bool }
 
-struct PacketRelease: Decodable, Identifiable, Hashable {
-    struct Requirement: Decodable, Hashable { let dueAt: Date?; let acknowledgedAt: Date? }
-    let releaseId: String
-    let versionLabel: String
-    let publishedAt: Date?
-    let contentsCount: Int
-    let requiredAcknowledgment: Requirement?
-    var id: String { releaseId }
+struct PacketPart: Decodable, Identifiable, Hashable {
+    let id: String
+    /// section, item, link or policy
+    let kind: String
+    let type: String
+    let title: String
+    let note: String?
+    let url: String?
+    let mimeType: String?
+    let sizeBytes: Int64?
+    let `extension`: String?
+    let hasFile: Bool?
+    var done: Bool?
+    /// While editing: why it can't be published.
+    let problem: String?
+
+    var isSection: Bool { kind == "section" }
 }
 
-struct PacketReleases: Decodable { let releases: [PacketRelease] }
+struct PacketChange: Decodable, Hashable { let kind: String; let type: String; let title: String }
 
-struct PacketCatalog: Decodable {
-    struct Entry: Decodable, Identifiable, Hashable {
-        let position: Int
+struct PacketReading: Decodable {
+    struct Front: Decodable {
+        struct Cover: Decodable { let color: String?; let image: Bool }
+        let id: String
         let title: String
+        let description: String?
         let kind: String
-        let sizeBytes: Int64?
-        let downloadable: Bool
-        let format: String?
-        var id: Int { position }
+        let cover: Cover
     }
-    let releaseId: String
-    let versionLabel: String
-    let manifestSha256: String
-    let contents: [Entry]
+    struct News: Decodable { let note: String; let changes: [PacketChange] }
+    let packet: Front
+    let canEdit: Bool
+    let news: News?
+    var parts: [PacketPart]
+    let partId: String?
+    var finishedAt: Date?
+    let required: Bool
+    let dueAt: Date?
 }
 
-struct PacketCatalogResponse: Decodable { let catalog: PacketCatalog }
+struct PacketTicked: Decodable { let done: [String]; let finishedAt: Date? }
 
-struct PacketAcknowledgment: Decodable {
-    struct Record: Decodable { let acknowledgedAt: Date? }
-    let acknowledgment: Record?
+/// What one part shows, whichever kind it is.
+struct PacketContent: Decodable {
+    struct BoardList: Decodable, Identifiable {
+        struct Card: Decodable, Identifiable { let id: String; let title: String; let done: Bool }
+        let id: String
+        let title: String
+        let cards: [Card]
+    }
+    struct File: Decodable, Identifiable { let id: String; let title: String; let path: String; let originalName: String?; let mimeType: String?; let sizeBytes: Int64? }
+    struct Policy: Decodable { let text: String; let mode: String; let accepted: Bool; let acceptedAt: Date? }
+    struct FormPart: Decodable {
+        struct Document: Decodable { struct Form: Decodable { let key: String; let title: String }; let form: Form }
+        let document: Document?
+        let submittedAt: Date?
+    }
+    let text: String?
+    let board: [BoardList]?
+    let files: [File]?
+    let policy: Policy?
+    let form: FormPart?
+}
+
+struct PacketTracking: Decodable {
+    struct Person: Decodable, Identifiable {
+        let id: String
+        let name: String
+        let avatarUrl: String?
+        let asked: Bool
+        let dueAt: Date?
+        let done: [String]
+        let finishedAt: Date?
+        /// done, late, partway or waiting
+        let state: String
+    }
+    let parts: [Part]
+    let people: [Person]
+    struct Part: Decodable { let id: String }
 }
 
 // MARK: Search

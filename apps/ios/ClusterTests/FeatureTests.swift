@@ -70,24 +70,26 @@ final class FeatureTests: XCTestCase {
 
     func testPackets() throws {
         let list = try decode("""
-        {"root":{"id":"r"},"packets":[{"id":"p1","title":"Audit Packet","description":null,"type":"folder",
-        "packetDefinition":{"id":"d1","kind":"knowledge","versionLabel":"1.1","audience":{"mode":"all","targets":[]},"completionMode":"acknowledge",
-        "completionFormId":null,"required":true,"dueDays":null,"recertifyDays":null,"recordCompletion":false,"updatedAt":"2026-12-10T11:23:30.518Z"},
-        "completion":null,"completionState":"pending","completionForm":null,"completionFormSubmissionId":null,"canAuthor":true,
-        "metadata":{"packet":true,"folderIcon":"icon:tabler:notes","folderColor":"#7aa8ff"}}]}
+        {"ok":true,"canCreate":true,"packets":[{"id":"p1","definitionId":"d1","title":"Welcome","description":"","kind":"onboarding","cover":{"color":"#2f7fb8","itemId":null},
+        "projectId":null,"live":true,"version":2,"publishedAt":"2026-12-31T05:34:42.893Z","updatedAt":"2026-12-31T05:34:42.893Z","partCount":5,"done":2,"finishedAt":null,"openedAt":null,
+        "required":true,"needsMe":true,"dueAt":"2027-01-07T05:34:42.902Z","canEdit":false}]}
         """, as: PacketList.self)
-        XCTAssertTrue(list.packets[0].needsAction)
-        let releases = try decode("""
-        {"ok":true,"releases":[{"releaseId":"r1","versionLabel":"1.1","publishedAt":"2026-12-10T11:23:30.797Z","contentsCount":2,
-        "deliveryStatus":"partially_available","requiredAcknowledgment":{"dueAt":null,"assignedAt":"2026-12-10T11:23:37.188Z","acknowledgedAt":null}}]}
-        """, as: PacketReleases.self)
-        XCTAssertNotNil(releases.releases[0].requiredAcknowledgment)
-        let catalog = try decode("""
-        {"ok":true,"catalog":{"releaseId":"r1","versionLabel":"1.1","publishedAt":"2026-12-10T11:23:30.797Z","manifestSha256":"4f73",
-        "distributionPolicy":"derived_only","publicationWatermarkLabel":"","contents":[{"position":1,"title":"Studio handbook","kind":"note",
-        "sizeBytes":null,"downloadable":true,"previewOnly":false,"format":"txt"}],"deliveryStatus":"partially_available"}}
-        """, as: PacketCatalogResponse.self)
-        XCTAssertEqual(catalog.catalog.contents.first?.format, "txt")
+        XCTAssertTrue(list.packets[0].needsMe)
+        XCTAssertFalse(list.packets[0].isDone)
+        let reading = try decode("""
+        {"ok":true,"packet":{"id":"p1","title":"Welcome","description":"","kind":"onboarding","cover":{"color":null,"image":false},"projectId":null},"version":2,"publishedAt":"2026-12-31T05:34:42.893Z",
+        "publishedBy":null,"canEdit":false,"canDownload":true,"news":{"note":"New tools page","changes":[{"kind":"added","type":"note","title":"Tools"}]},
+        "parts":[{"id":"s","kind":"section","type":"section","title":"Start here","note":"","url":null,"itemId":null,"policyId":null,"mimeType":null,"extension":null,"sizeBytes":null,"hasFile":false,"done":false},
+        {"id":"v","kind":"item","type":"file","title":"Cutting","note":"","url":null,"itemId":"i","policyId":null,"mimeType":"video/mp4","extension":"mp4","sizeBytes":2924886,"hasFile":true,"done":true}],
+        "ticks":true,"partId":"v","finishedAt":null,"required":true,"dueAt":null}
+        """, as: PacketReading.self)
+        XCTAssertTrue(reading.parts[0].isSection)
+        XCTAssertEqual(reading.parts[1].symbol, "film")
+        XCTAssertEqual(reading.news?.changes.first?.kind, "added")
+        let policy = try decode("""
+        {"ok":true,"policy":{"id":"x","title":"Privacy","versionId":"v","versionLabel":"1","text":"Keep it private.","mode":"signature","accepted":false,"acceptedAt":null,"formDocument":null}}
+        """, as: PacketContent.self)
+        XCTAssertEqual(policy.policy?.mode, "signature")
     }
 
     func testTextOT() {

@@ -94,337 +94,332 @@ private struct AudienceTargetPicker: View {
     }
 }
 
-// MARK: Packet settings
+// MARK: Making and changing a packet
 
-private struct CompletionForms: Decodable {
-    struct Form: Decodable, Identifiable { let id: String; let title: String; let version: Int? }
-    let forms: [Form]
-}
-
-/// Makes a packet, or changes one's details, audience and how it's completed.
-/// Contents live in the packet's Library folder.
-struct PacketEditor: View {
+/// Starts a packet, blank or from one with its pages already laid out.
+struct NewPacketView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    /// The packet as the server sends it, or nil for a new one.
-    let packet: [String: Any]?
     var saved: (String) async -> Void = { _ in }
 
-    static let kinds = [("knowledge", "Knowledge"), ("training", "Training"), ("onboarding", "Onboarding"), ("policy", "Policy"), ("procedure", "Procedure"), ("handoff", "Handoff")]
-    static let completions = [("none", "Nothing needed"), ("read", "Mark as read"), ("acknowledge", "Acknowledge"), ("form", "Fill in a form")]
-
+    private struct Starters: Decodable {
+        struct Starter: Decodable, Identifiable { let key: String; let title: String; let kind: String; let color: String; var id: String { key } }
+        let starters: [Starter]
+    }
+    private struct Created: Decodable { let id: String }
+    @State private var starters: [Starters.Starter] = []
+    @State private var chosen: String?
     @State private var title = ""
-    @State private var details = ""
-    @State private var kind = "knowledge"
-    @State private var version = "1.0"
-    @State private var mode = "all"
-    @State private var targets: [AudienceTarget] = []
-    @State private var completion = "none"
-    @State private var formId = ""
-    @State private var required = false
-    @State private var dueDays = ""
-    @State private var recertifyDays = ""
-    @State private var record = false
-    @State private var forms: [CompletionForms.Form] = []
-    @State private var loaded = false
     @State private var busy = false
     @State private var error: String?
-
-    private var valid: Bool {
-        !title.trimmingCharacters(in: .whitespaces).isEmpty
-            && (mode == "all" || !targets.isEmpty)
-            && (completion != "form" || !formId.isEmpty)
-            && (dueDays.isEmpty || Int(dueDays) != nil)
-            && (recertifyDays.isEmpty || Int(recertifyDays) != nil)
-    }
 
     var body: some View {
         NavigationStack {
             Form {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-                Section {
-                    TextField("Packet name", text: $title).font(.cHeadline)
-                    TextField("What it covers", text: $details, axis: .vertical).lineLimit(2...6)
-                    Picker("Kind", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }
-                    TextField("Version", text: $version)
-                }
-                AudienceSection(mode: $mode, targets: $targets)
-                Section {
-                    Picker("To complete", selection: $completion) { ForEach(Self.completions, id: \.0) { Text($0.1).tag($0.0) } }
-                    if completion == "form" {
-                        Picker("Form", selection: $formId) {
-                            Text("Choose").tag("")
-                            ForEach(forms) { Text($0.title).tag($0.id) }
+                Section { TextField("Name", text: $title).font(.cHeadline) }
+                Section("Start from") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            cover(nil) {
+                                ZStack { Color.primary.opacity(0.08); Image(systemName: "plus").font(.title2).foregroundStyle(.secondary) }
+                                    .aspectRatio(4.0 / 5.0, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .accessibilityLabel("Blank")
+                            ForEach(starters) { starter in
+                                cover(starter) { PacketCover(title: starter.title, kind: starter.kind, color: starter.color) }.accessibilityLabel(starter.title)
+                            }
                         }
+                        .padding(3)
                     }
-                    if completion != "none" {
-                        Toggle("Required", isOn: $required)
-                        LabeledContent("Due after") { TextField("Days", text: $dueDays).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                        LabeledContent("Redo every") { TextField("Days", text: $recertifyDays).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                        Toggle("Add to people's records", isOn: $record)
-                    }
-                } header: {
-                    Text("Completion")
-                } footer: {
-                    if completion == "form", forms.isEmpty { Text("Publish a reusable form on the web first, then pick it here.") }
-                }
-                if let packet, let id = packet["id"] as? String {
-                    Section {
-                        NavigationLink { LibraryFolderView(folderId: id, title: title) } label: { Label("Contents", systemImage: "folder") }
-                    } footer: {
-                        Text("Changes to the contents reach people when you publish a new version.")
-                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 }
             }
-            .navigationTitle(packet == nil ? "New packet" : "Packet settings")
+            .navigationTitle("New packet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(packet == nil ? "Create" : "Save") { Task { await save() } }.disabled(!valid || busy)
+                ToolbarItem(placement: .confirmationAction) { Button("Create") { Task { await create() } }.disabled(busy || title.trimmingCharacters(in: .whitespaces).isEmpty) }
+            }
+            .task { starters = (try? await model.client.get("/api/packets/starters", as: Starters.self).starters) ?? [] }
+        }
+    }
+
+    private func cover<Front: View>(_ starter: Starters.Starter?, @ViewBuilder label: () -> Front) -> some View {
+        Button {
+            if title.isEmpty || starters.contains(where: { $0.title == title }) { title = starter?.title ?? "" }
+            chosen = starter?.key
+        } label: {
+            label().frame(width: 112).overlay { if chosen == starter?.key { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.clusterAccent, lineWidth: 3) } }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func create() async {
+        busy = true
+        defer { busy = false }
+        var body: [String: Any] = ["title": title.trimmingCharacters(in: .whitespaces)]
+        if let chosen { body["starter"] = chosen }
+        do {
+            let created = try await model.client.call("POST", "/api/packets", body, as: Created.self)
+            await saved(created.id)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct PacketDraft: Decodable {
+    struct Front: Decodable { let title: String; let description: String?; let kind: String }
+    struct Settings: Decodable {
+        struct Audience: Decodable { struct Target: Decodable { let kind: String; let id: String? }; let mode: String; let targets: [Target] }
+        let audience: Audience
+        let required: Bool
+        let dueDays: Int?
+    }
+    let packet: Front
+    let settings: Settings
+    let live: Bool
+    let parts: [PacketPart]
+}
+
+/// A packet's parts, in order, and who it's for. Each change is saved as it's made; people see it once you publish.
+struct PacketEditor: View {
+    @Environment(AppModel.self) private var model
+    let packetId: String
+
+    var body: some View {
+        Loader(load: { try await model.client.get("/api/packets/\(packetId)/edit", as: PacketDraft.self) }) { draft, reload in
+            PacketForm(packetId: packetId, draft: draft, reload: reload)
+        }
+        .navigationTitle("Edit packet")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PacketForm: View {
+    @Environment(AppModel.self) private var model
+    let packetId: String
+    let draft: PacketDraft
+    let reload: () async -> Void
+
+    @State private var title: String
+    @State private var details: String
+    @State private var kind: String
+    @State private var mode: String
+    @State private var targets: [AudienceTarget]
+    @State private var required: Bool
+    @State private var dueDays: String
+    @State private var parts: [PacketPart]
+    @State private var editing = EditMode.inactive
+    @State private var publishing = false
+    @State private var busy = false
+    @State private var error: String?
+
+    init(packetId: String, draft: PacketDraft, reload: @escaping () async -> Void) {
+        self.packetId = packetId
+        self.draft = draft
+        self.reload = reload
+        _title = State(initialValue: draft.packet.title)
+        _details = State(initialValue: draft.packet.description ?? "")
+        _kind = State(initialValue: draft.packet.kind)
+        _mode = State(initialValue: draft.settings.audience.mode)
+        _targets = State(initialValue: draft.settings.audience.targets.compactMap { target in target.id.map { AudienceTarget(kind: target.kind, id: $0) } })
+        _required = State(initialValue: draft.settings.required)
+        _dueDays = State(initialValue: draft.settings.dueDays.map(String.init) ?? "")
+        _parts = State(initialValue: draft.parts)
+    }
+
+    private var changed: Bool {
+        title != draft.packet.title || details != (draft.packet.description ?? "") || kind != draft.packet.kind || required != draft.settings.required
+            || dueDays != (draft.settings.dueDays.map(String.init) ?? "") || mode != draft.settings.audience.mode
+            || targets != draft.settings.audience.targets.compactMap { target in target.id.map { AudienceTarget(kind: target.kind, id: $0) } }
+    }
+    private var valid: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty && (mode == "all" || !targets.isEmpty) && (dueDays.isEmpty || Int(dueDays) != nil) }
+
+    var body: some View {
+        Form {
+            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+            Section {
+                TextField("Name", text: $title).font(.cHeadline)
+                TextField("What it's about", text: $details, axis: .vertical).lineLimit(1...6)
+                Picker("Kind", selection: $kind) { ForEach(PacketKind.all, id: \.key) { Text($0.label).tag($0.key) } }
+            }
+            Section {
+                ForEach(parts) { part in
+                    HStack(spacing: 10) {
+                        Image(systemName: part.problem != nil ? "exclamationmark.triangle" : part.isSection ? "text.alignleft" : part.symbol).foregroundStyle(part.problem != nil ? Color.orange : .secondary).frame(width: 22)
+                        VStack(alignment: .leading) {
+                            Text(part.title.nonEmpty ?? "Untitled").font(part.isSection ? .cHeadline : .cBody)
+                            if let problem = part.problem { Text(problem).font(.cCaption).foregroundStyle(.secondary) }
+                        }
+                    }
                 }
+                .onMove { from, to in
+                    parts.move(fromOffsets: from, toOffset: to)
+                    let ids = parts.map(\.id)
+                    Task { await send("PUT", "/parts/order", ["ids": ids]) }
+                }
+                .onDelete { spots in
+                    let gone = spots.map { parts[$0].id }
+                    parts.remove(atOffsets: spots)
+                    Task { for id in gone { await send("DELETE", "/parts/\(id)") } }
+                }
+                if parts.isEmpty { EmptyNote(text: "Nothing in here yet") }
+            } header: {
+                HStack { Text("Parts"); Spacer(); Button(editing == .active ? "Done" : "Reorder") { withAnimation { editing = editing == .active ? .inactive : .active } }.font(.cCaption) }
+            } footer: {
+                Text("Add notes, files and boards on the web or in the desktop app.")
             }
-            .task { await prepare() }
-        }
-    }
-
-    private func prepare() async {
-        guard !loaded else { return }
-        loaded = true
-        if let packet {
-            title = packet["title"] as? String ?? ""
-            details = packet["description"] as? String ?? ""
-            let definition = packet["packetDefinition"] as? [String: Any] ?? [:]
-            kind = definition["kind"] as? String ?? "knowledge"
-            version = definition["versionLabel"] as? String ?? "1.0"
-            completion = definition["completionMode"] as? String ?? "none"
-            formId = definition["completionFormId"] as? String ?? ""
-            required = definition["required"] as? Bool ?? false
-            dueDays = (definition["dueDays"] as? Int).map(String.init) ?? ""
-            recertifyDays = (definition["recertifyDays"] as? Int).map(String.init) ?? ""
-            record = definition["recordCompletion"] as? Bool ?? false
-            let audience = definition["audience"] as? [String: Any] ?? [:]
-            mode = audience["mode"] as? String ?? "all"
-            targets = (audience["targets"] as? [[String: Any]] ?? []).compactMap { entry in
-                guard let kind = entry["kind"] as? String, let id = entry["id"] as? String else { return nil }
-                return AudienceTarget(kind: kind, id: id)
+            AudienceSection(mode: $mode, targets: $targets)
+            Section {
+                Toggle("Required", isOn: $required)
+                if required { LabeledContent("Due after") { TextField("Days", text: $dueDays).keyboardType(.numberPad).multilineTextAlignment(.trailing) } }
             }
         }
-        forms = (try? await model.client.get("/api/packets/completion-forms", as: CompletionForms.self).forms) ?? []
+        .environment(\.editMode, $editing)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if changed { Button("Save") { Task { await save() } }.disabled(!valid || busy) } else { Button("Publish") { publishing = true } }
+            }
+        }
+        .sheet(isPresented: $publishing) { PublishPacketSheet(packetId: packetId) { await reload() } }
     }
 
-    private func payload() -> [String: Any] {
-        [
-            "title": title.trimmingCharacters(in: .whitespaces),
-            "description": details.trimmingCharacters(in: .whitespacesAndNewlines),
-            "kind": kind,
-            "versionLabel": version.trimmingCharacters(in: .whitespaces).isEmpty ? "1.0" : version.trimmingCharacters(in: .whitespaces),
-            "audience": ["mode": mode, "targets": mode == "all" ? [] : targets.map { ["kind": $0.kind, "id": $0.id] }] as [String: Any],
-            "completionMode": completion,
-            "completionFormId": completion == "form" && !formId.isEmpty ? formId as Any : NSNull(),
-            "required": required,
-            "dueDays": Int(dueDays).map { $0 as Any } ?? NSNull(),
-            "recertifyDays": Int(recertifyDays).map { $0 as Any } ?? NSNull(),
-            "recordCompletion": record,
-        ]
+    private func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) async {
+        do { try await model.client.call(method, "/api/packets/\(packetId)\(path)", body); error = nil } catch { self.error = error.localizedDescription }
     }
 
     private func save() async {
         busy = true
         defer { busy = false }
-        do {
-            if let id = packet?["id"] as? String {
-                try await model.client.call("PATCH", "/api/packets/\(id)/definition", payload())
-                await saved(id)
-            } else {
-                let created = try await model.client.call("POST", "/api/packets", payload(), as: CreatedPacket.self)
-                await saved(created.id)
-            }
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
+        await send("PATCH", "", [
+            "title": title.trimmingCharacters(in: .whitespaces), "description": details.trimmingCharacters(in: .whitespacesAndNewlines), "kind": kind,
+            "audience": ["mode": mode, "targets": mode == "all" ? [] : targets.map { ["kind": $0.kind, "id": $0.id] }] as [String: Any],
+            "required": required, "dueDays": Int(dueDays).map { $0 as Any } ?? NSNull(),
+        ])
+        if error == nil { await reload() }
     }
-
-    private struct CreatedPacket: Decodable { let id: String }
 }
 
-// MARK: Publishing
-
-private struct PublishPreview: Decodable {
-    let versionLabel: String
-    let sourceCount: Int
-    let eligibleNotes: Int
-    let eligibleTextFiles: Int
-    let eligibleImages: Int
-    let eligibleAudioPreviews: Int
-    let candidateSourcePdfs: Int
-    let pendingDerivatives: Int
-}
-
-private struct PublishPreviewResponse: Decodable { let preview: PublishPreview }
-
-/// Freezes the packet's contents as a new version and sends it to its audience.
+/// Publishes a packet, with what's different since last time.
 struct PublishPacketSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let packet: [String: Any]
+    let packetId: String
     var published: () async -> Void = {}
 
-    @State private var preview: PublishPreview?
-    @State private var version = ""
-    @State private var notes = "none"
-    @State private var images = false
-    @State private var sourcePdfs = false
-    @State private var audio = false
-    @State private var watermark = ""
+    private struct Preview: Decodable {
+        struct Problem: Decodable { let partId: String; let title: String; let reason: String }
+        let version: Int
+        let problems: [Problem]
+        let changes: [PacketChange]
+        let reordered: Bool
+        let parts: Int
+        let readers: Int
+        let finished: Int
+    }
+    @State private var preview: Preview?
+    @State private var note = ""
+    @State private var again = false
     @State private var busy = false
     @State private var error: String?
-    @State private var confirming = false
 
-    private var packetId: String { packet["id"] as? String ?? "" }
-    private var currentVersion: String { (packet["packetDefinition"] as? [String: Any])?["versionLabel"] as? String ?? "1.0" }
-    private var visual: Bool { notes == "pdf" || images || sourcePdfs }
+    private var nothingNew: Bool { (preview?.version ?? 1) > 1 && preview?.changes.isEmpty == true && preview?.reordered == false }
 
     var body: some View {
         NavigationStack {
             Form {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-                Section {
-                    TextField("Version", text: $version)
-                } footer: {
-                    Text("Each version needs its own label. The last one was \(currentVersion).")
-                }
                 if let preview {
-                    Section("What goes out") {
-                        LabeledContent("Items", value: "\(preview.sourceCount)")
-                        if preview.pendingDerivatives > 0 {
-                            Text("\(preview.pendingDerivatives) items can't be downloaded from this version and will be listed only.").font(.cFootnote).foregroundStyle(.secondary)
-                        }
+                    if !preview.problems.isEmpty {
+                        Section("Fix these first") { ForEach(preview.problems, id: \.partId) { problem in VStack(alignment: .leading) { Text(problem.title).font(.cBody); Text(problem.reason).font(.cCaption).foregroundStyle(.secondary) } } }
+                    } else if preview.parts == 0 { Text("Add something to read first.") }
+                    else if nothingNew { Text("Nothing has changed since you last published.") }
+                    else if preview.version == 1 { Text("\(preview.parts) part\(preview.parts == 1 ? "" : "s"), for \(preview.readers) \(preview.readers == 1 ? "person" : "people").") }
+                    else {
+                        Section { ForEach(preview.changes, id: \.self) { PacketChangeRow(change: $0) }; TextField("Say what changed, optional", text: $note, axis: .vertical) }
+                        if preview.finished > 0 { Section { Toggle("Ask people to go through what changed", isOn: $again) } footer: { Text("\(preview.finished) already finished. Off, they stay finished.") } }
                     }
-                    Section {
-                        Picker("Notes and text files", selection: $notes) {
-                            Text("List only").tag("none")
-                            Text("As text").tag("text")
-                            Text("As PDF").tag("pdf")
-                        }
-                        .disabled(preview.eligibleNotes + preview.eligibleTextFiles == 0)
-                        Toggle("Images (\(preview.eligibleImages))", isOn: $images).disabled(preview.eligibleImages == 0)
-                        Toggle("PDF files (\(preview.candidateSourcePdfs))", isOn: $sourcePdfs).disabled(preview.candidateSourcePdfs == 0)
-                        Toggle("Audio previews (\(preview.eligibleAudioPreviews))", isOn: $audio).disabled(preview.eligibleAudioPreviews == 0)
-                        if visual { TextField("Watermark, optional", text: $watermark) }
-                    } header: {
-                        Text("Downloadable copies")
-                    } footer: {
-                        Text("People get copies of these instead of access to your Library.")
-                    }
-                } else if error == nil {
-                    ProgressView()
-                }
+                } else if error == nil { ProgressView() }
             }
             .navigationTitle("Publish")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Publish") { confirming = true }
-                        .disabled(preview == nil || busy || version.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Publish") { Task { await publish() } }.disabled(busy || preview == nil || preview?.problems.isEmpty == false || preview?.parts == 0 || nothingNew) }
             }
-            .confirmationDialog("Publish version \(version.trimmingCharacters(in: .whitespaces))?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Publish") { Task { await publish() } }
-            } message: {
-                Text("Everyone this packet is for gets the new version.")
-            }
-            .task { await load() }
+            .task { do { preview = try await model.client.get("/api/packets/\(packetId)/publish", as: Preview.self) } catch { self.error = error.localizedDescription } }
         }
-    }
-
-    private func load() async {
-        version = Self.next(after: currentVersion)
-        do { preview = try await model.client.get("/api/packets/\(packetId)/releases/preview", as: PublishPreviewResponse.self).preview }
-        catch { self.error = error.localizedDescription }
-    }
-
-    /// 1.0 becomes 1.1, 2 becomes 3, anything else stays for the author to change.
-    static func next(after label: String) -> String {
-        var parts = label.split(separator: ".").map(String.init)
-        guard let last = parts.last, let number = Int(last) else { return label }
-        parts[parts.count - 1] = String(number + 1)
-        return parts.joined(separator: ".")
     }
 
     private func publish() async {
         busy = true
         defer { busy = false }
-        let label = version.trimmingCharacters(in: .whitespaces)
         do {
-            if label != currentVersion {
-                // The web saves the new label on the packet, then publishes.
-                var definition = packet["packetDefinition"] as? [String: Any] ?? [:]
-                definition["versionLabel"] = label
-                var body: [String: Any] = ["versionLabel": label]
-                for key in ["kind", "audience", "completionMode", "required", "recordCompletion"] { if let value = definition[key] { body[key] = value } }
-                for key in ["completionFormId", "dueDays", "recertifyDays"] { body[key] = definition[key] ?? NSNull() }
-                if let title = packet["title"] as? String { body["title"] = title }
-                if let description = packet["description"] as? String { body["description"] = description }
-                try await model.client.call("PATCH", "/api/packets/\(packetId)/definition", body)
-            }
-            var body: [String: Any] = [
-                "textDerivatives": notes == "text", "pdfDerivatives": notes == "pdf",
-                "imageDerivatives": images, "sourcePdfDerivatives": sourcePdfs, "audioDerivatives": audio,
-            ]
-            if visual { body["watermarkLabel"] = watermark.trimmingCharacters(in: .whitespaces) }
-            try await model.client.call("POST", "/api/packets/\(packetId)/releases", body)
+            try await model.client.call("POST", "/api/packets/\(packetId)/publish", ["note": note, "again": again])
             await published()
             dismiss()
-        } catch let failure as APIError where failure.code == "PACKET_RELEASE_EXISTS" {
-            error = "Version \(label) is already published. Pick another label."
         } catch {
             self.error = error.localizedDescription
         }
     }
 }
 
-// MARK: Author tools on a packet
-
-/// Settings, contents and Publish for people who can edit the packet.
-struct PacketAuthorMenu: View {
+/// Who's done, who's partway and who's late.
+struct PacketPeopleView: View {
     @Environment(AppModel.self) private var model
     let packetId: String
-    var changed: () async -> Void
+    @State private var said: String?
 
-    @State private var packet: [String: Any]?
-    @State private var sheet: Sheet?
-
-    private enum Sheet: String, Identifiable { case settings, publish; var id: String { rawValue } }
+    private static let groups = [("late", "Late"), ("partway", "Partway"), ("waiting", "Not started"), ("done", "Done")]
 
     var body: some View {
-        Group {
-            if let packet, packet["canAuthor"] as? Bool == true {
-                Menu {
-                    Button("Publish a new version", systemImage: "paperplane") { sheet = .publish }
-                    Button("Packet settings", systemImage: "slider.horizontal.3") { sheet = .settings }
-                    NavigationLink { LibraryFolderView(folderId: packetId, title: packet["title"] as? String ?? "Contents") } label: { Label("Edit contents", systemImage: "folder") }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+        Loader(load: { try await model.client.get("/api/packets/\(packetId)/people", as: PacketTracking.self) }) { tracking, reload in
+            let left = tracking.people.filter { $0.asked && $0.state != "done" }.count
+            List {
+                if let said { Text(said).font(.cFootnote).foregroundStyle(.secondary) }
+                if tracking.people.isEmpty { EmptyNote(text: "Nobody has opened this yet") }
+                ForEach(Self.groups, id: \.0) { state, label in
+                    let people = tracking.people.filter { $0.state == state }
+                    if !people.isEmpty {
+                        Section("\(label) · \(people.count)") {
+                            ForEach(people) { person in
+                                HStack(spacing: 12) {
+                                    Avatar(name: person.name, url: person.avatarUrl)
+                                    VStack(alignment: .leading) {
+                                        Text(person.name).font(.cBody)
+                                        if let detail = detail(person, of: tracking.parts.count) { Text(detail).font(.cCaption).foregroundStyle(.secondary) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                .accessibilityLabel("Packet tools")
+            }
+            .toolbar {
+                if left > 0 { ToolbarItem(placement: .topBarTrailing) { Button("Remind \(left)") { Task { await remind(); await reload() } } } }
             }
         }
-        .task { await fetch() }
-        .sheet(item: $sheet) { which in
-            if let packet {
-                switch which {
-                case .settings: PacketEditor(packet: packet) { _ in await fetch(); await changed() }
-                case .publish: PublishPacketSheet(packet: packet) { await fetch(); await changed() }
-                }
-            }
-        }
+        .navigationTitle("People")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func fetch() async {
-        let list = try? await model.client.json("/api/packets")
-        packet = (list?["packets"] as? [[String: Any]])?.first { $0["id"] as? String == packetId }
+    private func detail(_ person: PacketTracking.Person, of total: Int) -> String? {
+        if let at = person.finishedAt { return Format.relative(at) }
+        let progress = person.done.isEmpty ? nil : "\(person.done.count) of \(total)"
+        return [progress, person.dueAt.map { "Due \(Format.due($0))" }].compactMap { $0 }.joined(separator: " · ").nonEmpty
+    }
+
+    private struct Sent: Decodable { let sent: Int }
+    private func remind() async {
+        do {
+            let sent = try await model.client.call("POST", "/api/packets/\(packetId)/remind", [:], as: Sent.self).sent
+            said = sent == 0 ? "They were reminded less than an hour ago." : "Reminded \(sent) \(sent == 1 ? "person" : "people")."
+        } catch {
+            said = error.localizedDescription
+        }
     }
 }

@@ -61,7 +61,7 @@ struct LibraryFolderView: View {
                                 HStack {
                                     Label("Packets", systemImage: "shippingbox")
                                     Spacer()
-                                    if packets > 0 { Pill(text: "\(packets) to complete", color: .orange) }
+                                    if packets > 0 { Pill(text: "\(packets) to finish", color: .orange) }
                                 }
                             }
                         }
@@ -89,7 +89,7 @@ struct LibraryFolderView: View {
             .task {
                 facets = try? await model.client.get("/api/library/media-facets", as: MediaFacets.self)
                 guard folderId == nil else { return }
-                packets = (try? await model.client.get("/api/packets", as: PacketList.self))?.packets.filter(\.needsAction).count
+                packets = (try? await model.client.get("/api/packets", as: PacketList.self))?.packets.filter(\.needsMe).count
             }
             .onChange(of: photos) { _, picked in
                 guard !picked.isEmpty else { return }
