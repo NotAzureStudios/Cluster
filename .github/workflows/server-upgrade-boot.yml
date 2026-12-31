@@ -33,7 +33,7 @@ jobs:
   boot:
     name: Update and start
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -96,3 +96,18 @@ jobs:
       - name: Start it, update it, start it again
         shell: powershell
         run: ./tools/installer/Test-Server-Update-Starts.ps1 -Candidate bin\Cluster-Installer.exe
+      - name: Build three versions signed with a key made for this run
+        shell: pwsh
+        env:
+          CLUSTER_INSTALLER_PAYLOAD: prebuilt
+          GOTOOLCHAIN: local
+          DATABASE_URL: postgresql://cluster_build:unused@127.0.0.1:1/cluster_build
+          DIRECT_DATABASE_URL: postgresql://cluster_build:unused@127.0.0.1:1/cluster_build
+        run: node tools/installer/build-test-updates.mjs "$env:RUNNER_TEMP/updates" http://localhost:8765
+      - name: Update with the Update button, once to a version that can't start
+        shell: powershell
+        run: |
+          $feed = Start-Process node -ArgumentList 'tools/installer/serve-test-updates.mjs', "$env:RUNNER_TEMP\updates", '8765' -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          if ($feed.HasExited) { throw 'The test feed did not start.' }
+          ./tools/installer/Test-Signed-Server-Update.ps1 -Updates "$env:RUNNER_TEMP\updates" -Feed http://localhost:8765
