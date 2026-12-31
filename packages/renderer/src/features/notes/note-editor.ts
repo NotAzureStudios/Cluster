@@ -14,6 +14,7 @@ import { MEDIA_WIDTHS, noteSchema as S, parseNote, serializeNote, type MediaAttr
 import { SUGGESTED_BREAK } from "@cluster/shared";
 import { noteFontFamily } from "../../core/note-fonts";
 import { notePages } from "./note-pages";
+import { writingPlugins, type CastEntry, type WritingFormat } from "./note-writing";
 import "prosemirror-view/style/prosemirror.css";
 import "prosemirror-gapcursor/style/gapcursor.css";
 import "prosemirror-tables/style/tables.css";
@@ -40,6 +41,8 @@ export type NoteEditorOptions = {
   mySuggestions?: Set<string>;
   onCommentClick?: (id: string | null) => void;
   onContextMenu?: (event: MouseEvent) => void;
+  /** Laid out as a scene or a video script instead of pages. */
+  writing?: { format: WritingFormat; cast: CastEntry[]; onEntry?: (id: string) => void };
 };
 
 const REMOTE = "cluster-remote";
@@ -800,6 +803,7 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
     plugins: [
       // First, so Enter, Tab and arrows go to an open slash menu before the editing keys.
       slash(options),
+      ...(options.writing ? writingPlugins(options.writing.format, options.writing.cast, options.writing.onEntry) : []),
       rules,
       keymap({
         "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo,
@@ -821,7 +825,7 @@ export function createNoteEditor(host: HTMLElement, markdown: string, options: N
       remoteCursors(),
       uploads(),
       tableEditing(),
-      notePages(),
+      ...(options.writing ? [] : [notePages()]),
     ],
   });
   const view: EditorView = new EditorView(host, {

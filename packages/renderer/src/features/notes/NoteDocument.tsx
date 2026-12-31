@@ -4,7 +4,8 @@ import { composeTextOps, diffTextOp, applyTextOp, rebaseTextOp, transformTextOps
 import type { EditorView } from "prosemirror-view";
 import { api, API_URL, ApiError, isApiNetworkFailure, queryApi, uploadApi } from "../../core/api";
 import { saveOfflineCopy } from "../../core/api/offline-copy";
-import { claimNote, dropNoteDraft, readNoteDraft, saveNoteDraft, sendNoteDrafts, type NoteSnapshot, type NoteStyle } from "./note-drafts";
+import { claimNote, dropNoteDraft, readNoteDraft, saveNoteDraft, sendNoteDrafts, type NoteScript, type NoteSnapshot, type NoteStyle } from "./note-drafts";
+import { runtimeLabel, setCast, spokenWords, type CastEntry } from "./note-writing";
 import type { LibraryItem, User } from "../library/library-types";
 import { ItemPicker, type PickedItem } from "../picker";
 import { pickedItemUrl } from "../picker/pick-data";
@@ -84,7 +85,7 @@ function readCustomColors(): string[] { try { return JSON.parse(localStorage.get
  * you type; the note itself is Markdown. Edits travel as text operations
  * through the note's collaboration room; the server orders them and saves.
  */
-export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, onDelete, onClose, closeIcon = "chevron-left", closeLabel = "Back", className = "", outside }: {
+export function NoteDocument({ id, canEdit: mayEdit, autoFocusTitle = false, onChange, onDelete, onClose, closeIcon = "chevron-left", closeLabel = "Back", className = "", outside, cast: given, onEntry, menuExtra, onView }: {
   id: string;
   canEdit: boolean;
   autoFocusTitle?: boolean;
@@ -95,10 +96,18 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   closeLabel?: string;
   className?: string;
   outside?: NoteOutside;
+  /** The people and places a scene can name, when whoever opens it already has them. */
+  cast?: CastEntry[];
+  onEntry?: (id: string) => void;
+  /** More for the right-click menu, given the editor. */
+  menuExtra?: (view: EditorView) => ClusterActionMenuItem[];
+  onView?: (view: EditorView | null) => void;
 }) {
   const base = outside?.base || `/api/library/${id}`;
+  const [script, setScript] = useState<NoteScript | null>(null);
+  const locked = script?.status === "locked", canEdit = mayEdit && !locked;
   // People who can comment from outside can suggest changes; only editors change the note itself.
-  const canWrite = canEdit || Boolean(outside && outside.role !== "view");
+  const canWrite = !locked && (canEdit || Boolean(outside && outside.role !== "view"));
   const canComment = !outside || outside.role !== "view";
   const [mode, setMode] = useState<"edit" | "suggest">("edit");
   const suggesting = canWrite && (!canEdit || mode === "suggest");
@@ -195,6 +204,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       Object.assign(state, { base: snapshot.text, seq: snapshot.seq, loaded: true, inflight: false, inflightOp: null, buffer: unsent, title: nextTitle, style: nextStyle });
       body.current = unsent ? applyTextOp(snapshot.text, unsent) : snapshot.text;
       title.current = nextTitle ?? snapshot.title;
+      setScript(snapshot.script || null);
       setDoc({ id, title: title.current, body: body.current, revision: Number(item?.revision || 0), updatedAt: item?.updatedAt });
       if (view.current) applyRemoteMarkdown(view.current, body.current);
       setStyle(nextStyle ?? snapshot.style);
@@ -381,6 +391,13 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   const handlers = useRef({ editBody, uploadMedia, setError, reportSelection, suggesting, openContextMenu });
   handlers.current = { editBody, uploadMedia, setError, reportSelection, suggesting, openContextMenu };
 
+  // Names to mark in a scene. Outside, the text is all there is.
+  const [ownCast, setOwnCast] = useState<CastEntry[]>([]);
+  const cast = given || ownCast, castRef = useRef(cast), entryRef = useRef(onEntry);
+  castRef.current = cast; entryRef.current = onEntry;
+  useEffect(() => { if (script?.kind === "scene" && !given && !outside) api<{ entries: CastEntry[] }>(`/api/projects/${encodeURIComponent(script.projectId)}/story/cast`).then((result) => setOwnCast(result.entries)).catch(() => undefined); }, [script?.id, Boolean(given)]);
+  useEffect(() => { if (view.current) setCast(view.current, cast); }, [cast]);
+
   // The editor mounts once the note has loaded.
   const loaded = Boolean(doc);
   useEffect(() => {
@@ -400,10 +417,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
       onError: (message) => handlers.current.setError(message),
       onFocus: (focused) => outside ? undefined : collab.updatePresence({ editing: focused ? { entityType: "note", entityId: id } : null }, focused),
       slashKey: (key) => slashKey(key),
+      ...(script ? { writing: { format: script.kind, cast: castRef.current, onEntry: (entry: string) => entryRef.current?.(entry) } } : {}),
     });
     view.current = editor;
-    return () => { editor.destroy(); view.current = null; };
-  }, [loaded, id, canWrite]);
+    onView?.(editor);
+    return () => { editor.destroy(); view.current = null; onView?.(null); };
+  }, [loaded, id, canWrite, script?.kind]);
 
   // ----- Slash menu -----
   const slashItems = slashState && !suggesting ? SLASH_ITEMS.filter((item) => !(outside && (item.id === "library" || item.id === "item")) && (!slashState.query || item.label.toLowerCase().includes(slashState.query) || item.keywords.includes(slashState.query))) : [];
@@ -764,6 +783,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     } } as ClusterActionMenuItem] : []),
     ...(canComment ? [{ id: "comment", label: "Comment", icon: "comment", quick: true, onSelect: commentOnSelection } as ClusterActionMenuItem] : []),
     ...(canEdit ? [{ id: "suggest", label: suggesting ? "Edit directly" : "Suggest edits", icon: "pen", separatorBefore: Boolean(menuCard), onSelect: () => setMode(suggesting ? "edit" : "suggest") } as ClusterActionMenuItem] : []),
+    ...(menuExtra && view.current ? menuExtra(view.current) : []),
     ...(canEdit && !suggesting ? [
       { id: "format", label: "Format", icon: "type", items: [
         { id: "bold", label: "Bold", shortcut: "Mod+B", onSelect: () => command(toggleMark(S.marks.strong)) },
@@ -799,12 +819,12 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
   }
   const sideButton = (key: "history", icon: string, label: string) => <button type="button" className="pj-notes__comments" title={label} aria-label={label} aria-pressed={side === key} onClick={() => setSide(side === key ? null : key)}><LibraryIcon set="tabler" name={icon} /></button>;
 
-  return <article ref={article} className={`pj-notes__doc ${className}`.trim()} data-note-id={id} data-full={full || undefined} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px`, "--note-zoom": full ? zoom * scale : zoom } as CSSProperties}>
+  return <article ref={article} className={`pj-notes__doc ${className}`.trim()} data-note-id={id} data-full={full || undefined} data-writing={script?.kind} style={{ "--note-font": noteFontFamily(style.font), "--note-size": `${style.size}px`, "--note-zoom": full ? zoom * scale : zoom } as CSSProperties}>
     <header className="pj-notes__bar">
       {onClose && !full ? <ClusterIconButton size="compact" className={closeIcon === "close" ? undefined : "pj-notes__back"} label={closeLabel} onClick={onClose}><ClusterIcon name={closeIcon} /></ClusterIconButton> : null}
       <div className="pj-notes__title">{doc ? <ClusterTextInput value={doc.title} readOnly={!canEdit} onChange={(event) => editTitle(event.target.value)} placeholder="Untitled" aria-label="Note title"
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); view.current?.focus(); } }} /> : null}</div>
-      <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>
+      {locked ? <span className="pj-notes__locked"><ClusterIcon name="lock" />Locked</span> : <span className="pj-notes__state" data-state={sync}>{syncLabel}</span>}
       <span className="pj-notes__people">{others.slice(0, 6).map((person) => <button type="button" key={`${person.userId}-${person.clientId}`} title={`${person.userName}${person.editing ? " is editing" : " is viewing"}${caretOf(person) ? " · go to" : ""}`} style={{ background: collaborationColor(person.userId), "--person-color": collaborationColor(person.userId) } as CSSProperties} onClick={() => jumpTo(person)}><PersonPicture userId={person.userId} name={person.userName} /></button>)}</span>
       <button type="button" className="pj-notes__comments" title="Outline" aria-label="Outline" aria-pressed={outline} onClick={toggleOutline}><LibraryIcon set="tabler" name="list-tree" /></button>
       {outside ? null : sideButton("history", "history", "Version history")}
@@ -940,7 +960,7 @@ export function NoteDocument({ id, canEdit, autoFocusTitle = false, onChange, on
     <footer className="pj-notes__status">
       <span>{counts.words.toLocaleString()} word{counts.words === 1 ? "" : "s"}</span>
       <span>{counts.characters.toLocaleString()} characters</span>
-      <span>{Math.max(1, Math.round(counts.words / 200))} min read</span>
+      {script?.kind === "video" && editorState ? <span title="At a normal speaking pace">{runtimeLabel(spokenWords(editorState.doc))} spoken</span> : <span>{Math.max(1, Math.round(counts.words / 200))} min read</span>}
       {pages > 1 ? <span>{pages} pages</span> : null}
       <span className="pj-notes__zoom">
         <button type="button" aria-label="Zoom out" disabled={!smaller} onClick={() => changeZoom(smaller || zoom)}><LibraryIcon set="tabler" name="minus" /></button>

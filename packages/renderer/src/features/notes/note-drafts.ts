@@ -4,7 +4,9 @@ import { saveOfflineCopy } from "../../core/api/offline-copy";
 import { getOfflineScope } from "../../core/offline-storage";
 
 export type NoteStyle = { font: string; size: number };
-export type NoteSnapshot = { text: string; title: string; style: NoteStyle; seq: number };
+/** Set when the note is a scene or a video script. */
+export type NoteScript = { id: string; projectId: string; kind: "scene" | "video"; status: "draft" | "review" | "locked" };
+export type NoteSnapshot = { text: string; title: string; style: NoteStyle; seq: number; script?: NoteScript | null };
 /** Typing the server hasn't taken yet: `op` turns `base` (the last text it confirmed) into what's on screen. */
 export type NoteDraft = { base: string; op: TextOp | null; title?: string; style?: NoteStyle };
 

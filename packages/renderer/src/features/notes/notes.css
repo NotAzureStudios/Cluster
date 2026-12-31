@@ -308,3 +308,29 @@ input.note-media__caption:placeholder-shown { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .pj-notes__doc[data-full] * { transition: none !important; } }
 /* Edge to edge: no space kept for a scrollbar, no rounded corners. */
 .library-note-window.library-note-window.library-note-window { scrollbar-gutter: auto; border-radius: 0 !important; }
+
+/* ---------- Scenes and video scripts ---------- */
+.pj-notes__locked { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 3px 8px; border-radius: 7px; background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); font-size: 12px; font-weight: 600; }
+.pj-notes__locked svg.cluster-icon-svg { width: 13px; height: 13px; }
+[data-writing] .pj-notes__page { min-height: 100%; }
+
+/* A line someone says: the name, then the words set in. */
+.pj-notes__live .scn-line { position: relative; margin-inline: 12% 8%; padding: 2px 0 2px 14px; }
+.pj-notes__live .scn-line::before { content: ""; position: absolute; top: .55em; left: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--who); }
+.pj-notes__live .scn-cue { color: var(--who); font-weight: 700; }
+.pj-notes__live .scn-name { text-decoration: underline dotted color-mix(in srgb, var(--text) 40%, transparent); text-underline-offset: 3px; }
+
+/* What's said on the left, what's on screen on the right. */
+[data-writing="video"] .pj-notes__page { width: min(1040px, 100%); padding: 40px 48px 96px; }
+[data-writing="video"] .pj-notes__live { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 28px; align-content: start; min-height: 60vh; }
+[data-writing="video"] .pj-notes__live > * { grid-column: 1 / -1; }
+[data-writing="video"] .pj-notes__live > .scr-said { grid-column: 1; margin: 0; padding: 7px 0; }
+[data-writing="video"] .pj-notes__live > .scr-shown { grid-column: 2; margin: 4px 0; padding: 6px 12px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: none; color: var(--text); font-size: .92em; }
+[data-writing="video"] .pj-notes__live > .scr-shown[data-empty]::before { content: "On screen"; float: left; height: 0; color: var(--muted); pointer-events: none; }
+[data-writing="video"] .pj-notes__live > :is(h2, h3, h4) { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 4px; padding-bottom: 6px; font-size: 1.05em; box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent); }
+[data-writing="video"] .pj-notes__live > [data-at]::after { content: attr(data-at); margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  [data-writing="video"] .pj-notes__page { padding: 20px 16px 48px; }
+  [data-writing="video"] .pj-notes__live { display: block; }
+  .pj-notes__live .scn-line { margin-inline: 4% 0; }
+}
