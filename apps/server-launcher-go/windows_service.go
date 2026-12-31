@@ -529,6 +529,16 @@ func runServiceManaged(ctx context.Context, root string, onReady func()) error {
 			err = runServiceManagedOnce(ctx, root, notifyReady)
 		}
 	}
+	// Right after Windows starts, a drive or the network may not be there yet.
+	for attempt := 1; attempt <= 5 && err != nil && readyAt.IsZero() && ctx.Err() == nil && windowsJustStarted() && !updateHoldsServer(root); attempt++ {
+		serviceLogNote(root, fmt.Sprintf("Cluster didn't start (%v). Windows has only just started, so trying again in 30 seconds, attempt %d of 5.", err, attempt))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(30 * time.Second):
+		}
+		err = runServiceManagedOnce(ctx, root, notifyReady)
+	}
 	// A Server that never came up fails the service, so an update or a bad
 	// setting is reported rather than retried. One that was running and
 	// crashed is started again until it stays up or someone stops it.
@@ -557,9 +567,19 @@ func runServiceManaged(ctx context.Context, root string, onReady func()) error {
 	return err
 }
 
+func windowsJustStarted() bool {
+	milliseconds, _, _ := kernel32.NewProc("GetTickCount64").Call()
+	return time.Duration(milliseconds)*time.Millisecond < 15*time.Minute
+}
+
+func updateHoldsServer(root string) bool {
+	_, err := os.Lstat(nativeServerUpdateHoldPath(root))
+	return err == nil
+}
+
 // serviceLogNote adds a line to the service's log while no Host is running.
 func serviceLogNote(root, message string) {
-	file, err := openNativeLineLogWriter(filepath.Join(root, "data", "system", "logs", "windows-service.log"), 32*1024*1024, 4)
+	file, err := openNativeLineLogWriter(serviceLogPath(root), 32*1024*1024, 4)
 	if err != nil { return }
 	defer file.Close()
 	fmt.Fprintf(file, "%s %s\n", time.Now().Format(time.RFC3339), redactNativeLogLine(message))
@@ -571,8 +591,7 @@ func runServiceManagedOnce(ctx context.Context, root string, onReady func()) err
 	if err := os.MkdirAll(logDir, 0700); err != nil {
 		return err
 	}
-	logPath := filepath.Join(logDir, "windows-service.log")
-	file, err := openNativeLineLogWriter(logPath, 32*1024*1024, 4)
+	file, err := openNativeLineLogWriter(serviceLogPath(root), 32*1024*1024, 4)
 	if err != nil {
 		return err
 	}
@@ -662,13 +681,14 @@ func runServiceManagedOnce(ctx context.Context, root string, onReady func()) err
 	// status during PostgreSQL startup, migrations and HTTP failures.
 	readyTicker := time.NewTicker(250 * time.Millisecond)
 	defer readyTicker.Stop()
-	deadline := time.NewTimer(90 * time.Second)
+	deadline := time.NewTimer(managedHostReadyLimit)
 	defer deadline.Stop()
 	awaitingReadiness := true
 	for awaitingReadiness {
 		select {
 		case err = <-done:
 			_ = job.Close()
+			write(fmt.Sprintf("Start failed: Cluster stopped while starting (%v)", err))
 			return fmt.Errorf("Host exited before becoming ready: %v", err)
 		case <-ctx.Done():
 			_ = job.Close()
@@ -683,7 +703,8 @@ func runServiceManagedOnce(ctx context.Context, root string, onReady func()) err
 			case <-done:
 			case <-time.After(5 * time.Second):
 			}
-			return fmt.Errorf("Host did not publish confirmed readiness within 90 seconds")
+			write(fmt.Sprintf("Start failed: Cluster wasn't ready within %s", managedHostReadyLimit))
+			return fmt.Errorf("Cluster wasn't ready within %s", managedHostReadyLimit)
 		case <-readyTicker.C:
 			if b, e := os.ReadFile(readyFile); e == nil && strings.TrimSpace(string(b)) == "cluster-host-ready-v1" {
 				if verifyErr := verifyNativeNetworkDeployment(root); verifyErr != nil {
@@ -692,6 +713,7 @@ func runServiceManagedOnce(ctx context.Context, root string, onReady func()) err
 					case <-done:
 					case <-time.After(5 * time.Second):
 					}
+					write("Start failed: " + verifyErr.Error())
 					return fmt.Errorf("native network rollout verification failed: %w", verifyErr)
 				}
 				awaitingReadiness = false

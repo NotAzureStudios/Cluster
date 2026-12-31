@@ -260,41 +260,35 @@ export function createNotificationRepository(prisma: any) {
         // A published activity ID is immutable. Re-materialization after
         // restart/reconnect must NOT re-fire native/email delivery or repaint
         // an already-read inbox record. The database unique key is the claim.
-        let record: any;
-        try {
-          record = await prisma.notificationInboxItem.create({ data: {
-
-            userId,
-            activityEventId: input.activityEventId,
-            category: input.category,
-            priority: input.priority,
-            title: input.title,
-            message: input.message ?? null,
-            projectId: input.projectId ?? null,
-            projectLabel: input.projectLabel ?? null,
-            boardId: input.boardId ?? null,
-            cardId: input.cardId ?? null,
-            entityType: input.entityType,
-            entityId: input.entityId ?? null,
-            resourceKind: input.resourceKind ?? null,
-            resourceId: input.resourceId ?? null,
-            resourceProjectId: input.resourceProjectId ?? null,
-            actorLabel: input.actorLabel ?? null,
-            groupKey: input.groupKey ?? null,
-            tool: input.tool ?? null,
-            signal: input.signal ?? null,
-            requiresAction: Boolean(input.requiresAction),
-            escalationLevel: Number(input.escalationLevel || 0),
-            metadata: JSON.stringify(input.metadata ?? {}),
-            audience: input.audience,
-            announcedAt: new Date(),
-            readAt: input.readAt ? (input.readAt instanceof Date ? input.readAt : new Date(input.readAt)) : null,
-            createdAt: input.createdAt instanceof Date ? input.createdAt : new Date(input.createdAt || Date.now()),
-          } });
-        } catch (error: any) {
-          if (error?.code === "P2002") continue; // Already materialized.
-          throw error;
-        }
+        const [record] = await prisma.notificationInboxItem.createManyAndReturn({ skipDuplicates: true, data: [{
+          userId,
+          activityEventId: input.activityEventId,
+          category: input.category,
+          priority: input.priority,
+          title: input.title,
+          message: input.message ?? null,
+          projectId: input.projectId ?? null,
+          projectLabel: input.projectLabel ?? null,
+          boardId: input.boardId ?? null,
+          cardId: input.cardId ?? null,
+          entityType: input.entityType,
+          entityId: input.entityId ?? null,
+          resourceKind: input.resourceKind ?? null,
+          resourceId: input.resourceId ?? null,
+          resourceProjectId: input.resourceProjectId ?? null,
+          actorLabel: input.actorLabel ?? null,
+          groupKey: input.groupKey ?? null,
+          tool: input.tool ?? null,
+          signal: input.signal ?? null,
+          requiresAction: Boolean(input.requiresAction),
+          escalationLevel: Number(input.escalationLevel || 0),
+          metadata: JSON.stringify(input.metadata ?? {}),
+          audience: input.audience,
+          announcedAt: new Date(),
+          readAt: input.readAt ? (input.readAt instanceof Date ? input.readAt : new Date(input.readAt)) : null,
+          createdAt: input.createdAt instanceof Date ? input.createdAt : new Date(input.createdAt || Date.now()),
+        }] });
+        if (!record) continue; // Already materialized.
         records.push(record);
       }
       return { count: records.length, records };

@@ -23,7 +23,8 @@ import (
 
 const serverUpdateStopTimeout = managedHostStopGrace + 20*time.Second
 const serverUpdateInstallTimeout = 75*time.Minute
-const serverUpdateReadinessTimeout = 4*time.Minute
+// The database update comes first and grows with the database.
+const serverUpdateReadinessTimeout = 20*time.Minute
 
 // A process with an administrative token still cannot update a different
 // installation with the globally named ClusterStudioServer service.
@@ -79,7 +80,10 @@ func startOwnedClusterUpdateService(root string)error{
  if err!=nil{return err}
  if !fileExists(executable){return errors.New("cannot start managed Windows Service without its own Server executable")}
  if err:=startClusterService();err!=nil{return err}
- return waitClusterService(serviceRunning,serverUpdateReadinessTimeout)
+ if err:=waitClusterService(serviceRunning,serverUpdateReadinessTimeout);err!=nil{
+  return errors.New(firstText(serviceFailure(serviceLogPath(root)),err.Error()))
+ }
+ return nil
 }
 func nativeUpdateWorkerExecutableID(root string)(string,error){
  executable,err:=os.Executable()

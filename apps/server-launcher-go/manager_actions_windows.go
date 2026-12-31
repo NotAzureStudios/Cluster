@@ -105,7 +105,7 @@ func (c *windowsServerController) setUpUpdater() {
 func (c *windowsServerController) offerUpdate(release string, install func()) {
 	c.setBusy(true)
 	go func() {
-		installed := strings.TrimPrefix(displayReleaseVersion(c.options.root), "v")
+		installed := shownRelease(c.options.root)
 		text := fmt.Sprintf("Update to %s? Cluster is offline for a few minutes. %s", release, c.peopleWarning())
 		if changes := releaseChanges(installed, release); len(changes) > 0 { text += "\r\n\r\n•  " + strings.Join(changes, "\r\n•  ") }
 		c.setBusy(false)
@@ -425,8 +425,8 @@ func (c *windowsServerController) fixSteps() []fixStep {
 			if !managed { c.setBusy(false); c.Start(false); c.setBusy(true); return "Cluster is starting", nil }
 			err := startClusterService()
 			if isAccessDenied(err) { err = runSelfElevatedAndWait(c.ui.hwnd, "--root", root, "--service-control", "start") }
-			if err == nil { err = waitClusterService(serviceRunning, 2*time.Minute) }
-			if err != nil { return "", fmt.Errorf("Cluster didn't start: %s", firstText(serviceFailure(filepath.Join(root, "data", "system", "logs", "windows-service.log")), err.Error())) }
+			if err == nil { err = waitClusterService(serviceRunning, managedHostReadyLimit) }
+			if err != nil { return "", fmt.Errorf("Cluster didn't start: %s", firstText(serviceFailure(serviceLogPath(root)), err.Error())) }
 			return "Cluster is running again", nil
 		}})
 		return steps

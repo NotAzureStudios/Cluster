@@ -139,7 +139,9 @@ const CHIP_STATES = new Set(["offline", "read_only", "degraded", "draining"]);
 
 export function NavigationOperationalStatus({ model, onReviewSync, onRetry }: { model: ClusterOperationalStatusModel; onReviewSync: () => void; onRetry: () => void }) {
   if (!BLOCKING_STATES.has(model.state)) return null;
-  const actions = ["conflict", "incompatible"].includes(model.state)
+  const actions = model.state === "incompatible"
+    ? <ClusterButton size="compact" onClick={() => window.location.reload()}>Reload</ClusterButton>
+    : model.state === "conflict"
     ? <ClusterButton variant="secondary" size="compact" onClick={onReviewSync}>Review</ClusterButton>
     : ["reconnecting", "server_unreachable"].includes(model.state)
       ? <ClusterButton variant="secondary" size="compact" busy={model.state === "reconnecting"} busyLabel="Reconnecting…" onClick={onRetry}>Retry</ClusterButton>

@@ -33,6 +33,11 @@ const privateNodeVersion = "24.20.0"
 // not the expected time for an idle server to stop.
 const managedHostStopGrace = 150 * time.Second
 
+// The Host gives the API 5 minutes to come up and says so when it doesn't, so
+// whoever waits for the Host has to wait longer. A Host that exits is noticed
+// at once.
+const managedHostReadyLimit = 6 * time.Minute
+
 type launcherOptions struct {
 	root         string
 	browser      bool
@@ -652,7 +657,8 @@ func runManagedDatabaseCommandContext(ctx context.Context, root, node string, en
 	}
 	cmd := exec.CommandContext(ctx, node, script, action)
 	cmd.Dir = root
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	output := &databaseOutput{}
+	cmd.Stdout, cmd.Stderr = output, output
 	cmd.Stdin = nil
 	configureChildProcess(cmd)
 	cmd.Env = prependPath(mergeEnvironment(os.Environ(), env), filepath.Dir(node))
@@ -660,9 +666,53 @@ func runManagedDatabaseCommandContext(ctx context.Context, root, node string, en
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return fmt.Errorf("managed database %s cancelled: %w", action, ctxErr)
 		}
+		if reason := databaseFailure(output.String()); reason != "" {
+			return fmt.Errorf("the database couldn't be updated: %s", reason)
+		}
 		return fmt.Errorf("managed database %s failed: %w", action, err)
 	}
 	return nil
+}
+
+// databaseOutput passes a program's output on and keeps the end of it. A Windows
+// service has nowhere to pass it on to, which is no reason to stop the program.
+type databaseOutput struct {
+	mu   sync.Mutex
+	kept []byte
+}
+
+func (o *databaseOutput) Write(part []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	_, _ = os.Stdout.Write(part)
+	o.kept = append(o.kept, part...)
+	if extra := len(o.kept) - 32*1024; extra > 0 { o.kept = o.kept[extra:] }
+	return len(part), nil
+}
+
+func (o *databaseOutput) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return string(o.kept)
+}
+
+// databaseFailure picks the reason out of what Prisma prints: which migration,
+// and what PostgreSQL said about it.
+func databaseFailure(output string) string {
+	migration, reason, last := "", "", ""
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "Migration name: "): migration = strings.TrimPrefix(line, "Migration name: ")
+		case strings.HasPrefix(line, "ERROR: ") && reason == "": reason = strings.TrimPrefix(line, "ERROR: ")
+		case strings.HasPrefix(line, "Error: ") && last == "": last = strings.TrimPrefix(line, "Error: ")
+		}
+	}
+	if reason == "" { reason = last }
+	if reason == "" { return "" }
+	reason = redactNativeLogLine(clipText(reason, 200))
+	if migration != "" { return migration + ": " + reason }
+	return reason
 }
 
 func runNpm(root, node, npm string, env map[string]string, args ...string) error {

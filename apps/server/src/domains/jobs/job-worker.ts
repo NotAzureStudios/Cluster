@@ -15,6 +15,7 @@ import {
 import { BackgroundJobQueue } from "./job-queue-service.js";
 
 type WorkerLogger = {
+  debug?: (payload: unknown, message?: string) => void;
   info?: (payload: unknown, message?: string) => void;
   warn?: (payload: unknown, message?: string) => void;
   error?: (payload: unknown, message?: string) => void;
@@ -449,7 +450,7 @@ export class DurableJobWorker {
         this.log("info", { jobId: job.id, type: job.type, attempt: job.attempts }, "background job cancelled at acknowledgement");
       } else {
         this.succeeded += 1;
-        this.log("info", { jobId: job.id, type: job.type, attempt: job.attempts }, "background job completed");
+        this.log("debug", { jobId: job.id, type: job.type, attempt: job.attempts }, "background job completed");
       }
     } catch (error) {
       if (error instanceof BackgroundJobDeferredError) {

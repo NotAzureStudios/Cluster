@@ -103,7 +103,7 @@ function deriveSyncOperationalState(snapshot: OfflineOperationalSnapshot): Clust
     return { state: "compatibility_pending", interactionState: "warning", label: "Checking server", detail: pendingCount ? `${changes(pendingCount)} held until the check finishes.` : "Editing is paused until the check finishes.", actionLabel: "Review", pendingCount, conflictCount, lastCheckedAt: snapshot.lastCheckedAt };
   }
   if (snapshot.serverState === "incompatible") {
-    return { state: "incompatible", interactionState: "conflict", label: "Update required", detail: pendingCount ? `This version doesn't match the server. ${changes(pendingCount)} held.` : "This version doesn't match the server. Refresh to update.", actionLabel: "Review", pendingCount, conflictCount, lastCheckedAt: snapshot.lastCheckedAt };
+    return { state: "incompatible", interactionState: "conflict", label: "Cluster was updated", detail: pendingCount ? `Reload to keep working. ${changes(pendingCount)} will be sent after.` : "Reload to keep working.", actionLabel: "Reload", pendingCount, conflictCount, lastCheckedAt: snapshot.lastCheckedAt };
   }
   if (snapshot.serverState === "recovery") {
     return { state: "recovery", interactionState: "warning", label: "Server recovering", detail: pendingCount ? `${changes(pendingCount)} held until recovery finishes.` : "Access resumes when recovery finishes.", pendingCount, conflictCount, lastCheckedAt: snapshot.lastCheckedAt };

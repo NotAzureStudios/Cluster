@@ -660,7 +660,7 @@ func (c *windowsServerController) startWorker(ctx context.Context, forceRepair b
 	if timedOut {
 		c.failActiveAuthorizedRestart()
 		recordLauncherEmergency(options.root, nativealerts.HostReadinessTimeout)
-		c.transition(panelError, "Cluster Host did not become ready within 75 seconds. Check windows-server.log and run Repair & Start.")
+		c.transition(panelError, fmt.Sprintf("Cluster wasn't ready within %s. The log may say why.", managedHostReadyLimit))
 		return
 	}
 	if requested {
@@ -683,7 +683,7 @@ func (c *windowsServerController) armReadinessWatchdog(cmd *exec.Cmd) {
 	if c.readinessTimer != nil {
 		c.readinessTimer.Stop()
 	}
-	c.readinessTimer = time.AfterFunc(75*time.Second, func() {
+	c.readinessTimer = time.AfterFunc(managedHostReadyLimit, func() {
 		c.mu.Lock()
 		if c.state != panelStarting || c.cmd != cmd {
 			c.mu.Unlock()
@@ -696,7 +696,7 @@ func (c *windowsServerController) armReadinessWatchdog(cmd *exec.Cmd) {
 		done := c.done
 		c.mu.Unlock()
 		c.ui.postState()
-		fmt.Fprintln(os.Stderr, "Cluster Host readiness timed out after 75 seconds; stopping the managed host.")
+		fmt.Fprintf(os.Stderr, "Cluster wasn't ready within %s; stopping it.\n", managedHostReadyLimit)
 		_ = os.WriteFile(controlFile, []byte("stop\n"), 0o600)
 		if process == nil || done == nil {
 			return

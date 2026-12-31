@@ -126,6 +126,13 @@ async function certificateExpiry(url: URL) {
   });
 }
 
+/** What an answer that isn't Cluster's own means: most often the proxy in front of it. */
+export function outsideAnswer(host: string, status: number) {
+  if (status === 401 || status === 403 || status === 429) return `${host} turned the check away (${status}). It may still work for people.`;
+  if (status >= 500) return `${host} is there, but it can't reach this server (${status}).`;
+  return `${host} answered, but not from this server${status === 200 ? "" : ` (${status})`}.`;
+}
+
 export async function checkOutsideAccess(address: string, now = Date.now(), request: typeof fetch = fetch, expiry = certificateExpiry): Promise<ServerOverview["access"]> {
   const checkedAt = new Date(now).toISOString();
   let url: URL;
@@ -134,7 +141,7 @@ export async function checkOutsideAccess(address: string, now = Date.now(), requ
   try {
     const response = await request(new URL("/health", url), { signal: AbortSignal.timeout(10_000), redirect: "manual" });
     const body = await response.json().catch(() => null) as { ok?: boolean } | null;
-    if (!response.ok || !body?.ok) return { state: "warn", checkedAt, certificateExpiresAt, problem: `${url.hostname} answered, but not from this server.` };
+    if (!response.ok || !body?.ok) return { state: "warn", checkedAt, certificateExpiresAt, problem: outsideAnswer(url.hostname, response.status) };
   } catch (error) {
     const code = String((error as any)?.cause?.code || "");
     const problem = code.startsWith("CERT_") || code.includes("SELF_SIGNED") || code.includes("UNABLE_TO_VERIFY") ? `${url.hostname}'s certificate isn't valid.`
@@ -248,7 +255,7 @@ export function createServerOverviewRuntime(deps: {
     const now = Date.now();
     const settings = await deps.readSettings();
     const address = String(settings.publicWebUrl || "").trim().replace(/\/+$/, "");
-    if (fresh || !access || access.address !== address || now - access.at > 30 * MINUTE) access = { address, at: now, value: await checkOutsideAccess(address, now) };
+    if (fresh || !access || access.address !== address || now - access.at > (access.value.state === "ok" ? 30 : 5) * MINUTE) access = { address, at: now, value: await checkOutsideAccess(address, now) };
     if (fresh || !backup || now - backup.at > 10 * MINUTE) backup = { at: now, value: await deps.recoveryReadiness() };
     const space = await tightestDrive();
     const samples = space ? await recordStorageSample(path.join(deps.dataRoot, "system", "operations", "storage-samples.json"), now, space.totalBytes - space.freeBytes).catch(() => []) : [];

@@ -158,7 +158,9 @@ export async function registerServerRequestInfrastructure(deps: ServerRequestInf
     reply.header("X-Cluster-Api-Contract", API_CONTRACT.version);
     reply.header("X-Cluster-Minimum-Client-Version", API_CONTRACT.minimumClientVersion);
     reply.header("X-Cluster-Transport-Protocol", API_CONTRACT.clients.transportProtocolVersion);
-    if (!pathname.startsWith("/health") && await serverUpdateMaintenanceHeld(dataRoot)) {
+    // The hold is placed before the Server is stopped, so the request to stop must still get through:
+    // refused, the host kills Cluster in the middle of its work.
+    if (!pathname.startsWith("/health") && pathname !== "/internal/host/shutdown" && await serverUpdateMaintenanceHeld(dataRoot)) {
       reply.header("Cache-Control", "no-store");
       reply.header("Retry-After", "5");
       reply.header("X-Cluster-Server-State", "maintenance");

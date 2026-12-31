@@ -54,6 +54,8 @@ func collectNativeOfflineDiagnostics(root string) nativeOfflineReport {
 	}
 	if releasePrebuiltReady(root) {
 		add("release identity", "pass", "Release manifest matches the native launcher version")
+	} else if release, clusterVersion := installedRelease(root); managed && release != "" && clusterVersion != version {
+		add("release identity", "warn", "Cluster "+release+" is installed, and this window is still "+version+". Close it and open it again")
 	} else if managed {
 		add("release identity", "fail", "Managed prebuilt release manifest is missing, malformed, or version-mismatched")
 	} else {

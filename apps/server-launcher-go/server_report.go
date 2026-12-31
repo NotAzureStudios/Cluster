@@ -70,7 +70,7 @@ func writeServerReport(root string, summary []string, out io.Writer, now time.Ti
 		if err == nil { _, err = entry.Write(data) }
 		return err
 	}
-	lines := append([]string{"Cluster " + strings.TrimPrefix(displayReleaseVersion(root), "v"), "Report from " + now.Format("2006-01-02 15:04 MST"), runtime.GOOS + " " + runtime.GOARCH, ""}, summary...)
+	lines := append([]string{"Cluster " + shownRelease(root), "Report from " + now.Format("2006-01-02 15:04 MST"), runtime.GOOS + " " + runtime.GOARCH, ""}, summary...)
 	lines = append(lines, "", "Checks")
 	for _, check := range collectNativeOfflineDiagnostics(root).Checks { lines = append(lines, fmt.Sprintf("  %s  %s: %s", check.Status, check.Name, check.Detail)) }
 	if err := add("Summary.txt", []byte(cleanReportText(strings.Join(lines, "\r\n")))); err != nil { return err }

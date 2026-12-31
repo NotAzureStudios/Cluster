@@ -33,6 +33,25 @@ export function reloadForStaleChunk(now = Date.now()): boolean {
   return true;
 }
 
+const NEW_SERVER_KEY = "cluster-reloaded-for-server";
+
+/**
+ * A tab that slept through a Server update still runs the old version, and the
+ * Server refuses everything it asks. Loads the new version, once per Server
+ * version. Unsaved work stays put: the status strip offers the reload instead.
+ */
+export function reloadForNewServer(serverVersion: string | null, now = Date.now()): boolean {
+  if (typeof window === "undefined" || !serverVersion) return false;
+  if (document.documentElement.dataset.clusterUnsavedChanges) return false;
+  try {
+    const [version, at] = (window.sessionStorage.getItem(NEW_SERVER_KEY) || "").split("|");
+    if (version === serverVersion && now - Number(at) < 60 * 60_000) return false;
+    window.sessionStorage.setItem(NEW_SERVER_KEY, `${serverVersion}|${now}`);
+  } catch { return false; }
+  window.location.reload();
+  return true;
+}
+
 let installed = false;
 
 /** Vite reports failed preloads and failed dynamic imports through this event. */

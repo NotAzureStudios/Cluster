@@ -181,15 +181,20 @@ func (ui *windowsControlPanel) followInstalledVersion() {
 	if ui.leaving || ui.update != nil || !managerRunsOutside(root) || updateUnderWay(root) { return }
 	info, err := os.Stat(installedManager(root))
 	if err != nil { return }
+	// The hand-over can fail, while a virus scanner holds the new program for
+	// instance, so another version is looked at again every minute.
 	seen := fmt.Sprint(info.Size(), info.ModTime().UnixNano())
-	if seen == ui.installedSeen { return }
-	ui.installedSeen = seen
+	ui.mu.Lock(); same := seen == ui.installedSeen; ui.mu.Unlock()
+	if same || time.Since(ui.installedLookedAt) < time.Minute { return }
+	ui.installedLookedAt = time.Now()
 	go func() {
 		self, err := os.Executable()
 		if err != nil { return }
 		mine, errA := serverFileSHA256(self)
 		installed, errB := serverFileSHA256(installedManager(root))
-		if errA == nil && errB == nil && mine != installed { procPostMessageW.Call(ui.hwnd, wmAppNewVersion, 0, 0) }
+		if errA != nil || errB != nil { return }
+		if mine != installed { procPostMessageW.Call(ui.hwnd, wmAppNewVersion, 0, 0); return }
+		ui.mu.Lock(); ui.installedSeen = seen; ui.mu.Unlock()
 	}()
 }
 

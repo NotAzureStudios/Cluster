@@ -23,6 +23,7 @@ import { offlineConflictAllowedActions, resolveOfflineConflict, type OfflineConf
 import { mayRetryFailedMutation } from "./offline-policy";
 export { mayRetryFailedMutation };
 import { recordPerformanceMetric } from "./performance";
+import { reloadForNewServer } from "./stale-chunk-recovery";
 import { APP_VERSION } from "./version";
 import { writeOfflineServerBinding } from "./offline-server-binding";
 
@@ -492,6 +493,7 @@ async function checkServer() {
         // Reachability is still authoritative; reads/replay stay held until compatibility is proven again.
       }
     }
+    if (compatibilityRejected && !window.clusterDesktop) reloadForNewServer(healthVersion);
     const effectiveServerState = reachable && !compatibilityProven && ["healthy", "degraded"].includes(serverState)
       ? compatibilityRejected ? "incompatible" : "compatibility-check-pending"
       : serverState;

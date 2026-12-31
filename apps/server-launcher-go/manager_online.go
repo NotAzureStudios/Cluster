@@ -65,6 +65,16 @@ func clipText(text string, length int) string {
 	return string(runes[:length-1]) + "…"
 }
 
+// outsideAnswer matches the one in server-overview.ts.
+func outsideAnswer(host string, status int) string {
+	switch {
+	case status == 401 || status == 403 || status == 429: return fmt.Sprintf("%s turned the check away (%d). It may still work for people.", host, status)
+	case status >= 500: return fmt.Sprintf("%s is there, but it can't reach this server (%d).", host, status)
+	case status == 200: return host + " answered, but not from this server."
+	}
+	return fmt.Sprintf("%s answered, but not from this server (%d).", host, status)
+}
+
 func testOutsideAccess(address string, now time.Time) accessCheck {
 	check := accessCheck{State: "warn", CheckedAt: now}
 	target, err := url.Parse(address)
@@ -87,7 +97,7 @@ func testOutsideAccess(address string, now time.Time) accessCheck {
 	if response.TLS != nil && len(response.TLS.PeerCertificates) > 0 { check.CertificateExpiresAt = response.TLS.PeerCertificates[0].NotAfter }
 	var body struct{ OK bool `json:"ok"` }
 	if json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&body) != nil || !body.OK || response.StatusCode != http.StatusOK {
-		check.Problem = host + " answered, but not from this server."
+		check.Problem = outsideAnswer(host, response.StatusCode)
 		return check
 	}
 	if left := check.CertificateExpiresAt.Sub(now); !check.CertificateExpiresAt.IsZero() && left < 14*24*time.Hour {

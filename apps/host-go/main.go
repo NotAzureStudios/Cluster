@@ -175,7 +175,7 @@ func (h *host) run(ctx context.Context, preferredWebPort, preferredAPIPort int, 
 		return err
 	}
 	defer h.stopAPI()
-	if err := h.waitForAPI(ctx, 35*time.Second); err != nil {
+	if err := h.waitForAPI(ctx, apiReadyLimit); err != nil {
 		if ctx.Err() == nil {
 			h.nativeEmergency(nativealerts.APIReadinessFailed)
 		}
@@ -255,7 +255,12 @@ func (h *host) shutdownHTTP() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	return h.server.Shutdown(ctx)
+	// Live connections (updates, notifications) never finish by themselves.
+	if err := h.server.Shutdown(ctx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	_ = h.server.Close()
+	return nil
 }
 
 func watchControlFile(ctx context.Context, file string, cancel context.CancelFunc) {

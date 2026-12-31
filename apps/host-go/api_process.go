@@ -66,6 +66,11 @@ func (h *host) startAPI(port int) error {
 	return nil
 }
 
+// How long the API may take to come up. One that exits is noticed at once, so
+// this only cuts off a slow start: right after an update or a restore, Windows
+// scans every new file and a start of 3 seconds takes 30 or more.
+const apiReadyLimit = 5 * time.Minute
+
 func (h *host) waitForAPI(ctx context.Context, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	client := &http.Client{Timeout: 2 * time.Second}
@@ -129,7 +134,7 @@ func (h *host) recoverAPI(ctx context.Context, port int) error {
 			lastError = err
 			continue
 		}
-		if err := h.waitForAPI(ctx, 35*time.Second); err != nil {
+		if err := h.waitForAPI(ctx, apiReadyLimit); err != nil {
 			lastError = err
 			h.stopAPI()
 			continue

@@ -171,7 +171,7 @@ test('throwing warning sink cannot escape heartbeat or cancellation timer reject
 
 test('logger isolation does not silence normal completion information', async () => {
   let message = '';
-  const { worker } = fixture({ logger: { info: (_payload, label) => { message = label; } } });
+  const { worker } = fixture({ logger: { debug: (_payload, label) => { message = label; } } });
   await worker.runBatch(); await worker.drain();
   assert.equal(message, 'background job completed');
   assert.equal(worker.snapshot().succeeded, 1);

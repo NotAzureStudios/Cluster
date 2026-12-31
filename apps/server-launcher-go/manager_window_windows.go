@@ -120,6 +120,7 @@ type windowsControlPanel struct {
 	updateNotice   string
 	installAskedAt time.Time
 	installedSeen  string
+	installedLookedAt time.Time
 	leaving        bool
 	afterwards     func() // once this window has closed
 
@@ -651,7 +652,7 @@ func (ui *windowsControlPanel) refreshFacts() {
 	ui.mu.Unlock()
 	go func() {
 		root := ui.controller.options.root
-		facts := managerFacts{Release: strings.TrimPrefix(displayReleaseVersion(root), "v"), AvailableName: previous.AvailableName, Access: previous.Access}
+		facts := managerFacts{Release: shownRelease(root), AvailableName: previous.AvailableName, Access: previous.Access}
 		if overview, ok := readServerOverview(root); ok { facts.Overview = &overview }
 		if settings, err := readServerSettings(root); err == nil {
 			if facts.Overview == nil { facts.Overview = &serverOverview{Schema: 1} }
@@ -672,7 +673,7 @@ func (ui *windowsControlPanel) refreshFacts() {
 			if readPCFile(pcPowerPath(root), &power) && time.Since(power.WrittenAt) < 5*time.Minute { facts.Power = &power }
 			facts.UpdaterReady = readyUpdateBroker(root) == nil && !updateBrokerStale(root)
 			if recovery, waiting := readServiceRecovery(root); waiting && !stopped { facts.Recovery = &recovery }
-			if stopped { facts.Failure = serviceFailure(filepath.Join(root, "data", "system", "logs", "windows-service.log")) }
+			if stopped { facts.Failure = serviceFailure(serviceLogPath(root)) }
 		}
 		status := readWebUpdateStatus(root)
 		facts.Update = webUpdateFacts{State: status.State, Release: status.Release, Message: status.Message, WentBack: status.WentBack}
@@ -1211,7 +1212,7 @@ func runWindowsControlPanel(options launcherOptions) error {
 	stopFollowing := make(chan struct{})
 	defer close(stopFollowing)
 	if controller.serviceManaged {
-		go followServerLog(filepath.Join(options.root, "data", "system", "logs", "windows-service.log"), stopFollowing, ui.postServerLog)
+		go followServerLog(serviceLogPath(options.root), stopFollowing, ui.postServerLog)
 	}
 
 	ui.applyWindowPreferences(prefs)

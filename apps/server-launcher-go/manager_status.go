@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -367,6 +369,10 @@ func formatBytesCompact(value uint64) string {
 	return fmt.Sprintf("%d KB", value/1024)
 }
 
+func serviceLogPath(root string) string { return filepath.Join(root, "data", "system", "logs", "windows-service.log") }
+
+var startErrorMessage = regexp.MustCompile(`"message":"((?:[^"\\]|\\.)*)"`)
+
 // serviceFailure is why Cluster's last start failed, in the log's own words, or
 // "" when it was stopped on purpose or the log doesn't say.
 func serviceFailure(logPath string) string {
@@ -377,7 +383,8 @@ func serviceFailure(logPath string) string {
 	data := make([]byte, 64*1024)
 	n, _ := file.Read(data)
 	reason := ""
-	for _, line := range strings.Split(string(data[:n]), "\n") {
+	for _, raw := range strings.Split(string(data[:n]), "\n") {
+		line := raw
 		if _, rest, found := strings.Cut(strings.TrimSpace(line), " "); found { line = rest }
 		switch {
 		case strings.HasPrefix(line, "Native service starting"), strings.HasPrefix(line, "SCM stop requested"), strings.HasPrefix(line, "API and web readiness confirmed"), strings.HasPrefix(line, "Host drained"):
@@ -386,6 +393,14 @@ func serviceFailure(logPath string) string {
 			strings.HasPrefix(line, "Runtime preparation failed: "), strings.HasPrefix(line, "Environment preparation failed: "), strings.HasPrefix(line, "Application preparation failed: "):
 			_, reason, _ = strings.Cut(line, ": ")
 			reason = strings.ToUpper(reason[:1]) + reason[1:]
+		case reason != "":
+			// What went wrong first is the cause.
+		case strings.Contains(raw, `"msg":"Cluster server failed to start"`):
+			if match := startErrorMessage.FindStringSubmatch(raw); match != nil {
+				if text, err := strconv.Unquote(`"` + match[1] + `"`); err == nil { reason = clipText(strings.Join(strings.Fields(text), " "), 240) }
+			}
+		case strings.HasPrefix(line, "Start failed: "):
+			_, reason, _ = strings.Cut(line, ": ")
 		case strings.HasPrefix(line, "Host exited: "):
 			reason = "Cluster stopped while starting. The server log has the details"
 		}

@@ -19,6 +19,7 @@ type RawPrisma = {
 };
 
 type QueueLogger = {
+  debug?: (payload: unknown, message?: string) => void;
   info?: (payload: unknown, message?: string) => void;
   warn?: (payload: unknown, message?: string) => void;
 };
@@ -283,7 +284,8 @@ export class BackgroundJobQueue {
     // successful durable enqueue, nor misreport a committed mutation.
     if (inserted) {
       this.invalidateCounts();
-      this.log("info", { jobId: created.id, queue, type, priority, costUnits, workspaceId }, "background job enqueued");
+      // Thousands a day; at "info" they push everything else out of the log.
+      this.log("debug", { jobId: created.id, queue, type, priority, costUnits, workspaceId }, "background job enqueued");
     }
     signalBackgroundJobQueueWake();
     // Wake publication is advisory. A synchronous publisher exception must
