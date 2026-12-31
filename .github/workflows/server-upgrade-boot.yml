@@ -1,35 +1,94 @@
 name: Server update starts
 
-# Installs the published Server, starts it, updates it and starts it again:
-# what an update does on a real PC. Packaging tests never start the result.
+# Installs a published Server, starts it with data in it, updates it to this
+# branch and starts it again: what an update does on a real PC. The packaging
+# tests never start what they install, and 3.2.0 shipped unable to start.
 on:
   push:
-    branches: ['server/**']
+    branches: [development, main, 'server/**']
+    paths:
+      - 'apps/server/prisma/**'
+      - 'apps/server/src/core/**'
+      - 'apps/server/src/app/**'
+      - 'apps/host-go/**'
+      - 'apps/server-launcher-go/**'
+      - 'tools/installer/**'
+      - 'tools/scripts/database-command.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/server-upgrade-boot.yml'
   workflow_dispatch:
     inputs:
       from:
-        description: Release to update from
+        description: Published release to update from
         default: v3.1.10
-      to:
-        description: Release to update to
-        default: v3.2.0
 
 permissions:
   contents: read
+
+concurrency:
+  group: server-update-starts-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   boot:
     name: Update and start
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Checkout candidate source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Set up pinned Node 24.20.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.20.0'
+      - name: Set up pinned Go 1.27.1
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v6.0.0
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - name: Verify source and lockfile
+        shell: pwsh
+        run: |
+          node tools/scripts/cluster-suite-version-contract.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate version contract failed' }
+          node tools/scripts/cluster-release-lockfile-check.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Lockfile verification failed' }
+      - name: Build unsigned candidate without bypassing main release branch protection
+        shell: pwsh
+        env:
+          CLUSTER_INSTALLER_PAYLOAD: prebuilt
+          GOTOOLCHAIN: local
+          DATABASE_URL: postgresql://cluster_build:unused@127.0.0.1:1/cluster_build
+          DIRECT_DATABASE_URL: postgresql://cluster_build:unused@127.0.0.1:1/cluster_build
+        run: |
+          # This is a PR test, not release packaging. The release packager
+          # deliberately refuses detached/PR refs, and that guard stays intact.
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Locked dependency installation failed' }
+          foreach ($script in @(
+            'cluster-rc-native-checks.mjs',
+            'build-native-host.mjs',
+            'build-server-launcher.mjs',
+            'build-cluster-server-entry.mjs',
+            'build-update-helper.mjs',
+            'build-workstation-service.mjs'
+          )) {
+            node (Join-Path 'tools/scripts' $script)
+            if ($LASTEXITCODE -ne 0) { throw "Native candidate build failed: $script" }
+          }
+          npm run db:generate
+          if ($LASTEXITCODE -ne 0) { throw 'Prisma generation failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'Server/Web compilation failed' }
+          npm run cluster:installer:build
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned test installer packaging failed' }
+          if (!(Test-Path bin/Cluster-Installer.exe)) { throw 'No candidate installer' }
       - name: Install, start, update, start
+        # Windows' own PowerShell, like on a PC: PowerShell 7 hides Get-FileHash from the installer.
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
           FROM: ${{ inputs.from || 'v3.1.10' }}
-          TO: ${{ inputs.to || 'v3.2.0' }}
-        run: ./tools/installer/Test-Server-Update-Starts.ps1 -From $env:FROM -To $env:TO
+        run: ./tools/installer/Test-Server-Update-Starts.ps1 -From $env:FROM -Candidate bin\Cluster-Installer.exe

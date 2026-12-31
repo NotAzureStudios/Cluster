@@ -1,8 +1,9 @@
-# Installs one published Server release, starts it with some data, installs
-# another over it and starts that. For a CI machine only.
+# Installs a published Server release, starts it with some data, installs the
+# candidate over it and starts that. For a CI machine only.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$From, [Parameter(Mandatory=$true)][string]$To)
+param([Parameter(Mandatory=$true)][string]$From, [Parameter(Mandatory=$true)][string]$Candidate)
 $ErrorActionPreference = 'Stop'
+$Candidate = (Resolve-Path -LiteralPath $Candidate).Path
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'CI only.' }
 $env:CLUSTER_INSTALLER_CI_INSTALL_ONLY = '1'
@@ -12,10 +13,8 @@ New-Item -ItemType Directory -Path $base | Out-Null
 $root = Join-Path $base 'Cluster\Server'
 $seed = Join-Path $PSScriptRoot 'server-update-seed.sql'
 
-function Install([string]$tag) {
-  $folder = Join-Path $env:RUNNER_TEMP $tag
-  if (-not (Test-Path $folder)) { gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern 'Cluster-Installer.exe' --dir $folder; if ($LASTEXITCODE) { throw "No installer for $tag" } }
-  Copy-Item (Join-Path $folder 'Cluster-Installer.exe') (Join-Path $base 'Cluster-Installer.exe') -Force
+function Install([string]$tag, [string]$installer) {
+  Copy-Item $installer (Join-Path $base 'Cluster-Installer.exe') -Force
   & (Join-Path $base 'Cluster-Installer.exe') | Out-Host
   if ($LASTEXITCODE) { throw "Installing $tag failed: $LASTEXITCODE" }
 }
@@ -41,14 +40,15 @@ function Start-Cluster([string]$tag, [scriptblock]$whileRunning) {
   Start-Sleep 5
 }
 
-Install $From
+$published = Join-Path $env:RUNNER_TEMP 'published'
+gh release download $From --repo $env:GITHUB_REPOSITORY --pattern 'Cluster-Installer.exe' --dir $published
+if ($LASTEXITCODE) { throw "No installer for $From" }
+Install $From (Join-Path $published 'Cluster-Installer.exe')
 Start-Cluster $From {
-  if (Test-Path $seed) {
-    $line = Get-Content (Join-Path $root 'apps\server\.env') | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1
-    $url = ($line -replace '^DATABASE_URL=', '').Trim('"') -replace '\?.*$', ''
-    & (Join-Path $root 'runtime\postgresql\bin\psql.exe') $url -v ON_ERROR_STOP=1 -q -f $seed
-    if ($LASTEXITCODE) { throw 'The example data did not go in.' }
-  }
+  $line = Get-Content (Join-Path $root 'apps\server\.env') | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1
+  $url = ($line -replace '^DATABASE_URL=', '').Trim('"') -replace '\?.*$', ''
+  & (Join-Path $root 'runtime\postgresql\bin\psql.exe') $url -v ON_ERROR_STOP=1 -q -f $seed
+  if ($LASTEXITCODE) { throw 'The example data did not go in.' }
 }
-Install $To
-Start-Cluster $To
+Install 'candidate' $Candidate
+Start-Cluster 'candidate'
