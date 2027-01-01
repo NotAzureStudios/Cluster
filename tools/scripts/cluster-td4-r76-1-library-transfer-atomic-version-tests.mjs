@@ -28,7 +28,7 @@ const mocks = {
   '@cluster/shared': { DEFAULT_RESOURCE_BUDGETS: { maxWaveformBins: 1000 } },
   '../../core/managed-subprocess.js': { runManagedSubprocess: async () => ({stdout:'',stderr:''}) },
   '../../core/media-process-runtime.js': { runMediaProcess: async () => ({stderr:''}) },
-  '../../core/library-pdf-snapshot.js': { readLibraryPdfSnapshot: async () => new Uint8Array(0) },
+  '../../core/library-pdf-snapshot.js': { readLibraryPdfSnapshot: async () => new Uint8Array(0) }, '../../core/pdf-pages.js': {},
   '../../core/uploads.js': { safeFileName: name => name },
   '../jobs/job-types.js': { BackgroundJobDeferredError: class extends Error {} },
   './library-picture-search.js': { queueLibraryPictureIndex: async () => null },
