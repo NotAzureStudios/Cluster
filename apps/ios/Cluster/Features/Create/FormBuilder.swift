@@ -95,7 +95,7 @@ struct FormBuilderView: View {
         .confirmationDialog("Leave without saving? Your changes to this form will be lost.", isPresented: $leaving, titleVisibility: .visible) { Button("Leave", role: .destructive) { dismiss() } }
         .sheet(item: $editing) { field in
             QuestionEditor(field: field, before: Array(fields.prefix { $0.id != field.id })) { next in
-                guard let index = fields.firstIndex(where: { $0.id == field.id }) else { return }
+                guard let index = fields.firstIndex(where: { $0.id == field.id }), next != fields[index] else { return }
                 if let next { renameAnswers(from: fields[index], to: next); fields[index] = next } else { fields.remove(at: index) }
                 settle()
             }

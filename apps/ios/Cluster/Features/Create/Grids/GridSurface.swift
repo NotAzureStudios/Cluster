@@ -365,14 +365,15 @@ private final class GridCanvas: UIView {
     }
 
     private func draw(_ cell: GridCellView, in frame: CGRect, room: CGFloat, magnification: CGFloat) {
-        let style = cell.style, size = CGFloat(style?.size ?? 14) * magnification
+        let style = cell.style, size = CGFloat(style?.size ?? 13) * magnification
         var font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: style?.b == true ? .bold : .regular)
         if style?.i == true, let italic = font.fontDescriptor.withSymbolicTraits(style?.b == true ? [.traitItalic, .traitBold] : .traitItalic) { font = UIFont(descriptor: italic, size: size) }
         let fill = style?.fill.flatMap(Self.color)
         let color = cell.error ? UIColor.systemRed : style?.color.flatMap(Self.color) ?? fill.map { $0.isLight ? .black : .white } ?? .label
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = cell.align == "right" ? .right : cell.align == "center" ? .center : .left
-        paragraph.lineBreakMode = style?.wrap == true ? .byWordWrapping : .byClipping
+        // A number cut off without a sign would read as another number.
+        paragraph.lineBreakMode = style?.wrap == true ? .byWordWrapping : .byTruncatingTail
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
         if style?.u == true { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if style?.s == true { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }

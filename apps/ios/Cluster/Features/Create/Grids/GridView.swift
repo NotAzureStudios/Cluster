@@ -314,7 +314,7 @@ private struct GridFormatView: View {
                         Divider()
                         align("text.alignleft", "left"); align("text.aligncenter", "center"); align("text.alignright", "right")
                     }
-                    Stepper("Size \(Int(style.size ?? 14))", value: Binding(get: { style.size ?? 14 }, set: { model.style(["size": $0]) }), in: 8...48, step: 1)
+                    Stepper("Size \(Int(style.size ?? 13))", value: Binding(get: { style.size ?? 13 }, set: { model.style(["size": $0]) }), in: 8...48, step: 1)
                     Toggle("Wrap text", isOn: Binding(get: { style.wrap == true }, set: { model.style(["wrap": $0 ? true : NSNull() as Any]) }))
                 }
                 Section("Number") {

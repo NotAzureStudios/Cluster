@@ -143,6 +143,8 @@ enum WBDraw {
             if element.type == "card" {
                 context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: 4, height: rect.height)), with: .color(color(element.text("accent"), .clusterAccent)))
                 context.stroke(shape, with: .color(color(element.text("accent"), .gray).opacity(0.5)), style: StrokeStyle(lineWidth: 1))
+            } else if element.type == "sticky" {
+                context.stroke(shape, with: .color(stroke.opacity(0.35)), lineWidth: 1)
             } else {
                 context.stroke(shape, with: .color(stroke), style: style)
             }
@@ -400,8 +402,7 @@ struct WhiteboardEditor: View {
                 }
                 .padding(.bottom, 10)
             }
-            .onAppear { canvasSize = proxy.size; if pan == .zero { fit(in: proxy.size) } }
-            .onChange(of: proxy.size) { _, size in canvasSize = size }
+            .onChange(of: proxy.size, initial: true) { _, size in canvasSize = size; if pan == .zero { fit(in: size) } }
         }
     }
 
