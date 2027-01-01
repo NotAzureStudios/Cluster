@@ -87,8 +87,8 @@ struct ChatDetailsView: View {
                 Label {
                     if let note = details?.note {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(note.text).foregroundStyle(.primary)
-                            Text([note.by, Format.relative(note.at)].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(.cCaption).foregroundStyle(.secondary)
+                            Text(note.text).foregroundStyle(Color.primary)
+                            Text([note.by, Format.relative(note.at)].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(.cCaption).foregroundStyle(Color.secondary)
                         }
                     } else {
                         Text("Add a note everyone sees")
@@ -562,14 +562,16 @@ struct CatchUpView: View {
         NavigationStack {
             Loader(load: load) { value, _ in
                 List {
-                    Picker("Since", selection: $days) {
-                        Text("New").tag(0)
-                        Text("Day").tag(1)
-                        Text("Week").tag(7)
+                    Section {
+                        Picker("Since", selection: $days) {
+                            Text("New").tag(0)
+                            Text("Day").tag(1)
+                            Text("Week").tag(7)
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                     }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
                     if value.total == 0 && value.updates.isEmpty {
                         EmptyNote(text: "Nothing new")
                     } else {
@@ -597,6 +599,7 @@ struct CatchUpView: View {
                 }
             }
             .id(days)
+            .listSectionSpacing(.compact)
             .navigationTitle("Catch up")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

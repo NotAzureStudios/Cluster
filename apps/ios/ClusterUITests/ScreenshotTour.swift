@@ -222,7 +222,9 @@ final class ScreenshotTour: XCTestCase {
     /// Opens something from the Library, looks around and closes it.
     private func create(_ title: String, _ look: () -> Void) {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        // It can sit above where the last one left the list.
+        for _ in 0..<3 where !row.isHittable { app.swipeDown(velocity: .fast) }
+        for _ in 0..<5 where !row.isHittable { app.swipeUp() }
         guard tap(row) else { return }
         look()
         _ = tap(app.buttons["Close"])

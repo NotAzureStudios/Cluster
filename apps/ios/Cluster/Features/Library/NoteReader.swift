@@ -117,10 +117,10 @@ struct NoteReader: View {
                 Text(NoteInline.text(cell))
                     .fontWeight(header ? .semibold : .regular)
                     .padding(.horizontal, 10).padding(.vertical, 7)
-                    .frame(minWidth: 72, alignment: .leading)
+                    .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
+                    .background(header ? Color.primary.opacity(0.06) : .clear)
             }
         }
-        .background(header ? Color.primary.opacity(0.06) : .clear)
     }
 
     // MARK: Reading the Markdown

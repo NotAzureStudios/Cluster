@@ -34,7 +34,7 @@ struct ServerOverview: Decodable {
     var host: String? { address.flatMap { URL(string: $0)?.host() } }
     var peopleOnline: String { people == 0 ? "Nobody online" : people == 1 ? "1 person online" : "\(people) people online" }
     var backupDetail: String {
-        [backup.problem, backup.lastAt.map { "Last \(Format.relative($0))\(backup.tested ? ", tested" : "")" }].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "No backup yet"
+        [backup.problem, backup.lastAt.map { "Backed up \(Format.relative($0))\(backup.tested ? ", tested" : "")" }].compactMap { $0 }.joined(separator: " ").nonEmpty ?? "No backup yet"
     }
     var storageDetail: String {
         guard let free = storage.freeBytes, let total = storage.totalBytes else { return storage.problem ?? "Not available" }
