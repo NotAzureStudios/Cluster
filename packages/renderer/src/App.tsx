@@ -42,6 +42,9 @@ function useShell() {
 
 export default function App() {
   const shell = useShell();
+  // Cluster's own screens scroll inside themselves; the portal is a page, and the window scrolls it.
+  const page = shell.kind === "portal";
+  useEffect(() => { document.documentElement.toggleAttribute("data-scrolls", page); }, [page]);
   if (shell.kind === "loading") return null;
   return (
     <>

@@ -20,11 +20,10 @@
   border-radius: 8px;
   background: var(--panel, var(--cluster-white));
   color: var(--text, var(--cluster-gray-900));
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--cluster-black) 20%, transparent);
   font-weight: 700;
   transition: transform .15s ease;
 }
-.skip-link-v204:focus { transform: translateY(0); }
+.skip-link-v204:focus { transform: translateY(0); box-shadow: 0 10px 30px color-mix(in srgb, var(--cluster-black) 20%, transparent); }
 .accessibility-pass-v204 :where(button, a, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
   outline: 1px solid var(--cluster-focus-color, var(--cluster-cyan-500));
   outline-offset: 1px;
