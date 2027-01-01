@@ -19,6 +19,7 @@ import { runMediaProcess as runProcess, type MediaCancellationCheck as Cancellat
 import { extractWaveformData as extractWaveform } from "./media-waveform-runtime.js";
 import { captureMediaCommand as captureCommand } from "./media-probe-runtime.js";
 import { executableCandidates } from "./media-tool-paths.js";
+import { pdfParts } from "./pdf-pages.js";
 import {
   hashMediaFile,
   mediaArtifactFilePath,
@@ -452,7 +453,7 @@ async function openPdfForProcessing(filePath: string) {
   if (!header.toString("latin1").startsWith("%PDF-")) throw new Error("MEDIA_PDF_SIGNATURE_INVALID: file does not contain a PDF signature.");
   const bytes = new Uint8Array(await fs.readFile(filePath));
   const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true, verbosity: 0 });
+  const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true, verbosity: 0, ...pdfParts() });
   const document = await task.promise;
   if (document.numPages > budgets.maxPdfPages) {
     await task.destroy().catch(() => undefined);

@@ -1,5 +1,6 @@
 import path from "node:path";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -42,9 +43,20 @@ function clusterOfflineFileList() {
     name: "cluster-offline-file-list",
     apply: "build" as const,
     generateBundle(this: any, _options: unknown, bundle: Record<string, unknown>) {
-      const files = Object.keys(bundle).filter((name) => /^assets\/.*\.(?:js|css|woff2)$/.test(name) && !/vendor-(?:three|pdf)/.test(name));
+      const files = Object.keys(bundle).filter((name) => /^assets\/.*\.(?:js|css|woff2)$/.test(name) && !/vendor-(?:three|pdf)|pdfjs\//.test(name));
       this.emitFile({ type: "asset", fileName: "cluster-offline-files.json", source: JSON.stringify([...files, "cluster-logo.png"].map((name) => `/${name}`)) });
     },
+  };
+}
+
+/** pdf.js fetches its decoders by name, so they keep their names: see viewer/pdf-parts.ts. */
+function clusterPdfParts() {
+  const root = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+  const files = ["wasm", "iccs"].flatMap((folder) => fs.readdirSync(path.join(root, folder)).filter((name) => /^(?!quickjs).*\.(?:wasm|js|icc)$/.test(name)).map((name) => `${folder}/${name}`));
+  return {
+    name: "cluster-pdf-parts",
+    generateBundle(this: any) { for (const file of files) this.emitFile({ type: "asset", fileName: `assets/pdfjs/${file}`, source: fs.readFileSync(path.join(root, file)) }); },
+    configureServer(server: any) { server.middlewares.use("/assets/pdfjs", (request: any, response: any, next: () => void) => { const file = files.find((name) => request.url?.split("?")[0] === `/${name}`); if (!file) { next(); return; } response.setHeader("Content-Type", file.endsWith(".js") ? "text/javascript" : "application/octet-stream"); response.end(fs.readFileSync(path.join(root, file))); }); },
   };
 }
 
@@ -101,7 +113,7 @@ export default defineConfig({
     babel: {
       generatorOpts: { compact: true }
     }
-  }), clusterServiceWorkerBuildIdentity(), clusterApplicationShellPreload(), clusterOfflineFileList()],
+  }), clusterServiceWorkerBuildIdentity(), clusterApplicationShellPreload(), clusterOfflineFileList(), clusterPdfParts()],
   server: {
     proxy: {
       "/api": "http://127.0.0.1:4000",

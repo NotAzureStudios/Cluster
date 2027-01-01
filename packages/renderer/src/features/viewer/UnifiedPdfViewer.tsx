@@ -12,6 +12,7 @@ import {
 } from "pdfjs-dist";
 import type { TextContent, TextItem } from "pdfjs-dist/types/src/display/api";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { PDF_PARTS } from "./pdf-parts";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
@@ -349,7 +350,7 @@ function PdfComparisonSurface({ session, pageNumber, scale, rotation }: { sessio
   useEffect(() => {
     if (!source.url || source.sizeBytes > DEFAULT_RESOURCE_BUDGETS.maxPdfSourceBytes) { setDocument(null); setMessage("Comparison document is unavailable or exceeds the PDF source budget."); return; }
     let active = true;
-    const task = getDocument({ url: source.url, withCredentials: true, enableXfa: false, stopAtErrors: false });
+    const task = getDocument({ ...PDF_PARTS, url: source.url, withCredentials: true, enableXfa: false, stopAtErrors: false });
     const unregister = scope.registerCleanup(() => { void task.destroy(); });
     void task.promise.then(async (pdf) => { if (!active) { await task.destroy(); return; } if (pdf.numPages > DEFAULT_RESOURCE_BUDGETS.maxPdfPages) { await task.destroy(); throw new Error("Comparison PDF exceeds the page budget."); } setDocument(pdf); setMessage(""); }).catch((error) => { if (active) { setDocument(null); setMessage(error instanceof Error ? error.message : "Comparison PDF could not open."); } });
     return () => { active = false; void task.destroy(); unregister(); };
@@ -427,7 +428,7 @@ const PdfAdapter = forwardRef<PdfAdapterHandle, {
     setPageTexts([]);
     setOutline([]);
     setIndexTruncated(false);
-    const task = getDocument({ url: source.url, withCredentials: true, enableXfa: false, stopAtErrors: false });
+    const task = getDocument({ ...PDF_PARTS, url: source.url, withCredentials: true, enableXfa: false, stopAtErrors: false });
     loadingTaskRef.current = task;
     const unregister = scope.registerCleanup(() => { void task.destroy(); });
     task.onPassword = (updatePassword: (password: string) => void, reason: number) => {

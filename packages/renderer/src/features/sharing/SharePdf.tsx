@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { PDF_PARTS } from "../viewer/pdf-parts";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -10,7 +11,7 @@ export default function SharePdf({ src, title, onFailed }: { src: string; title:
   const [ratio, setRatio] = useState(1.294);
   useEffect(() => {
     let live = true;
-    const task = getDocument({ url: src, withCredentials: true, enableXfa: false });
+    const task = getDocument({ ...PDF_PARTS, url: src, withCredentials: true, enableXfa: false });
     void task.promise.then(async (next) => {
       const { width, height } = (await next.getPage(1)).getViewport({ scale: 1 });
       if (live) { setRatio(height / width); setDocument(next); }

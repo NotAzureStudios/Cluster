@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { runMediaProcess } from "./media-process-runtime.js";
 import { executableCandidates } from "./media-tool-paths.js";
+import { drawPdfPage, openPdf } from "./pdf-pages.js";
 
 /**
  * Files from people outside the studio are rebuilt before anyone opens them:
@@ -57,25 +58,17 @@ async function cleanVideo(input: string, output: string) {
 }
 
 async function cleanPdf(input: string, output: string) {
-  const [{ getDocument }, { createCanvas }, { PDFDocument }] = await Promise.all([import("pdfjs-dist/legacy/build/pdf.mjs"), import("@napi-rs/canvas"), import("pdf-lib")]);
-  const task = getDocument({ data: new Uint8Array(await fs.readFile(input)), isEvalSupported: false, enableXfa: false, disableAutoFetch: true, disableStream: true, useSystemFonts: false, maxImageSize: 40_000_000 } as Parameters<typeof getDocument>[0]);
+  const [{ PDFDocument }, source] = await Promise.all([import("pdf-lib"), openPdf(await fs.readFile(input))]);
   try {
-    const source: any = await task.promise;
-    if (source.numPages > MAX_PAGES) throw new FileRefused(`It has more than ${MAX_PAGES} pages.`);
+    if (source.document.numPages > MAX_PAGES) throw new FileRefused(`It has more than ${MAX_PAGES} pages.`);
     const result = await PDFDocument.create();
-    for (let index = 1; index <= source.numPages; index += 1) {
-      const page = await source.getPage(index), size = page.getViewport({ scale: 1 });
-      const scale = Math.min(3, PAGE_EDGE / Math.max(size.width, size.height)), viewport = page.getViewport({ scale });
-      const canvas = createCanvas(Math.max(1, Math.ceil(viewport.width)), Math.max(1, Math.ceil(viewport.height))), context = canvas.getContext("2d");
-      context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: context as any, viewport, canvas: canvas as any, background: "#ffffff" }).promise;
-      const picture = await result.embedJpg(await canvas.encode("jpeg", 82));
-      result.addPage([size.width, size.height]).drawImage(picture, { x: 0, y: 0, width: size.width, height: size.height });
-      page.cleanup();
+    for (let index = 1; index <= source.document.numPages; index += 1) {
+      const { canvas, width, height } = await drawPdfPage(await source.document.getPage(index), PAGE_EDGE);
+      result.addPage([width, height]).drawImage(await result.embedJpg(await canvas.encode("jpeg", 82)), { x: 0, y: 0, width, height });
     }
     await fs.writeFile(output, await result.save());
     return "application/pdf";
-  } finally { await task.destroy().catch(() => undefined); }
+  } finally { await source.close(); }
 }
 
 /** Write a clean copy of `input` to `output`. Throws FileRefused with the reason when it can't be kept. */
