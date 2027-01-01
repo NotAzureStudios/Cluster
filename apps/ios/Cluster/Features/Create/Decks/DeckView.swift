@@ -415,7 +415,7 @@ private struct DeckStyleView: View {
 }
 
 /// Full screen, one slide at a time. Tap or swipe to move; notes and a timer when you want them.
-private struct DeckPresenter: View {
+struct DeckPresenter: View {
     @Environment(\.dismiss) private var dismiss
     let deck: DeckDocument
     let start: String?

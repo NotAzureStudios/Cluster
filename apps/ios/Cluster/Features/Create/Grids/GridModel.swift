@@ -82,6 +82,17 @@ final class GridModel {
         grid = Engine.call("grid")
     }
 
+    /// A grid to look at, like the one in a packet.
+    init(reading document: [String: Any], title: String, client: ClusterAPI) {
+        id = ""
+        self.client = client
+        grid = Engine.call("grid")
+        let snapshot: [String: Any] = ["doc": document, "title": title, "seq": 0, "epoch": ""]
+        if let data = try? JSONSerialization.data(withJSONObject: snapshot) { _ = grid?.invokeMethod("load", withArguments: [String(decoding: data, as: UTF8.self)]) }
+        refresh()
+        status = .readOnly
+    }
+
     private var path: String { "/api/library/\(id)/grid" }
     var sheet: GridState.Sheet? { state?.sheets.first { $0.id == sheetId } ?? state?.sheets.first }
     var canEdit: Bool { state != nil && status != .readOnly }
@@ -215,6 +226,7 @@ final class GridModel {
 
     /// Keeps the grid current for as long as it's open.
     func run() async {
+        guard !id.isEmpty else { return }
         do { try await load(kept: true) } catch {
             status = .failed((error as? APIError).map { [403, 404].contains($0.status) ? "This grid isn't here anymore, or it isn't shared with you." : $0.localizedDescription } ?? error.localizedDescription)
             return

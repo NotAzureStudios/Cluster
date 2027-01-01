@@ -464,8 +464,10 @@ private struct PacketPartContent: View {
             if let at = content.form?.submittedAt { Label("Sent \(at.formatted(date: .abbreviated, time: .omitted))", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
             else if let form = content.form?.document?.form { RouteLink(value: Route.form(key: form.key)) { Label("Fill in \(form.title)", systemImage: "list.bullet.rectangle") } }
             else { EmptyNote(text: "This form isn't open right now") }
+        case "deck": PacketDeckView(path: path)
+        case "grid": PacketGridView(path: path, title: part.title)
         default:
-            // Slides, grids and whiteboards need a bigger screen than a list row.
+            // A whiteboard needs a bigger screen than a list row.
             if let api = model.api {
                 Link(destination: api.url(for: "/?workPacket=\(base.split(separator: "/").dropFirst(2).first.map(String.init) ?? "")#packets")) { Label("Open in the browser", systemImage: "safari") }
             }
@@ -540,5 +542,64 @@ private struct PacketPlayer: View {
             player = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: api.url(for: path), options: [AVURLAssetHTTPCookiesKey: api.cookies])))
         }
         .onDisappear { player?.pause() }
+    }
+}
+
+/// A packet's slides, one under the other, with Present for the full screen.
+private struct PacketDeckView: View {
+    @Environment(AppModel.self) private var model
+    let path: String
+    @State private var deck: DeckDocument?
+    @State private var error: String?
+    @State private var presenting = false
+    @State private var width: CGFloat = 0
+
+    private struct Content: Decodable { let deck: DeckDocument? }
+    private var media: (String) -> URL {
+        let client = model.client, path = path
+        return { client.url(for: "\(path)/media/\($0)") }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let deck {
+                ForEach(deck.shown) { slide in
+                    DeckSlideView(slide: slide, deck: deck, width: max(1, width), media: media).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                Button("Full screen", systemImage: "play.fill") { presenting = true }.glassButton()
+            } else if let error { Text(error).font(.cFootnote).foregroundStyle(.red) } else { ProgressView().padding(40) }
+        }
+        .frame(maxWidth: .infinity)
+        .background { GeometryReader { space in Color.clear.onAppear { width = space.size.width }.onChange(of: space.size.width) { _, next in width = next } } }
+        .task { do { deck = try await model.client.get(path, as: Content.self).deck } catch { self.error = error.localizedDescription } }
+        .fullScreenCover(isPresented: $presenting) { if let deck { DeckPresenter(deck: deck, start: nil, media: media) { _ in } } }
+    }
+}
+
+private struct PacketGridView: View {
+    @Environment(AppModel.self) private var model
+    let path: String
+    let title: String
+    @State private var opened: Opened?
+    @State private var busy = false
+    @State private var error: String?
+
+    private struct Opened: Identifiable { let id = UUID(); let document: [String: Any] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { Task { await open() } } label: { HStack { Label("Open the grid", systemImage: "tablecells"); if busy { ProgressView() } } }.glassButton(prominent: true).disabled(busy)
+            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+        }
+        .fullScreenCover(item: $opened) { GridReadView(document: $0.document, title: title) }
+    }
+
+    private func open() async {
+        busy = true
+        defer { busy = false }
+        do {
+            guard let document = try await model.client.json(path)["grid"] as? [String: Any] else { error = "This grid is empty."; return }
+            opened = Opened(document: document)
+        } catch { self.error = error.localizedDescription }
     }
 }

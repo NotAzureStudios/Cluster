@@ -10,6 +10,15 @@ struct GridView: View {
     var body: some View { GridScreen(model: GridModel(id: itemId, client: app.client), title: title) }
 }
 
+/// A grid that's only for reading, from a packet.
+struct GridReadView: View {
+    @Environment(AppModel.self) private var app
+    let document: [String: Any]
+    let title: String
+
+    var body: some View { GridScreen(model: GridModel(reading: document, title: title, client: app.client), title: title) }
+}
+
 private struct GridScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -88,14 +97,14 @@ private struct GridScreen: View {
                 Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(model.state?.canUndo != true)
                 Button("Format", systemImage: "textformat") { model.finishTyping(); formatting = true }
             }
-            Menu("More", systemImage: "ellipsis.circle") { more }
+            if !model.id.isEmpty { Menu("More", systemImage: "ellipsis.circle") { more } }
         }
     }
 
     private var line: String? {
         switch model.status {
         case .offline: "Offline, kept here"
-        case .readOnly: "View only"
+        case .readOnly: model.id.isEmpty ? nil : "View only"
         default: nil
         }
     }
