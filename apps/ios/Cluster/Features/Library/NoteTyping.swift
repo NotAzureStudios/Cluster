@@ -105,8 +105,11 @@ final class NoteTyping {
         }
     }
 
-    var headingLevel: Int { lineText.firstMatch(of: #/^(#{1,3})\s/#).map { $0.1.count } ?? 0 }
-    func heading(_ level: Int) { eachLine { line, _ in let bare = line.replacing(#/^#{1,6}\s+/#, with: ""); return level == 0 ? bare : String(repeating: "#", count: level) + " " + bare } }
+    var headingLevel: Int { min(3, Self.headed(lineText)) }
+    /// Whatever a line starts with that makes it a heading, list item or quote.
+    private static func bare(_ line: String) -> String { String(line.replacing(#/^\s*(#{1,6}\s+|>\s?|([-*•]|\d+[.)])\s+(\[[ xX]\]\s*)?)/#, with: "")) }
+    func heading(_ level: Int) { eachLine { line, _ in level == 0 && Self.headed(line) == 0 ? line : (level == 0 ? "" : String(repeating: "#", count: level) + " ") + Self.bare(line) } }
+    private static func headed(_ line: String) -> Int { line.firstMatch(of: #/^(#{1,6})\s/#).map { $0.1.count } ?? 0 }
 
     enum List { case bullets, numbers, tasks, quote }
     func list(_ kind: List) {
@@ -118,7 +121,7 @@ final class NoteTyping {
         }
         eachLine { line, index in
             let indent = String(line.prefix { $0 == " " || $0 == "\t" })
-            let bare = String(line.dropFirst(indent.count)).replacing(#/^(>\s?|([-*•]|\d+[.)])\s+(\[[ xX]\]\s*)?)/#, with: "")
+            let bare = Self.bare(line)
             if on { return indent + bare }
             switch kind {
             case .bullets: return "\(indent)- \(bare)"

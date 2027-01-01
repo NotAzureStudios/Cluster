@@ -333,6 +333,6 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(view.text, "- [ ] One\n- [ ] Two")
         typing.selection = NSRange(location: 1, length: 0)
         typing.heading(2)
-        XCTAssertEqual(view.text, "## - [ ] One\n- [ ] Two")
+        XCTAssertEqual(view.text, "## One\n- [ ] Two")
     }
 }
