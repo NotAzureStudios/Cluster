@@ -92,7 +92,8 @@ final class ScreenshotTour: XCTestCase {
             snap("13 Announcements")
             back()
         }
-        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'People'")).firstMatch) {
+        // People and Contacts are in the menu at the top left of Chat.
+        if tap(app.buttons["People, contacts and reminders"]), tap(app.buttons["People"]) {
             snap("14 People")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mara'")).firstMatch) { snap("15 Profile") }
             back()
@@ -108,7 +109,7 @@ final class ScreenshotTour: XCTestCase {
             }
             back()
         }
-        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Contacts'")).firstMatch) {
+        if tap(app.buttons["People, contacts and reminders"]), tap(app.buttons["Contacts"]) {
             snap("18 Contacts")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dana'")).firstMatch) { snap("19 Contact"); back() }
             back()

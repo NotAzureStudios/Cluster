@@ -99,6 +99,26 @@ struct Pill: View {
     }
 }
 
+/// A tag that opens a menu: looks like a Pill, with a chevron and a
+/// finger-sized height so it reads as something to tap.
+struct MenuChip: View {
+    let text: String
+    var color: Color = .clusterAccent
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+        }
+        .font(.cFootnote.weight(.semibold))
+        .foregroundStyle(color)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 32)
+        .background(color.opacity(0.14), in: Capsule())
+        .contentShape(Capsule())
+        .fixedSize()
+    }
+}
+
 /// An unread count on a row. One look everywhere.
 struct CountBadge: View {
     let count: Int
@@ -177,6 +197,51 @@ struct StackedField: View {
         }
         .padding(.vertical, 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Lays its children out in rows, starting a new row when one is full:
+/// reactions, tags, pictures. Nothing runs off the side of a phone.
+struct FlowRow: Layout {
+    var spacing: CGFloat = 6
+    var alignment: HorizontalAlignment = .leading
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: min(width, proposal.width ?? width), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews) {
+            var x = alignment == .trailing ? bounds.maxX - row.width : bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, _ subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let added = rows[rows.count - 1].items.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
+            if added > width, !rows[rows.count - 1].items.isEmpty {
+                rows.append(Row(items: [index], width: size.width, height: size.height))
+            } else {
+                rows[rows.count - 1].items.append(index)
+                rows[rows.count - 1].width = added
+                rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+            }
+        }
+        return rows
     }
 }
 

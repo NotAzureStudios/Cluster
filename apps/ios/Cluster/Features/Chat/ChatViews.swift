@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var composing = false
     @State private var searching = false
     @State private var reminders = false
+    @State private var changes = 0
 
     var body: some View {
         SplitStack(path: $path, nothing: "No conversation open", symbol: "bubble.left.and.bubble.right") {
@@ -30,12 +31,6 @@ struct ChatView: View {
                                 ChannelRow(title: "Tickets", icon: "ticket.fill", detail: "Players and clients", badge: model.ticketsWaiting)
                             }
                         }
-                        RouteLink(value: Route.contacts) {
-                            ChannelRow(title: "Contacts", icon: "person.text.rectangle.fill", detail: "Clients, vendors, talent and press", badge: 0)
-                        }
-                        RouteLink(value: Route.people) {
-                            ChannelRow(title: "People", icon: "person.2.fill", detail: "Your studio, contractors and clients", badge: 0)
-                        }
                     }
                     if chat.conversations.isEmpty { Section("Messages") { EmptyNote(text: "No messages yet") } }
                     ForEach(sections(chat.conversations), id: \.title) { section in
@@ -48,15 +43,32 @@ struct ChatView: View {
                         }
                     }
                 }
-                // New messages, edits and reads change the list; typing doesn't.
+                // New messages, edits and reads change the list; typing doesn't. A burst
+                // of them loads once, a moment after the last.
                 .onChange(of: model.chatLog.last?.id) {
                     guard let kind = model.chatLog.last?.event.kind, kind != "typing", kind != "seen" else { return }
-                    Task { await reload() }
+                    changes += 1
+                }
+                .task(id: changes) {
+                    guard changes > 0 else { return }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    guard !Task.isCancelled else { return }
+                    await reload()
                 }
             }
             .navigationTitle("Chat")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Reminders", systemImage: "clock") { reminders = true } }
+                // People and contacts aren't chats: they sit here instead of above the messages.
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Button("People", systemImage: "person.2") { path.open(.people) }
+                        Button("Contacts", systemImage: "person.text.rectangle") { path.open(.contacts) }
+                        Button("Reminders", systemImage: "clock") { reminders = true }
+                    } label: {
+                        Image(systemName: "person.2")
+                    }
+                    .accessibilityLabel("People, contacts and reminders")
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Search messages", systemImage: "magnifyingglass") { searching = true }
                     Button("New message", systemImage: "square.and.pencil") { composing = true }
@@ -118,21 +130,17 @@ struct ConversationRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(conversation.title).font(conversation.unread > 0 ? .cHeadline : .cBody).lineLimit(1)
-                    if conversation.priority == true { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.yellow).accessibilityLabel("Priority") }
-                    if conversation.muted { Image(systemName: "bell.slash.fill").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityLabel("Muted") }
+                    if conversation.priority == true { Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow).accessibilityLabel("Priority") }
+                    if conversation.muted { Image(systemName: "bell.slash.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Muted") }
                     Spacer(minLength: 6)
-                    Text(Format.relative(conversation.lastMessageAt)).font(.cCaption).foregroundStyle(.secondary)
+                    Text(Format.relative(conversation.lastMessageAt)).font(.cCaption).foregroundStyle(.secondary).fixedSize()
                 }
                 HStack {
                     if let ticket = conversation.ticket { Text(ticket.code).font(.cFootnote).foregroundStyle(Color.clusterAccent) }
                     Text(conversation.preview?.nonEmpty ?? (conversation.basic ? "Text only" : "No messages yet"))
                         .font(.cFootnote).foregroundStyle(.secondary).lineLimit(2)
                     Spacer(minLength: 6)
-                    if conversation.unread > 0 {
-                        Text("\(conversation.unread)").font(.cCaption).foregroundStyle(.white)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(conversation.muted ? Color.secondary : Color.clusterAccent, in: Capsule())
-                    }
+                    CountBadge(count: conversation.unread, color: conversation.muted ? .secondary : .clusterAccent)
                 }
             }
         }
@@ -151,7 +159,8 @@ struct ConversationAvatar: View {
                 .font(.system(size: size * 0.36, weight: .semibold))
                 .foregroundStyle(Color(hex: conversation.color) ?? .clusterAccent)
                 .frame(width: size, height: size)
-                .background((Color(hex: conversation.color) ?? .clusterAccent).opacity(0.18), in: Circle())
+                // A rounded square, like every avatar in Cluster.
+                .background((Color(hex: conversation.color) ?? .clusterAccent).opacity(0.18), in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
                 .accessibilityHidden(true)
         } else {
             Avatar(name: conversation.people[0].name, url: conversation.people[0].avatarUrl, size: size)
@@ -266,21 +275,18 @@ private struct ChannelRow: View {
     let badge: Int
     var body: some View {
         HStack(spacing: 12) {
+            // The same 40pt as a conversation's avatar, so titles line up down the list.
             Image(systemName: icon)
-                .font(.system(size: 16))
+                .font(.body)
                 .foregroundStyle(Color.clusterAccent)
-                .frame(width: 36, height: 36)
-                .background(Color.clusterAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(width: 40, height: 40)
+                .background(Color.clusterAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 40 * 0.26, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.cHeadline)
                 if let detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer()
-            if badge > 0 {
-                Text("\(badge)").font(.cCaption).foregroundStyle(.white)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color.clusterAccent, in: Capsule())
-            }
+            CountBadge(count: badge)
         }
         .padding(.vertical, 2)
     }
@@ -343,17 +349,22 @@ private struct AnnouncementBubble: View {
         HStack(alignment: .top, spacing: 10) {
             Avatar(name: item.author?.name ?? "Studio", url: item.author?.avatarUrl, size: 32)
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(item.author?.name ?? "Studio").font(.cHeadline)
-                    Text(Format.relative(item.publishedAt)).font(.cCaption).foregroundStyle(.secondary)
-                    if item.priority == "high" || item.priority == "urgent" {
-                        Pill(text: item.priority == "urgent" ? "Urgent" : "Important", color: Priority.color(item.priority))
-                    }
-                    if item.bannerActive == true { Pill(text: "On Home") }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(item.author?.name ?? "Studio").font(.cFootnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(Format.relative(item.publishedAt)).font(.cFootnote).foregroundStyle(.tertiary).fixedSize()
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
+                    // Tags above the title, so the name line never squeezes.
+                    if item.priority == "high" || item.priority == "urgent" || item.bannerActive == true {
+                        HStack(spacing: 6) {
+                            if item.priority == "high" || item.priority == "urgent" {
+                                Pill(text: item.priority == "urgent" ? "Urgent" : "Important", color: Priority.color(item.priority))
+                            }
+                            if item.bannerActive == true { Pill(text: "On Home") }
+                        }
+                    }
                     Text(item.title).font(.cHeadline)
-                    Text(Format.markdown(item.body)).font(.cCallout)
+                    Text(Format.markdown(item.body)).font(.cBody)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
