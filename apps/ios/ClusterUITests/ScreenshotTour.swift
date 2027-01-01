@@ -140,14 +140,13 @@ final class ScreenshotTour: XCTestCase {
             if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Approvals'")).firstMatch) { snap("39 Approvals"); back() }
             back()
         }
-        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Level design notes'")).firstMatch) {
+        create("Level design notes") {
             snap("28 Note")
             if tap(app.buttons["Edit"]) {
                 app.textViews.firstMatch.tap()
                 snap("28c Writing a note")
             }
             if tap(app.buttons["More"]), tap(app.buttons["Comments"]) { snap("28d Note comments"); _ = tap(app.buttons["Done"]) }
-            back()
         }
         create("Trailer budget") {
             snap("50 Grid")
@@ -161,6 +160,7 @@ final class ScreenshotTour: XCTestCase {
             if tap(app.buttons["Present"]) { snap("55 Presenting"); app.swipeLeft(); snap("56 Next slide"); app.swipeDown(velocity: .fast) }
         }
         create("Island palette") { snap("57 Palette") }
+        create("Azure Archipelago Whiteboard") { snap("60 Whiteboard"); if tap(app.buttons["Pen"]) { snap("61 Whiteboard pen") } }
         create("Playtest feedback") {
             snap("58 Form builder")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Where did you get stuck'")).firstMatch) { snap("59 Question"); _ = tap(app.buttons["Done"]) }
@@ -225,7 +225,7 @@ final class ScreenshotTour: XCTestCase {
         for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         guard tap(row) else { return }
         look()
-        back()
+        _ = tap(app.buttons["Close"])
         sleep(1)
     }
 
@@ -241,14 +241,16 @@ final class ScreenshotTour: XCTestCase {
     @discardableResult
     private func tap(_ element: XCUIElement) -> Bool {
         guard element.waitForExistence(timeout: 15) else {
-            XCTFail("Missing \(element)")
+            XCTFail("After \(last): missing \(element)")
             return false
         }
         element.tap()
         return true
     }
 
+    private var last = "launch"
     private func snap(_ name: String) {
+        last = name
         sleep(2)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name

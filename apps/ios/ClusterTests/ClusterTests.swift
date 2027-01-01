@@ -129,7 +129,8 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(message.objects.map(\.key), ["card:k1", "contact:ct1"])
         XCTAssertEqual(Route.object(message.objects[0]), .card(id: "k1"))
         XCTAssertEqual(Route.object(message.objects[1]), .contact(id: "ct1"))
-        XCTAssertNil(Route.object(ChatObject(kind: "whiteboard", id: "w", title: "W", detail: "", projectId: nil, avatarUrl: nil)))
+        XCTAssertEqual(Route.object(ChatObject(kind: "whiteboard", id: "w", title: "W", detail: "", projectId: nil, avatarUrl: nil)), .whiteboard(id: "w", name: "W"))
+        XCTAssertNil(Route.object(ChatObject(kind: "later", id: "x", title: "X", detail: "", projectId: nil, avatarUrl: nil)))
         let live = try decode(#"{"kind":"typing","conversationId":"c1","person":{"id":"u2","name":"Jules","avatarUrl":null}}"#, as: ChatLiveEvent.self)
         XCTAssertEqual(live.conversation, "c1")
     }

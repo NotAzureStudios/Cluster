@@ -4,6 +4,11 @@ name: iOS app
 # Signing and device builds happen in Xcode with your team.
 on:
   workflow_dispatch:
+    inputs:
+      phone_only:
+        description: Skip the iPad and iPhone Duo screens
+        type: boolean
+        default: false
   push:
     branches: [main, development]
     paths: ["apps/ios/**", ".github/workflows/mobile-ios-build.yml"]
@@ -52,7 +57,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee xcodebuild.log | grep --line-buffered -E "error:|warning: .*Cluster/|BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" xcodebuild.log
       - name: Wide layout on iPad
-        if: always() && steps.build.outcome == 'success' && env.IPAD
+        if: always() && steps.build.outcome == 'success' && env.IPAD && !inputs.phone_only
         timeout-minutes: 12
         run: |
           xcrun simctl boot "$IPAD" || true
@@ -62,7 +67,7 @@ jobs:
           grep -q "TEST EXECUTE SUCCEEDED" IPAD.log
           xcrun simctl shutdown "$IPAD"
       - name: iPhone Duo, folded
-        if: always() && steps.build.outcome == 'success' && env.DUO
+        if: always() && steps.build.outcome == 'success' && env.DUO && !inputs.phone_only
         timeout-minutes: 12
         run: |
           xcrun simctl boot "$DUO" || true
@@ -105,7 +110,7 @@ jobs:
           PY
           done
       - name: Publish screenshots to the ios-screenshots branch
-        if: always() && github.event_name == 'push'
+        if: always()
         working-directory: apps/ios/shots
         env:
           TOKEN: ${{ github.token }}
