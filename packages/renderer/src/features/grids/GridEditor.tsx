@@ -238,7 +238,10 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
       change([{ op: "cells", sheet: sheet.id, cells: { [gridCellKey(edit.row, edit.col)]: { v: text || null } } }]);
     }
     then?.();
-    window.requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(".grid-view")?.focus({ preventScroll: true }));
+    // Straight away, so the next key isn't lost. Focus that has moved on, to the title say, stays there.
+    const grid = () => root.current?.querySelector<HTMLElement>(".grid-view")?.focus({ preventScroll: true });
+    if (document.activeElement === editor.current || document.activeElement === bar.current) grid();
+    else window.requestAnimationFrame(() => { if (document.activeElement === document.body) grid(); });
   }
   function startEdit(mode: "enter" | "edit", text?: string, from: "cell" | "bar" = "cell") {
     if (!editable || !sheet) return;
