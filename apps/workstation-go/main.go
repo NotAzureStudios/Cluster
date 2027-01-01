@@ -738,6 +738,14 @@ func (s *service) createWorkspace(p map[string]any) (any, string, error) {
 			return map[string]any{"workspace": publicWorkspace(current)}, "", nil
 		}
 	}
+	// A repository that came in with the folder around it is already here; adding it by itself would list it twice.
+	for _, current := range s.state.Workspaces {
+		for _, repo := range current.Repositories {
+			if samePath(repo.RootPath, root) {
+				return map[string]any{"workspace": publicWorkspace(current)}, "", nil
+			}
+		}
+	}
 	s.state.Workspaces = append(s.state.Workspaces, ws)
 	if err := s.saveStateLocked(); err != nil {
 		return nil, "WORKSPACE_STATE_SAVE_FAILED", err

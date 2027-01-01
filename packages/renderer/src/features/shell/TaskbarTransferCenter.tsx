@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterFloatingSurface } from "../../components/ClusterFloatingSurface";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { TransferRateChart } from "../../components/TransferRateChart";
+import { reportDesktopProgress } from "../../core/desktop";
 import { formatTransferRate, transferDuration } from "./transfer-telemetry";
 import { openDownloadsPage, openTransfersPage, retryAllTransfers, useTransferCenter } from "../transfers/transfer-activity";
 import { DirectionGlyph, TransferAlerts, TransferCommands, useTransferActions } from "../transfers/TransferParts";
@@ -15,6 +16,9 @@ export function TaskbarTransferCenter() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const failed = center.attention.length;
+  const working = center.moving.length > 0;
+  useEffect(() => reportDesktopProgress(working, working ? center.percent : null), [working, center.percent]);
+  useEffect(() => () => reportDesktopProgress(false, null), []);
   const rows = [...center.moving, ...center.attention, ...center.upNext].slice(0, 5);
   const label = failed
     ? `${failed} transfer${failed === 1 ? "" : "s"} need attention`

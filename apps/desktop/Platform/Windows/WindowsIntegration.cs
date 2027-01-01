@@ -112,12 +112,13 @@ static class WindowsStartup
     }
 }
 
-/// <summary>The picture on the taskbar button (ITaskbarList3), called directly because the app is built without COM support.</summary>
-static unsafe class TaskbarBadge
+/// <summary>The picture and progress on the taskbar button (ITaskbarList3), called directly because the app is built without COM support.</summary>
+static unsafe class TaskbarButton
 {
     static readonly Guid TaskbarList = new("56FDF344-FD6D-11d0-958A-006097C9A090");
     static readonly Guid TaskbarList3 = new("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF");
-    const int HrInit = 3, SetOverlayIcon = 18;
+    const int HrInit = 3, SetProgressValue = 9, SetProgressState = 10, SetOverlayIcon = 18;
+    const int NoProgress = 0, Indeterminate = 1, Normal = 2;
 
     [DllImport("ole32.dll")]
     static extern int CoCreateInstance(in Guid type, IntPtr outer, uint context, in Guid wanted, out IntPtr instance);
@@ -128,14 +129,24 @@ static unsafe class TaskbarBadge
 
     static IntPtr _list;
 
-    public static void Set(IntPtr window, byte[]? png, string description)
+    static bool Open()
     {
-        if (window == IntPtr.Zero) return;
-        if (_list == IntPtr.Zero)
-        {
-            if (CoCreateInstance(TaskbarList, IntPtr.Zero, 1, TaskbarList3, out _list) < 0) { _list = IntPtr.Zero; return; }
-            ((delegate* unmanaged[Stdcall]<IntPtr, int>)(*(void***)_list)[HrInit])(_list);
-        }
+        if (_list != IntPtr.Zero) return true;
+        if (CoCreateInstance(TaskbarList, IntPtr.Zero, 1, TaskbarList3, out _list) < 0) { _list = IntPtr.Zero; return false; }
+        ((delegate* unmanaged[Stdcall]<IntPtr, int>)(*(void***)_list)[HrInit])(_list);
+        return true;
+    }
+
+    public static void SetProgress(IntPtr window, bool working, int? percent)
+    {
+        if (window == IntPtr.Zero || !Open()) return;
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int, int>)(*(void***)_list)[SetProgressState])(_list, window, !working ? NoProgress : percent is null ? Indeterminate : Normal);
+        if (working && percent is { } done) ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, ulong, ulong, int>)(*(void***)_list)[SetProgressValue])(_list, window, (ulong)Math.Clamp(done, 0, 100), 100);
+    }
+
+    public static void SetBadge(IntPtr window, byte[]? png, string description)
+    {
+        if (window == IntPtr.Zero || !Open()) return;
         var icon = png is null ? IntPtr.Zero : CreateIconFromResourceEx(png, (uint)png.Length, true, 0x00030000, 0, 0, 0);
         fixed (char* text = description)
             ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, char*, int>)(*(void***)_list)[SetOverlayIcon])(_list, window, icon, text);

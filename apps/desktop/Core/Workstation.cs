@@ -139,6 +139,10 @@ public sealed class WorkstationClient : IDisposable
     public async Task<Workspace> AddWorkspaceAsync(string rootPath, CancellationToken ct = default)
         => Read<Workspace>((await NativeAsync("workspace.local.create", new JsonObject { ["rootPath"] = rootPath }, ct))?["workspace"])!;
 
+    /// <summary>Forgets a folder. Nothing on disk changes.</summary>
+    public Task RemoveWorkspaceAsync(Workspace workspace, CancellationToken ct = default)
+        => NativeAsync("workspace.local.remove", new JsonObject { ["workspaceId"] = workspace.Id }, ct);
+
     /// <summary>Adds every Git repository found in the workspace and trusts it.</summary>
     public async Task<Workspace> AttachFoundRepositoriesAsync(Workspace workspace, CancellationToken ct = default)
     {

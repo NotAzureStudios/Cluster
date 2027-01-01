@@ -14,12 +14,33 @@ public partial class MainWindow : Window
         {
             if (DataContext is ShellViewModel shell) shell.PickFolder = PickFolderAsync;
         };
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => { if (DataContext is ShellViewModel shell) shell.Dropping = false; });
+        AddHandler(DragDrop.DropEvent, OnDrop);
         KeyDown += (_, e) =>
         {
             if (e.Key != Key.S || e.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift)) return;
             e.Handled = true;
             ShowServers();
         };
+    }
+
+    // Source control takes folders dropped on it. Nothing is copied or moved, so it's a link.
+    void OnDragOver(object? sender, DragEventArgs e)
+    {
+        if (DataContext is not ShellViewModel shell) return;
+        shell.Dropping = shell.CanDropFolders && e.DataTransfer.Contains(DataFormat.File);
+        e.DragEffects = shell.Dropping ? DragDropEffects.Link : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    async void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (DataContext is not ShellViewModel { Dropping: true } shell) return;
+        shell.Dropping = false;
+        e.Handled = true;
+        await shell.AddFoldersAsync((e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
     }
 
     /// <summary>Opens the server switcher.</summary>

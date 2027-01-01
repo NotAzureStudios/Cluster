@@ -37,6 +37,7 @@ public partial class WebPane : UserControl, IWebHost
                 _shell.RouteRequested -= OnRoute;
                 _shell.TransfersChanged -= OnTransfers;
             }
+            _bridge?.Closed();
             _shell = DataContext as ShellViewModel;
             _bridge = _shell is null ? null : new NativeBridge(_shell.App, _shell, this);
             if (_shell is not null)
@@ -54,6 +55,12 @@ public partial class WebPane : UserControl, IWebHost
         };
     }
 
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _bridge?.Closed();
+    }
+
     NativeWebView Web => _web ?? throw new InvalidOperationException("No web view yet.");
 
     /// <summary>
@@ -65,6 +72,7 @@ public partial class WebPane : UserControl, IWebHost
         var profile = _shell?.Server is { } server ? AppStore.ProfileFolder(server.BaseUrl.ToString()) : null;
         if (profile == _profile && _web is not null) { _ = LoadAsync(); return; }
         if (_web is not null) Host.Children.Remove(_web);
+        _bridge?.Closed();
         _web = null;
         _ready = false;
         _loadedFor = null;

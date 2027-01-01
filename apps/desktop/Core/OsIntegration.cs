@@ -68,7 +68,15 @@ public static class OsIntegration
     public static void SetTaskbarBadge(IntPtr window, byte[]? png, string description)
     {
 #if WINDOWS
-        Platform.Windows.TaskbarBadge.Set(window, png, description);
+        Platform.Windows.TaskbarButton.SetBadge(window, png, description);
+#endif
+    }
+
+    /// <summary>Fills the window's taskbar button as work gets done; without a percentage it only shows that something is happening.</summary>
+    public static void SetTaskbarProgress(IntPtr window, bool working, int? percent)
+    {
+#if WINDOWS
+        Platform.Windows.TaskbarButton.SetProgress(window, working, percent);
 #endif
     }
 

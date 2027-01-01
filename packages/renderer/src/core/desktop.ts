@@ -147,6 +147,7 @@ export type ClusterNativeCapability =
   | "app.settings"
   | "app.settings.set"
   | "app.badge"
+  | "app.progress"
   | "app.route"
   | "app.update.check"
   | "app.update.install"
@@ -1344,6 +1345,11 @@ export type DesktopSettings = { startWithWindows: boolean | null; quitOnClose: b
 export const getDesktopSettings = () => requestNativeCapability<DesktopSettings>("app.settings");
 export const setDesktopSettings = (next: { startWithWindows?: boolean; quitOnClose?: boolean; notifications?: boolean; shortcuts?: boolean }) =>
   requestNativeCapability<DesktopSettings>("app.settings.set", next);
+
+/** Fills Cluster's taskbar button while this window's transfers run. percent is null when there's no telling how far along they are. */
+export function reportDesktopProgress(working: boolean, percent: number | null) {
+  if (desktopHintActive()) void requestNativeCapability("app.progress", { working, percent }).catch(() => undefined);
+}
 
 /** Tells the desktop app which screen is open, so its sidebar and title follow. */
 export function reportDesktopRoute(route: string, title: string) {

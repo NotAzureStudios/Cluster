@@ -403,6 +403,16 @@
           </Grid>
         </Grid>
 
+        <!-- Dropping a folder from File Explorer -->
+        <Border Grid.RowSpan="2" Background="{StaticResource Brush.Bg}" Opacity="0.85" IsVisible="{Binding Dropping}" IsHitTestVisible="False" ZIndex="4" />
+        <Border Grid.RowSpan="2" Margin="12" CornerRadius="{StaticResource Radius.Panel}" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="2"
+                Background="{StaticResource Brush.AccentSoft}" IsVisible="{Binding Dropping}" IsHitTestVisible="False" ZIndex="5">
+          <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ui:Icon Kind="folder-open" Width="36" Height="36" Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
+            <TextBlock Classes="title" Text="Drop to add its repositories" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
+
         <!-- Adding a repository -->
         <Border Grid.RowSpan="2" Background="#99000000" IsVisible="{Binding Adding}" ZIndex="2" />
         <Border Grid.RowSpan="2" Classes="card" Width="440" Padding="22" HorizontalAlignment="Center" VerticalAlignment="Center"

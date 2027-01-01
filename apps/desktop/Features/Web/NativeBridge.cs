@@ -49,7 +49,7 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         "shortcut.global.setEnabled", "workspace.recent", "transfer.list", "transfer.status", "transfer.claim", "transfer.download",
         "transfer.uploadProjectFile", "transfer.pause", "transfer.resume", "transfer.retry", "transfer.cancel", "transfer.remove", "transfer.retryAll",
         "transfer.open", "transfer.reveal", "diagnostics.startup", "diagnostics.preview", "diagnostics.export",
-        "app.status", "app.settings", "app.settings.set", "app.badge", "app.route", "app.update.check", "app.update.install", "app.reveal", "unreal.plugin.reveal",
+        "app.status", "app.settings", "app.settings.set", "app.badge", "app.progress", "app.route", "app.update.check", "app.update.install", "app.reveal", "unreal.plugin.reveal",
     ];
 
     static readonly HashSet<string> AssetRoles = ["source", "derived", "proxy", "export", "reference", "deliverable"];
@@ -67,6 +67,9 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
         ["schema"] = 1, ["event"] = "transfer.changed", ["profileId"] = shell.ProfileId,
         ["items"] = shell.Transfers?.Project() ?? new JsonArray(), ["queueStatus"] = QueueStatus(),
     }.ToJsonString();
+
+    /// <summary>The page is gone, and what it was sending with it.</summary>
+    public void Closed() => app.ReportProgress(this, working: false, null);
 
     /// <summary>The reply to send back, or null when the message wasn't a request.</summary>
     public async Task<string?> HandleAsync(string? body)
@@ -111,6 +114,9 @@ public sealed class NativeBridge(DesktopApp app, ShellViewModel shell, IWebHost 
                 return Ok();
             case "app.badge":
                 app.Unread = r.Payload["count"] is JsonValue count && count.TryGetValue<int>(out var unread) ? Math.Clamp(unread, 0, 100_000) : 0;
+                return Ok();
+            case "app.progress":
+                app.ReportProgress(this, r.Flag("working") == true, r.Payload["percent"] is JsonValue part && part.TryGetValue<int>(out var percent) ? Math.Clamp(percent, 0, 100) : null);
                 return Ok();
             case "app.reveal": Launch(AppContext.BaseDirectory.TrimEnd('\\', '/'), reveal: false); return Ok();
             case "unreal.plugin.reveal": return await RevealUnrealPluginAsync(r);

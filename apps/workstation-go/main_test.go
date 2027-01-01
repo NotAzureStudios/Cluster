@@ -573,3 +573,19 @@ func TestRemoteCredentialsAreScopedToTheirOrigin(t *testing.T) {
 		t.Fatal("signing out must remove only the credential")
 	}
 }
+
+func TestAddingARepositoryThatCameWithItsFolderListsItOnce(t *testing.T) {
+	root := t.TempDir()
+	repoRoot := filepath.Join(root, "Lighthouse")
+	if err := os.MkdirAll(repoRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	svc := &service{statePath: filepath.Join(root, "state.json"), state: persistedState{Workspaces: []workspace{{ID: "ws-1", Name: "Projects", RootPath: root, Repositories: []repository{{ID: "repo-1", Name: "Lighthouse", RelativePath: "Lighthouse", RootPath: repoRoot, Trust: "trusted"}}}}}}
+	result, code, err := svc.createWorkspace(map[string]any{"rootPath": repoRoot})
+	if err != nil {
+		t.Fatal(code, err)
+	}
+	if got := result.(map[string]any)["workspace"].(map[string]any)["id"]; got != "ws-1" || len(svc.state.Workspaces) != 1 {
+		t.Fatalf("expected the folder that already has it, got %v of %d", got, len(svc.state.Workspaces))
+	}
+}

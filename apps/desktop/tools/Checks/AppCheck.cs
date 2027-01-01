@@ -30,6 +30,7 @@ static class AppCheck
           await tell("runtime", info);
           await tell("settings", await ask("app.settings"));
           await tell("badge", await ask("app.badge", { count: 7 }));
+          await tell("progress", await ask("app.progress", { working: true, percent: 40 }));
           await tell("route", await ask("app.route", { route: "projects", title: "Projects" }));
           await tell("startup-on", await ask("app.settings.set", { startWithWindows: true }));
           await tell("startup-off", await ask("app.settings.set", { startWithWindows: false }));
@@ -55,6 +56,7 @@ static class AppCheck
             check("the web screens open and reach the app", await server.Heard("runtime", 90) is { } runtime && Ok(runtime));
             check("the app's settings can be read", await server.Heard("settings", 20) is { } settings && Ok(settings) && settings["result"]?["startWithWindows"] is not null);
             check("the unread count is taken", await server.Heard("badge", 20) is { } badge && Ok(badge));
+            check("the page's progress is taken", await server.Heard("progress", 20) is { } progress && Ok(progress));
             check("the sidebar hears where the screen went", await server.Heard("route", 20) is { } route && Ok(route));
             await server.Heard("startup-off", 20);
             check("Start with Windows registers this copy, in the tray", server.StartupWhenOn is { } command && command.Contains(exe, StringComparison.OrdinalIgnoreCase) && command.EndsWith("--hidden"));

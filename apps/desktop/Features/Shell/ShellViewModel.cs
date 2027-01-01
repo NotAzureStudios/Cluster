@@ -287,6 +287,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public bool SignedIn => Ready;
     public bool ShowWeb => Current?.Route is not null;
+    /// <summary>A folder is being dragged over Source control.</summary>
+    [ObservableProperty] bool _dropping;
+    public bool CanDropFolders => ShowSourceControl && !NeedsSignIn && _engine is not null;
     public bool ShowSourceControl => Current?.Id == "source";
     public string Title => Current?.Label ?? "";
     public string DeviceId => _store.DeviceId;
@@ -523,7 +526,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _ = Repo?.RefreshAsync();
     }
 
-    partial void OnJobChanged(GitOperation? value) => OnPropertyChanged(nameof(JobText));
+    partial void OnJobChanged(GitOperation? value)
+    {
+        OnPropertyChanged(nameof(JobText));
+        App.ReportProgress("git", value is { Finished: false }, value?.Percent is > 0 and var percent ? percent : null);
+    }
 
     [RelayCommand] void ShowPage(Page page) => Page = page;
 
@@ -566,16 +573,40 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [RelayCommand] void ShowAdd() => Adding = !Adding;
 
-    /// <summary>Adds a folder; every Git repository inside it shows up in the sidebar.</summary>
     [RelayCommand]
     async Task AddFolder()
     {
-        if (_engine is null || PickFolder is null || await PickFolder() is not { } folder) return;
+        if (PickFolder is not null && await PickFolder() is { } folder) await AddFoldersAsync([folder]);
+    }
+
+    /// <summary>Adds folders; every Git repository inside them shows up in the sidebar. A file stands for the folder it's in, such as a project's .uproject.</summary>
+    public async Task AddFoldersAsync(IEnumerable<string> paths)
+    {
+        if (_engine is not { } engine) return;
+        var folders = paths.Select(p => File.Exists(p) ? Path.GetDirectoryName(p) : p).OfType<string>().Select(Path.TrimEndingDirectorySeparator).Distinct().ToList();
+        if (folders.Count == 0) return;
         await Guard(async () =>
         {
-            var workspace = await _engine.AttachFoundRepositoriesAsync(await _engine.AddWorkspaceAsync(folder));
-            Adding = false;
-            await LoadReposAsync(workspace.Repositories.LastOrDefault()?.Id);
+            string? select = null;
+            var empty = new List<string>();
+            foreach (var folder in folders)
+            {
+                var name = Path.GetFileName(folder);
+                var before = await engine.WorkspacesAsync();
+                var workspace = await engine.AddWorkspaceAsync(folder);
+                // Dropping one that's already here only selects it.
+                if (workspace.Repositories.FirstOrDefault(r => r.Trusted && r.Name == name) is { } known) { select = known.Id; continue; }
+                workspace = await engine.AttachFoundRepositoriesAsync(workspace);
+                if ((workspace.Repositories.FirstOrDefault(r => r.Name == name) ?? workspace.Repositories.LastOrDefault()) is { } added) select = added.Id;
+                else
+                {
+                    empty.Add(name);
+                    if (before.All(w => w.Id != workspace.Id)) await engine.RemoveWorkspaceAsync(workspace);
+                }
+            }
+            Adding = Adding && select is null;
+            await LoadReposAsync(select);
+            if (empty.Count > 0) throw new WorkstationException("NO_REPOSITORY", $"No Git repository in {string.Join(", ", empty)}.");
         });
     }
 

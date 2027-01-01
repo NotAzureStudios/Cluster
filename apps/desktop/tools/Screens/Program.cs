@@ -102,8 +102,41 @@ public static class Program
         shell.Repo.Selected = shell.Repo.Files.FirstOrDefault(f => f.Change.Path == ".gitignore") ?? shell.Repo.Selected;
         await Shoot(output, "09-unreal-rules-added", shell);
 
+        // A folder dragged over from File Explorer, then dropped: a second repository, one that's
+        // already here (by its .uproject), and a folder without any.
+        shell.Dropping = true;
+        await Shoot(output, "10-drop-folder", shell);
+        shell.Dropping = false;
+        var more = Path.Combine(root, "More");
+        var tools = Path.Combine(more, "StudioTools");
+        Directory.CreateDirectory(tools);
+        Directory.CreateDirectory(Path.Combine(more, "Holiday photos"));
+        using (var git = Process.Start(new ProcessStartInfo("git", ["init", "-q", "-b", "main"]) { WorkingDirectory = tools, UseShellExecute = false })!) git.WaitForExit();
+        await shell.AddFoldersAsync([tools, Path.Combine(repoFolder, "AzureArchipelago.uproject")]);
+        Expect("a dropped repository is listed", shell.Repos.Count == 2 && shell.Repos.Any(r => r.Name == "StudioTools"));
+        Expect("one that's already here is selected, not added again", shell.SelectedRepo?.Name == "AzureArchipelago");
+        await shell.AddFoldersAsync([Path.Combine(more, "Holiday photos")]);
+        Expect("a folder without one says so and isn't kept", shell.EngineError == "No Git repository in Holiday photos." && shell.Repos.Count == 2 && (await engine.WorkspacesAsync()).Count == 2);
+        await Shoot(output, "11-dropped", shell);
+
+        // The taskbar button shows everything that's running at once.
+        shell.App.ReportProgress("page", working: true, 20);
+        shell.Job = new GitOperation("op", "sync", "running", null, null, 60, null, null, null);
+        Expect("progress is taken together", shell.App.Progress == (true, 40));
+        shell.Job = null;
+        shell.App.ReportProgress("page", working: true, null);
+        Expect("work without a percentage still shows", shell.App.Progress == (true, null));
+        shell.App.ReportProgress("page", working: false, null);
+        Expect("and nothing is left when it's done", shell.App.Progress == (false, null));
+
         Console.WriteLine($"Saved screens to {output}");
         return 0;
+    }
+
+    static void Expect(string what, bool ok)
+    {
+        if (!ok) throw new InvalidOperationException($"Failed: {what}");
+        Console.WriteLine($"PASS {what}");
     }
 
     static void OpenUnrealPanel(MainWindow window)

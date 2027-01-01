@@ -63,8 +63,9 @@ public partial class App : Application
                 OsIntegration.Notify("Cluster is still running", "It's in the tray. Quit from the tray menu.", "cluster://open/dashboard");
             };
             var (tray, updateItem) = AddTray(quit, window, shell);
-            var badge = new UnreadBadge(window, tray);
-            app.UnreadChanged += () => Dispatcher.UIThread.Post(() => badge.Show(app.Unread));
+            var taskbar = new TaskbarStatus(window, tray);
+            app.UnreadChanged += () => Dispatcher.UIThread.Post(() => taskbar.ShowUnread(app.Unread));
+            app.ProgressChanged += () => Dispatcher.UIThread.Post(() => taskbar.ShowProgress(app.Progress.Working, app.Progress.Percent));
             app.Updates = new AppUpdates(Updater.ForCurrentInstall(Path.Combine(AppStore.Folder, "Updates")));
             app.Updates.Ready += offer => Dispatcher.UIThread.Post(() =>
             {

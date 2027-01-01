@@ -9,7 +9,7 @@ const web = read('packages/renderer/src/core/desktop.ts');
 const bridge = read('apps/desktop/Features/Web/NativeBridge.cs');
 
 test('both sides know the same app capabilities', () => {
-  for (const name of ['app.settings', 'app.settings.set', 'app.badge', 'app.route']) {
+  for (const name of ['app.settings', 'app.settings.set', 'app.badge', 'app.progress', 'app.route']) {
     assert.ok(web.includes(`"${name}"`), `web: ${name}`);
     assert.ok(bridge.includes(`case "${name}"`), `desktop: ${name}`);
   }

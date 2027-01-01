@@ -39,6 +39,26 @@ public sealed class DesktopApp(AppStore store, IGlobalShortcuts? shortcuts, Cras
     }
     public event Action? UnreadChanged;
 
+    readonly Dictionary<object, int?> _work = [];
+
+    /// <summary>What's being worked on, by who's doing it: 0–100, or null when there's no telling how far along it is.</summary>
+    public void ReportProgress(object source, bool working, int? percent)
+    {
+        lock (_work)
+        {
+            if (working) _work[source] = percent;
+            else if (!_work.Remove(source)) return;
+        }
+        ProgressChanged?.Invoke();
+    }
+
+    /// <summary>All of it together, shown on the taskbar button.</summary>
+    public (bool Working, int? Percent) Progress
+    {
+        get { lock (_work) return (_work.Count > 0, _work.Values.Any(p => p is not null) ? (int)_work.Values.Average(p => p)! : null); }
+    }
+    public event Action? ProgressChanged;
+
     public bool ShortcutsOn
     {
         get => Store.ShortcutsOn && Shortcuts is not null;
