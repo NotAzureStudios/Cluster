@@ -302,7 +302,7 @@ struct StudioTrendsView: View {
 
     private func headline(_ value: String, _ previous: Double, unit: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(value).font(Brand.font(22, .bold))
+            Text(value).font(.cFigure)
             if let unit { Text(unit).font(.cCaption).foregroundStyle(.secondary) }
             Spacer()
             Text("Before: \(previous.formatted(.number.precision(.fractionLength(0))))").font(.cCaption).foregroundStyle(.secondary)

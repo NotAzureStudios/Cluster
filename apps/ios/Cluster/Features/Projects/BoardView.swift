@@ -23,8 +23,8 @@ struct BoardView: View {
                                     withAnimation(.snappy) { selectedList = list.id }
                                 } label: {
                                     HStack(spacing: 6) {
-                                        Text(list.title).font(Brand.font(14, selected ? .bold : .semibold, relativeTo: .subheadline))
-                                        Text("\(list.openCards.count)").font(.cCaption).opacity(0.7)
+                                        Text(list.title).font(.cSubhead.weight(selected ? .bold : .medium))
+                                        Text("\(list.openCards.count)").font(.cSubhead).monospacedDigit().opacity(0.7)
                                     }
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 9)
