@@ -13,6 +13,7 @@ import { DEFAULT_RESOURCE_BUDGETS } from "@cluster/shared";
 import { runManagedSubprocess } from "../../core/managed-subprocess.js";
 import { runMediaProcess } from "../../core/media-process-runtime.js";
 import { readLibraryPdfSnapshot } from "../../core/library-pdf-snapshot.js";
+import { openPdf, pdfPageText } from "../../core/pdf-pages.js";
 import { safeFileName } from "../../core/uploads.js";
 import type { DurableJobWorker } from "../jobs/job-worker.js";
 import { BackgroundJobDeferredError } from "../jobs/job-types.js";
@@ -73,7 +74,14 @@ async function runLongMediaProcess(command: string, args: string[], signal: Abor
 async function boundedTextPreview(filePath: string, mimeType: string, extension: string) {
   if (mimeType === "application/pdf" || extension === "pdf") {
     const info = await fs.stat(filePath); if (info.size > 64 * 1024 * 1024) return { text: "", metadata: { skipped: "pdf-too-large", sizeBytes: info.size } };
-    try { const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs"); const data = await readLibraryPdfSnapshot(filePath); const document = await pdfjs.getDocument({ data }).promise; const pages: string[] = []; const pageLimit = Math.min(40, document.numPages); for (let pageNumber = 1; pageNumber <= pageLimit && pages.join("\n").length < 200_000; pageNumber += 1) { const page = await document.getPage(pageNumber); const content = await page.getTextContent(); pages.push(content.items.map((item: any) => typeof item?.str === "string" ? item.str : "").filter(Boolean).join(" ")); } const text = pages.join("\n\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").slice(0, 200_000); return { text, metadata: { pages: document.numPages, extractedPages: pageLimit, bounded: true } }; }
+    try {
+      const source = await openPdf(await readLibraryPdfSnapshot(filePath));
+      try {
+        const pages: string[] = [], total = source.document.numPages, pageLimit = Math.min(40, total);
+        for (let number = 1; number <= pageLimit && pages.join("\n").length < 200_000; number += 1) pages.push(await pdfPageText(await source.document.getPage(number)));
+        return { text: pages.join("\n\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").slice(0, 200_000), metadata: { pages: total, extractedPages: pageLimit, bounded: true } };
+      } finally { await source.close(); }
+    }
     catch (error) { return { text: "", metadata: { skipped: "pdf-extraction-failed", error: error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500) } }; }
   }
   const handle = await fs.open(filePath, "r"); try { const maximum = 512 * 1024; const buffer = Buffer.alloc(maximum); const { bytesRead } = await handle.read(buffer, 0, maximum, 0); const text = makeLibraryPreviewText(buffer.subarray(0, bytesRead), mimeType, maximum, extension) || ""; return { text: text.slice(0, 200_000), metadata: { bytesRead, bounded: true } }; } finally { await handle.close(); }
@@ -209,7 +217,7 @@ export function registerLibrary9E2JobHandlers(input: { worker: DurableJobWorker;
       }
       const row = await input.prisma.libraryDerivative.upsert({ where: { itemId_kind_variantKey_sourceChecksumSha256: { itemId: item.id, kind, variantKey: "default", sourceChecksumSha256: parsed.sourceChecksumSha256 } }, create: { ...base, status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), builtAt: status === "ready" ? new Date() : null }, update: { status, mimeType, storagePath, sizeBytes, contentChecksumSha256, metadata: JSON.stringify(metadata), generatedByJobId: job.id, builtAt: status === "ready" ? new Date() : null, invalidatedAt: null } }); results.push({ id: row.id, kind, status, mimeType, sizeBytes });
       // Picture search reads the thumbnail, and a video's storyboard, so it can start as soon as that is built.
-      if (kind === (String(item.mimeType || "").startsWith("video/") ? "storyboard" : "thumbnail")) await queueLibraryPictureIndex(enqueue, item, parsed.actorId, parsed.sourceChecksumSha256, job.workspaceId || null).catch(() => undefined);
+      if (kind === (String(item.mimeType || "").startsWith("video/") ? "storyboard" : String(item.mimeType || "") === "application/pdf" ? "pdf-preview" : "thumbnail")) await queueLibraryPictureIndex(enqueue, item, parsed.actorId, parsed.sourceChecksumSha256, job.workspaceId || null).catch(() => undefined);
     }
     // Facts ride on the item so lists can show them without another query.
     if (Object.keys(facts).length) {

@@ -351,7 +351,7 @@ export function LibraryInspector({ item, projects, users, currentUser, onSaved, 
         {item.externalUrl ? <label className="is-wide"><span>Link</span><ClusterTextInput value={draft.externalUrl} onChange={(event) => set("externalUrl", event.target.value)} onBlur={() => commitIfChanged("externalUrl")} /></label> : null}
       </div>}</Section> : null}
 
-      {item.media?.text ? <Section id="text" title="Text in picture">{() => <div className="lib-insp__picture-text">
+      {item.media?.text ? <Section id="text" title={item.mimeType === "application/pdf" ? "Text in scan" : "Text in picture"}>{() => <div className="lib-insp__picture-text">
         <pre>{item.media?.text}</pre>
         <ClusterButton size="compact" variant="quiet" onClick={() => { void copyClusterText(item.media?.text || "").then(() => say("Text copied")); }}><ClusterIcon name="copy" />Copy text</ClusterButton>
       </div>}</Section> : null}

@@ -49,7 +49,7 @@ await check('the indexing job is registered, owned by Library and queued after t
   assert.match(read('apps/server/src/domains/jobs/job-tool-ownership.ts'), /"library\.picture\.index"/);
   assert.match(read('apps/server/src/app/cluster-server.ts'), /registerLibraryPictureJobs\(\{ worker: jobWorker/);
   const derivative = read('apps/server/src/domains/library/library-9e2-jobs.ts');
-  assert.match(derivative, /"storyboard" : "thumbnail"\)[^\n]*queueLibraryPictureIndex\(enqueue/);
+  assert.match(derivative, /"storyboard" : [^\n]*"pdf-preview" : "thumbnail"\)[^\n]*queueLibraryPictureIndex\(enqueue/);
 });
 await check('search route reuses the workspace filters and checks access on every result', () => {
   const search = read('apps/server/src/domains/library/library-picture-search.ts');

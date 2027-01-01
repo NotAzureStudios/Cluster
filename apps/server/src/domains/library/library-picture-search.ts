@@ -7,6 +7,8 @@ import { AUTO_TAGS_VERSION, autoTagVectors, pickAutoTags } from "../../core/auto
 import { MEDIA_INFO_VERSION, readMediaInfo } from "../../core/media-info.js";
 import { PICTURE_TEXT_VERSION, pictureTextEnabled, preparePictureText, readPictureText } from "../../core/picture-text.js";
 import { videoFrames } from "../../core/video-frames.js";
+import { readLibraryPdfSnapshot } from "../../core/library-pdf-snapshot.js";
+import { drawPdfPage, openPdf, pdfPageText } from "../../core/pdf-pages.js";
 import { ffprobeJson, inspectMediaTools } from "../../core/media-processing.js";
 import { foldPictureText, parseMediaQuery } from "@cluster/shared";
 import { embeddingFromBytes, embeddingToBytes, PICTURE_SEARCH_MODEL, PictureEmbeddingRuntime, pictureEmbeddingRuntime, pictureSearchEnabled } from "../../core/picture-embedding-runtime.js";
@@ -42,6 +44,9 @@ const MAX_TAGS = 8;
 const SWEEP_BATCH = 200;
 const SWEEP_MS = 8 * 60_000;
 const SWEEP_PARALLEL = 4;
+// A page with fewer letters than this is a picture of a page, not the page itself.
+const TYPED_PAGE = 24;
+const SCANNED_PAGES = 60, SCAN_EDGE = 2200, SCAN_TEXT = 200_000;
 
 type PrismaLike = any;
 type Enqueue = (input: any) => Promise<{ id: string }>;
@@ -54,9 +59,31 @@ export function pictureSourceKind(item: { type?: string | null; mimeType?: strin
   return null;
 }
 
+const isPdf = (item: { type?: string | null; mimeType?: string | null }) => String(item.type || "") === "file" && String(item.mimeType || "").toLowerCase() === "application/pdf";
+
+/** The words on a PDF's scanned pages. Pages that were typed are read elsewhere, as words. A PDF or page that won't open has none. */
+export async function readScannedPages(filePath: string): Promise<string> {
+  const source = await readLibraryPdfSnapshot(filePath).then(openPdf).catch(() => null);
+  if (!source) return "";
+  try {
+    const found: string[] = [];
+    for (let number = 1, scanned = 0; number <= source.document.numPages && scanned < SCANNED_PAGES && found.join("").length < SCAN_TEXT; number += 1) {
+      const picture = await (async () => {
+        const page = await source.document.getPage(number);
+        return (await pdfPageText(page)).replace(/\s/g, "").length >= TYPED_PAGE ? null : (await drawPdfPage(page, SCAN_EDGE)).canvas.encode("jpeg", 88);
+      })().catch(() => null);
+      if (!picture) continue;
+      scanned += 1;
+      const { text } = await readPictureText(picture);
+      if (text) found.push(text);
+    }
+    return found.join("\n\n").slice(0, SCAN_TEXT);
+  } finally { await source.close(); }
+}
+
 /** Queues a picture's indexing. Does nothing for other files. */
 export async function queueLibraryPictureIndex(enqueue: Enqueue, item: { id: string; type?: string | null; mimeType?: string | null; projectId?: string | null }, actorId: string, sourceChecksumSha256: string, workspaceId: string | null = null) {
-  if (!pictureSourceKind(item) || !/^[a-f0-9]{64}$/i.test(sourceChecksumSha256)) return null;
+  if (!(pictureSourceKind(item) || (isPdf(item) && pictureTextEnabled())) || !/^[a-f0-9]{64}$/i.test(sourceChecksumSha256)) return null;
   return enqueue({
     type: PICTURE_INDEX_JOB_TYPE, queue: PICTURE_INDEX_QUEUE, workspaceId,
     payload: { itemId: item.id, actorId, sourceChecksumSha256: sourceChecksumSha256.toLowerCase() },
@@ -160,14 +187,15 @@ export function rankPictureMatches(scores: Array<{ id: string; score: number }>,
 /**
  * Pictures and videos with something left to read: never indexed, changed since,
  * or indexed by an older version. One that failed waits for its file to change.
+ * PDFs come first: they need no download, so a server without the model still reads them.
  */
 export async function pendingPictureItems(prisma: PrismaLike, limit: number): Promise<Array<{ id: string; checksumSha256: string }>> {
   return prisma.$queryRawUnsafe(
     `SELECT i."id", i."checksumSha256" FROM "LibraryItem" i LEFT JOIN "LibraryMediaInfo" m ON m."itemId" = i."id"
      WHERE i."type" = 'file' AND i."status" NOT IN ('archived', 'trashed') AND i."checksumSha256" IS NOT NULL
-       AND (i."mimeType" LIKE 'image/%' OR i."mimeType" LIKE 'video/%')
+       AND (i."mimeType" LIKE 'image/%' OR i."mimeType" LIKE 'video/%' OR ($5 AND i."mimeType" = 'application/pdf'))
        AND (m."id" IS NULL OR m."sourceChecksumSha256" <> lower(i."checksumSha256") OR m."infoVersion" < $1 OR ($2 AND m."tagsVersion" < $3) OR ($5 AND m."textVersion" < $6))
-     ORDER BY i."updatedAt" DESC LIMIT $4`,
+     ORDER BY i."mimeType" = 'application/pdf' DESC, i."updatedAt" DESC LIMIT $4`,
     MEDIA_INFO_VERSION, pictureSearchEnabled(), AUTO_TAGS_VERSION, limit, pictureTextEnabled(), PICTURE_TEXT_VERSION,
   );
 }
@@ -187,7 +215,7 @@ function createPictureIndexer({ prisma, dataLayout }: { prisma: PrismaLike; data
   async function saveInfo(item: any, checksum: string) {
     const source = await sourceFile(item);
     const info = await readMediaInfo({
-      filePath: source?.path || null, mimeType: String(item.mimeType || "").toLowerCase(), fileName: item.originalName || item.title || "",
+      filePath: isPdf(item) ? null : source?.path || null, mimeType: String(item.mimeType || "").toLowerCase(), fileName: isPdf(item) ? "" : item.originalName || item.title || "",
       probe: async () => { const tools = await inspectMediaTools(); return tools.ffprobeVersion && source ? ffprobeJson(tools, source.path) : null; },
     });
     const data = { ...info, sourceChecksumSha256: checksum, infoVersion: MEDIA_INFO_VERSION };
@@ -256,10 +284,22 @@ function createPictureIndexer({ prisma, dataLayout }: { prisma: PrismaLike; data
     await prisma.libraryMediaInfo.updateMany({ where: { itemId: item.id, sourceChecksumSha256: checksum }, data: { pictureText: read?.text || null, pictureTextSearch: read?.text ? foldPictureText(read.text) : null, pictureLines: read?.lines || [], textVersion: PICTURE_TEXT_VERSION } });
   }
 
+  /** PDFs only have their scanned pages read. */
+  async function indexPdf(item: any, checksum: string) {
+    const known = item.mediaInfo?.sourceChecksumSha256 === checksum ? item.mediaInfo : null;
+    if (!pictureTextEnabled() || (known?.textVersion >= PICTURE_TEXT_VERSION && known.infoVersion >= MEDIA_INFO_VERSION && known.tagsVersion >= AUTO_TAGS_VERSION)) return { itemId: item.id, info: true };
+    await saveInfo(item, checksum);
+    const source = await sourceFile(item);
+    const text = source ? await readScannedPages(source.path) : "";
+    await prisma.libraryMediaInfo.updateMany({ where: { itemId: item.id, sourceChecksumSha256: checksum }, data: { pictureText: text || null, pictureTextSearch: text ? foldPictureText(text) : null, pictureLines: [], textVersion: PICTURE_TEXT_VERSION, autoTags: [], tagsVersion: AUTO_TAGS_VERSION } });
+    return { itemId: item.id, info: true };
+  }
+
   /** Reads whatever is missing for one picture. What needs no download is saved first, so it doesn't wait on the model. */
   async function index(itemId: string, expectedChecksum: string, prepare: () => Promise<void>) {
     const checksum = expectedChecksum.toLowerCase();
     const item = await prisma.libraryItem.findUnique({ where: { id: itemId }, include: { mediaInfo: true } });
+    if (item && isPdf(item) && item.status !== "trashed") return String(item.checksumSha256 || "").toLowerCase() === checksum ? indexPdf(item, checksum) : { stale: true, itemId };
     const sourceKind = item ? pictureSourceKind(item) : null;
     if (!item || !sourceKind || item.status === "trashed") return { skipped: "not-a-picture", itemId };
     if (String(item.checksumSha256 || "").toLowerCase() !== checksum) return { stale: true, itemId };
