@@ -87,6 +87,8 @@ export type ClusterPlayerPortalSettings = ClusterPortalSiteSettings & {
   faq: ClusterFaqEntry[];
   types: ClusterTicketTypeSwitches;
   requireSupportEmail: boolean;
+  /** Players can get an email when a public bug or idea moves. */
+  follows: boolean;
   paused: boolean;
   pausedMessage: string;
   blockedWords: string[];
@@ -124,7 +126,7 @@ export const CLUSTER_EXTERNAL_PORTAL_DEFAULTS: ClusterExternalPortalSettings = {
   contractor: { enabled: true, host: "", features: ["work", "forms", "files", "time", "announcements"] },
   client: { enabled: false, host: "" },
   player: {
-    enabled: false, host: "", tagline: "", featuredProjectId: null, faq: [], types: { bug: true, idea: true, support: true }, requireSupportEmail: true, paused: false, pausedMessage: "", blockedWords: [],
+    enabled: false, host: "", tagline: "", featuredProjectId: null, faq: [], types: { bug: true, idea: true, support: true }, requireSupportEmail: true, follows: true, paused: false, pausedMessage: "", blockedWords: [],
     join: { enabled: false, formId: null, coverItemId: null, intro: "", lookingFor: "", nextSteps: "" }, forms: [],
     contact: { enabled: false, replyTime: "", reasons: CLUSTER_CONTACT_REASONS.map(({ key }) => ({ key, enabled: true, route: null })) },
   },
@@ -146,7 +148,7 @@ function normalizePlayerPortal(input: any): Omit<ClusterPlayerPortalSettings, "e
   const route = (value: any): ClusterTicketRoute | null => ["user", "team", "department"].includes(value?.kind) && ref(value?.id) ? { kind: value.kind, id: ref(value.id)! } : null;
   return {
     tagline: text(input?.tagline, 200), featuredProjectId: ref(input?.featuredProjectId), faq: faq(input?.faq), types: types(input?.types),
-    requireSupportEmail: input?.requireSupportEmail !== false, paused: input?.paused === true, pausedMessage: text(input?.pausedMessage, 300),
+    requireSupportEmail: input?.requireSupportEmail !== false, follows: input?.follows !== false, paused: input?.paused === true, pausedMessage: text(input?.pausedMessage, 300),
     blockedWords: [...new Set(list<string>(input?.blockedWords, 300, (entry) => text(entry, 60).toLowerCase()))],
     join: { enabled: input?.join?.enabled === true, formId: ref(input?.join?.formId), coverItemId: ref(input?.join?.coverItemId), intro: text(input?.join?.intro, 2000), lookingFor: text(input?.join?.lookingFor, 4000), nextSteps: text(input?.join?.nextSteps, 2000) },
     forms: [...new Set(list<string>(input?.forms, 30, (entry) => ref(entry)))],

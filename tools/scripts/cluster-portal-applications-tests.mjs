@@ -93,6 +93,46 @@ await check("blocks stop a connection, an email or a whole domain", async () => 
 });
 await check("a connection is kept as a mark that can't be read back", () => { const mark = guard.senderHash(from("9.9.9.9")); assert.ok(!mark.includes("9.9.9.9")); assert.equal(mark, guard.senderHash(from("9.9.9.9"))); assert.notEqual(linkTokenHash("a"), linkTokenHash("b")); });
 
+await check("a saved reply fills in what's known and says what isn't", () => {
+  assert.equal(shared.unfilledTicketReply("fixed in {version}"), "{version}"); assert.equal(shared.unfilledTicketReply("fixed in {it}"), null);
+  const facts = { name: "Robin", ticket: "#0142", project: "Archipelago", version: "", me: "Alex" };
+  assert.equal(shared.fillTicketReply("Hi {name}, {ticket} is fixed in {version}. {me}", facts), "Hi Robin, #0142 is fixed in {version}. Alex");
+  assert.equal(shared.fillTicketReply("{name}, thanks!\nHi {name},", { ...facts, name: "" }), "thanks!\nHi,");
+  assert.equal(shared.fillTicketReply("Use {curly} braces", facts), "Use {curly} braces");
+});
+await check("only a confirmed address hears about a public ticket, and one link stops it", async () => {
+  const follows = [], mail = [], row = { id: "t1", number: 142, kind: "bug", status: "new", visibility: "public", title: "Private title", publicTitle: "Raft sinks", contactEmail: "robin@example.com", audience: "player", accessKey: null, fixedIn: null, duplicateOfId: null };
+  const withRequest = (entry) => entry && { ...entry, request: { number: 142 } };
+  const prisma = {
+    portalRequestFollow: {
+      upsert: async ({ create }) => follows.find((entry) => entry.email === create.email) || (follows.push({ id: `f${follows.length}`, confirmedAt: null, ...create }), follows.at(-1)),
+      findUnique: async ({ where }) => withRequest(follows.find((entry) => entry.id === where.id)) || null,
+      update: async ({ where, data }) => Object.assign(follows.find((entry) => entry.id === where.id), data),
+      deleteMany: async ({ where }) => follows.splice(follows.findIndex((entry) => entry.id === where.id), 1),
+      findMany: async ({ where }) => follows.filter((entry) => entry.requestId === where.requestId && entry.confirmedAt && entry.email !== where.email.not),
+    },
+    portalRequest: { update: async ({ data }) => Object.assign(row, data) }, portalRequestEvent: { create: async () => ({}) }, user: { findUnique: async () => null },
+  };
+  const settings = { studioName: "Studio", publicWebUrl: "https://play.example", externalPortal: { player: { enabled: true } }, mailEnabled: true, mailHost: "smtp.example", mailPort: 587, mailUsername: "studio", mailPassword: "secret", mailFromAddress: "studio@example.com" };
+  const service = createTicketService({ prisma, authorization: {}, chat: { setTicketAccess() {} }, readSettings: async () => settings, logActivity: async () => {}, jobQueue: { enqueue: async ({ payload }) => mail.push(payload) }, decorateUserForClient: async (user) => user });
+  const link = (text, name) => new RegExp(`#${name}=(\\S+)`).exec(text)[1];
+  for (const email of ["mara@example.com", "sam@example.com", "robin@example.com"]) await service.follow(row, email);
+  assert.deepEqual(mail.map((entry) => entry.to), ["mara@example.com", "sam@example.com", "robin@example.com"]);
+  assert.ok(mail.every((entry) => entry.text.includes("Raft sinks") && !entry.text.includes("Private title")));
+  const tokens = mail.map((entry) => link(entry.text, "follow"));
+  assert.equal(await service.confirmFollow(`${tokens[0]}x`), null);
+  assert.equal(await service.confirmFollow(tokens[0]), 142); assert.equal(await service.confirmFollow(tokens[2]), 142);
+  mail.length = 0;
+  await service.setStatus({ ...row }, { status: "fixed", fixedIn: "0.6" }, null);
+  // Sam never confirmed; Robin reported it and hears once, as the reporter.
+  assert.deepEqual(mail.map((entry) => entry.to), ["robin@example.com", "mara@example.com"]);
+  assert.match(mail[1].text, /Fixed in 0\.6/);
+  assert.equal(await service.unfollow(tokens[0]), false);
+  assert.equal(await service.unfollow(link(mail[1].text, "unfollow")), true);
+  mail.length = 0; await service.setStatus({ ...row }, { status: "confirmed" }, null);
+  assert.deepEqual(mail.map((entry) => entry.to), ["robin@example.com"]);
+});
+
 await check("players reach the portal without signing in, and nothing else", () => {
   assert.ok(policy.isPublicRequest("/api/portal/public/home") && policy.isPublicRequest("/api/portal/public/tickets/142/files/abc123", "PUT"));
   assert.ok(!policy.isPublicRequest("/api/portal/public/tickets/142", "PUT") && !policy.isPublicRequest("/api/portal/public/tickets/142/files/abc/extra", "PUT") && !policy.isPublicRequest("/api/portal/public/tickets/142/files/abc123", "DELETE"));

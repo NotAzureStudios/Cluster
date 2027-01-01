@@ -5267,6 +5267,7 @@ model PortalRequest {
   duplicates   PortalRequest[]      @relation("PortalRequestDuplicates")
   events       PortalRequestEvent[]
   voters       PortalRequestVote[]
+  follows      PortalRequestFollow[]
 
   @@index([audience, status, lastActivityAt])
   @@index([visibility, kind, projectId, lastActivityAt])
@@ -5303,6 +5304,30 @@ model PortalRequestVote {
   request PortalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
   @@unique([requestId, voter])
+}
+
+/// Someone who wants an email when a public ticket moves. Counts once they confirmed.
+model PortalRequestFollow {
+  id          String    @id @default(cuid())
+  requestId   String
+  email       String
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  request PortalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, email])
+}
+
+/// An answer the studio wrote once and uses again in tickets.
+model TicketReply {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  uses        Int      @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 /// An email or a connection that can't send anything through the portal.

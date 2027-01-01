@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { unfilledTicketReply } from "@cluster/shared";
 import { api } from "../../core/api";
 import { showToast } from "../../core/toasts";
 import { looksLikeSecret } from "../../core/secret-catcher";
@@ -9,6 +10,7 @@ import { openClusterMenu } from "../../components/cluster-menu-service";
 import type { ClusterActionMenuItem } from "../../components/ClusterContextActions";
 import { openClusterWorkNavigation } from "../workflow/work-navigation";
 import { ItemPicker } from "../picker";
+import { markReplyUsed, SavedReplies, useSavedReplies } from "../tickets/SavedReplies";
 import { Avatar } from "./ChatMessage";
 import { CHAT_FILES, fileIcon, iconFor, objectKey, type ChatObject, type MakeKind, type Message, type Outgoing, type Person } from "./chat-types";
 
@@ -34,7 +36,13 @@ export function ChatComposer({ id, title, basic, outside = false, thread = false
   useEffect(() => { if (at && !people) void api<{ people: Array<Person & { username: string }> }>(`/api/chat/conversations/${id}/handles`).then((value) => setPeople(value.people)).catch(() => setPeople([])); }, [Boolean(at)]);
   const handles = at && people?.length ? [...people.map((person) => ({ handle: person.username, name: person.name, person: person as Person | null })), ...(people.length > 1 && !outside ? [{ handle: "everyone", name: "Everyone here", person: null }] : [])].filter((entry) => `${entry.handle} ${entry.name}`.toLowerCase().split(" ").some((word) => word.startsWith(at[1]!.toLowerCase())) && entry.handle !== at[1]).slice(0, 7) : [];
   const mention = (handle: string) => { setDraft(draft.replace(/@[\w.-]*$/, `@${handle} `)); setActive(0); box.current?.focus(); };
-  const choices = commands.length || handles.length;
+  // In a ticket, "/" also offers the answers the studio saved.
+  const answering = outside && !basic && !thread && !editing, [saving, setSaving] = useState(false), saved = useSavedReplies(answering && Boolean(typed || saving), id);
+  const answers = typed && answering ? saved.replies.filter((entry) => entry.title.toLowerCase().replace(/\s+/g, "").includes(typed[1]!.toLowerCase())).slice(0, 6) : [];
+  const answer = (entry: (typeof answers)[number]) => { markReplyUsed(entry.id); setDraft(typed ? entry.text : [draft.trimEnd(), entry.text].filter(Boolean).join("\n\n")); setSaving(false); setActive(0);
+    window.setTimeout(() => { const el = box.current, gap = el && unfilledTicketReply(el.value); el?.focus(); if (el && gap) { const at = el.value.indexOf(gap); el.setSelectionRange(at, at + gap.length); } }, 60); };
+  const options = [...commands.map(([id]) => () => { setDraft(""); onMake(id, ""); }), ...answers.map((entry) => () => answer(entry))];
+  const choices = options.length || handles.length;
   const empty = !draft.trim() && !files.length && !shared.length, inside = outside && note;
 
   function addFiles(list: FileList | File[] | null) {
@@ -48,6 +56,8 @@ export function ChatComposer({ id, title, basic, outside = false, thread = false
     if (editing) { if (body && body !== editing.body) await onEdit(editing, body).catch((reason) => setError(reason instanceof Error ? reason.message : "That edit didn't save.")); setDraft(""); onCancel(); return; }
     if (empty) return;
     if (command && !basic) { setDraft(""); onMake(command[1]!.toLowerCase() as MakeKind, command[2]!); return; }
+    const gap = outside && !note ? unfilledTicketReply(body) : null;
+    if (gap) { setError(`Fill in ${gap} first.`); return; }
     if (!options.anyway && !inside && looksLikeSecret(body)) { setCaught(true); return; }
     // Files leave the studio for good, so sending one outside takes a second look.
     if (outside && !note && files.length && !(await confirmCluster({ title: files.length === 1 ? `Send ${files[0]!.name}?` : `Send ${files.length} files?`, message: `${title} can open and keep ${files.length === 1 ? "it" : "them"}.`, confirmLabel: "Send" }))) return;
@@ -67,10 +77,12 @@ export function ChatComposer({ id, title, basic, outside = false, thread = false
     {shared.length || files.length ? <div className="chat__files">{shared.map((item) => <span key={objectKey(item)}><ClusterIcon name={iconFor(item)} />{item.title}<button type="button" aria-label={`Remove ${item.title}`} onClick={() => setShared(shared.filter((entry) => objectKey(entry) !== objectKey(item)))}><ClusterIcon name="close" /></button></span>)}
       {files.map((file, index) => <span key={`${file.name}-${index}`}><ClusterIcon name={fileIcon(file.type)} />{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, at) => at !== index))}><ClusterIcon name="close" /></button></span>)}</div> : null}
     {caught ? <div className="chat__caught" role="alert"><ClusterIcon name="lock" /><span>That looks like a password. Everyone here could read it.</span><button type="button" onClick={() => { openClusterWorkNavigation({ screen: "vault" }); showToast({ tone: "info", title: "Save it in the Vault, then share who may see it" }); }}>Open the Vault</button><button type="button" data-quiet onClick={() => void submit({ anyway: true })}>Send anyway</button></div> : null}
-    {commands.length ? <div className="chat__commands" role="listbox">{commands.map(([id, icon, label], index) => <button key={id} type="button" role="option" aria-selected={index === active % commands.length} onClick={() => { setDraft(""); onMake(id, ""); }}><ClusterIcon name={icon} /><b>/{id}</b><span>{label}</span></button>)}</div> : null}
+    {options.length ? <div className="chat__commands" role="listbox">{commands.map(([id, icon, label], index) => <button key={id} type="button" role="option" aria-selected={index === active % options.length} onClick={options[index]}><ClusterIcon name={icon} /><b>/{id}</b><span>{label}</span></button>)}
+      {answers.map((entry, index) => <button key={entry.id} type="button" role="option" aria-selected={commands.length + index === active % options.length} onClick={options[commands.length + index]}><ClusterIcon name="comment" /><b>{entry.title}</b><span>{entry.text}</span></button>)}</div> : null}
     {handles.length ? <div className="chat__commands" role="listbox" aria-label="Mention">{handles.map((entry, index) => <button key={entry.handle} type="button" role="option" aria-selected={index === active % handles.length} onMouseDown={(event) => event.preventDefault()} onClick={() => mention(entry.handle)}>{entry.person ? <Avatar person={entry.person} /> : <ClusterIcon name="users" />}<b>{entry.name}</b><span>@{entry.handle}</span></button>)}</div> : null}
+    {saving && answering ? <SavedReplies state={saved} draft={draft} onUse={answer} onClose={() => { setSaving(false); focus(); }} /> : null}
     <div className="chat__send-row">
-      {!basic && !editing ? <><button type="button" className="chat__attach" aria-label="More to add" title="Add" onClick={(event) => openClusterMenu(event, "Add", extras)}><ClusterIcon name="plus" /></button><button type="button" className="chat__attach" aria-label="Attach pictures, videos or PDFs" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button></> : null}
+      {!basic && !editing ? <><button type="button" className="chat__attach" aria-label="More to add" title="Add" onClick={(event) => openClusterMenu(event, "Add", extras)}><ClusterIcon name="plus" /></button><button type="button" className="chat__attach" aria-label="Attach pictures, videos or PDFs" title="Attach" onClick={() => picker.current?.click()}><ClusterIcon name="image" /></button>{answering ? <button type="button" className="chat__attach" aria-label="Saved replies" title="Saved replies" aria-expanded={saving} onClick={() => setSaving(!saving)}><ClusterIcon name="star" /></button> : null}</> : null}
       <input ref={picker} type="file" hidden multiple accept={CHAT_FILES} onChange={(event) => addFiles(event.target.files)} />
       <textarea ref={box} rows={1} value={draft} placeholder={thread ? "Reply in the thread" : inside ? "Write a note" : `Message ${title}`.trim()} aria-label="Message" maxLength={8000}
         onChange={(event) => { setDraft(event.target.value); setCaught(false); setActive(0); if (!inside) onTyping(); }}
@@ -80,7 +92,7 @@ export function ChatComposer({ id, title, basic, outside = false, thread = false
           if (choices && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : choices - 1)) % choices); return; }
           if (handles.length && !event.shiftKey && (event.key === "Enter" || event.key === "Tab") && !event.nativeEvent.isComposing) { event.preventDefault(); mention(handles[active % handles.length]!.handle); return; }
           if (event.key === "ArrowUp" && !draft && !editing) { event.preventDefault(); onEditLast(); }
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (commands.length) { setDraft(""); onMake(commands[active % commands.length]![0], ""); } else void submit(); }
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (options.length) options[active % options.length]!(); else void submit(); }
         }} />
       <ClusterButton type="submit" variant="primary" size="compact" disabled={empty} aria-label={editing ? "Save" : "Send"} title={editing || thread || basic ? undefined : "Right-click to send later"} onContextMenu={(event) => { if (!editing && !thread && !basic) openClusterMenu(event, "Send", later); }}><ClusterIcon name={editing ? "check" : "forward"} /></ClusterButton>
     </div>

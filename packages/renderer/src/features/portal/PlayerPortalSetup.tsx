@@ -29,6 +29,7 @@ export function PlayerPortalSetup({ value, forms, url, onChange }: { value: Clus
     {part === "tickets" ? <>
       <Row label="People can send">{([["bug", "Bugs"], ["idea", "Ideas"], ["support", "Support"]] as const).map(([key, label]) => <ClusterToggle key={key} checked={value.types[key]} onCheckedChange={(on) => set({ types: { ...value.types, [key]: on } })} label={label} />)}</Row>
       <Row label="Support needs an email"><ClusterToggle checked={value.requireSupportEmail} onCheckedChange={(requireSupportEmail) => set({ requireSupportEmail })} aria-label="Support needs an email" /></Row>
+      <Row label="Follow by email"><ClusterToggle checked={value.follows} onCheckedChange={(follows) => set({ follows })} aria-label="Follow by email" /></Row>
       <Row label="Pause everything" note="Nothing can be sent until you turn it off"><ClusterToggle checked={value.paused} onCheckedChange={(paused) => set({ paused })} aria-label="Pause everything" />{value.paused ? <input value={value.pausedMessage} maxLength={300} placeholder="Tickets are paused right now." aria-label="What people read meanwhile" onChange={(event) => set({ pausedMessage: event.target.value })} /> : null}</Row>
       <Row label="Blocked words" note="A ticket with one waits for you. So do links, emails and phone numbers." wide><WordsField value={value.blockedWords} placeholder="Add a word" onChange={(blockedWords) => set({ blockedWords: blockedWords.map((word) => word.toLowerCase()) })} /></Row>
       <Blocks /></> : null}

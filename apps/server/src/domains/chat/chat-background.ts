@@ -51,6 +51,7 @@ export function createChatBackground({ prisma, chat, tickets, sender, readSettin
 
   /** Messages through Contact that nobody confirmed by email. */
   async function dropUnconfirmed(now: Date) {
+    await prisma.portalRequestFollow.deleteMany({ where: { confirmedAt: null, createdAt: { lt: new Date(now.getTime() - 3 * 86_400_000) } } });
     for (const row of await prisma.portalRequest.findMany({ where: { pending: true, createdAt: { lt: new Date(now.getTime() - 3 * 86_400_000) } }, select: { id: true, conversationId: true }, take: 100 })) {
       await chat.erase({ conversationId: row.conversationId });
       await prisma.portalRequest.delete({ where: { id: row.id } });

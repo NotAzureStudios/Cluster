@@ -5,7 +5,7 @@ import { formatRelativeTime } from "../../../core/format";
 import { ClusterButton } from "../../../components/ClusterButton";
 import { ClusterIcon } from "../../../components/ClusterIcon";
 import { confirmCluster } from "../../../components/cluster-dialog-service";
-import { rememberTicket, savedKey, sendFiles, voterId, type TicketMessage, type TicketPage } from "./player-api";
+import { isFollowing, proof, rememberFollow, rememberTicket, savedKey, sendFiles, voterId, type TicketMessage, type TicketPage } from "./player-api";
 import { BackButton, CopyButton, FilePicker, KIND, Status, type Go } from "./player-parts";
 
 /** One ticket. Everyone sees a public one; its own key adds the chat. */
@@ -21,10 +21,12 @@ export function PlayerTicket({ number, base, go }: { number: number; base: strin
     } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't open."); return null; }
   }, [number, key]);
   useEffect(() => {
-    const confirm = new URLSearchParams(window.location.hash.slice(1)).get("confirm");
+    const hash = new URLSearchParams(window.location.hash.slice(1)), confirm = hash.get("confirm"), follow = hash.get("follow"), unfollow = hash.get("unfollow");
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
     void (async () => {
       if (confirm && key) await api(`/api/portal/public/tickets/${number}/confirm`, { method: "POST", body: JSON.stringify({ key, token: confirm }) }).then(() => setNotice("Confirmed. Your message is with the studio.")).catch((reason) => setNotice(reason instanceof Error ? reason.message : "That didn't confirm."));
+      if (follow) await api(`/api/portal/public/follows/confirm`, { method: "POST", body: JSON.stringify({ token: follow }) }).then(() => { rememberFollow(number, true); setNotice("You'll get an email when this moves."); }).catch((reason) => setNotice(reason.message));
+      if (unfollow) await api(`/api/portal/public/follows/stop`, { method: "POST", body: JSON.stringify({ token: unfollow }) }).then(() => { rememberFollow(number, false); setNotice("No more emails about this one."); }).catch((reason) => setNotice(reason.message));
       await load();
     })();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 20_000);
@@ -55,10 +57,26 @@ export function PlayerTicket({ number, base, go }: { number: number; base: strin
         {details.length ? <p className="pw-facts">{details.map((entry) => <span key={entry}>{entry}</span>)}</p> : null}
         <ol className="pw-history">{ticket.history.map((entry) => <li key={entry.id} data-type={entry.type}><i /><span>{entry.type === "created" ? "Sent" : entry.type === "status" ? <>{entry.label}{entry.duplicateOf ? <button type="button" className="pw-link" onClick={() => go(`/t/${entry.duplicateOf}`)}>{clusterTicketCode(entry.duplicateOf)}</button> : null}</> : entry.type === "kind" ? `Now ${entry.to?.toLowerCase()}` : entry.type}</span><time>{formatRelativeTime(entry.at)}</time></li>)}</ol>
         {ticket.duplicateOf ? <ClusterButton variant="secondary" size="compact" onClick={() => go(`/t/${ticket.duplicateOf}`)}>Follow {clusterTicketCode(ticket.duplicateOf)}</ClusterButton> : null}
+        {ticket.canFollow ? <Follow key={notice} number={number} /> : null}
         {ticket.mine ? <div className="pw-mine"><code>{ticket.code}<i>-{key}</i></code><CopyButton text={`${window.location.origin}${base}/t/${number}#k=${key}`} label="Copy your private link" />{ticket.canWithdraw ? <button type="button" className="pw-link" onClick={() => void withdraw()}>Withdraw</button> : null}</div> : null}
       </aside>
     </div>
   </div>;
+}
+
+/** An email when a public ticket moves. The address is confirmed from the email itself. */
+function Follow({ number }: { number: number }) {
+  const [open, setOpen] = useState(false), [address, setAddress] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [error, setError] = useState("");
+  async function ask() {
+    setBusy(true); setError("");
+    try { await api(`/api/portal/public/tickets/${number}/follow`, { method: "POST", body: JSON.stringify({ email: address.trim(), ...(await proof()) }) }); setSent(true); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); } finally { setBusy(false); }
+  }
+  if (sent) return <p className="pw-follow__note" role="status"><ClusterIcon name="mail" />Open the link in your email to start.</p>;
+  if (isFollowing(number)) return <p className="pw-follow__note"><ClusterIcon name="check" />You follow this by email</p>;
+  return open ? <form className="pw-form pw-follow" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
+    <input autoFocus type="email" required value={address} maxLength={200} autoComplete="email" placeholder="Your email" aria-label="Your email" onChange={(event) => setAddress(event.target.value)} /><ClusterButton type="submit" variant="primary" size="compact" busy={busy} disabled={!address.trim()}>Follow</ClusterButton>{error ? <p className="pw-error" role="alert">{error}</p> : null}
+  </form> : <button type="button" className="pw-vote" onClick={() => setOpen(true)}><ClusterIcon name="bell" />Follow by email</button>;
 }
 
 export function Files({ message }: { message: TicketMessage }) {

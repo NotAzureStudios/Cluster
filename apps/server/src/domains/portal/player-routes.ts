@@ -197,7 +197,8 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
   }
 
   app.get("/api/portal/public/tickets/:number", async (request: any, reply: any) => {
-    if (!(await portalOn(reply))) return;
+    const on = await portalOn(reply);
+    if (!on) return;
     const { number } = numberParam.parse(request.params), { key, voter } = z.object({ key: keyText, voter: z.string().max(80).default("") }).parse(request.query || {});
     const found = await openable(request, reply, number, key);
     if (!found) return;
@@ -216,6 +217,7 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
       duplicateOf: ticket.duplicateOf?.visibility === "public" ? ticket.duplicateOf.number : null,
       history: events.map((entry: any) => ({ id: entry.id, type: entry.type, at: entry.createdAt, ...readDetail(entry.detail) })),
       ...(messages ? { messages } : {}),
+      canFollow: found.visible && CLUSTER_TICKET_ACTIVE.includes(ticket.status) && !(mine && ticket.contactEmail) && on.player.follows && await tickets.canConfirm(),
       canWithdraw: mine && CLUSTER_TICKET_ACTIVE.includes(ticket.status) && ticket.kind !== "application",
     };
   });
@@ -324,6 +326,32 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
     await prisma.portalRequest.update({ where: { id: found.ticket.id }, data: { votes } });
     tickets.changed(found.ticket.id);
     return { ok: true, votes, voted: !existing };
+  });
+  // An email when it moves. The answer is the same whether the address follows it already or not.
+  app.post("/api/portal/public/tickets/:number/follow", async (request: any, reply: any) => {
+    const on = await portalOn(reply);
+    if (!on) return;
+    const body = z.object({ email: z.string().trim().toLowerCase().email("Write your email address.").max(200), ...proof }).parse(request.body || {});
+    if (body.website) return { ok: true };
+    const found = await openable(request, reply, numberParam.parse(request.params).number, "");
+    if (!found) return;
+    if (!on.player.follows || !(await tickets.canConfirm())) return refuse(reply, "Following by email isn't on right now.", 409);
+    if (!CLUSTER_TICKET_ACTIVE.includes(found.ticket.status)) return refuse(reply, "This one is done already.", 409);
+    if (!guard.solved(body.challenge, body.answer)) return refuse(reply, "The check behind the scenes ran out. Try again.", 409);
+    if (guard.over(`follow:${guard.ip(request)}`, 10, 86_400_000) || guard.over(`follow-to:${body.email}`, 5, 86_400_000)) return refuse(reply, "That's a lot for one day. Try again tomorrow.", 429);
+    if (await guard.blocked(guard.senderHash(request), body.email)) return refuse(reply, "This can't be sent from here.", 403);
+    await tickets.follow(found.ticket, body.email);
+    return { ok: true };
+  });
+  const followToken = z.object({ token: z.string().max(200) });
+  app.post("/api/portal/public/follows/confirm", async (request: any, reply: any) => {
+    if (!(await portalOn(reply))) return;
+    const number = await tickets.confirmFollow(followToken.parse(request.body || {}).token);
+    return number ? { ok: true, number } : refuse(reply, "That link doesn't work anymore.", 409);
+  });
+  app.post("/api/portal/public/follows/stop", async (request: any, reply: any) => {
+    await tickets.unfollow(followToken.parse(request.body || {}).token);
+    reply.send({ ok: true });
   });
   app.post("/api/portal/public/tickets/:number/withdraw", async (request: any, reply: any) => {
     if (!(await portalOn(reply))) return;

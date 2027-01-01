@@ -1,0 +1,11 @@
+.replies { position: absolute; right: 0; bottom: calc(100% + 6px); left: 0; z-index: 10; display: grid; gap: 6px; max-width: 560px; padding: 8px; border-radius: 12px; background: var(--cluster-surface-2); box-shadow: 0 10px 30px rgb(0 0 0 / .32); }
+.replies header { display: flex; align-items: center; gap: 6px; padding-left: 8px; } .replies header > svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.replies :is(header, footer) > button:not([class]), .replies li > button:not(:first-child) { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.replies button svg { width: 15px; height: 15px; } .replies button:hover { color: var(--text); background: var(--surface-hover); }
+.chat__send .replies :is(input, textarea):not(#_):not(#_) { flex: 1; width: 100%; min-width: 0; min-height: 32px; padding: 6px 10px; border: 0 !important; border-radius: 8px !important; background-color: var(--cluster-surface-1) !important; box-shadow: none !important; color: var(--text); font: inherit; font-size: .8rem; line-height: 1.5; resize: vertical; }
+.replies ul { display: grid; gap: 1px; max-height: 280px; margin: 0; padding: 0; overflow-y: auto; list-style: none; } .replies li { display: flex; align-items: center; gap: 4px; }
+.replies li > button:first-child { display: grid; flex: 1; gap: 1px; min-width: 0; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.replies li b { font-size: .8rem; font-weight: 600; } .replies li span { overflow: hidden; color: var(--muted); font-size: .74rem; text-overflow: ellipsis; white-space: nowrap; }
+.replies > p { margin: 0; padding: 8px 10px; color: var(--muted); font-size: .78rem; } .replies > p[role="alert"] { color: var(--danger); }
+.replies__fields { display: flex; flex-wrap: wrap; gap: 4px; } .replies .replies__fields button:not(#_) { min-height: 26px; height: 26px; padding: 0 9px; border: 0; border-radius: 13px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text, var(--accent)); font: inherit; font-size: .73rem; cursor: pointer; }
+.replies footer { display: flex; justify-content: flex-end; gap: 6px; }

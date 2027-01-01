@@ -154,6 +154,37 @@ export function createTicketService({ prisma, authorization, chat, readSettings,
   }
   const confirmToken = (row: any) => signClusterPayload("ticket-confirm", String(row.id)).digest;
 
+  // ---- Following --------------------------------------------------------------------
+  const followToken = (id: string, purpose: "ticket-follow" | "ticket-unfollow") => `${id}.${signClusterPayload(purpose, id).digest}`;
+  async function followOf(token: string, purpose: "ticket-follow" | "ticket-unfollow") {
+    const id = token.split(".")[0] || "";
+    return id && constantTimeTextEqual(token, followToken(id, purpose)) ? prisma.portalRequestFollow.findUnique({ where: { id }, include: { request: { select: { number: true } } } }) : null;
+  }
+  /** Asks the address first: nobody gets mail because someone else typed it in. */
+  async function follow(row: any, address: string) {
+    const entry = await prisma.portalRequestFollow.upsert({ where: { requestId_email: { requestId: row.id, email: address } }, create: { requestId: row.id, email: address }, update: {} });
+    if (entry.confirmedAt) return;
+    const { studio, url } = await addressOf("player");
+    await email(address, `Follow ${clusterTicketCode(row.number)}?`, [`Open this link to get an email when ${studio} moves "${row.publicTitle || row.title}" along:`, "", `${url}/t/${row.number}#follow=${followToken(entry.id, "ticket-follow")}`, "", "If you didn't ask for this, ignore this email."], "portal-follow");
+  }
+  async function confirmFollow(token: string): Promise<number | null> {
+    const entry = await followOf(token, "ticket-follow");
+    if (entry && !entry.confirmedAt) { await prisma.portalRequestFollow.update({ where: { id: entry.id }, data: { confirmedAt: new Date() } }); changed(entry.requestId); }
+    return entry?.request.number ?? null;
+  }
+  async function unfollow(token: string): Promise<boolean> {
+    const entry = await followOf(token, "ticket-unfollow");
+    if (entry) { await prisma.portalRequestFollow.deleteMany({ where: { id: entry.id } }); changed(entry.requestId); }
+    return Boolean(entry);
+  }
+  /** A public ticket moved: everyone following it hears, except whoever reported it, who already did. */
+  async function tellFollowers(row: any, line: string, reporter: string) {
+    if (row.visibility !== "public" || !(await portal()).player.follows) return;
+    const { url } = await addressOf("player");
+    for (const entry of await prisma.portalRequestFollow.findMany({ where: { requestId: row.id, confirmedAt: { not: null }, email: { not: reporter.toLowerCase() } }, take: 2_000 }))
+      await email(entry.email, `${clusterTicketCode(row.number)}: ${line}`, [row.publicTitle || row.title, line, "", `${url}/t/${row.number}`, "", `Stop these emails: ${url}/t/${row.number}#unfollow=${followToken(entry.id, "ticket-unfollow")}`], "portal-follow");
+  }
+
   // ---- History --------------------------------------------------------------------
   const event = (requestId: string, type: string, detail: Record<string, unknown> = {}, options: { public?: boolean; actorUserId?: string | null } = {}) =>
     prisma.portalRequestEvent.create({ data: { requestId, type, detail: JSON.stringify(detail), public: Boolean(options.public), actorUserId: options.actorUserId || null } });
@@ -245,8 +276,9 @@ export function createTicketService({ prisma, authorization, chat, readSettings,
     await event(row.id, "status", { status: saved.status, label, ...(saved.fixedIn ? { fixedIn: saved.fixedIn } : {}), ...(saved.duplicateOf ? { duplicateOf: saved.duplicateOf.number } : {}) }, { public: true, actorUserId });
     // Chats tell the person themselves; a bug or idea they reported speaks through its status.
     if (!next.quiet && CLUSTER_TICKET_KIND_INFO[clusterTicketKind(saved.kind)].listed) {
-      const to = await requesterEmail(saved), link = await linkFor(saved);
-      await email(to, `${clusterTicketCode(saved.number)} is now ${label}`, [`${saved.title}`, `Now: ${label}${saved.duplicateOf ? ` of ${clusterTicketCode(saved.duplicateOf.number)}` : ""}`, ...(link ? ["", link] : [])], "portal-status");
+      const to = await requesterEmail(saved), link = await linkFor(saved), now = `Now: ${label}${saved.duplicateOf ? ` of ${clusterTicketCode(saved.duplicateOf.number)}` : ""}`;
+      await email(to, `${clusterTicketCode(saved.number)} is now ${label}`, [`${saved.title}`, now, ...(link ? ["", link] : [])], "portal-status");
+      await tellFollowers(saved, now, to);
     }
     changed(row.id);
     return saved;
@@ -259,7 +291,12 @@ export function createTicketService({ prisma, authorization, chat, readSettings,
     await prisma.portalRequestVote.createMany({ data: from.map((voter) => ({ requestId: root.id, voter })), skipDuplicates: true });
     await prisma.portalRequest.update({ where: { id: root.id }, data: { votes: await prisma.portalRequestVote.count({ where: { requestId: root.id } }) } });
     await prisma.portalRequest.updateMany({ where: { duplicateOfId: row.id }, data: { duplicateOfId: root.id } });
-    return setStatus(row, { status: "duplicate", duplicateOfId: root.id }, actorUserId);
+    const merged = await setStatus(row, { status: "duplicate", duplicateOfId: root.id }, actorUserId);
+    // Its followers hear that it moved, and follow the original from then on.
+    const already = await prisma.portalRequestFollow.findMany({ where: { requestId: root.id }, select: { email: true } });
+    await prisma.portalRequestFollow.deleteMany({ where: { requestId: row.id, email: { in: already.map((entry: any) => entry.email) } } });
+    await prisma.portalRequestFollow.updateMany({ where: { requestId: row.id }, data: { requestId: root.id } });
+    return merged;
   }
   /** Hand a ticket on. People who no longer see it leave its chat, except those brought in by hand. */
   async function transfer(row: any, to: { assigneeUserId?: string | null; teamId?: string | null; departmentId?: string | null }, actor: any) {
@@ -316,7 +353,7 @@ export function createTicketService({ prisma, authorization, chat, readSettings,
     }
   }
 
-  return { onOpened(run: typeof opened) { opened = run; }, portal, canConfirm, changed, scopeFor, visibleWhere, audienceOf, notifyStudio, addressOf, linkFor, renewKey, readKey, event, open, confirm, join, requesterWrote, studioWrote, setStatus, mergeInto, transfer, changeKind, setVisibility, followCards, requesterEmail };
+  return { onOpened(run: typeof opened) { opened = run; }, portal, canConfirm, follow, confirmFollow, unfollow, changed, scopeFor, visibleWhere, audienceOf, notifyStudio, addressOf, linkFor, renewKey, readKey, event, open, confirm, join, requesterWrote, studioWrote, setStatus, mergeInto, transfer, changeKind, setVisibility, followCards, requesterEmail };
 }
 export type TicketService = ReturnType<typeof createTicketService>;
 export const contactReasonLabel = (key: string | null | undefined) => CLUSTER_CONTACT_REASONS.find((reason) => reason.key === key)?.label || "";

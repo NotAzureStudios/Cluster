@@ -13,7 +13,7 @@ export type PortalHome = {
 export type ProjectPage = PublicProject & { videoUrl: string; screenshots: string[]; buyUrl: string; buyLabel: string; links: Array<{ label: string; url: string }>; faq: ClusterFaqEntry[]; versions: string[]; platforms: string[]; types: ClusterTicketTypeSwitches; news: News[] };
 export type TicketMessage = { id: string; from: "studio" | "you"; body: string; at: string; files: Array<{ id: string; name: string; type: string; state: string; note: string | null; url: string | null }> };
 export type TicketPage = PublicTicket & {
-  mine: boolean; public: boolean; visibility: string; chat: boolean; body: string; version: string | null; platform: string | null; voted: boolean; duplicateOf: number | null; canWithdraw: boolean; messages?: TicketMessage[];
+  mine: boolean; public: boolean; visibility: string; chat: boolean; body: string; version: string | null; platform: string | null; voted: boolean; duplicateOf: number | null; canWithdraw: boolean; canFollow: boolean; messages?: TicketMessage[];
   history: Array<{ id: string; type: string; at: string; label?: string; to?: string; duplicateOf?: number }>;
 };
 
@@ -28,6 +28,10 @@ export const savedTickets = (): Saved[] => { const value = read<Saved[]>(STORE, 
 export const savedKey = (number: number) => savedTickets().find((entry) => entry.number === number)?.key || "";
 export const rememberTicket = (entry: Saved) => write(STORE, [entry, ...savedTickets().filter((item) => item.number !== entry.number)].slice(0, 30));
 export const forgetTicket = (number: number) => write(STORE, savedTickets().filter((item) => item.number !== number));
+/** Tickets this browser asked to get emails about. */
+const FOLLOWS = "cluster.portal.follows";
+export const isFollowing = (number: number) => read<number[]>(FOLLOWS, []).includes(number);
+export const rememberFollow = (number: number, on: boolean) => write(FOLLOWS, [...(on ? [number] : []), ...read<number[]>(FOLLOWS, []).filter((entry) => entry !== number)].slice(0, 200));
 /** One vote per browser, without knowing whose it is. */
 export function voterId() {
   const saved = read<string>(VOTER, "");

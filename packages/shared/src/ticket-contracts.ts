@@ -47,3 +47,13 @@ export function parseClusterTicketCode(value: string): { number: number; key: st
 }
 
 export const CLUSTER_TICKET_LIMITS = { title: 120, idea: 1000, bug: 4000, support: 4000, contact: 4000, request: 8000, files: 6 } as const;
+
+/** What a saved reply can fill in by itself, as {name}. */
+export const CLUSTER_TICKET_REPLY_FIELDS = [["name", "Their first name"], ["ticket", "Ticket number"], ["project", "Project"], ["version", "Version"], ["me", "Your name"]] as const;
+export type ClusterTicketReplyFacts = Record<(typeof CLUSTER_TICKET_REPLY_FIELDS)[number][0], string>;
+/** A name that isn't known leaves no gap: "Hi {name}," becomes "Hi,". Anything else not known stays, for the person answering to fill in. */
+export function fillTicketReply(text: string, facts: ClusterTicketReplyFacts): string {
+  return (facts.name ? text : text.replace(/^\{name\}[,:]? */gm, "").replace(/ ?\{name\}/g, "")).replace(/\{(name|ticket|project|version|me)\}/g, (whole, field: keyof ClusterTicketReplyFacts) => facts[field] || whole);
+}
+/** The first thing a reply still needs, like "{project}". */
+export const unfilledTicketReply = (text: string) => /\{(?:name|ticket|project|version|me)\}/.exec(text)?.[0] || null;

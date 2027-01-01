@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  CLUSTER_CONTACT_REASONS, CLUSTER_TICKET_ACTIVE, CLUSTER_TICKET_DONE, CLUSTER_TICKET_KIND_INFO, CLUSTER_TICKET_KINDS, CLUSTER_TICKET_LIMITS, clusterTicketCode, clusterTicketKind, clusterTicketStatus, clusterTicketStatuses, clusterTicketStatusLabel, parseClusterTicketCode,
+  CLUSTER_CONTACT_REASONS, CLUSTER_TICKET_ACTIVE, CLUSTER_TICKET_DONE, CLUSTER_TICKET_KIND_INFO, CLUSTER_TICKET_KINDS, CLUSTER_TICKET_LIMITS, clusterTicketCode, clusterTicketKind, clusterTicketStatus, clusterTicketStatuses, clusterTicketStatusLabel, fillTicketReply, parseClusterTicketCode,
 } from "@cluster/shared";
 import { attachmentsSchema } from "../../core/chunked-attachments.js";
 import { openText } from "../../core/sealed-text.js";
@@ -131,8 +131,8 @@ export function registerStudioTicketRoutes({ app, prisma, authorization, chat, t
     const found = await open(request, reply);
     if (!found) return;
     const { row, scope } = found;
-    const [summary, duplicateOf, duplicates, events, requester, submission, card, messages] = await Promise.all([
-      listed([row]), row.duplicateOfId ? prisma.portalRequest.findUnique({ where: { id: row.duplicateOfId }, select: { id: true, number: true, title: true } }) : null, prisma.portalRequest.findMany({ where: { duplicateOfId: row.id }, select: { id: true, number: true, title: true }, orderBy: { number: "asc" }, take: 50 }),
+    const [summary, followers, duplicateOf, duplicates, events, requester, submission, card, messages] = await Promise.all([
+      listed([row]), prisma.portalRequestFollow.count({ where: { requestId: row.id, confirmedAt: { not: null } } }), row.duplicateOfId ? prisma.portalRequest.findUnique({ where: { id: row.duplicateOfId }, select: { id: true, number: true, title: true } }) : null, prisma.portalRequest.findMany({ where: { duplicateOfId: row.id }, select: { id: true, number: true, title: true }, orderBy: { number: "asc" }, take: 50 }),
       prisma.portalRequestEvent.findMany({ where: { requestId: row.id }, orderBy: { createdAt: "asc" }, take: 200 }), row.requesterUserId ? prisma.user.findUnique({ where: { id: row.requesterUserId }, select: personSelect }) : null,
       row.submissionId ? prisma.studioFormSubmission.findUnique({ where: { id: row.submissionId }, select: { status: true, formId: true } }) : null,
       row.cardId ? prisma.card.findUnique({ where: { id: row.cardId }, select: { id: true, title: true, archived: true, list: { select: { title: true, isDone: true, board: { select: { id: true, name: true, projectId: true } } } } } }) : null,
@@ -143,11 +143,60 @@ export function registerStudioTicketRoutes({ app, prisma, authorization, chat, t
     reply.header("Cache-Control", "private, no-store");
     return {
       ...summary[0], contactName: row.contactName || (requester ? personName(requester) : null), contactEmail: row.contactEmail, contactId: row.contactId, projectId: row.projectId, version: row.version, platform: row.platform, fixedIn: row.fixedIn, heldReason: row.heldReason, publicTitle: row.publicTitle, publicBody: row.publicBody,
-      assigneeUserId: row.assigneeUserId, teamId: row.teamId, departmentId: row.departmentId, claimedAt: row.claimedAt, firstResponseAt: row.firstResponseAt, submissionId: row.submissionId, formId: submission?.formId || null, stage: submission ? applicationStage(submission.status) : null, hasSender: Boolean(row.senderHash),
+      assigneeUserId: row.assigneeUserId, teamId: row.teamId, departmentId: row.departmentId, claimedAt: row.claimedAt, firstResponseAt: row.firstResponseAt, submissionId: row.submissionId, formId: submission?.formId || null, stage: submission ? applicationStage(submission.status) : null, hasSender: Boolean(row.senderHash), followers,
       statuses: clusterTicketStatuses(row.kind), duplicateOf: link(duplicateOf), duplicates: duplicates.map(link), card: card && !card.archived ? { id: card.id, title: card.title, list: card.list?.title || "", done: Boolean(card.list?.isDone), boardId: card.list?.board?.id, boardName: card.list?.board?.name, projectId: card.list?.board?.projectId } : null,
       history: events.map((event: any) => ({ id: event.id, type: event.type, at: event.createdAt, public: event.public, by: event.actorUserId && actors.get(event.actorUserId) ? personName(actors.get(event.actorUserId)) : null, ...readDetail(event.detail) })),
       messages: messages.reverse().map((message: any) => { const view = attachments(message), studio = message.author ? !isExternalAccount(message.author) : view.author.id === "studio"; return { id: message.id, authorKind: studio ? "studio" : "requester", author: studio ? view.author.name : null, note: message.kind === "note", body: view.body, createdAt: message.createdAt, attachments: view.attachments, files: view.files }; }),
     };
+  });
+
+  // Answers written once and used again. Everyone with Tickets can use and add them.
+  const replyBody = z.object({ title: z.string().trim().min(1, "Give it a name.").max(80), body: z.string().trim().min(1, "Write the answer.").max(8000) }).strict();
+  app.get("/api/studio/ticket-replies", async (request: any, reply: any) => {
+    const scope = await viewer(request, reply);
+    if (!scope) return;
+    const { conversationId } = z.object({ conversationId: z.string().max(200).optional() }).parse(request.query || {});
+    const ticket = conversationId ? await prisma.portalRequest.findFirst({ where: { AND: [{ conversationId }, tickets.visibleWhere(scope)] } }) : null;
+    const [rows, project, requester] = await Promise.all([
+      prisma.ticketReply.findMany({ orderBy: [{ uses: "desc" }, { title: "asc" }], take: 500 }), ticket?.projectId ? prisma.project.findUnique({ where: { id: ticket.projectId }, select: { name: true, externalName: true } }) : null,
+      ticket?.requesterUserId ? prisma.user.findUnique({ where: { id: ticket.requesterUserId }, select: personSelect }) : null,
+    ]);
+    const facts = ticket ? { name: String(ticket.contactName || (requester ? personName(requester) : "")).split(/\s+/)[0] || "", ticket: clusterTicketCode(ticket.number), project: project?.externalName || project?.name || "", version: ticket.fixedIn || ticket.version || "", me: personName(scope.user) } : null;
+    reply.header("Cache-Control", "private, no-store");
+    return { ok: true, replies: rows.map((row: any) => ({ id: row.id, title: row.title, body: row.body, text: facts ? fillTicketReply(row.body, facts) : row.body, canEdit: scope.manager || row.createdById === scope.userId })) };
+  });
+  app.post("/api/studio/ticket-replies", async (request: any, reply: any) => {
+    const scope = await viewer(request, reply);
+    if (!scope) return;
+    const row = await prisma.ticketReply.create({ data: { ...replyBody.parse(request.body || {}), createdById: scope.userId } });
+    return reply.code(201).send({ ok: true, id: row.id });
+  });
+  /** Whoever wrote one, or a manager, changes or removes it. */
+  async function ownReply(request: any, reply: any) {
+    const scope = await viewer(request, reply);
+    if (!scope) return null;
+    const row = await prisma.ticketReply.findUnique({ where: { id: idParam.parse(request.params).id } });
+    if (!row) { notFound(reply); return null; }
+    if (!scope.manager && row.createdById !== scope.userId) { refuse(reply, "Only whoever wrote it, or a manager, can change it.", 403); return null; }
+    return row;
+  }
+  app.patch("/api/studio/ticket-replies/:id", async (request: any, reply: any) => {
+    const row = await ownReply(request, reply);
+    if (!row) return;
+    await prisma.ticketReply.update({ where: { id: row.id }, data: replyBody.parse(request.body || {}) });
+    return { ok: true };
+  });
+  app.delete("/api/studio/ticket-replies/:id", async (request: any, reply: any) => {
+    const row = await ownReply(request, reply);
+    if (!row) return;
+    await prisma.ticketReply.deleteMany({ where: { id: row.id } });
+    return { ok: true };
+  });
+  // The ones used most come first.
+  app.post("/api/studio/ticket-replies/:id/used", async (request: any, reply: any) => {
+    if (!(await viewer(request, reply))) return;
+    await prisma.ticketReply.updateMany({ where: { id: idParam.parse(request.params).id }, data: { uses: { increment: 1 } } });
+    return { ok: true };
   });
 
   // An answer, or a note only the studio reads.
