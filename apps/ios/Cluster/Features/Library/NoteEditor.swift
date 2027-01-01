@@ -242,7 +242,9 @@ struct NoteEditor: View {
         var body: [String: Any] = ["clientId": clientId, "baseSeq": base]
         if sentText != serverText { body["op"] = TextOT.json(TextOT.diff(serverText, sentText)) }
         if sentTitle != serverTitle { body["title"] = sentTitle }
-        status = "Saving…"
+        // Only a slow save says so: a quick one would make the bar flicker.
+        let slow = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { status = "Saving…" } }
+        defer { slow.cancel() }
         do {
             let saved = try await model.client.call("POST", path, body, as: Saved.self)
             serverTitle = sentTitle
@@ -316,6 +318,8 @@ private struct NoteFormatBar: View {
     let comment: () -> Void
 
     var body: some View {
+        // Formatting scrolls; Undo, Redo and Hide keyboard stay put at the end.
+        HStack(spacing: 0) {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 if script == "video" { button("Said or on screen", "film") { typing.otherSide() }; Divider().frame(height: 22) }
@@ -349,14 +353,19 @@ private struct NoteFormatBar: View {
                     Button("Line", systemImage: "minus") { typing.block("---") }
                 } label: { Image(systemName: "plus").frame(width: 42, height: 40) }
                     .accessibilityLabel("Insert")
-                Divider().frame(height: 22)
+            }
+            .padding(.horizontal, 8)
+        }
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+            Divider().frame(height: 22)
+            HStack(spacing: 0) {
                 button("Undo", "arrow.uturn.backward") { typing.view?.undoManager?.undo(); typing.changed() }
                 button("Redo", "arrow.uturn.forward") { typing.view?.undoManager?.redo(); typing.changed() }
                 if typing.active { button("Hide keyboard", "keyboard.chevron.compact.down") { typing.view?.resignFirstResponder() } }
             }
-            .padding(.horizontal, 8)
+            .padding(.trailing, 4)
         }
-        .font(.system(size: 17, weight: .medium))
+        .font(.body.weight(.medium))
         .padding(.vertical, 3)
         .background(.bar)
     }

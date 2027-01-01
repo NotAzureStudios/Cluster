@@ -68,8 +68,8 @@ private struct GridScreen: View {
         } else if model.state == nil {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).clusterScreen()
         } else {
+            // Inside the safe area, so row numbers aren't under the camera in landscape.
             GridSurface(model: model, version: model.version, selection: model.selection, anchor: model.anchor, reveal: model.reveal, typing: model.typing != nil)
-                .ignoresSafeArea(.container, edges: .horizontal)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: 0) {
                         GridFormulaBar(model: model)
@@ -147,8 +147,10 @@ private struct GridScreen: View {
                     let on = sheet.id == model.sheet?.id
                     Button { model.open(sheet: sheet.id) } label: {
                         Text(sheet.name).font(.cFootnote).fontWeight(on ? .bold : .medium)
-                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 36)
                             .background(on ? Color.clusterAccent.opacity(0.22) : .clear, in: Capsule())
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -161,7 +163,7 @@ private struct GridScreen: View {
                     }
                 }
                 if model.canEdit {
-                    Button { model.addSheet() } label: { Image(systemName: "plus").frame(width: 32, height: 30) }.accessibilityLabel("Add a sheet")
+                    Button { model.addSheet() } label: { Image(systemName: "plus").frame(width: 44, height: 36) }.accessibilityLabel("Add a sheet")
                 }
             }
             .padding(.horizontal, 10)

@@ -94,9 +94,18 @@ struct FormBuilderView: View {
                 ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { if dirty { leaving = true } else { dismiss() } } }
                 if loaded {
                     ToolbarItemGroup(placement: .topBarTrailing) {
+                        // One button, so the title keeps its room: Publish, with Save
+                        // as a draft in its menu.
                         if busy { ProgressView() } else {
-                            if dirty { Button("Save") { Task { await save(publish: false) } } }
-                            Button(published ? "Publish changes" : "Publish") { Task { await save(publish: true) } }.disabled(published && !dirty)
+                            Menu {
+                                Button("Save as draft", systemImage: "tray.and.arrow.down") { Task { await save(publish: false) } }.disabled(!dirty)
+                            } label: {
+                                Text("Publish").fontWeight(.semibold)
+                            } primaryAction: {
+                                Task { await save(publish: true) }
+                            }
+                            .disabled(published && !dirty)
+                            .accessibilityLabel(published ? "Publish changes" : "Publish")
                         }
                     }
                 }
@@ -396,7 +405,11 @@ private struct QuestionEditor: View {
             }
             .navigationTitle("Question")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { done(field); dismiss() } } }
+            .toolbar {
+                // Cancel leaves the question as it was.
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { done(field); dismiss() } }
+            }
             .onChange(of: field.type) { if field.isChoice && field.options.isEmpty { field.options = ["Option 1", "Option 2"] } else if !field.isChoice { field.options = [] } }
             .onAppear { if field.label.isEmpty { focused = true } }
         }
