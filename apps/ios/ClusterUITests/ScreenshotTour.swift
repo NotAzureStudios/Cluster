@@ -160,7 +160,15 @@ final class ScreenshotTour: XCTestCase {
             if tap(app.buttons["Present"]) { snap("55 Presenting"); app.swipeLeft(); snap("56 Next slide"); app.swipeDown(velocity: .fast) }
         }
         create("Island palette") { snap("57 Palette") }
-        create("Azure Archipelago Whiteboard") { snap("60 Whiteboard"); if tap(app.buttons["Draw"]) { snap("61 Whiteboard pen") } }
+        create("Azure Archipelago Whiteboard") { 
+            snap("60 Whiteboard")
+            if tap(app.buttons["Draw"]) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.7)))
+                snap("61 Whiteboard pen")
+            }
+            app.pinch(withScale: 2, velocity: 2)
+            snap("62 Whiteboard zoomed")
+        }
         create("Playtest feedback") {
             snap("58 Form builder")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Where did you get stuck'")).firstMatch) { snap("59 Question"); _ = tap(app.buttons["Done"]) }

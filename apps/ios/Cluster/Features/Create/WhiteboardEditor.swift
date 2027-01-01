@@ -151,7 +151,13 @@ enum WBDraw {
             let label = [element.text("title")?.nonEmpty, element.text("text")?.nonEmpty].compactMap { $0 }.joined(separator: "\n")
             if !label.isEmpty {
                 let resolved = context.resolve(Text(label).font(.system(size: element.number("fontSize") ?? 14)).foregroundColor(color(element.text("textColor"), Color(hex: "#111827") ?? .black)))
-                context.draw(resolved, in: rect.insetBy(dx: 8, dy: 6))
+                if element.type == "ellipse" || element.type == "diamond" {
+                    // In the middle: the corners of the box are outside the shape.
+                    let part = element.type == "ellipse" ? 0.7 : 0.5, size = resolved.measure(in: CGSize(width: rect.width * part, height: rect.height * part))
+                    context.draw(resolved, in: CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height))
+                } else {
+                    context.draw(resolved, in: rect.insetBy(dx: 8, dy: 6))
+                }
             }
         }
         if selected {
@@ -363,6 +369,8 @@ struct WhiteboardEditor: View {
 
     private var canvas: some View {
         GeometryReader { proxy in
+            // Read here: what only the drawing reads doesn't redraw it when it changes.
+            let pan = pan, scale = scale, elements = elements, selectedId = selectedId, preview = preview, drawing = drawing, stroke = stroke, thickness = thickness
             ZStack(alignment: .bottom) {
                 Canvas { context, _ in
                     context.translateBy(x: pan.width, y: pan.height)
@@ -380,11 +388,7 @@ struct WhiteboardEditor: View {
                 .contentShape(Rectangle())
                 .gesture(dragGesture)
                 .background {
-                    WBTwoFingers(began: twoFingers, moved: { by, factor, around in
-                        let next = max(0.15, min(6, zoom * factor)), ratio = next / zoom
-                        pan = CGSize(width: around.x - (around.x - pan.width) * ratio + by.width, height: around.y - (around.y - pan.height) * ratio + by.height)
-                        zoom = next
-                    }, ended: {
+                    WBTwoFingers(began: twoFingers, moved: steer, ended: {
                         // The last finger to lift isn't the start of a stroke.
                         Task { try? await Task.sleep(for: .milliseconds(250)); steering = false }
                     })
@@ -402,7 +406,7 @@ struct WhiteboardEditor: View {
                 }
                 .padding(.bottom, 10)
             }
-            .onChange(of: proxy.size, initial: true) { _, size in canvasSize = size; if pan == .zero { fit(in: size) } }
+            .onChange(of: proxy.size, initial: true) { _, size in canvasSize = size; if self.pan == .zero { fit(in: size) } }
         }
     }
 
@@ -458,6 +462,11 @@ struct WhiteboardEditor: View {
 
     // MARK: Gestures
 
+    private func steer(_ by: CGSize, _ factor: CGFloat, _ around: CGPoint) {
+        let next = max(0.15, min(6, zoom * factor)), ratio = next / zoom
+        pan = CGSize(width: around.x - (around.x - pan.width) * ratio + by.width, height: around.y - (around.y - pan.height) * ratio + by.height)
+        zoom = next
+    }
     private func twoFingers() {
         steering = true
         drawing = []
