@@ -102,7 +102,8 @@ struct MeView: View {
             .navigationTitle("Me")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .refreshable { await model.refreshUser() }
+            // Fresh on open; pulling down a sheet closes it, so no pull to refresh.
+            .task { await model.refreshUser() }
             .confirmationDialog("Sign out of \(model.serverHost)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
                 Button("Sign out", role: .destructive) { Task { await model.signOut() } }
             }

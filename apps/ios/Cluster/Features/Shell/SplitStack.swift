@@ -63,6 +63,9 @@ struct SplitStack<List: View, Placeholder: View>: View {
                 .environment(\.closeDetail) { path.close() }
                 .clusterRoutes()
             }
+            // Lets several tiles in one list row each push their own screen: a row
+            // of NavigationLinks would all fire together.
+            .environment(\.pushRoute, PushRoute { route in path.above.append(route) })
         }
         .navigationSplitViewStyle(.balanced)
         // A chat, ticket, card or canvas on top of a phone's stack hides the tab
@@ -105,7 +108,14 @@ struct OpenRoute: Equatable {
     static func == (a: OpenRoute, b: OpenRoute) -> Bool { a.current == b.current && a.beside == b.beside }
 }
 
+struct PushRoute: Equatable {
+    let push: (Route) -> Void
+    // Always pushes onto the same stack, so a redraw needn't pass it on.
+    static func == (a: PushRoute, b: PushRoute) -> Bool { true }
+}
+
 private struct OpenRouteKey: EnvironmentKey { static let defaultValue: OpenRoute? = nil }
+private struct PushRouteKey: EnvironmentKey { static let defaultValue: PushRoute? = nil }
 private struct CloseDetailKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
 
 extension EnvironmentValues {
@@ -118,6 +128,11 @@ extension EnvironmentValues {
     var closeDetail: () -> Void {
         get { self[CloseDetailKey.self] }
         set { self[CloseDetailKey.self] = newValue }
+    }
+    /// Pushes onto the stack beside a split's list.
+    var pushRoute: PushRoute? {
+        get { self[PushRouteKey.self] }
+        set { self[PushRouteKey.self] = newValue }
     }
 }
 
@@ -146,6 +161,53 @@ struct RouteLink<Label: View>: View {
         } else {
             NavigationLink(value: value) { label }
         }
+    }
+}
+
+/// A square shortcut with an icon over a short name, several to a row: the
+/// places a screen links to, without a full row each.
+struct ShortcutTile: View {
+    @Environment(\.openRoute) private var split
+    @Environment(\.pushRoute) private var push
+    let title: String
+    let symbol: String
+    let route: Route
+
+    var body: some View {
+        // Buttons, not NavigationLinks: several links in one list row all fire at once.
+        Group {
+            if let split {
+                Button { split.open(route) } label: { tile(marked: split.current == route) }
+            } else if let push {
+                Button { push.push(route) } label: { tile(marked: false) }
+            } else {
+                NavigationLink(value: route) { tile(marked: false) }
+            }
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(title)
+    }
+
+    private func tile(marked: Bool) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(Color.clusterAccent).frame(height: 24)
+            Text(title).font(.cFootnote.weight(.medium)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, minHeight: 66)
+        .background(marked ? Color.clusterAccent.opacity(0.22) : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// A grid of shortcut tiles as one list row, with no card behind it.
+struct ShortcutGrid<Content: View>: View {
+    var columns = 4
+    @ViewBuilder var content: Content
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) { content }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
     }
 }
 

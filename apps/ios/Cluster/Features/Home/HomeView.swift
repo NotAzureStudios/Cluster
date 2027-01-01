@@ -25,11 +25,19 @@ struct HomeView: View {
             Loader(load: load) { home, reload in
                 List {
                     Section {
+                        // Each tile opens what it counts.
                         HStack(spacing: 8) {
-                            StatTile(value: "\(home.dueToday)", label: "Due today", icon: "sun.max.fill", tint: .clusterAccent)
-                            StatTile(value: "\(home.overdue)", label: "Overdue", icon: "exclamationmark.circle.fill", tint: home.overdue > 0 ? .red : nil)
-                            StatTile(value: "\(home.unread)", label: "Unread", icon: "megaphone.fill", tint: home.unread > 0 ? .purple : nil)
+                            Button { model.tab = "tasks" } label: {
+                                StatTile(value: "\(home.dueToday)", label: "Due today", icon: "sun.max.fill", tint: .clusterAccent)
+                            }
+                            Button { model.tab = "tasks" } label: {
+                                StatTile(value: "\(home.overdue)", label: "Overdue", icon: "exclamationmark.circle.fill", tint: home.overdue > 0 ? .red : nil)
+                            }
+                            Button { path.open(.announcements) } label: {
+                                StatTile(value: "\(home.unread)", label: "Unread", icon: "megaphone.fill", tint: home.unread > 0 ? .purple : nil)
+                            }
                         }
+                        .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     } header: {
@@ -57,14 +65,6 @@ struct HomeView: View {
                     }
                     if !home.banners.isEmpty {
                         Section { ForEach(home.banners) { BannerRow(banner: $0) } }
-                    }
-                    if home.unread > 0 {
-                        Section {
-                            RouteLink(value: Route.announcements) {
-                                Label(home.unread == 1 ? "1 unread announcement" : "\(home.unread) unread announcements", systemImage: "megaphone.fill")
-                                    .font(.cHeadline)
-                            }
-                        }
                     }
                     Section("Today") {
                         if home.today.isEmpty {

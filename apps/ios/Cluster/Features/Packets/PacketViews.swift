@@ -352,20 +352,27 @@ private struct PacketPages: View {
         .navigationTitle("\(index + 1) of \(steps.count)")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 12) {
-                Button { go(index - 1) } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }.disabled(index == 0).accessibilityLabel("Back")
-                Spacer()
-                if isDone {
-                    Button(last ? "Close" : "Next") { last ? dismiss() : go(index + 1) }.buttonStyle(.borderedProminent)
-                } else {
-                    if !last { Button("Skip") { go(index + 1) } }
-                    Button { Task { await tick(part) } } label: { Label(steps.filter { $0.done != true }.count == 1 ? "Finish" : "Done", systemImage: "checkmark") }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(busy || !ready)
+            // One set of glass buttons floating over the page, like the rest of the app.
+            GlassGroup(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button { go(index - 1) } label: { Image(systemName: "chevron.left").font(.body.weight(.semibold)).frame(width: 30, height: 30) }
+                        .glassButton()
+                        .buttonBorderShape(.circle)
+                        .disabled(index == 0)
+                        .accessibilityLabel("Back")
+                    Spacer()
+                    if isDone {
+                        Button(last ? "Close" : "Next") { last ? dismiss() : go(index + 1) }.glassButton(prominent: true)
+                    } else {
+                        if !last { Button("Skip") { go(index + 1) }.glassButton() }
+                        Button { Task { await tick(part) } } label: { Label(steps.filter { $0.done != true }.count == 1 ? "Finish" : "Done", systemImage: "checkmark") }
+                            .glassButton(prominent: true)
+                            .disabled(busy || !ready)
+                    }
                 }
+                .controlSize(.large)
             }
-            .padding(.horizontal).padding(.vertical, 10)
-            .background(.bar)
+            .padding(.horizontal).padding(.vertical, 8)
         }
         .task(id: at) { try? await model.client.call("PUT", base + "/place", ["partId": at]) }
         .onDisappear { Task { await changed() } }
