@@ -1,3 +1,4 @@
+import Combine
 import PhotosUI
 import QuickLook
 import SwiftUI
@@ -40,6 +41,13 @@ struct ConversationView: View {
     @State private var aim: String?
     /// Showing an older stretch, so what's new waits behind "Latest".
     @State private var older = false
+    /// The bottom of the chat is on screen. New messages only pull you down
+    /// when you're already there, or when you sent them.
+    @State private var atEnd = true
+    /// Kept in view after earlier messages load above it.
+    @State private var keepInView: String?
+    @State private var loadingEarlier = false
+    @State private var pinnedForKeyboard = false
     @State private var since: Date?
     @State private var catchingUp = false
     @State private var making: MakeRequest?
@@ -99,16 +107,20 @@ struct ConversationView: View {
             ScrollView {
                 LazyVStack(spacing: 3) {
                     if more {
-                        Button("Earlier messages") { Task { await loadEarlier() } }
-                            .font(.cCaption)
-                            .padding(.vertical, 8)
+                        // Loads as you reach the top; the button is there if it doesn't.
+                        Button { Task { await loadEarlier() } } label: {
+                            if loadingEarlier { ProgressView() } else { Text("Earlier messages") }
+                        }
+                        .font(.cFootnote)
+                        .frame(minHeight: 44)
+                        .onAppear { if loaded { Task { await loadEarlier() } } }
                     }
                     if loaded && messages.isEmpty { EmptyNote(text: "Say hello").padding(.top, 120) }
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         if previous.map({ !Calendar.current.isDate($0.createdAt, inSameDayAs: message.createdAt) }) ?? true {
                             Text(message.createdAt.formatted(.dateTime.weekday(.wide).month().day()))
-                                .font(.cCaption).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 4)
+                                .font(.cFootnote.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 14).padding(.bottom, 6)
                         }
                         let first = starts(message, after: previous)
                         bubble(message, first: first)
@@ -117,21 +129,46 @@ struct ConversationView: View {
                         .background { if aim == message.id { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.clusterAccent.opacity(0.18)) } }
                     }
                     if let line = typingLine {
-                        Text(line).font(.cCaption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.top, 4)
+                        Text(line).font(.cFootnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 38).padding(.top, 4)
                     }
                     Color.clear.frame(height: 1).id("end")
+                        .onAppear { atEnd = true }
+                        .onDisappear { atEnd = false }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.last?.id) { if aim == nil && !older { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
+            .onChange(of: messages.last?.id) {
+                let mine = messages.last?.author.id == model.user?.id
+                if aim == nil && !older && (atEnd || mine) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            }
             .task(id: aim) { await show(aim, proxy) }
+            .task(id: keepInView) {
+                guard let id = keepInView else { return }
+                proxy.scrollTo(id, anchor: .top)
+                keepInView = nil
+            }
             .overlay(alignment: .bottomTrailing) {
-                if older {
-                    Button("Latest", systemImage: "arrow.down") { Task { await latestPage() } }.font(.cFootnote).glassButton().padding(12)
+                if older || (!atEnd && loaded && !messages.isEmpty) {
+                    Button {
+                        if older { Task { await latestPage() } } else { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+                    } label: {
+                        Image(systemName: "arrow.down").font(.body.weight(.semibold)).frame(width: 30, height: 30)
+                    }
+                    .glassButton()
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Latest messages")
+                    .padding(12)
+                    .transition(.scale.combined(with: .opacity))
                 }
+            }
+            .animation(.snappy, value: atEnd)
+            // The keyboard covers the end of the chat: keep the latest message in view.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in pinnedForKeyboard = atEnd }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                if pinnedForKeyboard { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
         }
         .clusterScreen()
@@ -263,11 +300,15 @@ struct ConversationView: View {
     }
 
     private func loadEarlier() async {
-        guard let oldest = messages.first else { return }
+        guard let oldest = messages.first, !loadingEarlier else { return }
+        loadingEarlier = true
+        defer { loadingEarlier = false }
         let before = ClusterDate.string(oldest.createdAt).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         if let thread = try? await model.client.get("/api/chat/conversations/\(conversationId)/messages?before=\(before)", as: ChatThread.self) {
             more = thread.more
             merge(thread.messages)
+            // Stay on the message you were reading instead of jumping.
+            keepInView = oldest.id
         }
     }
 
@@ -414,11 +455,16 @@ private struct MessageBubble: View {
 
     private var bubbleColor: Color { message.isNote ? Color.orange.opacity(0.22) : mine ? Color.clusterAccent : Color(.secondarySystemGroupedBackground) }
 
+    /// Important, studio-only, decision and pinned: small marks beside the
+    /// name and time, not a line each.
     @ViewBuilder private var marks: some View {
-        if message.isNote { Label("Only the studio", systemImage: "lock.fill").font(.cCaption).foregroundStyle(.orange) }
-        if message.decided != nil { Label("Decision", systemImage: "checkmark.seal.fill").font(.cCaption).foregroundStyle(.secondary) }
-        if message.pinned == true { Label("Pinned", systemImage: "pin.fill").font(.cCaption).foregroundStyle(.secondary) }
+        if message.important { Label("Important", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+        if message.isNote { Label("Only the studio", systemImage: "lock.fill").foregroundStyle(.orange) }
+        if message.decided != nil { Label("Decision", systemImage: "checkmark.seal.fill").labelStyle(.iconOnly).foregroundStyle(.green) }
+        if message.pinned == true { Label("Pinned", systemImage: "pin.fill").labelStyle(.iconOnly).foregroundStyle(.secondary) }
     }
+
+    private var hasMarks: Bool { message.important || message.isNote || message.decided != nil || message.pinned == true }
 
     @ViewBuilder private var extras: some View {
         if let poll = message.poll { PollView(poll: poll, vote: vote, close: mine ? closePoll : nil) }
@@ -438,41 +484,44 @@ private struct MessageBubble: View {
                 if first { Avatar(name: message.author.name, url: message.author.avatarUrl, size: 30) } else { Color.clear.frame(width: 30, height: 1) }
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                if first {
+                if first || hasMarks {
                     HStack(spacing: 6) {
-                        if !mine && group { Text(message.author.name).font(.cCaption).foregroundStyle(.secondary) }
-                        Text(Format.time(message.createdAt)).font(.cCaption).foregroundStyle(.tertiary)
+                        if first && !mine && group { Text(message.author.name).font(.cFootnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1) }
+                        if first { Text(Format.time(message.createdAt)).font(.cFootnote).foregroundStyle(.tertiary) }
+                        marks
                     }
+                    .font(.cFootnote)
+                    .padding(.horizontal, 4)
                 }
-                if message.important {
-                    Label("Important", systemImage: "exclamationmark.triangle.fill").font(.cCaption).foregroundStyle(.orange)
-                }
-                marks
                 if let quote = message.replyTo {
                     Button { jump(quote.id) } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "arrowshape.turn.up.left.fill").font(.system(size: 9))
-                            Text(quote.author).font(.cCaption).bold()
-                            Text(quote.deleted ? "Deleted message" : quote.body).font(.cCaption).lineLimit(1)
+                            Image(systemName: "arrowshape.turn.up.left.fill").font(.caption)
+                            Text(quote.author).font(.cFootnote.weight(.semibold))
+                            Text(quote.deleted ? "Deleted message" : quote.body).font(.cFootnote).lineLimit(1)
                         }
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
                         .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Reply to \(quote.author). Shows the message.")
                 }
                 if message.deleted {
-                    Text("Message deleted").font(.cCallout).italic().foregroundStyle(.secondary)
+                    Text("Message deleted").font(.cBody).italic().foregroundStyle(.secondary)
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.secondary.opacity(0.3)))
                 } else if !message.body.isEmpty {
+                    // The same size as what you type, so text doesn't shrink when it's sent.
                     Text(MessageDetectors.text(message.body))
                         .environment(\.openURL, OpenURLAction { url in
                             guard let item = MessageDetectors.item(from: url) else { return .systemAction }
                             detail = item
                             return .handled
                         })
-                        .font(.cCallout)
+                        .font(.cBody)
                         .foregroundStyle(mine && !message.isNote ? Color.black : Color.primary)
                         .tint(mine && !message.isNote ? Color.black : Color.clusterAccent)
                         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -480,33 +529,39 @@ private struct MessageBubble: View {
                         .overlay {
                             if message.important { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.orange, lineWidth: 1.5) }
                         }
-                        .contextMenu { menu }
                 }
                 if !message.attachments.isEmpty {
                     MediaStrip(attachments: message.attachments, alignment: mine ? .trailing : .leading, open: open)
-                        .contextMenu { menu }
                 }
                 extras
                 ForEach(message.objects, id: \.key) { object in
                     ObjectCard(object: object)
                 }
                 if !message.reactions.isEmpty {
-                    HStack(spacing: 4) {
+                    FlowRow(spacing: 4, alignment: mine ? .trailing : .leading) {
                         ForEach(message.reactions, id: \.emoji) { reaction in
                             Button { react(reaction.emoji) } label: {
-                                Text("\(reaction.emoji) \(reaction.count)").font(.cCaption)
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                Text("\(reaction.emoji) \(reaction.count)").font(.cFootnote).monospacedDigit()
+                                    .padding(.horizontal, 9)
+                                    .frame(minHeight: 30)
                                     .background(reaction.mine ? Color.clusterAccent.opacity(0.25) : Color(.tertiarySystemFill), in: Capsule())
+                                    .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(reaction.emoji), \(reaction.names.joined(separator: ", "))")
                         }
                     }
                 }
-                if message.editedAt != nil && !message.deleted { Text("Edited").font(.cCaption).foregroundStyle(.tertiary) }
-                if message.isWaiting { Label("Sends when you're back online", systemImage: "clock").font(.cCaption).foregroundStyle(.secondary) }
-                if let seenBy { Text(seenBy).font(.cCaption).foregroundStyle(.secondary) }
+                if message.isWaiting { Label("Sends when you're back online", systemImage: "clock").font(.cFootnote).foregroundStyle(.secondary) }
+                // Edited and seen share one quiet line under the message.
+                let footer = [message.editedAt != nil && !message.deleted ? "Edited" : nil, seenBy].compactMap { $0 }
+                if !footer.isEmpty {
+                    Text(footer.joined(separator: " · ")).font(.cFootnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                }
             }
+            // Every kind of message has the menu: text, pictures, polls and shared things.
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contextMenu { menu }
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
             .padding(mine ? .leading : .trailing, 44)
         }
@@ -535,8 +590,12 @@ private struct MessageBubble: View {
     @ViewBuilder
     private var menu: some View {
         if !basic {
-            Menu("React") {
-                ForEach(quickReactions, id: \.self) { emoji in Button(emoji) { react(emoji) } }
+            // The first reactions as a row at the top of the menu, one tap each.
+            ControlGroup {
+                ForEach(quickReactions.prefix(4), id: \.self) { emoji in Button(emoji) { react(emoji) } }
+            }
+            Menu("More reactions", systemImage: "face.smiling") {
+                ForEach(quickReactions.dropFirst(4), id: \.self) { emoji in Button(emoji) { react(emoji) } }
                 Button("Any emoji", systemImage: "face.smiling") { pickingEmoji = true }
             }
             Button("Reply", systemImage: "arrowshape.turn.up.left") { reply() }
@@ -704,25 +763,31 @@ private struct ChatComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let error { Text(error).font(.cCaption).foregroundStyle(.red).padding(.horizontal, 8) }
+            if let error { Text(error).font(.cFootnote).foregroundStyle(.red).padding(.horizontal, 8) }
             if outside && editing == nil {
+                // Short labels, so the two fit side by side on any phone.
                 Picker("Who sees it", selection: $note) {
-                    Text("Reply to them").tag(false)
-                    Label("Note for the studio", systemImage: "lock.fill").tag(true)
+                    Text("Reply").tag(false)
+                    Text("Studio note").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .accessibilityHint("A studio note is only seen by the studio")
             }
             if let target = editing ?? replying {
                 HStack(spacing: 8) {
                     Image(systemName: editing != nil ? "pencil" : "arrowshape.turn.up.left.fill").foregroundStyle(Color.clusterAccent)
-                    Text(editing != nil ? "Editing" : "Replying to \(target.author.name)").font(.cCaption).bold()
-                    Text(target.body).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    Button { if editing != nil { text = "" }; editing = nil; replying = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Cancel")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(editing != nil ? "Editing" : "Replying to \(target.author.name)").font(.cFootnote.weight(.semibold))
+                        Text(target.body).font(.cFootnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button { if editing != nil { text = "" }; editing = nil; replying = nil } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title3).frame(width: 44, height: 44)
+                    }
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Cancel")
                 }
-                .padding(.horizontal, 10)
+                .padding(.leading, 10)
             }
             if !files.isEmpty || !objects.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -735,9 +800,12 @@ private struct ChatComposer: View {
                                 }
                                 .frame(width: 56, height: 56)
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                Button { files.removeAll { $0.id == file.id } } label: { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)) }
-                                    .padding(2)
-                                    .accessibilityLabel("Remove \(file.name)")
+                                Button { files.removeAll { $0.id == file.id } } label: {
+                                    Image(systemName: "xmark.circle.fill").font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
+                                        .frame(width: 34, height: 34, alignment: .topTrailing)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Remove \(file.name)")
                             }
                         }
                         ForEach(objects, id: \.key) { object in
@@ -757,7 +825,7 @@ private struct ChatComposer: View {
                     HStack(spacing: 6) {
                         ForEach(suggestions) { person in
                             Button { text.removeLast((mention ?? "").count); text += person.username + " " } label: {
-                                HStack(spacing: 6) { Avatar(name: person.name, url: person.avatarUrl, size: 20); Text(person.name).font(.cCaption) }
+                                HStack(spacing: 6) { Avatar(name: person.name, url: person.avatarUrl, size: 22); Text(person.name).font(.cFootnote) }
                             }
                             .glassButton()
                             .controlSize(.small)
@@ -783,7 +851,7 @@ private struct ChatComposer: View {
                             if !outside { Toggle(isOn: $important) { Label("Important", systemImage: "exclamationmark.triangle") } }
                         } label: {
                             Image(systemName: important ? "exclamationmark.triangle.fill" : "plus")
-                                .font(.system(size: 17, weight: .bold))
+                                .font(.body.weight(.bold))
                                 .foregroundStyle(important ? Color.orange : Color.primary)
                                 .frame(width: 30, height: 30)
                         }
@@ -800,9 +868,10 @@ private struct ChatComposer: View {
                         .clusterGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true)
                         .onChange(of: text) { _, value in pingTyping(value) }
                     Button { submit() } label: {
-                        Image(systemName: busy ? "ellipsis" : editing != nil ? "checkmark" : "arrow.up")
-                            .font(.system(size: 17, weight: .bold))
-                            .frame(width: 30, height: 30)
+                        Group {
+                            if busy { ProgressView() } else { Image(systemName: editing != nil ? "checkmark" : "arrow.up").font(.body.weight(.bold)) }
+                        }
+                        .frame(width: 30, height: 30)
                     }
                     .glassButton(prominent: true)
                     .buttonBorderShape(.circle)

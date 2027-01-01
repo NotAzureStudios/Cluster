@@ -139,15 +139,18 @@ struct TicketDetailView: View {
     var body: some View {
         Loader(load: { try await model.client.get("/api/studio/tickets/\(ticketId)", as: TicketDetail.self) }) { ticket, reload in
             extras(ticket, reload) {
-            ScrollView { thread(ticket).padding() }
-                .defaultScrollAnchor(.bottom)
-                // The ticket stays at the top while its thread scrolls, like a conversation.
-                .safeAreaInset(edge: .top, spacing: 0) {
+            // The ticket's details scroll away with the thread, so the replies get the
+            // screen once the keyboard is up.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
                     header(ticket, reload: reload)
-                        .padding(.horizontal)
-                        .padding(.vertical, 10)
-                        .background(.bar)
+                    Divider()
+                    thread(ticket)
                 }
+                .padding()
+            }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom) { composer(ticket, reload) }
                 .onChange(of: model.ticketsChanged) { Task { await reload() } }
                 .sheet(isPresented: $addingCard) {
@@ -181,7 +184,7 @@ struct TicketDetailView: View {
                 Button(what == .delete ? "Delete" : what == .newLink ? "New link" : what == .email || what == .sender ? "Block" : "Change", role: what == .delete ? .destructive : nil) { run(what, ticket, reload) }
             }
             .overlay(alignment: .top) {
-                if let copied { Label(copied, systemImage: "doc.on.doc").font(.cFootnote).padding(.horizontal, 14).padding(.vertical, 9).background(.regularMaterial, in: Capsule()).padding(.top, 8).transition(.opacity) }
+                if let copied { Label(copied, systemImage: "doc.on.doc").font(.cFootnote).padding(.horizontal, 14).padding(.vertical, 9).clusterGlass(in: Capsule()).padding(.top, 8).transition(.opacity) }
             }
     }
 
@@ -289,11 +292,12 @@ struct TicketDetailView: View {
     private func composer(_ ticket: TicketDetail, _ reload: @escaping () async -> Void) -> some View {
         VStack(spacing: 0) {
             Picker("Who sees it", selection: $note) {
-                Text("Reply to them").tag(false)
-                Label("Note for the studio", systemImage: "lock.fill").tag(true)
+                Text("Reply").tag(false)
+                Text("Studio note").tag(true)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 12)
+            .accessibilityHint("A studio note is only seen by the studio")
             Composer(placeholder: note ? "Note" : "Reply", repliesFor: note ? nil : ticket.conversationId) { text in
                 try await model.client.call("POST", "/api/studio/tickets/\(ticketId)/messages", ["body": text, "note": note])
                 await reload()
@@ -318,16 +322,18 @@ struct TicketDetailView: View {
                     })) {
                         ForEach(ticket.statuses ?? []) { Text($0.label).tag($0.id) }
                     }
-                } label: { Pill(text: ticket.statusLabel ?? ticket.status) }
+                } label: { MenuChip(text: ticket.statusLabel ?? ticket.status) }
+                .accessibilityLabel("Status, \(ticket.statusLabel ?? ticket.status)")
                 Menu {
                     Picker("Priority", selection: Binding(get: { ticket.priority ?? "normal" }, set: { value in update(["priority": value], reload) })) {
                         ForEach(TicketPriority.allCases) { Text($0.label).tag($0.rawValue) }
                     }
-                } label: { Pill(text: TicketPriority(rawValue: ticket.priority ?? "normal")?.label ?? "Normal", color: Priority.color(ticket.priority == "normal" ? nil : ticket.priority)) }
+                } label: { MenuChip(text: TicketPriority(rawValue: ticket.priority ?? "normal")?.label ?? "Normal", color: Priority.color(ticket.priority == "normal" ? nil : ticket.priority)) }
+                .accessibilityLabel("Priority")
                 Button(mine ? "Let go" : ticket.assigneeUserId == nil ? "Claim" : "Take over") {
                     update(["assigneeUserId": mine ? NSNull() : (model.user?.id ?? "") as Any], reload)
                 }
-                .font(.cCaption)
+                .font(.cFootnote.weight(.semibold))
                 .glassButton()
                 .controlSize(.small)
                 Spacer(minLength: 0)
@@ -337,7 +343,7 @@ struct TicketDetailView: View {
                 }
                 Menu {
                     moreMenu(ticket, reload)
-                } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)) }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44) }
                     .accessibilityLabel("More")
             }
             if let holder = ticket.holder, !mine { Text("With \(holder)").font(.cCaption).foregroundStyle(.secondary) }
@@ -346,14 +352,16 @@ struct TicketDetailView: View {
 
     /// A bug or idea that waits before players see it.
     private func held(_ ticket: TicketDetail, reload: @escaping () async -> Void) -> some View {
-        HStack(spacing: 8) {
-            Label(ticket.heldReason?.nonEmpty ?? "Waiting for you", systemImage: "eye.slash").font(.cFootnote).foregroundStyle(.orange).lineLimit(2)
-            Spacer(minLength: 4)
-            Button("Keep private") { update(["visibility": "private"], reload) }.glassButton()
-            Button("Show it") { if ticket.publicTitle?.nonEmpty == nil { publishing = true } else { update(["visibility": "public"], reload) } }.glassButton(prominent: true)
+        // The reason on its own line, then the two choices, so neither is squeezed.
+        VStack(alignment: .leading, spacing: 8) {
+            Label(ticket.heldReason?.nonEmpty ?? "Waiting for you", systemImage: "eye.slash").font(.cFootnote).foregroundStyle(.orange)
+            HStack(spacing: 8) {
+                Button("Keep private") { update(["visibility": "private"], reload) }.glassButton()
+                Button("Show it") { if ticket.publicTitle?.nonEmpty == nil { publishing = true } else { update(["visibility": "public"], reload) } }.glassButton(prominent: true)
+            }
+            .font(.cFootnote.weight(.semibold))
+            .controlSize(.small)
         }
-        .font(.cCaption)
-        .controlSize(.small)
     }
 
     private func update(_ body: [String: Any], _ reload: @escaping () async -> Void) {
@@ -474,19 +482,26 @@ private struct TicketBubble: View {
     var note = false
 
     var body: some View {
-        VStack(alignment: fromStudio ? .trailing : .leading, spacing: 3) {
-            Text("\(author) · \(Format.relative(date))\(note ? " · Only the studio" : "")").font(.cCaption).foregroundStyle(note ? Color.orange : Color.secondary)
+        // The same shape, size and spacing as a chat message.
+        VStack(alignment: fromStudio ? .trailing : .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(author).font(.cFootnote.weight(.semibold)).lineLimit(1)
+                Text(Format.relative(date)).font(.cFootnote).foregroundStyle(.tertiary)
+                if note { Label("Only the studio", systemImage: "lock.fill").font(.cFootnote).foregroundStyle(.orange) }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
             if !text.isEmpty {
                 Text(Format.markdown(text))
-                    .font(.cCallout)
-                    .padding(10)
+                    .font(.cBody)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                     .foregroundStyle(fromStudio && !note ? Color.black : Color.primary)
-                    .background(note ? Color.orange.opacity(0.22) : fromStudio ? Color.clusterAccent : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(note ? Color.orange.opacity(0.22) : fromStudio ? Color.clusterAccent : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .textSelection(.enabled)
             }
         }
         .frame(maxWidth: .infinity, alignment: fromStudio ? .trailing : .leading)
-        .padding(fromStudio ? .leading : .trailing, 40)
+        .padding(fromStudio ? .leading : .trailing, 44)
     }
 }
 
@@ -497,18 +512,21 @@ struct MediaStrip: View {
     var alignment: HorizontalAlignment = .leading
     let open: (MediaAttachment) -> Void
 
+    /// One big, or a grid of tiles that fits the bubble's width.
+    private var tile: CGFloat { attachments.count == 1 ? 220 : attachments.count == 2 ? 124 : 82 }
+
     var body: some View {
-        HStack(spacing: 6) {
+        FlowRow(spacing: 4, alignment: alignment == .trailing ? .trailing : .leading) {
             ForEach(attachments) { attachment in
                 Button { open(attachment) } label: {
                     ZStack {
                         if attachment.isVideo {
                             Rectangle().fill(Color.black.opacity(0.8))
-                            Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(.white)
+                            Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
                         } else if !attachment.isPicture {
                             Rectangle().fill(Color(.tertiarySystemFill))
                             VStack(spacing: 6) {
-                                Image(systemName: "doc.fill").font(.system(size: 22)).foregroundStyle(Color.clusterAccent)
+                                Image(systemName: "doc.fill").font(.title2).foregroundStyle(Color.clusterAccent)
                                 Text(attachment.name).font(.cCaption).lineLimit(2).multilineTextAlignment(.center)
                             }
                             .padding(8)
@@ -518,13 +536,14 @@ struct MediaStrip: View {
                             } placeholder: { Rectangle().fill(Color(.tertiarySystemFill)) }
                         }
                     }
-                    .frame(width: attachments.count == 1 ? 220 : 110, height: attachments.count == 1 ? 160 : 110)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: tile, height: attachments.count == 1 ? 160 : tile)
+                    .clipShape(RoundedRectangle(cornerRadius: attachments.count > 2 ? 10 : 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(attachment.isVideo ? "Video" : attachment.isPicture ? "Picture" : "File") \(attachment.name)")
             }
         }
+        .frame(maxWidth: 260)
         .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
     }
 }
