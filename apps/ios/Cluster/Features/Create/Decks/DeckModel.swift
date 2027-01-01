@@ -66,8 +66,10 @@ final class DeckModel {
     var selected: String?
     private var revision = 0
     private var stored: DeckDocument?
-    private var past: [DeckDocument] = [], future: [DeckDocument] = []
-    private var dirtyDeck = false, dirtyTitle = false
+    private var past: [DeckDocument] = []
+    private var future: [DeckDocument] = []
+    private var dirtyDeck = false
+    private var dirtyTitle = false
     private var saving = false
     private var timer: Task<Void, Never>?
 

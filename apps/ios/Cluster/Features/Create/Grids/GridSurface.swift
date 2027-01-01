@@ -27,7 +27,7 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIGestureRecogni
     private lazy var drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
     private lazy var menu = UIEditMenuInteraction(delegate: self)
     private enum Drag { case topLeft, bottomRight, fill, column(Int, CGFloat) }
-    private var dragging: Drag?
+    private var holding: Drag?
     private var waiting: DispatchWorkItem?
     fileprivate var fillTarget: GridRect?
     fileprivate var resizing: (col: Int, width: CGFloat)?
@@ -188,29 +188,29 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIGestureRecogni
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === drag else { return super.gestureRecognizerShouldBegin(gesture) }
         let move = drag.translation(in: canvas), end = at(drag), point = CGPoint(x: end.x - move.x, y: end.y - move.y)
-        dragging = nil
+        holding = nil
         guard model.typing == nil else { return false }
         let box = place(model.selection)
         func near(_ x: CGFloat, _ y: CGFloat) -> Bool { abs(point.x - x) < 24 && abs(point.y - y) < 24 }
         if point.y < Self.headHeight + 4, model.canEdit, case .column(let col) = hit(CGPoint(x: max(Self.headWidth, point.x - 14), y: 1)), abs(place(GridRect(r1: 0, c1: col, r2: 0, c2: col)).maxX - point.x) < 16 {
-            dragging = .column(col, columns[col + 1] - columns[col])
-        } else if near(box.maxX, box.maxY) { dragging = .bottomRight }
-        else if near(box.minX, box.minY) { dragging = .topLeft }
-        else if model.canEdit, near(box.midX, box.maxY) { dragging = .fill }
-        return dragging != nil
+            holding = .column(col, columns[col + 1] - columns[col])
+        } else if near(box.maxX, box.maxY) { holding = .bottomRight }
+        else if near(box.minX, box.minY) { holding = .topLeft }
+        else if model.canEdit, near(box.midX, box.maxY) { holding = .fill }
+        return holding != nil
     }
 
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
-        guard let dragging else { return }
+        guard let held = holding else { return }
         let box = model.selection, ended = gesture.state == .ended
-        if gesture.state == .cancelled || gesture.state == .failed { fillTarget = nil; resizing = nil; self.dragging = nil; canvas.setNeedsDisplay(); return }
-        if case .column(let col, let width) = dragging {
+        if gesture.state == .cancelled || gesture.state == .failed { fillTarget = nil; resizing = nil; self.holding = nil; canvas.setNeedsDisplay(); return }
+        if case .column(let col, let width) = held {
             let next = max(24, width + gesture.translation(in: canvas).x)
             resizing = ended ? nil : (col, next)
             if ended { model.resize("col", col, Double(next / magnification)) }
             canvas.setNeedsDisplay()
         } else if case .cell(let point) = hit(CGPoint(x: max(Self.headWidth, at(gesture).x), y: max(Self.headHeight, at(gesture).y))) {
-            switch dragging {
+            switch held {
             case .bottomRight: model.extend(from: GridPoint(row: min(box.r1, point.row), col: min(box.c1, point.col)), to: point)
             case .topLeft: model.extend(from: GridPoint(row: min(box.r2, point.row), col: min(box.c2, point.col)), to: GridPoint(row: box.r2, col: box.c2))
             case .fill:
@@ -221,7 +221,7 @@ final class GridScrollView: UIScrollView, UIScrollViewDelegate, UIGestureRecogni
             }
             scrollWhileDragging(at(gesture))
         }
-        if ended { self.dragging = nil }
+        if ended { self.holding = nil }
     }
     private func scrollWhileDragging(_ point: CGPoint) {
         var offset = contentOffset
