@@ -14,7 +14,6 @@ struct SearchView: View {
 
     var body: some View {
         List {
-            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
             if query.trimmingCharacters(in: .whitespaces).count < 2 {
                 EmptyNote(text: "Projects, tasks, people, files, packets and more")
             } else if results.isEmpty && !searching {
@@ -34,11 +33,14 @@ struct SearchView: View {
         }
         .clusterScreen()
         .overlay { if searching && results.isEmpty { ProgressView() } }
+        // A newer search keeps the old results up, with a spinner in the bar.
+        .toolbar { if searching && !results.isEmpty { ToolbarItem(placement: .topBarTrailing) { ProgressView() } } }
         .searchable(text: $query, isPresented: $presented, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Cluster")
         .autocorrectionDisabled()
         .task(id: query) { await search() }
         .onAppear { if let asked = model.pendingSearch { model.pendingSearch = nil; query = asked } }
         .onChange(of: model.pendingSearch) { _, asked in if let asked { model.pendingSearch = nil; query = asked; presented = true } }
+        .errorNotice($error)
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
     }

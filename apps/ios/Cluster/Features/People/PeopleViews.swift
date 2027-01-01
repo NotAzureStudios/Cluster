@@ -29,9 +29,11 @@ struct PeopleView: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Search people")
         }
+        // Outside the loader, so the field is there from the start.
+        .searchable(text: $query, prompt: "Search people")
         .navigationTitle("People")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

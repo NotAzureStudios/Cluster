@@ -211,8 +211,6 @@ struct SourceReviewView: View {
                     } else {
                         Pill(text: review.status.capitalized, color: .secondary)
                     }
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-                    if let info { Text(info).font(.cFootnote).foregroundStyle(.secondary) }
                 }
                 if let summary = review.changeSummary {
                     Section {
@@ -277,6 +275,8 @@ struct SourceReviewView: View {
                 Button("Merge") { Task { await merge(reload) } }
             }
         }
+        .errorNotice($error)
+        .infoNotice($info)
         .navigationTitle("Code review")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -40,7 +40,6 @@ struct BoardView: View {
                     }
                 }
                 List {
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                     let cards = current?.openCards ?? []
                     if cards.isEmpty { EmptyNote(text: "No cards in \(current?.title ?? "this list")") }
                     ForEach(cards) { card in
@@ -76,6 +75,7 @@ struct BoardView: View {
                 Button("Cancel", role: .cancel) { newTitle = "" }
             }
         }
+        .errorNotice($error)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
     }

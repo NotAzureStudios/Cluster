@@ -50,10 +50,10 @@ struct LibraryFolderView: View {
     @State private var searchingCamera = false
 
     var body: some View {
-        Loader(load: load) { results, reload in
+        // A search loads again in place, dimming the old results until it's back.
+        Loader(key: reloadToken, load: load) { results, reload in
             let items = results.items
             List {
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 if let picture { Section { LibraryPictureRow(picture: picture) { search(with: nil) } } }
                 if folderId == nil, query.isEmpty, picture == nil {
                     Section {
@@ -83,10 +83,6 @@ struct LibraryFolderView: View {
                 if !files.isEmpty { Section { fileRows(files) } }
                 if !results.alike.isEmpty { Section("Pictures that show this") { fileRows(results.alike) } }
             }
-            .searchable(text: $query, prompt: "Search the Library")
-            .onSubmit(of: .search) { reloadToken += 1 }
-            .onChange(of: query) { _, value in if value.isEmpty { reloadToken += 1 } }
-            .task(id: reloadToken) { if reloadToken > 0 { await reload() } }
             .task {
                 facets = try? await model.client.get("/api/library/media-facets", as: MediaFacets.self)
                 guard folderId == nil else { return }
@@ -111,6 +107,11 @@ struct LibraryFolderView: View {
                 .ignoresSafeArea()
             }
         }
+        // Outside the loader, so the field is there from the start.
+        .searchable(text: $query, prompt: "Search the Library")
+        .onSubmit(of: .search) { reloadToken += 1 }
+        .onChange(of: query) { _, value in if value.isEmpty { reloadToken += 1 } }
+        .errorNotice($error)
         .navigationTitle(title)
         .modifier(LibraryPicturePicking(showingPhotos: $searchingPhotos, showingCamera: $searchingCamera) { picked in
             if let picked { search(with: picked) } else { error = "That picture couldn't be read." }

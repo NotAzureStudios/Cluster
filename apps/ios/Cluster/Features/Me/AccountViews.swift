@@ -19,8 +19,18 @@ struct AccountSnapshot: Decodable {
         let status: String?
         let statusMessage: String?
     }
-    let preferences: [String: AnyCodable]
+    var preferences: [String: AnyCodable]
     let user: Account
+
+    /// A change shown straight away, before the server answers. Objects
+    /// merge, as they do on the server.
+    mutating func apply(_ key: String, _ value: Any) {
+        if let changes = value as? [String: Any] {
+            preferences[key] = AnyCodable(nested(key).merging(changes) { _, new in new })
+        } else {
+            preferences[key] = AnyCodable(value)
+        }
+    }
 
     func flag(_ key: String, default value: Bool = true) -> Bool { preferences[key]?.value as? Bool ?? value }
     func text(_ key: String, default value: String) -> String { preferences[key]?.value as? String ?? value }
@@ -294,6 +304,8 @@ struct NotificationSettingsView: View {
     }
 
     private func set(_ key: String, _ value: Any) {
+        // Shown at once; a failed save puts the saved value back.
+        snapshot?.apply(key, value)
         Task {
             do { try await savePreferences(model, [key: value]); error = nil } catch { self.error = error.localizedDescription }
             await load()

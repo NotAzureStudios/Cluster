@@ -20,7 +20,6 @@ struct CardDetailView: View {
                 Section {
                     Text(card.title).font(.cTitle)
                     if let board = snapshot.boardName { Text(board).font(.cCaption).foregroundStyle(.secondary) }
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
                 Section {
                     Picker(selection: Binding(get: { card.listId }, set: { target in
@@ -109,6 +108,7 @@ struct CardDetailView: View {
                 CardEditor(card: card) { await reload() }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Card")
         .navigationBarTitleDisplayMode(.inline)
     }

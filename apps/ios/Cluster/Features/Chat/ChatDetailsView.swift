@@ -279,7 +279,6 @@ private struct ChatFilesView: View {
 
     var body: some View {
         List {
-            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
             ForEach(files) { file in
                 Button { open(file) } label: {
                     HStack(spacing: 12) {
@@ -297,6 +296,7 @@ private struct ChatFilesView: View {
                 .contextMenu { Button("Show in chat", systemImage: "bubble.left") { jump(file.messageId) } }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Files")
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($preview)
@@ -334,7 +334,6 @@ private struct ScheduledMessagesView: View {
 
     var body: some View {
         List {
-            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
             if messages.isEmpty { EmptyNote(text: "Nothing waiting") }
             ForEach(messages) { message in
                 VStack(alignment: .leading, spacing: 3) {
@@ -352,6 +351,7 @@ private struct ScheduledMessagesView: View {
                 }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Waiting to send")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $moving) { message in
@@ -408,7 +408,6 @@ private struct ChatSetupView: View {
 
     var body: some View {
         Form {
-            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
             if details.space?.kind == "project" {
                 Section("Updates from the project") {
                     ForEach(Self.updates, id: \.0) { key, label in
@@ -434,6 +433,7 @@ private struct ChatSetupView: View {
             } footer: { Text("Everyone here is told when this changes.") }
             if isAdmin && ["group", "space"].contains(details.kind) { discord }
         }
+        .errorNotice($error)
         .navigationTitle("Set up")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if let set = details.checkIn { checkIn = set } }
@@ -561,7 +561,7 @@ struct CatchUpView: View {
 
     var body: some View {
         NavigationStack {
-            Loader(load: load) { value, _ in
+            Loader(key: days, load: load) { value, _ in
                 List {
                     Section {
                         Picker("Since", selection: $days) {
@@ -599,7 +599,6 @@ struct CatchUpView: View {
                     }
                 }
             }
-            .id(days)
             .listSectionSpacing(.compact)
             .navigationTitle("Catch up")
             .navigationBarTitleDisplayMode(.inline)

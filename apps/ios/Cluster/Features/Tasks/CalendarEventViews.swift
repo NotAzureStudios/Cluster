@@ -66,7 +66,6 @@ struct CalendarEventView: View {
                         Text(Self.when(event, at: occurrence)).font(.cFootnote).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
                 Section {
                     if event.repeats { Label("Repeats", systemImage: "repeat") }
@@ -161,6 +160,7 @@ struct CalendarEventView: View {
                 Text("The other dates stay as they are.")
             }
         }
+        .errorNotice($error)
         .navigationTitle("Event")
         .navigationBarTitleDisplayMode(.inline)
         .task {

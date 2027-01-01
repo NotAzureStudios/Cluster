@@ -223,7 +223,7 @@ struct StudioTrendsView: View {
     @State private var studioHours = false
 
     var body: some View {
-        Loader(load: load) { loaded, _ in
+        Loader(key: "\(days)-\(studioHours)", load: load) { loaded, _ in
             List {
                 Section {
                     Picker("Period", selection: $days) {
@@ -281,7 +281,6 @@ struct StudioTrendsView: View {
                 }
             }
         }
-        .id("\(days)-\(studioHours)")
         .navigationTitle("Trends")
         .navigationBarTitleDisplayMode(.inline)
     }

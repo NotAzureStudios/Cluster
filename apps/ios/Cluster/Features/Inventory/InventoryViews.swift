@@ -102,7 +102,6 @@ struct InventoryView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowSeparator(.hidden)
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section("Checked out to you") {
                     if data.mine.isEmpty { EmptyNote(text: "Nothing checked out to you") }
                     ForEach(data.mine) { allocation in
@@ -153,6 +152,7 @@ struct InventoryView: View {
                 Button("Show key") { if let key = revealing { Task { await reveal(key) } } }
             } message: { Text(revealing.map { "To show the key for \($0.pool.title)." } ?? "") }
         }
+        .errorNotice($error)
         .navigationTitle("Inventory")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $scanning) { ScanView() }
@@ -500,7 +500,6 @@ struct InventoryApprovalsView: View {
     var body: some View {
         Loader(load: load) { data, reload in
             List {
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 if data.requests.isEmpty { EmptyNote(text: "Nothing waiting") }
                 ForEach(data.requests) { request in
                     VStack(alignment: .leading, spacing: 6) {
@@ -531,6 +530,7 @@ struct InventoryApprovalsView: View {
                 }
             } message: { Text("Your reason is kept with the record.") }
         }
+        .errorNotice($error)
         .navigationTitle("Approvals")
         .navigationBarTitleDisplayMode(.inline)
     }

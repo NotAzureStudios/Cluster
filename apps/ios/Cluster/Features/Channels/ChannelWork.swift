@@ -36,7 +36,7 @@ struct ChannelCommentsView: View {
     @State private var error: String?
 
     var body: some View {
-        Loader(load: { try await model.client.get("/api/youtube/channels/\(channelId)/comments?view=\(view)", as: CommentFeed.self) }) { feed, reload in
+        Loader(key: view, load: { try await model.client.get("/api/youtube/channels/\(channelId)/comments?view=\(view)", as: CommentFeed.self) }) { feed, reload in
             List {
                 Section {
                     Picker("Show", selection: $view) {
@@ -46,7 +46,6 @@ struct ChannelCommentsView: View {
                         Text("Done").tag("done")
                     }
                     .pickerStyle(.menu)
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
                 Section {
                     if feed.comments.isEmpty { EmptyNote(text: view == "done" ? "Nothing marked done yet" : "No comments waiting") }
@@ -93,7 +92,7 @@ struct ChannelCommentsView: View {
                 Text("Viewers stop seeing it. Blocking hides this person's future comments too.")
             }
         }
-        .id(view)
+        .errorNotice($error)
         .navigationTitle("Comments")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -501,7 +500,6 @@ struct ChannelPlanView: View {
                         }), displayedComponents: .date)
                         .disabled(!editable)
                         RouteLink(value: Route.project(id: projectId, name: name)) { Label("Open project", systemImage: "folder") }
-                        if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                     }
                     Section("Steps") {
                         ForEach(plan.timeline.steps) { step in
@@ -551,6 +549,7 @@ struct ChannelPlanView: View {
                 ContentUnavailableView("Not planned", systemImage: "calendar.badge.exclamationmark", description: Text("This project isn't planned for a channel."))
             }
         }
+        .errorNotice($error)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -660,7 +659,6 @@ struct SponsorView: View {
             let canManage = list.canManage == true
             if let sponsor = list.sponsors.first(where: { $0.id == sponsorId }) {
                 List {
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                     if sponsor.website != nil || sponsor.notes != nil {
                         Section {
                             if let site = sponsor.website, let url = URL(string: site) { Link(destination: url) { Label(site, systemImage: "link") } }
@@ -721,6 +719,7 @@ struct SponsorView: View {
                 ContentUnavailableView("Sponsor not found", systemImage: "questionmark.circle")
             }
         }
+        .errorNotice($error)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
     }

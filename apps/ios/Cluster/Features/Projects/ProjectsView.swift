@@ -10,7 +10,7 @@ struct ProjectsView: View {
     var body: some View {
         SplitStack(path: $path, nothing: "No project open", symbol: "folder") {
             // Channels loads with the projects: a separate task could be cancelled while the tab settles.
-            Loader(load: {
+            Loader(key: version, load: {
                 async let channels = try? model.client.get("/api/youtube/overview", as: ChannelOverview.self)
                 let projects = try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true }
                 let overview = await channels
@@ -48,7 +48,6 @@ struct ProjectsView: View {
                 }
                 .searchable(text: $query, prompt: "Search projects")
             }
-            .id(version)
             .navigationTitle("Projects")
             .toolbar {
                 if model.user?.isAdmin == true {
