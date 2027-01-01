@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  GRID_DEFAULT_COL_WIDTH, GRID_DEFAULT_ROW_HEIGHT, GRID_FUNCTION_HELP, GRID_MAX_COLS, GRID_MAX_ROWS, GridCalculator, formatGridValue, gridAddress, gridCellKey,
-  gridColumnName, gridFormulaReferences, gridRangeLabel, gridSheetToDelimited, gridUsedBounds, gridValueAlignment, isGridError, newGridSheetId, offsetGridFormula,
-  parseDelimitedText, parseGridAddress, parseGridCellKey, parseGridInput, uniqueGridSheetName,
-  type GridCellPatch, type GridCellStyle, type GridDocument, type GridNumberFormat, type GridOp, type GridSheet, type GridStylePatch,
+  GRID_DEFAULT_COL_WIDTH, GRID_DEFAULT_ROW_HEIGHT, GRID_FUNCTION_HELP, GRID_MAX_COLS, GRID_MAX_ROWS, GridCalculator, clearGridCells, copyGridCells, fillGridCells, finishGridInput, formatGridValue, gridAddress, gridCellKey, gridCellOps,
+  gridColumnName, gridFormulaReferences, gridRangeLabel, gridSheetToDelimited, gridTotalFormula, gridUsedBounds, gridValueAlignment, isGridError, newGridSheetId, 
+  parseDelimitedText, parseGridAddress, parseGridCellKey, pasteGridCells, sortGridRows, uniqueGridSheetName,
+  type GridCellPatch, type GridCellStyle, type GridClip, type GridDocument, type GridNumberFormat, type GridOp, type GridSheet, type GridStylePatch,
 } from "@cluster/shared";
 import { api } from "../../core/api";
 import { downloadTextFile } from "../../core/storage";
@@ -19,7 +19,7 @@ import type { ClusterActionMenuItem } from "../../components/ClusterContextActio
 import { collaborationColor } from "../collaboration";
 import { usePalettes } from "../palettes/palette-store";
 import { ShareButton } from "../sharing/ShareDialog";
-import { chunkCells, useGridSync } from "./grid-sync";
+import { useGridSync } from "./grid-sync";
 import "../notes/notes.css";
 import "./grids.css";
 
@@ -36,7 +36,6 @@ type Point = { row: number; col: number };
 type Selection = { anchor: Point; focus: Point };
 type Rect = { r1: number; c1: number; r2: number; c2: number };
 type Editing = { row: number; col: number; text: string; from: "cell" | "bar"; mode: "enter" | "edit" };
-type Clip = { text: string; sheet: string; rect: Rect; cells: Record<string, { v?: string; s?: GridCellStyle }>; cut: boolean };
 
 const rectOf = (selection: Selection): Rect => ({
   r1: Math.min(selection.anchor.row, selection.focus.row), c1: Math.min(selection.anchor.col, selection.focus.col),
@@ -108,7 +107,7 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
   const root = useRef<HTMLElement | null>(null);
   const editor = useRef<HTMLTextAreaElement | null>(null);
   const bar = useRef<HTMLInputElement | null>(null);
-  const clip = useRef<Clip | null>(null);
+  const clip = useRef<GridClip | null>(null);
   const drag = useRef<null | { kind: "cells" | "rows" | "cols" | "fill" | "point" | "resize-col" | "resize-row"; index?: number; start?: number; origin?: number; pointStart?: number }>(null);
   const [fillTo, setFillTo] = useState<Rect | null>(null);
   const [resizePreview, setResizePreview] = useState<{ axis: "row" | "col"; index: number; size: number } | null>(null);
@@ -235,9 +234,7 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
     setEditing(null);
     const before = cellRaw(edit.row, edit.col);
     if (edit.text !== before) {
-      let text = edit.text;
-      // An unfinished formula gets its closing brackets.
-      if (text.startsWith("=")) { const open = (text.match(/\(/g) || []).length - (text.match(/\)/g) || []).length; if (open > 0 && open < 10) text += ")".repeat(open); }
+      const text = finishGridInput(edit.text);
       change([{ op: "cells", sheet: sheet.id, cells: { [gridCellKey(edit.row, edit.col)]: { v: text || null } } }]);
     }
     then?.();
@@ -266,35 +263,20 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
     const list = selectedCells();
     if (list.length > 200_000) { showToast({ tone: "warning", title: "That's too many cells to format at once", duration: 4000 }); return; }
     for (const [row, col] of list) cells[gridCellKey(row, col)] = { s: patch };
-    change(chunkCells(sheet.id, cells));
+    change(gridCellOps(sheet.id, cells));
   }
   const activeStyle = sheet?.cells[gridCellKey(active.row, active.col)]?.s;
   function toggle(name: "b" | "i" | "u" | "s" | "wrap") { styleSelection({ [name]: activeStyle?.[name] ? null : true }); }
   function clearSelection(what: "values" | "formats" | "all" = "values") {
     if (!sheet || !editable) return;
-    const cells: Record<string, GridCellPatch> = {};
-    for (const key of Object.keys(sheet.cells)) {
-      const [row, col] = parseGridCellKey(key)!;
-      if (row < rect.r1 || row > rect.r2 || col < rect.c1 || col > rect.c2) continue;
-      cells[key] = what === "values" ? { v: null } : what === "formats" ? { s: null } : { v: null, s: null };
-    }
-    if (Object.keys(cells).length) change(chunkCells(sheet.id, cells));
+    change(clearGridCells(sheet, rect, what));
   }
 
   // ----- Copy, cut and paste -----
   function copySelection(cut: boolean, event?: ClipboardEvent) {
     if (!sheet || !calc) return;
-    const target = { ...rect };
-    const used = gridUsedBounds(sheet);
-    target.r2 = Math.min(target.r2, Math.max(target.r1, used.rows - 1));
-    target.c2 = Math.min(target.c2, Math.max(target.c1, used.cols - 1));
-    const text = gridSheetToDelimited(calc, sheet.id, "\t", target);
-    const cells: Clip["cells"] = {};
-    for (let row = target.r1; row <= target.r2; row += 1) for (let col = target.c1; col <= target.c2; col += 1) {
-      const cell = sheet.cells[gridCellKey(row, col)];
-      if (cell) cells[`${row - target.r1}:${col - target.c1}`] = cell;
-    }
-    clip.current = { text, sheet: sheet.id, rect: target, cells, cut };
+    const copied = copyGridCells(calc, sheet, rect, cut), { text, rect: target } = copied;
+    clip.current = copied;
     const html = tableHtml(calc, sheet, target);
     if (event?.clipboardData) { event.clipboardData.setData("text/plain", text); event.clipboardData.setData("text/html", html); event.preventDefault(); }
     else void navigator.clipboard?.writeText(text).catch(() => undefined);
@@ -302,58 +284,11 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
   }
   function pasteText(text: string, html?: string) {
     if (!sheet || !editable) return;
-    const remembered = clip.current;
-    const ours = remembered && remembered.text.replace(/\r\n/g, "\n").trimEnd() === text.replace(/\r\n/g, "\n").trimEnd();
-    const cells: Record<string, GridCellPatch> = {};
-    const ops: GridOp[] = [];
-    if (ours && remembered) {
-      const height = remembered.rect.r2 - remembered.rect.r1 + 1, width = remembered.rect.c2 - remembered.rect.c1 + 1;
-      // One copied cell pasted over a bigger selection fills all of it.
-      const fillH = height === 1 && width === 1 ? rect.r2 - rect.r1 + 1 : height, fillW = height === 1 && width === 1 ? rect.c2 - rect.c1 + 1 : width;
-      if (remembered.cut) {
-        const source = doc?.sheets.find((entry) => entry.id === remembered.sheet);
-        if (source) {
-          const clear: Record<string, GridCellPatch> = {};
-          for (let row = remembered.rect.r1; row <= remembered.rect.r2; row += 1) for (let col = remembered.rect.c1; col <= remembered.rect.c2; col += 1) if (source.cells[gridCellKey(row, col)]) clear[gridCellKey(row, col)] = { v: null, s: null };
-          ops.push(...chunkCells(remembered.sheet, clear));
-        }
-      }
-      for (let row = 0; row < fillH; row += 1) for (let col = 0; col < fillW; col += 1) {
-        const at = { row: rect.r1 + row, col: rect.c1 + col };
-        if (at.row >= sheet.rows || at.col >= sheet.cols) continue;
-        const source = remembered.cells[`${row % height}:${col % width}`];
-        let value = source?.v ?? null;
-        if (value && value.startsWith("=") && !remembered.cut) value = `=${offsetGridFormula(value.slice(1), at.row - (remembered.rect.r1 + (row % height)), at.col - (remembered.rect.c1 + (col % width)))}`;
-        cells[gridCellKey(at.row, at.col)] = { v: value, s: source?.s ? { ...source.s, ...nullStyle(source.s) } : null };
-      }
-      if (remembered.cut) clip.current = null;
-    } else {
-      const table = html ? parseHtmlTable(html) : null;
-      const grid = table || parseDelimitedText(text, "\t");
-      if (!grid.length) return;
-      const single = grid.length === 1 && grid[0].length === 1;
-      const fillH = single ? rect.r2 - rect.r1 + 1 : grid.length, fillW = single ? rect.c2 - rect.c1 + 1 : Math.max(...grid.map((line) => line.length));
-      for (let row = 0; row < fillH; row += 1) for (let col = 0; col < fillW; col += 1) {
-        const at = { row: rect.r1 + row, col: rect.c1 + col };
-        if (at.row >= sheet.rows || at.col >= sheet.cols) continue;
-        const value = single ? grid[0][0] : grid[row]?.[col] ?? "";
-        cells[gridCellKey(at.row, at.col)] = { v: value === "" ? null : value };
-      }
-      const needRows = rect.r1 + fillH - sheet.rows, needCols = rect.c1 + fillW - sheet.cols;
-      if (needRows > 0) ops.push({ op: "insert", sheet: sheet.id, axis: "row", at: sheet.rows, count: Math.min(needRows, GRID_MAX_ROWS - sheet.rows) });
-      if (needCols > 0) ops.push({ op: "insert", sheet: sheet.id, axis: "col", at: sheet.cols, count: Math.min(needCols, GRID_MAX_COLS - sheet.cols) });
-      if (needRows > 0 || needCols > 0) {
-        for (let row = 0; row < fillH; row += 1) for (let col = 0; col < fillW; col += 1) {
-          const at = { row: rect.r1 + row, col: rect.c1 + col };
-          if (at.row < sheet.rows && at.col < sheet.cols) continue;
-          const value = grid[row]?.[col] ?? "";
-          if (value !== "") cells[gridCellKey(at.row, at.col)] = { v: value };
-        }
-      }
-      if (!single) select({ anchor: { row: rect.r1, col: rect.c1 }, focus: { row: rect.r1 + fillH - 1, col: rect.c1 + fillW - 1 } }, false);
-    }
-    ops.push(...chunkCells(sheet.id, cells));
-    change(ops);
+    const pasted = pasteGridCells(doc!, sheet, rect, text, clip.current, html ? parseHtmlTable(html) : null);
+    if (!pasted) return;
+    if (pasted.moved) clip.current = null;
+    change(pasted.ops);
+    if (pasted.covers.r1 !== pasted.covers.r2 || pasted.covers.c1 !== pasted.covers.c2) select({ anchor: { row: pasted.covers.r1, col: pasted.covers.c1 }, focus: { row: pasted.covers.r2, col: pasted.covers.c2 } }, false);
   }
 
   useEffect(() => {
@@ -418,75 +353,20 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
   // ----- Sorting and filling -----
   function sort(descending: boolean) {
     if (!sheet || !calc) return;
-    const used = gridUsedBounds(sheet);
-    const whole = rect.r1 === rect.r2;
-    const top = whole ? Math.max(fRows, 0) : rect.r1, bottom = whole ? used.rows - 1 : Math.min(rect.r2, used.rows - 1);
-    const left = whole ? 0 : rect.c1, right = whole ? Math.max(0, used.cols - 1) : rect.c2;
-    if (bottom <= top) return;
-    const key = active.col;
-    const order: number[] = [];
-    for (let row = top; row <= bottom; row += 1) order.push(row);
-    const value = (row: number) => calc.value(sheet.id, row, key);
-    order.sort((a, b) => {
-      const x = value(a), y = value(b);
-      if (x === null && y === null) return a - b;
-      if (x === null) return 1;
-      if (y === null) return -1;
-      const result = typeof x === "number" && typeof y === "number" ? x - y : String(isGridError(x) ? x.error : x).localeCompare(String(isGridError(y) ? y.error : y), undefined, { numeric: true, sensitivity: "base" });
-      return (descending ? -result : result) || a - b;
-    });
-    const cells: Record<string, GridCellPatch> = {};
-    order.forEach((from, index) => {
-      const to = top + index;
-      for (let col = left; col <= right; col += 1) {
-        const source = sheet.cells[gridCellKey(from, col)];
-        const existing = sheet.cells[gridCellKey(to, col)];
-        if (!source && !existing) continue;
-        let raw = source?.v ?? null;
-        if (raw && raw.startsWith("=") && from !== to) raw = `=${offsetGridFormula(raw.slice(1), to - from, 0)}`;
-        cells[gridCellKey(to, col)] = { v: raw, s: source?.s ? { ...nullStyle(existing?.s), ...source.s } : null };
-      }
-    });
-    change(chunkCells(sheet.id, cells));
+    const key = active.col, ops = sortGridRows(calc, sheet, rect, key, descending);
+    if (!ops.length) return;
+    change(ops);
     showToast({ tone: "info", title: `Sorted by column ${gridColumnName(key)}`, message: descending ? "Z to A" : "A to Z", duration: 1800 });
   }
   function fill(from: Rect, to: Rect) {
     if (!sheet) return;
-    const cells: Record<string, GridCellPatch> = {};
-    const down = to.r2 > from.r2 || to.r1 < from.r1;
-    const span = down ? from.r2 - from.r1 + 1 : from.c2 - from.c1 + 1;
-    const lines = down ? from.c2 - from.c1 + 1 : from.r2 - from.r1 + 1;
-    for (let line = 0; line < lines; line += 1) {
-      const sourceAt = (index: number) => down ? { row: from.r1 + index, col: from.c1 + line } : { row: from.r1 + line, col: from.c1 + index };
-      const sources = Array.from({ length: span }, (_, index) => sheet.cells[gridCellKey(sourceAt(index).row, sourceAt(index).col)]);
-      // Two or more numbers in a row continue their series; anything else repeats.
-      const numbers = sources.map((cell) => { const parsed = parseGridInput(cell?.v); return parsed.kind === "number" && !cell?.v?.startsWith("=") ? parsed.value : null; });
-      const series = span >= 2 && numbers.every((value) => value !== null) ? (numbers[span - 1]! - numbers[0]!) / (span - 1) : null;
-      const targets: Point[] = [];
-      if (down) { for (let row = to.r1; row <= to.r2; row += 1) if (row < from.r1 || row > from.r2) targets.push({ row, col: from.c1 + line }); }
-      else { for (let col = to.c1; col <= to.c2; col += 1) if (col < from.c1 || col > from.c2) targets.push({ row: from.r1 + line, col }); }
-      for (const target of targets) {
-        const offset = down ? target.row - from.r1 : target.col - from.c1;
-        const index = ((offset % span) + span) % span;
-        const source = sources[index];
-        let raw = source?.v ?? null;
-        if (series !== null && numbers[0] !== null) raw = String(Number((numbers[0]! + series * offset).toPrecision(12)));
-        else if (raw && raw.startsWith("=")) { const origin = sourceAt(index); raw = `=${offsetGridFormula(raw.slice(1), target.row - origin.row, target.col - origin.col)}`; }
-        cells[gridCellKey(target.row, target.col)] = { v: raw, s: source?.s ? { ...source.s } : null };
-      }
-    }
-    change(chunkCells(sheet.id, cells));
+    change(fillGridCells(sheet, from, to));
     select({ anchor: { row: to.r1, col: to.c1 }, focus: { row: to.r2, col: to.c2 } }, false);
   }
   function autoSum(name = "SUM") {
     if (!sheet || !calc) return;
-    const { row, col } = active;
-    let start = row - 1;
-    while (start >= 0 && typeof calc.value(sheet.id, start, col) === "number") start -= 1;
-    if (start < row - 1) { change([{ op: "cells", sheet: sheet.id, cells: { [gridCellKey(row, col)]: { v: `=${name}(${gridAddress(start + 1, col)}:${gridAddress(row - 1, col)})` } } }]); move(1, 0, false, false); return; }
-    let left = col - 1;
-    while (left >= 0 && typeof calc.value(sheet.id, row, left) === "number") left -= 1;
-    if (left < col - 1) { change([{ op: "cells", sheet: sheet.id, cells: { [gridCellKey(row, col)]: { v: `=${name}(${gridAddress(row, left + 1)}:${gridAddress(row, col - 1)})` } } }]); move(0, 1, false, false); return; }
+    const total = gridTotalFormula(calc, sheet.id, active.row, active.col, name);
+    if (total) { change([{ op: "cells", sheet: sheet.id, cells: { [gridCellKey(active.row, active.col)]: { v: total.formula } } }]); move(total.down ? 1 : 0, total.down ? 0 : 1, false, false); return; }
     startEdit("edit", `=${name}(`);
   }
 
@@ -531,7 +411,7 @@ export function GridEditor({ id, canEdit, closeLabel = "Back", onClose, onDelete
     if (width > 26) ops.push({ op: "insert", sheet: idNext, axis: "col", at: 26, count: width - 26 + 2 });
     const cells: Record<string, GridCellPatch> = {};
     table.slice(0, height).forEach((line, row) => line.slice(0, width).forEach((value, col) => { if (value !== "") cells[gridCellKey(row, col)] = { v: value }; }));
-    ops.push(...chunkCells(idNext, cells));
+    ops.push(...gridCellOps(idNext, cells));
     change(ops);
     setSheetId(idNext);
     showToast({ tone: "success", title: `Imported ${file.name}`, message: `${height.toLocaleString()} rows into a new sheet`, duration: 3000 });
@@ -1153,13 +1033,6 @@ function clampSelection(selection: Selection, sheet: GridSheet): Selection {
   const clamp = (point: Point) => ({ row: Math.max(0, Math.min(sheet.rows - 1, point.row)), col: Math.max(0, Math.min(sheet.cols - 1, point.col)) });
   const anchor = clamp(selection.anchor), focus = clamp(selection.focus);
   return anchor.row === selection.anchor.row && anchor.col === selection.anchor.col && focus.row === selection.focus.row && focus.col === selection.focus.col ? selection : { anchor, focus };
-}
-
-/** Every style setting turned off, so a pasted cell's look replaces the old one. */
-function nullStyle(style?: GridCellStyle): GridStylePatch {
-  const out: GridStylePatch = {};
-  for (const key of ["b", "i", "u", "s", "h", "v", "color", "fill", "wrap", "fmt", "dp", "size", "bd"] as const) if (!style || style[key] === undefined) (out as Record<string, null>)[key] = null;
-  return out;
 }
 
 function errorHelp(code: string) {

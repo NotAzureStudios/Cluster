@@ -29,6 +29,8 @@ const {
   gridPlainText, gridSheetToDelimited, parseDelimitedText, gridCellKey,
 } = grid;
 
+const edits = await import("../../packages/shared/src/grid-edits.ts");
+
 let passed = 0;
 function check(name, run) { run(); passed += 1; console.log(`PASS ${name}`); }
 
@@ -349,6 +351,70 @@ check("grids travel in .clo and search by their words", () => {
   assert.match(read("apps/server/src/domains/library/library-clo.ts"), /node\.type === "grid"/);
   assert.match(read("packages/renderer/src/features/library/LibraryWorkspacePage.tsx"), /item\.type === "grid"\) \? \[\{ id: "export-clo"/);
   assert.match(read("apps/server/src/domains/search/search-index-builder.ts"), /GRID_TYPE \? String\(item\.previewText/);
+});
+
+// ----- The live session and the edits both apps make -----
+check("two live sessions end the same whatever order things arrive in, and undo only undoes your own", () => {
+  const start = sheetOf({ A1: "1", A2: "2", A3: "=SUM(A1:A2)" }), id = start.sheets[0].id;
+  const server = { doc: start, seq: 0, history: [] };
+  const send = (pending, baseSeq) => {
+    const ops = transformGridOps(pending.ops, server.history.filter((entry) => entry.seq > baseSeq).flatMap((entry) => entry.ops));
+    const result = applyGridOps(server.doc, ops);
+    server.doc = result.doc; server.seq += 1;
+    const entry = { seq: server.seq, ops: result.applied };
+    server.history.push(entry);
+    return entry;
+  };
+  const one = new edits.GridSession(), two = new edits.GridSession();
+  for (const session of [one, two]) session.load({ doc: start, title: "Plan", seq: 0, epoch: "e" });
+  const at = (row, col, v) => [{ op: "cells", sheet: id, cells: { [gridCellKey(row, col)]: { v } } }];
+  one.change([{ op: "insert", sheet: id, axis: "row", at: 0, count: 1 }]);
+  two.change(at(1, 0, "20"));
+  two.change(at(0, 1, "note"));
+  const first = send(one.next(), one.seq), twoSent = two.next();
+  assert.equal(two.next(), null, "one edit on its way at a time");
+  // Two's edit reaches the server, and its answer arrives before one's edit does.
+  const second = send(twoSent, two.seq);
+  two.accept(second);
+  assert.equal(two.missing, true);
+  two.absorb(first.seq, first.ops, undefined, false);
+  assert.equal(two.missing, false);
+  one.accept(first);
+  one.absorb(second.seq, second.ops, undefined, false);
+  assert.deepEqual(one.shown, server.doc);
+  assert.deepEqual(two.shown, server.doc);
+  assert.equal(new GridCalculator(server.doc).value(id, 3, 0), 21);
+  // Undo takes back the row, and leaves the other person's 20 alone.
+  assert.equal(one.step("undo"), true);
+  const undo = send(one.next(), one.seq);
+  one.accept(undo); two.absorb(undo.seq, undo.ops, undefined, false);
+  assert.deepEqual(one.shown, two.shown);
+  assert.equal(new GridCalculator(one.shown).value(id, 2, 0), 21);
+  // Turned away by the server: the edit waits and goes again on a fresh copy.
+  one.change(at(5, 5, "late")); one.next(); one.giveBack();
+  one.load({ doc: server.doc, title: "Plan", seq: server.seq, epoch: "f" });
+  assert.equal(one.pending, true);
+  one.accept(send(one.next(), one.seq));
+  assert.equal(one.shown.sheets[0].cells["5:5"].v, "late");
+});
+
+check("paste, sort, fill and totals", () => {
+  const doc = sheetOf({ A1: "b", B1: "2", A2: "a", B2: "10", A3: "c", B3: "=B1*2" }), sheet = doc.sheets[0], calc = new GridCalculator(doc);
+  const run = (ops, from = doc) => applyGridOps(from, ops).doc.sheets[0].cells;
+  const sorted = run(edits.sortGridRows(calc, sheet, { r1: 0, c1: 0, r2: 1, c2: 1 }, 0, false));
+  assert.equal(sorted["0:0"].v, "a"); assert.equal(sorted["0:1"].v, "10");
+  assert.deepEqual(edits.gridTotalFormula(calc, sheet.id, 3, 1), { formula: "=SUM(B1:B3)", down: true });
+  assert.equal(edits.gridTotalFormula(calc, sheet.id, 9, 9), null);
+  const filled = run(edits.fillGridCells(sheet, { r1: 0, c1: 1, r2: 1, c2: 1 }, { r1: 0, c1: 1, r2: 4, c2: 1 }));
+  assert.equal(filled["3:1"].v, "26");
+  const clip = edits.copyGridCells(calc, sheet, { r1: 2, c1: 1, r2: 2, c2: 1 });
+  const pasted = edits.pasteGridCells(doc, sheet, { r1: 2, c1: 2, r2: 2, c2: 2 }, clip.text, clip);
+  assert.equal(run(pasted.ops)["2:2"].v, "=C1*2");
+  // A table from elsewhere makes the sheet wide enough.
+  const wide = edits.pasteGridCells(doc, sheet, { r1: 0, c1: 25, r2: 0, c2: 25 }, "x\ty\n1\t2", null);
+  const grown = applyGridOps(doc, wide.ops).doc.sheets[0];
+  assert.equal(grown.cols, 27); assert.equal(grown.cells["1:26"].v, "2");
+  assert.equal(edits.finishGridInput("=SUM(A1:A2"), "=SUM(A1:A2)");
 });
 
 console.log(`${passed} grid checks passed`);

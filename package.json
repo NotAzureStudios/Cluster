@@ -385,6 +385,8 @@
     "cluster:contracts:database": "node tools/scripts/cluster-database-fields-tests.mjs",
     "cluster:contracts:routes": "node tools/scripts/cluster-client-routes-tests.mjs",
     "cluster:contracts:bodies": "node tools/scripts/cluster-client-bodies-tests.mjs",
+    "ios:engine": "node tools/scripts/build-ios-engine.mjs",
+    "cluster:contracts:ios-engine": "node tools/scripts/cluster-ios-engine-tests.mjs",
     "cluster:g27:p53:notifications": "node tools/scripts/cluster-notifications-tests.mjs && node tools/scripts/cluster-g27-p51-native-delivery-recovery-tests.mjs && node tools/scripts/cluster-g27-p53-notification-side-effect-tests.mjs && npm run cluster:g27:p50:connected",
     "cluster:g27:p54:history": "node tools/scripts/cluster-g27-p54-history-resume-admission-tests.mjs && npm run cluster:g27:p53:notifications",
     "cluster:g27:p55:connected": "node tools/scripts/cluster-g27-p55-complete-help-coverage-tests.mjs && npm run cluster:g27:p54:history",

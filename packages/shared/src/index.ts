@@ -201,6 +201,7 @@ export * from "./viewer-hardening.js";
 export * from "./product-language.js";
 
 export * from "./studio-systems-contracts.js";
+export * from "./studio-form-templates.js";
 
 export * from "./custom-field-contracts.js";
 export * from "./automation-contracts.js";
@@ -229,5 +230,6 @@ export * from "./ticket-stage-contract.js";
 export * from "./text-ot.js";
 export * from "./grid-formula.js";
 export * from "./grid-document.js";
+export * from "./grid-edits.js";
 export * from "./note-suggestions.js";
 export * from "./deck-contracts.js";
