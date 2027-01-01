@@ -87,10 +87,10 @@ struct HomeView: View {
             .navigationTitle(Format.greeting(model.user?.name))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { StudioMark(height: 22) }
+                // Four, down from five, so the greeting keeps its room: Scan is in the + menu.
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    CreateMenuButton()
+                    CreateMenuButton { scanning = true }
                     RouteButton(title: "Search", symbol: "magnifyingglass", route: .search)
-                    Button("Scan an inventory label", systemImage: "qrcode.viewfinder") { scanning = true }
                     Button { path.open(.notifications) } label: {
                         Image(systemName: unreadNotifications > 0 ? "bell.badge" : "bell")
                             .symbolRenderingMode(.palette)

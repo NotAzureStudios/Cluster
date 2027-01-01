@@ -7,7 +7,10 @@ struct SearchView: View {
     @State private var results: [SearchResult] = []
     @State private var searching = false
     @State private var error: String?
-    @State private var presented = true
+    @State private var presented: Bool
+
+    /// Focuses the field when opened on its own; the Search tab waits for a tap.
+    init(autofocus: Bool = true) { _presented = State(initialValue: autofocus) }
 
     var body: some View {
         List {
@@ -35,6 +38,7 @@ struct SearchView: View {
         .autocorrectionDisabled()
         .task(id: query) { await search() }
         .onAppear { if let asked = model.pendingSearch { model.pendingSearch = nil; query = asked } }
+        .onChange(of: model.pendingSearch) { _, asked in if let asked { model.pendingSearch = nil; query = asked; presented = true } }
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
     }

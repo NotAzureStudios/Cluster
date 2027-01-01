@@ -45,17 +45,22 @@ enum CreateKind: String, Identifiable, CaseIterable {
 
 /// The + button and the sheet for whatever was picked.
 struct CreateMenuButton: View {
+    /// Adds "Scan a label" at the top, for the screen that shows the scanner.
+    var scan: (() -> Void)? = nil
     @State private var picked: CreateKind?
     @State private var making: SuiteKind?
 
     var body: some View {
         Menu {
+            if let scan {
+                Button("Scan a label", systemImage: "qrcode.viewfinder", action: scan)
+            }
             Section("Write and make") { ForEach(SuiteKind.allCases) { kind in Button(kind.label, systemImage: kind.icon) { making = kind } } }
             Section("Plan") { buttons(CreateKind.plan) }
             Section("Coordinate") { buttons(CreateKind.coordinate) }
             Section("Deliver") { buttons(CreateKind.deliver) }
         } label: {
-            Image(systemName: "plus.circle")
+            Image(systemName: "plus")
         }
         .accessibilityLabel("Create")
         .sheet(item: $picked) { kind in CreateSheet(kind: kind) }

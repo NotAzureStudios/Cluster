@@ -63,6 +63,8 @@ final class ScreenshotTour: XCTestCase {
                 if tap(app.collectionViews.cells.element(boundBy: 0)) {
                     snap("09 Card")
                     if tap(app.buttons["Edit"]) { snap("10 Edit card"); _ = tap(app.buttons["Cancel"]) }
+                    // A card hides the tab bar for its comment box.
+                    back()
                 }
             }
         }

@@ -61,18 +61,12 @@ struct MainTabView: View {
     @State private var deepLink: DeepLink?
 
     var body: some View {
-        VStack(spacing: 0) {
-            OfflineBar()
-            TabView(selection: $tab) {
-                HomeView().tabItem { Label("Home", systemImage: "house") }.tag("home")
-                TasksView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
-                ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
-                LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag("library")
-                ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
-                    .badge(model.chatUnread + model.ticketsWaiting)
-            }
-        }
-        .task { model.startSession() }
+        tabs
+            // Above the bars, not in a stack around them: the tab bar and
+            // navigation bars keep their own glass and safe areas.
+            .safeAreaInset(edge: .top, spacing: 0) { OfflineBar() }
+            .animation(.snappy, value: model.offline)
+            .task { model.startSession() }
         // A link opens in the first window to take it.
         .onChange(of: model.tab, initial: true) { if let asked = model.tab { model.tab = nil; deepLink = nil; tab = asked } }
         .onChange(of: model.deepLink?.id, initial: true) { if let asked = model.deepLink { model.deepLink = nil; deepLink = asked } }
@@ -82,6 +76,17 @@ struct MainTabView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { deepLink = nil } } }
                     .clusterRoutes()
             }
+        }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            HomeView().tabItem { Label("Home", systemImage: "house") }.tag("home")
+            TasksView().tabItem { Label("Tasks", systemImage: "checklist") }.tag("tasks")
+            ProjectsView().tabItem { Label("Projects", systemImage: "folder") }.tag("projects")
+            LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag("library")
+            ChatView().tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
+                .badge(model.chatUnread + model.ticketsWaiting)
         }
     }
 }
