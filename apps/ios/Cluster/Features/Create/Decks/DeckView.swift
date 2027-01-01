@@ -251,7 +251,9 @@ private struct DeckScreen: View {
             if typing {
                 Button("Done") { typing = false }
             } else {
+                // Every editor: Undo in the bar, Redo first in More.
                 if model.canEdit {
+                    Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.canUndo)
                     Menu("Add", systemImage: "plus") {
                         Button("Title", systemImage: "textformat") { model.addText("title") }
                         Button("Text", systemImage: "text.alignleft") { model.addText("body") }
@@ -261,10 +263,9 @@ private struct DeckScreen: View {
                         }
                     }
                 }
-                Button("Present", systemImage: "play.fill") { Task { await model.save() }; presenting = true }.disabled(model.deck == nil)
                 Menu("More", systemImage: "ellipsis.circle") {
+                    Button("Present", systemImage: "play.fill") { Task { await model.save() }; presenting = true }.disabled(model.deck == nil)
                     if model.canEdit {
-                        Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.canUndo)
                         Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.canRedo)
                         Section {
                             Menu("Slide layout", systemImage: "rectangle.split.2x1") { layouts { model.apply(layout: $0) } }

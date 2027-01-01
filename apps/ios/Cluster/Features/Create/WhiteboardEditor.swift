@@ -344,11 +344,16 @@ struct WhiteboardEditor: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
+        // The whole screen is canvas: no tab bar under it.
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            // Every editor: Undo in the bar, Redo first in More.
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { undo() }.disabled(undoStack.isEmpty || busy)
-                Button("Redo", systemImage: "arrow.uturn.forward") { redo() }.disabled(redoStack.isEmpty || busy)
-                Button("Fit everything", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { withAnimation { fit(in: canvasSize) } }
+                Menu("More", systemImage: "ellipsis.circle") {
+                    Button("Redo", systemImage: "arrow.uturn.forward") { redo() }.disabled(redoStack.isEmpty || busy)
+                    Button("Fit everything", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { withAnimation { fit(in: canvasSize) } }
+                }
             }
         }
         .task { await load() }
@@ -397,8 +402,8 @@ struct WhiteboardEditor: View {
 
                 VStack(spacing: 8) {
                     if let notice {
-                        Text(notice).font(.cCaption).padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(.regularMaterial, in: Capsule())
+                        Text(notice).font(.cFootnote).padding(.horizontal, 14).padding(.vertical, 8)
+                            .clusterGlass(in: Capsule())
                             .onTapGesture { self.notice = nil }
                     }
                     if let selected { selectionBar(selected) }
@@ -412,39 +417,74 @@ struct WhiteboardEditor: View {
 
     // MARK: Bars
 
+    /// Tools scroll; the colour (with thickness for the pen) stays at the end,
+    /// so it's always in reach on a phone.
     private var toolBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(Tool.allCases) { item in
-                    Button { tool = item; selectedId = nil } label: {
-                        Image(systemName: item.icon).frame(width: 36, height: 36)
-                            .background(tool == item ? Color.clusterAccent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(Tool.allCases) { item in
+                        Button { tool = item; selectedId = nil } label: {
+                            Image(systemName: item.icon).frame(width: 40, height: 40)
+                                .background(tool == item ? Color.clusterAccent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .accessibilityLabel(item.label)
+                        .accessibilityAddTraits(tool == item ? .isSelected : [])
                     }
-                    .accessibilityLabel(item.label)
+                    PhotosPicker(selection: $photo, matching: .images) { Image(systemName: "photo").frame(width: 40, height: 40) }.accessibilityLabel("Photo")
+                        .onChange(of: photo) { _, item in if let item { photo = nil; Task { await addPhoto(item) } } }
                 }
-                PhotosPicker(selection: $photo, matching: .images) { Image(systemName: "photo").frame(width: 36, height: 36) }.accessibilityLabel("Photo")
-                    .onChange(of: photo) { _, item in if let item { photo = nil; Task { await addPhoto(item) } } }
-                Divider().frame(height: 24)
-                if tool == .pen {
-                    Menu {
-                        Picker("Thickness", selection: $thickness) { Text("Thin").tag(2); Text("Medium").tag(3); Text("Thick").tag(7); Text("Marker").tag(14) }
-                    } label: { Image(systemName: "lineweight").frame(width: 36, height: 36) }
-                        .accessibilityLabel("Thickness")
-                }
-                ForEach(Self.palette, id: \.self) { hex in
-                    Button { stroke = hex; if let selected { recolor(selected, hex) } } label: {
-                        Circle().fill(Color(hex: hex) ?? .black).frame(width: 22, height: 22)
-                            .overlay(Circle().stroke(stroke == hex ? Color.clusterAccent : Color.gray.opacity(0.4), lineWidth: stroke == hex ? 3 : 1))
-                            .frame(width: 30, height: 36)
-                    }
-                    .accessibilityLabel("Color \(hex)")
-                }
+                .padding(.horizontal, 6)
             }
-            .padding(.horizontal, 10)
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+            Divider().frame(height: 24)
+            Menu {
+                Picker("Color", selection: Binding(get: { stroke }, set: { hex in stroke = hex; if let selected { recolor(selected, hex) } })) {
+                    ForEach(Self.palette, id: \.self) { hex in
+                        // Menus draw symbols in one colour: a drawn circle keeps its own.
+                        Label { Text(Self.colorName(hex)) } icon: { Image(uiImage: Self.swatch(hex)) }.tag(hex)
+                    }
+                }
+                if tool == .pen {
+                    Picker("Thickness", selection: $thickness) { Text("Thin").tag(2); Text("Medium").tag(3); Text("Thick").tag(7); Text("Marker").tag(14) }
+                }
+            } label: {
+                Circle().fill(Color(hex: stroke) ?? .black).frame(width: 24, height: 24)
+                    .overlay(Circle().stroke(Color.gray.opacity(0.5), lineWidth: 1))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Color and thickness, \(Self.colorName(stroke))")
         }
-        .frame(height: 48)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .frame(height: 50)
+        .clusterGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 10)
+    }
+
+    static func swatch(_ hex: String) -> UIImage {
+        let color = UIColor(Color(hex: hex) ?? .black)
+        return UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { context in
+            color.setFill()
+            UIColor.systemGray3.setStroke()
+            let circle = UIBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 18, height: 18))
+            circle.fill()
+            circle.lineWidth = 1
+            circle.stroke()
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    static func colorName(_ hex: String) -> String {
+        switch hex {
+        case "#111827": "Black"
+        case "#57c1ff": "Blue"
+        case "#a78bfa": "Violet"
+        case "#f472b6": "Pink"
+        case "#f87171": "Red"
+        case "#fb923c": "Orange"
+        case "#facc15": "Yellow"
+        case "#4ade80": "Green"
+        case "#ffffff": "White"
+        default: hex
+        }
     }
 
     private func selectionBar(_ element: WBElement) -> some View {
@@ -454,9 +494,9 @@ struct WhiteboardEditor: View {
             Button("Delete", systemImage: "trash", role: .destructive) { remove(element) }
         }
         .labelStyle(.iconOnly)
-        .font(.system(size: 18))
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
+        .font(.title3)
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .clusterGlass(in: Capsule())
         .disabled(element.locked)
     }
 
@@ -876,7 +916,8 @@ struct NewWhiteboardView: View {
                 projects = ((try? await model.client.get("/api/projects", as: [Project].self)) ?? []).filter { $0.archived != true }
                 if projectId.isEmpty { projectId = presetProjectId }
             }
-            .navigationDestination(item: $opened) { board in WhiteboardEditor(whiteboardId: board.id, name: board.name) }
+            // Drawing down mustn't close the sheet it opened in.
+            .navigationDestination(item: $opened) { board in WhiteboardEditor(whiteboardId: board.id, name: board.name).interactiveDismissDisabled() }
         }
     }
 

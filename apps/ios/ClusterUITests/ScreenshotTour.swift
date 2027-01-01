@@ -93,7 +93,7 @@ final class ScreenshotTour: XCTestCase {
             back()
         }
         // People and Contacts are in the menu at the top left of Chat.
-        if tap(app.buttons["People, contacts and reminders"]), tap(app.buttons["People"]) {
+        if tap(app.buttons["People, contacts and reminders"].firstMatch), tap(app.buttons["People"]) {
             snap("14 People")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mara'")).firstMatch) { snap("15 Profile") }
             back()
@@ -109,7 +109,7 @@ final class ScreenshotTour: XCTestCase {
             }
             back()
         }
-        if tap(app.buttons["People, contacts and reminders"]), tap(app.buttons["Contacts"]) {
+        if tap(app.buttons["People, contacts and reminders"].firstMatch), tap(app.buttons["Contacts"]) {
             snap("18 Contacts")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dana'")).firstMatch) { snap("19 Contact"); back() }
             back()
@@ -130,7 +130,7 @@ final class ScreenshotTour: XCTestCase {
         let segment = app.segmentedControls.buttons["Tasks"]
         if segment.waitForExistence(timeout: 3) { segment.tap() }
         // Forms is in the Tasks More menu.
-        if tap(app.navigationBars.buttons["More"]), tap(app.buttons["Forms"]) {
+        if tap(app.navigationBars.buttons["More"].firstMatch), tap(app.buttons["Forms"]) {
             snap("23 Forms")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Equipment check-in'")).firstMatch) {
                 snap("24 Form")
@@ -184,7 +184,8 @@ final class ScreenshotTour: XCTestCase {
         create("Island pitch") {
             snap("53 Deck")
             if tap(app.buttons["Azure Archipelago"]) { snap("54 Deck text") }
-            if tap(app.buttons["Present"]) { snap("55 Presenting"); app.swipeLeft(); snap("56 Next slide"); app.swipeDown(velocity: .fast) }
+            // Present is the first thing in the deck's More menu.
+            if tap(app.navigationBars.buttons["More"].firstMatch), tap(app.buttons["Present"]) { snap("55 Presenting"); app.swipeLeft(); snap("56 Next slide"); app.swipeDown(velocity: .fast) }
         }
         create("Island palette") { snap("57 Palette") }
         create("Azure Archipelago Whiteboard") { 
