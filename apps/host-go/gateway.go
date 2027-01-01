@@ -335,7 +335,10 @@ func topLevelNavigation(request *http.Request) bool {
 	}
 	mode := strings.ToLower(strings.TrimSpace(request.Header.Get("Sec-Fetch-Mode")))
 	dest := strings.ToLower(strings.TrimSpace(request.Header.Get("Sec-Fetch-Dest")))
-	return mode == "navigate" && (dest == "document" || dest == "")
+	// Once Cluster has been open in a browser, its offline worker asks for the
+	// page on the visitor's behalf, and the browser then calls it "empty". A
+	// script can't ask in navigate mode, so that's still someone following a link.
+	return mode == "navigate" && (dest == "document" || dest == "empty" || dest == "")
 }
 
 func writeJSON(response http.ResponseWriter, status int, payload any) {

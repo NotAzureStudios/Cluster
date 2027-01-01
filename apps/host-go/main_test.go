@@ -161,9 +161,15 @@ func TestRemoteBindRequiresExplicitAddressAndSameOrigin(t *testing.T) {
 	if !sameOriginRequest(link) {
 		t.Fatal("a link from another site was refused")
 	}
+	// The same link in a browser that has had Cluster open, by way of its offline worker.
+	link.Header.Set("Sec-Fetch-Dest", "empty")
+	if !sameOriginRequest(link) {
+		t.Fatal("a link from another site was refused for someone who's been here before")
+	}
 	// A form another site submits, a frame, or a script's request stays blocked.
 	for _, blocked := range []struct{ method, mode, dest string }{
 		{http.MethodPost, "navigate", "document"},
+		{http.MethodPost, "navigate", "empty"},
 		{http.MethodGet, "navigate", "iframe"},
 		{http.MethodGet, "cors", "empty"},
 	} {
