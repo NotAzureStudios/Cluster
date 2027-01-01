@@ -402,6 +402,14 @@ enum Route: Hashable {
     case planningSessions(projectId: String)
     case qaPlans(projectId: String)
 
+    /// Screens with a composer or a canvas of their own: the tab bar steps aside on a phone.
+    var hidesTabBar: Bool {
+        switch self {
+        case .conversation, .chatMessage, .ticket, .card, .reviewAsset, .whiteboard: true
+        default: false
+        }
+    }
+
     /// Where something sent in a chat message opens, if the app can open it.
     static func object(_ object: ChatObject) -> Route? {
         switch object.kind {

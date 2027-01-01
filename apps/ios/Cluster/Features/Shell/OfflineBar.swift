@@ -13,16 +13,21 @@ struct OfflineBar: View {
                     Image(systemName: model.offline ? "wifi.slash" : "exclamationmark.triangle.fill")
                     Text(model.offline ? "Offline" : refused == 1 ? "1 change didn't save" : "\(refused) changes didn't save")
                     if model.offline, !model.waiting.isEmpty { Text("· \(model.waiting.count) waiting") }
+                    if !model.waiting.isEmpty { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
                 }
-                .font(.cCaption)
-                .foregroundStyle(model.offline ? Color.secondary : Color.orange)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
+                .font(.cSubhead.weight(.medium))
+                .foregroundStyle(model.offline ? Color.primary : Color.orange)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .clusterGlass(in: Capsule(), tint: model.offline ? nil : .orange.opacity(0.3))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(model.waiting.isEmpty)
-            .background(Color(.systemBackground))
+            // Nothing to show while offline with nothing waiting.
+            .allowsHitTesting(!model.waiting.isEmpty)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .transition(.move(edge: .top).combined(with: .opacity))
             .sheet(isPresented: $open) { WaitingChanges() }
         }
     }

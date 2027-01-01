@@ -65,7 +65,17 @@ struct SplitStack<List: View, Placeholder: View>: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        // A chat, ticket, card or canvas on top of a phone's stack hides the tab
+        // bar, as Messages does. Set here: inside a split's column the system
+        // doesn't pass it on to the tab bar.
+        .toolbar(width == .compact && topRoute?.hidesTabBar == true ? .hidden : .automatic, for: .tabBar)
         .background(ClusterBackdrop())
+    }
+
+    /// What's showing on a phone: the last screen pushed, or the one beside the list.
+    private var topRoute: Route? {
+        if let last = path.above.last { return last }
+        return path.compactColumn == .detail ? path.first : nil
     }
 }
 
