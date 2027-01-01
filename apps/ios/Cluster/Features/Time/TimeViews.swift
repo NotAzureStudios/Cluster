@@ -232,16 +232,17 @@ struct ScheduleBlockRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(Format.due(block.startsAt)).font(.cFootnote)
-                Text(Format.time(block.startsAt)).font(.cCaption).foregroundStyle(.secondary)
+                Text(Format.shortDay(block.startsAt)).font(.cFootnote.weight(.semibold))
+                Text(Format.time(block.startsAt)).font(.cCaption).monospacedDigit().foregroundStyle(.secondary)
             }
-            .frame(width: 72, alignment: .trailing)
+            .frame(minWidth: 62, alignment: .trailing)
+            .fixedSize()
             RoundedRectangle(cornerRadius: 2).fill(block.isTimeOff ? Color.orange : Color.clusterAccent).frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(block.title).font(.cBody).lineLimit(2)
-                Text([block.typeLabel, "\(Format.time(block.startsAt)) to \(Format.time(block.endsAt))", block.project?.name]
+                Text([block.typeLabel, "Until \(Format.time(block.endsAt))", block.project?.name]
                     .compactMap { $0 }.joined(separator: " · "))
-                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
             if block.status == "tentative" { Pill(text: "Tentative", color: .secondary) }
@@ -256,10 +257,10 @@ private struct TimeEntryRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.card?.title ?? entry.title ?? "Work session").font(.cBody).lineLimit(1)
+                Text(entry.card?.title ?? entry.title ?? "Work session").font(.cBody).lineLimit(2)
                 let span = entry.endedAt.map { "\(Format.time(entry.startedAt)) to \(Format.time($0))" } ?? Format.time(entry.startedAt)
                 Text([Format.due(entry.startedAt), span, entry.project?.name].compactMap { $0 }.joined(separator: " · "))
-                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
             Text(Hours.text(minutes)).font(.cFootnote).monospacedDigit()

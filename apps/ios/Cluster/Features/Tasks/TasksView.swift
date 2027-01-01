@@ -172,13 +172,15 @@ private struct CalendarList: View {
     private func row(_ entry: Entry) -> some View {
         HStack(spacing: 12) {
             Text(entry.allDay ? "All day" : Format.time(entry.date))
-                .font(.cFootnote)
+                .font(.cFootnote.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 64, alignment: .trailing)
+                .frame(minWidth: 62, alignment: .trailing)
+                .fixedSize()
             RoundedRectangle(cornerRadius: 2).fill(entry.color).frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title).font(.cBody).lineLimit(2)
-                if let detail = entry.detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                if let detail = entry.detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
         }
         .padding(.vertical, 2)

@@ -129,13 +129,13 @@ private struct QueuedReviewRow: View {
 
     var body: some View {
         RouteLink(value: Route.sourceReview(projectId: review.projectId, id: review.id)) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(review.title).font(.cBody).lineLimit(2)
-                    Spacer(minLength: 0)
+            // The state sits under the title, so the title keeps the width.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(review.title).font(.cBody).lineLimit(2)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Pill(text: ReviewState.label(review.eligibilityState), color: ReviewState.color(review.eligibilityState))
+                    Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                 }
-                Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
     }
@@ -174,7 +174,7 @@ struct ProjectCodeReviewsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(review.title).font(.cBody).lineLimit(2)
                 Text("\(review.sourceBranch) to \(review.targetBranch) · \(review.status == "open" ? ReviewState.label(review.eligibilityState) : review.status.capitalized)")
-                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
         }
     }

@@ -86,16 +86,16 @@ private struct TicketRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Pill(text: ticket.code, color: TicketKind.color(ticket.kind))
-                    Text(ticket.title).font(.cHeadline).lineLimit(1)
+                    Text(ticket.title).font(.cHeadline).lineLimit(2)
                     Spacer(minLength: 6)
-                    Text(Format.relative(ticket.lastActivityAt)).font(.cCaption).foregroundStyle(.secondary)
+                    Text(Format.relative(ticket.lastActivityAt)).font(.cCaption).foregroundStyle(.secondary).fixedSize()
                 }
                 if let preview = ticket.preview?.nonEmpty {
                     Text(preview).font(.cFootnote).foregroundStyle(.secondary).lineLimit(2)
                 }
                 let votes = (ticket.votes ?? 0) > 1 ? "\(ticket.votes ?? 0) votes" : nil
                 let context = [TicketKind.label(ticket.kind), ticket.statusLabel, ticket.assignee?.name, ticket.project?.name, ticket.contactName, votes].compactMap { $0?.nonEmpty }
-                Text(context.joined(separator: " · ")).font(.cCaption).foregroundStyle(.tertiary).lineLimit(1)
+                Text(context.joined(separator: " · ")).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .padding(.vertical, 2)

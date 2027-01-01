@@ -101,18 +101,24 @@ struct ConnectView: View {
             if !model.recentServers.isEmpty {
                 VStack(spacing: 10) {
                     Text("Recent").font(.cCaption).foregroundStyle(.secondary)
-                    GlassGroup(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(model.recentServers, id: \.self) { server in
-                                Button(URL(string: server)?.host ?? server) {
-                                    address = server
-                                    connect()
+                    // Scrolls sideways when there are more than fit.
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        GlassGroup(spacing: 8) {
+                            HStack(spacing: 8) {
+                                ForEach(model.recentServers, id: \.self) { server in
+                                    Button(URL(string: server)?.host ?? server) {
+                                        address = server
+                                        connect()
+                                    }
+                                    .font(.cFootnote)
+                                    .lineLimit(1)
+                                    .glassButton()
                                 }
-                                .font(.cFootnote)
-                                .glassButton()
                             }
+                            .padding(.horizontal, 2)
                         }
                     }
+                    .scrollClipDisabled()
                 }
             }
         }

@@ -38,7 +38,7 @@ struct FormRow: View {
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(form.form.title).font(.cBody).lineLimit(2)
-                    if let detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                    if let detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
                 }
                 Spacer(minLength: 0)
                 if form.required && form.canSubmit { Pill(text: "Required", color: .orange) }

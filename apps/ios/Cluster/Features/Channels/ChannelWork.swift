@@ -117,11 +117,12 @@ private struct CommentRow: View {
         HStack(alignment: .top, spacing: 10) {
             Avatar(name: comment.authorName, url: comment.authorAvatarUrl, size: 30)
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
+                HStack(alignment: .firstTextBaseline) {
                     Text(comment.authorName).font(.cHeadline).lineLimit(1)
-                    Text(Format.relative(comment.publishedAt)).font(.cCaption).foregroundStyle(.secondary)
+                    Text(Format.relative(comment.publishedAt)).font(.cCaption).foregroundStyle(.secondary).fixedSize()
                     Spacer(minLength: 0)
-                    ForEach(comment.flags ?? [], id: \.self) { flag in
+                    // One flag beside the name; the name keeps its room.
+                    if let flag = comment.flags?.first {
                         Pill(text: flag == "question" ? "Question" : flag == "request" ? "Request" : flag.capitalized, color: flag == "question" ? .purple : .orange)
                     }
                 }
@@ -463,7 +464,7 @@ struct ChannelPlansView: View {
                         let step = plan.timeline.steps.first { $0.key == plan.timeline.current }?.label
                         Text([plan.plannedAt.map { Format.due($0) }, step.map { "Next: \($0)" }, "\(plan.checklist.done) of \(plan.checklist.total) checks"]
                             .compactMap { $0 }.joined(separator: " · "))
-                            .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                         if let sponsors = plan.sponsors, !sponsors.isEmpty {
                             Label(sponsors.joined(separator: ", "), systemImage: "dollarsign.circle").font(.cCaption).foregroundStyle(.orange).lineLimit(1)
                         }

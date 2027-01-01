@@ -75,13 +75,14 @@ struct ProjectReviewsView: View {
                         HStack(spacing: 12) {
                             Image(systemName: asset.medium == "video" ? "film" : asset.medium == "image" ? "photo" : asset.medium == "audio" ? "waveform" : "doc")
                                 .frame(width: 28).foregroundStyle(Color.clusterAccent)
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(asset.title).font(.cBody).lineLimit(2)
-                                Text(asset.summary)
-                                    .font(.cCaption).foregroundStyle(.secondary)
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Pill(text: asset.stateLabel, color: asset.stateColor)
+                                    Text(asset.summary).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
+                                }
                             }
                             Spacer(minLength: 0)
-                            Pill(text: asset.stateLabel, color: asset.stateColor)
                         }
                     }
                 }
@@ -384,7 +385,7 @@ private struct TimelineRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.cBody).lineLimit(2)
                 Text(meta)
-                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                 if let details = item.description?.nonEmpty { Text(details).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
         }
@@ -453,7 +454,7 @@ struct ProjectTicketsView: View {
                 HStack(spacing: 8) {
                     if let label = Priority.label(row.card.priority) { Pill(text: label, color: Priority.color(row.card.priority)) }
                     Text([row.list, row.card.assignee?.name, row.card.dueDate.map { Format.due($0) }].compactMap { $0 }.joined(separator: " · "))
-                        .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
         }
@@ -501,7 +502,7 @@ struct ProjectWhiteboardsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(board.name).font(.cBody)
                             Text([board.description?.nonEmpty, board.updatedAt.map { "Edited \(Format.relative($0))" }].compactMap { $0 }.joined(separator: " · "))
-                                .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                                .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                         }
                     }
                 }

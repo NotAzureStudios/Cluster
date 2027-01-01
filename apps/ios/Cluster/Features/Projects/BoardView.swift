@@ -108,20 +108,36 @@ struct BoardView: View {
 struct BoardCardRow: View {
     let card: CardSummary
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(card.title).font(.cBody).lineLimit(3)
-            HStack(spacing: 8) {
-                if let label = Priority.label(card.priority) { Pill(text: label, color: Priority.color(card.priority)) }
-                ForEach((card.labels ?? []).prefix(2), id: \.self) { Pill(text: $0, color: .secondary) }
-                if let due = card.dueDate {
-                    Label(Format.due(due), systemImage: "calendar").font(.cCaption).foregroundStyle(.secondary)
+        // The assignee sits beside the title, so a card with nothing else is one line.
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(card.title).font(.cBody).lineLimit(3)
+                if hasDetails {
+                    // Labels give way first when the line is full.
+                    ViewThatFits(in: .horizontal) {
+                        details(labels: 2)
+                        details(labels: 1)
+                        details(labels: 0)
+                    }
                 }
-                Spacer(minLength: 0)
-                if let person = card.assignee {
-                    Avatar(name: person.name, url: person.avatarUrl, accent: person.personalAccentColor, size: 26)
-                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let person = card.assignee {
+                Avatar(name: person.name, url: person.avatarUrl, accent: person.personalAccentColor, size: 28)
             }
         }
         .padding(.vertical, 3)
+    }
+
+    private var hasDetails: Bool { Priority.label(card.priority) != nil || card.dueDate != nil || !(card.labels ?? []).isEmpty }
+
+    private func details(labels count: Int) -> some View {
+        HStack(spacing: 6) {
+            if let label = Priority.label(card.priority) { Pill(text: label, color: Priority.color(card.priority)) }
+            ForEach((card.labels ?? []).prefix(count), id: \.self) { Pill(text: $0, color: .secondary) }
+            if let due = card.dueDate {
+                Label(Format.due(due), systemImage: "calendar").font(.cCaption).foregroundStyle(.secondary).fixedSize()
+            }
+        }
     }
 }

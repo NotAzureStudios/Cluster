@@ -57,18 +57,25 @@ struct NotificationsView: View {
     }
 
     @ViewBuilder
+    private func actionButtons(_ item: NotificationItem, _ buttons: [NotificationAction], _ reload: @escaping () async -> Void) -> some View {
+        ForEach(buttons) { action in
+            actionButton(action) {
+                if action.input != nil { words = ""; writing = Writing(item: item, action: action) }
+                else { Task { await run(item, action, nil, reload) } }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func row(_ item: NotificationItem, _ layout: NotificationFeed.Layout, _ reload: @escaping () async -> Void) -> some View {
         let buttons = (item.actions ?? []).filter { $0.menu != true }
         VStack(alignment: .leading, spacing: 8) {
             opening(item, reload) { NotificationRow(item: item, compact: layout.style == "compact", quotes: layout.quotes) }
             if !buttons.isEmpty, item.snoozedUntil == nil || filter != "snoozed" {
-                HStack(spacing: 8) {
-                    ForEach(buttons) { action in
-                        actionButton(action) {
-                            if action.input != nil { words = ""; writing = Writing(item: item, action: action) }
-                            else { Task { await run(item, action, nil, reload) } }
-                        }
-                    }
+                // In a row while they fit; stacked when there are too many for a phone.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { actionButtons(item, buttons, reload) }
+                    VStack(alignment: .leading, spacing: 8) { actionButtons(item, buttons, reload) }
                 }
                 .padding(.leading, 44)
             }

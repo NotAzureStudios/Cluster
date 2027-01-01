@@ -90,7 +90,7 @@ struct ProjectRow: View {
                 let detail = [project.clientName, project.projectType.map(Self.typeLabel), project.status.map(Self.typeLabel)]
                     .compactMap { $0?.nonEmpty }
                     .joined(separator: " · ")
-                if !detail.isEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                if !detail.isEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
         }
         .padding(.vertical, 2)
