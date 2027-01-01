@@ -14,8 +14,10 @@ struct BoardView: View {
             let lists = board.openLists
             let current = lists.first { $0.id == selectedList } ?? lists.first
             VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassGroup(spacing: 6) {
+                // The lists as tabs along the top. The chosen one scrolls into view, and
+                // the edges fade to show there are more.
+                ScrollViewReader { chips in
+                    ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(lists) { list in
                                 let selected = list.id == current?.id
@@ -23,21 +25,26 @@ struct BoardView: View {
                                     withAnimation(.snappy) { selectedList = list.id }
                                 } label: {
                                     HStack(spacing: 6) {
-                                        Text(list.title).font(.cSubhead.weight(selected ? .bold : .medium))
+                                        Text(list.title).font(.cSubhead.weight(selected ? .semibold : .medium)).lineLimit(1)
                                         Text("\(list.openCards.count)").font(.cSubhead).monospacedDigit().opacity(0.7)
                                     }
                                     .padding(.horizontal, 14)
-                                    .padding(.vertical, 9)
-                                    .foregroundStyle(selected ? Color.white : Color.primary)
-                                    .clusterGlass(in: Capsule(), tint: selected ? .clusterAccent : nil, interactive: true)
+                                    .frame(minHeight: 36)
+                                    .foregroundStyle(selected ? Color.black : Color.primary)
+                                    .background(selected ? Color.clusterAccent : Color(.secondarySystemGroupedBackground), in: Capsule())
+                                    .contentShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
+                                .id(list.id)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                                 .sensoryFeedback(.selection, trigger: selected)
                             }
                         }
                         .padding(.horizontal)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 8)
                     }
+                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+                    .onChange(of: current?.id) { _, id in if let id { withAnimation(.snappy) { chips.scrollTo(id, anchor: .center) } } }
                 }
                 List {
                     let cards = current?.openCards ?? []

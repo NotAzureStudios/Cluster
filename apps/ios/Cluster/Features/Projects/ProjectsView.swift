@@ -20,24 +20,13 @@ struct ProjectsView: View {
                 let shown = query.nonEmpty.map { term in projects.filter { $0.name.localizedCaseInsensitiveContains(term) || ($0.clientName ?? "").localizedCaseInsensitiveContains(term) } } ?? projects
                 List {
                     if query.isEmpty {
+                        // Studio-wide places in one row of tiles, so the projects start near the top.
                         Section {
-                            if let channels {
-                                RouteLink(value: Route.channels) {
-                                    LabeledContent {
-                                        Text(channels == 1 ? "1 channel" : "\(channels) channels")
-                                    } label: {
-                                        Label("Channels", systemImage: "play.rectangle")
-                                    }
-                                }
-                            }
-                            RouteLink(value: Route.timeline(projectId: nil)) {
-                                Label("Timeline", systemImage: "flag.pattern.checkered")
-                            }
-                            RouteLink(value: Route.codeReviews) {
-                                Label("Code reviews", systemImage: "arrow.triangle.pull")
-                            }
-                            RouteLink(value: Route.trends) {
-                                Label("Trends", systemImage: "chart.xyaxis.line")
+                            ShortcutGrid(columns: channels == nil ? 3 : 4) {
+                                if channels != nil { ShortcutTile(title: "Channels", symbol: "play.rectangle", route: .channels) }
+                                ShortcutTile(title: "Timeline", symbol: "flag.pattern.checkered", route: .timeline(projectId: nil))
+                                ShortcutTile(title: "Reviews", symbol: "arrow.triangle.pull", route: .codeReviews)
+                                ShortcutTile(title: "Trends", symbol: "chart.xyaxis.line", route: .trends)
                             }
                         }
                     }
@@ -144,20 +133,7 @@ struct ProjectDetailView: View {
                         Counter("\(counts.blocked)", "Blocked", color: counts.blocked > 0 ? .red : .primary)
                     }
                 }
-                Section {
-                    if snapshot.parts?.shows("story") == true { RouteLink(value: Route.story(projectId: projectId, name: name)) { Label("Story", systemImage: "book") } }
-                    if snapshot.parts?.shows("script") == true { RouteLink(value: Route.scripts(projectId: projectId, name: name)) { Label("Script", systemImage: "doc.text") } }
-                    RouteLink(value: Route.projectHealth(id: projectId)) { Label("Health", systemImage: "heart.text.square") }
-                    RouteLink(value: Route.projectTickets(id: projectId)) { Label("Tickets", systemImage: "ticket") }
-                    RouteLink(value: Route.builds(projectId: projectId)) { Label("Builds and QA", systemImage: "hammer") }
-                    RouteLink(value: Route.projectCodeReviews(id: projectId)) { Label("Code reviews", systemImage: "arrow.triangle.pull") }
-                    RouteLink(value: Route.reviews(projectId: projectId)) { Label("Review", systemImage: "film") }
-                    RouteLink(value: Route.timeline(projectId: projectId)) { Label("Timeline", systemImage: "flag.pattern.checkered") }
-                    RouteLink(value: Route.planningSessions(projectId: projectId)) { Label("Planning sessions", systemImage: "person.3") }
-                    RouteLink(value: Route.projectFiles(id: projectId)) { Label("Files", systemImage: "folder") }
-                    RouteLink(value: Route.projectWhiteboards(id: projectId)) { Label("Whiteboards", systemImage: "scribble.variable") }
-                }
-                CustomFieldsSection(entity: "project", entityId: projectId)
+                // The boards first: they're what you open a project for.
                 Section("Boards") {
                     let boards = snapshot.project?.boards ?? []
                     if boards.isEmpty { EmptyNote(text: "No boards") }
@@ -167,6 +143,23 @@ struct ProjectDetailView: View {
                         }
                     }
                 }
+                // Everything else in the project as tiles: three rows instead of nine.
+                Section {
+                    ShortcutGrid(columns: 3) {
+                        if snapshot.parts?.shows("story") == true { ShortcutTile(title: "Story", symbol: "book", route: .story(projectId: projectId, name: name)) }
+                        if snapshot.parts?.shows("script") == true { ShortcutTile(title: "Script", symbol: "doc.text", route: .scripts(projectId: projectId, name: name)) }
+                        ShortcutTile(title: "Health", symbol: "heart.text.square", route: .projectHealth(id: projectId))
+                        ShortcutTile(title: "Tickets", symbol: "ticket", route: .projectTickets(id: projectId))
+                        ShortcutTile(title: "Builds and QA", symbol: "hammer", route: .builds(projectId: projectId))
+                        ShortcutTile(title: "Code reviews", symbol: "arrow.triangle.pull", route: .projectCodeReviews(id: projectId))
+                        ShortcutTile(title: "Review", symbol: "film", route: .reviews(projectId: projectId))
+                        ShortcutTile(title: "Timeline", symbol: "flag.pattern.checkered", route: .timeline(projectId: projectId))
+                        ShortcutTile(title: "Planning", symbol: "person.3", route: .planningSessions(projectId: projectId))
+                        ShortcutTile(title: "Files", symbol: "folder", route: .projectFiles(id: projectId))
+                        ShortcutTile(title: "Whiteboards", symbol: "scribble.variable", route: .projectWhiteboards(id: projectId))
+                    }
+                }
+                CustomFieldsSection(entity: "project", entityId: projectId)
                 Section("Activity") {
                     if snapshot.overview.activity.isEmpty { EmptyNote(text: "No recent activity") }
                     ForEach(snapshot.overview.activity) { item in
