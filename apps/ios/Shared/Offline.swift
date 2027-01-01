@@ -270,7 +270,9 @@ final class OfflineStore: @unchecked Sendable {
 }
 
 /// A live note as the server has it.
-struct NoteSnapshot: Decodable { let text: String; let title: String; let seq: Int }
+struct NoteSnapshot: Decodable { let text: String; let title: String; let seq: Int; var script: NoteScript? = nil }
+/// What a note is when it's a scene or a video's script.
+struct NoteScript: Decodable, Equatable { let id: String; let projectId: String; let kind: String; let status: String }
 
 extension APIError {
     /// No answer from Cluster itself: no connection, or the proxy in front couldn't reach it.

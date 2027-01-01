@@ -32,10 +32,17 @@ struct NoteEditor: View {
     @State private var error: String?
     @State private var sending = false
     @State private var clientId = "ios-" + UUID().uuidString.lowercased()
+    /// Set when the note is a scene or a video's script.
+    @State private var script: NoteScript?
+    @State private var review: ProjectParts.Review?
+    @State private var canWrite = false
+    @State private var shooting = false
 
     private struct Saved: Decodable { let seq: Int }
     private var path: String { "/api/library/\(itemId)/live" }
     private var dirty: Bool { text != serverText || title != serverTitle }
+    private var locked: Bool { script?.status == "locked" }
+    private var fixed: Bool { readOnly || locked }
 
     var body: some View {
         NavigationStack {
@@ -44,13 +51,14 @@ struct NoteEditor: View {
                     VStack(alignment: .leading, spacing: 0) {
                         TextField("Title", text: $title)
                             .font(.cTitle)
-                            .disabled(readOnly)
+                            .disabled(fixed)
                             .padding(.horizontal, 16)
                             .padding(.top, 8)
                             .padding(.bottom, 4)
-                        if reading || readOnly {
+                        if let script { ScriptBar(script: script, review: review, canWrite: canWrite && !readOnly) { await settle($0) } }
+                        if reading || fixed {
                             ScrollView {
-                                NoteReader(markdown: text.nonEmpty ?? "This note is empty.", media: media, toggle: readOnly ? nil : { line in text = NoteReader.toggling(text, line: line) }) { video = ChatVideo(id: $0) }
+                                reader
                                     .font(.cCallout)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +66,7 @@ struct NoteEditor: View {
                             }
                         } else {
                             NoteTextView(text: $text, typing: typing)
-                                .safeAreaInset(edge: .bottom, spacing: 0) { NoteFormatBar(typing: typing, adding: adding, photo: { pickingPhoto = true }, link: { address = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString ?? "" : ""; linking = true }, comment: comment) }
+                                .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { if script?.kind == "scene" { SpeakerBar(typing: typing) }; NoteFormatBar(typing: typing, script: script?.kind, adding: adding, photo: { pickingPhoto = true }, link: { address = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString ?? "" : ""; linking = true }, comment: comment) } }
                         }
                     }
                 } else if let error {
@@ -74,12 +82,13 @@ struct NoteEditor: View {
                 ToolbarItem(placement: .principal) { Text(status ?? "").font(.cCaption).foregroundStyle(.secondary) }
                 if loaded {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        if !readOnly {
+                        if !fixed {
                             Button(reading ? "Edit" : "Read", systemImage: reading ? "pencil" : "book") { reading.toggle() }
                         }
                         Menu("More", systemImage: "ellipsis.circle") {
                             Button("Comments", systemImage: "bubble.left.and.bubble.right") { commenting = CommentAnchor() }
                             Button("Share link", systemImage: "link") { sharing = true }
+                            if let script, canWrite { scriptMenu(script) }
                             Section(words) {}
                         }
                     }
@@ -92,6 +101,7 @@ struct NoteEditor: View {
             photo = nil
             Task { await add(item) }
         }
+        .sheet(isPresented: $shooting) { if let script { ShotsSheet(scriptId: script.id, markdown: text) { notice = $0 } } }
         .sheet(isPresented: $sharing) { ShareLinkSheet(itemId: itemId, title: title) }
         .sheet(item: $commenting) { NoteCommentsView(itemId: itemId, anchor: $0) }
         .fullScreenCover(item: $video) { StreamingVideo(path: $0.id) }
@@ -110,8 +120,62 @@ struct NoteEditor: View {
         let client = model.client, itemId = itemId
         return { client.url(for: "/api/library/\(itemId)/media/\($0)") }
     }
+    @ViewBuilder private var reader: some View {
+        let toggle: ((Int) -> Void)? = fixed ? nil : { line in text = NoteReader.toggling(text, line: line) }, play: (String) -> Void = { video = ChatVideo(id: $0) }
+        if text.replacingOccurrences(of: "\u{200b}", with: "").nonEmpty == nil { NoteReader(markdown: script == nil ? "This note is empty." : "Nothing written yet.") }
+        else if script?.kind == "scene" { SceneReader(markdown: text, names: typing.names ?? StoryNames([]), media: media, toggle: toggle, play: play) }
+        else if script?.kind == "video" { ScriptReader(markdown: text) }
+        else { NoteReader(markdown: text, media: media, toggle: toggle, play: play) }
+    }
+
+    // MARK: Scenes and scripts
+
+    @ViewBuilder private func scriptMenu(_ script: NoteScript) -> some View {
+        let picked = typing.selectedText.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        Section {
+            if script.kind == "video" { Button("Shots to cards", systemImage: "rectangle.stack.badge.plus") { shooting = true } }
+            Button(picked.isEmpty ? script.kind == "scene" ? "Make a card for the scene" : "Make a card for the script" : "Make a card from this", systemImage: "rectangle.badge.plus") {
+                Task { do { notice = "Card added to \(try await StoryActions(client: model.client).cards(from: script.id, [["title": String((picked.nonEmpty ?? title).prefix(200))]]).boardName)" } catch { notice = error.localizedDescription } }
+            }
+            if script.kind == "scene", !picked.isEmpty, picked.count <= 60, typing.names?.member(picked) == nil {
+                Button("Add \(picked) as a character", systemImage: "person.badge.plus") {
+                    Task { do { try await model.client.call("POST", "/api/projects/\(script.projectId)/story/entries", ["kind": "character", "name": picked]); await meetCast(script) } catch { notice = error.localizedDescription } }
+                }
+            }
+        }
+    }
+
+    private func learn(_ next: NoteScript?) async {
+        let first = script == nil
+        if let next, next.status == "locked", !locked, dirty { text = serverText; title = serverTitle; offline?.keep(nil, for: itemId) }
+        script = next
+        guard let next else { return }
+        let parts = try? await model.client.fresh("/api/projects/\(next.projectId)/setup", as: ProjectParts.self)
+        canWrite = parts?.canContribute == true
+        review = parts?.reviews.first { $0.subject == (next.kind == "scene" ? "scene" : "script") }
+        if first, next.kind == "scene" { await meetCast(next) }
+    }
+    private func meetCast(_ script: NoteScript) async {
+        struct Cast: Decodable { let entries: [StoryNames.Member] }
+        if let cast = try? await model.client.get("/api/projects/\(script.projectId)/story/cast", as: Cast.self) { typing.names = StoryNames(cast.entries) }
+    }
+    /// Locks this version, starts the next draft, or asks for the review.
+    private func settle(_ step: ScriptBar.Step) async {
+        guard let script else { return }
+        do {
+            if dirty && !fixed { await send() }
+            switch step {
+            case .lock: try await model.client.call("PATCH", "/api/project-scripts/\(script.id)", ["status": "locked"])
+            case .draft: try await model.client.call("PATCH", "/api/project-scripts/\(script.id)", ["status": "draft"])
+            case .ask(let key): try await model.client.call("POST", "/api/projects/\(script.projectId)/reviews", ["key": key, "subjectId": script.id])
+            }
+            if let snapshot = try? await model.client.fresh(path, as: NoteSnapshot.self) { await learn(snapshot.script) }
+        } catch { notice = error.localizedDescription }
+    }
+
     private var words: String {
         let count = text.split { $0.isWhitespace || $0.isNewline }.count
+        if script?.kind == "video" { return "\(ScriptText.clock(ScriptText.spoken(text))) spoken" }
         return "\(count) \(count == 1 ? "word" : "words"), \(max(1, count / 230)) min read"
     }
 
@@ -154,8 +218,9 @@ struct NoteEditor: View {
                 text = TextOT.merge(base: draft.base, local: draft.text, server: snapshot.text)
                 if draft.title != draft.baseTitle { title = draft.title }
             }
-            reading = text.nonEmpty != nil
+            reading = text.replacingOccurrences(of: "\u{200b}", with: "").replacing(#/(?m)^(#{1,6} .*|>\s*)$/#, with: "").nonEmpty != nil
             loaded = true
+            if snapshot.script != nil { Task { await learn(snapshot.script) } }
         } catch {
             self.error = error.localizedDescription
             return
@@ -164,7 +229,7 @@ struct NoteEditor: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(700))
             if Task.isCancelled { break }
-            if dirty && !readOnly { idle = 0; await send() }
+            if dirty && !fixed { idle = 0; await send() }
             else { idle += 1; if idle % 5 == 0 { await pull() } }
         }
     }
@@ -191,6 +256,11 @@ struct NoteEditor: View {
             status = "Saved"
             keep()
         } catch let failure as APIError where failure.status == 409 {
+            await pull()
+        } catch let failure as APIError where failure.status == 423 {
+            // Someone locked it meanwhile.
+            text = serverText; title = serverTitle
+            status = "Locked"
             await pull()
         } catch let failure as APIError where failure.status == 403 {
             readOnly = true
@@ -219,6 +289,7 @@ struct NoteEditor: View {
     /// Brings in the server's text, keeping anything typed here since `base`.
     private func pull(base: String? = nil) async {
         guard let snapshot = try? await model.client.fresh(path, as: NoteSnapshot.self) else { return }
+        if snapshot.script != script { await learn(snapshot.script) }
         guard snapshot.seq != seq || snapshot.text != serverText || base != nil else { return }
         text = TextOT.merge(base: base ?? serverText, local: text, server: snapshot.text)
         if title == serverTitle { title = snapshot.title }
@@ -229,7 +300,7 @@ struct NoteEditor: View {
 
     private func close() async {
         keep()
-        if dirty && !readOnly && !model.offline { await send() }
+        if dirty && !fixed && !model.offline { await send() }
         dismiss()
     }
 }
@@ -237,6 +308,8 @@ struct NoteEditor: View {
 /// Formatting above the keyboard.
 private struct NoteFormatBar: View {
     let typing: NoteTyping
+    /// "scene" or "video".
+    let script: String?
     let adding: Bool
     let photo: () -> Void
     let link: () -> Void
@@ -245,6 +318,7 @@ private struct NoteFormatBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
+                if script == "video" { button("Said or on screen", "film") { typing.otherSide() }; Divider().frame(height: 22) }
                 Menu {
                     Picker("Style", selection: Binding(get: { _ = typing.selection; return typing.headingLevel }, set: { typing.heading($0) })) {
                         Text("Text").tag(0)

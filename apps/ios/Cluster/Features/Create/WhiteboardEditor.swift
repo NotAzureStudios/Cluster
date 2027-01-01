@@ -242,7 +242,7 @@ enum WBPictures {
 }
 
 /// Two fingers move the board and zoom it, whatever tool is picked.
-private struct WBTwoFingers: UIViewRepresentable {
+struct WBTwoFingers: UIViewRepresentable {
     let began: () -> Void
     let moved: (_ by: CGSize, _ scale: CGFloat, _ around: CGPoint) -> Void
     let ended: () -> Void
@@ -895,5 +895,67 @@ struct NewWhiteboardView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// A whiteboard that's only for looking at, like the one in a packet: drag to move, pinch to zoom.
+struct WhiteboardReader: View {
+    let elements: [WBElement]
+    let background: String
+    /// Stays whole and still, for a small picture of it.
+    var still = false
+    @State private var zoom: CGFloat = 1
+    @State private var pan = CGSize.zero
+    @State private var held: CGSize?
+    @State private var steering = false
+    @State private var fitted = false
+
+    /// From what the server hands out to people who only read.
+    init(preview: [String: Any], still: Bool = false) {
+        background = preview["background"] as? String ?? "#f8fafc"
+        self.still = still
+        elements = (preview["elements"] as? [[String: Any]] ?? []).enumerated().map { index, item in
+            func number(_ key: String) -> Double { (item[key] as? NSNumber)?.doubleValue ?? 0 }
+            var raw: [String: Any] = ["id": "r\(index)", "stroke": item["stroke"] ?? "#111827"]
+            switch item["k"] as? String {
+            case "line": raw.merge(["type": item["arrow"] as? Bool == true ? "arrow" : "line", "x1": number("x1"), "y1": number("y1"), "x2": number("x2"), "y2": number("y2")]) { $1 }
+            case "path":
+                let flat = (item["points"] as? [NSNumber] ?? []).map(\.doubleValue)
+                raw.merge(["type": "path", "strokeWidth": 3, "points": stride(from: 0, to: flat.count - 1, by: 2).map { ["x": flat[$0], "y": flat[$0 + 1]] }]) { $1 }
+            case let shape:
+                raw.merge(["type": shape == "ellipse" || shape == "diamond" ? shape! : "box", "x": number("x"), "y": number("y"), "width": number("w"), "height": number("h"), "text": item["text"] as? String ?? ""]) { $1 }
+                if let fill = item["fill"] as? String { raw["fill"] = fill }
+            }
+            return WBElement(raw: raw)
+        }
+    }
+
+    private func fit(_ size: CGSize) {
+        guard !elements.isEmpty, size.width > 0 else { return }
+        let all = elements.map(\.bounds).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -30, dy: -30)
+        zoom = max(0.05, min(2, min(size.width / max(all.width, 1), size.height / max(all.height, 1))))
+        pan = CGSize(width: -all.minX * zoom + (size.width - all.width * zoom) / 2, height: -all.minY * zoom + (size.height - all.height * zoom) / 2)
+        fitted = true
+    }
+
+    var body: some View {
+        GeometryReader { space in
+            let pan = pan, zoom = zoom
+            Canvas { context, _ in
+                context.translateBy(x: pan.width, y: pan.height)
+                context.scaleBy(x: zoom, y: zoom)
+                for element in elements { WBDraw.draw(element, in: &context, selected: false) }
+            }
+            .background(WBDraw.color(background, .white))
+            .contentShape(Rectangle())
+            .gesture(DragGesture().onChanged { drag in guard !steering else { return }; let start = held ?? self.pan; held = start; self.pan = CGSize(width: start.width + drag.translation.width, height: start.height + drag.translation.height) }.onEnded { _ in held = nil }, including: still ? .none : .all)
+            .background { if !still { WBTwoFingers(began: { steering = true; held = nil }, moved: { by, factor, around in
+                let next = max(0.05, min(6, self.zoom * factor)), ratio = next / self.zoom
+                self.pan = CGSize(width: around.x - (around.x - self.pan.width) * ratio + by.width, height: around.y - (around.y - self.pan.height) * ratio + by.height)
+                self.zoom = next
+            }, ended: { held = nil; Task { try? await Task.sleep(for: .milliseconds(250)); steering = false } }) } }
+            .onChange(of: space.size, initial: true) { _, size in if still || !fitted { fit(size) } }
+        }
+        .clipped()
     }
 }

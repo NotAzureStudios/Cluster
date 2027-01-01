@@ -146,15 +146,7 @@ private struct FormRunner: View {
                 }
             }
             ForEach(version.fields.filter { shown.contains($0.id) }) { field in
-                Section {
-                    FormFieldInput(field: field, value: binding(field.id))
-                } header: {
-                    if !["checkbox", "acknowledgement"].contains(field.type) {
-                        Text(field.label + (field.required == true ? " *" : "")).textCase(nil)
-                    }
-                } footer: {
-                    if let text = field.description?.nonEmpty { Text(text) }
-                }
+                FormQuestion(field: field, value: binding(field.id))
                 .disabled(blocked != nil || sending)
             }
             if let notice = version.settings?.privacyNotice?.nonEmpty {
@@ -238,6 +230,47 @@ private struct FormRunner: View {
             await model.refreshBadges()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// A form as people fill it in, to try out. Nothing is kept.
+struct FormPreview: View {
+    let title: String
+    let details: String
+    let fields: [FormField]
+    var notice: String?
+    @State private var answers: [String: FormValue] = [:]
+
+    var body: some View {
+        let shown = FormLogic.visible(fields, answers)
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.cTitle)
+                if let details = details.nonEmpty { Text(details).font(.cFootnote).foregroundStyle(.secondary) }
+            }
+            .listRowBackground(Color.clear)
+        }
+        if fields.isEmpty { EmptyNote(text: "No questions yet") }
+        ForEach(fields.filter { shown.contains($0.id) }) { field in
+            FormQuestion(field: field, value: Binding(get: { answers[field.id] }, set: { answers[field.id] = $0 }))
+        }
+        if let notice = notice?.nonEmpty { Section { Text(notice).font(.cCaption).foregroundStyle(.secondary) } }
+    }
+}
+
+/// One question with what it asks around it.
+private struct FormQuestion: View {
+    let field: FormField
+    @Binding var value: FormValue?
+
+    var body: some View {
+        Section {
+            FormFieldInput(field: field, value: $value)
+        } header: {
+            if !["checkbox", "acknowledgement"].contains(field.type) { Text(field.label + (field.required == true ? " *" : "")).textCase(nil) }
+        } footer: {
+            if let text = field.description?.nonEmpty { Text(text) }
         }
     }
 }

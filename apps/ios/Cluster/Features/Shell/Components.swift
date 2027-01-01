@@ -112,8 +112,11 @@ struct Avatar: View {
 /// A one-line text field with a send button, pinned above the keyboard.
 struct Composer: View {
     let placeholder: String
+    /// A ticket's chat: offers the answers the studio saved.
+    var repliesFor: String?
     let send: (String) async throws -> Void
     @State private var text = ""
+    @State private var choosing = false
     @State private var busy = false
     @State private var error: String?
 
@@ -122,6 +125,12 @@ struct Composer: View {
             if let error { Text(error).font(.cCaption).foregroundStyle(.red).padding(.horizontal, 8) }
             GlassGroup(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 8) {
+                    if repliesFor != nil {
+                        Button { choosing = true } label: { Image(systemName: "star").font(.system(size: 17, weight: .bold)).frame(width: 30, height: 30) }
+                            .glassButton()
+                            .buttonBorderShape(.circle)
+                            .accessibilityLabel("Saved replies")
+                    }
                     TextField(placeholder, text: $text, axis: .vertical)
                         .font(.cBody)
                         .lineLimit(1...5)
@@ -144,10 +153,12 @@ struct Composer: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .sheet(isPresented: $choosing) { SavedRepliesSheet(conversationId: repliesFor ?? "", draft: text) { answer in text = [text.nonEmpty, answer].compactMap { $0 }.joined(separator: "\n\n") } }
     }
 
     private func submit() {
         guard let value = text.nonEmpty, !busy else { return }
+        if repliesFor != nil, let gap = SavedReply.unfilled(value) { error = "Fill in \(gap) first."; return }
         busy = true
         error = nil
         Task {
@@ -214,6 +225,8 @@ enum Route: Hashable {
     case reviewAsset(id: String, title: String)
     case timeline(projectId: String?)
     case projectFiles(id: String)
+    case story(projectId: String, name: String)
+    case scripts(projectId: String, name: String)
     case projectTickets(id: String)
     case projectWhiteboards(id: String)
     case whiteboard(id: String, name: String)
@@ -255,6 +268,8 @@ struct RouteView: View {
     let route: Route
     var body: some View {
             switch route {
+            case let .story(projectId, name): StoryView(projectId: projectId, name: name)
+            case let .scripts(projectId, name): ScriptsView(projectId: projectId, name: name)
             case let .project(id, name): ProjectDetailView(projectId: id, name: name)
             case let .board(id, name): BoardView(boardId: id, name: name)
             case let .card(id): CardDetailView(cardId: id)

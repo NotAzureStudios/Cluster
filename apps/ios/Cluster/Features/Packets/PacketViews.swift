@@ -397,8 +397,13 @@ private struct PacketPartContent: View {
     @State private var preview: URL?
     @State private var opening: String?
     @State private var words = ""
+    @State private var playing: ChatVideo?
 
     private var path: String { "\(base)/parts/\(part.id)" }
+    private var media: (String) -> URL {
+        let client = model.client, path = path
+        return { client.url(for: "\(path)/media/\($0)") }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -410,6 +415,7 @@ private struct PacketPartContent: View {
         }
         .task { if !["file", "link"].contains(part.type) { await load() } }
         .quickLookPreview($preview)
+        .fullScreenCover(item: $playing) { StreamingVideo(path: $0.id) }
     }
 
     @ViewBuilder
@@ -445,7 +451,7 @@ private struct PacketPartContent: View {
     private func loaded(_ content: PacketContent) -> some View {
         switch part.type {
         case "note":
-            if let text = content.text?.nonEmpty { NoteReader(markdown: text).font(.cBody).textSelection(.enabled) } else { EmptyNote(text: "This note is empty") }
+            if let text = content.text?.nonEmpty { NoteReader(markdown: text, media: media, play: { playing = ChatVideo(id: $0) }).font(.cBody).textSelection(.enabled) } else { EmptyNote(text: "This note is empty") }
         case "board":
             ForEach(content.board ?? []) { list in
                 VStack(alignment: .leading, spacing: 6) {
@@ -466,11 +472,8 @@ private struct PacketPartContent: View {
             else { EmptyNote(text: "This form isn't open right now") }
         case "deck": PacketDeckView(path: path)
         case "grid": PacketGridView(path: path, title: part.title)
-        default:
-            // A whiteboard needs a bigger screen than a list row.
-            if let api = model.api {
-                Link(destination: api.url(for: "/?workPacket=\(base.split(separator: "/").dropFirst(2).first.map(String.init) ?? "")#packets")) { Label("Open in the browser", systemImage: "safari") }
-            }
+        case "whiteboard": PacketWhiteboardView(path: path, title: part.title)
+        default: EmptyNote(text: "This part opens on the web")
         }
     }
 
@@ -601,5 +604,34 @@ private struct PacketGridView: View {
             guard let document = try await model.client.json(path)["grid"] as? [String: Any] else { error = "This grid is empty."; return }
             opened = Opened(document: document)
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// A packet's whiteboard, whole; a tap opens it full screen.
+private struct PacketWhiteboardView: View {
+    @Environment(AppModel.self) private var model
+    let path: String
+    let title: String
+    @State private var board: [String: Any]?
+    @State private var error: String?
+    @State private var open = false
+
+    var body: some View {
+        Group {
+            if let board {
+                Button { open = true } label: { WhiteboardReader(preview: board, still: true).aspectRatio(4 / 3, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open \(title) full screen")
+                    .fullScreenCover(isPresented: $open) {
+                        NavigationStack {
+                            WhiteboardReader(preview: board).ignoresSafeArea(edges: .bottom).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { open = false } } }
+                        }
+                    }
+            } else if let error { Text(error).font(.cFootnote).foregroundStyle(.red) } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
+        }
+        .task {
+            do { if let found = try await model.client.json(path)["whiteboard"] as? [String: Any] { board = found } else { error = "This whiteboard isn't there anymore." } } catch { self.error = error.localizedDescription }
+        }
     }
 }

@@ -16,7 +16,7 @@ final class ScreenshotTour: XCTestCase {
     }
 
     func testTour() {
-        executionTimeAllowance = 840
+        executionTimeAllowance = 1140
         snap("01 Home")
         if tap(app.buttons["Notifications, 3 unread"]) {
             snap("02 Notifications")
@@ -37,6 +37,25 @@ final class ScreenshotTour: XCTestCase {
         // The Channels row sits above the projects: open a project by name.
         if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Azure Archipelago'")).firstMatch) {
             snap("07 Project")
+            if tap(app.buttons["Story"]) {
+                snap("70 Story")
+                if tap(app.buttons["Characters"]) { snap("71 Characters"); if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mira'")).firstMatch) { snap("72 Character"); _ = tap(app.buttons["Done"]) } }
+                if tap(app.buttons["Outline"]), tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'apprentice'")).firstMatch) {
+                    snap("73 Scene")
+                    if tap(app.buttons["Edit"]) { app.textViews.firstMatch.tap(); snap("74 Writing a scene") }
+                    _ = tap(app.buttons["Close"])
+                }
+                back()
+            }
+            if tap(app.buttons["Script"]) {
+                snap("75 Scripts")
+                if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Lighthouse trailer'")).firstMatch) {
+                    snap("76 Script")
+                    if tap(app.buttons["More"]), tap(app.buttons["Shots to cards"]) { snap("77 Shots to cards"); _ = tap(app.buttons["Cancel"]) }
+                    _ = tap(app.buttons["Close"])
+                }
+                back()
+            }
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project Delivery'")).firstMatch) {
                 snap("08 Board")
                 if tap(app.collectionViews.cells.element(boundBy: 0)) {
@@ -79,6 +98,7 @@ final class ScreenshotTour: XCTestCase {
             snap("16 Tickets")
             if tap(app.collectionViews.cells.element(boundBy: 1)) {
                 snap("17 Ticket")
+                if tap(app.buttons["Saved replies"]) { snap("17c Saved replies"); _ = tap(app.buttons["Cancel"]) }
                 if tap(app.buttons["More"]) { snap("17a Ticket menu"); if tap(app.buttons["Edit what players see"]) { snap("17b Ticket for players"); _ = tap(app.buttons["Cancel"]) } }
                 back()
             }
@@ -120,6 +140,7 @@ final class ScreenshotTour: XCTestCase {
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'New starter pack'")).firstMatch) {
                 snap("27 Packet")
                 if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tools and accounts'")).firstMatch) { snap("27b Packet part"); back() }
+                if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Island map'")).firstMatch) { snap("27c Packet whiteboard"); back() }
                 back()
             }
             back()
@@ -172,6 +193,8 @@ final class ScreenshotTour: XCTestCase {
         create("Playtest feedback") {
             snap("58 Form builder")
             if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Where did you get stuck'")).firstMatch) { snap("59 Question"); _ = tap(app.buttons["Done"]) }
+            if tap(app.buttons["Preview"]) { snap("62a Form preview") }
+            if tap(app.buttons["Settings"]) { app.swipeUp(); snap("62b Form settings") }
         }
         tab("Home")
         if tap(app.buttons["Search"]) {

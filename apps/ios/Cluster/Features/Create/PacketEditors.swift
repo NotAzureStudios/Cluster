@@ -31,6 +31,7 @@ struct AudienceTarget: Hashable { var kind: String; var id: String }
 /// Whole studio, only some groups, or everyone except some groups.
 struct AudienceSection: View {
     @Environment(AppModel.self) private var model
+    var title = "Audience"
     @Binding var mode: String
     @Binding var targets: [AudienceTarget]
     @State private var catalog: AudienceCatalog?
@@ -52,7 +53,7 @@ struct AudienceSection: View {
                 }
             }
         } header: {
-            Text("Audience")
+            Text(title)
         } footer: {
             if mode != "all", targets.isEmpty { Text("Choose at least one group or person, or use Whole studio.") }
         }

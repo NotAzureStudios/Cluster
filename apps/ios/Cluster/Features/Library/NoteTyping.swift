@@ -15,7 +15,7 @@ struct NoteTextView: UIViewRepresentable {
         view.keyboardDismissMode = .interactive
         view.alwaysBounceVertical = true
         view.text = text
-        NoteStyle.apply(to: view)
+        NoteStyle.apply(to: view, names: typing.names)
         typing.view = view
         typing.changed = { [weak coordinator = context.coordinator, weak view] in if let view { coordinator?.textViewDidChange(view) } }
         return view
@@ -32,7 +32,7 @@ struct NoteTextView: UIViewRepresentable {
         let selection = view.selectedRange
         let lower = shift(selection.location), upper = shift(selection.location + selection.length)
         view.text = text
-        NoteStyle.apply(to: view)
+        NoteStyle.apply(to: view, names: typing.names)
         view.selectedRange = NSRange(location: min(lower, new.count), length: max(0, min(upper, new.count) - min(lower, new.count)))
     }
 
@@ -45,7 +45,7 @@ struct NoteTextView: UIViewRepresentable {
 
         func textViewDidChange(_ view: UITextView) {
             // Half-typed characters (Japanese, accents) are left alone until they're done.
-            if view.markedTextRange == nil { NoteStyle.apply(to: view) }
+            if view.markedTextRange == nil { NoteStyle.apply(to: view, names: typing.names) }
             text.wrappedValue = view.text
         }
         func textViewDidChangeSelection(_ view: UITextView) { typing.selection = view.selectedRange }
@@ -76,6 +76,8 @@ final class NoteTyping {
     @ObservationIgnored var changed: () -> Void = {}
     var active = false
     var selection = NSRange(location: 0, length: 0)
+    /// Who's in the story, when the note is a scene.
+    var names: StoryNames? { didSet { if names != oldValue, let view { NoteStyle.apply(to: view, names: names) } } }
 
     private var text: NSString { (view?.text ?? "") as NSString }
     var selectedText: String { guard NSMaxRange(selection) <= text.length else { return "" }; return text.substring(with: selection) }
@@ -141,6 +143,24 @@ final class NoteTyping {
         replace(range, with: next, select: NSRange(location: lines.count > 1 ? range.location : max(range.location, selection.location + grew), length: lines.count > 1 ? (next as NSString).length - (ends ? 1 : 0) : 0))
     }
 
+    /// Who could say the line the caret ends.
+    var speakers: [StoryNames.Member] {
+        guard let names, selection.length == 0, selection.location <= text.length else { return [] }
+        let line = text.lineRange(for: NSRange(location: selection.location, length: 0)), ends = NSMaxRange(line) - (text.substring(with: line).hasSuffix("\n") ? 1 : 0)
+        guard selection.location == ends else { return [] }
+        return names.suggestions(for: text.substring(with: NSRange(location: line.location, length: selection.location - line.location)))
+    }
+    /// "Ma" becomes "Mara: ".
+    func speak(_ name: String) {
+        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
+        replace(NSRange(location: line.location, length: selection.location - line.location), with: "\(name): ")
+    }
+    /// What's on screen beside the line being said, or the next line to say after it.
+    func otherSide() {
+        let here = lineText.trimmingCharacters(in: .newlines), end = line.location + (here as NSString).length
+        replace(NSRange(location: end, length: 0), with: "\n\n" + (here.hasPrefix(">") ? "" : "> "), select: NSRange(location: end + (here.hasPrefix(">") ? 2 : 4), length: 0))
+    }
+
     func link(_ address: String) {
         let label = selectedText.nonEmpty ?? address
         replace(selection, with: "[\(label)](\(address.contains("://") || address.hasPrefix("mailto:") ? address : "https://" + address))")
@@ -178,7 +198,7 @@ enum NoteStyle {
         }
     }
 
-    @MainActor static func apply(to view: UITextView) {
+    @MainActor static func apply(to view: UITextView, names: StoryNames? = nil) {
         let storage = view.textStorage, source = storage.string as NSString
         // A very long note only restyles around the caret while typing.
         var range = NSRange(location: 0, length: source.length)
@@ -220,6 +240,13 @@ enum NoteStyle {
             }
             storage.addAttribute(.foregroundColor, value: faint, range: match.range(at: 1))
             storage.addAttribute(.foregroundColor, value: faint, range: match.range(at: 3))
+        }
+        if let names {
+            if let mention = names.mention { each(mention) { match in if let member = names.member(source.substring(with: match.range)) { storage.addAttribute(.foregroundColor, value: UIColor(member.tint), range: match.range) } } }
+            each(names.cue) { match in
+                storage.addAttribute(.foregroundColor, value: UIColor(names.member(source.substring(with: match.range(at: 2)))?.tint ?? .clusterAccent), range: match.range)
+                font(storage, match.range, .bold)
+            }
         }
         each(media) { match in storage.addAttributes([.foregroundColor: UIColor(Color.clusterAccent), .font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)], range: match.range) }
         each(line) { match in storage.addAttribute(.foregroundColor, value: faint, range: match.range) }

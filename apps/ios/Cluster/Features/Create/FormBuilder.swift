@@ -16,6 +16,13 @@ struct FormDraftField: Codable, Identifiable, Equatable {
     var isYesNo: Bool { ["checkbox", "acknowledgement"].contains(type) }
 }
 
+extension FormField {
+    /// A question as it stands in the builder, to try out.
+    init(draft: FormDraftField) {
+        self.init(id: draft.id, label: draft.label.nonEmpty ?? "Question", description: draft.description, type: draft.type, required: draft.required, options: draft.options, visibleWhen: draft.visibleWhen.map { Condition(fieldId: $0.fieldId, equals: $0.equals) })
+    }
+}
+
 private struct FormParts: Decodable {
     struct Kind: Decodable, Identifiable { let type: String; let label: String; var id: String { type } }
     struct Question: Codable { var id: String?; let label: String; let type: String; var description: String?; var required: Bool?; var options: [String]?; var profileMappingKey: String?; var visibleWhen: FormDraftField.Condition? }
@@ -65,7 +72,12 @@ struct FormBuilderView: View {
     @State private var tab = "questions"
     @State private var leaving = false
     @State private var starting = false
+    @State private var mode = "all"
+    @State private var targets: [AudienceTarget] = []
+    @State private var audienceWas = Audience()
 
+    private struct Audience: Equatable { var mode = "all"; var targets: [AudienceTarget] = [] }
+    private var audience: Audience { Audience(mode: mode, targets: mode == "all" ? [] : targets) }
     private var version: [String: Any]? { (form["versions"] as? [[String: Any]])?.first }
     private var published: Bool { (form["versions"] as? [[String: Any]])?.contains { $0["status"] as? String == "published" } == true }
     private var application: Bool { purpose == "application" }
@@ -101,17 +113,22 @@ struct FormBuilderView: View {
             }
         }
         .sheet(isPresented: $starting) { templates }
+        .onChange(of: audience) { if audience != audienceWas { dirty = true } }
     }
 
     private var content: some View {
         List {
             Section {
-                Picker("Show", selection: $tab) { Text("Questions").tag("questions"); Text("Settings").tag("settings") }.pickerStyle(.segmented)
+                Picker("Show", selection: $tab) { Text("Questions").tag("questions"); Text("Preview").tag("preview"); Text("Settings").tag("settings") }.pickerStyle(.segmented)
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
             if let message { Text(message).font(.cFootnote).foregroundStyle(message.hasSuffix("ublished") || message == "Saved" ? Color.secondary : .red) }
-            if tab == "questions" { questions } else { rules }
+            switch tab {
+            case "questions": questions
+            case "preview": FormPreview(title: name.nonEmpty ?? "Untitled form", details: details, fields: fields.map(FormField.init(draft:)), notice: application ? settings["privacyNotice"] as? String : nil)
+            default: rules
+            }
         }
     }
 
@@ -214,11 +231,11 @@ struct FormBuilderView: View {
                 }
             } footer: { Text("Late answers still count.") }
         }
+        AudienceSection(title: "Who can fill it", mode: $mode, targets: $targets)
         Section("After sending") {
             TextField("Thanks, your response was recorded.", text: words("confirmationMessage"), axis: .vertical)
             if application { TextField("Privacy notice", text: words("privacyNotice"), axis: .vertical).lineLimit(2...6) }
         }
-        Section { NavigationLink("Who can fill it") { FormAudienceNote(audience: form["audience"] as? [String: Any]) } }
     }
 
     private func flag(_ key: String) -> Binding<Bool> { Binding(get: { settings[key] as? Bool == true }, set: { set(key, $0) }) }
@@ -286,6 +303,10 @@ struct FormBuilderView: View {
         settings = version?["settings"] as? [String: Any] ?? [:]
         if settings["acceptingResponses"] as? Bool == nil { settings["acceptingResponses"] = true }
         let rows = (version?["schema"] as? [String: Any])?["fields"] as? [[String: Any]] ?? []
+        let who = found["audience"] as? [String: Any]
+        audienceWas = Audience(mode: who?["mode"] as? String ?? "all", targets: (who?["targets"] as? [[String: Any]] ?? []).compactMap { row in (row["kind"] as? String).flatMap { kind in (row["id"] as? String).map { AudienceTarget(kind: kind, id: $0) } } })
+        mode = audienceWas.mode
+        targets = audienceWas.targets
         fields = rows.enumerated().compactMap { index, row in
             var row = row
             row["id"] = row["id"] as? String ?? "question_\(index + 1)"
@@ -301,12 +322,13 @@ struct FormBuilderView: View {
         struct Finished: Decodable { let fields: [FormDraftField]; let problem: String? }
         guard let done: Finished = Engine.read("formFinish", Engine.text(fields)) else { return }
         if let problem = done.problem { message = problem; return }
+        if mode != "all", targets.isEmpty { message = "Choose who can fill it, or pick Whole studio."; tab = "settings"; return }
         busy = true
         defer { busy = false }
         let base = "/api/studio-systems/forms/\(formId)"
         do {
-            if name != form["title"] as? String || details != form["description"] as? String ?? "" || purpose != form["purpose"] as? String {
-                var change: [String: Any] = ["title": name.nonEmpty ?? "Untitled form", "description": details, "audience": form["audience"] ?? ["mode": "all", "targets": [Any]()]]
+            if name != form["title"] as? String || details != form["description"] as? String ?? "" || purpose != form["purpose"] as? String || audience != audienceWas {
+                var change: [String: Any] = ["title": name.nonEmpty ?? "Untitled form", "description": details, "audience": ["mode": audience.mode, "targets": audience.targets.map { ["kind": $0.kind, "id": $0.id] }] as [String: Any]]
                 if let updated = form["updatedAt"] { change["expectedUpdatedAt"] = updated }
                 if purpose != form["purpose"] as? String { change["purpose"] = purpose }
                 try await model.client.call("PATCH", base, change)
@@ -337,15 +359,6 @@ extension FormValue {
         case .number(let number): number.formatted()
         case .list(let list): list.joined(separator: ", ")
         }
-    }
-}
-
-private struct FormAudienceNote: View {
-    let audience: [String: Any]?
-    var body: some View {
-        let count = (audience?["targets"] as? [Any])?.count ?? 0
-        ContentUnavailableView(audience?["mode"] as? String == "all" || audience == nil ? "Everyone in the studio" : "\(count) \(count == 1 ? "group or person" : "groups and people")", systemImage: "person.2", description: Text("Choose people, teams and departments in Cluster on the web."))
-            .clusterScreen()
     }
 }
 

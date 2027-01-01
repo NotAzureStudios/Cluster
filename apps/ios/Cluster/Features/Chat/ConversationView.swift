@@ -682,6 +682,7 @@ private struct ChatComposer: View {
     @State private var photos: [PhotosPickerItem] = []
     @State private var pickingPhotos = false
     @State private var sharing = false
+    @State private var answering = false
     @State private var lastTyping = Date.distantPast
     @State private var people: [Handle]?
     @State private var making: MakeRequest?
@@ -771,6 +772,7 @@ private struct ChatComposer: View {
                         Menu {
                             Button("Photos and videos", systemImage: "photo.on.rectangle") { pickingPhotos = true }
                             if !outside || note { Button("From Cluster", systemImage: "link") { sharing = true } }
+                            if outside && !note { Button("Saved replies", systemImage: "star") { answering = true } }
                             if !outside {
                                 Button("Poll", systemImage: MakeKind.poll.icon) { making = MakeRequest(kind: .poll, text: text) }
                                 Button("Event", systemImage: MakeKind.event.icon) { making = MakeRequest(kind: .event, text: text) }
@@ -830,6 +832,7 @@ private struct ChatComposer: View {
             photos = []
             Task { for item in items { await add(item) } }
         }
+        .sheet(isPresented: $answering) { SavedRepliesSheet(conversationId: conversationId, draft: text) { answer in text = [text.nonEmpty, answer].compactMap { $0 }.joined(separator: "\n\n"); focused = true } }
         .sheet(isPresented: $sharing) {
             ShareObjectSheet { object in
                 if !objects.contains(where: { $0.key == object.key }) && objects.count < 10 { objects.append(object) }
@@ -873,6 +876,7 @@ private struct ChatComposer: View {
 
     private func submit() {
         guard canSend else { return }
+        if outside, !note, let gap = SavedReply.unfilled(text) { error = "Fill in \(gap) first."; return }
         busy = true
         error = nil
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -931,9 +935,12 @@ private struct ChatComposer: View {
 // MARK: Sharing
 
 /// Find a project, board, card, file, person or contact to send.
-private struct ShareObjectSheet: View {
+struct ShareObjectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    var title = "Share"
+    /// Only these kinds; nil for anything.
+    var only: Set<String>?
     let picked: (ChatObject) -> Void
     @State private var query = ""
     @State private var results: [ChatObject] = []
@@ -947,7 +954,7 @@ private struct ShareObjectSheet: View {
         NavigationStack {
             List {
                 if query.trimmingCharacters(in: .whitespaces).count < 2 {
-                    EmptyNote(text: "Search projects, boards, cards, files, people and contacts")
+                    EmptyNote(text: only == nil ? "Search projects, boards, cards, files, people and contacts" : "Type a name")
                 } else if searching && results.isEmpty {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if results.isEmpty {
@@ -968,7 +975,7 @@ private struct ShareObjectSheet: View {
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .task(id: query) { await search() }
-            .navigationTitle("Share")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
@@ -993,6 +1000,6 @@ private struct ShareObjectSheet: View {
             return ChatObject(kind: kind, id: row.id, title: row.title, detail: row.detail ?? "", projectId: row.projectId, avatarUrl: nil)
         }
         guard !Task.isCancelled else { return }
-        results = Array(matchedPeople) + matchedContacts + matched
+        results = (Array(matchedPeople) + matchedContacts + matched).filter { only?.contains($0.kind) != false }
     }
 }

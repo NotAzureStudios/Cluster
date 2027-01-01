@@ -211,6 +211,9 @@ struct TicketDetail: Decodable, Identifiable {
     var hasSender: Bool? = nil
     var duplicateOf: Linked? = nil
     var duplicates: [Linked]? = nil
+    var conversationId: String? = nil
+    /// People who get an email when it moves.
+    var followers: Int? = nil
 
     /// Bugs and ideas: the kinds players can see and vote on.
     var listed: Bool { kind == "bug" || kind == "idea" }

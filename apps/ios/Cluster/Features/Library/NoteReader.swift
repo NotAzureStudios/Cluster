@@ -8,6 +8,8 @@ struct NoteReader: View {
     /// Ticks the task on a line of the text.
     var toggle: ((Int) -> Void)?
     var play: ((String) -> Void)?
+    /// Blocks read already, in place of the Markdown.
+    var given: [Block]?
 
     enum Block: Equatable {
         case text(String), quote(String), code(String), rule
@@ -28,7 +30,7 @@ struct NoteReader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(Self.blocks(markdown).enumerated()), id: \.offset) { _, block in view(block) }
+            ForEach(Array((given ?? Self.blocks(markdown)).enumerated()), id: \.offset) { _, block in view(block) }
         }
     }
 

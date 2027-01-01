@@ -149,7 +149,7 @@ struct TicketDetailView: View {
                         .padding(.vertical, 10)
                         .background(.bar)
                 }
-                .safeAreaInset(edge: .bottom) { composer(reload) }
+                .safeAreaInset(edge: .bottom) { composer(ticket, reload) }
                 .onChange(of: model.ticketsChanged) { Task { await reload() } }
                 .sheet(isPresented: $addingCard) {
                     ProjectPicker(title: "Add to a project board") { project in
@@ -286,7 +286,7 @@ struct TicketDetailView: View {
         }
     }
 
-    private func composer(_ reload: @escaping () async -> Void) -> some View {
+    private func composer(_ ticket: TicketDetail, _ reload: @escaping () async -> Void) -> some View {
         VStack(spacing: 0) {
             Picker("Who sees it", selection: $note) {
                 Text("Reply to them").tag(false)
@@ -294,7 +294,7 @@ struct TicketDetailView: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 12)
-            Composer(placeholder: note ? "Note" : "Reply") { text in
+            Composer(placeholder: note ? "Note" : "Reply", repliesFor: note ? nil : ticket.conversationId) { text in
                 try await model.client.call("POST", "/api/studio/tickets/\(ticketId)/messages", ["body": text, "note": note])
                 await reload()
             }
@@ -435,6 +435,7 @@ private struct TicketAboutView: View {
                     fact("Fixed in", ticket.fixedIn)
                     fact("Application", ticket.stage)
                     if ticket.listed { fact("Players", ticket.visibility == "public" ? "\(ticket.votes ?? 0) \(ticket.votes == 1 ? "vote" : "votes")" : ticket.visibility == "held" ? "Waiting" : "Hidden") }
+                    if let followers = ticket.followers, followers > 0 { fact("Following by email", "\(followers)") }
                 }
                 if let original = ticket.duplicateOf { Section("Duplicate of") { linked(original) } }
                 if let duplicates = ticket.duplicates, !duplicates.isEmpty { Section("Duplicates") { ForEach(duplicates) { linked($0) } } }

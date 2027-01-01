@@ -335,4 +335,43 @@ final class FeatureTests: XCTestCase {
         typing.heading(2)
         XCTAssertEqual(view.text, "## One\n- [ ] Two")
     }
+
+    @MainActor
+    func testSceneWriting() {
+        let names = StoryNames([.init(id: "m", kind: "character", name: "Mira", aliases: ["Captain"], color: "#ff8fab"), .init(id: "o", kind: "character", name: "Odd", aliases: [], color: nil), .init(id: "l", kind: "place", name: "Mirror Bay", aliases: [], color: nil)])
+        let said = names.spoken("captain (quietly): Where's the raft?")
+        XCTAssertEqual(said?.name, "Mira")
+        XCTAssertEqual(said?.how, "quietly")
+        XCTAssertEqual(said?.words, "Where's the raft?")
+        XCTAssertEqual(names.spoken("LOUDSPEAKER: Last boat.")?.name, "LOUDSPEAKER")
+        XCTAssertNil(names.spoken("She said: nothing"))
+        XCTAssertEqual(names.suggestions(for: "mi").map(\.name), ["Mira"])
+        XCTAssertEqual(names.suggestions(for: "").count, 2)
+        XCTAssertTrue(names.suggestions(for: "Mira: hi").isEmpty)
+
+        let typing = NoteTyping(), view = UITextView()
+        typing.view = view
+        typing.names = names
+        view.text = "Rain.\n\nMi"
+        typing.selection = NSRange(location: 9, length: 0)
+        XCTAssertEqual(typing.speakers.map(\.name), ["Mira"])
+        typing.speak("Mira")
+        XCTAssertEqual(view.text, "Rain.\n\nMira: ")
+        view.text = "We built one."
+        typing.selection = NSRange(location: 4, length: 0)
+        typing.otherSide()
+        XCTAssertEqual(view.text, "We built one.\n\n> ")
+    }
+
+    func testScriptRows() {
+        let script = "## Hook\n\nEleven years **ago**.\n\n> Dark lighthouse\n\n## Main\n\n> Just a picture\n\nOne two three.\n\n\u{200b}\n\n> \u{200b}"
+        XCTAssertEqual(ScriptText.rows(script), [.init(said: "Eleven years ago.", shown: "Dark lighthouse", section: "Hook"), .init(said: "", shown: "Just a picture", section: "Main"), .init(said: "One two three.", shown: "", section: "Main")])
+        XCTAssertEqual(ScriptText.spoken(script), 6)
+        XCTAssertEqual(ScriptText.clock(375), "2:30")
+    }
+
+    func testSavedReplyGaps() {
+        XCTAssertEqual(SavedReply.unfilled("Fixed in {version}."), "{version}")
+        XCTAssertNil(SavedReply.unfilled("Fixed in {it}."))
+    }
 }

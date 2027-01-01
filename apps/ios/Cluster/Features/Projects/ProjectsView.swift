@@ -105,6 +105,7 @@ struct ProjectRow: View {
 private struct ProjectSnapshot {
     let project: Project?
     let overview: ProjectOverview
+    let parts: ProjectParts?
 }
 
 struct ProjectDetailView: View {
@@ -145,6 +146,8 @@ struct ProjectDetailView: View {
                     }
                 }
                 Section {
+                    if snapshot.parts?.shows("story") == true { RouteLink(value: Route.story(projectId: projectId, name: name)) { Label("Story", systemImage: "book") } }
+                    if snapshot.parts?.shows("script") == true { RouteLink(value: Route.scripts(projectId: projectId, name: name)) { Label("Script", systemImage: "doc.text") } }
                     RouteLink(value: Route.projectHealth(id: projectId)) { Label("Health", systemImage: "heart.text.square") }
                     RouteLink(value: Route.projectTickets(id: projectId)) { Label("Tickets", systemImage: "ticket") }
                     RouteLink(value: Route.builds(projectId: projectId)) { Label("Builds and QA", systemImage: "hammer") }
@@ -209,8 +212,9 @@ struct ProjectDetailView: View {
         let api = model.client
         async let projects = api.get("/api/projects", as: [Project].self)
         async let overview = api.get("/api/projects/\(projectId)/overview", as: ProjectOverview.self)
+        async let parts = try? api.get("/api/projects/\(projectId)/setup", as: ProjectParts.self)
         let (list, summary) = try await (projects, overview)
-        return ProjectSnapshot(project: list.first { $0.id == projectId }, overview: summary)
+        return ProjectSnapshot(project: list.first { $0.id == projectId }, overview: summary, parts: await parts)
     }
 }
 
