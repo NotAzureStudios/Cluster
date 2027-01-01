@@ -335,4 +335,10 @@ final class FeatureTests: XCTestCase {
         typing.heading(2)
         XCTAssertEqual(view.text, "## One\n- [ ] Two")
     }
+
+    func testPlainPreview() {
+        XCTAssertEqual(Format.plain("# Vertical slice\n- [x] Lighting pass\n- [ ] **Audio** pass"), "Vertical slice · Lighting pass · Audio pass")
+        XCTAssertEqual(Format.plain("Just one line"), "Just one line")
+        XCTAssertEqual(Format.plain("\n\n"), "")
+    }
 }

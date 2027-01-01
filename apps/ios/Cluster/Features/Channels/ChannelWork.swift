@@ -817,7 +817,9 @@ private struct NewInvoiceSheet: View {
     let added: () async -> Void
 
     @State private var number = ""
-    @State private var amount: Double?
+    // Kept as typed: a value-bound field only updates when editing ends, and
+    // the decimal pad has no return key, so Add would stay off.
+    @State private var amountText = ""
     @State private var hasDue = true
     @State private var due = Date.now.addingTimeInterval(30 * 24 * 3600)
     @State private var busy = false
@@ -828,7 +830,11 @@ private struct NewInvoiceSheet: View {
             Form {
                 Section {
                     TextField("Invoice number", text: $number)
-                    TextField("Amount", value: $amount, format: .currency(code: deal.currency ?? "USD")).keyboardType(.decimalPad)
+                    LabeledContent {
+                        TextField("0.00", text: $amountText).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    } label: {
+                        Text("Amount (\(deal.currency ?? "USD"))")
+                    }
                     Toggle("Due date", isOn: $hasDue.animation())
                     if hasDue { DatePicker("Due", selection: $due, displayedComponents: .date) }
                 } footer: { if let error { Text(error).foregroundStyle(.red) } else { Text("This records the invoice in Cluster. It doesn't send it.") } }
@@ -842,7 +848,15 @@ private struct NewInvoiceSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+    }
+
+    private var amount: Double? {
+        let cleaned = amountText.filter { $0.isNumber || $0 == "." || $0 == "," }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        if let value = formatter.number(from: cleaned)?.doubleValue { return value }
+        return Double(cleaned.replacingOccurrences(of: ",", with: "."))
     }
 
     private func add() async {

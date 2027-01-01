@@ -36,7 +36,7 @@ struct NoteReader: View {
         switch block {
         case .text(let text): line(text)
         case .heading(let level, let text):
-            Text(NoteInline.text(text)).font(level == 1 ? Brand.font(24, .bold, relativeTo: .title2) : level == 2 ? Brand.font(20, .bold, relativeTo: .title3) : .cHeadline)
+            Text(NoteInline.text(text)).font(level == 1 ? Brand.font(24, .bold, relativeTo: .title2) : level == 2 ? Brand.font(20, .bold, relativeTo: .title3) : Brand.font(17, .bold, relativeTo: .headline))
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, level == 3 ? 2 : 6).accessibilityAddTraits(.isHeader)
         case .quote(let text):
             HStack(alignment: .top, spacing: 10) {
@@ -237,7 +237,7 @@ enum NoteInline {
         else if let styled = part(3), let tokens = part(4) {
             for token in tokens.split(separator: " ").map(String.init) {
                 if token.hasPrefix("hl-") { let name = String(token.dropFirst(3)); inner.backgroundColor = (colors[name] ?? Color(hex: name) ?? .yellow).opacity(0.35) }
-                else if token.hasSuffix("px"), let size = Double(token.dropLast(2)) { inner.font = Brand.font(size) }
+                else if token.hasSuffix("px"), let size = Double(token.dropLast(2)) { inner.font = .system(size: size) }
                 else if let color = colors[token] ?? Color(hex: token) { inner.foregroundColor = color }
             }
             middle = read(styled, inner, intent)

@@ -216,7 +216,12 @@ struct NewCardView: View {
                 if projectId.isEmpty { projectId = presetProjectId }
                 people = await Assignable.load(model)
             }
-            .navigationDestination(item: $created) { id in CardDetailView(cardId: id) }
+            .navigationDestination(item: $created) { id in
+                // No way back to the filled-in form: Create again would make a second one.
+                CardDetailView(cardId: id)
+                    .navigationBarBackButtonHidden()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
             .clusterRoutes()
         }
     }
@@ -364,7 +369,12 @@ struct NewTicketView: View {
                 if projectId.isEmpty { projectId = presetProjectId }
                 people = await Assignable.load(model)
             }
-            .navigationDestination(item: $created) { id in CardDetailView(cardId: id) }
+            .navigationDestination(item: $created) { id in
+                // No way back to the filled-in form: Create again would make a second one.
+                CardDetailView(cardId: id)
+                    .navigationBarBackButtonHidden()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
             .clusterRoutes()
         }
     }

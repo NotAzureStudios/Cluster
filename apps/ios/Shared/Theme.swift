@@ -12,7 +12,9 @@ extension Color {
     }
 }
 
-/// Comfortaa throughout, scaled with Dynamic Type.
+/// Comfortaa for titles, headers and figures; the system font for body and
+/// detail text, which stays readable and narrow at small sizes. Both scale
+/// with Dynamic Type.
 enum Brand {
     enum Weight {
         case regular, medium, semibold, bold
@@ -26,6 +28,7 @@ enum Brand {
         }
     }
 
+    /// Comfortaa: for titles, section headers and big figures only.
     static func font(_ size: CGFloat, _ weight: Weight = .medium, relativeTo style: Font.TextStyle = .body) -> Font {
         .custom(weight.fontName, size: size, relativeTo: style)
     }
@@ -36,13 +39,12 @@ enum Brand {
     }
 
     static func applyAppearance() {
-        let tab = [NSAttributedString.Key.font: uiFont(10, .semibold, .caption2)]
-        UISegmentedControl.appearance().setTitleTextAttributes([.font: uiFont(13, .semibold, .footnote)], for: .normal)
+        // Tab bars and segmented controls keep the system font: Comfortaa is
+        // too wide for 5 tabs or 4 segments on a phone.
         if #available(iOS 26.0, *) {
             // Fonts only: a custom bar appearance would replace Liquid Glass.
             UINavigationBar.appearance().titleTextAttributes = [.font: uiFont(17, .bold, .headline)]
             UINavigationBar.appearance().largeTitleTextAttributes = [.font: uiFont(34, .bold, .largeTitle)]
-            UITabBarItem.appearance().setTitleTextAttributes(tab, for: .normal)
             return
         }
         let standard = UINavigationBarAppearance()
@@ -56,17 +58,29 @@ enum Brand {
         UINavigationBar.appearance().standardAppearance = standard
         UINavigationBar.appearance().compactAppearance = standard
         UINavigationBar.appearance().scrollEdgeAppearance = edge
-        UITabBarItem.appearance().setTitleTextAttributes(tab, for: .normal)
     }
 }
 
 extension Font {
-    static let cBody = Brand.font(16, .medium, relativeTo: .body)
-    static let cCallout = Brand.font(15, .medium, relativeTo: .callout)
-    static let cHeadline = Brand.font(16, .bold, relativeTo: .headline)
+    // Body and detail text: the system font at Apple's text styles.
+    static let cBody = Font.body
+    static let cCallout = Font.callout
+    static let cHeadline = Font.headline
+    /// The second line of a row: who, when, where.
+    static let cSubhead = Font.subheadline
+    static let cFootnote = Font.footnote
+    /// Small detail text. 13pt, the smallest size used for words you read.
+    static let cCaption = Font.footnote
+    /// Pills, badges and other tags.
+    static let cTag = Font.caption.weight(.semibold)
+
+    // Comfortaa, for titles and headers.
     static let cTitle = Brand.font(22, .bold, relativeTo: .title2)
-    static let cFootnote = Brand.font(13, .medium, relativeTo: .footnote)
-    static let cCaption = Brand.font(11, .semibold, relativeTo: .caption)
+    static let cLargeTitle = Brand.font(28, .bold, relativeTo: .title)
+    /// A header above a group of rows, in the content.
+    static let cSection = Brand.font(15, .bold, relativeTo: .subheadline)
+    /// A big number on a stat tile.
+    static let cFigure = Brand.font(24, .bold, relativeTo: .title2)
 }
 
 enum Priority {
@@ -118,6 +132,18 @@ enum Format {
 
     static func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+
+    /// Markdown as one plain line, for a preview: "# Slice\n- [x] Lights" → "Slice · Lights".
+    static func plain(_ markdown: String) -> String {
+        let marks = try? NSRegularExpression(pattern: #"^\s*(#{1,6}\s+|>\s?|[-*•]\s+(\[[ xX]\]\s+)?|\d{1,4}[.)]\s+)"#)
+        return markdown.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            var text = String(line)
+            if let marks { text = marks.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "") }
+            text = text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "").replacingOccurrences(of: "`", with: "")
+            return text.nonEmpty
+        }
+        .joined(separator: " · ")
     }
 
     static func greeting(_ name: String?) -> String {

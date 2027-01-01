@@ -154,7 +154,7 @@ struct ReviewAssetView: View {
                                         Image(systemName: "rectangle.dashed").foregroundStyle(highlighted == comment.id ? Color.orange : Color.clusterAccent)
                                     }
                                     if let seconds = comment.locator?.timeSeconds {
-                                        Text(Self.stamp(seconds)).font(Brand.font(12, .semibold)).monospacedDigit()
+                                        Text(Self.stamp(seconds)).font(.cTag).monospacedDigit()
                                             .padding(.horizontal, 6).padding(.vertical, 2)
                                             .background(Color.clusterAccent.opacity(0.14), in: Capsule())
                                             .foregroundStyle(Color.clusterAccent)
