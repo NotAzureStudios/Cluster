@@ -3,7 +3,7 @@ import UIKit
 
 /// The names a scene knows, and the lines they speak: "Mara: Where's the raft?"
 final class StoryNames: Equatable {
-    struct Member: Decodable, Identifiable, Equatable { let id: String; let kind: String; let name: String; let aliases: [String]; let color: String?; var tint: Color { Color(hex: color) ?? .clusterAccent } }
+    struct Member: Decodable, Identifiable, Equatable { let id: String; let kind: String; let name: String; let aliases: [String]; let color: String?; var tint: Color { (Color(hex: color) ?? .clusterAccent).forText } }
     let members: [Member]
     private let known: [String: Member]
     /// A name, maybe a direction in brackets, then a colon. Capitals count even for someone not in the cast yet.

@@ -10,6 +10,16 @@ extension Color {
         guard value.count == 6, let rgb = UInt32(value, radix: 16) else { return nil }
         self.init(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
     }
+
+    /// The same color, dark enough to read as text on a light screen.
+    var forText: Color {
+        let base = UIColor(self)
+        return Color(uiColor: UIColor { traits in
+            var (hue, saturation, brightness, alpha) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+            guard traits.userInterfaceStyle != .dark, base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else { return base }
+            return UIColor(hue: hue, saturation: min(1, saturation * 1.4), brightness: min(brightness, 0.62), alpha: alpha)
+        })
+    }
 }
 
 /// Comfortaa throughout, scaled with Dynamic Type.

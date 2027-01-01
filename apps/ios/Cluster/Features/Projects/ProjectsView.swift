@@ -115,6 +115,12 @@ struct ProjectDetailView: View {
     @State private var creating: CreateKind?
     @State private var showingSettings = false
 
+    /// The notes at a glance: ticks and bullets instead of their Markdown.
+    private static func brief(_ notes: String) -> String {
+        notes.replacing(#/(?m)^\s*[-*] \[[xX]\] /#, with: "✓ ").replacing(#/(?m)^\s*[-*] \[ \] /#, with: "○ ")
+            .replacing(#/(?m)^\s*[-*] /#, with: "• ").replacing(#/(?m)^#{1,6} /#, with: "")
+    }
+
     var body: some View {
         Loader(load: load) { snapshot, reload in
             let counts = snapshot.overview.cards
@@ -130,7 +136,7 @@ struct ProjectDetailView: View {
                         .tint(Color(hex: snapshot.project?.color) ?? .clusterAccent)
                         VStack(alignment: .leading, spacing: 4) {
                             if let description = snapshot.project?.description?.nonEmpty {
-                                Text(description).font(.cFootnote).foregroundStyle(.secondary).lineLimit(3)
+                                Text(Format.markdown(Self.brief(description))).font(.cFootnote).foregroundStyle(.secondary).lineLimit(3)
                             }
                             if let target = snapshot.project?.targetDate {
                                 Label("Due \(ClusterDate.calendarDay(target).formatted(date: .abbreviated, time: .omitted))", systemImage: "flag").font(.cCaption)

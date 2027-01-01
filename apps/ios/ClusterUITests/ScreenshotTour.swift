@@ -56,7 +56,9 @@ final class ScreenshotTour: XCTestCase {
                 }
                 back()
             }
-            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project Delivery'")).firstMatch) {
+            let board = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project Delivery'")).firstMatch
+            for _ in 0..<4 where !board.isHittable { app.swipeUp() }
+            if tap(board) {
                 snap("08 Board")
                 if tap(app.collectionViews.cells.element(boundBy: 0)) {
                     snap("09 Card")
