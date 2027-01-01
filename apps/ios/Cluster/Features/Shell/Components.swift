@@ -2,19 +2,28 @@ import SwiftUI
 
 /// Loads once, refreshes on pull, and shows a plain centered message on
 /// failure. `content` gets a reload action for after a change.
+///
+/// A new `key` (a filter, a period, a search) loads again in place: what's
+/// showing stays, dimmed, until the new result arrives, instead of the whole
+/// screen going back to a spinner.
 struct Loader<Value, Content: View>: View {
+    var key: AnyHashable = 0
     let load: () async throws -> Value
     @ViewBuilder let content: (Value, @escaping () async -> Void) -> Content
 
     @State private var value: Value?
     @State private var error: String?
     @State private var loading: Task<Void, Never>?
+    @State private var loadingKey: AnyHashable?
+    @State private var switching = false
     @Environment(AppModel.self) private var model: AppModel?
 
     var body: some View {
         Group {
             if let value {
                 content(value, reload)
+                    .opacity(switching ? 0.5 : 1)
+                    .animation(.easeOut(duration: 0.15), value: switching)
             } else if let error {
                 ContentUnavailableView {
                     Label("Couldn't load", systemImage: "wifi.exclamationmark")
@@ -28,11 +37,18 @@ struct Loader<Value, Content: View>: View {
             }
         }
         .clusterScreen()
-        // The first load is its own task, and there's only ever one: a split view or
-        // tab bar redrawing mid-load would otherwise cancel it and start over.
-        .task {
-            if loading == nil { loading = Task { await reload(); loading = nil } }
-            await loading?.value
+        // One load per key, and only ever one at a time: a split view or tab bar
+        // redrawing mid-load would otherwise cancel it and start over.
+        .task(id: key) {
+            if let loading, loadingKey == key { await loading.value; return }
+            loading?.cancel()
+            loadingKey = key
+            if value == nil { error = nil }
+            switching = value != nil
+            let job = Task { await reload() }
+            loading = job
+            await job.value
+            if loadingKey == key { loading = nil; switching = false }
         }
         .refreshable { await Task { await reload() }.value }
         .onChange(of: model?.cameBack) { Task { await reload() } }
@@ -40,10 +56,14 @@ struct Loader<Value, Content: View>: View {
 
     private func reload() async {
         do {
-            value = try await load()
+            let loaded = try await load()
+            try Task.checkCancellation()
+            value = loaded
             error = nil
         } catch is CancellationError {
         } catch {
+            // A request cut short by a newer key isn't a failure.
+            if Task.isCancelled { return }
             if value == nil { self.error = error.localizedDescription }
         }
     }
@@ -227,9 +247,32 @@ private struct NoticeOverlay: ViewModifier {
     }
 }
 
+/// Shows a screen's error or result text as a notice, then clears it.
+private struct TextNotice: ViewModifier {
+    @Binding var text: String?
+    let isError: Bool
+    @State private var notice: Notice?
+
+    func body(content: Content) -> some View {
+        content
+            .notice($notice)
+            .onChange(of: text, initial: true) { _, new in
+                if let new = new?.nonEmpty { notice = Notice(text: new, isError: isError) } else { notice = nil }
+            }
+            .onChange(of: notice) { _, new in if new == nil, text != nil { text = nil } }
+    }
+}
+
 extension View {
     /// Shows `notice` floating above the bottom of this view for a moment.
     func notice(_ notice: Binding<Notice?>) -> some View { modifier(NoticeOverlay(notice: notice)) }
+
+    /// A screen's `error` text, shown where the person is looking instead of
+    /// as a row at the top of the list.
+    func errorNotice(_ text: Binding<String?>) -> some View { modifier(TextNotice(text: text, isError: true)) }
+
+    /// The same for a short result, like "Backed up".
+    func infoNotice(_ text: Binding<String?>) -> some View { modifier(TextNotice(text: text, isError: false)) }
 }
 
 struct Avatar: View {

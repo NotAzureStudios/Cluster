@@ -129,7 +129,6 @@ struct ReviewAssetView: View {
                     Section {
                         LabeledContent("Status") { Pill(text: asset.stateLabel, color: asset.stateColor) }
                         LabeledContent("Version", value: asset.versionLabel ?? "\(asset.versionNumber)")
-                        if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                         if session.capabilities?.approve == true && asset.approvalState != "approved" && asset.approvalState != "superseded" {
                             HStack {
                                 Button("Approve") { deciding = "approved" }.buttonStyle(.borderedProminent)
@@ -190,6 +189,7 @@ struct ReviewAssetView: View {
                 Button(deciding == "approved" ? "Approve" : "Send") { if let decision = deciding { Task { await decide(decision, asset, reload) } } }
             }
         }
+        .errorNotice($error)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { player?.pause() }

@@ -133,7 +133,6 @@ struct ServerView: View {
         Loader(load: load) { snapshot, reload in
             let overview = snapshot.overview
             List {
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 if let note { Label(note, systemImage: "checkmark.circle.fill").font(.cFootnote).foregroundStyle(.green) }
                 Section {
                     HStack(spacing: 12) {
@@ -198,6 +197,7 @@ struct ServerView: View {
                 Button("Retry up to 25") { Task { await post("/api/admin/operations/jobs/retry-failed", ["limit": 25], reload) } }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Server")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -398,7 +398,6 @@ struct ServerUpdateView: View {
                         ProgressView(value: Double(status?.progress ?? 0), total: 100).tint(.clusterAccent)
                     }
                 }
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 if working == nil, status?.moving != true {
                     if release != nil {
                         Button("Update now", systemImage: "arrow.down.circle.fill") { asking = true }
@@ -418,6 +417,7 @@ struct ServerUpdateView: View {
             }
         }
         .clusterScreen()
+        .errorNotice($error)
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refresh(check: true) }

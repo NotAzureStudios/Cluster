@@ -8,7 +8,7 @@ struct TicketsView: View {
     @State private var done = false
 
     var body: some View {
-        Loader(load: load) { tickets, reload in
+        Loader(key: "\(view)-\(done)", load: load) { tickets, reload in
             List {
                 Section {
                     Picker("Show", selection: $view) {
@@ -29,7 +29,6 @@ struct TicketsView: View {
             }
             .onChange(of: model.ticketsChanged) { Task { await reload() } }
         }
-        .id("\(view)-\(done)")
         .navigationTitle("Tickets")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -161,6 +160,7 @@ struct TicketDetailView: View {
                 .sheet(isPresented: $handingOn) { HandOnView { place in update(place, reload) } }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Ticket")
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($preview)
@@ -341,7 +341,6 @@ struct TicketDetailView: View {
                     .accessibilityLabel("More")
             }
             if let holder = ticket.holder, !mine { Text("With \(holder)").font(.cCaption).foregroundStyle(.secondary) }
-            if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
         }
     }
 

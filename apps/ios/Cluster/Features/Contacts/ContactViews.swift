@@ -37,7 +37,6 @@ struct ContactsView: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Search contacts")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -51,7 +50,9 @@ struct ContactsView: View {
                 ContactEditor(draft: draft, sharing: list.sharing) { _ in await reload() }
             }
         }
+        .searchable(text: $query, prompt: "Search contacts")
         .navigationTitle("Contacts")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func filtered(_ contacts: [Contact]) -> [Contact] {
@@ -135,7 +136,6 @@ struct ContactDetailView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                 }
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section {
                     ForEach(Array(contact.phones.enumerated()), id: \.offset) { _, entry in
                         Field(label: entry.label.nonEmpty ?? "Phone", value: entry.value, url: URL(string: "tel:\(Self.digits(entry.value))"))
@@ -200,6 +200,7 @@ struct ContactDetailView: View {
             }
         }
         .notice($notice)
+        .errorNotice($error)
         .navigationTitle("Contact")
         .navigationBarTitleDisplayMode(.inline)
     }

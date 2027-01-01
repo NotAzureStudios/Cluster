@@ -234,7 +234,6 @@ struct BuildDetailView: View {
                         Pill(text: build.qaLabel, color: build.qaColor)
                         Pill(text: build.approvalLabel, color: build.approval == "approved" ? .green : build.approval == "blocked" ? .red : .secondary)
                     }
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
                 if let link = build.artifactUrl?.nonEmpty, let url = URL(string: link) {
                     Section {
@@ -286,6 +285,7 @@ struct BuildDetailView: View {
             .sheet(item: $editing) { build in BuildEditor(build: build) { await reload() } }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = build } } }
         }
+        .errorNotice($error)
         .navigationTitle("Build")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -473,8 +473,6 @@ struct QaSessionView: View {
                         Pill(text: session.status.capitalized, color: session.statusColor)
                         Pill(text: Self.decisionLabel(session.decision), color: session.decision == "go" ? .green : session.decision == "no-go" ? .red : .secondary)
                     }
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-                    if let info { Text(info).font(.cFootnote).foregroundStyle(.secondary) }
                 }
                 Section("Results") {
                     counter("Passed", "passed", session.passed, .green, session, reload)
@@ -507,6 +505,8 @@ struct QaSessionView: View {
                 .disabled(busy)
             }
         }
+        .errorNotice($error)
+        .infoNotice($info)
         .navigationTitle("QA session")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -672,7 +672,6 @@ struct ReleaseView: View {
                     }
                     .padding(.vertical, 4)
                     Pill(text: release.statusLabel, color: release.status == "published" ? .green : release.status == "review" ? .orange : .secondary)
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
                 RouteLink(value: Route.build(projectId: projectId, id: release.buildId)) { Label("Open the build", systemImage: "hammer") }
                 if !release.features.isEmpty { Section("New") { ForEach(release.features, id: \.self) { Text($0).font(.cCallout) } } }
@@ -705,6 +704,7 @@ struct ReleaseView: View {
                 Text("A published release can't be changed afterwards.")
             }
         }
+        .errorNotice($error)
         .navigationTitle("Release")
         .navigationBarTitleDisplayMode(.inline)
     }

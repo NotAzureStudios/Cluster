@@ -421,6 +421,7 @@ struct NotificationFeed: Decodable {
 /// Any JSON value, kept as Foundation objects so it can be sent back unchanged.
 struct AnyCodable: Decodable, @unchecked Sendable {
     let value: Any
+    init(_ value: Any) { self.value = value }
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() { value = NSNull() }

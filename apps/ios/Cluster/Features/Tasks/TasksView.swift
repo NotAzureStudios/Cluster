@@ -39,48 +39,46 @@ struct TasksView: View {
     var body: some View {
         SplitStack(path: $path) {
             Group {
-                if mode == "tasks" { taskList } else { CalendarList().id(calendarVersion) }
-            }
-            .safeAreaInset(edge: .top) {
-                Picker("View", selection: $mode.animation(.snappy)) {
-                    Text("Tasks").tag("tasks")
-                    Text("Calendar").tag("calendar")
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.bottom, 6)
+                if mode == "tasks" { taskList } else { CalendarList(version: calendarVersion) }
             }
             .navigationTitle(mode == "tasks" ? "Tasks" : "Calendar")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if mode == "calendar" {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add to Apple Calendar", systemImage: "calendar.badge.plus") { Task { await subscribeInCalendar() } }
+                // The switch sits in the bar: no second title, and no strip for rows to slide under.
+                ToolbarItem(placement: .principal) {
+                    Picker("View", selection: $mode.animation(.snappy)) {
+                        Text("Tasks").tag("tasks")
+                        Text("Calendar").tag("calendar")
                     }
+                    .pickerStyle(.segmented)
+                    .frame(width: 220)
+                }
+                if mode == "calendar" {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("New event", systemImage: "plus") { addingEvent = true }
                     }
                 }
-                if mode == "tasks" {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        RouteButton(title: "Time", symbol: "clock", route: .time)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        RouteButton(title: "Forms", symbol: "doc.text", route: .forms)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Toggle("Show done", isOn: $showDone)
-                        } label: {
-                            Image(systemName: "line.3.horizontal.decrease")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if mode == "tasks" {
+                            Toggle("Show done", systemImage: "checkmark.circle", isOn: $showDone)
+                            Divider()
+                            Button("Hours and time off", systemImage: "clock") { path.open(.time) }
+                            Button("Forms", systemImage: "doc.text") { path.open(.forms) }
+                        } else {
+                            Button("Add to Apple Calendar", systemImage: "calendar.badge.plus") { Task { await subscribeInCalendar() } }
                         }
+                    } label: {
+                        Image(systemName: "ellipsis")
                     }
+                    .accessibilityLabel("More")
                 }
             }
             .sheet(isPresented: $addingEvent) { NewEventView { calendarVersion += 1 } }
             .onChange(of: model.calendarRequested, initial: true) { _, asked in if asked { model.calendarRequested = false; mode = "calendar" } }
         } placeholder: {
             // Beside the list there's room for the next two weeks.
-            if mode == "tasks" { CalendarList().id(calendarVersion).navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline) } else { NothingOpen(text: "No event open", symbol: "calendar") }
+            if mode == "tasks" { CalendarList(version: calendarVersion).navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline) } else { NothingOpen(text: "No event open", symbol: "calendar") }
         }
     }
 
@@ -131,6 +129,8 @@ struct TasksView: View {
 /// The next two weeks: events and due cards, by day.
 private struct CalendarList: View {
     @Environment(AppModel.self) private var model
+    /// Bumped after adding an event: loads again in place.
+    var version = 0
 
     private struct Entry: Identifiable {
         let id: String
@@ -145,7 +145,7 @@ private struct CalendarList: View {
     }
 
     var body: some View {
-        Loader(load: load) { entries, _ in
+        Loader(key: version, load: load) { entries, _ in
             let calendar = Calendar.current
             let days = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
             List {

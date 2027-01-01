@@ -178,7 +178,6 @@ struct ApprovalDetailView: View {
                     Section {
                         TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(2...5)
                     } footer: {
-                        if let error { Text(error).foregroundStyle(.red) }
                     }
                     Section {
                         Button {
@@ -202,6 +201,7 @@ struct ApprovalDetailView: View {
                 Button("Decline", role: .destructive) { Task { await decide(request, "rejected", reload) } }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Request")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -372,7 +372,6 @@ struct FormResponseView: View {
                     Section {
                         TextField("Note (needed to decline)", text: $note, axis: .vertical).lineLimit(2...6)
                     } footer: {
-                        if let error { Text(error).foregroundStyle(.red) }
                     }
                     Section {
                         Button("Approve") { Task { await review(response, "approved", reload) } }.disabled(busy)
@@ -387,6 +386,7 @@ struct FormResponseView: View {
                 }
             }
         }
+        .errorNotice($error)
         .navigationTitle("Response")
         .navigationBarTitleDisplayMode(.inline)
     }

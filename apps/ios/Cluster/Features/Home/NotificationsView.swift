@@ -15,7 +15,7 @@ struct NotificationsView: View {
     static let filters = [("all", "All"), ("unread", "Unread"), ("needs", "Needs you"), ("messages", "Messages"), ("following", "Following"), ("studio", "Studio"), ("system", "System"), ("snoozed", "Snoozed")]
 
     var body: some View {
-        Loader(load: { try await model.client.get("/api/notifications/feed?limit=60&filter=\(filter)&tz=\(TimeZone.current.identifier)", as: NotificationFeed.self) }) { feed, reload in
+        Loader(key: filter, load: { try await model.client.get("/api/notifications/feed?limit=60&filter=\(filter)&tz=\(TimeZone.current.identifier)", as: NotificationFeed.self) }) { feed, reload in
             list(feed, reload)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { menu(feed, reload) }
@@ -31,7 +31,6 @@ struct NotificationsView: View {
                 }
             }
         }
-        .id(filter)
         .navigationTitle(Self.filters.first { $0.0 == filter && filter != "all" }?.1 ?? "Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .alert("That didn't go through", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }

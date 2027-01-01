@@ -49,7 +49,7 @@ struct UserAdminView: View {
     @State private var status = "all"
 
     var body: some View {
-        Loader(load: load) { page, reload in
+        Loader(key: "\(status)|\(search)", load: load) { page, reload in
             List {
                 Section {
                     Picker("Show", selection: $status) {
@@ -72,13 +72,14 @@ struct UserAdminView: View {
                 }
             }
         }
-        .id("\(status)|\(search)")
         .searchable(text: $search, prompt: "Search people")
         .navigationTitle("User administration")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private func load() async throws -> AccountPage {
+        // Typing waits a moment, so each letter isn't its own request.
+        if search.nonEmpty != nil { try await Task.sleep(for: .milliseconds(300)) }
         var query = "limit=100&status=\(status)"
         if let term = search.nonEmpty?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) { query += "&search=\(term)" }
         return try await model.client.get("/api/admin/users/management?\(query)", as: AccountPage.self)
@@ -160,7 +161,6 @@ struct AccountDetailView: View {
                 } header: {
                     Text("Access")
                 } footer: {
-                    if let error { Text(error).foregroundStyle(.red) }
                 }
                 Section("Sign-in") {
                     Button("Issue a temporary password", systemImage: "key") { pending = .password }
@@ -169,6 +169,7 @@ struct AccountDetailView: View {
             }
         }
         .disabled(busy)
+        .errorNotice($error)
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(title(pending), isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
@@ -306,7 +307,6 @@ struct SessionsView: View {
         Loader(load: { try await model.client.get("/api/me/sessions", as: SessionList.self).sessions }) { sessions, reload in
             let ordered = sessions.sorted { ($0.current ? 0 : 1, -($0.lastSeenAt?.timeIntervalSince1970 ?? 0)) < ($1.current ? 0 : 1, -($1.lastSeenAt?.timeIntervalSince1970 ?? 0)) }
             List {
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section {
                     ForEach(ordered) { session in
                         HStack(spacing: 12) {
@@ -339,6 +339,7 @@ struct SessionsView: View {
                 Text("This iPhone stays signed in.")
             }
         }
+        .errorNotice($error)
         .navigationTitle("Sign-ins")
         .navigationBarTitleDisplayMode(.inline)
     }

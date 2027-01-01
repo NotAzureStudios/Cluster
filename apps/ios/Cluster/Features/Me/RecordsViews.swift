@@ -98,6 +98,7 @@ struct PolicyDetail: View {
             }
         }
         .clusterScreen()
+        .errorNotice($error)
         .navigationTitle("Policy")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -131,9 +132,7 @@ struct PolicyDetail: View {
     }
 
     private var footer: some View {
-        Group {
-            if let error { Text(error).foregroundStyle(.red) } else { Text("Your acceptance is saved to your records.") }
-        }
+        Text("Your acceptance is saved to your records.")
     }
 
     private func accept(_ body: [String: Any]) async {
@@ -377,7 +376,6 @@ struct RecordDetailView: View {
                     }
                     .padding(.vertical, 4)
                     if let effective = record.effectiveAt { LabeledContent("Effective", value: effective.formatted(date: .abbreviated, time: .omitted)) }
-                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 }
                 let mine = (record.actions ?? []).filter { $0.userId == model.user?.id }
                 if !mine.isEmpty {
@@ -413,6 +411,7 @@ struct RecordDetailView: View {
                 Text("Your completion is saved on the record.")
             }
         }
+        .errorNotice($error)
         .navigationTitle("Record")
         .navigationBarTitleDisplayMode(.inline)
     }

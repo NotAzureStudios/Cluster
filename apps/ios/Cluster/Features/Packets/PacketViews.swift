@@ -340,7 +340,6 @@ private struct PacketPages: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(part.title).font(.cTitle)
                 if let note = part.note?.nonEmpty { Text(note).font(.cCallout).foregroundStyle(.secondary) }
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 PacketPartContent(base: base, part: part) { ready = $0 }.id(part.id)
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -349,6 +348,7 @@ private struct PacketPages: View {
         }
         .clusterScreen()
         .id(part.id)
+        .errorNotice($error)
         .navigationTitle("\(index + 1) of \(steps.count)")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {

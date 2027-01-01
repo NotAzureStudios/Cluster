@@ -49,12 +49,11 @@ struct ChannelView: View {
     @State private var error: String?
 
     var body: some View {
-        Loader(load: { try await model.client.get("/api/youtube/channels/\(channelId)/analytics?days=\(days)", as: ChannelAnalytics.self) }) { data, reload in
+        Loader(key: days, load: { try await model.client.get("/api/youtube/channels/\(channelId)/analytics?days=\(days)", as: ChannelAnalytics.self) }) { data, reload in
             List {
                 if let warning = data.channel.lastError, data.channel.status == "reauth" {
                     Label(warning, systemImage: "exclamationmark.triangle.fill").font(.cFootnote).foregroundStyle(.orange)
                 }
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 8) {
                         MetricTile(label: "Views", value: Metric.short(data.totals.current.views), change: Metric.change(data.totals.current.views, data.totals.previous.views))
@@ -122,7 +121,7 @@ struct ChannelView: View {
                 ProjectPicker(title: "Link \(video.title)") { project in try await linkThrowing(video, to: project.id); await reload() }
             }
         }
-        .id(days)
+        .errorNotice($error)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
