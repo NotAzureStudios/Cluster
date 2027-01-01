@@ -170,6 +170,8 @@ enum Route: Hashable {
     case tickets
     case ticket(id: String)
     case conversation(id: String, title: String)
+    /// A chat opened at one of its messages.
+    case chatMessage(conversation: String, title: String, id: String)
     case notifications
     case folder(id: String, title: String)
     case libraryItem(id: String)
@@ -258,6 +260,7 @@ struct RouteView: View {
             case .tickets: TicketsView()
             case let .ticket(id): TicketDetailView(ticketId: id)
             case let .conversation(id, title): ConversationView(conversationId: id, title: title)
+            case let .chatMessage(conversation, title, id): ConversationView(conversationId: conversation, title: title, target: id)
             case .notifications: NotificationsView()
             case let .folder(id, title): LibraryFolderView(folderId: id, title: title)
             case let .libraryItem(id): LibraryItemView(itemId: id)

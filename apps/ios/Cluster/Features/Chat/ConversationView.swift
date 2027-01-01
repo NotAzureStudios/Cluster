@@ -35,11 +35,26 @@ struct ConversationView: View {
     @State private var reminding: ChatMessage?
     /// Shown as the replies under this message.
     var root: ChatMessage?
+    /// The message to open at.
+    var target: String?
+    @State private var aim: String?
+    /// Showing an older stretch, so what's new waits behind "Latest".
+    @State private var older = false
+    @State private var since: Date?
+    @State private var catchingUp = false
+    @State private var making: MakeRequest?
 
     private var me: String { model.user?.id ?? "" }
+    private var context: MakeContext {
+        MakeContext(conversationId: conversationId, outside: outside, projectId: conversation?.space?.kind == "project" ? conversation?.space?.id : nil, people: conversation?.people ?? [], threadId: root?.id)
+    }
 
     var body: some View {
         screen
+        .sheet(item: $making) { request in
+            MakeSheet(request: request, context: context) { message in if let message { merge([message]) } }
+        }
+        .sheet(isPresented: $catchingUp) { CatchUpView(conversationId: conversationId, since: since) { aim = $0 } }
         .sheet(item: $thread) { message in
             NavigationStack {
                 ConversationView(conversationId: conversationId, title: "Thread", root: message)
@@ -48,7 +63,7 @@ struct ConversationView: View {
             }
         }
         .confirmationDialog("Remind me", isPresented: Binding(get: { reminding != nil }, set: { if !$0 { reminding = nil } }), titleVisibility: .visible, presenting: reminding) { message in
-            ForEach(Self.reminders(), id: \.0) { label, date in
+            ForEach(WhenPicker.choices(), id: \.0) { label, date in
                 Button(label) { Task { await act { try await model.client.call("PUT", "/api/chat/messages/\(message.id)/reminder", ["at": ClusterDate.string(date)]) } } }
             }
         }
@@ -96,22 +111,10 @@ struct ConversationView: View {
                                 .font(.cCaption).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 4)
                         }
                         let first = starts(message, after: previous)
-                        MessageBubble(
-                            message: message, mine: message.author.id == me, first: first, group: conversation?.isGroup == true, basic: basic,
-                            seenBy: seenLine(for: message),
-                            react: { emoji in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/reactions", ["emoji": emoji]) } } },
-                            reply: { replying = message; editing = nil },
-                            edit: { editing = message; replying = nil },
-                            delete: { Task { await act { try await model.client.call("DELETE", "/api/chat/messages/\(message.id)") } } },
-                            jump: { id in withAnimation { proxy.scrollTo(id, anchor: .center) } },
-                            open: open,
-                            vote: { option in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/vote", ["option": option]) } } },
-                            openThread: root == nil && !outside && !basic ? { thread = message } : nil,
-                            toggle: { what in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/\(what)") } } },
-                            remind: { reminding = message }
-                        )
+                        bubble(message, first: first)
                         .id(message.id)
                         .padding(.top, first ? 6 : 0)
+                        .background { if aim == message.id { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.clusterAccent.opacity(0.18)) } }
                     }
                     if let line = typingLine {
                         Text(line).font(.cCaption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 44).padding(.top, 4)
@@ -123,7 +126,13 @@ struct ConversationView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.last?.id) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: messages.last?.id) { if aim == nil && !older { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
+            .task(id: aim) { await show(aim, proxy) }
+            .overlay(alignment: .bottomTrailing) {
+                if older {
+                    Button("Latest", systemImage: "arrow.down") { Task { await latestPage() } }.font(.cFootnote).glassButton().padding(12)
+                }
+            }
         }
         .clusterScreen()
         .overlay {
@@ -139,8 +148,8 @@ struct ConversationView: View {
             if visiting {
                 Label("You're looking in as the owner. Everyone here was told.", systemImage: "info.circle").font(.cFootnote).padding().frame(maxWidth: .infinity).background(.bar)
             } else {
-                ChatComposer(conversationId: conversationId, basic: basic, outside: outside, threadId: root?.id, replying: $replying, editing: $editing) { sent in
-                    merge([sent])
+                ChatComposer(conversationId: conversationId, basic: basic, outside: outside, threadId: root?.id, replying: $replying, editing: $editing, context: context) { sent in
+                    if older { Task { await latestPage() } } else { merge([sent]) }
                 }
             }
         }
@@ -150,15 +159,16 @@ struct ConversationView: View {
         .navigationTitle(root == nil ? conversation?.title ?? title : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if root == nil, loaded, !basic, !visiting { ToolbarItem(placement: .topBarTrailing) { Button("Catch up", systemImage: "sparkles") { catchingUp = true } } }
             if root == nil, conversation?.member != false { ToolbarItem(placement: .topBarTrailing) {
                 Button { settingsOpen = true } label: { Image(systemName: conversation?.muted == true ? "bell.slash" : "ellipsis.circle") }
                     .disabled(conversation == nil)
-                    .accessibilityLabel("Conversation settings")
+                    .accessibilityLabel("Chat details")
             } }
         }
         .sheet(isPresented: $settingsOpen) {
             if let conversation {
-                ConversationSettingsView(conversation: conversation) { await loadConversation() }
+                ChatDetailsView(conversation: conversation, changed: { await loadConversation(); await refresh() }, jump: { aim = $0 })
             }
         }
         .task { await load() }
@@ -166,6 +176,25 @@ struct ConversationView: View {
         .onChange(of: model.cameBack) { Task { await refresh() } }
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { link in StreamingVideo(path: link.id) }
+    }
+
+    private func bubble(_ message: ChatMessage, first: Bool) -> some View {
+        MessageBubble(
+            message: message, mine: message.author.id == me, first: first, group: conversation?.isGroup == true, basic: basic,
+            seenBy: seenLine(for: message),
+            react: { emoji in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/reactions", ["emoji": emoji]) } } },
+            reply: { replying = message; editing = nil },
+            edit: { editing = message; replying = nil },
+            delete: { Task { await act { try await model.client.call("DELETE", "/api/chat/messages/\(message.id)") } } },
+            jump: { id in aim = id },
+            open: open,
+            vote: { option in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/vote", ["option": option]) } } },
+            openThread: root == nil && !outside && !basic ? { thread = message } : nil,
+            make: basic ? nil : { kind in making = MakeRequest(kind: kind, text: message.body, message: message) },
+            closePoll: { Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/close-poll") } } },
+            toggle: { what in Task { await act { try await model.client.call("POST", "/api/chat/messages/\(message.id)/\(what)") } } },
+            remind: { reminding = message }
+        )
     }
 
     // MARK: Loading
@@ -176,12 +205,6 @@ struct ConversationView: View {
     private func starts(_ message: ChatMessage, after previous: ChatMessage?) -> Bool {
         guard let previous, previous.kind == message.kind, previous.author.id == message.author.id else { return true }
         return message.createdAt.timeIntervalSince(previous.createdAt) > 300
-    }
-
-    private static func reminders() -> [(String, Date)] {
-        let calendar = Calendar.current, tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
-        let monday = calendar.nextDate(after: .now, matching: DateComponents(hour: 9, minute: 0, weekday: 2), matchingPolicy: .nextTime) ?? tomorrow
-        return [("In an hour", Date.now.addingTimeInterval(3_600)), ("Tomorrow at 9", calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow), ("Monday at 9", monday)]
     }
 
     private func take(_ page: ChatThread) {
@@ -200,12 +223,37 @@ struct ConversationView: View {
             messages = page.messages.filter(belongs)
             take(page)
             more = root == nil && page.more
+            since = page.lastReadAt
             loaded = true
+            aim = target
             await markRead()
         } catch {
             self.error = error.localizedDescription
         }
         await loadConversation()
+    }
+
+    /// Scrolls to a message, fetching the stretch around it when it isn't here, and marks it for a moment.
+    private func show(_ id: String?, _ proxy: ScrollViewProxy) async {
+        guard let id, loaded else { return }
+        if !messages.contains(where: { $0.id == id }) {
+            guard let page = try? await model.client.get("/api/chat/conversations/\(conversationId)/messages?around=\(id)", as: ChatThread.self) else { aim = nil; return }
+            messages = page.messages.filter(belongs)
+            more = page.more
+            older = page.newer == true
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        withAnimation { proxy.scrollTo(id, anchor: .center) }
+        try? await Task.sleep(for: .seconds(2))
+        if !Task.isCancelled { withAnimation { aim = nil } }
+    }
+
+    private func latestPage() async {
+        guard let page = try? await model.client.get(latest, as: ChatThread.self) else { return }
+        older = false
+        messages = page.messages.filter(belongs)
+        more = page.more
+        take(page)
     }
 
     private func loadConversation() async {
@@ -225,12 +273,20 @@ struct ConversationView: View {
 
     /// The latest page again, after a change made here (the live stream may be down).
     private func refresh() async {
+        guard !older else { await refreshOlder(); return }
         if let page = try? await model.client.get(latest, as: ChatThread.self) {
             // Ones that waited are here under their own id now, or still waiting.
             messages.removeAll(where: \.isWaiting)
             merge(page.messages)
             take(page)
         }
+    }
+
+    /// The same after a change while reading an older stretch: only what's on screen.
+    private func refreshOlder() async {
+        guard let middle = messages.isEmpty ? nil : messages[messages.count / 2].id,
+              let page = try? await model.client.get("/api/chat/conversations/\(conversationId)/messages?around=\(middle)", as: ChatThread.self) else { return }
+        merge(page.messages)
     }
 
     private func act(_ change: () async throws -> Void) async {
@@ -263,7 +319,7 @@ struct ConversationView: View {
             switch event.kind {
             case "message", "updated":
                 if let message = event.message {
-                    merge([message])
+                    if !older || messages.contains(where: { $0.id == message.id }) { merge([message]) }
                     if event.kind == "message", message.author.id != me { read = true; typing[message.author.name] = nil }
                 }
             case "typing":
@@ -333,6 +389,8 @@ private struct MessageBubble: View {
     let open: (MediaAttachment) -> Void
     let vote: (Int) -> Void
     let openThread: (() -> Void)?
+    let make: ((MakeKind) -> Void)?
+    let closePoll: () -> Void
     /// "pin" or "decision".
     let toggle: (String) -> Void
     let remind: () -> Void
@@ -363,7 +421,7 @@ private struct MessageBubble: View {
     }
 
     @ViewBuilder private var extras: some View {
-        if let poll = message.poll { PollView(poll: poll, vote: vote) }
+        if let poll = message.poll { PollView(poll: poll, vote: vote, close: mine ? closePoll : nil) }
         ForEach(message.files ?? []) { file in
             Label(file.line, systemImage: file.state == "blocked" ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath").font(.cCaption).foregroundStyle(.secondary)
         }
@@ -490,6 +548,11 @@ private struct MessageBubble: View {
         if mine && !message.body.isEmpty {
             Button("Edit", systemImage: "pencil") { edit() }
         }
+        if let make {
+            Menu("Make", systemImage: "plus.square.on.square") {
+                ForEach(MakeKind.fromMessage) { kind in Button(kind.label, systemImage: kind.icon) { make(kind) } }
+            }
+        }
         Button("Remind me", systemImage: "clock") { remind() }
         Button(message.pinned == true ? "Unpin" : "Pin", systemImage: "pin") { toggle("pin") }
         Button(message.decided == nil ? "Mark as decision" : "Not a decision", systemImage: "checkmark.seal") { toggle("decision") }
@@ -502,6 +565,8 @@ private struct MessageBubble: View {
 private struct PollView: View {
     let poll: ChatMessage.Poll
     let vote: (Int) -> Void
+    /// For whoever asked.
+    let close: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -519,7 +584,12 @@ private struct PollView: View {
                 .buttonStyle(.plain)
                 .disabled(poll.closed)
             }
-            Text("\(poll.voters) \(poll.voters == 1 ? "vote" : "votes")\(poll.closed ? " · closed" : "")").font(.cCaption).foregroundStyle(.secondary)
+            HStack {
+                Text("\(poll.voters) \(poll.voters == 1 ? "vote" : "votes")\(poll.closed ? " · closed" : poll.multiple == true ? " · pick any" : "")").foregroundStyle(.secondary)
+                Spacer()
+                if let close, !poll.closed { Button("Close poll", action: close) }
+            }
+            .font(.cCaption)
         }
         .frame(maxWidth: 260)
     }
@@ -599,6 +669,7 @@ private struct ChatComposer: View {
     var threadId: String?
     @Binding var replying: ChatMessage?
     @Binding var editing: ChatMessage?
+    let context: MakeContext
     let sent: (ChatMessage) -> Void
 
     @State private var text = ""
@@ -612,7 +683,21 @@ private struct ChatComposer: View {
     @State private var pickingPhotos = false
     @State private var sharing = false
     @State private var lastTyping = Date.distantPast
+    @State private var people: [Handle]?
+    @State private var making: MakeRequest?
     @FocusState private var focused: Bool
+
+    private struct Handle: Decodable, Identifiable { let id: String; let name: String; let avatarUrl: String?; let username: String }
+    private struct Handles: Decodable { let people: [Handle] }
+    /// What's typed after an @ at the end of the message.
+    private var mention: String? {
+        guard !basic, let at = text.range(of: #"(^|\s)@[\w.-]*$"#, options: .regularExpression) else { return nil }
+        return String(text[at].drop { $0 != "@" }.dropFirst())
+    }
+    private var suggestions: [Handle] {
+        guard let mention else { return [] }
+        return (people ?? []).filter { mention.isEmpty || $0.username.lowercased().hasPrefix(mention.lowercased()) || $0.name.localizedCaseInsensitiveContains(mention) }.prefix(6).map { $0 }
+    }
 
     private var canSend: Bool { !busy && (text.nonEmpty != nil || (editing == nil && (!files.isEmpty || !objects.isEmpty))) }
 
@@ -666,12 +751,33 @@ private struct ChatComposer: View {
                     .padding(.horizontal, 4)
                 }
             }
+            if !suggestions.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(suggestions) { person in
+                            Button { text.removeLast((mention ?? "").count); text += person.username + " " } label: {
+                                HStack(spacing: 6) { Avatar(name: person.name, url: person.avatarUrl, size: 20); Text(person.name).font(.cCaption) }
+                            }
+                            .glassButton()
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                }
+            }
             GlassGroup(spacing: 10) {
                 HStack(alignment: .bottom, spacing: 8) {
                     if !basic && editing == nil {
                         Menu {
                             Button("Photos and videos", systemImage: "photo.on.rectangle") { pickingPhotos = true }
                             if !outside || note { Button("From Cluster", systemImage: "link") { sharing = true } }
+                            if !outside {
+                                Button("Poll", systemImage: MakeKind.poll.icon) { making = MakeRequest(kind: .poll, text: text) }
+                                Button("Event", systemImage: MakeKind.event.icon) { making = MakeRequest(kind: .event, text: text) }
+                            }
+                            if threadId == nil && !note && files.isEmpty && objects.isEmpty && text.nonEmpty != nil {
+                                Button("Send later", systemImage: MakeKind.later.icon) { making = MakeRequest(kind: .later, text: text) }
+                            }
                             if !outside { Toggle(isOn: $important) { Label("Important", systemImage: "exclamationmark.triangle") } }
                         } label: {
                             Image(systemName: important ? "exclamationmark.triangle.fill" : "plus")
@@ -705,6 +811,16 @@ private struct ChatComposer: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .sheet(item: $making) { request in
+            MakeSheet(request: request, context: context) { message in
+                text = ""
+                if let message { sent(message) }
+            }
+        }
+        .task(id: mention != nil) {
+            guard mention != nil, people == nil else { return }
+            people = try? await model.client.get("/api/chat/conversations/\(conversationId)/handles", as: Handles.self).people
+        }
         .onChange(of: editing?.id) { if let editing { text = editing.body; focused = true } }
         .onChange(of: replying?.id) { if replying != nil { focused = true } }
         .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .any(of: [.images, .videos]))
@@ -878,144 +994,5 @@ private struct ShareObjectSheet: View {
         }
         guard !Task.isCancelled else { return }
         results = Array(matchedPeople) + matchedContacts + matched
-    }
-}
-
-// MARK: Settings
-
-/// Your own settings for one conversation: mute, read receipts, typing, priority person, group name.
-private struct ConversationSettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let conversation: ChatConversation
-    let changed: () async -> Void
-
-    // Set from the conversation before the first render, so opening the sheet saves nothing.
-    @State private var mute: String
-    @State private var receipts: String
-    @State private var typing: String
-    @State private var priority: Bool
-    @State private var name: String
-    @State private var error: String?
-
-    init(conversation: ChatConversation, changed: @escaping () async -> Void) {
-        self.conversation = conversation
-        self.changed = changed
-        let until = conversation.settings?.mutedUntil
-        _mute = State(initialValue: until.map { $0 <= .now ? "off" : Calendar.current.component(.year, from: $0) > 9000 ? "forever" : "custom" } ?? "off")
-        _receipts = State(initialValue: conversation.settings?.readReceipts.map { $0 ? "on" : "off" } ?? "default")
-        _typing = State(initialValue: conversation.settings?.typing.map { $0 ? "on" : "off" } ?? "default")
-        _priority = State(initialValue: conversation.priority == true)
-        _name = State(initialValue: conversation.title)
-    }
-
-    private static let mutes: [(String, String, TimeInterval?)] = [
-        ("off", "Off", nil), ("1h", "1 hour", 3_600), ("8h", "8 hours", 28_800), ("1d", "1 day", 86_400), ("1w", "1 week", 604_800), ("forever", "Until I unmute", nil),
-    ]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Mute", selection: $mute) {
-                        ForEach(Self.mutes, id: \.0) { Text($0.1).tag($0.0) }
-                        if mute == "custom" { Text("Until \(conversation.settings?.mutedUntil?.formatted(date: .abbreviated, time: .shortened) ?? "later")").tag("custom") }
-                    }
-                    .onChange(of: mute) { _, value in save(["mutedUntil": muteUntil(value)]) }
-                } footer: {
-                    Text("Important messages, and messages from your priority people, still reach you.")
-                }
-                if !conversation.basic {
-                    Section("Privacy") {
-                        Picker("Read receipts", selection: $receipts) { choices }
-                            .onChange(of: receipts) { _, value in save(["readReceipts": setting(value)]) }
-                        Picker("Typing", selection: $typing) { choices }
-                            .onChange(of: typing) { _, value in save(["typing": setting(value)]) }
-                    }
-                }
-                if !conversation.isGroup, let person = conversation.people.first {
-                    Section {
-                        Toggle("Priority person", isOn: $priority)
-                            .onChange(of: priority) { _, value in Task { await setPriority(person.id, value) } }
-                    } footer: {
-                        Text("\(person.name)'s chat stays at the top and reaches you when muted.")
-                    }
-                }
-                if conversation.isNamedGroup && !conversation.basic {
-                    Section("Group") {
-                        TextField("Group name", text: $name)
-                            .onSubmit { rename() }
-                        Button("Save name") { rename() }.disabled(name == conversation.title)
-                    }
-                }
-                Section("People") {
-                    ForEach(conversation.people) { person in
-                        NavigationLink(value: Route.person(id: person.id)) {
-                            HStack { Avatar(name: person.name, url: person.avatarUrl, size: 28); Text(person.name) }
-                        }
-                    }
-                }
-                if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
-            }
-            .navigationTitle(conversation.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .clusterRoutes()
-        }
-    }
-
-    @ViewBuilder private var choices: some View {
-        Text("Default").tag("default")
-        Text("On").tag("on")
-        Text("Off").tag("off")
-    }
-
-    private func setting(_ value: String) -> Any { value == "default" ? NSNull() : value == "on" }
-
-    private func muteUntil(_ value: String) -> Any {
-        if value == "forever" { return "9999-12-31T00:00:00.000Z" }
-        guard let seconds = Self.mutes.first(where: { $0.0 == value })?.2 else { return NSNull() }
-        return ClusterDate.string(Date.now.addingTimeInterval(seconds))
-    }
-
-    private func save(_ body: [String: Any]) {
-        if body["mutedUntil"] != nil && mute == "custom" { return }
-        Task {
-            do { try await model.client.call("PATCH", "/api/chat/conversations/\(conversation.id)/settings", body); error = nil }
-            catch { self.error = "That setting didn't save." }
-            await changed()
-        }
-    }
-
-    private func setPriority(_ personId: String, _ on: Bool) async {
-        struct Preferences: Decodable { let preferences: [String: AnyDecodable] }
-        do {
-            let current = try await model.client.get("/api/me/preferences", as: Preferences.self)
-            var list = current.preferences["userChatPriorityPeople"]?.strings ?? []
-            list.removeAll { $0 == personId }
-            if on { list.append(personId) }
-            try await model.client.call("PATCH", "/api/me/preferences", ["preferences": ["userChatPriorityPeople": list]])
-            error = nil
-        } catch {
-            self.error = "That setting didn't save."
-        }
-        await changed()
-    }
-
-    private func rename() {
-        guard name != conversation.title else { return }
-        Task {
-            do { try await model.client.call("PATCH", "/api/chat/conversations/\(conversation.id)", ["title": name.trimmingCharacters(in: .whitespaces)]); error = nil }
-            catch { self.error = error.localizedDescription }
-            await changed()
-        }
-    }
-}
-
-/// Reads one preference value whatever its JSON type; only string lists are used.
-struct AnyDecodable: Decodable {
-    let strings: [String]?
-    init(from decoder: Decoder) throws {
-        strings = try? decoder.singleValueContainer().decode([String].self)
     }
 }

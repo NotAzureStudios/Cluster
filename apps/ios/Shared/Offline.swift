@@ -119,6 +119,8 @@ final class OfflineStore: @unchecked Sendable {
         guard !path.contains("/waiting-") else { return false }
         // Pictures and videos upload after their message, so those need a connection.
         if let files = body?["attachments"] as? [Any], !files.isEmpty { return false }
+        // So do polls and messages for a set time.
+        if body?["sendAt"] != nil || body?["poll"] != nil { return false }
         let actions = [
             "POST": "^/api/(cards/[^/?]+/(checklist|comments|move)|chat/conversations/[^/?]+/messages|studio/tickets/[^/?]+/messages|notifications/(read|dismiss|snooze|acknowledge)|entity-comments)$",
             "PATCH": "^/api/checklist/[^/?]+$",

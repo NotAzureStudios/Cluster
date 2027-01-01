@@ -14,6 +14,8 @@ struct ChatView: View {
     @Environment(AppModel.self) private var model
     @State private var path = SplitPath()
     @State private var composing = false
+    @State private var searching = false
+    @State private var reminders = false
 
     var body: some View {
         SplitStack(path: $path, nothing: "No conversation open", symbol: "bubble.left.and.bubble.right") {
@@ -54,8 +56,22 @@ struct ChatView: View {
             }
             .navigationTitle("Chat")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) { Button("Reminders", systemImage: "clock") { reminders = true } }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Search messages", systemImage: "magnifyingglass") { searching = true }
                     Button("New message", systemImage: "square.and.pencil") { composing = true }
+                }
+            }
+            .sheet(isPresented: $reminders) {
+                ChatRemindersView { path.open(.chatMessage(conversation: $0.conversationId, title: "Chat", id: $0.messageId)) }
+            }
+            .sheet(isPresented: $searching) {
+                NavigationStack {
+                    ChatSearchView { found in
+                        searching = false
+                        path.open(.chatMessage(conversation: found.conversationId, title: found.conversation ?? "Chat", id: found.threadId ?? found.id))
+                    }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { searching = false } } }
                 }
             }
             .sheet(isPresented: $composing) {

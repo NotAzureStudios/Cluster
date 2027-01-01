@@ -114,9 +114,32 @@ struct TicketDetailView: View {
     @State private var addingCard = false
     @State private var handingOn = false
     @State private var note = false
+    @State private var ask: Ask?
+    @State private var typed = ""
+    @State private var publishing = false
+    @State private var about = false
+    @State private var confirm: Confirm?
+    @State private var copied: String?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeDetail) private var closeDetail
+
+    /// One line to type.
+    private enum Ask: String, Identifiable {
+        case merge, fixed, rename
+        var id: String { rawValue }
+        var title: String { self == .merge ? "Duplicate of which ticket?" : self == .fixed ? "Fixed in which version?" : "Rename" }
+        var message: String { self == .merge ? "Its votes move over, and players are sent there." : self == .fixed ? "Players see it on the ticket." : "Only the studio sees this title." }
+        var prompt: String { self == .merge ? "#0142" : self == .fixed ? "Version" : "Title" }
+        var action: String { self == .merge ? "Merge" : "Save" }
+    }
+    private enum Confirm: Identifiable, Equatable {
+        case email, sender, newLink, kind(String), delete
+        var id: String { "\(self)" }
+    }
 
     var body: some View {
         Loader(load: { try await model.client.get("/api/studio/tickets/\(ticketId)", as: TicketDetail.self) }) { ticket, reload in
+            extras(ticket, reload) {
             ScrollView { thread(ticket).padding() }
                 .defaultScrollAnchor(.bottom)
                 // The ticket stays at the top while its thread scrolls, like a conversation.
@@ -136,11 +159,117 @@ struct TicketDetailView: View {
                     }
                 }
                 .sheet(isPresented: $handingOn) { HandOnView { place in update(place, reload) } }
+            }
         }
         .navigationTitle("Ticket")
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { link in StreamingVideo(path: link.id) }
+    }
+
+    /// What the More menu opens.
+    private func extras(_ ticket: TicketDetail, _ reload: @escaping () async -> Void, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .sheet(isPresented: $publishing) { PublicTextView(ticket: ticket) { body in update(body, reload) } }
+            .sheet(isPresented: $about) { TicketAboutView(ticket: ticket) }
+            .alert(ask?.title ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }), presenting: ask) { what in
+                TextField(what.prompt, text: $typed)
+                Button(what.action) { answer(what, reload) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text($0.message) }
+            .confirmationDialog(question(ticket), isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { what in
+                Button(what == .delete ? "Delete" : what == .newLink ? "New link" : what == .email || what == .sender ? "Block" : "Change", role: what == .delete ? .destructive : nil) { run(what, ticket, reload) }
+            }
+            .overlay(alignment: .top) {
+                if let copied { Label(copied, systemImage: "doc.on.doc").font(.cFootnote).padding(.horizontal, 14).padding(.vertical, 9).background(.regularMaterial, in: Capsule()).padding(.top, 8).transition(.opacity) }
+            }
+    }
+
+    private func question(_ ticket: TicketDetail) -> String {
+        switch confirm {
+        case .email: "Block \(ticket.contactEmail ?? "this email")? Nothing they send comes in anymore."
+        case .sender: "Block this connection? Nothing sent from it comes in anymore."
+        case .newLink: "Make a new link? The old link and key stop working right away."
+        case .kind(let kind): "Make it \(TicketKind.label(kind).lowercased())? It keeps its number." + (ticket.listed && !["bug", "idea"].contains(kind) ? " It leaves the public list." : "")
+        case .delete: "Delete \(ticket.code)? Everything said and sent in it goes for good."
+        case nil: ""
+        }
+    }
+
+    private func answer(_ what: Ask, _ reload: @escaping () async -> Void) {
+        switch what {
+        case .rename: if let title = typed.nonEmpty { update(["title": title], reload) }
+        case .fixed: update(["status": "fixed", "fixedIn": typed.nonEmpty ?? NSNull() as Any], reload)
+        case .merge:
+            // "#0142", "142" and "#0142-K7QF2P" all name the same ticket.
+            guard let number = typed.split(separator: "-").first.flatMap({ Int($0.filter(\.isNumber)) }), number > 0 else { error = "Type the number, like #0142."; return }
+            act(reload) { try await model.client.call("POST", "/api/studio/tickets/\(ticketId)/merge", ["number": number]) }
+        }
+    }
+
+    private func run(_ what: Confirm, _ ticket: TicketDetail, _ reload: @escaping () async -> Void) {
+        switch what {
+        case .email, .sender: act(reload) { try await model.client.call("POST", "/api/studio/tickets/\(ticketId)/block", ["kind": what == .email ? "email" : "sender"]) }
+        case .kind(let kind): update(["kind": kind], reload)
+        case .newLink: copyLink(ticket, renew: true, reload)
+        case .delete:
+            Task {
+                do { try await model.client.call("DELETE", "/api/studio/tickets/\(ticketId)"); await model.refreshBadges(); dismiss(); closeDetail() }
+                catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func copyLink(_ ticket: TicketDetail, renew: Bool, _ reload: @escaping () async -> Void) {
+        struct Link: Decodable { let key: String?; let link: String? }
+        act(reload) {
+            let value = try await model.client.call("POST", "/api/studio/tickets/\(ticketId)/link", ["renew": renew], as: Link.self)
+            UIPasteboard.general.string = value.link?.nonEmpty ?? "\(ticket.code)-\(value.key ?? "")"
+            withAnimation { copied = value.link?.nonEmpty == nil ? "Number and key copied" : "Link copied" }
+            Task { try? await Task.sleep(for: .seconds(2)); withAnimation { copied = nil } }
+        }
+    }
+
+    private func act(_ reload: @escaping () async -> Void, _ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work(); error = nil } catch { self.error = error.localizedDescription }
+            await reload()
+            await model.refreshBadges()
+        }
+    }
+
+    private func ask(_ what: Ask, _ text: String) { typed = text; ask = what }
+
+    @ViewBuilder private func moreMenu(_ ticket: TicketDetail, _ reload: @escaping () async -> Void) -> some View {
+        Button("Details", systemImage: "info.circle") { about = true }
+        Section {
+            Button("Hand it on", systemImage: "arrowshape.turn.up.right") { handingOn = true }
+            if ticket.card == nil { Button("Add to a board", systemImage: "plus.rectangle.on.rectangle") { addingCard = true } }
+            Button("Rename", systemImage: "pencil") { ask(.rename, ticket.title) }
+            if ticket.submissionId == nil {
+                Menu("Change type", systemImage: "arrow.triangle.2.circlepath") {
+                    ForEach(["bug", "idea", "support", "contact", "request"].filter { $0 != ticket.kind }, id: \.self) { kind in Button(TicketKind.label(kind)) { confirm = .kind(kind) } }
+                }
+            }
+            if ticket.listed { Button("Merge into another", systemImage: "arrow.triangle.merge") { ask(.merge, "") } }
+        }
+        if ticket.listed {
+            Section {
+                Button(ticket.visibility == "public" ? "Edit what players see" : "Show to players", systemImage: "globe") { publishing = true }
+                if ticket.visibility == "public" { Button("Hide from players", systemImage: "eye.slash") { update(["visibility": "private"], reload) } }
+            }
+        }
+        if ticket.audience != "client" {
+            Section {
+                Button("Copy their link", systemImage: "link") { copyLink(ticket, renew: false, reload) }
+                Button("Make a new link", systemImage: "arrow.clockwise") { confirm = .newLink }
+            }
+        }
+        Section {
+            if ticket.contactEmail?.nonEmpty != nil { Button("Block this email", systemImage: "hand.raised") { confirm = .email } }
+            if ticket.hasSender == true { Button("Block this connection", systemImage: "hand.raised") { confirm = .sender } }
+            if model.user?.isAdmin == true && ticket.submissionId == nil { Button("Delete", systemImage: "trash", role: .destructive) { confirm = .delete } }
+        }
     }
 
     private func thread(_ ticket: TicketDetail) -> some View {
@@ -184,7 +313,9 @@ struct TicketDetailView: View {
             if ticket.visibility == "held" { held(ticket, reload: reload) }
             HStack(spacing: 8) {
                 Menu {
-                    Picker("Status", selection: Binding(get: { ticket.status }, set: { value in update(["status": value], reload) })) {
+                    Picker("Status", selection: Binding(get: { ticket.status }, set: { value in
+                        if value == "duplicate" { ask(.merge, "") } else if value == "fixed" { ask(.fixed, ticket.fixedIn ?? "") } else { update(["status": value], reload) }
+                    })) {
                         ForEach(ticket.statuses ?? []) { Text($0.label).tag($0.id) }
                     }
                 } label: { Pill(text: ticket.statusLabel ?? ticket.status) }
@@ -205,8 +336,7 @@ struct TicketDetailView: View {
                         .font(.cCaption)
                 }
                 Menu {
-                    Button("Hand it on", systemImage: "arrowshape.turn.up.right") { handingOn = true }
-                    if ticket.card == nil { Button("Add to a board", systemImage: "plus.rectangle.on.rectangle") { addingCard = true } }
+                    moreMenu(ticket, reload)
                 } label: { Image(systemName: "ellipsis.circle").font(.system(size: 18)) }
                     .accessibilityLabel("More")
             }
@@ -221,7 +351,7 @@ struct TicketDetailView: View {
             Label(ticket.heldReason?.nonEmpty ?? "Waiting for you", systemImage: "eye.slash").font(.cFootnote).foregroundStyle(.orange).lineLimit(2)
             Spacer(minLength: 4)
             Button("Keep private") { update(["visibility": "private"], reload) }.glassButton()
-            Button("Show it") { update(["visibility": "public"], reload) }.glassButton(prominent: true)
+            Button("Show it") { if ticket.publicTitle?.nonEmpty == nil { publishing = true } else { update(["visibility": "public"], reload) } }.glassButton(prominent: true)
         }
         .font(.cCaption)
         .controlSize(.small)
@@ -246,6 +376,93 @@ struct TicketDetailView: View {
             do { preview = try await model.client.download(attachment.url, fileName: attachment.name) }
             catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// The studio writes what the public page says; nothing from the chat goes there by itself.
+private struct PublicTextView: View {
+    @Environment(\.dismiss) private var dismiss
+    let ticket: TicketDetail
+    let save: ([String: Any]) -> Void
+    @State private var title: String
+    @State private var text: String
+
+    init(ticket: TicketDetail, save: @escaping ([String: Any]) -> Void) {
+        self.ticket = ticket
+        self.save = save
+        _title = State(initialValue: ticket.publicTitle?.nonEmpty ?? ticket.title)
+        _text = State(initialValue: ticket.publicBody ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Title", text: $title, axis: .vertical).font(.cHeadline)
+                    TextField("What everyone reads", text: $text, axis: .vertical).lineLimit(6...20)
+                } footer: { Text("Anyone can read this. Files never show.") }
+            }
+            .navigationTitle("On the player portal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ticket.visibility == "public" ? "Save" : "Show it") {
+                        save(["publicTitle": title.trimmingCharacters(in: .whitespacesAndNewlines), "publicBody": text.trimmingCharacters(in: .whitespacesAndNewlines), "visibility": "public"])
+                        dismiss()
+                    }
+                    .disabled(title.nonEmpty == nil)
+                }
+            }
+        }
+    }
+}
+
+/// What's known about a ticket, its duplicates and what happened to it.
+private struct TicketAboutView: View {
+    @Environment(\.dismiss) private var dismiss
+    let ticket: TicketDetail
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    fact("From", ticket.contactName ?? ticket.contactEmail)
+                    if let email = ticket.contactEmail?.nonEmpty, let url = URL(string: "mailto:\(email)") { Link(email, destination: url) }
+                    fact("Project", ticket.project?.name)
+                    fact("Version", ticket.version)
+                    fact("Platform", ticket.platform)
+                    fact("Fixed in", ticket.fixedIn)
+                    fact("Application", ticket.stage)
+                    if ticket.listed { fact("Players", ticket.visibility == "public" ? "\(ticket.votes ?? 0) \(ticket.votes == 1 ? "vote" : "votes")" : ticket.visibility == "held" ? "Waiting" : "Hidden") }
+                }
+                if let original = ticket.duplicateOf { Section("Duplicate of") { linked(original) } }
+                if let duplicates = ticket.duplicates, !duplicates.isEmpty { Section("Duplicates") { ForEach(duplicates) { linked($0) } } }
+                if let history = ticket.history, !history.isEmpty {
+                    Section("History") {
+                        ForEach(history) { event in
+                            HStack {
+                                Text(event.line)
+                                Spacer()
+                                Text([event.by, Format.relative(event.at)].compactMap { $0?.nonEmpty }.joined(separator: " · ")).font(.cCaption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(ticket.code)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .clusterRoutes()
+        }
+    }
+
+    @ViewBuilder private func fact(_ label: String, _ value: String?) -> some View {
+        if let value = value?.nonEmpty { LabeledContent(label, value: value) }
+    }
+
+    private func linked(_ row: TicketDetail.Linked) -> some View {
+        NavigationLink(value: Route.ticket(id: row.id)) { HStack { Text(row.code).foregroundStyle(Color.clusterAccent); Text(row.title).lineLimit(1) } }
     }
 }
 

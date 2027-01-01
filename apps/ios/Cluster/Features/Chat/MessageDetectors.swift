@@ -49,6 +49,13 @@ enum MessageDetectors {
         return attributed
     }
 
+    /// The first date someone wrote, for an event or a reminder made from it.
+    static func firstDate(in text: String) -> DetectedItem? {
+        let matches = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
+        guard let match = matches.first(where: { $0.resultType == .date }), let found = Range(match.range, in: text) else { return nil }
+        return DetectedItem(kind: .date, text: String(text[found]), date: match.date, hasTime: hasTime(String(text[found])))
+    }
+
     static func item(from url: URL) -> DetectedItem? {
         guard url.scheme == "cluster-detect", let kind = url.host.flatMap(DetectedItem.Kind.init(rawValue:)),
               let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "t" })?.value else { return nil }

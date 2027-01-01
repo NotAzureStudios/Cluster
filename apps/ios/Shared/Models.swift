@@ -160,7 +160,22 @@ struct TicketDetail: Decodable, Identifiable {
     }
     struct Status: Decodable, Hashable, Identifiable { let id: String; let label: String }
     struct Card: Decodable, Hashable { let id: String; let title: String; let list: String? }
-    struct Event: Decodable, Identifiable { let id: String; let type: String; let at: Date?; let by: String?; let label: String?; let to: String? }
+    struct Linked: Decodable, Hashable, Identifiable { let id: String; let code: String; let title: String }
+    struct Event: Decodable, Identifiable {
+        let id: String; let type: String; let at: Date?; let by: String?; let label: String?; let to: String?
+
+        var line: String {
+            switch type {
+            case "created": "Sent"
+            case "status": label ?? "Status changed"
+            case "handed": to.map { "To \($0)" } ?? "Let go"
+            case "kind": "Now \(to?.lowercased() ?? "another type")"
+            case "shown": "Shown publicly"
+            case "hidden": "Hidden"
+            default: type.capitalized
+            }
+        }
+    }
     let id: String
     let code: String
     let audience: String
@@ -190,7 +205,15 @@ struct TicketDetail: Decodable, Identifiable {
     var department: TicketRow.Ref? = nil
     var project: TicketRow.Ref? = nil
     var history: [Event]? = nil
+    var publicBody: String? = nil
+    var fixedIn: String? = nil
+    var submissionId: String? = nil
+    var hasSender: Bool? = nil
+    var duplicateOf: Linked? = nil
+    var duplicates: [Linked]? = nil
 
+    /// Bugs and ideas: the kinds players can see and vote on.
+    var listed: Bool { kind == "bug" || kind == "idea" }
     var holder: String? { assignee?.name ?? team?.name ?? department?.name }
 }
 
@@ -639,6 +662,7 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let options: [Option]
         let closed: Bool
         let voters: Int
+        var multiple: Bool? = nil
     }
     var isEvent: Bool { kind == "event" }
     var isNote: Bool { kind == "note" }
@@ -658,6 +682,85 @@ struct ChatThread: Decodable {
     var member: Bool? = nil
     var visiting: Bool? = nil
     var note: String? = nil
+    /// Where the person had read up to before opening it.
+    var lastReadAt: Date? = nil
+    /// There's more after these, when they're the ones around an older message.
+    var newer: Bool? = nil
+}
+
+/// A question asked on set days: 0 is Sunday, the time is in `tz`.
+struct ChatCheckIn: Codable, Hashable {
+    var question: String
+    var days: [Int]
+    var time: String
+    var tz: String
+
+    var line: String {
+        let names = Calendar.current.shortWeekdaySymbols
+        return "\(days.count == 7 ? "Every day" : days.filter { (0...6).contains($0) }.map { names[$0] }.joined(separator: ", ")) at \(time)"
+    }
+}
+
+/// What's around a chat: who's in it, what was kept, its files and what it does by itself.
+struct ChatDetails: Decodable {
+    struct Note: Decodable, Hashable { let text: String; let by: String?; let at: Date? }
+    struct File: Decodable, Identifiable, Hashable { let id: String; let name: String; let type: String; let size: Int64?; let url: String; let messageId: String; let at: Date?; let by: String? }
+    struct Scheduled: Decodable, Identifiable, Hashable { let id: String; let body: String; let sendAt: Date; let error: String? }
+    struct Discord: Decodable, Hashable { let id: String; let name: String?; let error: String? }
+    let id: String
+    let kind: String
+    let canManage: Bool
+    let canRemove: Bool
+    let people: [ChatPerson]
+    let note: Note?
+    let pins: [ChatMessage]
+    let decisions: [ChatMessage]
+    let files: [File]
+    let scheduled: [Scheduled]
+    let space: ChatConversation.Space?
+    let expireDays: Int?
+    let updates: [String]?
+    let checkIn: ChatCheckIn?
+    let discord: Discord?
+
+    /// Decisions first, then what was only pinned.
+    var kept: [ChatMessage] { decisions + pins.filter { pin in !decisions.contains { $0.id == pin.id } } }
+}
+
+struct ChatCatchUp: Decodable {
+    struct Item: Decodable, Identifiable, Hashable { let id: String; let threadId: String?; let author: ChatPerson; let at: Date; let text: String }
+    struct Talker: Decodable, Identifiable, Hashable { let id: String; let name: String; let avatarUrl: String?; let count: Int }
+    struct File: Decodable, Identifiable, Hashable { let id: String; let name: String; let messageId: String }
+    let total: Int
+    let people: [Talker]
+    let forYou: [Item]
+    let decisions: [Item]
+    let questions: [Item]
+    let polls: [Item]
+    let files: [File]
+    let updates: [Item]
+    let links: [String]
+}
+
+/// A message found by searching.
+struct ChatFound: Decodable, Identifiable, Hashable {
+    let id: String
+    let conversationId: String
+    let conversation: String?
+    let threadId: String?
+    let author: ChatPerson
+    let createdAt: Date
+    let text: String
+}
+
+struct ChatReminder: Decodable, Identifiable, Hashable { let id: String; let at: Date; let messageId: String; let conversationId: String; let author: String; let text: String }
+
+/// Boards someone can add a card to.
+struct ChatBoards: Decodable {
+    struct List: Decodable, Identifiable, Hashable { let id: String; let title: String; let isDone: Bool? }
+    struct Board: Decodable, Identifiable, Hashable { let id: String; let name: String; let lists: [List] }
+    struct Project: Decodable, Identifiable, Hashable { let id: String; let name: String; let color: String?; let boards: [Board] }
+    let projects: [Project]
 }
 
 struct ChatSent: Decodable {
