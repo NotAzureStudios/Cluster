@@ -95,7 +95,7 @@ struct ContactRow: View {
             Avatar(name: contact.name, url: nil, size: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Text(contact.name).font(.cBody)
-                if !contact.subtitle.isEmpty { Text(contact.subtitle).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                if !contact.subtitle.isEmpty { Text(contact.subtitle).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer()
             if !contact.shared { Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(.tertiary).accessibilityLabel("Private") }
@@ -123,7 +123,7 @@ struct ContactDetailView: View {
                         Avatar(name: contact.name, url: nil, size: 84)
                         Text(contact.name).font(.cTitle).multilineTextAlignment(.center)
                         if !contact.subtitle.isEmpty { Text(contact.subtitle).font(.cFootnote).foregroundStyle(.secondary) }
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             if let phone = contact.phones.first?.value {
                                 QuickAction(title: "Call", icon: "phone.fill", url: URL(string: "tel:\(Self.digits(phone))"))
                                 QuickAction(title: "Message", icon: "message.fill", url: URL(string: "sms:\(Self.digits(phone))"))
@@ -226,11 +226,12 @@ private struct QuickAction: View {
     let url: URL?
     var body: some View {
         Button { if let url { UIApplication.shared.open(url) } } label: {
+            // Shares the row evenly, like the buttons under a contact in Phone.
             VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-                Text(title).font(.cCaption)
+                Image(systemName: icon).font(.body.weight(.semibold))
+                Text(title).font(.cCaption).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .frame(width: 64, height: 50)
+            .frame(maxWidth: .infinity, minHeight: 50)
         }
         .glassButton()
         .disabled(url == nil)

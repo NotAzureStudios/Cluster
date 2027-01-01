@@ -95,7 +95,7 @@ private struct AccountRow: View {
                 Text(account.displayName).font(.cBody)
                 Text(["@\(account.username)", account.jobTitle, account.accountType == "employee" ? nil : account.accountType.capitalized]
                     .compactMap { $0 }.joined(separator: " · "))
-                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
             if account.accountState != "ACTIVE" { Pill(text: account.stateLabel, color: account.stateColor) }
@@ -141,7 +141,7 @@ struct AccountDetailView: View {
                 if let department = account.department { LabeledContent("Department", value: department) }
                 if let title = account.jobTitle { LabeledContent("Job", value: title) }
                 if let manager = account.manager { LabeledContent("Manager", value: manager.displayName) }
-                if let email = account.email { LabeledContent("Email", value: email) }
+                if let email = account.email { StackedField("Email", value: email) }
                 if let seen = account.lastSeenAt.flatMap(ClusterDate.parse) { LabeledContent("Last seen", value: Format.relative(seen)) }
                 if let ends = account.accessExpiresAt.flatMap(ClusterDate.parse) {
                     LabeledContent("Access ends", value: ends.formatted(date: .abbreviated, time: .omitted))
@@ -315,7 +315,7 @@ struct SessionsView: View {
                                 Text(Self.device(session.userAgent)).font(.cBody).lineLimit(1)
                                 Text([session.current ? "This device" : session.lastSeenAt.map { "Active \(Format.relative($0))" },
                                       session.ipAddress, session.authMethod.map(Self.method)].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }
                         .swipeActions {

@@ -166,10 +166,12 @@ struct ScheduleRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(Format.time(item.startsAt)).font(.cFootnote)
-                if let ends = item.endsAt { Text(Format.time(ends)).font(.cCaption).foregroundStyle(.secondary) }
+                Text(Format.time(item.startsAt)).font(.cFootnote.weight(.semibold)).monospacedDigit()
+                if let ends = item.endsAt { Text(Format.time(ends)).font(.cCaption).monospacedDigit().foregroundStyle(.secondary) }
             }
-            .frame(width: 64, alignment: .trailing)
+            // Wide enough for "10:30 PM", and grows with larger text instead of cutting it.
+            .frame(minWidth: 62, alignment: .trailing)
+            .fixedSize()
             RoundedRectangle(cornerRadius: 2).fill(Color.clusterAccent).frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.cBody)
@@ -184,22 +186,25 @@ struct TaskRow: View {
     let card: AssignedCard
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                if card.isTicket == true { Image(systemName: "ticket").font(.system(size: 12)).foregroundStyle(.secondary) }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if card.isTicket == true { Image(systemName: "ticket").font(.cFootnote).foregroundStyle(.secondary).accessibilityLabel("Ticket") }
                 Text(card.title).font(.cBody).strikethrough(card.done == true).lineLimit(2)
             }
+            // The date never gets cut off: the project name gives way first.
             HStack(spacing: 8) {
                 if let label = Priority.label(card.priority) { Pill(text: label, color: Priority.color(card.priority)) }
                 if let due = card.dueDate {
                     Label(Format.due(due), systemImage: "calendar")
                         .font(.cCaption)
+                        .labelStyle(.titleAndIcon)
                         .foregroundStyle(due < Calendar.current.startOfDay(for: .now) && card.done != true ? Color.red : Color.secondary)
+                        .fixedSize()
                 }
                 if let project = card.projectName {
                     Text(project).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 }

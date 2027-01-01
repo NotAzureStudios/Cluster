@@ -138,9 +138,8 @@ struct ProjectHealthView: View {
                 if !owners.isEmpty {
                     Section("Workload") {
                         ForEach(owners, id: \.owner) { row in
-                            HStack {
-                                Text(loaded.people[row.owner]?.name ?? "Someone").font(.cBody)
-                                Spacer()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(loaded.people[row.owner]?.name ?? "Someone").font(.cBody).lineLimit(1)
                                 Text("\(row.active) open · \(row.dueSoon) due this week" + (row.overdue > 0 ? " · \(row.overdue) late" : ""))
                                     .font(.cCaption).foregroundStyle(row.overdue > 0 ? .red : .secondary)
                             }

@@ -365,7 +365,7 @@ struct LibraryRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).font(.cBody).lineLimit(2)
-                Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
             if busy { ProgressView() }

@@ -193,7 +193,7 @@ private struct BuildRow: View {
                     Text(build.version).font(.cBody)
                     if build.pinned == true { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary) }
                 }
-                Text(BuildRow.detail(build)).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                Text(BuildRow.detail(build)).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
             Pill(text: build.qaLabel, color: build.qaColor)
@@ -244,11 +244,11 @@ struct BuildDetailView: View {
                     }
                 }
                 Section("Source") {
-                    if let repo = build.provenance?.repositoryName { LabeledContent("Repository", value: repo) }
-                    if let branch = build.provenance?.branch ?? build.sourceBranch { LabeledContent("Branch", value: branch) }
+                    if let repo = build.provenance?.repositoryName { StackedField("Repository", value: repo) }
+                    if let branch = build.provenance?.branch ?? build.sourceBranch { StackedField("Branch", value: branch, monospaced: true) }
                     if let revision = build.provenance?.shortRevision { LabeledContent("Commit", value: revision).monospacedDigit() }
                     if let message = build.provenance?.commitMessage?.nonEmpty { Text(message).font(.cCaption).foregroundStyle(.secondary).lineLimit(4) }
-                    if let review = build.provenance?.reviewTitle { LabeledContent("Code review", value: review) }
+                    if let review = build.provenance?.reviewTitle { StackedField("Code review", value: review) }
                 }
                 if let changelog = build.changelog?.nonEmpty {
                     Section("Changes") { Text(Format.markdown(changelog)).font(.cCallout) }
@@ -326,7 +326,7 @@ private struct QaSessionRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(session.build) · \(session.scope.capitalized)").font(.cBody).lineLimit(1)
                 Text("\(session.platform) · \(session.environment) · \(session.passed) passed, \(session.failed) failed, \(session.blocked) blocked")
-                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
             Pill(text: session.status.capitalized, color: session.statusColor)

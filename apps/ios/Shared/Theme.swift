@@ -130,6 +130,16 @@ enum Format {
         return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
+    /// "Today", "Tomorrow", "Wed" or "Dec 9": short enough for a time column.
+    static func shortDay(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInTomorrow(date) { return "Tomorrow" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: .now), to: calendar.startOfDay(for: date)).day ?? 0
+        if days > 0 && days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+        return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
     static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
     /// "2026-11-28 18.04.31", for naming photos and videos taken in the app.

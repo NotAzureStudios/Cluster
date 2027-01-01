@@ -140,11 +140,10 @@ struct ServerView: View {
                             .font(.title2).foregroundStyle(restarting ? .orange : .green)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(restarting ? "Restarting" : "Running").font(.cHeadline)
-                            Text(["Cluster \(overview.version)", overview.host].compactMap { $0 }.joined(separator: " · "))
-                                .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(["Cluster \(overview.version)", overview.host, overview.peopleOnline].compactMap { $0 }.joined(separator: " · "))
+                                .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                         }
-                        Spacer()
-                        Text(overview.peopleOnline).font(.cCaption).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
                     }
                 }
                 Section {

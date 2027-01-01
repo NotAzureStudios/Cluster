@@ -52,7 +52,7 @@ struct PersonRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(.cHeadline)
                 let detail = person.statusMessage?.nonEmpty ?? person.role
-                if !detail.isEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                if !detail.isEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
         }
         .padding(.vertical, 2)

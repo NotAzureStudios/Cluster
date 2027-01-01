@@ -178,7 +178,7 @@ private struct VideoRow: View {
             Thumb(url: video.thumbnailUrl, symbol: "play.rectangle").frame(width: 96, height: 54).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(video.title).font(.cBody).foregroundStyle(.primary).lineLimit(2)
-                Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                 if video.projectId != nil { Label("Linked to a project", systemImage: "folder").font(.cCaption).foregroundStyle(Color.clusterAccent) }
             }
         }

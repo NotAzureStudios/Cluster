@@ -161,6 +161,25 @@ struct StatTile: View {
     }
 }
 
+/// A label and a value that may be long, like a branch or an address: the
+/// value goes under the label instead of being cut off beside it.
+struct StackedField: View {
+    let label: String
+    let value: String
+    var monospaced = false
+    init(_ label: String, value: String, monospaced: Bool = false) {
+        self.label = label; self.value = value; self.monospaced = monospaced
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.cCaption).foregroundStyle(.secondary)
+            Text(value).font(monospaced ? .cBody.monospaced() : .cBody).textSelection(.enabled)
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A count with its label, several to a row: Open, Done, Overdue.
 struct Counter: View {
     let value: String

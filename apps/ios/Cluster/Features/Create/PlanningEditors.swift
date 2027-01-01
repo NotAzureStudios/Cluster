@@ -381,7 +381,7 @@ struct PlanningSessionsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(session.name).font(.cBody).foregroundStyle(.primary)
                                 Text("\(session.start) to \(session.end)" + (session.goal.isEmpty ? "" : " · \(session.goal)"))
-                                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                             }
                             Spacer(minLength: 0)
                             Pill(text: session.statusLabel, color: session.status == "active" ? .green : .secondary)

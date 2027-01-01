@@ -273,7 +273,7 @@ private struct ChannelRow: View {
                 .background(Color.clusterAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.cHeadline)
-                if let detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                if let detail { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer()
             if badge > 0 {

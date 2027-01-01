@@ -117,7 +117,7 @@ private struct SearchRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.title.replacingOccurrences(of: "\n", with: " ")).font(.cBody).lineLimit(1)
-                if let detail = result.detail?.nonEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1) }
+                if let detail = result.detail?.nonEmpty { Text(detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2) }
             }
         }
     }

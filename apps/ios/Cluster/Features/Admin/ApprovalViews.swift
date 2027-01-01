@@ -126,7 +126,7 @@ private struct ApprovalRow: View {
                 if !request.pending { Pill(text: request.statusLabel, color: request.statusColor) }
             }
             Text([request.typeLabel, request.requestedByName, Format.relative(request.created).nonEmpty].compactMap { $0 }.joined(separator: " · "))
-                .font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
         }
         .padding(.vertical, 2)
     }

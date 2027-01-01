@@ -167,19 +167,20 @@ struct AttentionRow: View {
     private var label: some View {
         HStack(spacing: 12) {
             Image(systemName: item.symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(item.overdue ? Color.red : Color.clusterAccent)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).font(.cBody).lineLimit(2)
-                HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let due = item.dueAt {
                         Label(Format.due(due), systemImage: "calendar")
                             .font(.cCaption)
                             .foregroundStyle(item.overdue ? Color.red : Color.secondary)
+                            .fixedSize()
                     }
                     if !item.detail.isEmpty {
-                        Text(item.detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(item.detail).font(.cCaption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             }
