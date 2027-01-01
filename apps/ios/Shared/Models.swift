@@ -459,6 +459,8 @@ struct LibraryItem: Decodable, Identifiable, Hashable {
     let revision: Int?
     let folderColor: String?
     let folderIcon: String?
+    /// The board, whiteboard or form this stands for.
+    var originRef: String? = nil
     /// In picture search results: the moment of a video that matched.
     var matchSeconds: Double? = nil
 

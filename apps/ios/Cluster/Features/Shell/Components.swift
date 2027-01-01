@@ -243,6 +243,8 @@ enum Route: Hashable {
         case "library": .libraryItem(id: object.id)
         case "packet": .packet(id: object.id, title: object.title)
         case "ticket": .ticket(id: object.id)
+        case "whiteboard": .whiteboard(id: object.id, name: object.title)
+        case "event": .calendarEvent(id: object.id)
         default: nil
         }
     }

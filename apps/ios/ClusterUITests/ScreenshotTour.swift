@@ -77,7 +77,11 @@ final class ScreenshotTour: XCTestCase {
         }
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tickets'")).firstMatch) {
             snap("16 Tickets")
-            if tap(app.collectionViews.cells.element(boundBy: 1)) { snap("17 Ticket"); back() }
+            if tap(app.collectionViews.cells.element(boundBy: 1)) {
+                snap("17 Ticket")
+                if tap(app.buttons["More"]) { snap("17a Ticket menu"); if tap(app.buttons["Edit what players see"]) { snap("17b Ticket for players"); _ = tap(app.buttons["Cancel"]) } }
+                back()
+            }
             back()
         }
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Contacts'")).firstMatch) {
@@ -87,7 +91,13 @@ final class ScreenshotTour: XCTestCase {
         }
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Jules'")).firstMatch) {
             snap("20 Conversation")
-            if tap(app.buttons["Conversation settings"]) { snap("21 Conversation settings"); _ = tap(app.buttons["Done"]) }
+            if tap(app.buttons["Catch up"]) { snap("20a Catch up"); _ = tap(app.buttons["Done"]) }
+            if tap(app.buttons["Attach or share"]), tap(app.buttons["Poll"]) { snap("20b New poll"); _ = tap(app.buttons["Cancel"]) }
+            if tap(app.buttons["Chat details"]) {
+                snap("21 Chat details")
+                if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Set up'")).firstMatch) { snap("21a Chat setup"); back() }
+                _ = tap(app.buttons["Done"])
+            }
             back()
         }
         if tap(app.buttons["New message"]) { snap("22 New message"); _ = tap(app.buttons["Cancel"]) }
@@ -132,7 +142,28 @@ final class ScreenshotTour: XCTestCase {
         }
         if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Level design notes'")).firstMatch) {
             snap("28 Note")
-            _ = tap(app.buttons["Done"])
+            if tap(app.buttons["Edit"]) {
+                app.textViews.firstMatch.tap()
+                snap("28c Writing a note")
+            }
+            if tap(app.buttons["More"]), tap(app.buttons["Comments"]) { snap("28d Note comments"); _ = tap(app.buttons["Done"]) }
+            back()
+        }
+        create("Trailer budget") {
+            snap("50 Grid")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.34)).doubleTap()
+            snap("51 Typing in a grid")
+            if tap(app.buttons["Cancel"]), tap(app.buttons["Format"]) { snap("52 Grid format"); _ = tap(app.buttons["Done"]) }
+        }
+        create("Island pitch") {
+            snap("53 Deck")
+            if tap(app.buttons["Azure Archipelago"]) { snap("54 Deck text") }
+            if tap(app.buttons["Present"]) { snap("55 Presenting"); app.swipeLeft(); snap("56 Next slide"); app.swipeDown(velocity: .fast) }
+        }
+        create("Island palette") { snap("57 Palette") }
+        create("Playtest feedback") {
+            snap("58 Form builder")
+            if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Where did you get stuck'")).firstMatch) { snap("59 Question"); _ = tap(app.buttons["Done"]) }
         }
         tab("Home")
         if tap(app.buttons["Search"]) {
@@ -186,6 +217,16 @@ final class ScreenshotTour: XCTestCase {
         shot.name = "00 Connect"
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Opens something from the Library, looks around and closes it.
+    private func create(_ title: String, _ look: () -> Void) {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        guard tap(row) else { return }
+        look()
+        back()
+        sleep(1)
     }
 
     private func tab(_ name: String) { _ = tap(app.tabBars.buttons[name]) }

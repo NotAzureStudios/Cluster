@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -16,7 +17,17 @@ struct NoteEditor: View {
     @State private var seq = 0
     @State private var loaded = false
     @State private var readOnly = false
-    @State private var reading = false
+    @State private var reading = true
+    @State private var typing = NoteTyping()
+    @State private var photo: PhotosPickerItem?
+    @State private var pickingPhoto = false
+    @State private var adding = false
+    @State private var linking = false
+    @State private var address = ""
+    @State private var sharing = false
+    @State private var commenting: CommentAnchor?
+    @State private var video: ChatVideo?
+    @State private var notice: String?
     @State private var status: String?
     @State private var error: String?
     @State private var sending = false
@@ -39,14 +50,15 @@ struct NoteEditor: View {
                             .padding(.bottom, 4)
                         if reading || readOnly {
                             ScrollView {
-                                NoteReader(markdown: text.nonEmpty ?? "This note is empty.")
+                                NoteReader(markdown: text.nonEmpty ?? "This note is empty.", media: media, toggle: readOnly ? nil : { line in text = NoteReader.toggling(text, line: line) }) { video = ChatVideo(id: $0) }
                                     .font(.cCallout)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(16)
                             }
                         } else {
-                            NoteTextView(text: $text)
+                            NoteTextView(text: $text, typing: typing)
+                                .safeAreaInset(edge: .bottom, spacing: 0) { NoteFormatBar(typing: typing, adding: adding, photo: { pickingPhoto = true }, link: { address = UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString ?? "" : ""; linking = true }, comment: comment) }
                         }
                     }
                 } else if let error {
@@ -58,23 +70,76 @@ struct NoteEditor: View {
             .clusterScreen()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text(status ?? "").font(.cCaption).foregroundStyle(.secondary)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { Task { await close() } }
-                }
-                if loaded && !readOnly {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { reading.toggle() } label: { Image(systemName: reading ? "pencil" : "eye") }
-                            .accessibilityLabel(reading ? "Edit" : "Preview")
+                ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { Task { await close() } } }
+                ToolbarItem(placement: .principal) { Text(status ?? "").font(.cCaption).foregroundStyle(.secondary) }
+                if loaded {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if !readOnly {
+                            Button(reading ? "Edit" : "Read", systemImage: reading ? "pencil" : "book") { reading.toggle() }
+                        }
+                        Menu("More", systemImage: "ellipsis.circle") {
+                            Button("Comments", systemImage: "bubble.left.and.bubble.right") { commenting = CommentAnchor() }
+                            Button("Share link", systemImage: "link") { sharing = true }
+                            Section(words) {}
+                        }
                     }
                 }
             }
         }
+        .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .any(of: [.images, .videos]))
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task { await add(item) }
+        }
+        .sheet(isPresented: $sharing) { ShareLinkSheet(itemId: itemId, title: title) }
+        .sheet(item: $commenting) { NoteCommentsView(itemId: itemId, anchor: $0) }
+        .fullScreenCover(item: $video) { StreamingVideo(path: $0.id) }
+        .alert("Link", isPresented: $linking) {
+            TextField("https://", text: $address).keyboardType(.URL).textInputAutocapitalization(.never)
+            Button("Add") { if let address = address.nonEmpty { typing.link(address) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {}
         .interactiveDismissDisabled(dirty)
         .task { await run() }
         .onDisappear { offline?.noteClosed(itemId) }
+    }
+
+    private var media: (String) -> URL {
+        let client = model.client, itemId = itemId
+        return { client.url(for: "/api/library/\(itemId)/media/\($0)") }
+    }
+    private var words: String {
+        let count = text.split { $0.isWhitespace || $0.isNewline }.count
+        return "\(count) \(count == 1 ? "word" : "words"), \(max(1, count / 230)) min read"
+    }
+
+    private func comment() {
+        let quote = String(typing.selectedText.prefix(500)), range = typing.selection
+        commenting = quote.nonEmpty == nil ? CommentAnchor() : CommentAnchor(quote: quote, start: range.location, end: range.location + range.length)
+    }
+
+    /// Uploads a photo or video with the note and puts it where the caret is.
+    private func add(_ item: PhotosPickerItem) async {
+        adding = true
+        defer { adding = false }
+        struct Added: Decodable { let ref: String; let kind: String }
+        do {
+            let file: URL, type: String
+            if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }), let movie = try await item.loadTransferable(type: PickedMovie.self) {
+                file = movie.url
+                type = movie.url.pathExtension.lowercased() == "mov" ? "video/quicktime" : "video/mp4"
+            } else if let data = try await item.loadTransferable(type: Data.self) {
+                let gif = item.supportedContentTypes.contains { $0.conforms(to: .gif) }
+                file = FileManager.default.temporaryDirectory.appending(path: "Photo \(Format.fileStamp()).\(gif ? "gif" : "jpg")")
+                try (gif ? data : UIImage(data: data)?.jpegData(compressionQuality: 0.88) ?? data).write(to: file)
+                type = gif ? "image/gif" : "image/jpeg"
+            } else { throw APIError(status: 0, code: "PHOTO", message: "Couldn't read that item from Photos.") }
+            let upload = try await model.client.upload(file, name: file.lastPathComponent, mimeType: type) { _ in }
+            let added = try await model.client.call("POST", "/api/library/\(itemId)/media", ["uploadId": upload, "originalName": file.lastPathComponent, "mimeType": type], as: Added.self)
+            typing.block("![](\(added.ref))" + (added.kind == "video" ? "{video}" : ""))
+        } catch { notice = error.localizedDescription }
     }
 
     private func run() async {
@@ -89,6 +154,7 @@ struct NoteEditor: View {
                 text = TextOT.merge(base: draft.base, local: draft.text, server: snapshot.text)
                 if draft.title != draft.baseTitle { title = draft.title }
             }
+            reading = text.nonEmpty != nil
             loaded = true
         } catch {
             self.error = error.localizedDescription
@@ -168,42 +234,158 @@ struct NoteEditor: View {
     }
 }
 
-/// A plain text view that keeps the caret in place when others' edits arrive.
-private struct NoteTextView: UIViewRepresentable {
-    @Binding var text: String
+/// Formatting above the keyboard.
+private struct NoteFormatBar: View {
+    let typing: NoteTyping
+    let adding: Bool
+    let photo: () -> Void
+    let link: () -> Void
+    let comment: () -> Void
 
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.delegate = context.coordinator
-        view.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(name: "Comfortaa-Medium", size: 16) ?? .preferredFont(forTextStyle: .body))
-        view.adjustsFontForContentSizeCategory = true
-        view.backgroundColor = .clear
-        view.textContainerInset = UIEdgeInsets(top: 8, left: 12, bottom: 24, right: 12)
-        view.keyboardDismissMode = .interactive
-        view.alwaysBounceVertical = true
-        view.text = text
-        return view
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                Menu {
+                    Picker("Style", selection: Binding(get: { _ = typing.selection; return typing.headingLevel }, set: { typing.heading($0) })) {
+                        Text("Text").tag(0)
+                        Text("Big heading").tag(1)
+                        Text("Heading").tag(2)
+                        Text("Small heading").tag(3)
+                    }
+                } label: { Image(systemName: "textformat.size").frame(width: 42, height: 40) }
+                    .accessibilityLabel("Style")
+                button("Bold", "bold") { typing.wrap("**") }
+                button("Italic", "italic") { typing.wrap("*") }
+                button("Strikethrough", "strikethrough") { typing.wrap("~~") }
+                button("Highlight", "highlighter") { typing.wrap("==") }
+                Divider().frame(height: 22)
+                button("Tasks", "checklist") { typing.list(.tasks) }
+                button("Bullets", "list.bullet") { typing.list(.bullets) }
+                button("Numbers", "list.number") { typing.list(.numbers) }
+                button("Outdent", "decrease.indent") { typing.indent(false) }
+                button("Indent", "increase.indent") { typing.indent(true) }
+                Divider().frame(height: 22)
+                if adding { ProgressView().frame(width: 42, height: 40) } else { button("Photo or video", "photo") { photo() } }
+                button("Link", "link") { link() }
+                button("Comment", "text.bubble") { comment() }
+                Menu {
+                    Button("Quote", systemImage: "text.quote") { typing.list(.quote) }
+                    Button("Code", systemImage: "chevron.left.forwardslash.chevron.right") { if typing.selectedText.contains("\n") || typing.selectedText.isEmpty { typing.block("```\n\(typing.selectedText)\n```") } else { typing.wrap("`") } }
+                    Button("Table", systemImage: "tablecells") { typing.block("| One | Two |\n| --- | --- |\n|  |  |") }
+                    Button("Line", systemImage: "minus") { typing.block("---") }
+                } label: { Image(systemName: "plus").frame(width: 42, height: 40) }
+                    .accessibilityLabel("Insert")
+                Divider().frame(height: 22)
+                button("Undo", "arrow.uturn.backward") { typing.view?.undoManager?.undo(); typing.changed() }
+                button("Redo", "arrow.uturn.forward") { typing.view?.undoManager?.redo(); typing.changed() }
+                if typing.active { button("Hide keyboard", "keyboard.chevron.compact.down") { typing.view?.resignFirstResponder() } }
+            }
+            .padding(.horizontal, 8)
+        }
+        .font(.system(size: 17, weight: .medium))
+        .padding(.vertical, 3)
+        .background(.bar)
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {
-        guard view.text != text else { return }
-        let old = Array(view.text.utf16), new = Array(text.utf16)
-        var start = 0
-        while start < min(old.count, new.count), old[start] == new[start] { start += 1 }
-        var endOld = old.count, endNew = new.count
-        while endOld > start, endNew > start, old[endOld - 1] == new[endNew - 1] { endOld -= 1; endNew -= 1 }
-        func shift(_ index: Int) -> Int { index >= endOld ? index + (endNew - endOld) : min(index, max(start, endNew)) }
-        let selection = view.selectedRange
-        let lower = shift(selection.location), upper = shift(selection.location + selection.length)
-        view.text = text
-        view.selectedRange = NSRange(location: min(lower, new.count), length: max(0, min(upper, new.count) - min(lower, new.count)))
+    private func button(_ label: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Image(systemName: symbol).frame(width: 42, height: 40).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+/// The words a comment is about; empty for the whole note.
+struct CommentAnchor: Identifiable { var quote = "", start = 0, end = 0; var id: String { "\(start)-\(end)" } }
+
+/// What people said about a note, with replies.
+private struct NoteCommentsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let itemId: String
+    @State var anchor: CommentAnchor
+    @State private var replying: Comment?
+    @State private var showDone = false
+    @State private var error: String?
+
+    private struct Comment: Decodable, Identifiable, Hashable {
+        struct Anchor: Decodable, Hashable { let kind: String?; let quote: String?; let label: String? }
+        let id: String
+        let body: String
+        let createdAt: Date?
+        let revision: Int
+        let resolved: Bool
+        let deletedAt: Date?
+        let guestName: String?
+        let user: Person?
+        let anchor: Anchor?
+        let replies: [Comment]?
+        var author: String { guestName?.nonEmpty ?? user?.name ?? "Someone" }
+    }
+    private struct Page: Decodable { let items: [Comment] }
+
+    var body: some View {
+        NavigationStack {
+            Loader(load: { try await model.client.get("/api/entity-comments?entityType=library&entityId=\(itemId)&limit=50&replies=true", as: Page.self).items.filter { $0.deletedAt == nil || $0.replies?.contains { $0.deletedAt == nil } == true } }) { all, reload in
+                let shown = all.filter { showDone || !$0.resolved }
+                List {
+                    if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
+                    if shown.isEmpty { EmptyNote(text: all.isEmpty ? "No comments yet" : "Everything's resolved") }
+                    ForEach(shown) { thread in
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let quote = thread.anchor?.quote?.nonEmpty { Text(quote).font(.cFootnote).foregroundStyle(.secondary).lineLimit(2).padding(.horizontal, 10).padding(.vertical, 6).background(Color.yellow.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous)) }
+                            line(thread)
+                            ForEach((thread.replies ?? []).filter { $0.deletedAt == nil }) { line($0).padding(.leading, 20) }
+                            HStack(spacing: 16) {
+                                Button("Reply") { replying = thread }
+                                Button(thread.resolved ? "Reopen" : "Resolve") {
+                                    Task { await change(reload) { try await model.client.call("PATCH", "/api/entity-comments/\(thread.id)", ["resolved": !thread.resolved, "expectedRevision": thread.revision]) } }
+                                }
+                            }
+                            .font(.cCaption)
+                            .buttonStyle(.borderless)
+                        }
+                        .opacity(thread.resolved ? 0.6 : 1)
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let about = replying.map({ "Replying to \($0.author)" }) ?? anchor.quote.nonEmpty.map({ "About “\($0.prefix(60))”" }) {
+                            HStack { Text(about).font(.cCaption).lineLimit(1); Spacer(); Button("Clear", systemImage: "xmark.circle.fill") { replying = nil; anchor = CommentAnchor() }.labelStyle(.iconOnly) }.foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 8)
+                        }
+                        Composer(placeholder: replying == nil ? "Comment" : "Reply") { text in
+                            var body: [String: Any] = ["entityType": "library", "entityId": itemId, "body": text, "parentCommentId": replying?.id ?? NSNull() as Any, "mentionedUserIds": [String]()]
+                            if replying == nil, let quote = anchor.quote.nonEmpty {
+                                let label = "“\(quote.count > 60 ? quote.prefix(60) + "…" : Substring(quote))”"
+                                body["anchor"] = ["kind": "note-text", "ids": ["q" + UUID().uuidString.lowercased().prefix(12)], "label": label, "quote": quote, "start": anchor.start, "end": anchor.end] as [String: Any]
+                            }
+                            try await model.client.call("POST", "/api/entity-comments", body)
+                            replying = nil
+                            anchor = CommentAnchor()
+                            await reload()
+                        }
+                    }
+                    .background(.bar)
+                }
+            }
+            .navigationTitle("Comments")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button(showDone ? "Hide resolved" : "Show resolved", systemImage: showDone ? "checkmark.circle.fill" : "checkmark.circle") { showDone.toggle() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+    private func line(_ comment: Comment) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Avatar(name: comment.author, url: comment.user?.avatarUrl, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) { Text(comment.author).font(.cCaption).bold(); Text(Format.relative(comment.createdAt)).font(.cCaption).foregroundStyle(.secondary) }
+                Text(comment.deletedAt == nil ? Format.markdown(comment.body) : AttributedString("Deleted")).font(.cCallout)
+            }
+        }
+    }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
-        let text: Binding<String>
-        init(text: Binding<String>) { self.text = text }
-        func textViewDidChange(_ view: UITextView) { text.wrappedValue = view.text }
+    private func change(_ reload: () async -> Void, _ work: () async throws -> Void) async {
+        do { try await work(); error = nil } catch { self.error = error.localizedDescription }
+        await reload()
     }
 }

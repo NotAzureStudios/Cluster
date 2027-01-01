@@ -127,6 +127,12 @@ final class ClusterAPI: @unchecked Sendable {
         return object
     }
 
+    /// The server's own words for code that reads them itself. `kept` allows the offline copy.
+    func text(_ method: String, _ path: String, _ body: String? = nil, kept: Bool = false) async throws -> String {
+        let fields = try body.map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] ?? [:] }
+        return String(decoding: try await (kept ? send(method, path, fields) : deliver(method, path, fields)), as: UTF8.self)
+    }
+
     func call(_ method: String, _ path: String, _ body: [String: Any]? = nil, headers: [String: String] = [:]) async throws {
         _ = try await send(method, path, body, headers: headers)
     }

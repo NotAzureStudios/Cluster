@@ -204,7 +204,15 @@ final class FeatureTests: XCTestCase {
     func testNoteTables() {
         let blocks = NoteReader.blocks("Intro\n\n| Asset | Owner |\n| --- | :-: |\n| Dock \\| crate | Alex |\n| Raft |\n\nAfter")
         XCTAssertEqual(blocks, [.text("Intro"), .table(header: ["Asset", "Owner"], rows: [["Dock | crate", "Alex"], ["Raft"]]), .text("After")])
-        XCTAssertEqual(NoteReader.blocks("A | B\n---"), [.text("A | B\n---")], "a rule without bars isn't a table")
+        XCTAssertEqual(NoteReader.blocks("A | B\n---"), [.text("A | B"), .rule], "a rule without bars isn't a table")
+        let list = NoteReader.blocks("# Plan\n- [x] Dock\n  - Crates\n3. Raft\n> Keep it short\n![Pier](library:abcdefgh1){video 50% left}")
+        XCTAssertEqual(list, [
+            .heading(1, "Plan"),
+            .list([.init(depth: 0, marker: "•", checked: true, text: "Dock", line: 1), .init(depth: 1, marker: "•", checked: nil, text: "Crates", line: 2), .init(depth: 0, marker: "3.", checked: nil, text: "Raft", line: 3)]),
+            .quote("Keep it short"), .media(id: "abcdefgh1", caption: "Pier", video: true, width: 50, align: "left"),
+        ])
+        XCTAssertEqual(NoteReader.toggling("a\n- [ ] b", line: 1), "a\n- [x] b")
+        XCTAssertEqual(String(NoteInline.text("**Bold** and [red]{red} {-s12345678:old-}{+s12345678:new+}").characters), "Bold and red oldnew")
     }
 
     func testIconPaths() {
@@ -289,5 +297,42 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(PushTarget(entityType: "packet", entityId: "pk", title: "Starter pack").route, .packet(id: "pk", title: "Starter pack"))
         XCTAssertEqual(PushTarget(projectId: "p1", projectName: "Azure").route, .project(id: "p1", name: "Azure"))
         XCTAssertNil(PushTarget(userInfo: [:]).route)
+    }
+
+    /// The code shared with the web is in the app and works there.
+    @MainActor
+    func testEngine() throws {
+        let grid = try XCTUnwrap(Engine.call("grid"))
+        _ = grid.invokeMethod("load", withArguments: [#"{"title":"Budget","seq":0,"epoch":"e","doc":{"version":1,"sheets":[{"id":"s1","name":"Sheet 1","rows":200,"cols":26,"cells":{"0:0":{"v":"2"},"1:0":{"v":"$40"}}}]}}"#])
+        XCTAssertEqual(grid.invokeMethod("type", withArguments: ["s1", 2, 0, "=SUM(A1:A2"])?.toBool(), true)
+        let cells: [GridCellView] = try XCTUnwrap(Engine.decode(grid.invokeMethod("cells", withArguments: ["s1", 0, 0, 5, 5])))
+        XCTAssertEqual(cells.map(\.text), ["2", "$40.00", "42"])
+        let state: GridState = try XCTUnwrap(Engine.decode(grid.invokeMethod("state", withArguments: [])))
+        XCTAssertTrue(state.canUndo && state.pending)
+        let deck: DeckDocument = try XCTUnwrap(Engine.read("deckOpen", ""))
+        XCTAssertEqual(deck.slides.count, 1)
+        let laid: DeckDocument = try XCTUnwrap(Engine.read("deckLayout", Engine.text(deck), deck.slides[0].id, "two-column"))
+        XCTAssertEqual(laid.slides[0].elements.count, 3)
+        XCTAssertEqual(DeckLook.all?.themes.isEmpty, false)
+        XCTAssertEqual(GridAddress.name(GridPoint(row: 9, col: 27)), "AB10")
+    }
+
+    @MainActor
+    func testNoteTyping() {
+        let typing = NoteTyping(), view = UITextView()
+        typing.view = view
+        view.text = "One\nTwo"
+        typing.selection = NSRange(location: 0, length: 3)
+        typing.wrap("**")
+        XCTAssertEqual(view.text, "**One**\nTwo")
+        typing.selection = view.selectedRange
+        typing.wrap("**")
+        XCTAssertEqual(view.text, "One\nTwo")
+        typing.selection = NSRange(location: 0, length: 7)
+        typing.list(.tasks)
+        XCTAssertEqual(view.text, "- [ ] One\n- [ ] Two")
+        typing.selection = NSRange(location: 1, length: 0)
+        typing.heading(2)
+        XCTAssertEqual(view.text, "## - [ ] One\n- [ ] Two")
     }
 }

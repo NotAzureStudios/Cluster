@@ -24,7 +24,8 @@ struct LibraryFolderView: View {
     @State private var query = ""
     @State private var preview: URL?
     @State private var video: LibraryItem?
-    @State private var note: LibraryItem?
+    @State private var creation: LibraryItem?
+    @State private var making: SuiteKind?
     @State private var opening: String?
     @State private var error: String?
     @State private var photos: [PhotosPickerItem] = []
@@ -126,7 +127,7 @@ struct LibraryFolderView: View {
                     }
                     Button("Files", systemImage: "folder") { showingFiles = true }
                     Divider()
-                    Button("New note", systemImage: "square.and.pencil") { Task { await newNote() } }
+                    ForEach(SuiteKind.allCases) { kind in Button("New \(kind.rawValue)", systemImage: kind.icon) { making = kind } }
                     Button("New folder", systemImage: "folder.badge.plus") { creatingFolder = true }
                 } label: {
                     Image(systemName: "plus")
@@ -138,7 +139,7 @@ struct LibraryFolderView: View {
         .photosPicker(isPresented: $showingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
         .sheet(isPresented: $creatingFolder) { FolderSheet(parentId: folderId) { reloadToken += 1 } }
         .onChange(of: model.newNoteRequested, initial: true) { _, asked in
-            if asked && folderId == nil { model.newNoteRequested = false; Task { await newNote() } }
+            if asked && folderId == nil { model.newNoteRequested = false; making = .note }
         }
         .sheet(item: $styling) { folder in FolderSheet(parentId: folderId, editing: folder) { reloadToken += 1 } }
         .sheet(item: $sharing) { folder in FolderAccessView(folder: folder) }
@@ -163,7 +164,8 @@ struct LibraryFolderView: View {
         }
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
-        .sheet(item: $note, onDismiss: { reloadToken += 1 }) { item in NoteEditor(itemId: item.id) }
+        .fullScreenCover(item: $creation, onDismiss: { reloadToken += 1 }) { SuiteItemView(item: $0) }
+        .fullScreenCover(item: $making, onDismiss: { reloadToken += 1 }) { NewSuiteItemView(kind: $0, parentId: folderId) }
         .safeAreaInset(edge: .bottom) {
             if let upload {
                 HStack(spacing: 12) {
@@ -254,7 +256,7 @@ struct LibraryFolderView: View {
             UIApplication.shared.open(url)
             return
         }
-        if item.type == "note" { note = item; return }
+        if item.isCreation { creation = item; return }
         if item.mimeGroup == "video", item.fileUrl != nil { video = item; return }
         guard let path = item.fileUrl else {
             error = "Open \(item.title) in Cluster on the web."
@@ -344,15 +346,6 @@ struct LibraryFolderView: View {
         reloadToken += 1
     }
 
-    private func newNote() async {
-        do {
-            note = try await model.client.call("POST", "/api/library", ["type": "note", "title": "Untitled note", "parentId": folderId.map { $0 as Any } ?? NSNull()], as: LibraryItem.self)
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
     private func settle(_ reload: () async -> Void) async {
         try? await Task.sleep(for: .seconds(1.5))
         await reload()
@@ -410,6 +403,10 @@ struct LibraryRow: View {
         case "link": ("link", .blue)
         case "whiteboard": ("cluster.whiteboard", .indigo)
         case "form": ("list.bullet.rectangle", .green)
+        case "grid": ("tablecells", .mint)
+        case "deck": ("rectangle.on.rectangle.angled", .pink)
+        case "palette": ("paintpalette", .purple)
+        case "board": ("cluster.board", .blue)
         case "archive": ("archivebox", .brown)
         default: ("doc", .gray)
         }
@@ -518,7 +515,7 @@ struct LibraryItemView: View {
     let itemId: String
     @State private var preview: URL?
     @State private var video: LibraryItem?
-    @State private var note: LibraryItem?
+    @State private var creation: LibraryItem?
     @State private var opening = false
     @State private var error: String?
     @State private var linking: LibraryItem?
@@ -546,13 +543,13 @@ struct LibraryItemView: View {
         }
         .quickLookPreview($preview)
         .fullScreenCover(item: $video) { item in StreamingVideo(item: item) }
-        .sheet(item: $note) { item in NoteEditor(itemId: item.id) }
+        .fullScreenCover(item: $creation) { SuiteItemView(item: $0) }
     }
 
     private func open(_ item: LibraryItem) {
         error = nil
         if item.type == "link", let link = item.externalUrl, let url = URL(string: link) { UIApplication.shared.open(url); return }
-        if item.type == "note" { note = item; return }
+        if item.isCreation { creation = item; return }
         if item.mimeGroup == "video", item.fileUrl != nil { video = item; return }
         guard let path = item.fileUrl else { error = "Open \(item.title) in Cluster on the web."; return }
         opening = true
