@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 // MARK: Elements
@@ -115,6 +116,13 @@ enum WBDraw {
                          at: CGPoint(x: element.number("x") ?? 0, y: element.number("y") ?? 0), anchor: .topLeading)
         case "image":
             let rect = element.bounds
+            if let picture = WBPictures.picture(element) {
+                let fit = min(rect.width / max(1, picture.size.width), rect.height / max(1, picture.size.height)), size = CGSize(width: picture.size.width * fit, height: picture.size.height * fit)
+                context.opacity = element.number("opacity") ?? 1
+                context.draw(Image(uiImage: picture), in: CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height))
+                context.opacity = 1
+                return
+            }
             context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(.gray.opacity(0.15)))
             context.draw(Text(Image(systemName: "photo")).font(.system(size: 22)).foregroundColor(.gray), at: CGPoint(x: rect.midX, y: rect.midY))
         default:
@@ -198,6 +206,81 @@ private enum Tool: String, CaseIterable, Identifiable {
 
 /// Edit a whiteboard: draw, add and arrange objects, undo. Every change is saved
 /// as the same operations the web sends, so edits from both merge.
+/// Pictures on a board are stored in it; each is read once.
+enum WBPictures {
+    private static let read = NSCache<NSString, UIImage>()
+
+    static func picture(_ element: WBElement) -> UIImage? {
+        guard let source = element.text("src"), source.hasPrefix("data:image/"), let comma = source.firstIndex(of: ",") else { return nil }
+        let key = "\(element.id)-\(source.utf8.count)" as NSString
+        if let known = read.object(forKey: key) { return known }
+        guard let data = Data(base64Encoded: String(source[source.index(after: comma)...])), let image = UIImage(data: data) else { return nil }
+        read.setObject(image, forKey: key)
+        return image
+    }
+
+    /// A photo made small enough to live in the board, where the web puts it too.
+    static func element(_ data: Data, at center: CGPoint) -> WBElement? {
+        guard let image = UIImage(data: data) else { return nil }
+        let scale = min(1, 1_600 / max(image.size.width, image.size.height)), size = CGSize(width: max(1, (image.size.width * scale).rounded()), height: max(1, (image.size.height * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let jpeg = small.jpegData(compressionQuality: 0.82) else { return nil }
+        let shown = min(1, 420 / max(size.width, size.height)), width = max(120, (size.width * shown).rounded()), height = max(90, (size.height * shown).rounded())
+        return WBElement(raw: ["id": Delivery.newId("wb"), "type": "image", "x": center.x - width / 2, "y": center.y - height / 2, "width": width, "height": height,
+                               "src": "data:image/jpeg;base64,\(jpeg.base64EncodedString())", "alt": "Photo", "originalName": "Photo \(Format.fileStamp()).jpg", "opacity": 1])
+    }
+}
+
+/// Two fingers move the board and zoom it, whatever tool is picked.
+private struct WBTwoFingers: UIViewRepresentable {
+    let began: () -> Void
+    let moved: (_ by: CGSize, _ scale: CGFloat, _ around: CGPoint) -> Void
+    let ended: () -> Void
+
+    func makeUIView(context: Context) -> Catcher { Catcher() }
+    func updateUIView(_ view: Catcher, context: Context) { view.began = began; view.moved = moved; view.ended = ended }
+
+    final class Catcher: UIView, UIGestureRecognizerDelegate {
+        var began: () -> Void = {}
+        var moved: (CGSize, CGFloat, CGPoint) -> Void = { _, _, _ in }
+        var ended: () -> Void = {}
+        private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
+        private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        private var active = 0
+
+        /// The touches land on the board drawn in front, so the recognizers sit on what holds them both.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            for gesture in [pan, pinch] as [UIGestureRecognizer] { gesture.view?.removeGestureRecognizer(gesture) }
+            guard window != nil else { return }
+            var host: UIView = self
+            while let parent = host.superview, !(parent is UIWindow) { host = parent; if String(describing: Swift.type(of: host)).contains("HostingView") { break } }
+            pan.minimumNumberOfTouches = 2
+            pan.maximumNumberOfTouches = 2
+            for gesture in [pan, pinch] as [UIGestureRecognizer] { gesture.delegate = self; gesture.cancelsTouchesInView = false; host.addGestureRecognizer(gesture) }
+        }
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { bounds.contains(touch.location(in: self)) }
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        private func count(_ gesture: UIGestureRecognizer) {
+            if gesture.state == .began { active += 1; if active == 1 { began() } }
+            if [.ended, .cancelled, .failed].contains(gesture.state) { active = max(0, active - 1); if active == 0 { ended() } }
+        }
+        @objc private func panned() {
+            count(pan)
+            let by = pan.translation(in: self)
+            pan.setTranslation(.zero, in: self)
+            if pan.state == .changed { moved(CGSize(width: by.x, height: by.y), 1, .zero) }
+        }
+        @objc private func pinched() {
+            count(pinch)
+            if pinch.state == .changed { moved(.zero, pinch.scale, pinch.location(in: self)); pinch.scale = 1 }
+        }
+    }
+}
+
 struct WhiteboardEditor: View {
     @Environment(AppModel.self) private var model
     let whiteboardId: String
@@ -214,7 +297,6 @@ struct WhiteboardEditor: View {
     @State private var stroke = "#111827"
     @State private var selectedId: String?
     @State private var zoom: CGFloat = 1
-    @GestureState private var pinch: CGFloat = 1
     @State private var pan: CGSize = .zero
     @State private var panStart: CGSize?
 
@@ -224,6 +306,11 @@ struct WhiteboardEditor: View {
     @State private var dragOriginal: WBElement?
     @State private var resizing = false
     @State private var preview: WBElement?
+    /// Two fingers are moving the board: whatever one finger had started is dropped.
+    @State private var steering = false
+    @State private var thickness = 3
+    @State private var photo: PhotosPickerItem?
+    @State private var canvasSize = CGSize.zero
 
     @State private var undoStack: [[(BoardOp, BoardOp)]] = []
     @State private var redoStack: [[(BoardOp, BoardOp)]] = []
@@ -234,7 +321,7 @@ struct WhiteboardEditor: View {
     @State private var clientId = "ios-" + String(UUID().uuidString.prefix(8)).lowercased()
     static let palette = ["#111827", "#57c1ff", "#a78bfa", "#f472b6", "#f87171", "#fb923c", "#facc15", "#4ade80", "#ffffff"]
 
-    private var scale: CGFloat { max(0.15, min(6, zoom * pinch)) }
+    private var scale: CGFloat { zoom }
     private var selected: WBElement? { elements.first { $0.id == selectedId } }
 
     var body: some View {
@@ -253,6 +340,7 @@ struct WhiteboardEditor: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { undo() }.disabled(undoStack.isEmpty || busy)
                 Button("Redo", systemImage: "arrow.uturn.forward") { redo() }.disabled(redoStack.isEmpty || busy)
+                Button("Fit everything", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { withAnimation { fit(in: canvasSize) } }
             }
         }
         .task { await load() }
@@ -283,14 +371,22 @@ struct WhiteboardEditor: View {
                         var path = Path()
                         path.move(to: drawing[0])
                         for point in drawing.dropFirst() { path.addLine(to: point) }
-                        context.stroke(path, with: .color(WBDraw.color(stroke, .black)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                        context.stroke(path, with: .color(WBDraw.color(stroke, .black)), style: StrokeStyle(lineWidth: CGFloat(thickness), lineCap: .round, lineJoin: .round))
                     }
                 }
                 .background(WBDraw.color(background, .white))
                 .contentShape(Rectangle())
                 .gesture(dragGesture)
-                .simultaneousGesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-                    .onEnded { value in zoom = max(0.15, min(6, zoom * value.magnification)) })
+                .background {
+                    WBTwoFingers(began: twoFingers, moved: { by, factor, around in
+                        let next = max(0.15, min(6, zoom * factor)), ratio = next / zoom
+                        pan = CGSize(width: around.x - (around.x - pan.width) * ratio + by.width, height: around.y - (around.y - pan.height) * ratio + by.height)
+                        zoom = next
+                    }, ended: {
+                        // The last finger to lift isn't the start of a stroke.
+                        Task { try? await Task.sleep(for: .milliseconds(250)); steering = false }
+                    })
+                }
                 .simultaneousGesture(SpatialTapGesture().onEnded { tap in handleTap(board(tap.location)) })
 
                 VStack(spacing: 8) {
@@ -304,7 +400,8 @@ struct WhiteboardEditor: View {
                 }
                 .padding(.bottom, 10)
             }
-            .onAppear { if pan == .zero { fit(in: proxy.size) } }
+            .onAppear { canvasSize = proxy.size; if pan == .zero { fit(in: proxy.size) } }
+            .onChange(of: proxy.size) { _, size in canvasSize = size }
         }
     }
 
@@ -320,7 +417,15 @@ struct WhiteboardEditor: View {
                     }
                     .accessibilityLabel(item.label)
                 }
+                PhotosPicker(selection: $photo, matching: .images) { Image(systemName: "photo").frame(width: 36, height: 36) }.accessibilityLabel("Photo")
+                    .onChange(of: photo) { _, item in if let item { photo = nil; Task { await addPhoto(item) } } }
                 Divider().frame(height: 24)
+                if tool == .pen {
+                    Menu {
+                        Picker("Thickness", selection: $thickness) { Text("Thin").tag(2); Text("Medium").tag(3); Text("Thick").tag(7); Text("Marker").tag(14) }
+                    } label: { Image(systemName: "lineweight").frame(width: 36, height: 36) }
+                        .accessibilityLabel("Thickness")
+                }
                 ForEach(Self.palette, id: \.self) { hex in
                     Button { stroke = hex; if let selected { recolor(selected, hex) } } label: {
                         Circle().fill(Color(hex: hex) ?? .black).frame(width: 22, height: 22)
@@ -352,6 +457,23 @@ struct WhiteboardEditor: View {
 
     // MARK: Gestures
 
+    private func twoFingers() {
+        steering = true
+        drawing = []
+        preview = nil
+        if let original = dragOriginal, let index = elements.firstIndex(where: { $0.id == original.id }) { elements[index] = original }
+        dragOriginal = nil
+        panStart = nil
+    }
+
+    private func addPhoto(_ item: PhotosPickerItem) async {
+        let middle = board(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2))
+        guard let data = try? await item.loadTransferable(type: Data.self), let made = WBPictures.element(data, at: middle) else { notice = "That picture couldn't be read."; return }
+        create(made)
+        tool = .select
+        selectedId = made.id
+    }
+
     private func board(_ point: CGPoint) -> CGPoint {
         CGPoint(x: (point.x - pan.width) / scale, y: (point.y - pan.height) / scale)
     }
@@ -363,6 +485,7 @@ struct WhiteboardEditor: View {
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
+                guard !steering else { return }
                 let start = board(value.startLocation), now = board(value.location)
                 switch tool {
                 case .select:
@@ -407,6 +530,7 @@ struct WhiteboardEditor: View {
             }
             .onEnded { _ in
                 defer { dragStart = nil; dragOriginal = nil; panStart = nil; resizing = false }
+                guard !steering else { return }
                 switch tool {
                 case .select:
                     guard let original = dragOriginal, let current = elements.first(where: { $0.id == original.id }) else { return }
@@ -425,7 +549,7 @@ struct WhiteboardEditor: View {
                     let points = simplify(drawing)
                     drawing = []
                     guard points.count > 1 else { return }
-                    create(WBElement(raw: ["id": Delivery.newId("wb"), "type": "path", "stroke": stroke, "strokeWidth": 3,
+                    create(WBElement(raw: ["id": Delivery.newId("wb"), "type": "path", "stroke": stroke, "strokeWidth": thickness,
                                            "points": points.map { ["x": round($0.x * 10) / 10, "y": round($0.y * 10) / 10] }]))
                 case .eraser:
                     return
