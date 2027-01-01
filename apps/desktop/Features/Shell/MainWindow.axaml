@@ -289,7 +289,7 @@
             </ListBox>
           </DockPanel>
 
-          <Grid Grid.Column="1" RowDefinitions="Auto,*">
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
             <!-- Branch, status, page switch and actions -->
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="12,0,18,12" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
               <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding Page}" />
@@ -384,17 +384,24 @@
               </StackPanel>
             </Grid>
 
-            <TextBlock Grid.Row="1" Classes="danger small" Text="{Binding EngineError}" TextWrapping="Wrap" Margin="12,0" VerticalAlignment="Top" ZIndex="1"
-                       IsVisible="{Binding EngineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Border Grid.Row="1" Classes="card" Background="{StaticResource Brush.Panel2}" Margin="12,0,18,12" Padding="12,4,4,4"
+                    IsVisible="{Binding EngineError, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="danger small" Text="{Binding EngineError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="icon" CornerRadius="16" Command="{Binding DismissErrorCommand}" ToolTip.Tip="Close">
+                  <ui:Icon Kind="x" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </Border>
 
             <!-- No repositories yet -->
-            <StackPanel Grid.RowSpan="2" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasRepos}">
+            <StackPanel Grid.RowSpan="3" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasRepos}">
               <ui:Icon Kind="git-branch" Width="36" Height="36" Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
               <TextBlock Classes="title" Text="No repositories yet" HorizontalAlignment="Center" />
               <Button Classes="primary" Content="Add a repository" Command="{Binding ShowAddCommand}" HorizontalAlignment="Center" />
             </StackPanel>
 
-            <Panel Grid.Row="1" Margin="12,0,18,18" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Panel Grid.Row="2" Margin="12,0,18,18" IsVisible="{Binding Repo, Converter={x:Static ObjectConverters.IsNotNull}}">
               <sc:ChangesView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowChanges}" />
               <sc:HistoryView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowHistory}" />
               <sc:LocksView DataContext="{Binding Repo}" IsVisible="{Binding $parent[Panel].((shell:ShellViewModel)DataContext).ShowLocks}" />

@@ -571,6 +571,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         await Repo.RefreshAsync();
     }
 
+    [RelayCommand] void DismissError() => EngineError = null;
     [RelayCommand] void ShowAdd() => Adding = !Adding;
 
     [RelayCommand]
