@@ -57,10 +57,10 @@ struct ChannelView: View {
                 if let error { Text(error).font(.cFootnote).foregroundStyle(.red) }
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 8) {
-                        StatTile(label: "Views", value: Metric.short(data.totals.current.views), change: Metric.change(data.totals.current.views, data.totals.previous.views))
-                        StatTile(label: "Watch hours", value: Metric.short(Int(data.totals.current.watchHours.rounded())), change: Metric.change(data.totals.current.watchHours, data.totals.previous.watchHours))
-                        StatTile(label: "Subscribers", value: Metric.signed(data.totals.current.subscribers), change: Metric.change(data.totals.current.subscribers, data.totals.previous.subscribers))
-                        StatTile(label: "Avg view", value: Metric.duration(data.totals.current.avgViewSeconds), change: Metric.change(data.totals.current.avgViewSeconds, data.totals.previous.avgViewSeconds))
+                        MetricTile(label: "Views", value: Metric.short(data.totals.current.views), change: Metric.change(data.totals.current.views, data.totals.previous.views))
+                        MetricTile(label: "Watch hours", value: Metric.short(Int(data.totals.current.watchHours.rounded())), change: Metric.change(data.totals.current.watchHours, data.totals.previous.watchHours))
+                        MetricTile(label: "Subscribers", value: Metric.signed(data.totals.current.subscribers), change: Metric.change(data.totals.current.subscribers, data.totals.previous.subscribers))
+                        MetricTile(label: "Avg view", value: Metric.duration(data.totals.current.avgViewSeconds), change: Metric.change(data.totals.current.avgViewSeconds, data.totals.previous.avgViewSeconds))
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -146,26 +146,27 @@ struct ChannelView: View {
     }
 }
 
-private struct StatTile: View {
+/// A channel figure with its change against the period before.
+private struct MetricTile: View {
     let label: String
     let value: String
     let change: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.cCaption).foregroundStyle(.secondary)
-            Text(value).font(.cTitle).monospacedDigit()
+            Text(label).font(.cFootnote).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).font(.cFigure).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
             if let change {
-                Text((change >= 0 ? "▲ " : "▼ ") + abs(change).formatted(.percent.precision(.fractionLength(0))))
-                    .font(.cCaption)
+                Label(abs(change).formatted(.percent.precision(.fractionLength(0))), systemImage: change >= 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.cFootnote.weight(.semibold))
                     .foregroundStyle(change >= 0 ? .green : .red)
             } else {
-                Text("—").font(.cCaption).foregroundStyle(.secondary)
+                Text("No change").font(.cFootnote).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .clusterGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

@@ -54,25 +54,182 @@ struct EmptyNote: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.cFootnote)
+            .font(.cSubhead)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
             .multilineTextAlignment(.center)
             .listRowBackground(Color.clear)
     }
 }
 
+/// A small coloured tag: a status, a priority, a count. Never wraps.
 struct Pill: View {
     let text: String
     var color: Color = .clusterAccent
     var body: some View {
         Text(text)
-            .font(.cCaption)
-            .padding(.horizontal, 7)
+            .font(.cTag)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .foregroundStyle(color)
             .background(color.opacity(0.14), in: Capsule())
+            .fixedSize()
     }
+}
+
+/// An unread count on a row. One look everywhere.
+struct CountBadge: View {
+    let count: Int
+    var color: Color = .clusterAccent
+    var body: some View {
+        if count > 0 {
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.cTag)
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7)
+                .frame(minWidth: 22, minHeight: 22)
+                .background(color, in: Capsule())
+                .fixedSize()
+                .accessibilityLabel("\(count) unread")
+        }
+    }
+}
+
+/// A row's details, joined with dots. Wraps onto a second line instead of
+/// cutting off, so nothing important is lost on a phone.
+struct RowDetail: View {
+    let parts: [String]
+    var color: Color = .secondary
+    init(_ parts: [String?], color: Color = .secondary) {
+        self.parts = parts.compactMap { $0?.nonEmpty }
+        self.color = color
+    }
+    var body: some View {
+        if !parts.isEmpty {
+            Text(parts.joined(separator: " · "))
+                .font(.cSubhead)
+                .foregroundStyle(color)
+                .lineLimit(2)
+        }
+    }
+}
+
+/// A big number with a label, for the top of a screen. Plain surface:
+/// glass is for controls, not content.
+struct StatTile: View {
+    let value: String
+    let label: String
+    var icon: String? = nil
+    var tint: Color? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let icon {
+                Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint ?? .secondary)
+            }
+            Text(value).font(.cFigure).monospacedDigit().foregroundStyle(tint ?? .primary)
+                .contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.cFootnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A count with its label, several to a row: Open, Done, Overdue.
+struct Counter: View {
+    let value: String
+    let label: String
+    var color: Color = .primary
+    init(_ value: String, _ label: String, color: Color = .primary) {
+        self.value = value; self.label = label; self.color = color
+    }
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(value).font(Brand.font(20, .bold, relativeTo: .title3)).monospacedDigit().foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.cFootnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The title of a detail screen, shown once: big at the top, and in the bar
+/// once it scrolls away. Use with `.navigationTitle(title)` and
+/// `.navigationBarTitleDisplayMode(.inline)`.
+struct DetailHeader<Accessory: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.cTitle).fixedSize(horizontal: false, vertical: true)
+            if let subtitle = subtitle?.nonEmpty { Text(subtitle).font(.cSubhead).foregroundStyle(.secondary) }
+            accessory
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 8, trailing: 4))
+    }
+}
+
+extension DetailHeader where Accessory == EmptyView {
+    init(title: String, subtitle: String? = nil) {
+        self.init(title: title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// A short message that slides up from the bottom and goes away by itself:
+/// the result of an action, shown where the person is looking.
+struct Notice: Equatable, Identifiable {
+    let id = UUID()
+    let text: String
+    var isError = false
+    static func error(_ text: String) -> Notice { Notice(text: text, isError: true) }
+}
+
+private struct NoticeOverlay: ViewModifier {
+    @Binding var notice: Notice?
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if let notice {
+                HStack(spacing: 8) {
+                    Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(notice.isError ? Color.orange : Color.green)
+                    Text(notice.text).font(.cSubhead).lineLimit(3)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .clusterGlass(in: Capsule())
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .onTapGesture { self.notice = nil }
+                .task(id: notice.id) {
+                    try? await Task.sleep(for: .seconds(notice.isError ? 5 : 2.5))
+                    if self.notice?.id == notice.id { withAnimation { self.notice = nil } }
+                }
+                .accessibilityAddTraits(.isStaticText)
+            }
+        }
+        .animation(.snappy, value: notice)
+        .onChange(of: notice) { _, new in
+            if let new { UIAccessibility.post(notification: .announcement, argument: new.text) }
+        }
+    }
+}
+
+extension View {
+    /// Shows `notice` floating above the bottom of this view for a moment.
+    func notice(_ notice: Binding<Notice?>) -> some View { modifier(NoticeOverlay(notice: notice)) }
 }
 
 struct Avatar: View {

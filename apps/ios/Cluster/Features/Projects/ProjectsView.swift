@@ -115,12 +115,6 @@ struct ProjectDetailView: View {
     @State private var creating: CreateKind?
     @State private var showingSettings = false
 
-    /// The notes at a glance: ticks and bullets instead of their Markdown.
-    private static func brief(_ notes: String) -> String {
-        notes.replacing(#/(?m)^\s*[-*] \[[xX]\] /#, with: "✓ ").replacing(#/(?m)^\s*[-*] \[ \] /#, with: "○ ")
-            .replacing(#/(?m)^\s*[-*] /#, with: "• ").replacing(#/(?m)^#{1,6} /#, with: "")
-    }
-
     var body: some View {
         Loader(load: load) { snapshot, reload in
             let counts = snapshot.overview.cards
@@ -136,7 +130,7 @@ struct ProjectDetailView: View {
                         .tint(Color(hex: snapshot.project?.color) ?? .clusterAccent)
                         VStack(alignment: .leading, spacing: 4) {
                             if let description = snapshot.project?.description?.nonEmpty {
-                                Text(Format.markdown(Self.brief(description))).font(.cFootnote).foregroundStyle(.secondary).lineLimit(3)
+                                Text(Format.plain(description)).font(.cSubhead).foregroundStyle(.secondary).lineLimit(3)
                             }
                             if let target = snapshot.project?.targetDate {
                                 Label("Due \(ClusterDate.calendarDay(target).formatted(date: .abbreviated, time: .omitted))", systemImage: "flag").font(.cCaption)
@@ -145,10 +139,10 @@ struct ProjectDetailView: View {
                     }
                     .padding(.vertical, 4)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
-                        Stat(value: counts.open, label: "Open")
-                        Stat(value: counts.completed, label: "Done")
-                        Stat(value: counts.overdue, label: "Overdue", alert: counts.overdue > 0)
-                        Stat(value: counts.blocked, label: "Blocked", alert: counts.blocked > 0)
+                        Counter("\(counts.open)", "Open")
+                        Counter("\(counts.completed)", "Done")
+                        Counter("\(counts.overdue)", "Overdue", color: counts.overdue > 0 ? .red : .primary)
+                        Counter("\(counts.blocked)", "Blocked", color: counts.blocked > 0 ? .red : .primary)
                     }
                 }
                 Section {
@@ -224,16 +218,3 @@ struct ProjectDetailView: View {
     }
 }
 
-private struct Stat: View {
-    let value: Int
-    let label: String
-    var alert = false
-    var body: some View {
-        VStack(spacing: 2) {
-            Text("\(value)").font(Brand.font(20, .bold)).foregroundStyle(alert ? Color.red : Color.primary)
-            Text(label).font(.cCaption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}

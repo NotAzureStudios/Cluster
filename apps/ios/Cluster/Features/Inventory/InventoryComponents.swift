@@ -52,14 +52,7 @@ struct InventoryStats: View {
         }
     }
     private func tile(_ value: String, _ label: String, _ tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(Brand.font(22, .bold)).foregroundStyle(tint).monospacedDigit()
-            Text(label).font(.cCaption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .clusterGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
+        StatTile(value: value, label: label, tint: tint)
     }
 }
 
@@ -72,7 +65,7 @@ struct AssetCard: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 92)
             VStack(alignment: .leading, spacing: 3) {
-                Text(asset.title).font(Brand.font(14, .bold)).foregroundStyle(.primary).lineLimit(2, reservesSpace: true)
+                Text(asset.title).font(.cHeadline).foregroundStyle(.primary).lineLimit(2, reservesSpace: true)
                 Text(asset.reference?.nonEmpty ?? asset.provider?.nonEmpty ?? asset.kind.capitalized).font(.cCaption).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 4) {
                     Circle().fill(AssetStatus(asset).color).frame(width: 7, height: 7)

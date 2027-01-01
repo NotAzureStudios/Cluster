@@ -194,7 +194,10 @@ enum NoteStyle {
     /// Same size, heavier, so bold inside a heading stays big.
     private static func font(_ text: NSMutableAttributedString, _ range: NSRange, _ weight: Brand.Weight) {
         text.enumerateAttribute(.font, in: range) { value, part, _ in
-            if let old = value as? UIFont { text.addAttribute(.font, value: UIFont(name: weight.fontName, size: old.pointSize) ?? .boldSystemFont(ofSize: old.pointSize), range: part) }
+            guard let old = value as? UIFont else { return }
+            // Headings are Comfortaa; body text is the system font.
+            let heavier = old.fontName.hasPrefix("Comfortaa") ? UIFont(name: weight.fontName, size: old.pointSize) : UIFont.systemFont(ofSize: old.pointSize, weight: .bold)
+            text.addAttribute(.font, value: heavier ?? .boldSystemFont(ofSize: old.pointSize), range: part)
         }
     }
 
@@ -203,14 +206,14 @@ enum NoteStyle {
         // A very long note only restyles around the caret while typing.
         var range = NSRange(location: 0, length: source.length)
         if source.length > 40_000, view.isFirstResponder { range = source.paragraphRange(for: NSRange(location: max(0, view.selectedRange.location - 1), length: 0)) }
-        let base: [NSAttributedString.Key: Any] = [.font: font(16, .medium), .foregroundColor: UIColor.label, .paragraphStyle: spacing(4)]
+        let base: [NSAttributedString.Key: Any] = [.font: UIFont.preferredFont(forTextStyle: .callout), .foregroundColor: UIColor.label, .paragraphStyle: spacing(4)]
         let faint = UIColor.tertiaryLabel
         storage.beginEditing()
         storage.setAttributes(base, range: range)
         func each(_ rule: NSRegularExpression, _ run: (NSTextCheckingResult) -> Void) { for match in rule.matches(in: source as String, range: range) { run(match) } }
         each(heading) { match in
             let level = match.range(at: 1).length - 1
-            storage.addAttributes([.font: level == 1 ? font(25, .bold, .title2) : level == 2 ? font(21, .bold, .title3) : font(17, .bold, .headline), .paragraphStyle: spacing(6, before: 8)], range: match.range)
+            storage.addAttributes([.font: level == 1 ? font(24, .bold, .title2) : level == 2 ? font(20, .bold, .title3) : font(17, .bold, .headline), .paragraphStyle: spacing(6, before: 8)], range: match.range)
             storage.addAttribute(.foregroundColor, value: faint, range: match.range(at: 1))
         }
         each(quote) { match in

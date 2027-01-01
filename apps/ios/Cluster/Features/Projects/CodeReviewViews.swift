@@ -217,10 +217,10 @@ struct SourceReviewView: View {
                 if let summary = review.changeSummary {
                     Section {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
-                            figure("\(summary.commits ?? 0)", "Commits")
-                            figure("\(summary.files ?? 0)", "Files")
-                            figure("+\(summary.additions ?? 0)", "Added", .green)
-                            figure("-\(summary.deletions ?? 0)", "Removed", .red)
+                            Counter("\(summary.commits ?? 0)", "Commits")
+                            Counter("\(summary.files ?? 0)", "Files")
+                            Counter("+\(summary.additions ?? 0)", "Added", color: .green)
+                            Counter("-\(summary.deletions ?? 0)", "Removed", color: .red)
                         }
                         if let required = summary.requiredApprovals, required > 0 {
                             LabeledContent("Approvals", value: "\(summary.approvals ?? 0) of \(required)")
@@ -279,13 +279,6 @@ struct SourceReviewView: View {
         }
         .navigationTitle("Code review")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func figure(_ value: String, _ label: String, _ color: Color = .primary) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(Brand.font(16, .bold)).foregroundStyle(color).monospacedDigit()
-            Text(label).font(.cCaption).foregroundStyle(.secondary)
-        }
     }
 
     static func title(_ decision: String?) -> String {

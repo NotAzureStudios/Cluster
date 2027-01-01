@@ -374,4 +374,10 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(SavedReply.unfilled("Fixed in {version}."), "{version}")
         XCTAssertNil(SavedReply.unfilled("Fixed in {it}."))
     }
+
+    func testPlainPreview() {
+        XCTAssertEqual(Format.plain("# Vertical slice\n- [x] Lighting pass\n- [ ] **Audio** pass"), "Vertical slice · Lighting pass · Audio pass")
+        XCTAssertEqual(Format.plain("Just one line"), "Just one line")
+        XCTAssertEqual(Format.plain("\n\n"), "")
+    }
 }

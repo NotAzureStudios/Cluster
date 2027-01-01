@@ -468,7 +468,8 @@ private struct ChatSetupView: View {
     private var discord: some View {
         Section {
             if let linked = details.discord {
-                HStack { Label("#\(linked.name ?? "channel")", systemImage: "link"); Spacer(); Button("Unlink", role: .destructive) { link(nil) } }
+                // Borderless, so only the button unlinks: in a Form a plain button takes the whole row.
+                HStack { Label("#\(linked.name ?? "channel")", systemImage: "link"); Spacer(); Button("Unlink", role: .destructive) { link(nil) }.buttonStyle(.borderless) }
                 if let problem = linked.error { Text(problem).font(.cFootnote).foregroundStyle(.orange) }
             } else if let channels {
                 if channels.connected {

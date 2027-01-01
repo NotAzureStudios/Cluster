@@ -21,7 +21,7 @@ struct TimeClockRow: View {
                 if let active {
                     Text(active.card?.title ?? active.title ?? "Work session").font(.cHeadline).lineLimit(1)
                     Text(timerInterval: active.startedAt...Date.distantFuture, countsDown: false)
-                        .font(Brand.font(13, .semibold)).monospacedDigit().foregroundStyle(Color.clusterAccent)
+                        .font(.cSubhead.weight(.semibold)).monospacedDigit().foregroundStyle(Color.clusterAccent)
                 } else if model.user?.pinConfigured == false {
                     Text("Time tracking").font(.cHeadline)
                     Text("Set a PIN in Cluster on the web to clock in here.").font(.cCaption).foregroundStyle(.secondary)
@@ -33,9 +33,8 @@ struct TimeClockRow: View {
             Spacer(minLength: 8)
             if active != nil || model.user?.pinConfigured != false {
                 Button(active == nil ? "Clock in" : "Clock out") { action = active == nil ? .clockIn : .clockOut }
-                    .font(Brand.font(14, .bold))
+                    .font(.cSubhead.weight(.semibold))
                     .glassButton(prominent: active == nil)
-                    .controlSize(.small)
             }
         }
         .padding(.vertical, 2)

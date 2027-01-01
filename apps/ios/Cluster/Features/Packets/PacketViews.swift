@@ -326,8 +326,17 @@ private struct PacketPages: View {
     private var index: Int { steps.firstIndex { $0.id == at } ?? 0 }
 
     var body: some View {
+        if steps.isEmpty {
+            ContentUnavailableView("Nothing to read", systemImage: "doc.text", description: Text("This packet has no pages yet."))
+                .clusterScreen()
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         let part = steps[index], isDone = part.done == true, last = index == steps.count - 1
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(part.title).font(.cTitle)
                 if let note = part.note?.nonEmpty { Text(note).font(.cCallout).foregroundStyle(.secondary) }

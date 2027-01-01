@@ -109,6 +109,7 @@ struct ContactDetailView: View {
     let contactId: String
     @State private var editing: ContactDraft?
     @State private var error: String?
+    @State private var notice: Notice?
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -155,7 +156,8 @@ struct ContactDetailView: View {
                             Task {
                                 do {
                                     let copy = try await model.client.call("POST", "/api/contacts/\(contact.id)/copy", [:], as: ContactResponse.self).contact
-                                    error = "Added \(copy.name) to your contacts."
+                                    error = nil
+                                    notice = Notice(text: "Added \(copy.name) to your contacts")
                                 } catch { self.error = error.localizedDescription }
                             }
                         }
@@ -197,6 +199,7 @@ struct ContactDetailView: View {
                 Text(contact.shared ? "It's shared, so it goes for everyone." : "This can't be undone.")
             }
         }
+        .notice($notice)
         .navigationTitle("Contact")
         .navigationBarTitleDisplayMode(.inline)
     }
