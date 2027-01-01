@@ -2542,6 +2542,13 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
     const shapeFill = element.type === "sticky" && element.fill === "transparent" ? "#fef3c7" : element.fill;
     const textX = rect.x + 14;
     const textY = element.type === "frame" ? rect.y + 25 : rect.y + 30;
+    // In a circle or diamond the words go in the middle: the corners of its box are outside the shape.
+    const inside = element.type === "ellipse" ? 0.7 : element.type === "diamond" ? 0.5 : 0;
+    const centered = element.type === "actor" || inside > 0;
+    const labelLines = wrapWhiteboardText(element.text || "", element.type === "actor" ? 24 : Math.max(6, Math.floor((inside ? rect.width * inside : rect.width - 28) / 7.8)))
+      .slice(0, Math.max(1, Math.min(12, Math.floor((element.type === "actor" ? 72 : inside ? rect.height * inside : rect.height - 20) / 18))));
+    const labelX = centered ? rect.x + rect.width / 2 : textX;
+    const labelY = element.type === "actor" ? rect.y + rect.height + 22 : inside ? rect.y + rect.height / 2 + 5 - (labelLines.length - 1) * 9 : textY;
     const swimlaneDividerX = rect.x + rect.width * 0.34;
     const swimlaneDividerX2 = rect.x + rect.width * 0.67;
     return (
@@ -2579,14 +2586,8 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
           </g>
         )}
         {element.text && (
-          <text x={element.type === "actor" ? rect.x + rect.width / 2 : textX} y={element.type === "actor" ? rect.y + rect.height + 22 : textY} textAnchor={element.type === "actor" ? "middle" : "start"} fill={element.textColor} fontSize="14" fontWeight="850">
-            {wrapWhiteboardText(element.text, element.type === "actor" ? 24 : Math.max(6, Math.floor((rect.width - 28) / 7.8)))
-              .slice(0, Math.max(1, Math.min(12, Math.floor((element.type === "actor" ? 72 : rect.height - 20) / 18))))
-              .map((line, index) => (
-                <tspan key={`${element.id}-line-${index}`} x={element.type === "actor" ? rect.x + rect.width / 2 : textX} dy={index === 0 ? 0 : 18}>
-                  {line}
-                </tspan>
-              ))}
+          <text x={labelX} y={labelY} textAnchor={centered ? "middle" : "start"} fill={element.textColor} fontSize="14" fontWeight="850">
+            {labelLines.map((line, index) => <tspan key={`${element.id}-line-${index}`} x={labelX} dy={index === 0 ? 0 : 18}>{line}</tspan>)}
           </text>
         )}
       </g>
