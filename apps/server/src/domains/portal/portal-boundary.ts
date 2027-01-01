@@ -26,6 +26,8 @@ const CLIENT = [/^\/api\/announcements(\/banners)?$/];
 const CHAT = [/^\/api\/chat\/summary$/, /^\/api\/chat\/conversations$/, /^\/api\/chat\/conversations\/[^/]+\/(messages|read)$/, /^\/api\/chat\/messages\/[^/]+$/];
 
 export const isExternalAccount = (user: any) => Boolean(CLUSTER_ACCOUNT_TYPE_INFO[clusterAccountType(user?.accountType)].portal);
+/** Signed in as one of the studio's own people, not a contractor, client or guest. */
+export const isStudioAccount = (user: any) => Boolean(user) && !isExternalAccount(user);
 
 export function readPortalSettings(settings: Record<string, unknown>): ClusterExternalPortalSettings {
   return normalizeExternalPortalSettings(settings.externalPortal);

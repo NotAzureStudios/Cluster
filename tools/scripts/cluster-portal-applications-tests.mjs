@@ -1,7 +1,7 @@
 // The player portal and its tickets: numbers and keys, what shows, what waits, and what keeps bots out.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -160,6 +160,30 @@ await check("a project page's addresses are web addresses", () => {
   assert.deepEqual(page.links, [{ label: "Discord", url: "https://discord.gg/x" }]);
   assert.deepEqual([page.screenshots, page.versions, page.types], [["a", "b"], ["0.5"], { bug: true, idea: false, support: true }]);
 });
+await check("the portal is a page the window scrolls, unlike Cluster's own screens", () => {
+  const file = (name) => readFileSync(new URL(`../../packages/renderer/src/${name}`, import.meta.url), "utf8");
+  assert.match(file("App.tsx"), /page = shell\.kind === "portal";\s+useEffect\(\(\) => \{ document\.documentElement\.toggleAttribute\("data-scrolls", page\)/);
+  assert.match(file("features/portal/portal.css"), /html\[data-scrolls\], html\[data-scrolls\] :is\(body, #root\) \{ height: auto; overflow: visible; \}/);
+});
+await check("people in the studio can't apply, unless the studio says so", async () => {
+  const { isStudioAccount } = server("domains/portal/portal-boundary.js");
+  assert.equal(portal.normalizeExternalPortalSettings({}).player.join.outsideOnly, true);
+  assert.equal(portal.normalizeExternalPortalSettings({ player: { join: { outsideOnly: false } } }).player.join.outsideOnly, false);
+  assert.deepEqual([{ accountType: "employee" }, { accountType: "contractor" }, { accountType: "client" }, { accountType: "guest" }, null].map(isStudioAccount), [true, false, false, false, false]);
+  const { createApplicantCheck } = server("domains/portal/player-routes.js"), people = { "sam@example.com": "employee", "casey@example.com": "contractor" };
+  const applies = (user, email, outsideOnly = true) => createApplicantCheck({ getCurrentUser: async () => user, readSettings: async () => ({ externalPortal: { player: { join: { outsideOnly } } } }), prisma: { user: { findMany: async ({ where }) => people[where.email.equals] ? [{ accountType: people[where.email.equals] }] : [] } } })({}, email);
+  assert.match(await applies({ accountType: "employee" }, null), /already in the studio/);
+  assert.match(await applies(null, "sam@example.com"), /can't be used/);
+  for (const [user, email, only] of [[null, "robin@example.com", true], [null, "casey@example.com", true], [{ accountType: "contractor" }, null, true], [{ accountType: "employee" }, "sam@example.com", false]]) assert.equal(await applies(user, email, only), null);
+});
+await check("a time zone is picked from the list, in older forms too", () => {
+  const { serializeStudioFormVersion, validateStudioFormAnswers } = server("domains/studio-systems/studio-form-runtime.js");
+  const types = (...fields) => serializeStudioFormVersion({ schemaJson: JSON.stringify({ fields }) }, { publicView: true }).schema.fields.map((field) => field.type);
+  assert.deepEqual(types({ id: "a", label: "Where are you?", type: "short_text", profileMappingKey: "timezone" }, { id: "b", label: "Time zone", type: "short_text" }, { id: "c", label: "City", type: "short_text" }), ["timezone", "timezone", "short_text"]);
+  const ask = { fields: [{ id: "tz", label: "Time zone", type: "timezone", required: true }] };
+  assert.ok(validateStudioFormAnswers(ask, { tz: "Europe/Berlin" }).ok && validateStudioFormAnswers(ask, { tz: "UTC" }).ok);
+  assert.ok(!validateStudioFormAnswers(ask, { tz: "my city" }).ok && !validateStudioFormAnswers(ask, {}).ok);
+});
 await check("a form closes on its day", () => {
   assert.ok(formTakesAnswers({}) && formTakesAnswers({ closesAt: new Date(Date.now() + 60_000).toISOString() }));
   assert.ok(!formTakesAnswers({ acceptingResponses: false }) && !formTakesAnswers({ closesAt: new Date(Date.now() - 60_000).toISOString() }));
@@ -195,6 +219,23 @@ await check("a picture from outside is drawn again without where it was taken", 
   const clean = readFileSync(at("out.jpg")), info = await sharp(clean).metadata();
   assert.ok(!clean.includes("secret-place") && !clean.includes("hidden zip"));
   assert.deepEqual([info.width, info.height, info.exif], [40, 20, undefined]);
+});
+await check("a cover is drawn small, and one that can't be says why", async () => {
+  const { createPublicPictures } = server("core/public-pictures.js"), library = at("library");
+  mkdirSync(path.join(library, "derivatives/library-derivatives/bmp"), { recursive: true });
+  await sharp({ create: { width: 3000, height: 1500, channels: 3, background: "#57c1ff" } }).png().toFile(path.join(library, "cover.png"));
+  await sharp({ create: { width: 300, height: 150, channels: 3, background: "#57c1ff" } }).jpeg().toFile(path.join(library, "derivatives/library-derivatives/bmp/thumbnail.jpg"));
+  writeFileSync(path.join(library, "cover.bmp"), "BM not one sharp can open");
+  const items = { ok: { mimeType: "image/png", fileName: "cover.png" }, bmp: { mimeType: "image/bmp", fileName: "cover.bmp" }, odd: { mimeType: "image/bmp", fileName: "cover.bmp" }, gone: { mimeType: "image/png", fileName: "nothing.png" }, out: { mimeType: "image/png", fileName: "../secret.png" }, doc: { mimeType: "application/pdf", fileName: "cover.png" } };
+  const prisma = { libraryItem: { findFirst: async ({ where }) => items[where.id] ? { ...items[where.id], checksumSha256: where.id, updatedAt: new Date() } : null }, libraryDerivative: { findFirst: async ({ where }) => where.itemId === "bmp" ? { storagePath: path.join(library, "derivatives/library-derivatives/bmp/thumbnail.jpg") } : null } };
+  const pictures = createPublicPictures({ prisma, layout: { libraryFilesRoot: library, libraryArchiveRoot: library, runtimeRoot: path.join(library, "derivatives") } });
+  assert.equal((await sharp((await pictures.read("ok", 900)).body).metadata()).width, 960);
+  assert.equal((await sharp((await pictures.read("bmp", 1920)).body).metadata()).width, 300, "drawn from the Library's own preview");
+  for (const [id, why] of [["odd", /PNG, JPG or WebP/], ["gone", /missing/], ["out", /missing/], ["doc", /isn't a picture/], ["nobody", /isn't in the Library/]]) assert.match((await pictures.read(id)).problem, why, id);
+});
+await check("phone pictures aren't taken for videos", () => {
+  const { detectedMimeType } = server("core/uploads.js"), box = (...brands) => { const body = Buffer.concat([Buffer.alloc(4), Buffer.from("ftyp"), Buffer.from(brands[0]), Buffer.alloc(4), ...brands.slice(1).map((name) => Buffer.from(name)), Buffer.alloc(40)]); body.writeUInt32BE(16 + (brands.length - 1) * 4); return body; };
+  for (const [brands, mime] of [[["avif", "mif1"], "image/avif"], [["mif1", "avif"], "image/avif"], [["heic", "mif1"], "image/heic"], [["isom", "mp42"], "video/mp4"], [["qt  "], "video/quicktime"]]) assert.equal(detectedMimeType(box(...brands)), mime, brands[0]);
 });
 await check("something that only says it's a picture is refused", async () => {
   writeFileSync(at("fake.png"), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("<script>alert(1)</script>")]));

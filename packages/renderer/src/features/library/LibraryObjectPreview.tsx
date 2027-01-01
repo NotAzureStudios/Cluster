@@ -14,7 +14,7 @@ type Preview =
 
 export function isLibraryObject(item: LibraryItem) { return item.type === "board" || item.type === "whiteboard" || item.type === "form"; }
 
-const QUESTION_TYPE: Record<string, string> = { short_text: "Short answer", long_text: "Paragraph", paragraph: "Paragraph", radio: "Choice", checkbox: "Checkboxes", checkboxes: "Checkboxes", select: "Dropdown", dropdown: "Dropdown", number: "Number", date: "Date", email: "Email", file: "File", rating: "Rating", scale: "Scale" };
+const QUESTION_TYPE: Record<string, string> = { short_text: "Short answer", long_text: "Paragraph", paragraph: "Paragraph", radio: "Choice", checkbox: "Checkboxes", checkboxes: "Checkboxes", select: "Dropdown", dropdown: "Dropdown", number: "Number", date: "Date", email: "Email", file: "File", rating: "Rating", scale: "Scale", timezone: "Time zone" };
 
 /** A live miniature of a board, whiteboard or form; `large` for the inspector. */
 export function LibraryObjectPreview({ item, large = false }: { item: LibraryItem; large?: boolean }) {

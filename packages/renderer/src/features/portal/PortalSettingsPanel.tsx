@@ -19,18 +19,18 @@ const portalUrl = (host: string) => host.trim() ? `https://${host.trim()}` : `${
  *  what contractors can use. */
 export function PortalSettingsPanel() {
   const [settings, setSettings] = useState<ClusterExternalPortalSettings | null>(null);
-  const [saved, setSaved] = useState(""), [forms, setForms] = useState<PortalForm[]>([]);
+  const [saved, setSaved] = useState(""), [coverProblem, setCoverProblem] = useState<string | null>(null), [forms, setForms] = useState<PortalForm[]>([]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void api<{ settings: ClusterExternalPortalSettings; forms: PortalForm[] }>("/api/admin/portal").then((result) => { setForms(result.forms); setSettings(result.settings); setSaved(JSON.stringify(result.settings)); }).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Portal settings couldn't load.")); }, []);
+  useEffect(() => { void api<{ settings: ClusterExternalPortalSettings; forms: PortalForm[]; coverProblem: string | null }>("/api/admin/portal").then((result) => { setCoverProblem(result.coverProblem); setForms(result.forms); setSettings(result.settings); setSaved(JSON.stringify(result.settings)); }).catch((reason) => setStatus(reason instanceof Error ? reason.message : "Portal settings couldn't load.")); }, []);
   if (!settings) return <p className="psp__muted">{status || "Loading…"}</p>;
   const dirty = JSON.stringify(settings) !== saved;
   const patchSite = (key: ClusterPortalAudience, patch: Partial<{ enabled: boolean; host: string }>) => setSettings({ ...settings, [key]: { ...settings[key], ...patch } });
   async function save() {
     setBusy(true); setStatus("");
     try {
-      const result = await api<{ settings: ClusterExternalPortalSettings }>("/api/admin/portal", { method: "PUT", body: JSON.stringify(settings) });
-      setSettings(result.settings); setSaved(JSON.stringify(result.settings)); setStatus("Saved.");
+      const result = await api<{ settings: ClusterExternalPortalSettings; coverProblem: string | null }>("/api/admin/portal", { method: "PUT", body: JSON.stringify(settings) });
+      setCoverProblem(result.coverProblem); setSettings(result.settings); setSaved(JSON.stringify(result.settings)); setStatus("Saved.");
     } catch (reason) { setStatus(reason instanceof Error ? reason.message : "Not saved."); }
     finally { setBusy(false); }
   }
@@ -59,7 +59,7 @@ export function PortalSettingsPanel() {
           {CLUSTER_CONTRACTOR_PORTAL_FEATURES.map((feature) => <label key={feature}><input type="checkbox" checked={settings.contractor.features.includes(feature)} onChange={(event) => setSettings({ ...settings, contractor: { ...settings.contractor, features: event.target.checked ? CLUSTER_CONTRACTOR_PORTAL_FEATURES.filter((entry) => entry === feature || settings.contractor.features.includes(entry)) : settings.contractor.features.filter((entry) => entry !== feature) } })} />
             <span><strong>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].label}</strong><small>{CLUSTER_CONTRACTOR_PORTAL_FEATURE_INFO[feature].description}</small></span></label>)}
         </fieldset> : null}
-        {site.key === "player" ? <PlayerPortalSetup value={settings.player} forms={forms} url={portalUrl(settings.player.host)} onChange={(player) => setSettings({ ...settings, player })} /> : null}
+        {site.key === "player" ? <PlayerPortalSetup value={settings.player} coverProblem={JSON.parse(saved).player.join.coverItemId === settings.player.join.coverItemId ? coverProblem : null} forms={forms} url={portalUrl(settings.player.host)} onChange={(player) => setSettings({ ...settings, player })} /> : null}
       </div> : null}
     </section>)}
     {shared ? <p className="psp__muted">Portals sharing an address are told apart by who signs in: contractors and guests get the contractor portal, clients the client portal, and visitors who don't sign in the player portal.</p> : null}

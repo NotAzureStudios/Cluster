@@ -12,7 +12,7 @@ import { PlayerTicket } from "./PlayerTicket";
 import { ContactPage, FormPage, JoinPage } from "./PlayerForms";
 import { PlayerSubmit, SentCard, type Sent, type SubmitKind } from "./PlayerSubmit";
 import { BackButton, KIND, type Go } from "./player-parts";
-import { rememberTicket, savedKey, type PortalHome } from "./player-api";
+import { said, rememberTicket, savedKey, type PortalHome } from "./player-api";
 import "./player.css";
 
 /** The player portal: a small public site. No account; a ticket's number
@@ -20,7 +20,7 @@ import "./player.css";
 export function PlayerPortal({ context, base, onSignIn }: { context: PortalContext; base: string; onSignIn?: () => void }) {
   const [path, setPath] = useState(() => window.location.pathname.slice(base.length) || "/");
   const [home, setHome] = useState<PortalHome | null>(null), [failed, setFailed] = useState("");
-  const load = useCallback(() => api<PortalHome>("/api/portal/public/home").then((value) => { setHome(value); setFailed(""); }).catch((error) => setFailed(error instanceof Error ? error.message : "It didn't load.")), []);
+  const load = useCallback(() => api<PortalHome>("/api/portal/public/home").then((value) => { setHome(value); setFailed(""); }).catch((error) => setFailed(said(error, "It didn't load."))), []);
   const go = useCallback<Go>((next) => { window.history.pushState(null, "", `${base}${next}` || "/"); setPath(next.split(/[?#]/)[0] || "/"); window.scrollTo({ top: 0 }); }, [base]);
   useEffect(() => { void load(); const back = () => setPath(window.location.pathname.slice(base.length) || "/"); window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, [base, load]);
   const [, section = "", id = ""] = path.split("/").map(decodeURIComponent);
@@ -67,7 +67,7 @@ function ChatLink({ go }: { go: Go }) {
     void api<{ number: number; key: string; name: string }>(`/api/portal/public/contact-links/${encodeURIComponent(token)}`, { method: "POST" }).then((value) => {
       rememberTicket({ number: value.number, key: value.key, code: `#${String(value.number).padStart(4, "0")}`, title: "Chat with the studio", kind: "contact" });
       go(`/t/${value.number}`);
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : "This link didn't open."));
+    }).catch((reason) => setError(said(reason, "This link didn't open.")));
   }, [go]);
   return <p className="pw-empty">{error || "Opening…"}</p>;
 }
@@ -84,7 +84,7 @@ export function LookUp({ go, placeholder = "#0142 or #0142-KEY", autoFocus = fal
       const ticket = await api<{ code: string; title: string; kind: string; mine: boolean }>(`/api/portal/public/tickets/${code.number}${key ? `?key=${key}` : ""}`);
       if (ticket.mine && key) rememberTicket({ number: code.number, code: ticket.code, key, title: ticket.title, kind: ticket.kind });
       setError(""); go(`/t/${code.number}`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't open."); }
+    } catch (reason) { setError(said(reason, "That didn't open.")); }
   }
   return <form className="pw-look" onSubmit={(event) => { event.preventDefault(); void open(); }}>
     <ClusterIcon name="search" /><input value={text} autoFocus={autoFocus} placeholder={placeholder} aria-label="Ticket number" spellCheck={false} autoCapitalize="characters" onChange={(event) => { setText(event.target.value); setError(""); }} />

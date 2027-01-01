@@ -44,6 +44,7 @@ private struct FormParts: Decodable {
         case "email": "envelope"
         case "url": "link"
         case "acknowledgement": "checkmark.shield"
+        case "timezone": "clock"
         case "initials", "signature": "signature"
         default: "textformat.abc"
         }

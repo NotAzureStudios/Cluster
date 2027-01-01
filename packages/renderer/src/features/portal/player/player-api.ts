@@ -1,5 +1,5 @@
 import type { ClusterFaqEntry, ClusterTicketTypeSwitches } from "@cluster/shared";
-import { api, API_URL } from "../../../core/api";
+import { api, ApiError, API_URL } from "../../../core/api";
 
 export type PublicTicket = { number: number; code: string; kind: string; title: string; status: string; statusLabel: string; tone: string; done: boolean; votes: number; project: { id: string; name: string } | null; createdAt: string; updatedAt: string; stage?: string; repliedAt?: string | null; pending?: boolean };
 export type PublicProject = { id: string; name: string; color: string | null; summary: string; cover: string | null; logo: string | null };
@@ -17,6 +17,8 @@ export type TicketPage = PublicTicket & {
   history: Array<{ id: string; type: string; at: string; label?: string; to?: string; duplicateOf?: number }>;
 };
 
+/** What went wrong, in words, without the codes the studio's own screens show. */
+export const said = (error: unknown, otherwise: string) => error instanceof ApiError ? error.userMessage : error instanceof Error ? error.message : otherwise;
 export const picture = (path: string, width: number) => `${API_URL}${path}?w=${width}`;
 
 // ---- What this browser remembers ------------------------------------------------

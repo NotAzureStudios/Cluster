@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterInput, ClusterNativeSelect, ClusterTextarea } from "../../components/ClusterNativeControls";
 import { api, ApiError } from "../../core/api";
+import { deviceTimeZone, TimeZoneSelect } from "../../components/TimeZoneSelect";
 import "./studio-form-runner.css";
 import { visibleStudioFormFieldIds, projectVisibleStudioFormAnswers } from "@cluster/shared";
 
@@ -9,7 +10,7 @@ type StudioFormField = {
   id: string;
   label: string;
   description?: string;
-  type: "short_text" | "long_text" | "number" | "date" | "email" | "url" | "select" | "multi_select" | "checkbox" | "radio" | "acknowledgement" | "initials" | "signature";
+  type: "short_text" | "long_text" | "number" | "date" | "email" | "url" | "select" | "multi_select" | "checkbox" | "radio" | "acknowledgement" | "initials" | "signature" | "timezone";
   required?: boolean;
   options?: string[];
   visibleWhen?: { fieldId: string; equals: string | boolean } | null;
@@ -50,7 +51,9 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
   drafts?: boolean;
 }) {
   const fields = useMemo(() => document.version.schema?.fields || [], [document.version.id]);
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [written, setAnswers] = useState<Record<string, unknown>>({});
+  // A time zone starts on this device's, and isn't a draft until someone changes something.
+  const answers = useMemo(() => ({ ...Object.fromEntries(fields.filter((field) => field.type === "timezone").map((field) => [field.id, deviceTimeZone()])), ...written }), [fields, written]);
   const visibleIds = useMemo(() => visibleStudioFormFieldIds(fields, answers), [fields, answers]);
   const activeFields = useMemo(() => fields.filter((field) => visibleIds.has(field.id)), [fields, visibleIds]);
   const [pending, setPending] = useState(false);
@@ -100,14 +103,14 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
 
   useEffect(() => {
     if (!draftsEnabled || !["ready", "saved"].includes(draftPhase) || pending || complete || submissionLock.current) return;
-    const snapshot = JSON.stringify(answers);
+    const snapshot = JSON.stringify(written);
     if (snapshot === savedSnapshot.current) return;
     const timer = setTimeout(() => {
       if (submissionLock.current || savePromise.current) return;
       const current = generation.current;
       setDraftPhase("saving");
       const operation = api<{ revision: number; updatedAt: string }>(draftUrl, {
-        method: "PUT", body: JSON.stringify({ formVersionId: versionId, expectedRevision: draftRevision.current, answers }),
+        method: "PUT", body: JSON.stringify({ formVersionId: versionId, expectedRevision: draftRevision.current, answers: written }),
       }).then((response) => {
         if (current !== generation.current) return;
         draftRevision.current = response.revision;
@@ -122,7 +125,7 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
       savePromise.current = operation;
     }, 850);
     return () => clearTimeout(timer);
-  }, [answers, draftPhase, draftsEnabled, draftUrl, versionId, pending, complete]);
+  }, [written, draftPhase, draftsEnabled, draftUrl, versionId, pending, complete]);
 
   function patch(id: string, value: unknown) {
     setError("");
@@ -156,7 +159,7 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
       const result = await submit({ formVersionId: versionId, answers: projectVisibleStudioFormAnswers(fields, answers) });
       setComplete(result.confirmationMessage || document.version.settings?.confirmationMessage || "Submitted.");
       try { onSubmitted?.(result); } catch { /* Submission is committed; callback failure cannot make it retryable. */ }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The form could not be submitted."); }
+    } catch (cause) { setError(cause instanceof ApiError ? cause.userMessage : cause instanceof Error ? cause.message : "The form could not be submitted."); }
     finally { submissionLock.current = false; setPending(false); }
   }
 
@@ -170,6 +173,7 @@ export function StudioFormRunner({ document, submit, submitLabel = "Submit", dis
       if (field.type === "long_text") return <label className="field" key={field.id}><span>{field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}<ClusterTextarea value={typeof value === "string" ? value : ""} onChange={(event) => patch(field.id, event.target.value)} disabled={fieldsDisabled} /></label>;
       if (field.type === "radio") return <fieldset className="field form-choice" key={field.id} disabled={fieldsDisabled}><legend>{field.label}{field.required ? " *" : ""}</legend>{field.description && <small>{field.description}</small>}{(field.options || []).map((option) => <label key={option} className="form-choice__option"><input type="radio" name={field.id} checked={value === option} onChange={() => patch(field.id, option)} /> {option}</label>)}</fieldset>;
       if (field.type === "select") return <label className="field" key={field.id}><span>{field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}<ClusterNativeSelect value={typeof value === "string" ? value : ""} onChange={(event) => patch(field.id, event.target.value)} disabled={fieldsDisabled}><option value="">Select…</option>{(field.options || []).map((option) => <option value={option} key={option}>{option}</option>)}</ClusterNativeSelect></label>;
+      if (field.type === "timezone") return <label className="field" key={field.id}><span>{field.label}{field.required ? " *" : ""}</span>{field.description && <small>{field.description}</small>}<TimeZoneSelect value={typeof value === "string" ? value : ""} onChange={(zone) => patch(field.id, zone)} disabled={fieldsDisabled} /></label>;
       if (field.type === "multi_select") {
         const selected = Array.isArray(value) ? value.map(String) : [];
         return <fieldset className="field form-choice" key={field.id} disabled={fieldsDisabled}><legend>{field.label}{field.required ? " *" : ""}</legend>{field.description && <small>{field.description}</small>}{(field.options || []).map((option) => <label key={option} className="form-choice__option"><input type="checkbox" checked={selected.includes(option)} onChange={(event) => patch(field.id, event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /> {option}</label>)}</fieldset>;

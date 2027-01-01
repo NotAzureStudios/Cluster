@@ -181,6 +181,7 @@
 .pw-files > span { padding-right: 6px; } .pw-files b { overflow: hidden; max-width: 180px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .pw-files svg { flex: none; width: 15px; height: 15px; }
 .portal .pw-files > span button { display: grid; place-items: center; width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; } .pw-files button svg { width: 12px; height: 12px; } .pw-files .pw-files__add svg { width: 16px; height: 16px; }
+.pw-check input[type="checkbox"]:not(#_) { border-radius: 5px !important; }
 .pw-check { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; font-size: .86rem; } .portal .pw-check > span { display: grid; gap: 2px; font-weight: 500; } .pw-check small { color: var(--muted); font-size: .76rem; } .pw-check input { margin: 3px 0 0; }
 .pw-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .pw-progress { height: 5px; border-radius: 3px; background: var(--pw-field); overflow: hidden; } .pw-progress i { display: block; height: 100%; border-radius: 3px; background: var(--portal-accent, var(--accent)); transition: width .2s; }
@@ -203,10 +204,11 @@
 .pw-thread > form { display: grid; gap: 10px; margin-top: 4px; } .pw-thread > form > footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pw-sentfiles { display: flex; flex-wrap: wrap; gap: 8px; } .pw-sentfiles :is(img, video) { display: block; max-width: min(300px, 100%); max-height: 220px; border-radius: 12px; } .pw-file { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 8%, transparent); color: inherit; font-size: .78rem; text-decoration: none; } .pw-file svg { width: 14px; height: 14px; } .pw-file[data-state="blocked"] { color: var(--danger, #e35d6a); }
 .pw-columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 26px; align-items: start; } .pw-columns > div, .pw-columns > aside { display: grid; gap: 14px; min-width: 0; }
-.pw-answer .studio-form-runner:not(#_) { display: grid; gap: 18px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.pw-answer .studio-form-runner:not(#_) { display: grid; gap: 18px; padding: 0; border: 0 !important; border-radius: 0; background: none; box-shadow: none; }
 .pw-answer .field { display: grid; gap: 7px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .pw-answer .field > :is(span, legend) { padding: 0; font-size: .9rem; font-weight: 600; }
 .pw-answer .form-choice__option { min-height: 32px; font-size: .9rem; color: var(--text); }
+.pw-answer input:is([type="checkbox"], [type="radio"]):not(:checked):not(#_) { border: 1.5px solid color-mix(in srgb, var(--text) 42%, transparent) !important; }
 .cp__list.pw-list { padding: 0; background: none; }
 @media (max-width: 820px) {
   .pw-ticket, .pw-columns { grid-template-columns: minmax(0, 1fr); } .pw-home { gap: 28px; }

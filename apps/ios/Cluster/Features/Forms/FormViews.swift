@@ -279,6 +279,7 @@ private struct FormQuestion: View {
 private struct FormFieldInput: View {
     let field: FormField
     @Binding var value: FormValue?
+    @State private var suggested = false
 
     var body: some View {
         switch field.type {
@@ -306,6 +307,16 @@ private struct FormFieldInput: View {
                 ForEach(field.options ?? [], id: \.self) { Text($0).tag($0) }
             }
             .pickerStyle(.menu)
+        case "timezone":
+            Picker("Choose", selection: text) {
+                Text("None").tag("")
+                ForEach(Self.zones) { Text($0.name).tag($0.id) }
+            }
+            .pickerStyle(.navigationLink)
+            .onAppear {
+                if value == nil, !suggested { value = .text(TimeZone.current.identifier) }
+                suggested = true
+            }
         case "radio":
             ForEach(field.options ?? [], id: \.self) { option in
                 choice(option, on: text.wrappedValue == option) { text.wrappedValue = option }
@@ -330,6 +341,16 @@ private struct FormFieldInput: View {
             TextField("Your answer", text: text)
         }
     }
+
+    /// Every time zone by its city, with how far it is from UTC today.
+    private struct Zone: Identifiable { let id: String; let name: String }
+    private static let zones: [Zone] = TimeZone.knownTimeZoneIdentifiers.filter { $0.contains("/") }.compactMap { id in
+        guard let zone = TimeZone(identifier: id) else { return nil }
+        let minutes = zone.secondsFromGMT() / 60, rest = abs(minutes) % 60
+        let offset = minutes == 0 ? "UTC" : "UTC\(minutes < 0 ? "−" : "+")\(abs(minutes) / 60)\(rest == 0 ? "" : ":\(rest)")"
+        let city = id.split(separator: "/").dropFirst().reversed().joined(separator: ", ").replacingOccurrences(of: "_", with: " ")
+        return Zone(id: id, name: "\(city) (\(offset))")
+    }.sorted { $0.name < $1.name }
 
     private func choice(_ option: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {

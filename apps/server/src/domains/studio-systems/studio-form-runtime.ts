@@ -1,10 +1,15 @@
 import { studioAudienceSchema, visibleStudioFormFieldIds } from "@cluster/shared";
 import { parseStudioJson } from "../access/studio-audience.js";
 
+/** A time zone asked for as plain text is picked from the list as well, in forms from before there was one. */
+const asksTimeZone = (field: any) => field?.type === "short_text" && (field.profileMappingKey === "timezone" || /^time ?zone$/i.test(String(field.label || "").trim())) ? { ...field, type: "timezone" } : field;
+const isTimeZone = (value: string) => { try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; } catch { return false; } };
+
 export function serializeStudioFormVersion(version: any, options: { publicView?: boolean } = {}) {
-  const schema = parseStudioJson(version.schemaJson, { fields: [] });
+  const stored = parseStudioJson(version.schemaJson, { fields: [] }) as any;
+  const schema = { ...stored, fields: Array.isArray(stored.fields) ? stored.fields.map(asksTimeZone) : [] };
   const safeSchema = options.publicView
-    ? { ...schema, fields: Array.isArray(schema.fields) ? schema.fields.map(({ profileMappingKey: _mapping, ...field }: any) => field) : [] }
+    ? { ...schema, fields: schema.fields.map(({ profileMappingKey: _mapping, ...field }: any) => field) }
     : schema;
   return { ...version, schema: safeSchema, settings: parseStudioJson(version.settingsJson, {}), schemaJson: undefined, settingsJson: undefined };
 }
@@ -45,7 +50,7 @@ export function validateStudioFormAnswers(definition: any, answers: Record<strin
     if (!options.partial && field.required && !answerPresent(value)) return { ok: false, error: `${label} is required.` } as const;
     if (typeof value === "string" && value.length > (field.type === "long_text" ? 20_000 : 2_000)) return { ok: false, error: `${label} is too long.` } as const;
     if (!answerPresent(value)) continue;
-    if (["short_text", "long_text", "email", "url", "date", "select", "radio", "initials", "signature"].includes(field.type) && typeof value !== "string")
+    if (["short_text", "long_text", "email", "url", "date", "select", "radio", "initials", "signature", "timezone"].includes(field.type) && typeof value !== "string")
       return { ok: false, error: `${label} must be text.` } as const;
     if (typeof value === "string") {
       if (value.length > (field.type === "long_text" ? 20_000 : 2_000)) return { ok: false, error: `${label} is too long.` } as const;
@@ -54,6 +59,7 @@ export function validateStudioFormAnswers(definition: any, answers: Record<strin
     if (!options.partial && field.type === "email" && typeof value === "string" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return { ok: false, error: `${label} must be a valid email address.` } as const;
     if (!options.partial && field.type === "url" && typeof value === "string") { try { const parsed = new URL(value); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error(); } catch { return { ok: false, error: `${label} must be a valid web address.` } as const; } }
     if (!options.partial && field.type === "date" && (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value)) return { ok: false, error: `${label} must be a valid date.` } as const;
+    if (!options.partial && field.type === "timezone" && typeof value === "string" && !isTimeZone(value)) return { ok: false, error: `${label} must be one from the list.` } as const;
     if (field.type === "number" && (typeof value !== "number" || !Number.isFinite(value))) return { ok: false, error: `${label} must be a number.` } as const;
     if (["checkbox", "acknowledgement"].includes(field.type) && typeof value !== "boolean") return { ok: false, error: `${label} must be a boolean.` } as const;
     if (field.type === "multi_select" && (!Array.isArray(value) || value.length > 100 || value.some((entry) => typeof entry !== "string") || new Set(value).size !== value.length)) return { ok: false, error: `${label} must be a list of distinct options.` } as const;

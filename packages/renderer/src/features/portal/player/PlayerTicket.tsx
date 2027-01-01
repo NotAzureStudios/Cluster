@@ -5,7 +5,7 @@ import { formatRelativeTime } from "../../../core/format";
 import { ClusterButton } from "../../../components/ClusterButton";
 import { ClusterIcon } from "../../../components/ClusterIcon";
 import { confirmCluster } from "../../../components/cluster-dialog-service";
-import { isFollowing, proof, rememberFollow, rememberTicket, savedKey, sendFiles, voterId, type TicketMessage, type TicketPage } from "./player-api";
+import { said, isFollowing, proof, rememberFollow, rememberTicket, savedKey, sendFiles, voterId, type TicketMessage, type TicketPage } from "./player-api";
 import { BackButton, CopyButton, FilePicker, KIND, Status, type Go } from "./player-parts";
 
 /** One ticket. Everyone sees a public one; its own key adds the chat. */
@@ -18,13 +18,13 @@ export function PlayerTicket({ number, base, go }: { number: number; base: strin
       setTicket(value); setError("");
       if (value.mine) { setKey(secret); rememberTicket({ number, code: value.code, key: secret, title: value.title, kind: value.kind, seenAt: new Date().toISOString() }); }
       return value;
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't open."); return null; }
+    } catch (reason) { setError(said(reason, "That didn't open.")); return null; }
   }, [number, key]);
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1)), confirm = hash.get("confirm"), follow = hash.get("follow"), unfollow = hash.get("unfollow");
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
     void (async () => {
-      if (confirm && key) await api(`/api/portal/public/tickets/${number}/confirm`, { method: "POST", body: JSON.stringify({ key, token: confirm }) }).then(() => setNotice("Confirmed. Your message is with the studio.")).catch((reason) => setNotice(reason instanceof Error ? reason.message : "That didn't confirm."));
+      if (confirm && key) await api(`/api/portal/public/tickets/${number}/confirm`, { method: "POST", body: JSON.stringify({ key, token: confirm }) }).then(() => setNotice("Confirmed. Your message is with the studio.")).catch((reason) => setNotice(said(reason, "That didn't confirm.")));
       if (follow) await api(`/api/portal/public/follows/confirm`, { method: "POST", body: JSON.stringify({ token: follow }) }).then(() => { rememberFollow(number, true); setNotice("You'll get an email when this moves."); }).catch((reason) => setNotice(reason.message));
       if (unfollow) await api(`/api/portal/public/follows/stop`, { method: "POST", body: JSON.stringify({ token: unfollow }) }).then(() => { rememberFollow(number, false); setNotice("No more emails about this one."); }).catch((reason) => setNotice(reason.message));
       await load();
@@ -70,7 +70,7 @@ function Follow({ number }: { number: number }) {
   async function ask() {
     setBusy(true); setError("");
     try { await api(`/api/portal/public/tickets/${number}/follow`, { method: "POST", body: JSON.stringify({ email: address.trim(), ...(await proof()) }) }); setSent(true); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); } finally { setBusy(false); }
+    catch (reason) { setError(said(reason, "That didn't send.")); } finally { setBusy(false); }
   }
   if (sent) return <p className="pw-follow__note" role="status"><ClusterIcon name="mail" />Open the link in your email to start.</p>;
   if (isFollowing(number)) return <p className="pw-follow__note"><ClusterIcon name="check" />You follow this by email</p>;
@@ -98,7 +98,7 @@ function Thread({ ticket, secret, reload, more = false }: { ticket: TicketPage; 
       const failed = result.uploads.length ? await sendFiles((id, offset) => `/api/portal/public/tickets/${ticket.number}/files/${id}?offset=${offset}&key=${secret}`, result.uploads, files, setProgress) : [];
       if (failed.length) setError(`${failed.join(", ")} didn't upload.`);
       setText(""); setFiles([]); await reload();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send."); }
+    } catch (reason) { setError(said(reason, "That didn't send.")); }
     finally { setBusy(false); setProgress(null); }
   }
   return <section className="pw-card pw-thread">

@@ -93,7 +93,7 @@ export type ClusterPlayerPortalSettings = ClusterPortalSiteSettings & {
   pausedMessage: string;
   blockedWords: string[];
   /** The studio's own application, on a page of its own. */
-  join: { enabled: boolean; formId: string | null; coverItemId: string | null; intro: string; lookingFor: string; nextSteps: string };
+  join: { enabled: boolean; formId: string | null; /** People already in the studio can't apply. */ outsideOnly: boolean; coverItemId: string | null; intro: string; lookingFor: string; nextSteps: string };
   /** Other forms anyone can fill in. */
   forms: string[];
   contact: { enabled: boolean; replyTime: string; reasons: Array<{ key: ClusterContactReasonKey; enabled: boolean; route: ClusterTicketRoute | null }> };
@@ -127,7 +127,7 @@ export const CLUSTER_EXTERNAL_PORTAL_DEFAULTS: ClusterExternalPortalSettings = {
   client: { enabled: false, host: "" },
   player: {
     enabled: false, host: "", tagline: "", featuredProjectId: null, faq: [], types: { bug: true, idea: true, support: true }, requireSupportEmail: true, follows: true, paused: false, pausedMessage: "", blockedWords: [],
-    join: { enabled: false, formId: null, coverItemId: null, intro: "", lookingFor: "", nextSteps: "" }, forms: [],
+    join: { enabled: false, formId: null, outsideOnly: true, coverItemId: null, intro: "", lookingFor: "", nextSteps: "" }, forms: [],
     contact: { enabled: false, replyTime: "", reasons: CLUSTER_CONTACT_REASONS.map(({ key }) => ({ key, enabled: true, route: null })) },
   },
 };
@@ -150,7 +150,7 @@ function normalizePlayerPortal(input: any): Omit<ClusterPlayerPortalSettings, "e
     tagline: text(input?.tagline, 200), featuredProjectId: ref(input?.featuredProjectId), faq: faq(input?.faq), types: types(input?.types),
     requireSupportEmail: input?.requireSupportEmail !== false, follows: input?.follows !== false, paused: input?.paused === true, pausedMessage: text(input?.pausedMessage, 300),
     blockedWords: [...new Set(list<string>(input?.blockedWords, 300, (entry) => text(entry, 60).toLowerCase()))],
-    join: { enabled: input?.join?.enabled === true, formId: ref(input?.join?.formId), coverItemId: ref(input?.join?.coverItemId), intro: text(input?.join?.intro, 2000), lookingFor: text(input?.join?.lookingFor, 4000), nextSteps: text(input?.join?.nextSteps, 2000) },
+    join: { enabled: input?.join?.enabled === true, formId: ref(input?.join?.formId), outsideOnly: input?.join?.outsideOnly !== false, coverItemId: ref(input?.join?.coverItemId), intro: text(input?.join?.intro, 2000), lookingFor: text(input?.join?.lookingFor, 4000), nextSteps: text(input?.join?.nextSteps, 2000) },
     forms: [...new Set(list<string>(input?.forms, 30, (entry) => ref(entry)))],
     contact: { enabled: input?.contact?.enabled === true, replyTime: text(input?.contact?.replyTime, 120), reasons: CLUSTER_CONTACT_REASONS.map(({ key }) => { const saved = (Array.isArray(input?.contact?.reasons) ? input.contact.reasons : []).find((entry: any) => entry?.key === key); return { key, enabled: saved?.enabled !== false, route: route(saved?.route) }; }) },
   };

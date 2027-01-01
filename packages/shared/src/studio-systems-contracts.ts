@@ -47,7 +47,7 @@ export const studioFormTemplateCreateSchema = z.object({
   audience: studioAudienceSchema.default({ mode: "all", targets: [] }),
 });
 
-export const STUDIO_FORM_FIELD_TYPES = ["short_text", "long_text", "number", "date", "email", "url", "select", "multi_select", "checkbox", "radio", "acknowledgement", "initials", "signature"] as const;
+export const STUDIO_FORM_FIELD_TYPES = ["short_text", "long_text", "number", "date", "email", "url", "select", "multi_select", "checkbox", "radio", "acknowledgement", "initials", "signature", "timezone"] as const;
 export const studioFormFieldSchema = z.object({
   id: z.string().trim().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/),
   label: z.string().trim().min(1).max(200),

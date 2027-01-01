@@ -4,7 +4,7 @@ export const STUDIO_FORM_TEMPLATES = [
     { id: "display_name", label: "What should we call you?", description: "", type: "short_text", required: true, options: [], profileMappingKey: "displayName" },
     { id: "email", label: "Email", description: "", type: "email", required: true, options: [], profileMappingKey: "email" },
     { id: "discord", label: "Discord username", description: "", type: "short_text", required: false, options: [], profileMappingKey: null },
-    { id: "timezone", label: "Time zone", description: "A city works too.", type: "short_text", required: true, options: [], profileMappingKey: "timezone" },
+    { id: "timezone", label: "Time zone", description: "", type: "timezone", required: true, options: [], profileMappingKey: "timezone" },
     { id: "role", label: "What do you want to do?", description: "", type: "multi_select", required: true, options: ["Programming", "Art", "Animation", "Level design", "Sound and music", "Writing", "Testing", "Community", "Something else"], profileMappingKey: null },
     { id: "experience", label: "How much experience do you have?", description: "", type: "radio", required: true, options: ["Just starting", "A year or two", "Three years or more", "It's my job"], profileMappingKey: null },
     { id: "portfolio", label: "Link to your work", description: "", type: "url", required: false, options: [], profileMappingKey: null },

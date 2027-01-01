@@ -131,6 +131,9 @@ export function detectedMimeType(buffer: Buffer) {
   if (buffer.subarray(0, 7).toString("ascii") === "Rar!\x1a\x07") return "application/vnd.rar";
   if (buffer.subarray(4, 8).toString("ascii") === "ftyp") {
     const brand = buffer.subarray(8, 12).toString("ascii").toLowerCase();
+    // Phone pictures share their container with MP4. What's inside is in the names after the first.
+    const brands = buffer.subarray(8, Math.min(buffer.length, Math.max(12, buffer.readUInt32BE(0)), 64)).toString("ascii").toLowerCase();
+    if (/^(?:avif|avis|mif1|msf1|miaf|heic|heix|heim|heis|hevc|hevx)$/.test(brand)) return /avi[fs]/.test(brands) ? "image/avif" : "image/heic";
     return brand === "qt  " ? "video/quicktime" : "video/mp4";
   }
   if (buffer.subarray(0, 4).toString("ascii") === "OggS") return "application/ogg";

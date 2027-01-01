@@ -8,7 +8,7 @@ import { LookUp } from "./PlayerPortal";
 import { BackButton, Cover, KIND, type Go } from "./player-parts";
 import { PlayerSubmit, SentCard, type Sent } from "./PlayerSubmit";
 
-type FormDocument = { open: boolean; title: string; description: string | null; application: boolean; document: StudioFormDocument | null; join?: { cover: string | null; intro: string; lookingFor: string; nextSteps: string } };
+type FormDocument = { open: boolean; title: string; description: string | null; application: boolean; inStudio?: boolean; document: StudioFormDocument | null; join?: { cover: string | null; intro: string; lookingFor: string; nextSteps: string } };
 
 function useForm(key: string) {
   const [form, setForm] = useState<FormDocument | null | undefined>(undefined);
@@ -20,8 +20,8 @@ function Answer({ form, base, go }: { form: FormDocument; base: string; go: Go }
   const [privacy, setPrivacy] = useState(false), [sent, setSent] = useState<Sent | null>(null), document = form.document;
   if (sent) return <SentCard sent={sent} base={base} go={go} again={() => go("/")} />;
   if (!document) return <p className="pw-empty">{form.application ? "Applications are closed right now." : "This form is closed."}</p>;
-  return <div className="pw-card pw-answer"><StudioFormRunner drafts={false} showHeading={false} document={document} submitLabel={form.application ? "Send application" : "Send"}
-    beforeSubmit={<label className="pw-check"><input type="checkbox" checked={privacy} onChange={(event) => setPrivacy(event.target.checked)} /><span>The studio may keep and use what I wrote here to {form.application ? "review my application" : "handle this form"}.</span></label>}
+  return <div className="pw-card pw-answer">{form.inStudio ? <p className="pw-notice"><ClusterIcon name="users" />You're already in the studio, so this is only a look.</p> : null}<StudioFormRunner drafts={false} showHeading={false} document={document} disabled={form.inStudio} submitLabel={form.application ? "Send application" : "Send"}
+    beforeSubmit={form.inStudio ? null : <label className="pw-check"><input type="checkbox" checked={privacy} onChange={(event) => setPrivacy(event.target.checked)} /><span>The studio may keep and use what I wrote here to {form.application ? "review my application" : "handle this form"}.</span></label>}
     submit={async (payload) => {
       if (!privacy) throw new Error("Tick the box above first.");
       const result = await api<{ number?: number; key?: string; confirmationMessage?: string }>(`/api/portal/public/forms/${encodeURIComponent(document.form.key)}`, { method: "POST", body: JSON.stringify({ ...payload, privacyAccepted: true, website: "", ...await proof() }) });

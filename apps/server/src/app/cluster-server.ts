@@ -9,6 +9,7 @@ import { storedLibraryVideo } from "../domains/youtube/youtube-library-file.js";
 import { registerPushRoutes } from "../domains/push/push-routes.js";
 import { registerBiometricKeyRoutes } from "../domains/auth/biometric-keys.js";
 import { operationsCadenceMilliseconds } from "../core/operations-maintenance-cadence.js";
+import { createPublicPictures } from "../core/public-pictures.js";
 import { canAccessCalendarEventAsActor } from "../domains/planning/calendar-access.js";
 import fs from "node:fs/promises";
 import { CLUSTER_DOMAIN_EVENTS } from "@cluster/shared";
@@ -75,7 +76,7 @@ import { createChatSender } from "../domains/chat/chat-send.js";
 import { registerChatToolRoutes } from "../domains/chat/chat-tools-routes.js";
 import { registerClientPortalRoutes } from "../domains/portal/client-routes.js";
 import { registerContactLinkRoutes } from "../domains/portal/contact-link-routes.js";
-import { registerPlayerRoutes } from "../domains/portal/player-routes.js";
+import { createApplicantCheck, registerPlayerRoutes } from "../domains/portal/player-routes.js";
 import { createPortalGuard } from "../domains/portal/portal-guard.js";
 import { registerStudioTicketRoutes } from "../domains/portal/studio-ticket-routes.js";
 import { createTicketService } from "../domains/portal/ticket-service.js";
@@ -747,13 +748,14 @@ const studioForms = registerStudioSystemsRoutes({ app, prisma, authorization, ge
 registerStudioOnboardingRoutes({ app, prisma, authorization, getCurrentUser, logActivity, jobQueue });
 const chatCore = createChatCore({ prisma, attachmentsRoot: path.join(DATA_LAYOUT.uploadsRoot, "Chat"), portalRoot: path.join(DATA_LAYOUT.uploadsRoot, "Portal Requests"), warn: (error, message) => app.log.warn({ error }, message) });
 const ticketService = createTicketService({ prisma, authorization, chat: chatCore, readSettings, logActivity, jobQueue, decorateUserForClient });
-const workflow = registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events: eventRuntime,
+const workflow = registerStudioWorkflowRoutes({ app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken, apiRateLimitWindowMs: API_RATE_LIMIT_WINDOW_MS, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events: eventRuntime, refuseApplicant: createApplicantCheck({ prisma, getCurrentUser, readSettings }),
   trackApplication: async (input: any) => { const created = await ticketService.open({ audience: "player", kind: "application", title: input.title, body: "", contactName: input.contactName, contactEmail: input.contactEmail, submissionId: input.submissionId, notified: input.notifiedUserIds }); return { number: created.row.number, key: created.key }; } });
 registerAnnouncementFeedRoutes({ app, prisma, authorization, getCurrentUser });
 registerChangelogRoutes({ app, getCurrentUser, fetchWithTimeout });
 const viewLibraryItem = (request: any, itemId: string) => libraryAccess.canAccessItemId(request, itemId, "view");
-registerPortalRoutes({ app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity, canViewLibraryItem: viewLibraryItem });
-registerPlayerRoutes({ app, prisma, chat: chatCore, tickets: ticketService, guard: createPortalGuard(prisma), layout: DATA_LAYOUT, readSettings, submitPublicForm: workflow.submitPublicForm });
+const publicPictures = createPublicPictures({ prisma, layout: DATA_LAYOUT });
+registerPortalRoutes({ app, prisma, pictures: publicPictures, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity, canViewLibraryItem: viewLibraryItem });
+registerPlayerRoutes({ app, prisma, chat: chatCore, tickets: ticketService, guard: createPortalGuard(prisma), pictures: publicPictures, getCurrentUser, readSettings, submitPublicForm: workflow.submitPublicForm });
 registerClientPortalRoutes({ app, prisma, chat: chatCore, tickets: ticketService, getCurrentUser, readSettings });
 registerStudioTicketRoutes({ app, prisma, authorization, chat: chatCore, tickets: ticketService, logActivity });
 const contacts = contactAccess(prisma, () => readSettings());

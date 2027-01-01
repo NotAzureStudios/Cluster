@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, clusterAccountType, normalizeExternalPortalSettings, normalizePortalHost, normalizeProjectPublicPage, type ClusterPlayerPortalSettings, type ClusterPortalAudience } from "@cluster/shared";
+import type { PublicPictures } from "../../core/public-pictures.js";
 import { expectedServerConfigFields } from "../../core/server-config-preconditions.js";
 import { activeProjectMemberships } from "../projects/project-membership.js";
 import { audiencesForRequest, isExternalAccount, readPortalSettings } from "./portal-boundary.js";
@@ -8,7 +9,7 @@ import { parseStudioJson } from "../access/studio-audience.js";
 import { readPlayerPortal } from "./player-routes.js";
 
 type Deps = {
-  app: any; prisma: any; authorization: any;
+  app: any; prisma: any; authorization: any; pictures: PublicPictures;
   getCurrentUser: (request: any) => Promise<any>;
   readSettings: (force?: boolean) => Promise<any>;
   saveSettings: (payload: any, options: any) => Promise<void>;
@@ -20,7 +21,7 @@ type Deps = {
 const startOfWeek = () => { const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() - ((date.getDay() + 6) % 7)); return date; };
 
 export function registerPortalRoutes(deps: Deps) {
-  const { app, prisma, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity, canViewLibraryItem } = deps;
+  const { app, prisma, pictures, authorization, getCurrentUser, readSettings, saveSettings, settingsForClient, logActivity, canViewLibraryItem } = deps;
 
   /** Projects an external person is on the crew of, with their access level. */
   async function crewProjects(user: any) {
@@ -70,7 +71,8 @@ export function registerPortalRoutes(deps: Deps) {
   app.get("/api/admin/portal", async (request: any, reply: any) => {
     if (!(await authorization.requireAdmin(request, reply))) return;
     const settings = await readSettings(true);
-    return { ok: true, settings: { ...readPortalSettings(settings), player: await readPlayerPortal(prisma, settings) }, forms: await publicForms() };
+    const player = await readPlayerPortal(prisma, settings), cover = player.join.coverItemId;
+    return { ok: true, settings: { ...readPortalSettings(settings), player }, forms: await publicForms(), coverProblem: cover ? (await pictures.read(cover)).problem || null : null };
   });
 
   app.put("/api/admin/portal", async (request: any, reply: any) => {
@@ -90,12 +92,18 @@ export function registerPortalRoutes(deps: Deps) {
     if (mainHost && (["contractor", "client", "player"] as const).some((key) => next[key].host === mainHost)) {
       return reply.code(400).send({ ok: false, error: "A portal can't use the main Cluster address. Leave it blank to serve the portal at /portal." });
     }
+    const cover = next.player.join.coverItemId;
+    if (cover && cover !== before.join.coverItemId) {
+      if (!(await canViewLibraryItem(request, cover))) return reply.code(400).send({ ok: false, error: "The cover isn't yours to share." });
+      const { problem: hidden } = await pictures.read(cover);
+      if (hidden) return reply.code(400).send({ ok: false, error: `The cover can't be used. ${hidden}` });
+    }
     const problem = await openForms(before, next.player, admin.id);
     if (problem) return reply.code(409).send({ ok: false, error: problem });
     const changes = { externalPortal: next };
     await saveSettings({}, { changedFields: changes, expectedSettings: expectedServerConfigFields(settingsForClient(settings), changes) });
     await logActivity({ userId: admin.id, type: "updated", entityType: "settings", entityId: "external-portal", title: "External portal settings updated" });
-    return { ok: true, settings: next };
+    return { ok: true, settings: next, coverProblem: cover ? (await pictures.read(cover)).problem || null : null };
   });
 
   // Forms the player portal can offer: any that's published. The studio's own
@@ -134,8 +142,12 @@ export function registerPortalRoutes(deps: Deps) {
     const { public: shown, ...page } = z.object({ public: z.boolean().optional() }).passthrough().parse(request.body || {});
     const next = normalizeProjectPublicPage(page), before = normalizeProjectPublicPage((await prisma.project.findUnique({ where: { id: projectId }, select: { publicPage: true } }))?.publicPage);
     // Everyone will see these pictures, so whoever adds one must be able to open it.
-    const pictures = (value: typeof next) => [value.coverItemId, value.logoItemId, ...value.screenshots].filter(Boolean) as string[];
-    for (const id of pictures(next)) if (!pictures(before).includes(id) && !(await canViewLibraryItem(request, id))) return reply.code(400).send({ ok: false, error: "One of those pictures isn't yours to share." });
+    const used = (value: typeof next) => [value.coverItemId, value.logoItemId, ...value.screenshots].filter(Boolean) as string[];
+    for (const id of used(next).filter((entry) => !used(before).includes(entry))) {
+      if (!(await canViewLibraryItem(request, id))) return reply.code(400).send({ ok: false, error: "One of those pictures isn't yours to share." });
+      const { problem } = await pictures.read(id);
+      if (problem) return reply.code(400).send({ ok: false, error: `One of those pictures can't be used. ${problem}` });
+    }
     const user = await getCurrentUser(request);
     await prisma.project.update({ where: { id: projectId }, data: { publicPage: JSON.stringify(next), ...(shown === undefined ? {} : { isPublic: shown }) } });
     await logActivity({ userId: user?.id, projectId, type: "updated", entityType: "project", entityId: projectId, title: "Public page updated" });

@@ -58,7 +58,7 @@ function serializeAnnouncement(record: any) {
 export function registerStudioWorkflowRoutes(deps: any) {
   const {
     app, prisma, authorization, getCurrentUser, logActivity, logSecurityEvent, readSettings, rateLimitKey, hashToken,
-    apiRateLimitWindowMs, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events, trackApplication,
+    apiRateLimitWindowMs, hashPassword, generateTemporaryPassword, normalizeAuthUsername, events, trackApplication, refuseApplicant,
   } = deps;
 
   const announcementDelivery = createStudioAnnouncementDelivery({ prisma, events });
@@ -103,6 +103,8 @@ export function registerStudioWorkflowRoutes(deps: any) {
     if (!checked.ok) return reply.code(400).send({ ok: false, code: "FORM_ANSWERS_INVALID", error: checked.error });
     const effectiveAnswers = projectVisibleStudioFormAnswers(definition.fields || [], body.answers);
     const respondent = applicationRespondentMetadata(definition, effectiveAnswers);
+    const refusal = form.purpose === "application" ? await refuseApplicant?.(request, respondent.respondentEmail) : null;
+    if (refusal) return reply.code(403).send({ ok: false, code: "APPLICANT_REFUSED", error: refusal });
     if (settings.allowMultipleSubmissions !== true && respondent.respondentEmail) {
       const existing = await prisma.studioFormSubmission.findFirst({ where: { formId: form.id, respondentEmail: respondent.respondentEmail, submissionSource: { in: ["public_application", "public_form"] }, status: { not: "rejected" } }, select: { id: true } });
       if (existing) return reply.code(409).send({ ok: false, code: "APPLICATION_ALREADY_SUBMITTED", error: "An application with this email has already been received." });

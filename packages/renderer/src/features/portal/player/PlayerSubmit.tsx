@@ -3,7 +3,7 @@ import { CLUSTER_TICKET_LIMITS } from "@cluster/shared";
 import { api } from "../../../core/api";
 import { ClusterButton } from "../../../components/ClusterButton";
 import { ClusterIcon } from "../../../components/ClusterIcon";
-import { proof, readDraft, rememberTicket, saveDraft, sendFiles, voterId, type Draft, type PortalHome, type ProjectPage, type PublicTicket } from "./player-api";
+import { said, proof, readDraft, rememberTicket, saveDraft, sendFiles, voterId, type Draft, type PortalHome, type ProjectPage, type PublicTicket } from "./player-api";
 import { CopyButton, FilePicker, KIND, Status, type Go } from "./player-parts";
 import { renderMarkdown } from "../../../core/markdown";
 
@@ -53,7 +53,7 @@ export function PlayerSubmit({ home, kinds, kind: start, project: locked, reason
       if (result.key) rememberTicket({ number: result.number, code: result.code, key: result.key, title: payload.title, kind });
       saveDraft(draftKey, null);
       onSent({ ...result, title: payload.title, email: payload.email, failed });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "That didn't send. Try again."); }
+    } catch (reason) { setError(said(reason, "That didn't send. Try again.")); }
     finally { work.current = null; setBusy(false); setProgress(null); }
   }
 

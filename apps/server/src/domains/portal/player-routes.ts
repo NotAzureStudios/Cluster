@@ -1,4 +1,3 @@
-import path from "node:path";
 import { z } from "zod";
 import {
   CLUSTER_CONTACT_REASONS, CLUSTER_TICKET_ACTIVE, CLUSTER_TICKET_DONE, CLUSTER_TICKET_KIND_INFO, CLUSTER_TICKET_LIMITS, clusterTicketCode, clusterTicketKind, clusterTicketStatus, normalizeProjectPublicPage,
@@ -6,13 +5,13 @@ import {
 } from "@cluster/shared";
 import { attachmentsSchema } from "../../core/chunked-attachments.js";
 import { signClusterPayload } from "../../core/crypto-service.js";
-import { libraryFileRoot, type LibraryFileRoots } from "../../core/data-layout.js";
+import type { PublicPictures } from "../../core/public-pictures.js";
 import { studioLogoUrl } from "../../core/studio-branding.js";
 import { parseStudioJson } from "../access/studio-audience.js";
 import type { ChatCore } from "../chat/chat-core.js";
 import { formTakesAnswers, serializeStudioForm, serializeStudioFormVersion } from "../studio-systems/studio-form-runtime.js";
 import { outsideFile, outsideMessages, outsideStatusLabel } from "./outside-view.js";
-import { readPortalSettings } from "./portal-boundary.js";
+import { isStudioAccount, readPortalSettings } from "./portal-boundary.js";
 import type { PortalGuard } from "./portal-guard.js";
 import { applicationStage, plainText, readDetail, ticketKeyMatches, type TicketService } from "./ticket-service.js";
 
@@ -22,7 +21,8 @@ import { applicationStage, plainText, readDetail, ticketKeyMatches, type TicketS
  * key. Nothing here says who wrote a public ticket or shows a file.
  */
 type Deps = {
-  app: any; prisma: any; chat: ChatCore; tickets: TicketService; guard: PortalGuard; layout: LibraryFileRoots;
+  app: any; prisma: any; chat: ChatCore; tickets: TicketService; guard: PortalGuard; pictures: PublicPictures;
+  getCurrentUser: (request: any) => Promise<any>;
   readSettings: (force?: boolean) => Promise<any>;
   submitPublicForm: (request: any, reply: any, formKey: string, offered: (form: any) => boolean) => Promise<unknown>;
 };
@@ -44,6 +44,14 @@ export async function readPlayerPortal(prisma: any, settings: any): Promise<Clus
   const open = (await openForms(prisma)).filter((form) => form.purpose === "application" && form.settings.publicApplication === true);
   return { ...player, join: { ...player.join, enabled: open.length > 0, formId: open[0]?.id || null }, forms: open.slice(1).map((form) => form.id) };
 }
+/** Why this person can't apply, when the studio only takes people from outside. */
+export const createApplicantCheck = ({ prisma, getCurrentUser, readSettings }: Pick<Deps, "prisma" | "getCurrentUser" | "readSettings">) => async (request: any, email: string | null): Promise<string | null> => {
+  if (!readPortalSettings(await readSettings()).player.join.outsideOnly) return null;
+  if (isStudioAccount(await getCurrentUser(request).catch(() => null))) return "You're already in the studio.";
+  // Signed out, but with the email of someone who's in. It doesn't say that there is such a person.
+  const people = email ? await prisma.user.findMany({ where: { email: { equals: email, mode: "insensitive" }, archived: false }, select: { accountType: true } }) : [];
+  return people.some(isStudioAccount) ? "This email can't be used to apply." : null;
+};
 async function openForms(prisma: any, ids?: string[]): Promise<Array<{ id: string; key: string; title: string; description: string | null; purpose: string; settings: any; open: boolean; row: any; version: any }>> {
   const rows = await prisma.studioForm.findMany({ where: { status: "active", ...(ids ? { id: { in: ids } } : {}) }, include: { versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1 } }, orderBy: { title: "asc" }, take: 200 });
   const full = new Map<string, number>((await prisma.studioFormSubmission.groupBy({ by: ["formId"], where: { formId: { in: rows.map((row: any) => row.id) }, status: { not: "draft" } }, _count: { _all: true } })).map((row: any) => [String(row.formId), Number(row._count._all)]));
@@ -53,7 +61,7 @@ async function openForms(prisma: any, ids?: string[]): Promise<Array<{ id: strin
   });
 }
 
-export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout, readSettings, submitPublicForm }: Deps) {
+export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, pictures, getCurrentUser, readSettings, submitPublicForm }: Deps) {
   const notFound = (reply: any) => reply.code(404).send({ ok: false, code: "NOT_FOUND", error: "Not found." });
   async function portalOn(reply: any) {
     const settings = await readSettings(), player = await readPlayerPortal(prisma, settings);
@@ -108,31 +116,16 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
   });
 
   // Pictures the studio put on the portal, made small and without anything hidden in them.
-  const shown = new Map<string, { body: Buffer; at: number }>();
   app.get("/api/portal/public/media/:id", async (request: any, reply: any) => {
     const on = await portalOn(reply);
     if (!on) return;
     const { id } = z.object({ id: z.string().max(200) }).parse(request.params), { w } = z.object({ w: z.coerce.number().int().optional() }).parse(request.query || {});
-    const width = [96, 480, 960, 1920].find((size) => size >= (w || 960)) || 1920;
     const listed = id === on.player.join.coverItemId || (await prisma.project.findMany({ where: { isPublic: true, OR: [{ coverItemId: id }, { publicPage: { contains: id } }] }, select: projectSelect })).some((row: any) => {
       const page = normalizeProjectPublicPage(row.publicPage);
       return row.coverItemId === id || page.coverItemId === id || page.logoItemId === id || page.screenshots.includes(id);
     });
-    const item = listed ? await prisma.libraryItem.findFirst({ where: { id, deletedAt: null, mimeType: { startsWith: "image/" }, fileName: { not: null } }, select: { fileName: true, fileStore: true, checksumSha256: true, updatedAt: true } }) : null;
-    if (!item) return notFound(reply);
-    const key = `${id}:${width}:${item.checksumSha256 || item.updatedAt.getTime()}`;
-    let picture = shown.get(key);
-    if (!picture) {
-      const root = path.resolve(libraryFileRoot(layout, item)), file = path.resolve(root, item.fileName);
-      if (!file.startsWith(root + path.sep)) return notFound(reply);
-      const sharp = (await import("sharp")).default;
-      const body = await sharp(file, { limitInputPixels: 100_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 84 }).toBuffer().catch(() => null);
-      if (!body) return notFound(reply);
-      picture = { body, at: Date.now() };
-      shown.set(key, picture);
-      if (shown.size > 120) shown.delete([...shown].sort((a, b) => a[1].at - b[1].at)[0]![0]);
-    }
-    picture.at = Date.now();
+    const picture = listed ? await pictures.read(id, w) : null;
+    if (!picture?.body) return notFound(reply);
     reply.header("Content-Type", "image/webp").header("Cache-Control", "public, max-age=86400").header("X-Content-Type-Options", "nosniff");
     return reply.send(picture.body);
   });
@@ -379,6 +372,8 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, layout
     reply.header("Cache-Control", "no-store");
     return {
       open: form.open, title: form.title, description: form.description, application: form.purpose === "application",
+      // Someone in the studio can read the application, and not send it.
+      inStudio: form.purpose === "application" && join.outsideOnly && isStudioAccount(await getCurrentUser(request).catch(() => null)),
       ...(key === "join" ? { join: { cover: media(join.coverItemId), intro: join.intro, lookingFor: join.lookingFor, nextSteps: join.nextSteps } } : {}),
       document: form.open ? { form: serializeStudioForm(form.row, { publicView: true }), version: serializeStudioFormVersion(form.version, { publicView: true }) } : null,
     };

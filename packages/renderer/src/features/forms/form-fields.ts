@@ -1,6 +1,6 @@
 import type { ClusterIconName } from "../../components/ClusterIcon";
 
-export type FieldType = "short_text" | "long_text" | "number" | "date" | "email" | "url" | "select" | "multi_select" | "checkbox" | "radio" | "acknowledgement" | "initials" | "signature";
+export type FieldType = "short_text" | "long_text" | "number" | "date" | "email" | "url" | "select" | "multi_select" | "checkbox" | "radio" | "acknowledgement" | "initials" | "signature" | "timezone";
 export type Condition = { fieldId: string; equals: string | boolean };
 export type Field = { id: string; label: string; description: string; type: FieldType; required: boolean; options: string[]; profileMappingKey?: string | null; visibleWhen?: Condition | null };
 /** A question that can be added: everything but its place in the form. */
@@ -10,7 +10,7 @@ export const TYPES: ReadonlyArray<{ type: FieldType; label: string; icon: Cluste
   { type: "short_text", label: "Short answer", icon: "minus" }, { type: "long_text", label: "Paragraph", icon: "text" },
   { type: "radio", label: "Multiple choice", icon: "circle" }, { type: "multi_select", label: "Checkboxes", icon: "check" }, { type: "select", label: "Dropdown", icon: "chevron-down" },
   { type: "checkbox", label: "Yes / no", icon: "square" }, { type: "number", label: "Number", icon: "type" }, { type: "date", label: "Date", icon: "calendar" },
-  { type: "email", label: "Email", icon: "mail" }, { type: "url", label: "Link", icon: "link" },
+  { type: "email", label: "Email", icon: "mail" }, { type: "url", label: "Link", icon: "link" }, { type: "timezone", label: "Time zone", icon: "clock" },
   { type: "acknowledgement", label: "Has to agree", icon: "lock" }, { type: "initials", label: "Initials", icon: "pen" }, { type: "signature", label: "Signature", icon: "pen" },
 ];
 export const typeOf = (type: FieldType) => TYPES.find((item) => item.type === type) || TYPES[0];
@@ -21,7 +21,7 @@ export const READY_QUESTIONS: readonly Question[] = [
   { label: "Email", type: "email", required: true, profileMappingKey: "email" },
   { label: "Discord username", type: "short_text" },
   { label: "Pronouns", type: "short_text", profileMappingKey: "pronouns" },
-  { label: "Time zone", type: "short_text", description: "A city works too.", profileMappingKey: "timezone" },
+  { label: "Time zone", type: "timezone", required: true, profileMappingKey: "timezone" },
   { label: "Link to your work", type: "url" },
   { label: "How much experience do you have?", type: "radio", options: ["Just starting", "A year or two", "Three years or more", "It's my job"] },
   { label: "Which tools do you use?", type: "multi_select", options: ["Unreal Engine", "Unity", "Blender", "Maya", "Photoshop", "Substance", "Git", "Something else"] },
