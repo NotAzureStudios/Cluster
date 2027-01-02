@@ -34,6 +34,8 @@ struct PushTarget: Sendable, Equatable {
             case "packet": return .packet(id: id, title: title ?? "Packet")
             case "library": return .libraryItem(id: id)
             case "contact": return .contact(id: id)
+            case "youtube_channel", "daily_report": return .channel(id: id, title: "Channel")
+            case "youtube_video": return .channelVideo(id: id, title: "Video")
             default: break
             }
         }

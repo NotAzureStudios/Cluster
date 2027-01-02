@@ -183,11 +183,22 @@ final class FeatureTests: XCTestCase {
         // Before sign-in there is no session, so asking for a CSRF token fails
         // with "Login required." Every sign-in step must go without one.
         for route in ["/api/auth/login", "/api/auth/mfa/challenge", "/api/auth/passkeys/login/start",
-                      "/api/auth/passkeys/login/verify", "/api/auth/mfa/passkeys/challenge"] {
+                      "/api/auth/passkeys/login/verify", "/api/auth/mfa/passkeys/challenge",
+                      "/api/auth/biometric/login/start", "/api/auth/biometric/login/verify"] {
             XCTAssertTrue(ClusterAPI.csrfExempt.contains(route), "\(route) runs before there is a session")
             XCTAssertTrue(ClusterAPI.sessionChanging.contains(route), "\(route) can start a session")
         }
         XCTAssertFalse(ClusterAPI.csrfExempt.contains("/api/auth/logout"), "signing out needs the session's token")
+    }
+
+    func testIdentityConfirmation() {
+        let refused = APIError.decoding(428, Data(#"{"ok":false,"code":"AUTH_REAUTH_REQUIRED","error":"Confirm your identity.","reauthenticationPurpose":"server_configuration","reauthenticationReasonMode":"optional","pinAllowed":true,"passwordAllowed":true,"passkeyAvailable":false}"#.utf8))
+        XCTAssertEqual(refused.confirmation, Confirmation(purpose: "server_configuration", pinAllowed: true, passwordAllowed: true, passkeyAvailable: false, reasonRequired: false))
+        XCTAssertEqual(refused.confirmation?.typed, true)
+        let passkeyOnly = APIError.decoding(428, Data(#"{"code":"AUTH_REAUTH_REQUIRED","reauthenticationPurpose":"context_secret_export","reauthenticationReasonMode":"required","pinAllowed":false,"passwordAllowed":false,"passkeyAvailable":true}"#.utf8))
+        XCTAssertEqual(passkeyOnly.confirmation?.typed, false)
+        XCTAssertEqual(passkeyOnly.confirmation?.reasonRequired, true)
+        XCTAssertNil(APIError.decoding(403, Data(#"{"code":"FORBIDDEN","reauthenticationPurpose":"mfa"}"#.utf8)).confirmation)
     }
 
     func testMessageDetectors() {

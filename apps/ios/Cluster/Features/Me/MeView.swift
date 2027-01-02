@@ -6,8 +6,6 @@ struct MeView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingSignOut = false
     @State private var faceOn = false
-    @State private var enrolling = false
-    @State private var enrollPin = ""
     @State private var faceError: String?
     @State private var appearOffline = false
     @State private var presenceError: String?
@@ -68,11 +66,14 @@ struct MeView: View {
                     NavigationLink { NotificationSettingsView() } label: { Label("Notifications", systemImage: "bell.badge") }
                     NavigationLink { ChatPrivacyView() } label: { Label("Chat privacy", systemImage: "hand.raised") }
                     RouteLink(value: Route.sessions) { Label("Sign-ins", systemImage: "lock.laptopcomputer") }
+                    Button { Task { await choosePIN() } } label: {
+                        Label(model.user?.pinConfigured == false ? "Set a PIN" : "Change PIN", systemImage: "circle.grid.3x3").foregroundStyle(.primary)
+                    }
                     if FaceUnlock.available {
                         Toggle(isOn: Binding(get: { faceOn }, set: { on in
-                            if on { faceError = nil; enrolling = true } else { Task { await FaceUnlock.disable(model.client); faceOn = false } }
+                            if on { Task { await turnOnFace() } } else { Task { await FaceUnlock.disable(model.client); faceOn = false } }
                         })) {
-                            Label("\(FaceUnlock.name) instead of PIN", systemImage: FaceUnlock.name == "Touch ID" ? "touchid" : "faceid")
+                            Label("Use \(FaceUnlock.name)", systemImage: FaceUnlock.symbol)
                         }
                     }
                 } header: {
@@ -114,25 +115,27 @@ struct MeView: View {
                 appearOffline = current?.presence.connectionVisibility == "invisible"
             }
             .clusterRoutes()
-            .alert("Turn on \(FaceUnlock.name)", isPresented: $enrolling) {
-                SecureField("PIN", text: $enrollPin).keyboardType(.numberPad)
-                Button("Cancel", role: .cancel) { enrollPin = "" }
-                Button("Turn on") {
-                    let pin = enrollPin
-                    enrollPin = ""
-                    Task {
-                        do { try await FaceUnlock.enable(model.client, pin: pin, deviceName: UIDevice.current.name); faceOn = true }
-                        catch { faceError = error.localizedDescription }
-                    }
-                }
-            } message: {
-                Text("Enter your PIN once. After that \(FaceUnlock.name) confirms clocking in and out, showing licence keys and closing projects.")
-            }
         }
     }
 }
 
 extension MeView {
+    fileprivate func choosePIN() async {
+        faceError = nil
+        do {
+            try await Identity.choosePIN(model.client, changing: model.user?.pinConfigured != false)
+            await model.refreshUser()
+        } catch { if !Identity.wasCancelled(error) { faceError = error.localizedDescription } }
+    }
+
+    /// For signing in, clocking in and anything else that would ask for the PIN.
+    fileprivate func turnOnFace() async {
+        faceError = nil
+        do { try await Identity.turnOnFace(model.client, pinSet: model.user?.pinConfigured != false) }
+        catch { if !Identity.wasCancelled(error) { faceError = error.localizedDescription } }
+        faceOn = FaceUnlock.isOn(model.api)
+    }
+
     /// Presence changes save at once, like the web's account menu.
     fileprivate func setAvailability(_ availability: String) async {
         presenceError = nil

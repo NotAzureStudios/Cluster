@@ -26,6 +26,11 @@ final class ScreenshotTour: XCTestCase {
             snap("03 Me")
             _ = tap(app.buttons["Done"])
         }
+        if tap(app.buttons["Clock in"]), tap(app.buttons["Start"]) {
+            snap("03a PIN pad")
+            _ = tap(app.buttons["Close"])
+            _ = tap(app.buttons["Cancel"])
+        }
         tab("Tasks"); snap("04 Tasks")
         if tap(app.buttons["Calendar"]) { snap("05 Calendar") }
         tab("Projects"); snap("06 Projects")

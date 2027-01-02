@@ -77,8 +77,6 @@ struct InventoryRequest: Decodable, Identifiable, Hashable {
 /// Gear and licences checked out to you; for admins, everything plus approvals.
 struct InventoryView: View {
     @Environment(AppModel.self) private var model
-    @State private var revealing: AssignedKey?
-    @State private var pin = ""
     @State private var revealed: (id: String, value: String)?
     @State private var scanning = false
     @State private var error: String?
@@ -146,11 +144,6 @@ struct InventoryView: View {
                 }
             }
             .searchable(text: $query, prompt: "Search inventory")
-            .alert("Enter your PIN", isPresented: Binding(get: { revealing != nil }, set: { if !$0 { revealing = nil; pin = "" } })) {
-                SecureField("PIN", text: $pin).keyboardType(.numberPad)
-                Button("Cancel", role: .cancel) {}
-                Button("Show key") { if let key = revealing { Task { await reveal(key) } } }
-            } message: { Text(revealing.map { "To show the key for \($0.pool.title)." } ?? "") }
         }
         .errorNotice($error)
         .navigationTitle("Inventory")
@@ -208,31 +201,17 @@ struct InventoryView: View {
         return Loaded(mine: try await mine.allocations.filter { $0.status == "active" }, keys: (await keys)?.keys ?? [], all: all, pending: pending)
     }
 
-    /// Face ID when it's on, otherwise the PIN prompt.
     private func show(_ key: AssignedKey) async {
-        guard FaceUnlock.isOn(model.api) else { revealing = key; return }
-        do {
-            let proof = try await FaceUnlock.proof(model.client, purpose: "reveal_assigned_inventory_key", reason: "Show the key for \(key.pool.title)")
-            await reveal(key, credential: proof)
-        } catch FaceUnlock.Failure.cancelled {
-        } catch {
-            revealing = key // fall back to the PIN
-        }
-    }
-
-    private func reveal(_ key: AssignedKey, credential: String? = nil) async {
-        let code = credential ?? pin
-        pin = ""
-        revealing = nil
         struct Revealed: Decodable { let value: String }
         do {
-            let result = try await model.client.call("POST", "/api/me/inventory/keys/\(key.id)/reveal", ["expectedRevision": key.revision, "pin": code], as: Revealed.self)
+            let credential = try await Identity.credential(model.client, purpose: "reveal_assigned_inventory_key", title: key.pool.title)
+            let result = try await model.client.call("POST", "/api/me/inventory/keys/\(key.id)/reveal", ["expectedRevision": key.revision, "pin": credential], as: Revealed.self)
             revealed = (key.id, result.value)
             error = nil
             try? await Task.sleep(for: .seconds(20))
             if revealed?.id == key.id { revealed = nil }
         } catch {
-            self.error = error.localizedDescription
+            if !Identity.wasCancelled(error) { self.error = error.localizedDescription }
         }
     }
 

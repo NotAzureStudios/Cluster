@@ -109,7 +109,7 @@ final class AppModel {
         await restoreSession()
     }
 
-    func signIn(username: String, password: String) async throws {
+    func signIn(username: String, password: String, rememberFace: Bool) async throws {
         let result = try await client.call("POST", "/api/auth/login", ["identifier": username, "password": password], as: LoginResponse.self)
         if result.mfaRequired == true, let token = result.challenge {
             phase = .mfa(MFAChallenge(token: token, recoveryAvailable: result.recoveryAvailable == true,
@@ -118,7 +118,13 @@ final class AppModel {
             return
         }
         try accept(result)
+        if rememberFace, phase == .ready, let api { try? await FaceUnlock.enable(api, password: password) }
     }
+
+    /// Signs in with Face ID, on a phone that turned it on.
+    func signInWithFace() async throws { try accept(try await FaceUnlock.signIn(client)) }
+    /// Someone who just signed out doesn't want Face ID to bring them straight back.
+    private(set) var signedOutByHand = false
 
     /// Signs in with a passkey alone, no username or password.
     func signInWithPasskey() async throws {
@@ -151,9 +157,9 @@ final class AppModel {
         if let token = UserDefaults.standard.string(forKey: pushTokenKey) {
             try? await api?.call("DELETE", "/api/me/push-devices/\(token)")
         }
-        if let api { await FaceUnlock.disable(api) }
         for activity in Activity<MeetingAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
         try? await api?.call("POST", "/api/auth/logout")
+        signedOutByHand = true
         endSession()
     }
 
@@ -449,6 +455,10 @@ final class AppModel {
         api.onReach = { [weak self, weak api] answer in
             Task { @MainActor in if let self, let api, self.api === api { await self.reached(answer) } }
         }
+        api.onConfirm = { [weak api] needs in
+            guard let api else { return }
+            try await Identity.confirm(needs, with: api)
+        }
         api.onSignedOut = { [weak self] in
             Task { @MainActor in if self?.phase == .ready { self?.endSession() } }
         }
@@ -476,6 +486,7 @@ final class AppModel {
 
     private func accept(user: User, nextStep: String?) throws {
         self.user = user
+        signedOutByHand = false
         if let step = nextStep ?? user.nextAuthStep, step != "NONE" {
             phase = .blocked("Finish setting up your account in Cluster on the web, then sign in here.")
         } else if let type = user.accountType, type != "employee" {

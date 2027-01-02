@@ -4,14 +4,31 @@ struct APIError: LocalizedError, Equatable {
     let status: Int
     let code: String?
     let message: String
+    /// What the server wants before it carries on, when it asks who you are.
+    var confirmation: Confirmation?
     var errorDescription: String? { message }
 
     static func decoding(_ status: Int, _ data: Data) -> APIError {
-        struct Body: Decodable { let error: String?; let code: String? }
+        struct Body: Decodable { let error: String?; let code: String?; let reauthenticationPurpose: String?; let reauthenticationReasonMode: String?; let pinAllowed: Bool?; let passwordAllowed: Bool?; let passkeyAvailable: Bool? }
         let body = try? JSONDecoder().decode(Body.self, from: data)
         let fallback = status == 0 ? "Couldn't reach the server." : HTTPURLResponse.localizedString(forStatusCode: status).capitalized
-        return APIError(status: status, code: body?.code, message: body?.error?.nonEmpty ?? fallback)
+        let needs = body?.code == "AUTH_REAUTH_REQUIRED" ? body?.reauthenticationPurpose.map {
+            Confirmation(purpose: $0, pinAllowed: body?.pinAllowed == true, passwordAllowed: body?.passwordAllowed == true,
+                         passkeyAvailable: body?.passkeyAvailable == true, reasonRequired: body?.reauthenticationReasonMode == "required")
+        } : nil
+        return APIError(status: status, code: body?.code, message: body?.error?.nonEmpty ?? fallback, confirmation: needs)
     }
+}
+
+/// How the server wants to know it's you, for one kind of action.
+struct Confirmation: Equatable, Sendable {
+    let purpose: String
+    let pinAllowed: Bool
+    let passwordAllowed: Bool
+    let passkeyAvailable: Bool
+    let reasonRequired: Bool
+    /// A PIN, a password or Face ID will do. Otherwise only a passkey does.
+    var typed: Bool { pinAllowed || passwordAllowed }
 }
 
 /// Talks to one Cluster server the way the web app does: a session cookie,
@@ -20,6 +37,8 @@ struct APIError: LocalizedError, Equatable {
 final class ClusterAPI: @unchecked Sendable {
     let baseURL: URL
     var onSignedOut: (@Sendable () -> Void)?
+    /// Asks who you are when the server wants to know. Returning lets what was asked for carry on.
+    var onConfirm: (@Sendable (Confirmation) async throws -> Void)?
     /// What's kept for working offline, while someone's signed in. Widgets keep nothing.
     var offline: OfflineStore?
     /// Called when the server stops answering, and when it's back.
@@ -36,10 +55,11 @@ final class ClusterAPI: @unchecked Sendable {
         "/api/auth/login", "/api/auth/mfa/challenge",
         "/api/auth/passkeys/login/start", "/api/auth/passkeys/login/verify",
         "/api/auth/mfa/passkeys/challenge",
+        "/api/auth/biometric/login/start", "/api/auth/biometric/login/verify",
     ]
     static let csrfExempt: Set<String> = signInRoutes
     /// Routes that start or end a session, so the cached CSRF token is dropped.
-    static let sessionChanging: Set<String> = signInRoutes.union(["/api/auth/logout"])
+    static let sessionChanging: Set<String> = signInRoutes.union(["/api/auth/logout", "/api/auth/reauth"])
 
     static let deviceID: String = {
         let key = "cluster.deviceId"
@@ -251,7 +271,13 @@ final class ClusterAPI: @unchecked Sendable {
         if Self.sessionChanging.contains(route) { setCSRF(nil) }
         guard (200..<300).contains(status) else {
             if status == 401 && !route.hasPrefix("/api/auth/") { setCSRF(nil); onSignedOut?() }
-            throw APIError.decoding(status, data)
+            let failure = APIError.decoding(status, data)
+            // It wants to know it's you: ask, then do what was asked. A read never brings that up by itself.
+            if let needs = failure.confirmation, let onConfirm, method != "GET", !retried, !route.hasPrefix("/api/auth/reauth") {
+                try await onConfirm(needs)
+                return try await deliver(method, path, body, raw: raw, headers: headers, timeout: timeout, retried: true)
+            }
+            throw failure
         }
         return data
     }

@@ -3,12 +3,16 @@ import UIKit
 import WidgetKit
 
 /// Clock in and out from Home. Clocking in starts a Live Activity with a
-/// running timer; the server asks for the user's PIN either way.
+/// running timer; Face ID or the PIN confirms it either way.
 struct TimeClockRow: View {
     @Environment(AppModel.self) private var model
     let active: TimeEntry?
     let reload: () async -> Void
-    @State private var action: TimeAction?
+    @State private var clockingIn = false
+    @State private var busy = false
+    @State private var error: String?
+
+    private var canConfirm: Bool { model.user?.pinConfigured != false || FaceUnlock.isOn(model.api) }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -22,111 +26,86 @@ struct TimeClockRow: View {
                     Text(active.card?.title ?? active.title ?? "Work session").font(.cHeadline).lineLimit(1)
                     Text(timerInterval: active.startedAt...Date.distantFuture, countsDown: false)
                         .font(.cSubhead.weight(.semibold)).monospacedDigit().foregroundStyle(Color.clusterAccent)
-                } else if model.user?.pinConfigured == false {
+                } else if !canConfirm {
                     Text("Time tracking").font(.cHeadline)
-                    Text("Set a PIN in Cluster on the web to clock in here.").font(.cCaption).foregroundStyle(.secondary)
+                    Text("Set a PIN in Me to clock in.").font(.cCaption).foregroundStyle(.secondary)
                 } else {
                     Text("Not clocked in").font(.cHeadline)
                     Text("Track time from your phone").font(.cCaption).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 8)
-            if active != nil || model.user?.pinConfigured != false {
-                Button(active == nil ? "Clock in" : "Clock out") { action = active == nil ? .clockIn : .clockOut }
+            if active != nil || canConfirm {
+                Button(active == nil ? "Clock in" : "Clock out", action: clock)
                     .font(.cSubhead.weight(.semibold))
                     .glassButton(prominent: active == nil)
+                    .disabled(busy)
             }
         }
         .padding(.vertical, 2)
-        .sheet(item: $action) { action in
-            TimeClockSheet(action: action, active: active, done: reload)
-                .presentationDetents([.medium, .large])
-        }
+        .sheet(isPresented: $clockingIn) { ClockInSheet(done: reload).presentationDetents([.medium, .large]) }
+        .alert("Couldn't clock out", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         // Siri, a control or a widget asked to clock in or out.
         .onChange(of: model.clockRequested, initial: true) { _, asked in
-            if asked { model.clockRequested = false; action = active == nil ? .clockIn : .clockOut }
+            if asked { model.clockRequested = false; clock() }
         }
         .onChange(of: model.clockChanged) { Task { await reload() } }
     }
+
+    private func clock() {
+        guard active != nil else { clockingIn = true; return }
+        busy = true
+        Task {
+            do {
+                let credential = try await Identity.credential(model.client, purpose: "clock_out", title: "Clock out")
+                try await model.client.call("POST", "/api/time/stop", ["pin": credential])
+                await LiveTimer.sync(nil)
+                WidgetCenter.shared.reloadAllTimelines()
+                await reload()
+            } catch {
+                if !Identity.wasCancelled(error) { self.error = error.localizedDescription }
+            }
+            busy = false
+        }
+    }
 }
 
-enum TimeAction: String, Identifiable {
-    case clockIn, clockOut
-    var id: String { rawValue }
-}
-
-private struct TimeClockSheet: View {
+private struct ClockInSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let action: TimeAction
-    let active: TimeEntry?
     let done: () async -> Void
 
     @State private var title = "Work session"
     @State private var projectId = ""
     @State private var projects: [Project] = []
-    @State private var pin = ""
     @State private var busy = false
     @State private var error: String?
-    @State private var usePin = true
-    @State private var rememberFace = FaceUnlock.available
-    @FocusState private var pinFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
-                if action == .clockIn {
-                    Section {
-                        TextField("What are you working on?", text: $title)
-                        Picker("Project", selection: $projectId) {
-                            Text("None").tag("")
-                            ForEach(projects) { Text($0.name).tag($0.id) }
-                        }
+                Section {
+                    TextField("What are you working on?", text: $title)
+                    Picker("Project", selection: $projectId) {
+                        Text("None").tag("")
+                        ForEach(projects) { Text($0.name).tag($0.id) }
                     }
-                } else if let active {
-                    Section {
-                        LabeledContent("Working on", value: active.card?.title ?? active.title ?? "Work session")
-                        LabeledContent("Time") {
-                            Text(timerInterval: active.startedAt...Date.distantFuture, countsDown: false).monospacedDigit()
-                        }
-                    }
-                }
-                if usePin {
-                    Section {
-                        SecureField("PIN", text: $pin)
-                            .keyboardType(.numberPad)
-                            .textContentType(.oneTimeCode)
-                            .focused($pinFocused)
-                        if FaceUnlock.available && !FaceUnlock.isOn(model.api) {
-                            Toggle("Use \(FaceUnlock.name) next time", isOn: $rememberFace)
-                        }
-                    } footer: {
-                        if let error { Text(error).foregroundStyle(.red) } else { Text("Your Cluster PIN confirms it's you.") }
-                    }
-                } else {
-                    Section {
-                        Button("Use PIN instead") { usePin = true; pinFocused = true }
-                    } footer: {
-                        if let error { Text(error).foregroundStyle(.red) } else { Text("\(FaceUnlock.name) confirms it's you.") }
-                    }
+                } footer: {
+                    if let error { Text(error).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle(action == .clockIn ? "Clock in" : "Clock out")
+            .navigationTitle("Clock in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else { Button(action == .clockIn ? "Start" : "Stop", action: submit).disabled(usePin && pin.isEmpty) }
+                    if busy { ProgressView() } else { Button("Start", action: submit) }
                 }
             }
             .task {
-                usePin = !FaceUnlock.isOn(model.api)
-                pinFocused = usePin
-                if action == .clockIn {
-                    projects = ((try? await model.client.get("/api/projects", as: [Project].self)) ?? [])
-                        .filter { $0.archived != true }
-                        .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
-                }
+                projects = ((try? await model.client.get("/api/projects", as: [Project].self)) ?? [])
+                    .filter { $0.archived != true }
+                    .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
             }
         }
     }
@@ -135,39 +114,18 @@ private struct TimeClockSheet: View {
         busy = true
         error = nil
         Task {
-            let typed = pin
             do {
-                let credential: String
-                if usePin {
-                    credential = typed
-                } else {
-                    do {
-                        credential = try await FaceUnlock.proof(model.client, purpose: action == .clockIn ? "clock_in" : "clock_out",
-                                                                reason: action == .clockIn ? "Clock in" : "Clock out")
-                    } catch FaceUnlock.Failure.cancelled {
-                        busy = false
-                        return
-                    }
-                }
-                if action == .clockIn {
-                    var body: [String: Any] = ["title": title.nonEmpty ?? "Work session", "pin": credential, "timezone": TimeZone.current.identifier]
-                    if !projectId.isEmpty { body["projectId"] = projectId }
-                    try await model.client.call("POST", "/api/time/start", body)
-                } else {
-                    try await model.client.call("POST", "/api/time/stop", ["pin": credential])
-                }
-                if usePin && rememberFace && FaceUnlock.available && !FaceUnlock.isOn(model.api) {
-                    try? await FaceUnlock.enable(model.client, pin: typed, deviceName: UIDevice.current.name)
-                }
+                let credential = try await Identity.credential(model.client, purpose: "clock_in", title: "Clock in")
+                var body: [String: Any] = ["title": title.nonEmpty ?? "Work session", "pin": credential, "timezone": TimeZone.current.identifier]
+                if !projectId.isEmpty { body["projectId"] = projectId }
+                try await model.client.call("POST", "/api/time/start", body)
                 let now = try? await model.client.get("/api/time/active", as: ActiveTime.self)
                 await LiveTimer.sync(now?.active)
                 WidgetCenter.shared.reloadAllTimelines()
                 await done()
                 dismiss()
             } catch {
-                self.error = error.localizedDescription
-                pin = ""
-                if !usePin { usePin = true; pinFocused = true }
+                if !Identity.wasCancelled(error) { self.error = error.localizedDescription }
             }
             busy = false
         }

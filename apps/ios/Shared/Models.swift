@@ -286,6 +286,7 @@ struct Project: Decodable, Identifiable, Hashable {
     let targetDate: Date?
     let archived: Bool?
     let boards: [BoardSummary]?
+    let channelId: String?
 }
 
 struct ProjectOverview: Decodable {
@@ -1111,6 +1112,10 @@ struct SearchResults: Decodable { let results: [SearchResult] }
 struct YouTubeChannel: Decodable, Identifiable, Hashable {
     let id: String
     let title: String
+    /// What the studio calls it.
+    let internalName: String?
+    let isMain: Bool?
+    var name: String { internalName?.nonEmpty ?? title }
     let handle: String?
     let thumbnailUrl: String?
     let subscriberCount: Int?

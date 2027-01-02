@@ -114,7 +114,6 @@ struct ServerView: View {
     @State private var error: String?
     @State private var note: String?
     @State private var confirmingRestart = false
-    @State private var pin = ""
     @State private var backingUp = false
     @State private var checking = false
     @State private var restarting = false
@@ -188,9 +187,8 @@ struct ServerView: View {
                 failedWork(snapshot.failed, reload)
             }
             .alert("Restart Cluster?", isPresented: $confirmingRestart) {
-                SecureField("Security PIN", text: $pin).keyboardType(.numberPad)
-                Button("Cancel", role: .cancel) { pin = "" }
-                Button("Restart", role: .destructive) { let entered = pin; pin = ""; Task { await restart(entered, reload) } }
+                Button("Cancel", role: .cancel) {}
+                Button("Restart", role: .destructive) { Task { await restart(reload) } }
             } message: { Text("\(overview.peopleOnline). It's back in about a minute.") }
             .confirmationDialog("Retry failed background work?", isPresented: $confirmingRetryAll, titleVisibility: .visible) {
                 Button("Retry up to 25") { Task { await post("/api/admin/operations/jobs/retry-failed", ["limit": 25], reload) } }
@@ -321,10 +319,15 @@ struct ServerView: View {
         await post("/api/admin/server-overview/check", [:], reload)
     }
 
-    private func restart(_ entered: String, _ reload: () async -> Void) async {
+    private func restart(_ reload: () async -> Void) async {
         error = nil; note = nil
-        do { try await model.client.call("POST", "/api/server-config/restart", ["securityPin": entered, "confirmation": "RESTART CLUSTER SERVER"]) }
-        catch { self.error = error.localizedDescription; return }
+        do {
+            let credential = try await Identity.credential(model.client, purpose: "apply_server_configuration", title: "Restart Cluster")
+            try await model.client.call("POST", "/api/server-config/restart", ["securityPin": credential, "confirmation": "RESTART CLUSTER SERVER"])
+        } catch {
+            if !Identity.wasCancelled(error) { self.error = error.localizedDescription }
+            return
+        }
         restarting = true
         defer { restarting = false }
         if await Self.waitForServer(model.client) { note = "Cluster restarted" } else { error = "Cluster isn't answering yet." }
@@ -382,7 +385,6 @@ struct ServerUpdateView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var asking = false
-    @State private var pin = ""
     @State private var working: String?
 
     private var release: String? { available?.release ?? (status?.state == "verified" ? status?.release : nil) }
@@ -422,9 +424,8 @@ struct ServerUpdateView: View {
         .task { await refresh(check: true) }
         .refreshable { await refresh(check: true) }
         .alert("Update to \(release ?? "the new version")?", isPresented: $asking) {
-            SecureField("Security PIN", text: $pin).keyboardType(.numberPad)
-            Button("Cancel", role: .cancel) { pin = "" }
-            Button("Update") { let entered = pin; pin = ""; Task { await update(entered) } }
+            Button("Cancel", role: .cancel) {}
+            Button("Update") { Task { await update() } }
         } message: { Text("Cluster backs up, installs and restarts. It's offline for a few minutes.") }
     }
 
@@ -457,14 +458,20 @@ struct ServerUpdateView: View {
     }
 
     /// Downloads if needed, then installs, then waits for the server to return.
-    private func update(_ entered: String) async {
+    private func update() async {
         let api = model.client
         error = nil
         defer { working = nil }
+        // A typed PIN covers both steps. Face ID answers for one at a time.
+        var credential = ""
+        func confirm() async throws {
+            if credential.isEmpty || credential.hasPrefix("bk1.") { credential = try await Identity.credential(api, purpose: "apply_server_configuration", title: "Update Cluster") }
+        }
         do {
             if status?.state != "verified" || available != nil {
+                try await confirm()
                 working = "Downloading"
-                try await api.call("POST", "/api/admin/server-updates/stage", ["securityPin": entered, "confirmation": "DOWNLOAD SIGNED SERVER UPDATE"])
+                try await api.call("POST", "/api/admin/server-updates/stage", ["securityPin": credential, "confirmation": "DOWNLOAD SIGNED SERVER UPDATE"])
                 for _ in 0..<400 {
                     try await Task.sleep(for: .seconds(3))
                     status = try await api.get("/api/admin/server-updates/status", as: ServerUpdate.self)
@@ -474,9 +481,10 @@ struct ServerUpdateView: View {
                 available = nil
                 if let blocker = status?.installBlocker { error = blocker; return }
             }
+            try await confirm()
             working = "Installing"
-            try await api.call("POST", "/api/admin/server-updates/install", ["securityPin": entered, "confirmation": "INSTALL SIGNED SERVER UPDATE"])
-        } catch is CancellationError { return } catch { self.error = error.localizedDescription; return }
+            try await api.call("POST", "/api/admin/server-updates/install", ["securityPin": credential, "confirmation": "INSTALL SIGNED SERVER UPDATE"])
+        } catch is CancellationError { return } catch { if !Identity.wasCancelled(error) { self.error = error.localizedDescription }; return }
         // Offline is part of it: keep asking until the server says how it went.
         for _ in 0..<600 {
             try? await Task.sleep(for: .seconds(3))

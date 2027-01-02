@@ -10,7 +10,7 @@ struct ChannelsView: View {
             List {
                 if overview.channels.isEmpty { EmptyNote(text: "No channels connected. Connect one in Cluster on the web.") }
                 ForEach(overview.channels) { channel in
-                    RouteLink(value: Route.channel(id: channel.id, title: channel.title)) { ChannelRow(channel: channel) }
+                    RouteLink(value: Route.channel(id: channel.id, title: channel.name)) { ChannelRow(channel: channel) }
                 }
             }
         }
@@ -26,8 +26,11 @@ private struct ChannelRow: View {
         HStack(spacing: 12) {
             Thumb(url: channel.thumbnailUrl, symbol: "play.rectangle.fill").frame(width: 44, height: 44).clipShape(Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text(channel.title).font(.cBody)
-                Text([channel.handle, channel.subscriberCount.map { "\(Metric.short($0)) subscribers" }].compactMap { $0 }.joined(separator: " · "))
+                HStack(spacing: 5) {
+                    Text(channel.name).font(.cBody)
+                    if channel.isMain == true { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Color.clusterAccent).accessibilityLabel("Main channel") }
+                }
+                Text([channel.internalName?.nonEmpty == nil ? channel.handle : channel.title, channel.subscriberCount.map { "\(Metric.short($0)) subscribers" }].compactMap { $0 }.joined(separator: " · "))
                     .font(.cCaption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

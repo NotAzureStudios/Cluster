@@ -141,6 +141,8 @@ struct SignInView: View {
     @State private var password = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var faceOn = false
+    @State private var rememberFace = true
     @FocusState private var passwordFocused: Bool
 
     var body: some View {
@@ -160,8 +162,19 @@ struct SignInView: View {
                     .submitLabel(.go)
                     .onSubmit(signIn)
             }
+            if FaceUnlock.available, !faceOn {
+                Toggle("Use \(FaceUnlock.name) next time", isOn: $rememberFace).font(.cFootnote).padding(.horizontal, 6)
+            }
             ErrorLine(error: error)
             PrimaryAction(title: "Sign in", busy: busy, enabled: username.nonEmpty != nil && !password.isEmpty, action: signIn)
+            if faceOn {
+                Button(action: useFace) {
+                    Label("Sign in with \(FaceUnlock.name)", systemImage: FaceUnlock.symbol).frame(maxWidth: .infinity, minHeight: 30)
+                }
+                .glassButton()
+                .controlSize(.large)
+                .disabled(busy)
+            }
             if Passkeys.supported(host: model.serverHost) {
                 Button { run { try await model.signInWithPasskey() } } label: {
                     Label("Sign in with a passkey", systemImage: "person.badge.key.fill").frame(maxWidth: .infinity, minHeight: 30)
@@ -174,11 +187,24 @@ struct SignInView: View {
             Button("Use a different server") { Task { await model.switchServer() } }
                 .font(.cFootnote)
         }
+        .onAppear {
+            faceOn = FaceUnlock.available && FaceUnlock.isOn(model.api)
+            if faceOn, !model.signedOutByHand { useFace() }
+        }
     }
 
     private func signIn() {
         guard !busy, let name = username.nonEmpty, !password.isEmpty else { return }
-        run { try await model.signIn(username: name, password: password) }
+        run { try await model.signIn(username: name, password: password, rememberFace: rememberFace && FaceUnlock.available) }
+    }
+
+    private func useFace() {
+        run {
+            do { try await model.signInWithFace() }
+            catch FaceUnlock.Failure.cancelled {}
+            catch FaceUnlock.Failure.usePIN { passwordFocused = true }
+            catch { faceOn = FaceUnlock.isOn(model.api); throw error }
+        }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

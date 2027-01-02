@@ -315,11 +315,8 @@ private struct TimeStepSheet: View {
     @State private var title = ""
     @State private var projectId = ""
     @State private var projects: [Project] = []
-    @State private var pin = ""
-    @State private var usePin = true
     @State private var busy = false
     @State private var error: String?
-    @FocusState private var pinFocused: Bool
 
     private static let breakTypes = [("unpaid", "Unpaid"), ("paid", "Paid"), ("meal", "Meal"), ("personal", "Personal")]
 
@@ -352,22 +349,7 @@ private struct TimeStepSheet: View {
                         Text("Ends the current shift entry and starts a new one now.")
                     }
                 }
-                if usePin {
-                    Section {
-                        SecureField("PIN", text: $pin)
-                            .keyboardType(.numberPad)
-                            .textContentType(.oneTimeCode)
-                            .focused($pinFocused)
-                    } footer: {
-                        if let error { Text(error).foregroundStyle(.red) } else { Text("Your Cluster PIN confirms it's you.") }
-                    }
-                } else {
-                    Section {
-                        Button("Use PIN instead") { usePin = true; pinFocused = true }
-                    } footer: {
-                        if let error { Text(error).foregroundStyle(.red) } else { Text("\(FaceUnlock.name) confirms it's you.") }
-                    }
-                }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
             }
             .navigationTitle(step.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -376,13 +358,11 @@ private struct TimeStepSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if busy { ProgressView() } else {
                         Button(step == .switchWork ? "Switch" : step == .startBreak ? "Start" : "End", action: submit)
-                            .disabled((usePin && pin.isEmpty) || (step == .switchWork && title.nonEmpty == nil))
+                            .disabled(step == .switchWork && title.nonEmpty == nil)
                     }
                 }
             }
             .task {
-                usePin = !FaceUnlock.isOn(model.api)
-                pinFocused = usePin
                 if step == .switchWork {
                     projects = ((try? await model.client.get("/api/projects", as: [Project].self)) ?? [])
                         .filter { $0.archived != true }
@@ -397,17 +377,7 @@ private struct TimeStepSheet: View {
         error = nil
         Task {
             do {
-                let credential: String
-                if usePin {
-                    credential = pin
-                } else {
-                    do {
-                        credential = try await FaceUnlock.proof(model.client, purpose: step.purpose, reason: step.title)
-                    } catch FaceUnlock.Failure.cancelled {
-                        busy = false
-                        return
-                    }
-                }
+                let credential = try await Identity.credential(model.client, purpose: step.purpose, title: step.title)
                 var body: [String: Any] = ["pin": credential]
                 switch step {
                 case .startBreak:
@@ -427,9 +397,7 @@ private struct TimeStepSheet: View {
                 await done()
                 dismiss()
             } catch {
-                self.error = error.localizedDescription
-                pin = ""
-                if !usePin { usePin = true; pinFocused = true }
+                if !Identity.wasCancelled(error) { self.error = error.localizedDescription }
             }
             busy = false
         }

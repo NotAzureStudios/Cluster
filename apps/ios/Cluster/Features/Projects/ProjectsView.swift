@@ -6,6 +6,8 @@ struct ProjectsView: View {
     @State private var path = SplitPath()
     @State private var creating = false
     @State private var version = 0
+    /// "all", "studio" for projects without a channel, or a channel.
+    @AppStorage("projects.place") private var place = "all"
 
     var body: some View {
         SplitStack(path: $path, nothing: "No project open", symbol: "folder") {
@@ -14,9 +16,11 @@ struct ProjectsView: View {
                 async let channels = try? model.client.get("/api/youtube/overview", as: ChannelOverview.self)
                 let projects = try await model.client.get("/api/projects", as: [Project].self).filter { $0.archived != true }
                 let overview = await channels
-                return (projects: projects, channels: overview?.channels.count)
+                return (projects: projects, channels: overview?.channels)
             }) { loaded, _ in
-                let projects = loaded.projects, channels = loaded.channels
+                let channels = loaded.channels
+                let here = chosen(among: channels ?? [])
+                let projects = loaded.projects.filter { belongs($0, to: here) }
                 let shown = query.nonEmpty.map { term in projects.filter { $0.name.localizedCaseInsensitiveContains(term) || ($0.clientName ?? "").localizedCaseInsensitiveContains(term) } } ?? projects
                 List {
                     if query.isEmpty {
@@ -28,6 +32,13 @@ struct ProjectsView: View {
                                 ShortcutTile(title: "Reviews", symbol: "arrow.triangle.pull", route: .codeReviews)
                                 ShortcutTile(title: "Trends", symbol: "chart.xyaxis.line", route: .trends)
                             }
+                        }
+                    }
+                    if let channels, !channels.isEmpty {
+                        Picker("Show", selection: Binding(get: { here }, set: { place = $0 })) {
+                            Text("Every project").tag("all")
+                            Text("Studio").tag("studio")
+                            ForEach(channels) { Text($0.name).tag($0.id) }
                         }
                     }
                     if shown.isEmpty { EmptyNote(text: query.isEmpty ? "No projects yet" : "No matches") }
@@ -51,6 +62,22 @@ struct ProjectsView: View {
                     path.open(.project(id: project.id, name: project.name))
                 }
             }
+        }
+    }
+}
+
+extension ProjectsView {
+    /// The place picked last, unless its channel has gone.
+    private func chosen(among channels: [YouTubeChannel]) -> String {
+        if channels.isEmpty { return "all" }
+        return place == "studio" || channels.contains(where: { $0.id == place }) ? place : "all"
+    }
+
+    private func belongs(_ project: Project, to place: String) -> Bool {
+        switch place {
+        case "all": true
+        case "studio": project.channelId == nil
+        default: project.channelId == place
         }
     }
 }

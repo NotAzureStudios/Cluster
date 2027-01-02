@@ -1,20 +1,22 @@
 import Foundation
 import LocalAuthentication
 import Security
+import UIKit
 
-/// Face ID in place of the security PIN. A P-256 key lives in the Secure
-/// Enclave and only signs after Face ID (it stops working if the enrolled
-/// faces change). Turning it on takes the PIN once; after that each action
-/// signs a single-use challenge the server binds to that action. One key per
-/// server.
+/// Face ID in place of the security PIN and of signing in. A P-256 key lives in
+/// the Secure Enclave and only signs after Face ID (it stops working if the
+/// enrolled faces change). Turning it on takes the PIN or password once; after
+/// that it signs a single-use challenge the server binds to one action, or to
+/// signing in. One key per server.
 enum FaceUnlock {
     enum Failure: LocalizedError {
-        case unavailable, notEnrolled, cancelled
+        case unavailable, notEnrolled, cancelled, usePIN
         var errorDescription: String? {
             switch self {
             case .unavailable: "\(FaceUnlock.name) isn't set up on this iPhone."
             case .notEnrolled: "Turn on \(FaceUnlock.name) in Me first."
             case .cancelled: "Cancelled."
+            case .usePIN: "Use your PIN."
             }
         }
     }
@@ -29,6 +31,8 @@ enum FaceUnlock {
         default: return "Face ID"
         }
     }
+
+    static var symbol: String { switch name { case "Touch ID": "touchid"; case "Optic ID": "opticid"; default: "faceid" } }
 
     static var available: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
 
@@ -57,8 +61,8 @@ enum FaceUnlock {
         UserDefaults.standard.removeObject(forKey: idKey(api))
     }
 
-    /// Creates the key and registers it with the server, confirmed by the PIN.
-    static func enable(_ api: ClusterAPI, pin: String, deviceName: String) async throws {
+    /// Creates the key and registers it with the server, confirmed by the PIN or the password.
+    static func enable(_ api: ClusterAPI, pin: String? = nil, password: String? = nil) async throws {
         guard available else { throw Failure.unavailable }
         deleteKey(api)
         var error: Unmanaged<CFError>?
@@ -75,9 +79,11 @@ enum FaceUnlock {
             deleteKey(api)
             throw error!.takeRetainedValue() as Error
         }
+        var body: [String: Any] = ["publicKey": raw.base64EncodedString(), "name": await UIDevice.current.name]
+        if let pin { body["pin"] = pin } else if let password { body["password"] = password }
         struct Enrolled: Decodable { struct Key: Decodable { let id: String }; let key: Key }
         do {
-            let enrolled = try await api.call("POST", "/api/me/biometric-keys", ["publicKey": raw.base64EncodedString(), "name": deviceName, "pin": pin], as: Enrolled.self)
+            let enrolled = try await api.call("POST", "/api/me/biometric-keys", body, as: Enrolled.self)
             UserDefaults.standard.set(enrolled.key.id, forKey: idKey(api))
         } catch {
             deleteKey(api)
@@ -100,23 +106,41 @@ enum FaceUnlock {
             deleteKey(api) // turned off on the web
             throw Failure.notEnrolled
         }
+        let signature = try await sign(api, issued.message, reason: reason, fallback: "Use PIN")
+        return "bk1.\(issued.challenge).\(signature)"
+    }
+
+    /// Signs in with Face ID alone. A key the server no longer takes is forgotten, so the password is next.
+    static func signIn(_ api: ClusterAPI) async throws -> LoginResponse {
+        guard let id = UserDefaults.standard.string(forKey: idKey(api)) else { throw Failure.notEnrolled }
+        struct Challenge: Decodable { let challenge: String; let message: String }
+        let issued = try await api.call("POST", "/api/auth/biometric/login/start", ["keyId": id], as: Challenge.self)
+        let signature = try await sign(api, issued.message, reason: "Sign in", fallback: "Use password")
+        do { return try await api.call("POST", "/api/auth/biometric/login/verify", ["challenge": issued.challenge, "signature": signature], as: LoginResponse.self) }
+        catch let failure as APIError where failure.status == 401 {
+            deleteKey(api)
+            throw failure
+        }
+    }
+
+    private static func sign(_ api: ClusterAPI, _ text: String, reason: String, fallback: String) async throws -> String {
         let context = LAContext()
         context.localizedReason = reason
-        context.localizedFallbackTitle = "Use PIN"
+        context.localizedFallbackTitle = fallback
         guard let key = privateKey(api, context: context) else { deleteKey(api); throw Failure.notEnrolled }
-        let message = Data(issued.message.utf8)
+        let message = Data(text.utf8)
         // Signing blocks while Face ID is up, so keep it off the main thread.
         let signature: Data = try await Task.detached {
             var error: Unmanaged<CFError>?
             guard let signed = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, message as CFData, &error) as Data? else {
                 let failure = error!.takeRetainedValue()
                 let code = CFErrorGetCode(failure)
-                if code == Int(errSecUserCanceled) || code == LAError.userCancel.rawValue || code == LAError.userFallback.rawValue || code == LAError.appCancel.rawValue { throw Failure.cancelled }
+                if code == Int(errSecUserCanceled) || code == LAError.userCancel.rawValue || code == LAError.appCancel.rawValue || code == LAError.systemCancel.rawValue { throw Failure.cancelled }
+                if code == LAError.userFallback.rawValue { throw Failure.usePIN }
                 throw failure as Error
             }
             return signed
         }.value
-        let encoded = signature.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        return "bk1.\(issued.challenge).\(encoded)"
+        return signature.base64URL
     }
 }
