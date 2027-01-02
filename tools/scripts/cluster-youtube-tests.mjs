@@ -110,13 +110,13 @@ assert.match(readFileSync(new URL("../../apps/server/src/domains/auth/security-s
 assert.match(sync, /updateMany\(\{ where: \{ id: channel\.id, status: \{ not: "reauth" \} \}[\s\S]*?if \(changed\.count\) await notifyReconnectNeeded/);
 assert.match(sync, /role: \{ in: \["owner", "admin"\] \}[\s\S]*?channel\.connectedById/);
 assert.match(routes, /clearReconnectNotices\(prisma, channel\.id\)/);
-assert.match(routes, /#channels`/);
+assert.match(routes, /#projects`/);
 // Disconnecting the studio's channel is an admin action: in Admin, and enforced by the server.
 {
   const routes = readFileSync(new URL("../../apps/server/src/domains/youtube/youtube-routes.ts", import.meta.url), "utf8");
   const remove = routes.slice(routes.indexOf('app.delete("/api/youtube/channels/:id"'), routes.indexOf("app.delete(\"/api/youtube/channels/:id\"") + 600);
   assert.match(remove, /if \(!user\.isAdmin\) return reply\.code\(403\)/);
-  const page = readFileSync(new URL("../../packages/renderer/src/features/youtube/YouTubeWorkspacePage.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../packages/renderer/src/features/youtube/ChannelPlace.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page, /Disconnect/);
   const admin = readFileSync(new URL("../../packages/renderer/src/features/youtube/YouTubeConnectionAdmin.tsx", import.meta.url), "utf8");
   assert.match(admin, /overview\.canDisconnect \? <ClusterButton[^>]*onClick=\{\(\) => void disconnect\(channel\)\}>Disconnect<\/ClusterButton>/);

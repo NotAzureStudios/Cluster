@@ -109,6 +109,11 @@ export async function replyToComment(fetcher: Fetcher, token: string, parentId: 
   return parseReply(await googleJson(fetcher, `${DATA}/comments?part=snippet`, send(token, "POST", { snippet: { parentId, textOriginal: text } })), ownChannel);
 }
 
+/** A comment of the channel's own under a video. Apps can't pin it. */
+export async function leaveComment(fetcher: Fetcher, token: string, channelId: string, videoId: string, text: string) {
+  await googleJson(fetcher, `${DATA}/commentThreads?part=snippet`, send(token, "POST", { snippet: { channelId, videoId, topLevelComment: { snippet: { textOriginal: text } } } }));
+}
+
 /** Hide (rejected) or show again (published). Hiding a comment hides its replies too. */
 export async function moderateComment(fetcher: Fetcher, token: string, commentId: string, status: "rejected" | "published", ban = false) {
   const params = new URLSearchParams({ id: commentId, moderationStatus: status, ...(ban && status === "rejected" ? { banAuthor: "true" } : {}) });
@@ -124,13 +129,8 @@ export async function deleteComment(fetcher: Fetcher, token: string, commentId: 
 
 export type PlaylistInfo = { id: string; title: string; privacyStatus: string; count: number };
 
-export async function myPlaylists(fetcher: Fetcher, token: string): Promise<PlaylistInfo[]> {
-  const body = await googleJson(fetcher, `${DATA}/playlists?part=snippet,status,contentDetails&mine=true&maxResults=50`, bearer(token));
-  return (body.items || []).map((item: any) => ({ id: String(item.id), title: String(item.snippet?.title || ""), privacyStatus: String(item.status?.privacyStatus || ""), count: count(item.contentDetails?.itemCount) }));
-}
-
-export async function createPlaylist(fetcher: Fetcher, token: string, title: string, privacyStatus: string): Promise<PlaylistInfo> {
-  const item = await googleJson(fetcher, `${DATA}/playlists?part=snippet,status`, send(token, "POST", { snippet: { title }, status: { privacyStatus } }));
+export async function createPlaylist(fetcher: Fetcher, token: string, title: string, privacyStatus: string, description = ""): Promise<PlaylistInfo> {
+  const item = await googleJson(fetcher, `${DATA}/playlists?part=snippet,status`, send(token, "POST", { snippet: { title, description }, status: { privacyStatus } }));
   return { id: String(item.id), title, privacyStatus, count: 0 };
 }
 
@@ -148,6 +148,19 @@ export async function removePlaylistEntry(fetcher: Fetcher, token: string, entry
   await googleJson(fetcher, `${DATA}/playlistItems?id=${encodeURIComponent(entryId)}`, send(token, "DELETE"));
 }
 
+export type PlaylistPatch = { title?: string; description?: string; privacyStatus?: string };
+/** YouTube clears what's left out, so the current text goes along. */
+export async function updatePlaylist(fetcher: Fetcher, token: string, current: { id: string; title: string; description: string; privacyStatus: string }, patch: PlaylistPatch) {
+  const next = { ...current, ...patch };
+  await googleJson(fetcher, `${DATA}/playlists?part=snippet,status`, send(token, "PUT", { id: current.id, snippet: { title: next.title, description: next.description }, status: { privacyStatus: next.privacyStatus } }));
+  return next;
+}
+export async function deletePlaylist(fetcher: Fetcher, token: string, playlistId: string) { await googleJson(fetcher, `${DATA}/playlists?id=${encodeURIComponent(playlistId)}`, send(token, "DELETE")); }
+/** Works on playlists sorted by hand; others keep their own order. */
+export async function movePlaylistEntry(fetcher: Fetcher, token: string, entry: { id: string; playlistId: string; videoId: string }, position: number) {
+  await googleJson(fetcher, `${DATA}/playlistItems?part=snippet`, send(token, "PUT", { id: entry.id, snippet: { playlistId: entry.playlistId, resourceId: { kind: "youtube#video", videoId: entry.videoId }, position } }));
+}
+
 /* ---- Captions ----------------------------------------------------------- */
 
 export type CaptionInfo = { id: string; language: string; name: string; automatic: boolean; draft: boolean };
@@ -156,6 +169,23 @@ export async function captionTracks(fetcher: Fetcher, token: string, videoId: st
   const body = await googleJson(fetcher, `${DATA}/captions?${new URLSearchParams({ part: "snippet", videoId })}`, bearer(token));
   return (body.items || []).map((item: any) => ({ id: String(item.id), language: String(item.snippet?.language || ""), name: String(item.snippet?.name || ""),
     automatic: String(item.snippet?.trackKind).toLowerCase() === "asr", draft: item.snippet?.isDraft === true }));
+}
+
+/** A caption file as YouTube has it: each line with when it's said. Costs 200 units. */
+export async function captionLines(fetcher: Fetcher, token: string, captionId: string): Promise<Array<{ at: number; text: string }>> {
+  const response = await fetcher(`${DATA}/captions/${encodeURIComponent(captionId)}?tfmt=srt`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) await googleJson(async () => response, DATA);
+  return parseCaptionLines(await response.text());
+}
+export function parseCaptionLines(text: string) {
+  const lines: Array<{ at: number; text: string }> = [];
+  for (const block of text.replace(/\r/g, "").split(/\n{2,}/)) {
+    const time = /(\d{1,2}):(\d{2}):(\d{2})[.,](\d{3})\s*-->/.exec(block);
+    if (!time) continue;
+    const said = block.slice(block.indexOf("\n", time.index) + 1).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (said) lines.push({ at: Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) + Number(time[4]) / 1000, text: said });
+  }
+  return lines;
 }
 
 export async function addCaptions(fetcher: Fetcher, token: string, input: { videoId: string; language: string; name: string; text: string }) {

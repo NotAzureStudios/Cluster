@@ -1,3 +1,4 @@
+import { nextEpisode } from "./project-series.js";
 import { applyCrewAccess, syncProjectTeam } from "./project-membership.js";
 import { userIdsInDepartment } from "../workforce/user-departments.js";
 import { z } from "zod";
@@ -58,6 +59,11 @@ export const projectProvisioningRequestSchema = z.object({
   sourceRequireBuild: z.boolean().default(false),
   provisioningKey: z.string().trim().min(8).max(160),
   seriesId: z.string().trim().min(1).max(200).optional().nullable(),
+  episode: z.number().int().min(0).max(99_999).optional().nullable(),
+  channelId: z.string().trim().min(1).max(200).optional().nullable(),
+  aboutProjectId: z.string().trim().min(1).max(200).optional().nullable(),
+  // When its video goes out.
+  plannedAt: z.coerce.date().optional().nullable(),
   // "Copy setup from" another project. The route fills the copied* fields
   // from the source project; client values for them are discarded.
   copyFromProjectId: z.string().trim().min(1).max(200).optional().nullable(),
@@ -178,6 +184,10 @@ export function registerProjectProvisioningJobHandlers(input: { worker: DurableJ
           pinnedLinks: JSON.stringify(request.copiedPinnedLinks || []),
           setup: request.copiedSetup || "{}",
           seriesId: request.seriesId || null,
+          episode: request.episode ?? (request.seriesId ? await nextEpisode(input.prisma, request.seriesId) : null),
+          channelId: request.channelId || null,
+          aboutProjectId: request.aboutProjectId || null,
+          ...(request.channelId && request.plannedAt ? { channelPlan: { create: { plannedAt: request.plannedAt } } } : {}),
           projectType,
           productionProfile: profile.id,
           blueprintKey: request.blueprintKey || null,

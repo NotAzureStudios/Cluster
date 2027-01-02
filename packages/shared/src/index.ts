@@ -233,3 +233,4 @@ export * from "./grid-document.js";
 export * from "./grid-edits.js";
 export * from "./note-suggestions.js";
 export * from "./deck-contracts.js";
+export * from "./channel-contracts.js";

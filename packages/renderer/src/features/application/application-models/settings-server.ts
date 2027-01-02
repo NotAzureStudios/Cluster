@@ -2,7 +2,7 @@ import type { ToolPermissions } from "../../../core/permissions";
 import type { User } from "./identity";
 import type { AppTheme, ProjectStatus } from "./project-settings";
 import type { Priority } from "./projects";
-import type { ClockFormat, ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition, NotificationGroup, NotificationGroupDelivery, NotificationLayout, WeekStartPreference } from "@cluster/shared";
+import type { ClockFormat, ClusterDailyReport, ClusterPermissionBundle, ClusterCreateMode, ClusterProfileFieldDefinition, ClusterProjectTypeDefinition, NotificationGroup, NotificationGroupDelivery, NotificationLayout, WeekStartPreference } from "@cluster/shared";
 
 export type SetupStatus = {
   ok: boolean;
@@ -127,6 +127,7 @@ export type Settings = {
   userDigestCadence?: "off" | "daily" | "weekly";
   userDigestTime?: string;
   userDigestWeekday?: number;
+  userDailyReport?: ClusterDailyReport;
   userUiSoundsEnabled?: boolean;
   userUiSoundVolume?: number;
   userNotificationSoundsEnabled?: boolean;

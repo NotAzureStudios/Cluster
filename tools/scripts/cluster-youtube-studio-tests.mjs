@@ -189,9 +189,9 @@ await check("the timeline ends with the upload's own steps", () => {
 await check("every change on YouTube needs Channels manage and a grant that allows it", () => {
   const routes = read("apps/server/src/domains/youtube/youtube-studio-routes.ts");
   const changes = [...routes.matchAll(/app\.(post|put|patch|delete)\("([^"]+)"[\s\S]{0,140}?tool\(request, reply, "(\w+)"\)/g)];
-  assert.equal(changes.length, 11);
+  assert.equal(changes.length, 10);
   for (const [, , route, level] of changes) assert.equal(level, "manage", route);
-  assert.match(routes, /if \(writes && !channel\.canWrite\)/);
+  assert.match(read("apps/server/src/domains/youtube/youtube-caller.ts"), /if \(writes && !channel\.canWrite\)/);
   assert.match(read("apps/server/src/domains/youtube/youtube-routes.ts"), /canWrite: grant\.canWrite/);
   assert.match(read("apps/server/src/app/cluster-server.ts"), /action: "manage", resource: \{ kind: "tool", tool: "youtube" \}/);
 });

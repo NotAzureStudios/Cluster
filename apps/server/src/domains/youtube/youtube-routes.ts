@@ -16,7 +16,11 @@ const STATE_PREFIX = "_internal.youtube.oauthState.";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const idParam = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
 const videoParam = z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/) });
-const commentQuery = z.object({ view: z.enum(["new", "questions", "requests", "done"]).default("new"), video: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/).optional() });
+const commentQuery = z.object({
+  view: z.enum(["new", "questions", "requests", "done", "all", "hidden"]).default("new"), video: z.string().regex(/^[A-Za-z0-9_-]{6,20}$/).optional(), q: z.string().trim().max(100).default(""), author: z.string().trim().max(128).optional(),
+  sort: z.enum(["newest", "oldest", "liked", "replies"]).default("newest"), replied: z.enum(["any", "no"]).default("any"), days: z.coerce.number().int().min(0).max(3650).default(0), skip: z.coerce.number().int().min(0).max(5000).default(0),
+});
+const COMMENT_ORDER = { newest: [{ publishedAt: "desc" }], oldest: [{ publishedAt: "asc" }], liked: [{ likeCount: "desc" }, { publishedAt: "desc" }], replies: [{ replyCount: "desc" }, { publishedAt: "desc" }] } as const;
 const parseTags = (value: unknown): string[] => { try { const tags = JSON.parse(String(value || "[]")); return Array.isArray(tags) ? tags.map(String) : []; } catch { return []; } };
 const rangeQuery = z.object({ days: z.coerce.number().int().refine((value) => (INSIGHT_RANGES as readonly number[]).includes(value)).default(28) });
 
@@ -39,7 +43,7 @@ export function bucketSeries(rows: SeriesRow[], span: number): Array<SeriesRow &
 
 function serializeChannel(channel: any) {
   return {
-    id: channel.id, channelId: channel.channelId, title: channel.title, handle: channel.handle, thumbnailUrl: channel.thumbnailUrl,
+    id: channel.id, channelId: channel.channelId, title: channel.title, name: channel.internalName || channel.title, internalName: channel.internalName, isMain: channel.isMain, handle: channel.handle, thumbnailUrl: channel.thumbnailUrl,
     subscriberCount: channel.subscriberCount, videoCount: channel.videoCount, viewCount: channel.viewCount == null ? null : Number(channel.viewCount),
     status: channel.status, lastError: channel.lastError, lastSyncedAt: channel.lastSyncedAt, canWrite: Boolean(channel.canWrite),
   };
@@ -77,15 +81,28 @@ export function registerYouTubeRoutes(deps: Deps) {
   const tool = (request: any, reply: any, level: "view" | "edit" | "manage") => authorization.requireTool(request, reply, "youtube", level);
   const canManage = (user: any) => Boolean(user.isAdmin) || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "manage"));
 
+  /** A channel in a few numbers, from what's already here. */
+  async function atAGlance(channelId: string) {
+    const [days, questions, latest, next, working] = await Promise.all([
+      prisma.youTubeChannelDay.findMany({ where: { channelId }, orderBy: { day: "desc" }, take: 56, select: { day: true, views: true, subscribersGained: true, subscribersLost: true } }),
+      prisma.youTubeComment.count({ where: { channelId, hiddenAt: null, status: "new", flags: { contains: "question" } } }),
+      prisma.youTubeVideo.findFirst({ where: { channelId, privacyStatus: "public", publishedAt: { lte: new Date() } }, orderBy: { publishedAt: "desc" }, select: { videoId: true, title: true, thumbnailUrl: true, publishedAt: true, views: true } }),
+      prisma.youTubeVideo.findFirst({ where: { channelId, publishAt: { gt: new Date() } }, orderBy: { publishAt: "asc" }, select: { title: true, publishAt: true } }),
+      prisma.project.count({ where: { channelId, archived: false, status: { notIn: ["completed", "cancelled", "paused"] } } }),
+    ]);
+    const last = days.slice(0, 28), sum = (rows: any[]) => rows.reduce((total, row) => total + row.views, 0);
+    return { views: sum(last), before: days.length === 56 ? sum(days.slice(28)) : null, subscribers: last.reduce((total: number, row: any) => total + row.subscribersGained - row.subscribersLost, 0), daily: last.map((row: any) => row.views).reverse(), questions, working, latest: latest ? { ...latest, views: Number(latest.views) } : null, next };
+  }
+
   app.get("/api/youtube/overview", async (request: any, reply: any) => {
     const user = await tool(request, reply, "view"); if (!user) return;
     reply.header("Cache-Control", "no-store");
     const manager = canManage(user);
     const config = await describeYouTubeConfig(prisma);
-    const channels = await prisma.youTubeChannel.findMany({ orderBy: { createdAt: "asc" } });
+    const channels = await prisma.youTubeChannel.findMany({ orderBy: [{ isMain: "desc" }, { createdAt: "asc" }] });
     const editor = manager || Boolean(authorization.hasToolPermission(user, user.workspaceRole, "youtube", "edit"));
     return { ok: true, configured: config.configured, canManage: manager, canEdit: editor, canDisconnect: Boolean(user.isAdmin),
-      setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri, googleProject: googleProjectNumber(config.clientId) } : null, channels: channels.map(serializeChannel) };
+      setup: manager ? { clientId: config.clientId, redirectUri: config.redirectUri, googleProject: googleProjectNumber(config.clientId) } : null, channels: await Promise.all(channels.map(async (channel: any) => ({ ...serializeChannel(channel), numbers: await atAGlance(channel.id) }))) };
   });
 
   app.put("/api/youtube/config", async (request: any, reply: any) => {
@@ -111,7 +128,7 @@ export function registerYouTubeRoutes(deps: Deps) {
   });
 
   app.get("/api/youtube/oauth/callback", async (request: any, reply: any) => {
-    const done = (result: string) => reply.redirect(`${webOrigin}/?${result}#channels`);
+    const done = (result: string) => reply.redirect(`${webOrigin}/?${result}#projects`);
     const query = z.object({ code: z.string().max(2000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }).parse(request.query || {});
     if (query.error) return done(`youtube_error=${encodeURIComponent(query.error === "access_denied" ? "Access was not granted." : query.error)}`);
     if (!query.code || !query.state || !/^[A-Za-z0-9_-]{20,64}$/.test(query.state)) return done("youtube_error=Missing+sign-in+details.");
@@ -129,7 +146,7 @@ export function registerYouTubeRoutes(deps: Deps) {
       const info = await myChannel(fetcher, grant.accessToken);
       const encryptedRefreshToken = encryptSecuritySecret(channelTokenPurpose(info.channelId), grant.refreshToken);
       const data = { title: info.title, handle: info.handle, thumbnailUrl: info.thumbnailUrl, subscriberCount: info.subscriberCount, videoCount: info.videoCount, viewCount: BigInt(info.viewCount), uploadsPlaylistId: info.uploadsPlaylistId, encryptedRefreshToken, canWrite: grant.canWrite, status: "active", lastError: null, connectedById: user.id };
-      const channel = await prisma.youTubeChannel.upsert({ where: { channelId: info.channelId }, create: { channelId: info.channelId, ...data }, update: data });
+      const channel = await prisma.youTubeChannel.upsert({ where: { channelId: info.channelId }, create: { channelId: info.channelId, ...data, isMain: !(await prisma.youTubeChannel.count({ where: { isMain: true } })) }, update: data });
       await clearReconnectNotices(prisma, channel.id).catch(() => undefined);
       // First sync in the background so the redirect is immediate.
       void syncYouTubeChannel(prisma, channel, { fetcher, config }).catch(() => undefined);
@@ -149,6 +166,9 @@ export function registerYouTubeRoutes(deps: Deps) {
     if (!channel) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
     try { await revokeToken(fetcher, decryptSecuritySecret(channelTokenPurpose(channel.channelId), channel.encryptedRefreshToken)); } catch {}
     await prisma.youTubeChannel.delete({ where: { id } });
+    // There's always a main one while any is connected.
+    const next = channel.isMain ? await prisma.youTubeChannel.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } }) : null;
+    if (next) await prisma.youTubeChannel.update({ where: { id: next.id }, data: { isMain: true } });
     return { ok: true };
   });
 
@@ -215,23 +235,26 @@ export function registerYouTubeRoutes(deps: Deps) {
   app.get("/api/youtube/channels/:id/comments", async (request: any, reply: any) => {
     if (!(await tool(request, reply, "view"))) return;
     const { id } = idParam.parse(request.params);
-    const { view, video } = commentQuery.parse(request.query || {});
-    const scope = { channelId: id, hiddenAt: null, ...(video ? { videoId: video } : {}) };
+    const { view, video, q, author, sort, replied, days, skip } = commentQuery.parse(request.query || {});
+    // Every word has to be in the comment or the name, in any order.
+    const scope = { channelId: id, hiddenAt: view === "hidden" ? { not: null } : null, ...(video ? { videoId: video } : {}), ...(author ? { authorChannelId: author } : {}), ...(replied === "no" ? { replyCount: 0 } : {}), ...(days ? { publishedAt: { gte: new Date(Date.now() - days * 86_400_000) } } : {}),
+      ...(q ? { AND: q.split(/\s+/).map((word) => ({ OR: [{ text: { contains: word, mode: "insensitive" } }, { authorName: { contains: word, mode: "insensitive" } }] })) } : {}) };
     const open = { ...scope, status: "new" };
-    const where = view === "done" ? { ...scope, status: "done" } : view === "questions" ? { ...open, flags: { contains: "question" } } : view === "requests" ? { ...open, flags: { contains: "request" } } : open;
+    const where = view === "done" ? { ...scope, status: "done" } : view === "questions" ? { ...open, flags: { contains: "question" } } : view === "requests" ? { ...open, flags: { contains: "request" } } : view === "all" || view === "hidden" ? scope : open;
     const [comments, fresh, questions, requests, done, recent] = await Promise.all([
-      prisma.youTubeComment.findMany({ where, orderBy: { publishedAt: "desc" }, take: 100 }),
+      prisma.youTubeComment.findMany({ where, orderBy: COMMENT_ORDER[sort], skip, take: 101 }),
       prisma.youTubeComment.count({ where: open }),
       prisma.youTubeComment.count({ where: { ...open, flags: { contains: "question" } } }),
       prisma.youTubeComment.count({ where: { ...open, flags: { contains: "request" } } }),
       prisma.youTubeComment.count({ where: { ...scope, status: "done" } }),
       prisma.youTubeComment.findMany({ where: { ...scope, publishedAt: { gte: new Date(Date.now() - 28 * 86_400_000) } }, select: { text: true, authorChannelId: true, authorName: true }, take: 1000 }),
     ]);
+    const more = comments.length > 100; comments.splice(100);
     const titles = new Map<string, string>((await prisma.youTubeVideo.findMany({ where: { videoId: { in: [...new Set(comments.map((comment: any) => comment.videoId))] } }, select: { videoId: true, title: true } })).map((row: any) => [row.videoId, row.title]));
     const cardIds = comments.map((comment: any) => comment.cardId).filter(Boolean);
     const cards = new Map<string, any>(cardIds.length ? (await prisma.card.findMany({ where: { id: { in: cardIds } }, select: { id: true, title: true, list: { select: { board: { select: { id: true, projectId: true } } } } } })).map((card: any) => [card.id, card]) : []);
     reply.header("Cache-Control", "no-store");
-    return { ok: true, counts: { new: fresh, questions, requests, done }, phrases: repeatedPhrases(recent),
+    return { ok: true, counts: { new: fresh, questions, requests, done }, more, phrases: repeatedPhrases(recent),
       comments: comments.map((comment: any) => {
         const card = comment.cardId ? cards.get(comment.cardId) : null;
         return { ...comment, flags: comment.flags ? comment.flags.split(",") : [], videoTitle: titles.get(comment.videoId) || null,

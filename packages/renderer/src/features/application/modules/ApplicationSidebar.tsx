@@ -124,9 +124,11 @@ export function Sidebar({ status, screen, currentRoute, setScreen, user, setting
           {canOpenScreen(user, "chat") && <SidebarNavItem icon="comment" label={screenLabel("chat")} hash="#chat" active={screen === "chat"} badge={chatUnread || undefined} onClick={() => navigate("chat")} />}
           {/* Contacts are a tab in People; someone who only has Contacts goes straight there. */}
           {peopleScreen && <SidebarNavItem icon="users" label={screenLabel("people")} hash={`#${peopleScreen}`} active={screen === "people" || screen === "contacts"} onClick={() => navigate(peopleScreen)} />}
-          {canSeeProjects && <SidebarNavItem icon="project" label="Projects" hash="#projects" active={screen === "projects" || screen === "project"}
+          {canSeeProjects && <SidebarNavItem icon="project" label="Projects" hash="#projects" active={screen === "projects" || screen === "project" || screen === "channels"}
             badge={visibleProjects.length || undefined} onPointerEnter={() => prefetch("projects")} onFocus={() => prefetch("projects")}
             onClick={() => navigate("projects")} />}
+          {/* Channels are in Projects; someone who only has Channels goes straight to them. */}
+          {!canSeeProjects && canOpenScreen(user, "channels") && <SidebarNavItem icon="video" label={screenLabel("channels")} hash="#channels" active={screen === "channels"} onClick={() => navigate("channels")} />}
         </SidebarSection>
 
         {sidebarSections.map((section) => {

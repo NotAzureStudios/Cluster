@@ -77,6 +77,7 @@ export function createServerJobRuntime(input: {
   youtubeManagers?: () => Promise<string[]>;
   /** The stored file behind a Library video being sent to YouTube. */
   youtubeUploadFile?: (libraryItemId: string) => Promise<{ path: string; mimeType: string } | null>;
+  youtubeThumbnail?: (libraryItemId: string) => Promise<Buffer | null>;
 }) {
   // Diagnostics are not a control plane. A throwing or asynchronously rejecting
   // log sink must not turn a failed claim into a permanently stopped scheduler,
@@ -337,8 +338,12 @@ export function createServerJobRuntime(input: {
     .register("youtube.upload", async ({ job, payload, updateProgress, signal }) => {
       const { runYouTubeUpload } = await import("../domains/youtube/youtube-upload.js");
       return runYouTubeUpload(input.prisma, String((payload as { uploadId?: string })?.uploadId || ""), {
-        resolveFile: async (itemId) => input.youtubeUploadFile?.(itemId) ?? null, lastAttempt: job.attempts >= job.maxAttempts, signal, onProgress: updateProgress,
+        resolveFile: async (itemId) => input.youtubeUploadFile?.(itemId) ?? null, thumbnailImage: input.youtubeThumbnail, lastAttempt: job.attempts >= job.maxAttempts, signal, onProgress: updateProgress,
       });
+    })
+    .register("youtube.edit", async ({ payload, updateProgress, signal }) => {
+      const { runBulkEdit } = await import("../domains/youtube/youtube-bulk.js");
+      return runBulkEdit(input.prisma, String((payload as { editId?: string })?.editId || ""), { signal, onProgress: updateProgress });
     })
     .register("studio.form-deadline-reminders", async ({ updateProgress, cancellationRequested }) => {
       if (await cancellationRequested()) return { cancelled: true };

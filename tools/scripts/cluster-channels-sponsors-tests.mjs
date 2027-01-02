@@ -65,11 +65,11 @@ check("the portal shows a sponsor only their own deals, and drafts only once sen
 });
 
 check("screens are wired", () => {
-  const page = read("packages/renderer/src/features/youtube/YouTubeWorkspacePage.tsx");
-  assert.match(page, /shown === "sponsors" \? <SponsorsPanel/);
+  const page = read("packages/renderer/src/features/youtube/ChannelPlace.tsx");
+  assert.match(page, /tab === "sponsors" \? <SponsorsPanel/);
   assert.match(read("packages/renderer/src/features/youtube/YouTubeInsights.tsx"), /<VariantTests videoId=\{video\.videoId\} \/>/);
   assert.match(read("packages/renderer/src/features/youtube/YouTubeWorkTabs.tsx"), /<ProductionPlans channelId=\{channelId\} canEdit=\{canEdit\} \/>/);
-  assert.match(read("packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx"), /<ProjectYouTubeCard projectId=\{project\.id\} \/>/);
+  assert.match(read("packages/renderer/src/features/projects/ProjectOverviewDashboard.tsx"), /<ProjectYouTubeCard projectId=\{project\.id\}/);
   const portal = read("packages/renderer/src/features/portal/ClientPortal.tsx");
   assert.match(portal, /VIEWS\.filter\(\(\[id\]\) => id === "sponsorships" \? Boolean\(sponsorships\?\.length\)/, "only sponsor contacts see Sponsorships");
 });

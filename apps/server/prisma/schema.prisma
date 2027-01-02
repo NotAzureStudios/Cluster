@@ -989,6 +989,16 @@ model Project {
   stepsDone   String         @default("{}")
   seriesId    String?
   series      ProjectSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  /// Its number in the series.
+  episode     Int?
+  /// The YouTube channel it's for; none is the studio's own work.
+  channelId   String?
+  channel     YouTubeChannel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  /// The project it's about, like a devlog's game.
+  aboutProjectId String?
+  aboutProject   Project?  @relation("ProjectAbout", fields: [aboutProjectId], references: [id], onDelete: SetNull)
+  aboutIt        Project[] @relation("ProjectAbout")
+  aboutSeries    ProjectSeries[] @relation("SeriesAbout")
   /// The picture on the project's card; null picks one.
   coverItemId String?
   reviews       ProjectReview[]
@@ -1008,6 +1018,8 @@ model Project {
   @@index([departmentId, archived])
   @@index([isPublic, archived])
   @@index([seriesId])
+  @@index([channelId])
+  @@index([aboutProjectId])
 }
 
 model IntegrationConnection {
@@ -5542,6 +5554,11 @@ model YouTubeChannel {
   id                    String    @id @default(cuid())
   channelId             String    @unique
   title                 String
+  /// What the studio calls it. Never leaves Cluster.
+  internalName          String?
+  isMain                Boolean   @default(false)
+  /// What a new upload starts with, as JSON. A series can have its own.
+  template              String    @default("{}")
   handle                String?
   thumbnailUrl          String?
   subscriberCount       Int?
@@ -5562,7 +5579,13 @@ model YouTubeChannel {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  plans    ChannelVideoPlan[]
+  projects Project[]
+  series   ProjectSeries[]
+  playlists YouTubePlaylist[]
+  blocks   ChannelLinkBlock[]
+  ideas    ChannelIdea[]
+  keywords YouTubeKeyword[]
+  edits    YouTubeBulkEdit[]
   videos   YouTubeVideo[]
   comments YouTubeComment[]
   days     YouTubeChannelDay[]
@@ -5604,6 +5627,10 @@ model YouTubeVideo {
   publishAt            DateTime?
   madeForKids          Boolean?
   hasCaptions          Boolean?
+  /// A comment to leave as the channel once the video is public.
+  firstComment         String?
+  /// What's said and when, from its captions, as JSON; null until asked for.
+  captionsJson         String?
   projectId            String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
@@ -5758,18 +5785,18 @@ model BiometricKey {
 model ChannelVideoPlan {
   id        String    @id @default(cuid())
   projectId String    @unique
-  channelId String
   plannedAt DateTime?
   /// Upload checklist ticks: a JSON object of item key to true.
   checklist String    @default("{}")
+  /// Titles and thumbnails being tried out, as JSON.
+  options   String    @default("{}")
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
   project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
   clips   ChannelClip[]
 
-  @@index([channelId, plannedAt])
+  @@index([plannedAt])
 }
 
 /// A Short cut from a project's video: the range it comes from, and the Short once it's up.
@@ -5827,6 +5854,124 @@ model YouTubeUpload {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   finishedAt       DateTime?
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt])
+}
+
+model YouTubePlaylist {
+  /// YouTube's playlist ID.
+  id            String    @id
+  channelId     String
+  title         String
+  description   String    @default("")
+  privacyStatus String    @default("public")
+  thumbnailUrl  String?
+  itemCount     Int       @default(0)
+  publishedAt   DateTime?
+  syncedAt      DateTime  @default(now())
+
+  channel YouTubeChannel        @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  items   YouTubePlaylistItem[]
+
+  @@index([channelId])
+}
+
+model YouTubePlaylistItem {
+  /// YouTube's ID for the entry, not the video.
+  id           String  @id
+  playlistId   String
+  videoId      String
+  position     Int     @default(0)
+  title        String  @default("")
+  thumbnailUrl String?
+
+  playlist YouTubePlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@index([playlistId, position])
+  @@index([videoId])
+}
+
+/// A piece of description shared by many videos, like social links.
+model ChannelLinkBlock {
+  id        String   @id @default(cuid())
+  channelId String
+  name      String
+  text      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, name])
+}
+
+model ChannelIdea {
+  id          String   @id @default(cuid())
+  channelId   String
+  title       String
+  note        String   @default("")
+  /// manual, comment or keyword.
+  source      String   @default("manual")
+  sourceId    String?
+  /// The comment it came from, or the keyword.
+  sourceText  String?
+  sourceBy    String?
+  /// The project it became.
+  projectId   String?
+  archivedAt  DateTime?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, archivedAt, createdAt])
+}
+
+/// A search looked into. What YouTube answered is kept for 30 days at most.
+model YouTubeKeyword {
+  id          String    @id @default(cuid())
+  channelId   String
+  term        String
+  /// Looked up again every week.
+  tracked     Boolean   @default(false)
+  resultJson  String?
+  checkedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  channel YouTubeChannel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  ranks   YouTubeKeywordRank[]
+
+  @@unique([channelId, term])
+}
+
+/// Where the channel's best video came up; null when it wasn't in the results.
+model YouTubeKeywordRank {
+  keywordId String
+  day       String
+  rank      Int?
+
+  keyword YouTubeKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+
+  @@id([keywordId, day])
+}
+
+/// The same change on many videos, one at a time, and what was there before.
+model YouTubeBulkEdit {
+  id          String    @id @default(cuid())
+  channelId   String
+  label       String
+  /// JSON list of { videoId, title, patch, before, status, error }.
+  items       String
+  /// queued, running, done or stopped.
+  status      String    @default("queued")
+  undoOfId    String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
 
   channel YouTubeChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
 
@@ -5957,7 +6102,16 @@ model ProjectSeries {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  channelId   String?
+  /// The YouTube playlist its videos go in.
+  playlistId  String?
+  /// What a new upload in it starts with, as JSON.
+  template    String   @default("{}")
+  aboutProjectId String?
+
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel   YouTubeChannel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  aboutProject Project? @relation("SeriesAbout", fields: [aboutProjectId], references: [id], onDelete: SetNull)
   projects  Project[]
 
   @@unique([workspaceId, name])

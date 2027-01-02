@@ -5,7 +5,7 @@ import { applicationPageMenu } from "./page-menu";
 import type { ClusterWorkNavigationTarget } from "../workflow/work-navigation-types";
 
 import { openChatConversation } from "../chat/chat-navigation";
-import { openChannelVideo } from "../youtube/youtube-navigation";
+import { openChannel, openChannelVideo } from "../youtube/youtube-navigation";
 import { openContact } from "../contacts/contacts-navigation";
 import { clusterAccountPortal } from "@cluster/shared";
 import { writePreferenceStorage } from "../../core/preference-storage";
@@ -955,6 +955,7 @@ export default function App() {
       if (target.screen === "inventory" && target.inspectScope === "inventory-seat") { void setScreen("inventory", { section: "mine" }); return; }
       if (target.screen === "chat" && target.inspectScope === "chat-conversation" && target.inspectId) { openChatConversation(target.inspectId); void setScreen("chat"); return; }
       if (target.screen === "channels" && target.inspectScope === "youtube-video" && target.inspectId) { openChannelVideo(target.inspectId); void setScreen("channels"); return; }
+      if (target.screen === "channels" && target.inspectScope === "youtube-channel" && target.inspectId) { openChannel(target.inspectId); void setScreen("channels"); return; }
       if (target.screen === "contacts" && target.inspectScope === "contact" && target.inspectId) { openContact(target.inspectId); void setScreen("contacts"); return; }
 
       const url = new URL(window.location.href);
@@ -1580,8 +1581,9 @@ export default function App() {
             <ToolDisabledPage label="Tickets" />
           ))}
         {screen === "activity" && <LazyFeatureBoundary label="Activity"><LazyActivityPage projects={visibleProjects} onOpenProject={openProject} onOpenTickets={() => setScreen("tickets")} onOpenQa={() => setScreen("qa")} onOpenTime={() => setScreen("scheduler")} projectTypeLabel={projectTypeBadge} projectStatusLabel={projectStatusLabel} /></LazyFeatureBoundary>}
-        {screen === "projects" && (
+        {(screen === "projects" || screen === "channels") && (
           <LazyFeatureBoundary label="Projects"><LazyProjectsRoute
+            start={screen === "channels" ? "channels" : undefined}
             projects={visibleProjects}
             currentUserId={activeUser.id}
             isAdmin={Boolean(activeUser.isAdmin)}

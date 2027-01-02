@@ -31,7 +31,7 @@ assert.equal((await make({ id: "u2", accountType: "client" })({ kind: "board" })
 assert.match(read("apps/server/src/domains/library/library-search-where.ts"), /contains: value, mode: "insensitive"/);
 
 // Everywhere that picks something uses the same picker.
-for (const file of ["components/UploadSourceChooser.tsx", "features/chat/ChatComposer.tsx", "features/notes/NoteDocument.tsx", "features/youtube/YouTubeStudio.tsx", "features/inventory/InventoryAssetExtras.tsx"]) assert.match(read(R + file), /<ItemPicker /, `${file} uses the item picker`);
+for (const file of ["components/UploadSourceChooser.tsx", "features/chat/ChatComposer.tsx", "features/notes/NoteDocument.tsx", "features/youtube/PublishDialog.tsx", "features/inventory/InventoryAssetExtras.tsx"]) assert.match(read(R + file), /<ItemPicker /, `${file} uses the item picker`);
 assert.match(read(`${R}features/picker/index.tsx`), /lazy\(\(\) => import\("\.\/ItemPicker"\)\)/, "it loads when it's first opened");
 assert.match(read(`${R}features/picker/pick-data.ts`), /item\.boardId \? \{ \.\.\.target, boardId: item\.boardId \}/, "a card's link names its board");
 

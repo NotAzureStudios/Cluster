@@ -17,7 +17,7 @@
   .prj-section[data-size="2"] .prj-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .prj-section h2 { overflow: hidden; white-space: nowrap; }
-.prj-section h2 { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; font-size: 1rem; font-weight: 600; }
+.prj-section h2 { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 1rem; font-weight: 600; }
 .prj-section h2 small, .prj-types small, .prj-closed summary small { color: var(--muted); font-size: var(--cluster-font-size-xs); font-weight: 500; }
 .prj-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr)); gap: 12px; }
 
@@ -124,3 +124,11 @@
   .prj-dates header, .prj-date, .prj-dates__today { grid-template-columns: 130px minmax(0, 1fr); }
   .prj-dates > div { min-width: calc(130px + var(--months) * 90px); }
 }
+
+/* Whose projects: everyone's, the studio's own, or one channel's. */
+.prj-places { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+.prj-places > button { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--cluster-workbench-panel); color: var(--text); font: inherit; font-size: var(--cluster-font-size-sm); white-space: nowrap; cursor: pointer; }
+.prj-places > button:hover { background: color-mix(in srgb, var(--text) 9%, var(--cluster-workbench-panel)); } .prj-places > button[aria-current] { background: var(--accent); color: #04141f; font-weight: 700; } .prj-places > button[aria-current] svg { color: inherit !important; }
+.prj-places svg { width: 15px; height: 15px; } .prj-places img { width: 24px; height: 24px; margin-left: -7px; border-radius: 50%; object-fit: cover; } .prj-places > button > svg:last-child:not(:first-child) { width: 12px; height: 12px; } .prj-places > i { flex: none; width: 1px; height: 20px; margin: 0 4px; background: color-mix(in srgb, var(--text) 16%, transparent); }
+.prj-section h2 > button { display: inline-flex; align-items: center; gap: 4px; align-self: center; min-height: 24px; padding: 0 9px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); font: inherit; font-size: var(--cluster-font-size-xs); cursor: pointer; } .prj-section h2 > button:hover { color: var(--text); } .prj-section h2 > button svg { width: 11px; height: 11px; }
+.prj-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, var(--cluster-workbench-panel)); font-size: var(--cluster-font-size-sm); } .prj-notice[data-tone="error"] { background: color-mix(in srgb, var(--danger) 16%, var(--cluster-workbench-panel)); } .prj-notice button { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; } .prj-notice svg { width: 12px; height: 12px; }

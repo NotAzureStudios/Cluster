@@ -21,8 +21,6 @@ const inventoryLoader = () => import("../../inventory/InventoryWorkspacePage");
 const integrationsLoader = () => import("../../admin/ProductionIntegrationAdminPages");
 const Inventory = lazy(() => inventoryLoader().then((module) => ({ default: module.InventoryWorkspacePage })));
 const Integrations = lazy(() => integrationsLoader().then((module) => ({ default: module.IntegrationsAdminPage })));
-const youtubeLoader = () => import("../../youtube/YouTubeWorkspacePage");
-const YouTube = lazy(() => youtubeLoader().then((module) => ({ default: module.YouTubeWorkspacePage })));
 
 /** One entry per canonical standalone route. Adding a tool should never
  * require another conditional branch in ClusterApplication or prefetch. */
@@ -39,10 +37,6 @@ export const STANDALONE_TOOL_MODULES: Readonly<Record<ClusterStandaloneToolRoute
   integrations: {
     preload: integrationsLoader,
     render: ({ pinConfigured, section, onSectionChange }) => <Integrations initialSection={section} onSectionChange={(next) => onSectionChange?.(next || "")} pinConfigured={pinConfigured} />,
-  },
-  channels: {
-    preload: youtubeLoader,
-    render: () => <YouTube />,
   },
 } satisfies Record<ClusterStandaloneToolRouteId, StandaloneToolModule>;
 

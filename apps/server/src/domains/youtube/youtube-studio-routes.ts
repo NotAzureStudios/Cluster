@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { YouTubeApiError, YouTubeReauthError, YouTubeScopeError, type Fetcher } from "./youtube-api.js";
+import { YouTubeApiError, type Fetcher } from "./youtube-api.js";
 import { channelLive, compareVideos, hourlyViews } from "./youtube-live.js";
-import { channelAccessToken, googleFetch, readYouTubeConfig } from "./youtube-sync.js";
+import { createYouTubeCaller } from "./youtube-caller.js";
+import { syncPlaylistItems } from "./youtube-playlists.js";
 import { recordTitleChange } from "./youtube-variants.js";
 import {
-  addCaptions, addToPlaylist, captionTracks, commentReplies, createPlaylist, deleteComment, moderateComment, myPlaylists, parseDetails, playlistEntries,
+  addCaptions, addToPlaylist, captionTracks, commentReplies, deleteComment, moderateComment, parseDetails, playlistEntries,
   removeCaptions, removePlaylistEntry, replyToComment, setThumbnail, updateVideo, videoCategories, videoResource,
 } from "./youtube-write.js";
 
@@ -13,6 +14,8 @@ type Deps = {
   /** Whether this request may use a Library item. */
   canUseLibraryItem: (request: any, itemId: string) => Promise<boolean>;
   enqueueUpload: (uploadId: string, userId: string) => Promise<unknown>;
+  /** A Library picture, cut to 16:9 and ready for YouTube. */
+  thumbnailImage: (itemId: string) => Promise<Buffer | null>;
 };
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -37,7 +40,7 @@ const future = (value: { publishAt?: string | null }) => !value.publishAt || new
 const detailPatch = z.object(detailFields).partial().strict().refine(future, "Pick a time that hasn't passed.");
 const uploadBody = z.object({ ...detailFields, description: detailFields.description.default(""), tags: detailFields.tags.default([]), publishAt: detailFields.publishAt.default(null) })
   .partial({ categoryId: true, embeddable: true, license: true, syntheticMedia: true, paidPromotion: true })
-  .extend({ libraryItemId: id, projectId: id.nullable().default(null), notifySubscribers: z.boolean().default(true) }).strict().refine(future, "Pick a time that hasn't passed.");
+  .extend({ libraryItemId: id, projectId: id.nullable().default(null), notifySubscribers: z.boolean().default(true), playlistIds: z.array(remoteId).max(5).default([]), thumbnailItemId: id.nullable().default(null), firstComment: z.string().trim().max(2000).default("") }).strict().refine(future, "Pick a time that hasn't passed.");
 
 const isImage = (bytes: Buffer, mime: string) => mime === "image/png" ? bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) : bytes[0] === 0xff && bytes[1] === 0xd8;
 
@@ -46,46 +49,9 @@ const serializeUpload = (row: any) => ({ id: row.id, title: row.title, status: r
 /** What YouTube Studio does, from Cluster: details, thumbnails, comments, playlists, captions, uploads, and near-live numbers. */
 export function registerYouTubeStudioRoutes(deps: Deps) {
   const { app, prisma, authorization, logActivity } = deps;
-  const fetcher = deps.fetcher || googleFetch;
-  const tool = (request: any, reply: any, level: "view" | "manage") => authorization.requireTool(request, reply, "youtube", level);
+  const { fetcher, tool, onYouTube, videoFor, channelFor, commentFor } = createYouTubeCaller({ prisma, authorization, fetcher: deps.fetcher });
   let categories: { at: number; rows: Array<{ id: string; title: string }> } | null = null;
 
-  /** Run something against the channel on YouTube, and answer plainly when Google refuses. */
-  async function onYouTube(reply: any, channel: any, work: (token: string) => Promise<unknown>, writes = true) {
-    if (writes && !channel.canWrite) return reply.code(409).send({ ok: false, code: "YOUTUBE_WRITE_ACCESS", error: "Reconnect the channel to let Cluster make changes on YouTube." });
-    try {
-      const config = await readYouTubeConfig(prisma);
-      if (!config) return reply.code(409).send({ ok: false, code: "YOUTUBE_NOT_CONFIGURED", error: "Set up the YouTube connection first." });
-      const result = await work(await channelAccessToken(channel, config, fetcher));
-      reply.header("Cache-Control", "no-store");
-      return reply.sent ? undefined : { ok: true, ...(result as object || {}) };
-    } catch (error) {
-      if (error instanceof YouTubeScopeError) {
-        if (writes) await prisma.youTubeChannel.update({ where: { id: channel.id }, data: { canWrite: false } });
-        return reply.code(409).send({ ok: false, code: "YOUTUBE_WRITE_ACCESS", error: "Reconnect the channel to let Cluster make changes on YouTube." });
-      }
-      if (error instanceof YouTubeReauthError) return reply.code(409).send({ ok: false, code: "YOUTUBE_REAUTH_REQUIRED", error: error.message });
-      if (error instanceof YouTubeApiError) return reply.code(422).send({ ok: false, code: "YOUTUBE_API_ERROR", error: error.message });
-      if ((error as any)?.statusCode) throw error;
-      // Not a 5xx: Cluster is fine, and those replies lose their message on the way out.
-      return reply.code(424).send({ ok: false, code: "YOUTUBE_UNREACHABLE", error: "Couldn't reach YouTube. Try again shortly." });
-    }
-  }
-  async function videoFor(reply: any, videoId: string) {
-    const video = await prisma.youTubeVideo.findUnique({ where: { videoId }, include: { channel: true } });
-    if (!video) reply.code(404).send({ ok: false, code: "YOUTUBE_VIDEO_NOT_FOUND" });
-    return video;
-  }
-  async function channelFor(reply: any, channelId: string) {
-    const channel = await prisma.youTubeChannel.findUnique({ where: { id: channelId } });
-    if (!channel) reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
-    return channel;
-  }
-  async function commentFor(reply: any, id: string) {
-    const comment = await prisma.youTubeComment.findUnique({ where: { id }, include: { channel: true } });
-    if (!comment) reply.code(404).send({ ok: false, code: "YOUTUBE_COMMENT_NOT_FOUND" });
-    return comment;
-  }
   /** What changed on YouTube, and by whom. */
   const log = (user: any, video: { videoId: string; title: string; projectId?: string | null }, message: string) =>
     logActivity({ userId: user.id, projectId: video.projectId || null, type: "updated", entityType: "youtube_video", entityId: video.videoId, title: video.title, message }).catch(() => undefined);
@@ -148,16 +114,23 @@ export function registerYouTubeStudioRoutes(deps: Deps) {
     });
   });
 
-  app.post("/api/youtube/videos/:videoId/thumbnail", { bodyLimit: 3 * 1024 * 1024 }, async (request: any, reply: any) => {
+  app.post("/api/youtube/videos/:videoId/thumbnail", { bodyLimit: 12 * 1024 * 1024 }, async (request: any, reply: any) => {
     const user = await tool(request, reply, "manage"); if (!user) return;
     const { videoId } = videoParam.parse(request.params);
-    const body = z.object({ mimeType: z.enum(["image/jpeg", "image/png"]), data: z.string().max(2_900_000).regex(/^[A-Za-z0-9+/]+=*$/), note: z.string().trim().max(200).optional() }).strict().parse(request.body || {});
-    const image = Buffer.from(body.data, "base64");
-    if (image.length > 2 * 1024 * 1024) return reply.code(400).send({ ok: false, code: "VALIDATION_FAILED", error: "Thumbnails are 2 MB at most." });
-    if (!isImage(image, body.mimeType)) return reply.code(400).send({ ok: false, code: "VALIDATION_FAILED", error: "That file isn't a JPEG or PNG." });
+    const body = z.union([z.object({ mimeType: z.enum(["image/jpeg", "image/png"]), data: z.string().max(11_000_000).regex(/^[A-Za-z0-9+/]+=*$/), note: z.string().trim().max(200).optional() }).strict(), z.object({ libraryItemId: id, note: z.string().trim().max(200).optional() }).strict()]).parse(request.body || {});
+    let image: Buffer, mimeType: string;
+    if ("libraryItemId" in body) {
+      if (!(await deps.canUseLibraryItem(request, body.libraryItemId))) return reply.code(403).send({ ok: false, code: "LIBRARY_ACCESS_REQUIRED", error: "You can't use that picture." });
+      const made = await deps.thumbnailImage(body.libraryItemId);
+      if (!made) return reply.code(400).send({ ok: false, code: "VALIDATION_FAILED", error: "That picture can't be used. Try a PNG or JPG." });
+      image = made; mimeType = "image/jpeg";
+    } else {
+      image = Buffer.from(body.data, "base64"); mimeType = body.mimeType;
+      if (!isImage(image, mimeType)) return reply.code(400).send({ ok: false, code: "VALIDATION_FAILED", error: "That file isn't a JPEG or PNG." });
+    }
     const video = await videoFor(reply, videoId); if (!video) return;
     return onYouTube(reply, video.channel, async (token) => {
-      const url = await setThumbnail(fetcher, token, videoId, image, body.mimeType);
+      const url = await setThumbnail(fetcher, token, videoId, image, mimeType);
       const now = new Date();
       // YouTube keeps the same address for a new image, so the stamp is what makes browsers fetch it.
       const thumbnailUrl = url ? `${url.split("?")[0]}?v=${now.getTime()}` : video.thumbnailUrl;
@@ -216,13 +189,12 @@ export function registerYouTubeStudioRoutes(deps: Deps) {
 
   /* Playlists and captions. */
   app.get("/api/youtube/videos/:videoId/playlists", async (request: any, reply: any) => {
-    if (!(await tool(request, reply, "manage"))) return;
+    if (!(await tool(request, reply, "view"))) return;
     const { videoId } = videoParam.parse(request.params);
     const video = await videoFor(reply, videoId); if (!video) return;
-    return onYouTube(reply, video.channel, async (token) => {
-      const playlists = await myPlaylists(fetcher, token);
-      return { playlists: await Promise.all(playlists.map(async (playlist) => ({ ...playlist, included: (await playlistEntries(fetcher, token, playlist.id, videoId)).length > 0 }))) };
-    }, false);
+    const playlists = await prisma.youTubePlaylist.findMany({ where: { channelId: video.channelId }, orderBy: { title: "asc" }, select: { id: true, title: true, privacyStatus: true, itemCount: true, items: { where: { videoId }, take: 1, select: { id: true } } } });
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, playlists: playlists.map(({ items, itemCount, ...playlist }: any) => ({ ...playlist, count: itemCount, included: items.length > 0 })) };
   });
 
   app.put("/api/youtube/videos/:videoId/playlists/:playlistId", async (request: any, reply: any) => {
@@ -234,16 +206,9 @@ export function registerYouTubeStudioRoutes(deps: Deps) {
       const entries = await playlistEntries(fetcher, token, playlistId, videoId);
       if (included && !entries.length) await addToPlaylist(fetcher, token, playlistId, videoId);
       if (!included) for (const entry of entries) await removePlaylistEntry(fetcher, token, entry);
+      await syncPlaylistItems(prisma, fetcher, token, playlistId).catch(() => undefined);
       await log(user, video, included ? "Added it to a playlist" : "Took it out of a playlist");
     });
-  });
-
-  app.post("/api/youtube/channels/:channelId/playlists", async (request: any, reply: any) => {
-    if (!(await tool(request, reply, "manage"))) return;
-    const { channelId } = z.object({ channelId: id }).parse(request.params);
-    const body = z.object({ title: z.string().trim().min(1).max(150).refine(noAngles, "YouTube doesn't allow < or > in names."), privacyStatus: z.enum(["public", "unlisted", "private"]).default("public") }).strict().parse(request.body || {});
-    const channel = await channelFor(reply, channelId); if (!channel) return;
-    return onYouTube(reply, channel, async (token) => ({ playlist: await createPlaylist(fetcher, token, body.title, body.privacyStatus) }));
   });
 
   app.get("/api/youtube/videos/:videoId/captions", async (request: any, reply: any) => {
@@ -299,6 +264,7 @@ export function registerYouTubeStudioRoutes(deps: Deps) {
     if (!(await deps.canUseLibraryItem(request, libraryItemId))) return reply.code(403).send({ ok: false, code: "LIBRARY_ACCESS_REQUIRED", error: "You can't use that Library file." });
     const item = await prisma.libraryItem.findUnique({ where: { id: libraryItemId }, select: { fileName: true, mimeType: true, status: true } });
     if (!item?.fileName || ["trashed", "archived"].includes(item.status) || !String(item.mimeType).startsWith("video/")) return reply.code(400).send({ ok: false, code: "VALIDATION_FAILED", error: "Pick a video from the Library." });
+    if (details.thumbnailItemId && !(await deps.canUseLibraryItem(request, details.thumbnailItemId))) return reply.code(403).send({ ok: false, code: "LIBRARY_ACCESS_REQUIRED", error: "You can't use that picture." });
     if (projectId && !(await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } }))) return reply.code(404).send({ ok: false, code: "PROJECT_NOT_FOUND" });
     if (await prisma.youTubeUpload.count({ where: { channelId, libraryItemId, status: { in: ["queued", "uploading"] } } })) return reply.code(409).send({ ok: false, code: "YOUTUBE_UPLOAD_RUNNING", error: "That video is already uploading." });
     const upload = await prisma.youTubeUpload.create({ data: { channelId, libraryItemId, projectId, title, detailsJson: JSON.stringify(details.publishAt ? details : { ...details, publishAt: undefined }), createdById: user.id } });

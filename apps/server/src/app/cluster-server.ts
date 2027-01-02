@@ -5,7 +5,12 @@ import { registerSponsorRoutes } from "../domains/youtube/sponsor-routes.js";
 import { registerYouTubeRoutes } from "../domains/youtube/youtube-routes.js";
 import { registerWorkTrendRoutes } from "../domains/trends/work-trend-routes.js";
 import { registerYouTubeStudioRoutes } from "../domains/youtube/youtube-studio-routes.js";
-import { storedLibraryVideo } from "../domains/youtube/youtube-library-file.js";
+import { libraryThumbnail, storedLibraryVideo } from "../domains/youtube/youtube-library-file.js";
+import { registerPlaylistRoutes } from "../domains/youtube/youtube-playlists.js";
+import { registerKeywordRoutes } from "../domains/youtube/youtube-keywords.js";
+import { registerBulkEditRoutes } from "../domains/youtube/youtube-bulk.js";
+import { runDailyReports } from "../domains/notifications/daily-report.js";
+import { registerChannelHubRoutes } from "../domains/youtube/channel-hub-routes.js";
 import { registerPushRoutes } from "../domains/push/push-routes.js";
 import { registerBiometricKeyRoutes } from "../domains/auth/biometric-keys.js";
 import { operationsCadenceMilliseconds } from "../core/operations-maintenance-cadence.js";
@@ -359,7 +364,7 @@ const { projectAutomation, jobQueue, operationRuntime, studioAutomation, jobRunt
   },
   logActivity: (input) => activityService.record(input as any), logger: app.log, backgroundTasks,
   youtubeManagers,
-  youtubeUploadFile: (itemId) => storedLibraryVideo(prisma, DATA_LAYOUT, itemId),
+  youtubeUploadFile: (itemId) => storedLibraryVideo(prisma, DATA_LAYOUT, itemId), youtubeThumbnail: (itemId) => libraryThumbnail(prisma, DATA_LAYOUT, itemId),
   readSettings: (force) => readSettings(force), notifications: notificationService,
   onboarding: { runLifecycle: ({ now, limit } = {}) => runStudioOnboardingLifecycleTick({ prisma, logActivity, now, limit }) },
   forms: { runLifecycle: ({ now, maxDeliveries } = {}) => runStudioFormReminderTick({ prisma, logActivity, now, maxDeliveries }) },
@@ -785,12 +790,25 @@ registerYouTubeStudioRoutes({ app, prisma, authorization, logActivity,
   // Rechecked when it runs: someone who loses Channels access can't still publish.
   enqueueUpload: (uploadId, userId) => jobQueue.enqueue({ type: "youtube.upload", payload: { uploadId }, dedupeKey: `youtube-upload:${uploadId}`, maxAttempts: 5, priority: 6, createdById: userId,
     authorization: { actorUserId: userId, action: "manage", resource: { kind: "tool", tool: "youtube" }, tool: "youtube" } }),
+  thumbnailImage: (itemId) => libraryThumbnail(prisma, DATA_LAYOUT, itemId),
 });
+const enqueueChannelEdit = (editId: string, userId: string) => jobQueue.enqueue({ type: "youtube.edit", payload: { editId }, dedupeKey: `youtube-edit:${editId}:${Date.now()}`, maxAttempts: 3, priority: 5, createdById: userId,
+  authorization: { actorUserId: userId, action: "manage", resource: { kind: "tool", tool: "youtube" }, tool: "youtube" } });
+registerPlaylistRoutes({ app, prisma, authorization, logActivity });
+registerKeywordRoutes({ app, prisma, authorization });
+registerBulkEditRoutes({ app, prisma, authorization, logActivity, enqueue: enqueueChannelEdit });
+registerChannelHubRoutes({ app, prisma, authorization, logActivity, enqueueEdit: enqueueChannelEdit, readSettings, visibleProjects: (request, projects) => visibleProjects(request, projects) });
 registerSponsorRoutes({ app, prisma, authorization, getCurrentUser, readSettings: () => readSettings(), managers: youtubeManagers });
 const push = registerPushRoutes({ app, prisma, authorization, getCurrentUser, getCurrentSession, notifications: notificationService,
   logger: { warn: (data, message) => app.log.warn(data, message) } });
 notificationService.addExternalDeliveryHandler((record: any) => { void push.deliver(record); });
-registerBiometricKeyRoutes({ app, prisma, getCurrentUser, verifyUserPin, logSecurityEvent });
+registerBiometricKeyRoutes({ app, prisma, getCurrentUser, verifyUserPin, logSecurityEvent, verifyUserPassword: async (user, password, request, reply) => {
+  const rateKey = `biometric-enroll:${user.id}:${hashToken(String(request.ip || "local")).slice(0, 20)}`;
+  if (await rateLimitKey(reply, rateKey, Math.max(3, Math.min(6, AUTH_RATE_LIMIT_MAX)), API_RATE_LIMIT_WINDOW_MS)) return false;
+  const row = await prisma.user.findUnique({ where: { id: user.id }, select: { passwordHash: true } }), matches = Boolean(row?.passwordHash && await verifyPassword(row.passwordHash, password));
+  if (matches) clearRateLimitKey(rateKey);
+  return matches;
+} });
 registerDomainManagementRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerDomainConnectionRoutes({ app, prisma, authorization, getCurrentUser, auditService, readSettings });
 registerManagedPackageRoutes({ app, prisma, storageRuntime, authorization, requireConfirmation, logSecurityEvent, getCurrentSession });
@@ -1034,12 +1052,15 @@ async function canProject(request: FastifyRequest, project: any, level: "view" |
   return Boolean(hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, await crewProjects.listActiveAccessRulesForProject(project.id), level));
 }
 /** Of these projects (with their active memberships), the ones this person can open. */
+async function projectsVisibleTo(user: any, projects: any[]) {
+  const decorated = await decorateUserForClient(user), rules = await crewProjects.listActiveAccessRules();
+  return projects.filter((project) => decorated?.isAdmin || (!project.archived && hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, rules, "view")));
+}
 async function visibleProjects(request: FastifyRequest, projects: any[]) {
   const user = await getCurrentUser(request);
   if (!user) return [];
-  const decorated = await decorateUserForClient(user), rules = await crewProjects.listActiveAccessRules();
   const kiosk = (request as FastifyRequest & { clusterKioskProfile?: { allowedProjectIds?: string[] } }).clusterKioskProfile?.allowedProjectIds;
-  return projects.filter((project) => (decorated?.isAdmin || (!project.archived && hasTargetAccess(user, decorated?.workspaceRole, "project", project.id, project, rules, "view"))) && (!kiosk?.length || kiosk.includes(project.id)));
+  return (await projectsVisibleTo(user, projects)).filter((project) => !kiosk?.length || kiosk.includes(project.id));
 }
 registerProjectCrewRoutes({ app, prisma, enforceTargetAccess, canManageProject: (request, project) => canProject(request, project, "manage") });
 registerProjectWorkflowRoutes({
@@ -1098,7 +1119,7 @@ const enforceCollaborationResourceAccess = createCollaborationAccessBoundary({
 });
 const noteLive = registerNoteLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
 const story = registerStoryRoutes({ app, prisma, getCurrentUser, enforceTargetAccess, visibleProjects, logActivity, noteLive });
-registerProjectSetupRoutes({ app, prisma, getCurrentUser, requireAdminUserForRequest, enforceTargetAccess, canProject, visibleProjects, readSettings, readSettingPreconditions, patchSettings, logActivity, onScriptReview: ({ scriptId, status, userId }) => story.setStatus(scriptId, status, userId, "Approved") });
+registerProjectSetupRoutes({ app, prisma, getCurrentUser, requireAdminUserForRequest, enforceTargetAccess, canProject, visibleProjects, readSettings, readSettingPreconditions, patchSettings, logActivity, seesChannels: (user) => Boolean(user?.isAdmin || authorization.hasToolPermission(user, user?.workspaceRole, "youtube", "view")), onScriptReview: ({ scriptId, status, userId }) => story.setStatus(scriptId, status, userId, "Approved") });
 const gridLive = registerGridLiveRoutes({ app, prisma, getCurrentUser, enforceCollaborationResourceAccess: enforceCollaborationResourceAccess as any, collaborationRuntime });
 registerCollaborationRoutes({
   app,
@@ -1601,6 +1622,9 @@ export async function startClusterServer() {
       // distributed revocation guarantee; API authorization stays authoritative.
       // One bounded escalation sweep for durable, unacknowledged incidents.
       // The dispatch receipt key fences duplicate Inbox messages across workers.
+      backgroundTasks.scheduleAdaptive("daily-report", 60_000, async () => { await runDailyReports({ prisma, visibleProjects: projectsVisibleTo, onNotified: (ids) => { for (const userId of ids) notificationService.invalidateSummary(userId); },
+        loadUser: async (userId) => { const user = await prisma.user.findUnique({ where: { id: userId } }); return user && !user.archived && !["SUSPENDED", "DISABLED", "LOCKED", "PRIVACY_ERASED"].includes(user.accountState) ? decorateUserForClient(user) : null; },
+        seesChannels: (user) => Boolean(user?.isAdmin || authorization.hasToolPermission(user, user?.workspaceRole, "youtube", "view")) }); return { nextDelayMs: 60_000 }; }, { maxBackoffMs: 10 * 60_000, workloadClass: "background" });
       backgroundTasks.scheduleAdaptive("chat-later", 30_000, async () => { await chatBackground.tick(); return { nextDelayMs: 30_000 }; }, { maxBackoffMs: 5 * 60_000, slowTaskMs: 20_000, workloadClass: "interactive" });
       backgroundTasks.scheduleAdaptive("chat-tidy", 20_000, async () => ({ nextDelayMs: await chatBackground.tidy() ? 5_000 : 600_000 }), { maxBackoffMs: 30 * 60_000, slowTaskMs: 60_000, workloadClass: "background" });
       backgroundTasks.scheduleAdaptive("chat-discord", 15_000, async () => ({ nextDelayMs: await chatBackground.syncDiscord() ? 5_000 : 60_000 }), { maxBackoffMs: 5 * 60_000, slowTaskMs: 30_000, workloadClass: "interactive" });

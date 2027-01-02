@@ -11,7 +11,7 @@ export type ProjectSetupView = {
   projectId: string; type: { id: string; label: string }; canManage: boolean; canContribute: boolean;
   typeModules: ClusterProjectModuleId[]; modules: ClusterProjectModuleId[]; inUse: ClusterProjectModuleId[]; own: ClusterProjectSetup; reviewsBlock: boolean;
   steps: Array<ClusterProjectStep & { doneAt: string | null }>; current: string | null; reviews: ProjectReview[];
-  series: { id: string; name: string } | null; coverItemId: string | null;
+  series: { id: string; name: string } | null; episode: number | null; channelId: string | null; about: { id: string; name: string } | null; coverItemId: string | null;
 };
 
 /** One project's modules, steps and reviews. `run` sends a change and shows what came back. */

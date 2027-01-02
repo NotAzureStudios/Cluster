@@ -1,4 +1,4 @@
-export type Channel = { id: string; channelId: string; title: string; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null; canWrite: boolean };
+export type Channel = { id: string; channelId: string; title: string; name: string; internalName: string | null; isMain: boolean; handle: string | null; thumbnailUrl: string | null; subscriberCount: number | null; videoCount: number | null; viewCount: number | null; status: string; lastError: string | null; lastSyncedAt: string | null; canWrite: boolean };
 export type Totals = { views: number; watchHours: number; subscribers: number; avgViewSeconds: number; likes: number };
 export type Video = { videoId: string; title: string; publishedAt: string | null; publishAt?: string | null; thumbnailUrl: string | null; durationSeconds: number | null; privacyStatus: string | null; views: number; likes: number; comments: number; views28d: number; watchMinutes28d: number; avgViewSeconds28d: number; avgViewPercent28d: number; subscribersGained28d: number;
   impressions28d: number; ctr28d: number; views2d: number | null; views7d: number | null; earlyFinal: boolean; outlier: number | null; projectId: string | null };
@@ -8,7 +8,7 @@ export type Live = {
   since: string | null; hours: Array<{ at: string; views: number }>; total48: number; lastHour: number; top: Array<Brief & { views: number }>; byVideo: Record<string, number[]>;
   ranking: (Brief & { ageHours: number; short: boolean; rank: number; of: number; rows: Array<Brief & { views: number; estimated: boolean }> }) | null;
 };
-export type Tab = "overview" | "content" | "audience" | "comments" | "planner" | "sponsors" | "revenue";
+export type Tab = "comments";
 
 export const isShort = (video: Pick<Video, "durationSeconds">) => Boolean(video.durationSeconds && video.durationSeconds <= 180);
 export const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });

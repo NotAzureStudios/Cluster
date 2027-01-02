@@ -180,11 +180,11 @@ export function parseVideo(item: any): VideoInfo {
 export type CommentInfo = { id: string; videoId: string; authorName: string; authorChannelId: string | null; authorAvatarUrl: string | null; text: string; likeCount: number; replyCount: number; publishedAt: Date };
 
 /** The newest top-level comments across the channel's videos, newest first. */
-export async function channelComments(fetcher: Fetcher, accessToken: string, channelId: string, pages = 2): Promise<CommentInfo[]> {
+export async function channelComments(fetcher: Fetcher, accessToken: string, channelId: string, pages = 2, searchTerms = ""): Promise<CommentInfo[]> {
   const comments: CommentInfo[] = [];
   let pageToken = "";
   for (let page = 0; page < pages; page += 1) {
-    const params = new URLSearchParams({ part: "snippet", allThreadsRelatedToChannelId: channelId, maxResults: "100", order: "time", textFormat: "plainText", ...(pageToken ? { pageToken } : {}) });
+    const params = new URLSearchParams({ part: "snippet", allThreadsRelatedToChannelId: channelId, maxResults: "100", order: "time", textFormat: "plainText", ...(searchTerms ? { searchTerms } : {}), ...(pageToken ? { pageToken } : {}) });
     const body = await googleJson(fetcher, `https://www.googleapis.com/youtube/v3/commentThreads?${params}`, bearer(accessToken));
     for (const thread of body.items || []) {
       const top = thread?.snippet?.topLevelComment;

@@ -4,7 +4,8 @@ import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting
 import { videoDetails, YOUTUBE_OUTBOUND_HOSTS, YouTubeApiError, YouTubeReauthError, type Fetcher } from "./youtube-api.js";
 import { channelAccessToken, googleFetch, readYouTubeConfig } from "./youtube-sync.js";
 import { saveVideo } from "./youtube-live.js";
-import { sendUploadPiece, startUpload, type UploadDetails } from "./youtube-write.js";
+import { syncPlaylistItems } from "./youtube-playlists.js";
+import { addToPlaylist, sendUploadPiece, setThumbnail, startUpload, type UploadDetails } from "./youtube-write.js";
 
 /** Pieces have to be multiples of 256 KB. */
 const PIECE_BYTES = 8 * 1024 * 1024;
@@ -16,6 +17,7 @@ const uploadFetch: Fetcher = (url, init) => secureOutboundFetch(url, init, 10 * 
 export type UploadRun = {
   /** The stored file behind a Library item, or null when it's gone. */
   resolveFile: (libraryItemId: string) => Promise<{ path: string; mimeType: string } | null>;
+  thumbnailImage?: (libraryItemId: string) => Promise<Buffer | null>;
   lastAttempt?: boolean; signal?: AbortSignal; fetcher?: Fetcher; pieceBytes?: number; retryDelayMs?: number;
   onProgress?: (percent: number, message: string) => Promise<unknown>;
 };
@@ -39,7 +41,8 @@ export async function runYouTubeUpload(prisma: any, id: string, run: UploadRun) 
     if (!total) return await fail("That file is empty.");
     let token = "", tokenAt = 0;
     const freshToken = async () => { if (Date.now() - tokenAt > 45 * 60_000) { token = await channelAccessToken(upload.channel, config, run.fetcher || googleFetch); tokenAt = Date.now(); } return token; };
-    const details = { ...JSON.parse(upload.detailsJson), title: upload.title } as UploadDetails;
+    const { playlistIds = [], thumbnailItemId = null, firstComment = "", ...own } = JSON.parse(upload.detailsJson) as { playlistIds?: string[]; thumbnailItemId?: string | null; firstComment?: string };
+    const details = { ...own, title: upload.title } as UploadDetails;
     const begin = async () => {
       const session = await startUpload(fetcher, await freshToken(), details, { size: total, mimeType: file.mimeType });
       await change({ encryptedSession: encryptSecuritySecret(sessionPurpose(id), session), sentBytes: 0n });
@@ -83,8 +86,16 @@ export async function runYouTubeUpload(prisma: any, id: string, run: UploadRun) 
     } finally { await handle.close(); }
     // It's on YouTube from here on: nothing below may turn that into a failure or a second upload.
     await change({ status: "done", videoId, sentBytes: BigInt(total), encryptedSession: null, finishedAt: new Date() });
-    try { for (const video of await videoDetails(run.fetcher || googleFetch, await freshToken(), [videoId])) await saveVideo(prisma, upload.channelId, video, { projectId: upload.projectId }); } catch { /* The next hourly check finds it. */ }
-    await notify(prisma, upload, videoId, null);
+    try { for (const video of await videoDetails(run.fetcher || googleFetch, await freshToken(), [videoId])) await saveVideo(prisma, upload.channelId, video, { projectId: upload.projectId, ...(firstComment ? { firstComment } : {}) }); } catch { /* The next hourly check finds it. */ }
+    const missed: string[] = [], google = run.fetcher || googleFetch;
+    if (thumbnailItemId) try {
+      const image = await run.thumbnailImage?.(thumbnailItemId);
+      if (!image) throw new Error("The picture is gone.");
+      const url = await setThumbnail(google, await freshToken(), videoId, image, "image/jpeg");
+      if (url) await prisma.youTubeVideo.updateMany({ where: { videoId }, data: { thumbnailUrl: `${url.split("?")[0]}?v=${Date.now()}` } });
+    } catch { missed.push("thumbnail"); }
+    for (const playlistId of playlistIds) try { await addToPlaylist(google, await freshToken(), playlistId, videoId); await syncPlaylistItems(prisma, google, await freshToken(), playlistId); } catch { missed.push("playlist"); break; }
+    await notify(prisma, upload, videoId, null, missed);
     return { videoId };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The upload failed.";
@@ -94,10 +105,10 @@ export async function runYouTubeUpload(prisma: any, id: string, run: UploadRun) 
   }
 }
 
-async function notify(prisma: any, upload: any, videoId: string | null, problem: string | null) {
+async function notify(prisma: any, upload: any, videoId: string | null, problem: string | null, missed: string[] = []) {
   if (!upload.createdById) return;
   await prisma.notificationInboxItem.create({ data: {
     userId: upload.createdById, category: "activity", priority: problem ? "high" : "normal", title: (problem ? `Upload failed: ${upload.title}` : `On YouTube: ${upload.title}`).slice(0, 200),
-    message: problem ? problem.slice(0, 1000) : "YouTube may still be processing the higher resolutions.", entityType: videoId ? "youtube_video" : "youtube_channel", entityId: videoId || upload.channelId, tool: "youtube", signal: "youtube_upload", groupKey: `youtube-upload:${upload.id}`,
+    message: problem ? problem.slice(0, 1000) : missed.length ? `It's up, but the ${missed.join(" and ")} didn't go through. Set ${missed.length > 1 ? "them" : "it"} on the video's page.` : "YouTube may still be processing the higher resolutions.", entityType: videoId ? "youtube_video" : "youtube_channel", entityId: videoId || upload.channelId, tool: "youtube", signal: "youtube_upload", groupKey: `youtube-upload:${upload.id}`,
   } }).catch(() => undefined);
 }

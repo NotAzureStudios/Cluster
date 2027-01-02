@@ -8,6 +8,8 @@ import { VideoDetailsEditor } from "./YouTubeStudio";
 import { VideoTimeline, type Timeline } from "./YouTubeTimeline";
 import { dateTime, type Channel, type Video } from "./youtube-types";
 import { VariantTests } from "./YouTubeChannelWork";
+import { ScriptRetention } from "./ScriptRetention";
+import { VideoWorkshop } from "./VideoWorkshop";
 import { LibraryIcon } from "../../components/LibraryIcon";
 import { api, apiErrorPresentation } from "../../core/api";
 
@@ -45,7 +47,7 @@ function RetentionCurve({ points }: { points: Retention[] }) {
   </figure>;
 }
 
-type VideoTab = "stats" | "details" | "comments";
+type VideoTab = "stats" | "details" | "workshop" | "comments";
 
 /** One video, full page: where it is, how it's doing, its details on YouTube and its comments. */
 export function VideoAnalytics({ video, channel, canEdit, canManage, projects, typicalFirstWeek, onBack, onChanged }: { video: Video; channel: Channel; canEdit: boolean; canManage: boolean; projects: Array<{ id: string; name: string }>; typicalFirstWeek: number | null; onBack: () => void; onChanged: () => void }) {
@@ -88,10 +90,11 @@ export function VideoAnalytics({ video, channel, canEdit, canManage, projects, t
         <span>{[video.publishAt && new Date(video.publishAt).getTime() > Date.now() ? `Goes public ${dateTime(video.publishAt)}` : video.publishedAt ? new Date(video.publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null, video.privacyStatus && video.privacyStatus !== "public" && !video.publishAt ? video.privacyStatus.charAt(0).toUpperCase() + video.privacyStatus.slice(1) : null, video.durationSeconds ? duration(video.durationSeconds) : null, `${compact(video.views)} views`].filter(Boolean).join(" · ")}</span>
         <a href={`https://www.youtube.com/watch?v=${video.videoId}`} target="_blank" rel="noreferrer" className="yt__open">Open on YouTube <LibraryIcon set="tabler" name="external-link" /></a>
       </div>
-      <ClusterSegmentedControl<VideoTab> label="Video" value={tab} onChange={setTab} options={[{ value: "stats", label: "Analytics" }, ...(canManage ? [{ value: "details" as VideoTab, label: "Details" }] : []), { value: "comments", label: "Comments" }]} />
+      <ClusterSegmentedControl<VideoTab> label="Video" value={tab} onChange={setTab} options={[{ value: "stats", label: "Analytics" }, ...(canManage ? [{ value: "details" as VideoTab, label: "Details" }] : []), ...(video.projectId && canEdit ? [{ value: "workshop" as VideoTab, label: "Titles and thumbnails" }] : []), { value: "comments", label: "Comments" }]} />
     </header>
     {timeline ? <VideoTimeline timeline={timeline} /> : null}
     {tab === "details" ? <VideoDetailsEditor videoId={video.videoId} channelId={channel.id} thumbnailUrl={video.thumbnailUrl} canWrite={channel.canWrite} onChanged={onChanged} />
+    : tab === "workshop" && video.projectId ? <VideoWorkshop projectId={video.projectId} channel={channel} canEdit={canEdit} video={{ videoId: video.videoId, title: video.title, canWrite: canManage && channel.canWrite }} onSaved={onChanged} />
     : tab === "comments" ? <CommentsInbox channelId={channel.id} videoId={video.videoId} canEdit={canEdit} canReply={canManage && channel.canWrite} projects={projects} />
     : <>
     <div className="yt__tiles yt__tiles--six">
@@ -116,6 +119,7 @@ export function VideoAnalytics({ video, channel, canEdit, canManage, projects, t
       <PublishChecklist videoId={video.videoId} />
       <VariantTests videoId={video.videoId} />
     </div>
+    {video.projectId ? <ScriptRetention videoId={video.videoId} canWrite={canManage && channel.canWrite} /> : null}
     {error ? <p className="muted">{error}</p> : !data ? <p className="muted">Loading…</p> : <>
       <div className="yt__grid">
         <section className="yt__panel"><header><strong>Traffic sources</strong></header><Bars rows={data.traffic.map((row) => ({ label: SOURCE(row.source), value: row.views, color: sourceColor(row.source) }))} /></section>

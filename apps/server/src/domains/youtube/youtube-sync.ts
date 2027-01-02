@@ -1,5 +1,7 @@
 import { secureOutboundFetch } from "../../core/outbound-http.js";
 import { commentFlags } from "./youtube-rules.js";
+import { syncPlaylists } from "./youtube-playlists.js";
+import { refreshKeywords } from "./youtube-keywords.js";
 import { recordTitleChange } from "./youtube-variants.js";
 import { deliverAlerts, digestDue, isoWeek, milestoneAlert, topVideosLastWeek, videoAlerts, weeklyDigest, type ChannelAlert } from "./youtube-alerts.js";
 import { decryptSecuritySecret, encryptSecuritySecret } from "../../core/setting-crypto.js";
@@ -15,7 +17,7 @@ export const channelTokenPurpose = (channelId: string) => `youtube:channel:${cha
 
 export type YouTubeConfig = { clientId: string; clientSecret: string; redirectUri: string };
 
-export const googleFetch: Fetcher = (url, init) => secureOutboundFetch(url, init, 20_000, { purpose: "YouTube", requireHttps: true, allowedHosts: YOUTUBE_OUTBOUND_HOSTS, maxResponseBytes: 8 * 1024 * 1024 });
+export const googleFetch: Fetcher = (url, init) => secureOutboundFetch(url, init, 20_000, { purpose: "YouTube", requireHttps: true, allowedHosts: YOUTUBE_OUTBOUND_HOSTS, maxRequestBytes: 16 * 1024 * 1024, maxResponseBytes: 8 * 1024 * 1024 });
 
 export async function readYouTubeConfig(prisma: any): Promise<YouTubeConfig | null> {
   const row = await prisma.appSetting.findUnique({ where: { key: CONFIG_KEY } });
@@ -112,6 +114,8 @@ export async function syncYouTubeChannel(prisma: any, channel: { id: string; cha
       for (const row of reach) await prisma.youTubeVideo.updateMany({ where: { videoId: row.videoId, channelId: channel.id }, data: { impressions28d: row.impressions, ctr28d: row.ctr } });
     } catch (error) { if (error instanceof YouTubeReauthError) throw error; }
     await syncEarlyViews(prisma, channel.id, fetcher, accessToken, now);
+    await syncPlaylists(prisma, channel.id, fetcher, accessToken).catch((error) => { if (error instanceof YouTubeReauthError) throw error; });
+    await refreshKeywords(prisma, channel, fetcher, accessToken, now).catch((error) => { if (error instanceof YouTubeReauthError) throw error; });
     await syncComments(prisma, { id: channel.id, channelId: channel.channelId }, fetcher, accessToken).catch((error) => { if (error instanceof YouTubeReauthError) throw error; });
     // Alerts are a bonus: a failure here never fails the sync.
     await sendChannelAlerts(prisma, { id: channel.id, title: info.title, connectedById: before?.connectedById || null }, {

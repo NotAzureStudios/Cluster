@@ -138,9 +138,11 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const [projectDepartmentIds, setProjectDepartmentIds] = useState<string[]>([]);
   const [projectTeamIds, setProjectTeamIds] = useState<string[] | null>(null); // null follows the project type's suggestions
   const [projectCrewIds, setProjectCrewIds] = useState<string[]>([]);
-  const [crewChoices, setCrewChoices] = useState<{ departments: Array<{ id: string; name: string; members: number }>; series: Array<{ id: string; name: string }>; teams: Array<{ id: string; key?: string | null; name: string; projectId?: string | null; roles?: unknown[] }> } | null>(null);
+  const [crewChoices, setCrewChoices] = useState<{ departments: Array<{ id: string; name: string; members: number }>; series: Array<{ id: string; name: string; channelId: string | null }>; channels: Array<{ id: string; name: string; isMain: boolean }>; teams: Array<{ id: string; key?: string | null; name: string; projectId?: string | null; roles?: unknown[] }> } | null>(null);
   const [copyFromProjectId, setCopyFromProjectId] = useState("");
   const [projectSeriesId, setProjectSeriesId] = useState("");
+  // Until someone picks, a video goes on its series' channel or the main one, and anything else is studio work.
+  const [pickedChannelId, setPickedChannelId] = useState<string | null>(null);
   const [projectStartDate, setProjectStartDate] = useState(() => toLocalDateInput());
   const [projectTargetDate, setProjectTargetDate] = useState("");
   const [projectColor, setProjectColor] = useState("#60a5fa");
@@ -465,6 +467,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
   const selectedProject = projects.find((project) => project.id === projectId) || projects[0];
   const projectTypePresets = useMemo(() => projectTypePresetsFromSettings(settings), [settings?.projectTypePresets]);
   const selectedProjectType = projectTypeMeta(projectType, projectTypePresets);
+  const projectChannelId = pickedChannelId ?? (crewChoices?.series.find((entry) => entry.id === projectSeriesId)?.channelId || (selectedProjectType.modules?.includes("channel") ? crewChoices?.channels.find((entry) => entry.isMain)?.id : "") || "");
   const suggestedTeamKeys = CLUSTER_PROJECT_TYPE_TEAMS[selectedProjectType.id] || CLUSTER_PROJECT_TYPE_TEAMS.general;
   const chosenTeamIds = projectTeamIds ?? (crewChoices?.teams || []).filter((team) => team.key && suggestedTeamKeys.includes(team.key)).map((team) => team.id);
   const productionProfiles = useMemo(() => enabledClusterProductionProfiles(settings?.studioEnabledProductionProfileIds, selectedProjectType), [settings?.studioEnabledProductionProfileIds, selectedProjectType.id, selectedProjectType.category]);
@@ -494,8 +497,8 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
     void Promise.all([
       queryApi<Array<{ id: string; name: string; members: number }>>("/api/departments", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["people"] }).catch(() => []),
       queryApi<Array<{ id: string; key?: string | null; name: string; projectId?: string | null }>>("/api/team/teams", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["people", "teams"] }).catch(() => []),
-      queryApi<{ series: Array<{ id: string; name: string }> }>("/api/project-series", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["projects"] }).then((result) => result.series).catch(() => []),
-    ]).then(([departments, teams, series]) => { if (!cancelled) setCrewChoices({ departments, series, teams: teams.filter((team) => !team.projectId) }); });
+      queryApi<{ series: Array<{ id: string; name: string; channelId: string | null }>; channels: Array<{ id: string; name: string; isMain: boolean }> }>("/api/project-series", { staleMs: 30_000, maxAgeMs: 5 * 60_000, tags: ["projects"] }).catch(() => ({ series: [], channels: [] })),
+    ]).then(([departments, teams, { series, channels }]) => { if (!cancelled) setCrewChoices({ departments, series, channels, teams: teams.filter((team) => !team.projectId) }); });
     return () => { cancelled = true; };
   }, [mode, crewChoices]);
   useEffect(() => {
@@ -969,7 +972,7 @@ export function SharedCreateDrawerFeature(props: SharedCreateDrawerFeatureProps)
         const provisioningRequest = {
           name: title.trim(), isPublic: projectIsPublic, description: details || null,
           startDate: projectStartDate || null, targetDate: projectTargetDate || null, color: projectColor,
-          projectType: selectedProjectType.id, productionProfile: selectedProductionProfile.id, seriesId: projectSeriesId || null,
+          projectType: selectedProjectType.id, productionProfile: selectedProductionProfile.id, seriesId: projectSeriesId || null, channelId: projectChannelId || null,
           status: projectStatus, external: settings?.defaultProjectSource === "external", memberIds, leadId: projectLeadId, departmentIds: projectDepartmentIds, teamIds: chosenTeamIds, provisioningKey: projectProvisioningKey, sourceControl: "auto" as const, copyFromProjectId: copyFromProjectId || null,
         };
         const started = projectProvisionRetryId
@@ -1453,6 +1456,7 @@ ${bugActual}`,
                   </div> : null}
                   <div className="span-2"><PeopleMultiPicker values={projectCrewIds.filter((id) => id !== projectLeadId)} onChange={setProjectCrewIds} people={createUsers.filter((person) => person.id !== projectLeadId)} label="People" emptyLabel="Add people" /></div>
                   <div className="field"><ClusterToggle checked={projectIsPublic} onCheckedChange={setProjectIsPublic} label="Public" description="Show on the player portal" /></div>
+                  {crewChoices?.channels.length ? <div className="field"><label>Channel</label><ClusterSelect value={projectChannelId} onChange={setPickedChannelId} ariaLabel="Channel" options={[{ value: "", label: "Studio" }, ...crewChoices.channels.map((entry) => ({ value: entry.id, label: entry.name }))]} /></div> : null}
                   {showAdvanced && <>
                     <div className="field"><label>Copy setup from</label><ClusterSelect value={copyFromProjectId} onChange={(value) => { setCopyFromProjectId(value); const source = projects.find((project) => project.id === value); if (source && projectTypePresets.some((preset) => preset.id === source.projectType)) setProjectType(source.projectType as ProjectKind); }} ariaLabel="Copy setup from" options={[{ value: "", label: "Nothing" }, ...projects.filter((project) => !project.archived).map((project) => ({ value: project.id, label: project.name }))]} /></div>
                     {productionProfiles.length > 1 ? <div className="field"><label>Technology</label><ClusterSelect value={selectedProductionProfile.id} onChange={setProductionProfile} ariaLabel="Technology" options={productionProfiles.map((profile) => ({ value: profile.id, label: profile.label }))} /></div> : null}

@@ -116,3 +116,12 @@ export function ticketInboxSubscribed(value: unknown, inbox: TicketInbox) {
   const list = normalizeTicketInboxSubscriptions(value);
   return list.includes("all") || list.includes(inbox);
 }
+
+/* ---------- The daily report: each person's choice ---------- */
+export type ClusterDailyReport = { on: boolean; time: string; timeZone: string; parts: Array<"channels" | "work"> };
+export function clusterDailyReport(preferences: unknown): ClusterDailyReport {
+  const value = (preferences as { userDailyReport?: Partial<ClusterDailyReport> } | null)?.userDailyReport || {};
+  let timeZone = "UTC";
+  try { new Intl.DateTimeFormat("en", { timeZone: String(value.timeZone || "UTC") }); timeZone = String(value.timeZone || "UTC"); } catch { /* A zone this server doesn't know. */ }
+  return { on: value.on === true, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value.time)) ? String(value.time) : "09:00", timeZone, parts: Array.isArray(value.parts) ? (["channels", "work"] as const).filter((part) => value.parts!.includes(part)) : ["channels", "work"] };
+}

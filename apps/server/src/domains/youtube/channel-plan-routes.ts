@@ -68,18 +68,21 @@ export function registerChannelPlanRoutes(deps: Deps) {
   }
 
   async function planView(projectId: string) {
-    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { projectType: true, setup: true, stepsDone: true } });
+    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { projectType: true, setup: true, stepsDone: true, channelId: true } }), shape = projectShape(project, await presets());
     const [plan, videos, deliverables, channels] = await Promise.all([
-      prisma.channelVideoPlan.findUnique({ where: { projectId }, include: { clips: { orderBy: { position: "asc" } } } }),
+      !project.channelId ? null : shape.modules.includes("channel") ? prisma.channelVideoPlan.upsert({ where: { projectId }, create: { projectId }, update: {}, include: { clips: { orderBy: { position: "asc" } } } }) : prisma.channelVideoPlan.findUnique({ where: { projectId }, include: { clips: { orderBy: { position: "asc" } } } }),
       prisma.youTubeVideo.findMany({ where: { projectId }, orderBy: { publishedAt: "desc" }, take: 20 }),
       prisma.sponsorDeliverable.findMany({ where: { projectId }, include: { deal: { select: { id: true, title: true, sponsor: { select: { id: true, name: true } } } } }, orderBy: { dueAt: "asc" } }),
-      prisma.youTubeChannel.findMany({ select: { id: true, title: true, thumbnailUrl: true }, orderBy: { createdAt: "asc" } }),
+      prisma.youTubeChannel.findMany({ select: { id: true, title: true, internalName: true, isMain: true, thumbnailUrl: true }, orderBy: [{ isMain: "desc" }, { createdAt: "asc" }] }),
     ]);
     // Videos on the plan's channel that no project claims yet, newest first, to link the upload.
-    const unlinked = plan ? await prisma.youTubeVideo.findMany({ where: { channelId: plan.channelId, projectId: null }, orderBy: [{ publishedAt: "desc" }], take: 60, select: { videoId: true, title: true, publishedAt: true, privacyStatus: true, durationSeconds: true } }) : [];
+    const unlinked = plan ? await prisma.youTubeVideo.findMany({ where: { channelId: project.channelId, projectId: null }, orderBy: [{ publishedAt: "desc" }], take: 60, select: { videoId: true, title: true, publishedAt: true, privacyStatus: true, durationSeconds: true } }) : [];
+    const about = await prisma.youTubeVideo.findMany({ where: { privacyStatus: "public", projectId: { in: (await prisma.project.findMany({ where: { aboutProjectId: projectId }, select: { id: true } })).map((row: any) => row.id) } }, orderBy: { publishedAt: "desc" }, take: 8 });
     return {
-      channels,
-      plan: plan ? { channelId: plan.channelId, plannedAt: plan.plannedAt, timeline: videoTimeline(projectShape(project, await presets()).steps, parseDone(project.stepsDone), plan.plannedAt, videos), checklist: checklistFor(parseChecklist(plan.checklist), deliverables.length > 0), clips: plan.clips.map(serializeClip) } : null,
+      about: about.map(videoSummary),
+      channels: channels.map(({ internalName, ...channel }: any) => ({ ...channel, title: internalName || channel.title })),
+      channelId: project.channelId,
+      plan: plan ? { channelId: project.channelId, plannedAt: plan.plannedAt, timeline: videoTimeline(shape.steps, parseDone(project.stepsDone), plan.plannedAt, videos), checklist: checklistFor(parseChecklist(plan.checklist), deliverables.length > 0), clips: plan.clips.map(serializeClip) } : null,
       videos: videos.map(videoSummary),
       unlinked: unlinked.map((video: any) => ({ videoId: video.videoId, title: video.title, publishedAt: video.publishedAt, privacyStatus: video.privacyStatus, short: Boolean(video.durationSeconds && video.durationSeconds <= 180) })),
       sponsors: deliverables.map((row: any) => ({ id: row.id, title: row.title, kind: row.kind, status: row.status, dueAt: row.dueAt, sponsor: row.deal.sponsor.name, deal: row.deal.title })),
@@ -91,9 +94,9 @@ export function registerChannelPlanRoutes(deps: Deps) {
     const { projectId } = z.object({ projectId: id }).parse(request.params);
     const project = await projectFor(request, reply, projectId, "view"); if (!project) return;
     const user = await tool(request, reply, "view"); if (!user) return;
-    const canEdit = Boolean(user.isAdmin || authorization.hasToolPermission(user, user.workspaceRole, "youtube", "edit"));
+    const may = (level: string) => Boolean(user.isAdmin || authorization.hasToolPermission(user, user.workspaceRole, "youtube", level)), canEdit = may("edit");
     reply.header("Cache-Control", "no-store");
-    return { ok: true, canEdit, ...(await planView(projectId)) };
+    return { ok: true, canEdit, canPublish: may("manage"), ...(await planView(projectId)) };
   });
 
   app.put("/api/projects/:projectId/channel", async (request: any, reply: any) => {
@@ -107,16 +110,17 @@ export function registerChannelPlanRoutes(deps: Deps) {
       steps: z.record(z.string().regex(/^[a-z0-9_-]{1,64}$/), z.boolean()).optional(),
     }).strict().parse(request.body || {});
     if (body.channelId === null) {
-      await prisma.channelVideoPlan.deleteMany({ where: { projectId } });
+      await prisma.$transaction([prisma.channelVideoPlan.deleteMany({ where: { projectId } }), prisma.project.update({ where: { id: projectId }, data: { channelId: null, revision: { increment: 1 } } })]);
       return { ok: true, ...(await planView(projectId)) };
     }
     if (!(await prisma.youTubeChannel.findUnique({ where: { id: body.channelId }, select: { id: true } }))) return reply.code(404).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND" });
     const existing = await prisma.channelVideoPlan.findUnique({ where: { projectId } });
     const ticks = { ...parseChecklist(existing?.checklist), ...(body.checklist || {}) };
     if (body.steps) await tickSteps(prisma, project, projectShape(project, await presets()), body.steps);
-    const data = { channelId: body.channelId, ...(body.plannedAt !== undefined ? { plannedAt: body.plannedAt ? new Date(body.plannedAt) : null } : {}), checklist: JSON.stringify(Object.fromEntries(Object.entries(ticks).filter(([, done]) => done))) };
+    const data = { ...(body.plannedAt !== undefined ? { plannedAt: body.plannedAt ? new Date(body.plannedAt) : null } : {}), checklist: JSON.stringify(Object.fromEntries(Object.entries(ticks).filter(([, done]) => done))) };
     await prisma.channelVideoPlan.upsert({ where: { projectId }, create: { projectId, ...data }, update: data });
-    if (!existing) await logActivity({ userId: user.id, projectId, type: "updated", entityType: "project", entityId: projectId, title: project.name, message: "Planned for the channel" }).catch(() => undefined);
+    if (project.channelId !== body.channelId) await prisma.project.update({ where: { id: projectId }, data: { channelId: body.channelId, revision: { increment: 1 } } });
+    if (project.channelId !== body.channelId) await logActivity({ userId: user.id, projectId, type: "updated", entityType: "project", entityId: projectId, title: project.name, message: "Planned for the channel" }).catch(() => undefined);
     return { ok: true, ...(await planView(projectId)) };
   });
 
@@ -170,7 +174,7 @@ export function registerChannelPlanRoutes(deps: Deps) {
   app.get("/api/youtube/channels/:channelId/plans", async (request: any, reply: any) => {
     if (!(await tool(request, reply, "view"))) return;
     const { channelId } = z.object({ channelId: id }).parse(request.params);
-    const plans = await prisma.channelVideoPlan.findMany({ where: { channelId, project: { archived: false } }, include: { project: { select: { id: true, name: true, status: true, color: true, projectType: true, setup: true, stepsDone: true } }, clips: { select: { status: true } } }, orderBy: [{ plannedAt: "asc" }, { createdAt: "asc" }], take: 200 });
+    const plans = await prisma.channelVideoPlan.findMany({ where: { project: { archived: false, channelId } }, include: { project: { select: { id: true, name: true, status: true, episode: true, series: { select: { id: true, name: true } }, color: true, projectType: true, setup: true, stepsDone: true } }, clips: { select: { status: true } } }, orderBy: [{ plannedAt: "asc" }, { createdAt: "asc" }], take: 200 });
     const projectIds = plans.map((plan: any) => plan.projectId);
     const [videos, deliverables] = await Promise.all([
       projectIds.length ? prisma.youTubeVideo.findMany({ where: { projectId: { in: projectIds } }, select: { projectId: true, videoId: true, title: true, publishedAt: true, publishAt: true, privacyStatus: true, thumbnailUrl: true, views: true } }) : [],
@@ -184,7 +188,7 @@ export function registerChannelPlanRoutes(deps: Deps) {
       const sponsors = [...new Set<string>(deliverables.filter((row: any) => row.projectId === plan.projectId).map((row: any) => row.deal.sponsor.name))];
       const published = own.some((video: any) => video.publishedAt && video.privacyStatus === "public" && new Date(video.publishedAt).getTime() <= now);
       return {
-        projectId: plan.projectId, name: plan.project.name, color: plan.project.color, status: plan.project.status, plannedAt: plan.plannedAt, published,
+        projectId: plan.projectId, name: plan.project.name, series: plan.project.series, episode: plan.project.episode, color: plan.project.color, status: plan.project.status, plannedAt: plan.plannedAt, published,
         timeline: videoTimeline(projectShape(plan.project, types).steps, parseDone(plan.project.stepsDone), plan.plannedAt, own, now),
         checklist: checklistFor(parseChecklist(plan.checklist), sponsors.length > 0),
         clips: { total: plan.clips.length, published: plan.clips.filter((clip: any) => clip.status === "published").length },

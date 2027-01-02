@@ -7,6 +7,7 @@ import {
 import { createHttpError } from "../../core/http-errors.js";
 import type { ActivityRecordInput } from "../activity/activity-service.js";
 import { latestReviews, modulesInUse, moveChanges, parseDone, parseIds, projectShape, reviewApprovers, stepProgress, tickSteps, type ProjectShape } from "./project-shape.js";
+import { nextEpisode } from "./project-series.js";
 
 type Deps = {
   app: FastifyInstance;
@@ -22,6 +23,8 @@ type Deps = {
   readSettingPreconditions: (keys: string[]) => Promise<any>;
   patchSettings: (patch: any, expected?: any) => Promise<unknown>;
   logActivity: (input: ActivityRecordInput) => Promise<unknown>;
+  /** Whether this person can open Channels. */
+  seesChannels: (user: any) => boolean;
   /** A script or scene under review, approved or sent back. */
   onScriptReview: (input: { scriptId: string; status: "review" | "draft" | "locked"; userId: string }) => Promise<void>;
 };
@@ -30,7 +33,7 @@ const id = z.string().trim().min(1).max(160);
 const MEMBERS = { memberships: { where: { status: "active" }, select: { userId: true, roleKey: true, roleLabel: true, accessLevel: true, isLead: true, status: true, startsAt: true, endsAt: true } } } as const;
 
 export function registerProjectSetupRoutes(deps: Deps) {
-  const { app, prisma, getCurrentUser, enforceTargetAccess, canProject, visibleProjects, readSettings, readSettingPreconditions, patchSettings, logActivity, onScriptReview } = deps;
+  const { app, prisma, getCurrentUser, enforceTargetAccess, canProject, visibleProjects, readSettings, readSettingPreconditions, patchSettings, logActivity, seesChannels, onScriptReview } = deps;
 
   async function projectFor(request: FastifyRequest, reply: FastifyReply, projectId: string, level: "view" | "contribute" | "manage") {
     const project = await prisma.project.findUnique({ where: { id: projectId }, include: MEMBERS });
@@ -46,7 +49,8 @@ export function registerProjectSetupRoutes(deps: Deps) {
   } : null;
 
   async function setupView(request: FastifyRequest, projectId: string) {
-    const project = await prisma.project.findUnique({ where: { id: projectId }, include: { ...MEMBERS, series: { select: { id: true, name: true } } } });
+    const project = await prisma.project.findUnique({ where: { id: projectId }, include: { ...MEMBERS, series: { select: { id: true, name: true } }, aboutProject: { include: MEMBERS } } });
+    const [about] = project?.aboutProject ? await visibleProjects(request, [project.aboutProject]) : [];
     const shape = projectShape(project, (await readSettings()).projectTypePresets);
     const [reviews, inUse, manage, contribute] = await Promise.all([latestReviews(prisma, [projectId]), modulesInUse(prisma, projectId), canProject(request, project, "manage"), canProject(request, project, "contribute")]);
     const latest = reviews.get(projectId);
@@ -56,7 +60,7 @@ export function registerProjectSetupRoutes(deps: Deps) {
       own: parseClusterProjectSetup(project.setup), reviewsBlock: shape.reviewsBlock,
       ...stepProgress(shape, parseDone(project.stepsDone)),
       reviews: await Promise.all(shape.reviews.map(async (rule) => ({ ...rule, approverIds: await reviewApprovers(prisma, projectId, rule), latest: reviewView(latest?.get(rule.key)) }))),
-      series: project.series, coverItemId: project.coverItemId,
+      series: project.series, episode: project.episode, channelId: project.channelId, about: about ? { id: about.id, name: about.name } : null, coverItemId: project.coverItemId,
     };
   }
 
@@ -75,7 +79,7 @@ export function registerProjectSetupRoutes(deps: Deps) {
     const body = z.object({
       modules: z.partialRecord(z.enum(CLUSTER_PROJECT_MODULE_IDS), z.boolean()).nullable().optional(),
       steps: clusterProjectStepsSchema.nullable().optional(), reviews: clusterProjectReviewsSchema.nullable().optional(), reviewsBlock: z.boolean().optional(),
-      seriesId: id.nullable().optional(), coverItemId: id.nullable().optional(), typeId: z.string().trim().min(1).max(64).optional(),
+      seriesId: id.nullable().optional(), episode: z.number().int().min(0).max(99_999).nullable().optional(), channelId: id.nullable().optional(), aboutProjectId: id.nullable().optional(), coverItemId: id.nullable().optional(), typeId: z.string().trim().min(1).max(64).optional(),
     }).strict().parse(request.body || {});
     const setup: ClusterProjectSetup = parseClusterProjectSetup(found.project.setup);
     const type = body.typeId ? resolveClusterProjectTypes((await readSettings()).projectTypePresets).find((item) => item.id === body.typeId) : found.shape.type;
@@ -90,11 +94,19 @@ export function registerProjectSetupRoutes(deps: Deps) {
     if (body.steps === null) delete setup.steps; else if (body.steps) setup.steps = body.steps;
     if (body.reviews === null) delete setup.reviews; else if (body.reviews) setup.reviews = body.reviews;
     if (body.reviewsBlock !== undefined) setup.reviewsBlock = body.reviewsBlock;
-    if (body.seriesId && !(await prisma.projectSeries.findFirst({ where: { id: body.seriesId, workspaceId: found.project.workspaceId }, select: { id: true } }))) throw createHttpError("PROJECT_SERIES_NOT_FOUND", "That series doesn't exist any more.", 404);
+    const series = body.seriesId ? await prisma.projectSeries.findFirst({ where: { id: body.seriesId, workspaceId: found.project.workspaceId }, select: { id: true, channelId: true, aboutProjectId: true } }) : null;
+    if (body.seriesId && !series) throw createHttpError("PROJECT_SERIES_NOT_FOUND", "That series doesn't exist any more.", 404);
+    if (body.channelId && !(await prisma.youTubeChannel.findUnique({ where: { id: body.channelId }, select: { id: true } }))) throw createHttpError("YOUTUBE_CHANNEL_NOT_FOUND", "That channel isn't connected any more.", 404);
+    if (body.aboutProjectId === projectId) throw createHttpError("PROJECT_ABOUT_ITSELF", "A project can't be about itself.", 400);
+    if (body.aboutProjectId) { const about = await projectFor(request, reply, body.aboutProjectId, "view"); if (!about) return; }
+    // Joining a series takes what it's missing from it, and leaves what's already set.
+    const channelId = body.channelId !== undefined ? body.channelId : series && !found.project.channelId ? series.channelId : undefined;
+    const aboutProjectId = body.aboutProjectId !== undefined ? body.aboutProjectId : series?.aboutProjectId && !found.project.aboutProjectId && series.aboutProjectId !== projectId ? series.aboutProjectId : undefined;
+    const episode = body.episode !== undefined ? body.episode : body.seriesId === null ? null : series && series.id !== found.project.seriesId ? await nextEpisode(prisma, series.id) : undefined;
     if (body.coverItemId && !(await prisma.libraryItem.findFirst({ where: { id: body.coverItemId, mimeType: { startsWith: "image/" }, deletedAt: null }, select: { id: true } }))) throw createHttpError("PROJECT_COVER_INVALID", "Pick a picture for the cover.", 400);
     await prisma.project.update({ where: { id: projectId }, data: {
       setup: JSON.stringify(setup), ...(body.typeId ? { projectType: type.id, productionTracks: JSON.stringify(type.tracks) } : {}), revision: { increment: 1 },
-      ...(body.seriesId !== undefined ? { seriesId: body.seriesId } : {}), ...(body.coverItemId !== undefined ? { coverItemId: body.coverItemId } : {}),
+      ...(body.seriesId !== undefined ? { seriesId: body.seriesId } : {}), ...(episode !== undefined ? { episode } : {}), ...(channelId !== undefined ? { channelId } : {}), ...(aboutProjectId !== undefined ? { aboutProjectId } : {}), ...(body.coverItemId !== undefined ? { coverItemId: body.coverItemId } : {}),
     } });
     await logActivity({ userId: user?.id, projectId, type: "updated", entityType: "project", entityId: projectId, title: "Project setup changed", message: found.project.name, metadata: { notifyInbox: false } });
     return setupView(request, projectId);
@@ -214,7 +226,7 @@ export function registerProjectSetupRoutes(deps: Deps) {
     const user = await getCurrentUser(request);
     const rows = await prisma.project.findMany({
       orderBy: { updatedAt: "desc" }, take: 1000,
-      select: { id: true, name: true, externalName: true, source: true, description: true, projectType: true, productionProfile: true, setup: true, stepsDone: true, iconId: true, color: true, status: true, archived: true, startDate: true, targetDate: true, updatedAt: true, revision: true, coverItemId: true,
+      select: { id: true, name: true, externalName: true, source: true, description: true, projectType: true, productionProfile: true, channelId: true, episode: true, aboutProjectId: true, setup: true, stepsDone: true, iconId: true, color: true, status: true, archived: true, startDate: true, targetDate: true, updatedAt: true, revision: true, coverItemId: true,
         series: { select: { id: true, name: true } }, department: { select: { id: true, name: true } }, channelPlan: { select: { plannedAt: true } }, boards: { where: { archived: false }, orderBy: { createdAt: "asc" }, take: 1, select: { id: true } }, ...MEMBERS },
     });
     const projects = await visibleProjects(request, rows), ids = projects.map((project: any) => project.id), open = projects.filter((project: any) => !project.archived && !["completed", "cancelled"].includes(project.status)).map((project: any) => project.id);
@@ -248,7 +260,7 @@ export function registerProjectSetupRoutes(deps: Deps) {
         return {
           id: project.id, name: project.name, description: project.description, typeId: shape.type.id, typeLabel: shape.type.label, category: shape.type.category, iconId: project.iconId || shape.type.iconId || null, color: project.color,
           status: project.status, archived: project.archived, startDate: project.startDate, targetDate: project.targetDate, updatedAt: project.updatedAt, revision: project.revision,
-          series: project.series, department: project.department, crewIds: project.memberships.map((member: any) => member.userId), leadId: project.memberships.find((member: any) => member.isLead)?.userId || null,
+          series: project.series, episode: project.episode, channelId: project.channelId, aboutProjectId: project.aboutProjectId, department: project.department, crewIds: project.memberships.map((member: any) => member.userId), leadId: project.memberships.find((member: any) => member.isLead)?.userId || null,
           coverItemId: project.coverItemId || (upload?.thumbnailUrl ? null : picture.get(project.id)?.id || null), coverUrl: project.coverItemId ? null : upload?.thumbnailUrl || null,
           steps: live ? progress.steps.map((step) => ({ ...step, doneAt: step.doneAt || upload.publishedAt })) : progress.steps, current: live ? null : progress.current,
           next: dates[0] || null, waiting, overdue,
@@ -256,7 +268,11 @@ export function registerProjectSetupRoutes(deps: Deps) {
         };
       }),
       types: [...types.values()].map((type) => ({ id: type.id, label: type.label, category: type.category, iconId: type.iconId || null, steps: type.steps })),
-      series: projects.length ? await prisma.projectSeries.findMany({ where: { projects: { some: { id: { in: ids } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [],
+      series: (await prisma.projectSeries.findMany({ where: projects.length ? {} : { id: "" }, select: { id: true, name: true, channelId: true, _count: { select: { projects: true } }, projects: { where: { id: { in: ids } }, take: 1, select: { id: true } } }, orderBy: { name: "asc" } }))
+        .filter((series: any) => series.projects.length || !series._count.projects).map(({ id, name, channelId }: any) => ({ id, name, channelId })),
+      // Names and pictures to sort projects by; the channels themselves need access to Channels.
+      channels: (await prisma.youTubeChannel.findMany({ orderBy: [{ isMain: "desc" }, { createdAt: "asc" }], select: { id: true, title: true, internalName: true, isMain: true, thumbnailUrl: true } }))
+        .filter((channel: any) => seesChannels(user) || projects.some((project: any) => project.channelId === channel.id)).map((channel: any) => ({ id: channel.id, name: channel.internalName || channel.title, title: channel.title, isMain: channel.isMain, thumbnailUrl: channel.thumbnailUrl })),
     };
   });
 
@@ -264,14 +280,16 @@ export function registerProjectSetupRoutes(deps: Deps) {
   const seriesName = z.object({ name: z.string().trim().min(1).max(80) }).strict();
   app.get("/api/project-series", async (request, reply) => {
     if (!(await getCurrentUser(request))) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED" });
-    return { ok: true, series: await prisma.projectSeries.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) };
+    const [series, channels] = await Promise.all([prisma.projectSeries.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, channelId: true } }), prisma.youTubeChannel.findMany({ orderBy: [{ isMain: "desc" }, { createdAt: "asc" }], select: { id: true, title: true, internalName: true, isMain: true } })]);
+    return { ok: true, series, channels: channels.map((channel: any) => ({ id: channel.id, name: channel.internalName || channel.title, isMain: channel.isMain })) };
   });
   /** A project's lead can put it in a series, so they can name a new one too. */
   app.post("/api/project-series", async (request, reply) => {
     const body = seriesName.extend({ projectId: id }).parse(request.body);
     const found = await projectFor(request, reply, body.projectId, "manage"); if (!found) return;
     const series = await prisma.projectSeries.upsert({ where: { workspaceId_name: { workspaceId: found.project.workspaceId, name: body.name } }, create: { workspaceId: found.project.workspaceId, name: body.name }, update: {} });
-    await prisma.project.update({ where: { id: body.projectId }, data: { seriesId: series.id, revision: { increment: 1 } } });
+    if (!series.channelId && found.project.channelId) await prisma.projectSeries.update({ where: { id: series.id }, data: { channelId: found.project.channelId } });
+    await prisma.project.update({ where: { id: body.projectId }, data: { seriesId: series.id, ...(found.project.seriesId === series.id ? {} : { episode: await nextEpisode(prisma, series.id) }), ...(series.channelId && !found.project.channelId ? { channelId: series.channelId } : {}), revision: { increment: 1 } } });
     return setupView(request, body.projectId);
   });
   app.patch("/api/project-series/:seriesId", async (request, reply) => {

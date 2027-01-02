@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, apiErrorPresentation } from "../../core/api";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterSelect } from "../../components/ClusterSelect";
 import { ClusterTextInput } from "../../components/ClusterTextInput";
+import { ClusterModal } from "../../components/ClusterModal";
 import type { Timeline } from "../youtube/YouTubeTimeline";
+
+const PublishDialog = lazy(() => import("../youtube/PublishDialog").then((module) => ({ default: module.PublishDialog })));
+const VideoWorkshop = lazy(() => import("../youtube/VideoWorkshop").then((module) => ({ default: module.VideoWorkshop })));
 
 type Video = { videoId: string; title: string; thumbnailUrl: string | null; publishedAt: string | null; privacyStatus: string | null; views: number; views28d: number; views7d: number | null; ctr28d: number; avgViewPercent28d: number };
 type Clip = { id: string; title: string; startSeconds: number; endSeconds: number; status: "planned" | "cut" | "published"; videoId: string | null };
 type ChannelData = {
   canEdit: boolean;
-  channels: Array<{ id: string; title: string }>;
+  canPublish: boolean;
+  channelId: string | null;
+  channels: Array<{ id: string; title: string; thumbnailUrl: string | null; isMain: boolean }>;
+  /** The studio's videos about this project, newest first. */
+  about: Video[];
   plan: { channelId: string; plannedAt: string | null; timeline: Timeline; checklist: { items: Array<{ key: string; label: string; done: boolean }>; done: number; total: number }; clips: Clip[] } | null;
   videos: Video[];
   unlinked: Array<{ videoId: string; title: string; publishedAt: string | null; privacyStatus: string | null; short: boolean }>;
@@ -33,9 +41,10 @@ const STATUS_LABEL: Record<string, string> = { planned: "Planned", drafting: "Dr
  * before uploading, the upload and how it's doing, Shorts cut from it and the
  * sponsor reads in it.
  */
-export function ProjectYouTubeCard({ projectId }: { projectId: string }) {
+export function ProjectYouTubeCard({ projectId, offer }: { projectId: string; /** Whether this kind of project can go on a channel. */ offer: boolean }) {
   const [data, setData] = useState<ChannelData | null>(null);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState<"publish" | "workshop" | null>(null), [sent, setSent] = useState(false);
   const [clip, setClip] = useState({ title: "", start: "", end: "" });
   const load = useCallback(() => api<ChannelData>(`/api/projects/${encodeURIComponent(projectId)}/channel`).then(setData).catch(() => setData(null)), [projectId]);
   useEffect(() => { void load(); }, [load]);
@@ -46,7 +55,9 @@ export function ProjectYouTubeCard({ projectId }: { projectId: string }) {
   }, [load]);
   if (!data || !data.channels.length) return null;
   const { plan, videos } = data;
-  if (!plan && !videos.length && !data.canEdit) return null;
+  // A game is the subject, not the video: it shows what's been made about it.
+  if (data.about.length && !plan && !videos.length) return <section className="pv-card pv-channel"><header><h3>Videos about it</h3><span className="pv-count">{compact(data.about.reduce((sum, video) => sum + video.views, 0))} views</span></header><VideoList videos={data.about} /></section>;
+  if (!plan && !videos.length && (!data.canEdit || !offer)) return null;
   const put = (body: Record<string, unknown>) => apply(() => api<ChannelData>(`/api/projects/${encodeURIComponent(projectId)}/channel`, { method: "PUT", body: JSON.stringify(body) }));
   const channel = plan ? data.channels.find((entry) => entry.id === plan.channelId) : null;
   const total = videos.reduce((sum, video) => sum + video.views, 0);
@@ -66,13 +77,14 @@ export function ProjectYouTubeCard({ projectId }: { projectId: string }) {
 
   const late = plan.plannedAt && !videos.length && new Date(plan.plannedAt).getTime() < Date.now();
   return <section className="pv-card pv-channel">
-    <header><h3>{channel?.title || "Channel"}</h3><span className="pv-count">{videos.length ? `${compact(total)} views` : `${plan.checklist.done}/${plan.checklist.total} ready`}</span></header>
+    <header><h3>{data.canEdit && data.channels.length > 1 ? <ClusterSelect ariaLabel="Channel" value={plan.channelId} onChange={(channelId) => void put({ channelId })} options={data.channels.map((entry) => ({ value: entry.id, label: entry.title }))} /> : channel?.title || "Channel"}</h3><span className="pv-count">{videos.length ? `${compact(total)} views` : `${plan.checklist.done}/${plan.checklist.total} ready`}</span></header>
     <div className="pv-channel__when">
       <label><span>Goes out</span>{data.canEdit ? <ClusterTextInput type="date" aria-label="Planned date" defaultValue={dayValue(plan.plannedAt)} onBlur={(event) => { if (event.target.value !== dayValue(plan.plannedAt)) void put({ channelId: plan.channelId, plannedAt: event.target.value ? new Date(`${event.target.value}T12:00:00`).toISOString() : null }); }} />
         : <b>{plan.plannedAt ? new Date(plan.plannedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "No date"}</b>}</label>
       {late ? <span className="pv-channel__late">Past its date</span> : null}
     </div>
 
+    {data.canEdit && channel ? <div className="pv-channel__make"><ClusterButton size="compact" variant="secondary" onClick={() => setOpen("workshop")}><ClusterIcon name="image" />Titles and thumbnails</ClusterButton>{data.canPublish && !videos.length ? sent ? <small>Uploading. You'll hear when it's up.</small> : <ClusterButton size="compact" variant="primary" onClick={() => setOpen("publish")}><ClusterIcon name="upload" />Upload</ClusterButton> : null}</div> : null}
     {videos.length ? <VideoList videos={videos} /> : <>
       <ul className="pv-channel__checks">{plan.checklist.items.map((item) => <li key={item.key}>
         <label><input type="checkbox" checked={item.done} disabled={!data.canEdit} onChange={(event) => void put({ channelId: plan.channelId, checklist: { [item.key]: event.target.checked } })} /><span>{item.label}</span></label>
@@ -112,6 +124,8 @@ export function ProjectYouTubeCard({ projectId }: { projectId: string }) {
 
     {error ? <p className="pv-error">{error}</p> : null}
     {data.canEdit ? <ClusterButton size="compact" variant="quiet" className="pv-channel__remove" onClick={() => void put({ channelId: null })}>Take off the channel</ClusterButton> : null}
+    {open === "publish" ? <Suspense fallback={null}><PublishDialog projectId={projectId} onClose={() => setOpen(null)} onStarted={() => { setOpen(null); setSent(true); }} /></Suspense> : null}
+    {open === "workshop" && channel ? <ClusterModal open onClose={() => setOpen(null)} className="yt-dialog yt-dialog--wide" ariaLabel="Titles and thumbnails"><header><h2>Titles and thumbnails</h2><button type="button" className="yt__icon" aria-label="Close" onClick={() => setOpen(null)}><ClusterIcon name="close" /></button></header><Suspense fallback={<p className="muted">Loading…</p>}><VideoWorkshop projectId={projectId} channel={channel} canEdit={data.canEdit} video={videos[0] ? { videoId: videos[0].videoId, title: videos[0].title, canWrite: data.canPublish } : null} onSaved={() => void load()} /></Suspense></ClusterModal> : null}
   </section>;
 }
 

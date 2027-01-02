@@ -60,6 +60,8 @@ export function registerProjectProvisioningRoutes(input: {
     const workspace = await prisma.workspace.findFirst();
     if (!workspace) return reply.code(409).send({ ok: false, code: "WORKSPACE_NOT_READY", error: "Complete workspace setup before creating projects." }) as any;
     if (body.seriesId && !(await prisma.projectSeries.findFirst({ where: { id: body.seriesId, workspaceId: workspace.id }, select: { id: true } }))) return reply.code(400).send({ ok: false, code: "PROJECT_SERIES_NOT_FOUND", error: "That series isn't there any more." }) as any;
+    if (body.channelId && !(await prisma.youTubeChannel.findUnique({ where: { id: body.channelId }, select: { id: true } }))) return reply.code(400).send({ ok: false, code: "YOUTUBE_CHANNEL_NOT_FOUND", error: "That channel isn't connected any more." }) as any;
+    if (body.aboutProjectId && !(await prisma.project.findUnique({ where: { id: body.aboutProjectId }, select: { id: true } }))) return reply.code(400).send({ ok: false, code: "PROJECT_NOT_FOUND", error: "The project it's about isn't there any more." }) as any;
     const copied = body.copyFromProjectId ? await copiedSetup(body.copyFromProjectId, auth) : null;
     if (body.copyFromProjectId && !copied) return reply.code(404).send({ ok: false, code: "PROJECT_COPY_SOURCE_NOT_FOUND", error: "The project to copy from was not found." }) as any;
     body.copiedBoardColumns = copied?.boardColumns;

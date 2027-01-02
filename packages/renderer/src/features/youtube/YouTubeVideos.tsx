@@ -24,7 +24,7 @@ function VideoState({ video }: { video: Video }) {
 }
 
 /** Every video as a card or a row, and picking some to compare. */
-export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, onUpload }: { videos: Video[]; live: Live | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void; onOpen: (video: Video) => void; onUpload?: () => void }) {
+export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, onUpload, onCheckup, onChange }: { videos: Video[]; live: Live | null; projects: Array<{ id: string; name: string }>; onLinkProject: (video: Video, projectId: string) => void; onOpen: (video: Video) => void; onUpload?: () => void; onCheckup?: () => void; onChange?: (videoIds: string[]) => void }) {
   const [view, setView] = useState<"cards" | "table">(() => { try { return window.localStorage.getItem("cluster.channels.view") === "table" ? "table" : "cards"; } catch { return "cards"; } });
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<Sort>("recent");
@@ -38,7 +38,7 @@ export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, on
   const changeView = (next: "cards" | "table") => { setView(next); try { window.localStorage.setItem("cluster.channels.view", next); } catch { /* This visit only. */ } };
   const press = (video: Video) => {
     if (!picked) { onOpen(video); return; }
-    setPicked(picked.includes(video.videoId) ? picked.filter((id) => id !== video.videoId) : picked.length < MAX_COMPARE ? [...picked, video.videoId] : picked);
+    setPicked(picked.includes(video.videoId) ? picked.filter((id) => id !== video.videoId) : [...picked, video.videoId]);
   };
   const videoMenu = (video: Video): ClusterActionMenuItem[] => {
     const url = `https://www.youtube.com/watch?v=${video.videoId}`;
@@ -47,7 +47,7 @@ export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, on
       { id: "youtube", label: "Watch on YouTube", icon: "play", onSelect: () => void window.open(url, "_blank", "noopener,noreferrer") },
       { id: "studio", label: "Edit in YouTube Studio", icon: "pen", onSelect: () => void window.open(`https://studio.youtube.com/video/${video.videoId}/edit`, "_blank", "noopener,noreferrer") },
       { id: "copy", label: "Copy link", icon: "link", onSelect: () => copyClusterText(url).then(() => undefined) },
-      { id: "compare", label: picked?.includes(video.videoId) ? "Remove from comparison" : "Compare", icon: "timeline", separatorBefore: true, disabled: !picked?.includes(video.videoId) && (picked?.length || 0) >= MAX_COMPARE, onSelect: () => setPicked(picked?.includes(video.videoId) ? picked.filter((id) => id !== video.videoId) : [...(picked || []), video.videoId]) },
+      { id: "compare", label: picked?.includes(video.videoId) ? "Take out" : "Select", icon: "check", separatorBefore: true, onSelect: () => setPicked(picked?.includes(video.videoId) ? picked.filter((id) => id !== video.videoId) : [...(picked || []), video.videoId]) },
       { id: "project", label: "Project", icon: "project", items: projectOptions.map((option) => ({ id: option.value || "none", label: option.label, checked: (video.projectId || "") === option.value, onSelect: () => onLinkProject(video, option.value) })) },
     ];
   };
@@ -59,12 +59,14 @@ export function VideoLibrary({ videos, live, projects, onLinkProject, onOpen, on
       <ClusterSegmentedControl label="Sort videos" value={sort} onChange={setSort} options={[{ value: "recent", label: "Recent" }, { value: "top", label: "Top 28 days" }, { value: "outliers", label: "Outliers" }]} />
       <ClusterSelect ariaLabel="Show" value={show} onChange={(value) => setShow(value as Show)} options={[{ value: "all", label: "Everything" }, { value: "videos", label: "Videos" }, { value: "shorts", label: "Shorts" }, { value: "scheduled", label: "Scheduled" }, { value: "hidden", label: "Unlisted and private" }]} />
       <span className="yt__barend">
-        <ClusterButton size="compact" variant={picked ? "secondary" : "quiet"} aria-pressed={Boolean(picked)} onClick={() => setPicked(picked ? null : [])}>{picked ? "Done comparing" : "Compare"}</ClusterButton>
+        <ClusterButton size="compact" variant={picked ? "secondary" : "quiet"} aria-pressed={Boolean(picked)} onClick={() => setPicked(picked ? null : [])}>{picked ? "Done" : "Select"}</ClusterButton>
+        {onCheckup ? <ClusterButton size="compact" variant="quiet" onClick={onCheckup}>Checkup</ClusterButton> : null}
         <ClusterSegmentedControl label="View" value={view} onChange={changeView} options={[{ value: "cards", label: <ClusterIcon name="grid" />, title: "Cards" }, { value: "table", label: <ClusterIcon name="list" />, title: "Table" }]} />
         {onUpload ? <ClusterButton size="compact" variant="primary" onClick={onUpload}><ClusterIcon name="upload" />Upload</ClusterButton> : null}
       </span>
     </div>
-    {picked ? <Compare ids={picked} videos={videos} /> : null}
+    {picked ? <div className="ch-selected"><span>{picked.length ? `${picked.length} selected` : "Pick 2 to 5 to compare, or any number to change"}</span><ClusterButton size="compact" variant="quiet" onClick={() => setPicked(list.map((video) => video.videoId).slice(0, 200))}>All {Math.min(200, list.length)}</ClusterButton>{picked.length && onChange ? <ClusterButton size="compact" variant="secondary" onClick={() => onChange(picked)}>Change {picked.length}</ClusterButton> : null}</div> : null}
+    {picked && picked.length >= 2 && picked.length <= MAX_COMPARE ? <Compare ids={picked} videos={videos} /> : null}
     {!list.length ? <p className="yt__empty">{videos.length ? "Nothing matches." : "No videos yet."}</p>
       : view === "cards" ? <ul className="yt__cards">{list.slice(0, limit).map((video) => <li key={video.videoId} onContextMenu={(event) => openClusterMenu(event, video.title, videoMenu(video))}>
         <button type="button" className="yt__card" onClick={() => press(video)} aria-pressed={picked ? picked.includes(video.videoId) : undefined}>

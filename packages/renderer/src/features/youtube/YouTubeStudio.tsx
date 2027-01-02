@@ -26,7 +26,7 @@ export function ReconnectToEdit({ what = "Editing" }: { what?: string }) {
   return <section className="yt__panel yt__reconnect"><ClusterIcon name="lock" /><div><strong>{what} needs one more permission</strong><p>Reconnect the channel and leave every box ticked on Google's screen.</p>{error ? <p className="yt__error">{error}</p> : null}</div><ClusterButton variant="primary" size="compact" onClick={() => void connect()}>Reconnect</ClusterButton></section>;
 }
 
-function TagsField({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+export function TagsField({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
   const [draft, setDraft] = useState("");
   const add = (text: string) => { const fresh = text.split(",").map((tag) => tag.trim()).filter((tag) => tag && !tags.some((other) => other.toLowerCase() === tag.toLowerCase())); if (fresh.length) onChange([...tags, ...fresh]); setDraft(""); };
   return <div className="yt__tags">{tags.map((tag) => <span key={tag}>{tag}<button type="button" aria-label={`Remove ${tag}`} onClick={() => onChange(tags.filter((other) => other !== tag))}><ClusterIcon name="close" /></button></span>)}
@@ -208,53 +208,6 @@ function CaptionsPanel({ videoId }: { videoId: string }) {
 }
 
 /* ---- Uploading ---------------------------------------------------------- */
-
-type LibraryVideo = { id: string; title: string; originalName?: string | null; sizeBytes?: number | null; type: string; updatedAt?: string };
-const fileSize = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-
-/** Send a finished video from the Library to YouTube. Private unless someone picks otherwise. */
-export function UploadDialog({ channelId, channelTitle, projects, onClose, onStarted }: { channelId: string; channelTitle: string; projects: Array<{ id: string; name: string }>; onClose: () => void; onStarted: () => void }) {
-  const [file, setFile] = useState<LibraryVideo | null>(null);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [visibility, setVisibility] = useState<Visibility>("private");
-  const [publishAt, setPublishAt] = useState<string | null>(null);
-  const [kids, setKids] = useState<"no" | "yes">("no");
-  const [paid, setPaid] = useState(false);
-  const [notify, setNotify] = useState(true);
-  const [projectId, setProjectId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const pick = (item: LibraryVideo) => { setFile(item); setTitle((item.title || "").replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 100)); };
-  async function start() {
-    if (!file) return;
-    if (visibility === "public" && !(await confirmCluster({ title: "Upload it as public?", message: `“${title}” goes live on ${channelTitle} as soon as it's up.`, confirmLabel: "Upload as public" }))) return;
-    setBusy(true); setError("");
-    try {
-      await api(`/api/youtube/channels/${channelId}/uploads`, { method: "POST", body: JSON.stringify({ libraryItemId: file.id, projectId: projectId || null, title: title.trim(), description, tags, privacyStatus: visibility === "scheduled" ? "private" : visibility, publishAt: visibility === "scheduled" ? publishAt : null, madeForKids: kids === "yes", paidPromotion: paid, notifySubscribers: notify }) });
-      onStarted();
-    } catch (cause) { setError(message(cause)); setBusy(false); }
-  }
-  if (!file) return <ItemPicker filesOnly accept="video/*" title={`Upload to ${channelTitle}`} action="Next" onChoose={([picked]) => pick(picked!.library!)} onClose={onClose} />;
-  return <ClusterModal open onClose={onClose} busy={busy} closeOnBackdrop={false} className="yt-dialog" ariaLabel="Upload to YouTube">
-    <header><h2>Upload to {channelTitle}</h2><button type="button" className="yt__icon" aria-label="Close" onClick={onClose}><ClusterIcon name="close" /></button></header>
-    <div className="yt__details">
-      <div className="yt-dialog__file"><ClusterIcon name="video" /><span>{file.originalName || file.title}</span><small>{file.sizeBytes ? fileSize(file.sizeBytes) : ""}</small><ClusterButton size="compact" variant="quiet" onClick={() => setFile(null)}>Change</ClusterButton></div>
-      <label><span>Title<em data-over={title.length > 100 || undefined}>{title.length}/100</em></span><ClusterTextInput value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-      <label><span>Description</span><ClusterTextArea rows={5} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-      <div className="yt__field"><span>Tags</span><TagsField tags={tags} onChange={setTags} /></div>
-      <div className="yt__field"><span>Visibility</span><ClusterSegmentedControl<Visibility> label="Visibility" value={visibility} onChange={setVisibility} options={[{ value: "private", label: "Private" }, { value: "unlisted", label: "Unlisted" }, { value: "public", label: "Public" }, { value: "scheduled", label: "Schedule" }]} />
-        {visibility === "scheduled" ? <ClusterTextInput type="datetime-local" aria-label="Goes public" value={localInput(publishAt)} min={localInput(new Date().toISOString())} onChange={(event) => setPublishAt(event.target.value ? new Date(event.target.value).toISOString() : null)} /> : null}</div>
-      <div className="yt__field"><span>Made for kids</span><ClusterSegmentedControl label="Made for kids" value={kids} onChange={setKids} options={[{ value: "no", label: "No" }, { value: "yes", label: "Yes" }]} /></div>
-      <div className="yt__field"><span>Project</span><ClusterSelect ariaLabel="Project" value={projectId} onChange={setProjectId} options={[{ value: "", label: "No project" }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} /></div>
-      <ClusterToggle checked={paid} onCheckedChange={setPaid} label="Paid promotion" />
-      <ClusterToggle checked={notify} onCheckedChange={setNotify} label="Tell subscribers" />
-    </div>
-    {error ? <p className="yt__error" role="alert">{error}</p> : null}
-    <footer><ClusterButton variant="quiet" disabled={busy} onClick={onClose}>Cancel</ClusterButton><ClusterButton variant="primary" busy={busy} disabled={!title.trim() || title.length > 100 || (visibility === "scheduled" && !publishAt)} onClick={() => void start()}>Upload</ClusterButton></footer>
-  </ClusterModal>;
-}
 
 type Upload = { id: string; title: string; status: string; error: string | null; videoId: string | null; percent: number };
 

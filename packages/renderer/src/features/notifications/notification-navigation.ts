@@ -32,7 +32,8 @@ export function notificationWorkNavigation(item: NotificationNavigationItem): Cl
   if (item.entityType === "studio_onboarding_assignment" && stringValue(item.entityId))
     return { screen: "mywork", inspectScope: "onboarding", inspectId: stringValue(item.entityId) };
   if (item.entityType === "project_review" && stringValue(item.projectId)) return { screen: "project", projectId: stringValue(item.projectId) };
-  if (item.entityType === "youtube_channel") return { screen: "channels" };
+  if (item.entityType === "youtube_channel") return { screen: "channels", inspectScope: "youtube-channel", inspectId: stringValue(item.entityId) };
+  if (item.entityType === "daily_report") return stringValue(item.entityId) ? { screen: "channels", inspectScope: "youtube-channel", inspectId: stringValue(item.entityId) } : { screen: "mywork" };
   if (item.entityType === "youtube_video" && stringValue(item.entityId)) return { screen: "channels", inspectScope: "youtube-video", inspectId: stringValue(item.entityId) };
   if (item.entityType === "chat_conversation" && stringValue(item.entityId)) return { screen: "chat", inspectScope: "chat-conversation", inspectId: stringValue(item.entityId) };
   // "Still using this seat?" asks open the holder's own licenses list.

@@ -380,3 +380,4 @@ button.pj-check:hover, .pj-check[aria-pressed="true"] { border-color: var(--succ
 .pv-channel__videos small { color: var(--muted); font-size: 11px; }
 .pv-channel__remove { justify-self: start; }
 .pv-error { margin: 0; color: var(--danger); font-size: 12px; }
+.pv-channel__make { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .pv-channel__make small { color: var(--muted); font-size: 12px; } .pv-channel > header h3 .cluster-select-v227 { min-width: 150px; }

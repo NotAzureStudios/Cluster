@@ -27,6 +27,7 @@ export function createServerAutomationJobRuntime(input: {
   wakePublisher?: () => void | Promise<void>;
   youtubeManagers?: () => Promise<string[]>;
   youtubeUploadFile?: (libraryItemId: string) => Promise<{ path: string; mimeType: string } | null>;
+  youtubeThumbnail?: (libraryItemId: string) => Promise<Buffer | null>;
 }) {
   const jobQueue = new BackgroundJobQueue(input.prisma as any, { info: (payload, message) => input.logger.info(payload, message), warn: (payload, message) => input.logger.warn(payload, message) }, { wakePublisher: input.wakePublisher });
   // Tickets is a Studio-level kill switch, not a switch for all Project automation.
@@ -70,7 +71,7 @@ export function createServerAutomationJobRuntime(input: {
     },
     notifications: input.notifications,
     youtubeManagers: input.youtubeManagers,
-    youtubeUploadFile: input.youtubeUploadFile,
+    youtubeUploadFile: input.youtubeUploadFile, youtubeThumbnail: input.youtubeThumbnail,
     onboarding: input.onboarding,
     forms: input.forms,
     knowledge: input.knowledge,

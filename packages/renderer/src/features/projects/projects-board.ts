@@ -11,12 +11,13 @@ export type BoardStep = ClusterProjectStep & { doneAt: string | null };
 export type BoardProject = {
   id: string; name: string; description: string | null; typeId: string; typeLabel: string; category: string; iconId: string | null; color: string | null;
   status: string; archived: boolean; startDate: string | null; targetDate: string | null; updatedAt: string; revision: number;
-  series: { id: string; name: string } | null; department: { id: string; name: string } | null; crewIds: string[]; leadId: string | null;
+  series: { id: string; name: string } | null; episode: number | null; channelId: string | null; channel: { id: string; name: string } | null; aboutProjectId: string | null; department: { id: string; name: string } | null; crewIds: string[]; leadId: string | null;
   coverItemId: string | null; coverUrl: string | null; steps: BoardStep[]; current: string | null; next: { label: string; at: string } | null; waiting: string[]; overdue: number;
   open: { boardId: string | null; cutId: string | null; script: { id: string; kind: "scene" | "video" } | null };
 };
 export type BoardType = { id: string; label: string; category: string; iconId: string | null; steps: ClusterProjectStep[] };
-export type ProjectsBoard = { projects: BoardProject[]; types: BoardType[]; series: Array<{ id: string; name: string }> };
+export type ProjectsBoard = { projects: BoardProject[]; types: BoardType[]; series: Array<{ id: string; name: string; channelId: string | null }>; channels: BoardChannel[] };
+export type BoardChannel = { id: string; name: string; title: string; isMain: boolean; thumbnailUrl: string | null };
 
 /** Finished, cancelled, shelved or archived: folded away until you look for it. */
 export const isClosed = (project: Pick<BoardProject, "status" | "archived">) => project.archived || ["completed", "cancelled", "paused"].includes(project.status);
@@ -42,7 +43,7 @@ export const openTab = (projectId: string, projectTab: string) => queueDesktopWo
 export function useProjectsBoard(revision: string) {
   const [board, setBoard] = useState<ProjectsBoard | null>(null);
   const [error, setError] = useState("");
-  const load = useCallback(() => api<ProjectsBoard>("/api/projects/board").then((next) => { setBoard(next); setError(""); }).catch((reason) => setError(apiErrorPresentation(reason).message)), []);
+  const load = useCallback(() => api<ProjectsBoard>("/api/projects/board").then((next) => { const channels = new Map(next.channels.map((channel) => [channel.id, { id: channel.id, name: channel.name }])); setBoard({ ...next, projects: next.projects.map((project) => ({ ...project, channel: (project.channelId && channels.get(project.channelId)) || null })) }); setError(""); }).catch((reason) => setError(apiErrorPresentation(reason).message)), []);
   const timer = useRef(0);
   useEffect(() => { void load(); }, [load, revision]);
   useEffect(() => {
@@ -73,13 +74,13 @@ export function usePeopleNames() {
   return names;
 }
 
-export type GroupBy = "series" | "type" | "department" | "none";
+export type GroupBy = "series" | "channel" | "type" | "department" | "none";
 export function groupProjects(projects: BoardProject[], by: GroupBy) {
   if (by === "none") return [{ key: "", label: "", projects }];
   const groups = new Map<string, { key: string; label: string; projects: BoardProject[] }>();
   for (const project of projects) {
     const place = by === "type" ? { id: project.typeId, name: project.typeLabel } : project[by], key = place?.id || "";
-    if (!groups.has(key)) groups.set(key, { key, label: place?.name || (by === "series" ? "On their own" : "No department"), projects: [] });
+    if (!groups.has(key)) groups.set(key, { key, label: place?.name || (by === "series" ? "On their own" : by === "channel" ? "Studio" : "No department"), projects: [] });
     groups.get(key)!.projects.push(project);
   }
   // Groups keep the order of the project that put them there; the ungrouped come last.

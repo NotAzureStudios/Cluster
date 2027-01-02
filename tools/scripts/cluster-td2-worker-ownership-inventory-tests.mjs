@@ -51,6 +51,7 @@ const owned = new Map([
   ['youtube.sync','youtube'],
   ['youtube.views','youtube'],
   ['youtube.upload','youtube'],
+  ['youtube.edit','youtube'],
 ]);
 const classification = new Map([...Array.from(required, x => [x,'shared']), ...Array.from(mixed,x => [x,'contextual']), ...Array.from(owned,([k,v])=>[k,`owned:${v}`])]);
 assert.deepEqual([...discovered.keys()].sort(), [...classification.keys()].sort(),

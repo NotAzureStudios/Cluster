@@ -1,4 +1,5 @@
-import { isoDay, uploadedVideoIds, videoCounts, videoDailyViews, videoDetails, YouTubeReauthError, type Fetcher } from "./youtube-api.js";
+import { isoDay, uploadedVideoIds, videoCounts, videoDailyViews, videoDetails, YouTubeApiError, YouTubeReauthError, type Fetcher } from "./youtube-api.js";
+import { leaveComment } from "./youtube-write.js";
 import { channelAccessToken, googleFetch, readYouTubeConfig, type YouTubeConfig } from "./youtube-sync.js";
 
 /**
@@ -33,7 +34,19 @@ export async function sampleChannelViews(prisma: any, channel: { id: string; cha
   // Each video keeps its newest expired sample: it's the starting point for the next one.
   await prisma.$executeRaw`DELETE FROM "YouTubeViewSample" old WHERE old."channelId" = ${channel.id} AND old."at" < ${new Date(now.getTime() - KEEP_MS)}
     AND EXISTS (SELECT 1 FROM "YouTubeViewSample" newer WHERE newer."videoId" = old."videoId" AND newer."at" > old."at" AND newer."at" < ${new Date(now.getTime() - KEEP_MS)})`;
+  await leaveFirstComments(prisma, channel, fetcher, token, now).catch((error) => { if (error instanceof YouTubeReauthError) throw error; });
   return { videos: counts.length, moved: moved.length };
+}
+
+/** The comment a video was uploaded with, once people can see the video. */
+async function leaveFirstComments(prisma: any, channel: { id: string; channelId: string }, fetcher: Fetcher, token: string, now: Date) {
+  const waiting = await prisma.youTubeVideo.findMany({ where: { channelId: channel.id, firstComment: { not: null }, OR: [{ privacyStatus: { in: ["public", "unlisted"] } }, { publishAt: { lte: now } }] }, select: { videoId: true, firstComment: true }, take: 10 });
+  for (const video of waiting) {
+    try { await leaveComment(fetcher, token, channel.channelId, video.videoId, video.firstComment); }
+    // Comments are off, or the video is gone: asking again won't help.
+    catch (error) { if (!(error instanceof YouTubeApiError) || error.status >= 500 || error.reason === "quotaExceeded") throw error; }
+    await prisma.youTubeVideo.updateMany({ where: { videoId: video.videoId }, data: { firstComment: null } });
+  }
 }
 
 export async function sampleAllChannels(prisma: any, options: { fetcher?: Fetcher; now?: Date } = {}) {

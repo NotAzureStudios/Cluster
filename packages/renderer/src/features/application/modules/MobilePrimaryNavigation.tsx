@@ -33,7 +33,7 @@ export function MobilePrimaryNavigation({
 }: MobilePrimaryNavigationProps) {
   const secondIsProjects = canSeeProjects;
   const secondVisible = canSeeProjects || canSeeMyWork;
-  const secondActive = secondIsProjects ? screen === "projects" || isProjectContextScreen(screen) : screen === "mywork";
+  const secondActive = secondIsProjects ? screen === "projects" || screen === "channels" || isProjectContextScreen(screen) : screen === "mywork";
 
   return (
     <nav className="mobile-primary-nav-v495" aria-label="Primary mobile navigation">
