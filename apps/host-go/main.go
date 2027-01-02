@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-var version = "3.3.0-dev"
+var version = "3.4.0-dev"
 
 type host struct {
 	root             string
