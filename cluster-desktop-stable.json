@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "cluster-desktop",
-  "version": "3.3.0",
+  "version": "3.3.16",
   "channel": "stable",
-  "commit": "4e946a1712ef1527e6eecb04154b1c8d6a3086bc",
-  "publishedAt": "2027-01-01T11:08:19Z",
+  "commit": "8d5dd9d7e999a83c071ccae6a87ddd4fdb43d074",
+  "publishedAt": "2027-01-02T08:01:43Z",
   "artifacts": [
     {
       "platform": "windows",
       "arch": "x64",
       "kind": "installer",
-      "version": "3.3.0",
-      "filename": "Cluster-Desktop-Installer-3.3.0-windows-x64.exe",
-      "url": "https://github.com/NotAzureStudios/Cluster/releases/download/desktop-v3.3.0/Cluster-Desktop-Installer-3.3.0-windows-x64.exe",
-      "sha256": "163e7f70dd1b1f653265856de9dfdb9663895ace4577f7f3598184d9d6117484",
-      "size": 91723277
+      "version": "3.3.16",
+      "filename": "Cluster-Desktop-Installer-3.3.16-windows-x64.exe",
+      "url": "https://github.com/NotAzureStudios/Cluster/releases/download/desktop-v3.3.16/Cluster-Desktop-Installer-3.3.16-windows-x64.exe",
+      "sha256": "1522f5ce0feceaa0283353668da6877a734d262d7eced70737a31b4b326715ce",
+      "size": 91712927
     }
   ],
-  "signature": "a4y7UF/4G1h44NK5PNAknlBVI8Wj0uDhqmgQQBhttf4HhROjixdcRvG2WWERWBQfuWqVaBoE6B/l5WHC7/z2DA=="
+  "signature": "/s07QMJxw015/Btq/Edwt+1ZMGmfcH/f4REkBquzMfymXM60jBfbqRDsx60y5ij8kTHSA0AmIwLESPBlhm7oBw=="
 }
