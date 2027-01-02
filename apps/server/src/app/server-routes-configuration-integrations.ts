@@ -378,7 +378,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
     if (!user || decorated?.workspaceRole !== "owner") {
       return reply.code(403).send({ ok: false, code: "SERVER_UPDATE_OWNER_REQUIRED", error: "Only an authenticated Cluster Owner may stage Server updates." });
     }
-    const parsed = z.object({ securityPin: z.string().min(1).max(32), confirmation: z.literal("DOWNLOAD SIGNED SERVER UPDATE") }).strict().safeParse(request.body);
+    const parsed = z.object({ securityPin: z.string().min(1).max(400), confirmation: z.literal("DOWNLOAD SIGNED SERVER UPDATE") }).strict().safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ ok: false, code: "SERVER_UPDATE_CONFIRMATION_REQUIRED", error: "An explicit confirmation and Security PIN are required." });
     await verifyUserPin(user, parsed.data.securityPin, "apply_server_configuration", request);
     const native = nativeUpdateBinary(DATA_ROOT);
@@ -404,7 +404,7 @@ export function registerConfigurationIntegrationRoutes(deps: ServerRouteRegistra
       return reply.code(403).send({ ok: false, code: "SERVER_UPDATE_OWNER_REQUIRED", error: "Only a Cluster Owner can authorize signed Server installation." });
     }
     const parsed = z.object({
-      securityPin: z.string().min(1).max(32),
+      securityPin: z.string().min(1).max(400),
       confirmation: z.literal("INSTALL SIGNED SERVER UPDATE"),
     }).strict().safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ ok: false, code: "SERVER_UPDATE_CONFIRMATION_REQUIRED", error: "An explicit installation confirmation and Security PIN are required." });

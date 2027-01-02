@@ -7,7 +7,7 @@ import { commitOperationsAlertPolicyBatch } from "../../core/operations-incident
 const alertTypeSchema = z.enum(["admins", "user", "team", "department"]);
 const policyMutationSchema = z.object({
   expectedRevision: z.number().int().min(0),
-  securityPin: z.string().trim().min(1).max(128),
+  securityPin: z.string().trim().min(1).max(400),
   enabled: z.boolean(),
   recipientType: alertTypeSchema,
   recipientId: z.string().min(1).max(200).nullable(),
@@ -18,7 +18,7 @@ const policyMutationSchema = z.object({
 }).strict();
 const alertKeySchema = z.enum(SYSTEM_ALERT_KEYS);
 const batchPolicyMutationSchema = z.object({
-  securityPin: z.string().trim().min(1).max(128),
+  securityPin: z.string().trim().min(1).max(400),
   policies: z.array(policyMutationSchema.omit({ securityPin: true }).extend({ key: alertKeySchema })).min(1).max(SYSTEM_ALERT_KEYS.length),
 }).strict();
 

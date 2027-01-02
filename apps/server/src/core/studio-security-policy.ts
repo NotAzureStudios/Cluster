@@ -109,6 +109,8 @@ export function authMethodFactorStrength(authMethod: unknown): "knowledge" | "mf
   const value = String(authMethod || "").toLowerCase();
   if (value.includes("security-key")) return "hardware_backed";
   if (value.includes("passkey")) return "phishing_resistant";
+  // A key in the phone's Secure Enclave, and the face that unlocks it.
+  if (value === "biometric") return "mfa";
   if (/(?:\+mfa|\+totp|\+recovery|mfa-enrolled)/i.test(value)) return "mfa";
   return "knowledge";
 }

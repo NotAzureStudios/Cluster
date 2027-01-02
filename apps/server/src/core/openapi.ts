@@ -60,6 +60,8 @@ export function createClusterOpenApiSpec(clusterVersion: string) {
       "/api/auth/passkeys/login/start": { post: operation("Begin discoverable passkey sign-in", { secured: false, tags: ["Authentication", "Security"] }) },
       "/api/auth/passkeys/login/verify": { post: operation("Complete discoverable passkey sign-in", { secured: false, tags: ["Authentication", "Security"] }) },
       "/api/auth/csrf": { get: operation("Issue the current session CSRF token", { tags: ["Authentication"] }) },
+      "/api/auth/biometric/login/start": { post: operation("Begin Face ID sign-in on an enrolled phone", { secured: false, tags: ["Authentication", "Security"] }) },
+      "/api/auth/biometric/login/verify": { post: operation("Complete Face ID sign-in", { secured: false, tags: ["Authentication", "Security"] }) },
       "/api/auth/reauth": { post: operation("Confirm the current password and rotate the session", { tags: ["Authentication"] }) },
       "/api/auth/password": { post: operation("Change your own password with the current password", { tags: ["Authentication", "Security"] }) },
       "/api/auth/logout": { post: operation("Revoke the current session", { tags: ["Authentication"] }) },

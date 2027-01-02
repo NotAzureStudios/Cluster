@@ -106,7 +106,7 @@ export function registerServerSafetyRoutes(deps: {
   // Cluster's own folder is lost. It opens everything, so only an owner gets it.
   route("post", "/api/admin/server-safety/recovery-key", async (request, admin, reply) => {
     if (!await deps.isOwner(request)) return reply.code(403).send({ ok: false, error: "Only an owner can save the recovery key." });
-    const { securityPin } = z.object({ securityPin: z.string().min(1).max(32) }).strict().parse(request.body);
+    const { securityPin } = z.object({ securityPin: z.string().min(1).max(400) }).strict().parse(request.body);
     await deps.verifyUserPin(admin, securityPin, "apply_server_configuration", request);
     const key = deps.secretKey();
     if (!key) throw new Error("This server has no secret key, so its backups open anywhere.");

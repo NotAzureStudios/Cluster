@@ -7,6 +7,7 @@ import { createAuthenticatorService } from "./authenticator-service.js";
 import { requestDeviceId } from "../sessions/session-device.js";
 import { factorStrengthSatisfies, normalizeStudioSecurityPolicy, securityPolicyMinimumFactorStrength, securityPolicyRequiresMfa } from "../../core/studio-security-policy.js";
 import { issueSecurityVerification, nextAuthenticationGeneration, nextVerificationGeneration, securityVerificationPolicy, type SecurityVerificationPurpose } from "../../core/security-verification.js";
+import { finishBiometricLogin, startBiometricLogin } from "./biometric-keys.js";
 import { verifyWebAuthnAssertion, webAuthnRpFromOrigin } from "./webauthn.js";
 import { desktopSessionHandoffAllowed } from "./desktop-session-handoff.js";
 import { PASSWORD_MIN_LENGTH } from "../../core/auth.js";
@@ -209,11 +210,11 @@ app.post("/api/auth/reauth", async (request, reply) => {
     const verificationPolicy = securityVerificationPolicy(body.purpose);
     if (verificationPolicy.reasonMode === "required" && !body.reason) return reply.code(400).send({ ok: false, code: "AUTH_REAUTH_REASON_REQUIRED", error: "Enter a reason for this security verification." });
     const grant = await issueSecurityVerification(prisma, {
-      sessionId: session.id, userId: user.id, user, purpose: body.purpose, method: "pin",
+      sessionId: session.id, userId: user.id, user, purpose: body.purpose, method: /^\d+$/.test(credential) ? "pin" : "platform",
       ttlMs: verificationPolicy.ttlMs, singleUse: verificationPolicy.singleUse, requiredReason: body.reason || null, auditCorrelationId: String(request.id || "") || null,
     });
     clearRateLimitKey(rateKey);
-    await logSecurityEvent({ event: "account.reauthenticated", actorUserId: user.id, targetUserId: user.id, result: "SUCCESS", reasonCode: "PIN_REAUTHENTICATION", request, metadata: { purpose: body.purpose, sessionRotated: false, grantExpiresAt: new Date(grant.expiresAt).toISOString(), singleUse: verificationPolicy.singleUse, reasonCaptured: Boolean(body.reason) } });
+    await logSecurityEvent({ event: "account.reauthenticated", actorUserId: user.id, targetUserId: user.id, result: "SUCCESS", reasonCode: /^\d+$/.test(credential) ? "PIN_REAUTHENTICATION" : "BIOMETRIC_REAUTHENTICATION", request, metadata: { purpose: body.purpose, sessionRotated: false, grantExpiresAt: new Date(grant.expiresAt).toISOString(), singleUse: verificationPolicy.singleUse, reasonCaptured: Boolean(body.reason) } });
     return { ok: true, method: "pin", purpose: body.purpose, reauthenticatedAt: new Date(grant.issuedAt).toISOString(), grantExpiresAt: new Date(grant.expiresAt).toISOString(), grantTtlSeconds: Math.round(verificationPolicy.ttlMs / 1000), singleUse: verificationPolicy.singleUse };
   }
 
@@ -313,6 +314,41 @@ app.post("/api/auth/passkeys/login/verify", async (request, reply) => {
   clearRateLimitKey(rateKey);
   const refreshed = await (prisma as any).user.findUnique({ where: { id: user.id } });
   await logSecurityEvent({ event: "account.login_succeeded", actorUserId: user.id, targetUserId: user.id, result: "SUCCESS", reasonCode: factor.strength === "hardware_backed" ? "SECURITY_KEY_PASSWORDLESS" : "PASSKEY_PASSWORDLESS", request, metadata: { factorId: factor.id, discoverable: true } });
+  return { ok: true, user: await decorateUserForClient(refreshed), nextStep: accountNextStep(refreshed?.accountState, REQUIRE_DISCORD_LINK) };
+});
+
+// Face ID on a phone that turned it on: its key stays in the Secure Enclave and signs one challenge.
+app.post("/api/auth/biometric/login/start", async (request, reply) => {
+  const rateKey = `biometric-login-start:${hashToken(String(request.ip || "local")).slice(0, 28)}`;
+  if (await rateLimitKey(reply, rateKey, Math.max(6, Math.min(30, AUTH_RATE_LIMIT_MAX * 2)), API_RATE_LIMIT_WINDOW_MS)) return;
+  const { keyId } = z.object({ keyId: z.string().min(1).max(64) }).strict().parse(request.body || {});
+  reply.header("Cache-Control", "no-store");
+  return { ok: true, ...await startBiometricLogin(prisma, keyId) };
+});
+
+app.post("/api/auth/biometric/login/verify", async (request, reply) => {
+  const body = z.object({ challenge: z.string().min(32).max(128), signature: z.string().min(16).max(256) }).strict().parse(request.body || {});
+  const rateKey = `biometric-login-verify:${hashToken(String(request.ip || "local")).slice(0, 28)}`;
+  if (await rateLimitKey(reply, rateKey, Math.max(6, Math.min(30, AUTH_RATE_LIMIT_MAX * 2)), API_RATE_LIMIT_WINDOW_MS)) return;
+  const key = await finishBiometricLogin(prisma, body), user = key?.user;
+  const refuse = async (reasonCode: string, error = GENERIC_AUTH_ERROR) => {
+    await logSecurityEvent({ event: "account.biometric_login_failed", actorUserId: user?.id || null, targetUserId: user?.id || null, result: "FAILURE", reasonCode, request });
+    return reply.code(401).send({ ok: false, code: "BIOMETRIC_LOGIN_FAILED", error });
+  };
+  if (!user) return refuse("BIOMETRIC_KEY_UNAVAILABLE", "Sign in with your password once, then Face ID works again.");
+  if (user.archived || ["SUSPENDED", "DISABLED", "LOCKED"].includes(String(user.accountState || "")) || user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) return refuse("ACCOUNT_UNAVAILABLE");
+  if (["PASSWORD_CHANGE_REQUIRED", "PASSWORD_RESET_REQUIRED"].includes(String(user.accountState || ""))) return refuse("PASSWORD_SETUP_REQUIRED", "Your password needs changing. Sign in with it.");
+  const policy = await mfaPolicyForUser(user.id);
+  if (policy.required && !factorStrengthSatisfies("mfa", policy.minimumStrength)) return refuse("AUTHENTICATOR_STRENGTH_POLICY", "The studio needs a passkey to sign in.");
+  await (prisma as any).user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lastFailedLoginAt: null, lockedUntil: null, lastSeenAt: new Date(), accountState: !REQUIRE_DISCORD_LINK && user.accountState === "DISCORD_LINK_REQUIRED" ? "ACTIVE" : user.accountState } });
+  try { await createSession(user.id, reply, request, { authMethod: "biometric" }); }
+  catch (error) {
+    await logSecurityEvent({ event: "account.session_failed", actorUserId: user.id, targetUserId: user.id, result: "FAILURE", reasonCode: "SESSION_CREATION_FAILED", request, metadata: { reason: safeAuthenticationReason(error), biometricKeyId: key.id } });
+    return reply.code(409).send({ ok: false, code: "AUTH_SESSION_UNAVAILABLE", error: "Face ID worked, but Cluster couldn't start a session. Try again." });
+  }
+  clearRateLimitKey(rateKey);
+  const refreshed = await (prisma as any).user.findUnique({ where: { id: user.id } });
+  await logSecurityEvent({ event: "account.login_succeeded", actorUserId: user.id, targetUserId: user.id, result: "SUCCESS", reasonCode: "BIOMETRIC_KEY", request, metadata: { biometricKeyId: key.id } });
   return { ok: true, user: await decorateUserForClient(refreshed), nextStep: accountNextStep(refreshed?.accountState, REQUIRE_DISCORD_LINK) };
 });
 

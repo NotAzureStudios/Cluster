@@ -275,7 +275,7 @@ export default function TimeWorkspacePage({
       ? await requestSecurityPin({
           title: switching ? "Switch work item" : "Clock in",
           description: "Enter your security PIN.",
-          purpose: switching ? "switch_work" : "clock_in",
+          purpose: switching ? "switch_clock" : "clock_in",
           confirmLabel: switching ? "Switch work" : "Clock in",
         })
       : await requestSecurityPinSetup({

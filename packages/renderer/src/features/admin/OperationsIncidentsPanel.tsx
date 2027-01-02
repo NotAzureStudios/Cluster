@@ -153,7 +153,7 @@ export function OperationsIncidentsPanel() {
     try {
       const response = await api<{ user: { pinConfigured?: boolean } | null }>("/api/me");
       const pin = response.user?.pinConfigured
-        ? await requestSecurityPin({ title: "Save alert settings", description: "", purpose: "save_operational_alert_policies" })
+        ? await requestSecurityPin({ title: "Save alert settings", description: "", purpose: "apply_server_configuration" })
         : await requestSecurityPinSetup({ title: "Set security PIN", purpose: "setup_for_operational_alert_policies" });
       if (!pin || !beginAction("policy:save")) return;
       const result = await api<{ ok: true; policies: AlertPolicy[] }>("/api/admin/operations/alert-policies", {

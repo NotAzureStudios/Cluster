@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AuthRouteDependencies } from "./auth-types.js";
+import { biometricPurposeAllowed, issuePasskeyProof } from "./biometric-keys.js";
 import { createAuthenticatorService } from "./authenticator-service.js";
 import { requestDeviceId } from "../sessions/session-device.js";
 import { normalizeStudioSecurityPolicy, securityPolicyMinimumFactorStrength, securityPolicyRequiresMfa } from "../../core/studio-security-policy.js";
@@ -27,6 +28,8 @@ function mfaError(reply: any, code: string) {
   const status = code === "MFA_ALREADY_ENABLED" ? 409 : code.includes("CHALLENGE") ? 401 : 400;
   return reply.code(status).send({ ok: false, code, error: messages[code] || "MFA verification failed." });
 }
+
+const allowedCredentials = (factors: any[]) => factors.map((factor) => ({ id: factor.credentialId, type: "public-key", transports: (() => { try { return JSON.parse(factor.transports || "[]"); } catch { return []; } })() }));
 
 export function registerAuthMfaRoutes(deps: AuthRouteDependencies) {
   const { app, prisma, getCurrentSession, logSecurityEvent, createSession, clearCurrentSessionCache, decorateUserForClient, accountNextStep, readSettings } = deps;
@@ -122,7 +125,7 @@ export function registerAuthMfaRoutes(deps: AuthRouteDependencies) {
     const relyingParty = webAuthnRpFromOrigin(deps.webOrigin);
     const challenge = await service.createWebAuthnChallenge({ userId: session.userId, deviceId: requestDeviceId(request), flow: "enrollment", rpId: relyingParty.rpId, expectedOrigin: relyingParty.origin, context: { label: body.label || null } });
     const existing = await service.activeFactors(session.userId);
-    const excludeCredentials = existing.filter((factor: any) => factor.kind === "webauthn" && factor.credentialId).map((factor: any) => ({ id: factor.credentialId, type: "public-key", transports: (() => { try { return JSON.parse(factor.transports || "[]"); } catch { return []; } })() }));
+    const excludeCredentials = allowedCredentials(existing.filter((factor: any) => factor.kind === "webauthn" && factor.credentialId));
     reply.header("Cache-Control", "no-store");
     return {
       ok: true,
@@ -222,7 +225,7 @@ export function registerAuthMfaRoutes(deps: AuthRouteDependencies) {
     if (!factors.length) return reply.code(409).send({ ok: false, code: "AUTH_REAUTH_FACTOR_UNAVAILABLE", error: "No active passkey or security key satisfies this verification policy." });
     const relyingParty = webAuthnRpFromOrigin(deps.webOrigin);
     const challenge = await service.createWebAuthnChallenge({ userId: session.userId, deviceId: requestDeviceId(request), flow: "security_verification", rpId: relyingParty.rpId, expectedOrigin: relyingParty.origin, context: { purpose: body.purpose, reason: body.reason || null, sessionId: session.id, minimumStrength } });
-    return { ok: true, challenge: challenge.challenge, expiresAt: challenge.expiresAt.toISOString(), publicKey: { challenge: challenge.challenge, rpId: relyingParty.rpId, timeout: 300000, userVerification: "required", allowCredentials: factors.map((factor: any) => ({ id: factor.credentialId, type: "public-key", transports: (() => { try { return JSON.parse(factor.transports || "[]"); } catch { return []; } })() })) }, minimumStrength };
+    return { ok: true, challenge: challenge.challenge, expiresAt: challenge.expiresAt.toISOString(), publicKey: { challenge: challenge.challenge, rpId: relyingParty.rpId, timeout: 300000, userVerification: "required", allowCredentials: allowedCredentials(factors) }, minimumStrength };
   });
 
   app.post("/api/auth/reauth/passkey/verify", async (request, reply) => {
@@ -247,6 +250,43 @@ export function registerAuthMfaRoutes(deps: AuthRouteDependencies) {
     const grant = await issueSecurityVerification(prisma, { sessionId: session.id, userId: session.userId, user: session.user, purpose, method: factor.strength === "hardware_backed" ? "security_key" : "passkey", verifierStrength: factor.strength, ttlMs: verificationPolicy.ttlMs, singleUse: verificationPolicy.singleUse, requiredReason: context.reason || null, auditCorrelationId: String(request.id || "") || null });
     await logSecurityEvent({ event: "account.reauthenticated", actorUserId: session.userId, targetUserId: session.userId, result: "SUCCESS", reasonCode: factor.strength === "hardware_backed" ? "SECURITY_KEY_REAUTHENTICATION" : "PASSKEY_REAUTHENTICATION", request, metadata: { purpose, factorId: factor.id, verifierStrength: factor.strength, singleUse: verificationPolicy.singleUse } });
     return { ok: true, method: factor.strength === "hardware_backed" ? "security_key" : "passkey", purpose, verifierStrength: factor.strength, reauthenticatedAt: new Date(grant.issuedAt).toISOString(), grantExpiresAt: new Date(grant.expiresAt).toISOString(), singleUse: verificationPolicy.singleUse };
+  });
+
+  // A passkey in place of the PIN: it checks out here, and the action takes the single-use token where the PIN goes.
+  app.post("/api/auth/passkey-proof/start", async (request, reply) => {
+    const session = await getCurrentSession(request);
+    if (!session) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
+    const { purpose } = z.object({ purpose: z.string().trim().max(160).refine(biometricPurposeAllowed) }).strict().parse(request.body || {});
+    const factors = (await service.activeFactors(session.userId)).filter((factor: any) => factor.kind === "webauthn" && factor.credentialId);
+    if (!factors.length) return reply.code(409).send({ ok: false, code: "PASSKEY_UNAVAILABLE", error: "You don't have a passkey yet." });
+    const relyingParty = webAuthnRpFromOrigin(deps.webOrigin);
+    const challenge = await service.createWebAuthnChallenge({ userId: session.userId, deviceId: requestDeviceId(request), flow: "passkey_proof_start", rpId: relyingParty.rpId, expectedOrigin: relyingParty.origin, context: { purpose, sessionId: session.id } });
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, challenge: challenge.challenge, publicKey: { challenge: challenge.challenge, rpId: relyingParty.rpId, timeout: 120000, userVerification: "required", allowCredentials: allowedCredentials(factors) } };
+  });
+
+  app.post("/api/auth/passkey-proof/verify", async (request, reply) => {
+    const session = await getCurrentSession(request);
+    if (!session) return reply.code(401).send({ ok: false, code: "AUTH_REQUIRED", error: "Login required." });
+    const body = z.object({ challenge: z.string().min(32).max(512), credential: z.any() }).parse(request.body || {});
+    const challenge = await service.findChallenge(body.challenge, "passkey_proof_start");
+    if (!challenge || challenge.userId !== session.userId || challenge.deviceId && challenge.deviceId !== requestDeviceId(request) || !challenge.rpId || !challenge.expectedOrigin) return mfaError(reply, "PASSKEY_CHALLENGE_INVALID");
+    let context: any = {};
+    try { context = JSON.parse(challenge.context || "{}"); } catch {}
+    if (context.sessionId !== session.id || !context.purpose) return mfaError(reply, "PASSKEY_CHALLENGE_INVALID");
+    const factor = (await service.activeFactors(session.userId)).find((row: any) => row.kind === "webauthn" && row.credentialId === String(body.credential?.rawId || body.credential?.id || ""));
+    let verified: any;
+    try {
+      if (!factor?.publicKeySpki || !factor.publicKeyAlgorithm || factor.compromisedAt) throw new Error("PASSKEY_VERIFICATION_FAILED");
+      verified = verifyWebAuthnAssertion({ credential: body.credential, expectedChallenge: body.challenge, expectedOrigin: challenge.expectedOrigin, rpId: challenge.rpId, credentialId: factor.credentialId!, publicKeySpki: factor.publicKeySpki, publicKeyAlgorithm: factor.publicKeyAlgorithm, requireUserVerification: true });
+    } catch (error) {
+      await logSecurityEvent({ event: "account.passkey_proof_failed", actorUserId: session.userId, targetUserId: session.userId, result: "FAILURE", reasonCode: error instanceof Error ? error.message : "PASSKEY_VERIFICATION_FAILED", request, metadata: { purpose: context.purpose } });
+      return mfaError(reply, "PASSKEY_VERIFICATION_FAILED");
+    }
+    if (!(await service.claimChallenge(challenge.id))) return mfaError(reply, "PASSKEY_CHALLENGE_INVALID");
+    if (!(await service.markWebAuthnUsed({ factorId: factor.id, signCount: verified.signCount, backupState: verified.backupState, userVerification: verified.userVerification })).ok) return mfaError(reply, "PASSKEY_VERIFICATION_FAILED");
+    reply.header("Cache-Control", "no-store");
+    return { ok: true, proof: await issuePasskeyProof({ prisma, userId: session.userId, purpose: context.purpose }) };
   });
 
   app.delete("/api/auth/mfa/factors/:factorId", async (request, reply) => {

@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../core/api";
+import { api, ApiError } from "../core/api";
 import {
   SECURITY_PIN_CONFIGURED_EVENT,
   SECURITY_PIN_REQUEST_EVENT,
   type SecurityPinMode,
   type SecurityPinRequestDetail,
 } from "../core/security-pin";
+import "./reauthentication.css";
 import "./security-pin.css";
 import { ClusterPinEntry } from "./ClusterPinEntry";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterIcon } from "./ClusterIcon";
 import { ClusterModal } from "./ClusterModal";
+import { passkeyProof } from "../core/passkeys";
+import { passkeyDismissed, passkeyWorksHere, webAuthnAvailable } from "../core/webauthn-client";
 
 type PinPhase = "verify" | "current" | "new" | "confirm";
 
@@ -28,7 +31,7 @@ export function SecurityPinHost() {
   const [newPin, setNewPin] = useState("");
   const [error, setError] = useState("");
   const [verifying, setVerifying] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null), [noPasskey, setNoPasskey] = useState(false);
 
   const mode = request?.mode || "verify";
   const phaseCopy = useMemo(() => {
@@ -67,6 +70,20 @@ export function SecurityPinHost() {
       document.body.style.overflow = previousOverflow;
     };
   }, [request, phase]);
+
+  // Leaving a kiosk happens on a shared screen, so that stays a typed PIN.
+  const passkeyOffered = mode === "verify" && request?.purpose !== "exit_kiosk" && !noPasskey && webAuthnAvailable();
+  async function usePasskey(target: SecurityPinRequestDetail) {
+    setVerifying(true); setError("");
+    try { target.resolve(await passkeyProof(target.purpose)); setRequest((current) => current === target ? null : current); }
+    catch (caught) {
+      if (caught instanceof ApiError && caught.code === "PASSKEY_UNAVAILABLE") { setNoPasskey(true); setError("You don't have a passkey yet. Add one in your account."); }
+      else if (!passkeyDismissed(caught)) setError(caught instanceof Error ? caught.message : "The passkey didn't work.");
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    } finally { setVerifying(false); }
+  }
+  // Touch ID or Windows Hello first, where it has worked before. The PIN pad waits behind it.
+  useEffect(() => { if (request && passkeyOffered && passkeyWorksHere()) void usePasskey(request); }, [request]);
 
   function resetEntry(nextPhase?: PinPhase) {
     setPin("");
@@ -210,6 +227,7 @@ export function SecurityPinHost() {
                 ? request.confirmLabel || "Confirm"
                 : "Next"}
         </ClusterButton>
+        {passkeyOffered ? <div className="reauth-sheet__alt"><ClusterButton unstyled type="button" disabled={verifying} onClick={() => void usePasskey(request)}>Use passkey</ClusterButton></div> : null}
       </footer>
       </>
     </ClusterModal>

@@ -39,6 +39,7 @@ function isControlPlaneReadPath(pathname: string): boolean {
 const HELD_AUTH_ACTIONS = new Set([
   "/api/auth/login", "/api/auth/logout", "/api/auth/reauth",
   "/api/auth/passkeys/login/start", "/api/auth/passkeys/login/verify",
+  "/api/auth/biometric/login/start", "/api/auth/biometric/login/verify",
   "/api/auth/reauth/passkey/start", "/api/auth/reauth/passkey/verify",
   "/api/auth/mfa/challenge",
   "/api/auth/desktop-session-code", "/api/auth/desktop-session-redeem",

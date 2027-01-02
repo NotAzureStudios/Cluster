@@ -1,11 +1,12 @@
-// Face ID in place of the security PIN: enrolling a phone key with the PIN,
-// single-use challenges bound to one action, and everything that must fail.
+// Face ID and passkeys in place of the PIN, and Face ID sign-in: enrolling a
+// phone key with the PIN or password, single-use challenges bound to one
+// action, and everything that must fail.
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const { tsImport } = await import("tsx/esm/api");
-const { BIOMETRIC_PROOF_PURPOSES, registerBiometricKeyRoutes, spkiFromRawP256 } = await tsImport("../../apps/server/src/domains/auth/biometric-keys.ts", import.meta.url);
+const { biometricPurposeAllowed, finishBiometricLogin, issuePasskeyProof, registerBiometricKeyRoutes, spkiFromRawP256, startBiometricLogin } = await tsImport("../../apps/server/src/domains/auth/biometric-keys.ts", import.meta.url);
 const { verifySecurityPinCredential } = await tsImport("../../apps/server/src/core/security-pin-credential.ts", import.meta.url);
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -24,6 +25,7 @@ check("anything else is refused", (() => { try { spkiFromRawP256(Buffer.alloc(65
 const challenges = [];
 const keys = [];
 const events = [];
+const owner = { id: "u1", pinHash: null, passwordChangedAt: null };
 let nextId = 1;
 const match = (row, where = {}) => Object.entries(where).every(([key, value]) => {
   if (value && typeof value === "object" && "lt" in value) return row[key] < value.lt;
@@ -31,7 +33,7 @@ const match = (row, where = {}) => Object.entries(where).every(([key, value]) =>
   return row[key] === value;
 });
 const prisma = {
-  user: { findUnique: async () => ({ id: "u1", pinHash: null }) },
+  user: { findUnique: async () => owner },
   authenticatorChallenge: {
     findUnique: async ({ where }) => challenges.find((row) => row.challengeHash === where.challengeHash) || null,
     updateMany: async ({ where, data }) => { const rows = challenges.filter((row) => match(row, where)); rows.forEach((row) => Object.assign(row, data)); return { count: rows.length }; },
@@ -40,7 +42,7 @@ const prisma = {
   },
   biometricKey: {
     findMany: async ({ where, skip = 0 }) => keys.filter((row) => match(row, where)).slice(skip),
-    findFirst: async ({ where }) => keys.find((row) => match(row, where)) || null,
+    findFirst: async ({ where, include }) => { const row = keys.find((entry) => match(entry, where)); return row ? include?.user ? { ...row, user: owner } : row : null; },
     create: async ({ data }) => { const row = { id: `k${nextId++}`, revokedAt: null, lastUsedAt: null, createdAt: new Date(), ...data }; keys.push(row); return row; },
     update: async ({ where, data }) => Object.assign(keys.find((row) => row.id === where.id), data),
     updateMany: async ({ where, data }) => { const rows = keys.filter((row) => match(row, where)); rows.forEach((row) => Object.assign(row, data)); return { count: rows.length }; },
@@ -55,6 +57,7 @@ registerBiometricKeyRoutes({
   app, prisma, logSecurityEvent,
   getCurrentUser: async () => ({ id: "u1" }),
   verifyUserPin: async (user, pin, purpose) => { pinChecks.push({ pin, purpose }); if (pin !== "2468") throw new Error("Incorrect PIN."); },
+  verifyUserPassword: async (user, password) => password === "right horse",
 });
 const verify = (proof, purpose) => verifySecurityPinCredential({ prisma, userId: "u1", pin: proof, purpose, logSecurityEvent });
 const challengeFor = async (keyId, purpose) => routes.get("POST /api/me/biometric-keys/:id/challenge")({ params: { id: keyId }, body: { purpose } }, reply());
@@ -71,6 +74,14 @@ const enrolled = await routes.get("POST /api/me/biometric-keys")({ body: { publi
 const keyId = enrolled.key.id;
 check("the right PIN enrolls the phone", enrolled.ok && keys.length === 1 && pinChecks.at(-1).purpose === "enroll_biometric_key");
 
+const wrongPassword = reply();
+await routes.get("POST /api/me/biometric-keys")({ body: { publicKey: point, name: "iPhone", password: "wrong" } }, wrongPassword);
+check("the wrong password enrolls nothing", wrongPassword.status === 401 && keys.length === 1);
+await assert.rejects(async () => routes.get("POST /api/me/biometric-keys")({ body: { publicKey: point, name: "iPhone" } }, reply()));
+check("neither does leaving both out", keys.length === 1);
+const byPassword = await routes.get("POST /api/me/biometric-keys")({ body: { publicKey: point, name: "iPhone", password: "right horse" } }, reply());
+check("the password enrolls a phone without a PIN", byPassword.ok && keys.length === 2);
+
 // Using it.
 const issued = await challengeFor(keyId, "clock_in");
 check("a challenge is single-use data, not cached", issued.ok && issued.challenge.length >= 40 && issued.message.includes("\nclock_in\n"));
@@ -82,10 +93,10 @@ check("success is audited", events.some((event) => event.event === "account.biom
 const other = await challengeFor(keyId, "clock_out");
 check("a proof made for one action can't do another", await rejects(verify(proofFor(other), "clock_in")));
 
-const configuration = reply();
-await challengeFor(keyId, "apply_server_configuration").then(() => {}, () => {});
-await routes.get("POST /api/me/biometric-keys/:id/challenge")({ params: { id: keyId }, body: { purpose: "apply_server_configuration" } }, configuration);
-check("server and studio settings still need the PIN", configuration.status === 403 && !BIOMETRIC_PROOF_PURPOSES.has("apply_server_configuration") && !BIOMETRIC_PROOF_PURPOSES.has("exit_kiosk"));
+for (const purpose of ["apply_server_configuration", "reauth:server_configuration", "switch_clock"]) check(`Face ID confirms ${purpose}`, await verify(proofFor(await challengeFor(keyId, purpose)), purpose));
+const typed = reply();
+await routes.get("POST /api/me/biometric-keys/:id/challenge")({ params: { id: keyId }, body: { purpose: "enroll_biometric_key" } }, typed);
+check("turning Face ID on and leaving a kiosk stay typed", typed.status === 403 && ["enroll_biometric_key", "exit_kiosk", "exit_signed_out_kiosk", "", "Reauth:x", "reauth:a:b"].every((purpose) => !biometricPurposeAllowed(purpose)));
 
 const forged = await challengeFor(keyId, "clock_in");
 const stranger = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -101,7 +112,35 @@ check("turning Face ID off stops its proofs", await rejects(verify(proofFor(befo
 check("failures are audited", events.filter((event) => event.event === "account.biometric_unlock_failed").length >= 4);
 check("a plain PIN still goes the PIN way", (await rejects(verify("2468", "clock_in"))) && !events.some((event) => event.reasonCode === "BIOMETRIC_PROOF_MALFORMED" && event.metadata?.purpose === "plain"));
 
+// A passkey in place of the PIN.
+const token = await issuePasskeyProof({ prisma, userId: "u1", purpose: "clock_in" });
+check("a passkey's token is refused for another action", await rejects(verify(token, "clock_out")));
+check("and is used up by trying", await rejects(verify(token, "clock_in")));
+check("for its own action it passes once", await verify(await issuePasskeyProof({ prisma, userId: "u1", purpose: "clock_in" }), "clock_in"));
+check("someone else's token is refused", await rejects(verify(await issuePasskeyProof({ prisma, userId: "u2", purpose: "clock_in" }), "clock_in")));
+check("a made-up token is refused", await rejects(verify("pk1.nothing", "clock_in")));
+
+// Signing in.
+const phoneId = byPassword.key.id, signed = (issued, key = phone) => ({ challenge: issued.challenge, signature: sign("sha256", Buffer.from(issued.message), key.privateKey).toString("base64url") });
+const login = signed(await startBiometricLogin(prisma, phoneId));
+check("the phone's key signs its owner in", (await finishBiometricLogin(prisma, login))?.user.id === "u1");
+check("a sign-in can't be replayed", (await finishBiometricLogin(prisma, login)) === null);
+check("another key can't sign for it", (await finishBiometricLogin(prisma, signed(await startBiometricLogin(prisma, phoneId), stranger))) === null);
+const unknown = await startBiometricLogin(prisma, "nope");
+check("an unknown key looks like any other, and gets nowhere", unknown.challenge.length >= 40 && (await finishBiometricLogin(prisma, signed(unknown))) === null);
+check("a key that was turned off can't sign in", (await finishBiometricLogin(prisma, signed(await startBiometricLogin(prisma, keyId)))) === null);
+const action = await challengeFor(phoneId, "clock_in");
+check("a proof for an action doesn't open a session", (await finishBiometricLogin(prisma, signed(action))) === null);
+const session = await startBiometricLogin(prisma, phoneId);
+check("and a sign-in doesn't confirm an action", await rejects(verify(`bk1.${session.challenge}.${signed(session).signature}`, "clock_in")));
+owner.passwordChangedAt = new Date(Date.now() + 1000);
+check("changing the password stops older keys signing in", (await finishBiometricLogin(prisma, signed(await startBiometricLogin(prisma, phoneId)))) === null);
+
 // Wiring.
+for (const [file, label] of [["domains/access/request-policy.ts", "without a session"], ["core/session-security.ts", "without a CSRF token"], ["core/request-workload.ts", "behind the sign-in rate limit"], ["core/runtime-access-state.ts", "while the server is held"]]) {
+  const source = read(`../../apps/server/src/${file}`);
+  check(`Face ID sign-in works ${label}`, source.includes('"/api/auth/biometric/login/start"') && source.includes('"/api/auth/biometric/login/verify"'));
+}
 const admin = read("../../apps/server/src/domains/auth/auth-admin-routes.ts");
 const offboarding = read("../../apps/server/src/domains/studio-systems/studio-offboarding-routes.ts");
 const migration = read("../../apps/server/prisma/migrations/20261211000000_biometric_keys/migration.sql");

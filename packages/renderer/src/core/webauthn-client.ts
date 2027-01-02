@@ -31,6 +31,18 @@ export function requireWebAuthnBrowserOrigin() {
   }
 }
 
+/** Whether this device has used its own passkey here (Touch ID, Windows Hello), so asking for it first is no surprise. */
+const HERE = "cluster-passkey-here";
+export function passkeyWorksHere() {
+  try { return webAuthnAvailable() && localStorage.getItem(HERE) === "1"; } catch { return false; }
+}
+function notePasskey(credential: PublicKeyCredential) {
+  try { if (credential.authenticatorAttachment === "platform") localStorage.setItem(HERE, "1"); } catch { /* Private windows keep nothing. */ }
+}
+
+/** Closing the passkey prompt isn't an error worth showing. */
+export const passkeyDismissed = (error: unknown) => error instanceof DOMException && ["NotAllowedError", "AbortError"].includes(error.name);
+
 export async function createWebAuthnCredential(options: any) {
   if (!webAuthnAvailable()) throw new Error("Passkeys are not available in this browser or runtime.");
   requireWebAuthnBrowserOrigin();
@@ -42,6 +54,7 @@ export async function createWebAuthnCredential(options: any) {
   };
   const credential = await navigator.credentials.create({ publicKey }) as PublicKeyCredential | null;
   if (!credential) throw new Error("Passkey creation was cancelled.");
+  notePasskey(credential);
   const response = credential.response as AuthenticatorAttestationResponse;
   return {
     id: credential.id,
@@ -80,6 +93,7 @@ export async function getWebAuthnCredential(options: any, request: { mediation?:
   };
   const credential = await navigator.credentials.get({ publicKey, ...(request.mediation ? { mediation: request.mediation as CredentialMediationRequirement } : {}), ...(request.signal ? { signal: request.signal } : {}) }) as PublicKeyCredential | null;
   if (!credential) throw new Error("Passkey verification was cancelled.");
+  notePasskey(credential);
   const response = credential.response as AuthenticatorAssertionResponse;
   return {
     id: credential.id,

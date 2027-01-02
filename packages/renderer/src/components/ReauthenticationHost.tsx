@@ -9,7 +9,7 @@ import { SECRET_INPUT_PROPS } from "./secret-input";
 import { ClusterButton } from "./ClusterButton";
 import { ClusterIcon } from "./ClusterIcon";
 import { ClusterModal } from "./ClusterModal";
-import { getWebAuthnCredential, webAuthnAvailable } from "../core/webauthn-client";
+import { getWebAuthnCredential, passkeyDismissed, passkeyWorksHere, webAuthnAvailable } from "../core/webauthn-client";
 
 type CredentialMode = "password" | "pin" | "passkey";
 
@@ -48,6 +48,9 @@ export function ReauthenticationHost() {
     return () => { document.body.style.overflow = previousOverflow; };
   }, [request, mode]);
 
+  // Touch ID or Windows Hello first, where it has worked before. The PIN or password waits behind it.
+  useEffect(() => { if (request?.passkeyAvailable && request.reasonMode !== "required" && passkeyWorksHere()) void submitReauthentication("passkey"); }, [request]);
+
   function close() {
     if (working) return;
     request?.resolve(false);
@@ -64,8 +67,8 @@ export function ReauthenticationHost() {
     setError("");
   }
 
-  async function submitReauthentication() {
-    if (!request || working || (mode !== "passkey" && !credential)) return;
+  async function submitReauthentication(using: CredentialMode = mode) {
+    if (!request || working || (using !== "passkey" && !credential)) return;
     if (request.reasonMode === "required" && reason.trim().length < (request.purpose === "context_secret_export" ? 12 : 1)) {
       setError("Enter a reason for this security-sensitive action.");
       return;
@@ -73,7 +76,7 @@ export function ReauthenticationHost() {
     setWorking(true);
     setError("");
     try {
-      if (mode === "passkey") {
+      if (using === "passkey") {
         if (!request.purpose) throw new Error("This action did not provide a security verification purpose.");
         const start = await api<{ ok: boolean; challenge: string; publicKey: any }>("/api/auth/reauth/passkey/start", { method: "POST", body: JSON.stringify({ purpose: request.purpose, reason: reason.trim() || undefined }) });
         const passkeyCredential = await getWebAuthnCredential(start.publicKey);
@@ -81,7 +84,7 @@ export function ReauthenticationHost() {
       } else {
         await api("/api/auth/reauth", {
           method: "POST",
-          body: JSON.stringify({ credentialType: mode, credential, purpose: request.purpose, reason: reason.trim() || undefined }),
+          body: JSON.stringify({ credentialType: using, credential, purpose: request.purpose, reason: reason.trim() || undefined }),
         });
       }
       request.resolve(true);
@@ -89,7 +92,7 @@ export function ReauthenticationHost() {
       setCredential("");
       setReason("");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Identity confirmation failed.");
+      if (!passkeyDismissed(caught)) setError(caught instanceof Error ? caught.message : "Identity confirmation failed.");
       setCredential("");
       window.setTimeout(() => inputRef.current?.focus(), 0);
     } finally {

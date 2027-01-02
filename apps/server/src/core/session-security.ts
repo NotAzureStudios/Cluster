@@ -6,6 +6,8 @@ const CSRF_EXEMPT_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/passkeys/login/start",
   "/api/auth/passkeys/login/verify",
+  "/api/auth/biometric/login/start",
+  "/api/auth/biometric/login/verify",
   "/api/auth/mfa/challenge",
   "/api/auth/mfa/passkeys/challenge",
   "/api/auth/dev-login",

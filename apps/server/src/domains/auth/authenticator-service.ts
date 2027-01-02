@@ -203,7 +203,7 @@ export function createAuthenticatorService(deps: { prisma: any; logSecurityEvent
     return { challenge: token, expiresAt };
   }
 
-  async function createWebAuthnChallenge(input: { userId: string | null; deviceId: string | null; flow: "login" | "passwordless_login" | "enrollment" | "security_verification"; rpId: string; expectedOrigin: string; context?: Record<string, unknown> }) {
+  async function createWebAuthnChallenge(input: { userId: string | null; deviceId: string | null; flow: "login" | "passkey_proof_start" | "passwordless_login" | "enrollment" | "security_verification"; rpId: string; expectedOrigin: string; context?: Record<string, unknown> }) {
     await pruneChallenges().catch(() => undefined);
     const token = crypto.randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + AUTHENTICATOR_CHALLENGE_TTL_MS);
