@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, clusterAccountType, normalizeExternalPortalSettings, normalizePortalHost, normalizeProjectPublicPage, type ClusterPlayerPortalSettings, type ClusterPortalAudience } from "@cluster/shared";
+import { CLUSTER_ACCOUNT_TYPE_INFO, CLUSTER_CONTRACTOR_PORTAL_FEATURES, clusterAccountType, normalizeExternalPortalSettings, normalizePortalHost, normalizeProjectPublicPage, type ClusterPlayerPortalSettings, type ClusterPortalAudience, playerPortalForms } from "@cluster/shared";
 import type { PublicPictures } from "../../core/public-pictures.js";
 import { expectedServerConfigFields } from "../../core/server-config-preconditions.js";
 import { activeProjectMemberships } from "../projects/project-membership.js";
@@ -92,6 +92,8 @@ export function registerPortalRoutes(deps: Deps) {
     if (mainHost && (["contractor", "client", "player"] as const).some((key) => next[key].host === mainHost)) {
       return reply.code(400).send({ ok: false, error: "A portal can't use the main Cluster address. Leave it blank to serve the portal at /portal." });
     }
+    const asked = (body.player as any).buttons;
+    if (Array.isArray(asked) && next.player.buttons.length < asked.length) return reply.code(400).send({ ok: false, error: "Every button needs somewhere to go: a page, a form or a web address." });
     const cover = next.player.join.coverItemId;
     if (cover && cover !== before.join.coverItemId) {
       if (!(await canViewLibraryItem(request, cover))) return reply.code(400).send({ ok: false, error: "The cover isn't yours to share." });
@@ -114,7 +116,7 @@ export function registerPortalRoutes(deps: Deps) {
   }
   /** Picking a form opens it to people without an account; dropping one closes it again. */
   async function openForms(before: ClusterPlayerPortalSettings, next: ClusterPlayerPortalSettings, userId: string): Promise<string | null> {
-    const picked = (player: ClusterPlayerPortalSettings) => new Set([...player.forms, ...(player.join.enabled && player.join.formId ? [player.join.formId] : [])]);
+    const picked = (player: ClusterPlayerPortalSettings) => new Set(playerPortalForms(player));
     const was = picked(before), now = picked(next), changed = [...new Set([...was, ...now])].filter((id) => was.has(id) !== now.has(id) || id === next.join.formId);
     if (next.join.enabled && !next.join.formId) return "Pick the form for the Join page.";
     const forms = await prisma.studioForm.findMany({ where: { id: { in: [...changed, ...now] } }, include: { versions: { where: { status: "published" }, orderBy: { version: "desc" }, take: 1 } } });

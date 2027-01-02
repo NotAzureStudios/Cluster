@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  CLUSTER_CONTACT_REASONS, CLUSTER_TICKET_ACTIVE, CLUSTER_TICKET_DONE, CLUSTER_TICKET_KIND_INFO, CLUSTER_TICKET_LIMITS, clusterTicketCode, clusterTicketKind, clusterTicketStatus, normalizeProjectPublicPage,
+  CLUSTER_CONTACT_REASONS, CLUSTER_PORTAL_BUTTON_PAGES, CLUSTER_TICKET_ACTIVE, CLUSTER_TICKET_DONE, CLUSTER_TICKET_KIND_INFO, CLUSTER_TICKET_LIMITS, clusterTicketCode, clusterTicketKind, clusterTicketStatus, normalizeProjectPublicPage, playerPortalForms,
   type ClusterPlayerPortalSettings, type ClusterTicketKind,
 } from "@cluster/shared";
 import { attachmentsSchema } from "../../core/chunked-attachments.js";
@@ -92,11 +92,18 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, pictur
     const on = await portalOn(reply);
     if (!on) return;
     const { settings, player } = on;
-    const [projects, archive, news, forms] = await Promise.all([publicProjects(), publicProjects(true), newsFor(), openForms(prisma, [...player.forms, ...(player.join.formId ? [player.join.formId] : [])])]);
+    const [projects, archive, news, forms] = await Promise.all([publicProjects(), publicProjects(true), newsFor(), openForms(prisma, playerPortalForms(player))]);
     const joinForm = forms.find((form) => form.id === player.join.formId), views = projects.map(projectView);
+    // A button whose page is off, whose form is closed or whose project is hidden stays away until it's back.
+    const buttons = player.buttons.flatMap(({ label, icon, look, color, to, target }) => {
+      const form = to === "form" ? forms.find((entry) => entry.id === target && entry.open) : null, project = to === "project" ? views.find((entry: any) => entry.id === target) : null;
+      const path = form ? (player.join.enabled && form === joinForm ? "/join" : `/f/${form.key}`) : project ? `/p/${project.id}` : to === "join" ? player.join.enabled && joinForm ? "/join" : null : to === "contact" ? player.contact.enabled ? "/contact" : null : to === "bug" || to === "idea" || to === "support" ? player.types[to] ? `/new/${to}` : null : null;
+      const url = to === "link" ? target : null, name = label || form?.title || project?.name || (url ? new URL(url).hostname.replace(/^www\./, "") : CLUSTER_PORTAL_BUTTON_PAGES[to as keyof typeof CLUSTER_PORTAL_BUTTON_PAGES]);
+      return path || url ? [{ label: name, icon, look, color, path, url }] : [];
+    });
     reply.header("Cache-Control", "no-store");
     return {
-      studioName: String(settings.studioName || settings.workspaceName || "Studio"), studioLogoUrl: studioLogoUrl(settings), tagline: player.tagline, faq: player.faq, news,
+      buttons, studioName: String(settings.studioName || settings.workspaceName || "Studio"), studioLogoUrl: studioLogoUrl(settings), tagline: player.tagline, faq: player.faq, news,
       paused: player.paused ? player.pausedMessage || "Tickets are paused right now." : null, types: player.types, requireSupportEmail: player.requireSupportEmail,
       projects: views, featuredProjectId: views.find((project: any) => project.id === player.featuredProjectId)?.id || views[0]?.id || null,
       archive: archive.map((row: any) => ({ ...projectView(row), archivedAt: row.updatedAt })),
@@ -366,8 +373,8 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, pictur
   app.get("/api/portal/public/forms/:key", async (request: any, reply: any) => {
     const on = await portalOn(reply);
     if (!on) return;
-    const { key } = z.object({ key: z.string().max(120) }).parse(request.params), { join, forms } = on.player;
-    const form = (await openForms(prisma, [...forms, ...(join.enabled && join.formId ? [join.formId] : [])])).find((entry) => key === "join" ? entry.id === join.formId : entry.key === key);
+    const { key } = z.object({ key: z.string().max(120) }).parse(request.params), { join } = on.player;
+    const form = (await openForms(prisma, playerPortalForms(on.player))).find((entry) => key === "join" ? entry.id === join.formId : entry.key === key);
     if (!form || (key === "join" && !join.enabled)) return notFound(reply);
     reply.header("Cache-Control", "no-store");
     return {
@@ -381,10 +388,10 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, pictur
   app.post("/api/portal/public/forms/:key", async (request: any, reply: any) => {
     const on = await portalOn(reply);
     if (!on) return;
-    const { key } = z.object({ key: z.string().max(120) }).parse(request.params), { join, forms } = on.player, { challenge, answer, ...body } = (request.body || {}) as any;
+    const { key } = z.object({ key: z.string().max(120) }).parse(request.params), offered = playerPortalForms(on.player), { challenge, answer, ...body } = (request.body || {}) as any;
     if (!(await allowed(request, reply, { challenge: String(challenge || ""), answer: String(answer || "") }))) return;
     request.body = body;
-    return submitPublicForm(request, reply, key, (form) => forms.includes(form.id) || (join.enabled && join.formId === form.id));
+    return submitPublicForm(request, reply, key, (form) => offered.includes(form.id));
   });
 
   // ---- A contact's own link ------------------------------------------------------------------------

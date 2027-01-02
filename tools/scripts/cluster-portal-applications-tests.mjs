@@ -145,6 +145,21 @@ await check("a new studio's portal is off, and takes bugs, ideas and support onc
   assert.deepEqual(player.types, { bug: true, idea: true, support: true });
   assert.equal(player.contact.reasons.length, portal.CLUSTER_CONTACT_REASONS.length);
 });
+await check("the buttons at the top go to a page, a form, a project or a link, and a form behind one is open to everyone", () => {
+  const read = (player) => portal.normalizeExternalPortalSettings({ player }).player;
+  assert.deepEqual(read({}).buttons.map(({ to, look }) => [to, look]), [["join", "filled"], ["contact", "plain"]]);
+  assert.deepEqual(read({ buttons: [] }).buttons, []);
+  const { buttons } = read({ buttons: [
+    { to: "link", target: "discord.gg/raft", label: " Discord ", icon: "icon:simple-icons:discord", look: "icon", color: "red" }, { to: "link", target: "javascript:alert(1)" }, { to: "link", target: "" },
+    { to: "form", target: "f2", look: "icon", color: "#16A34A" }, { to: "project" }, { to: "toString" }, { to: "bug", target: "ignored", icon: "<svg>" } ] });
+  assert.deepEqual(buttons, [
+    { label: "Discord", icon: "icon:simple-icons:discord", look: "icon", color: null, to: "link", target: "https://discord.gg/raft" },
+    { label: "", icon: null, look: "filled", color: "#16a34a", to: "form", target: "f2" }, { label: "", icon: null, look: "filled", color: null, to: "bug", target: "" } ]);
+  assert.equal(read({ buttons: Array(20).fill({ to: "bug" }) }).buttons.length, portal.CLUSTER_PORTAL_BUTTON_LIMIT);
+  const join = { enabled: true, formId: "f3" };
+  assert.deepEqual(portal.playerPortalForms({ forms: ["f1", "f2"], buttons, join }), ["f1", "f2", "f3"]);
+  assert.deepEqual(portal.playerPortalForms({ forms: [], buttons, join: { ...join, enabled: false } }), ["f2"]);
+});
 await check("portal settings keep only what makes sense", () => {
   const { player } = portal.normalizeExternalPortalSettings(JSON.stringify({ player: { enabled: true, faq: [{ question: "Why?", answer: "" }, { question: " Who? ", answer: "Us" }], blockedWords: ["Spam", "spam", ""], forms: ["f1", "f1", 3], contact: { enabled: true, reasons: [{ key: "press", enabled: false }, { key: "nope" }, { key: "legal", route: { kind: "planet", id: "x" } }, { key: "business", route: { kind: "department", id: "d1" } }] } } }));
   assert.deepEqual(player.faq, [{ question: "Who?", answer: "Us" }]);

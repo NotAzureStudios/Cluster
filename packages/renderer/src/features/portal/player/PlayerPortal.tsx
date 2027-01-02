@@ -8,6 +8,7 @@ import type { PortalContext } from "../portal-context";
 import { PortalThemeToggle } from "../portal-theme";
 import { PlayerHome } from "./PlayerHome";
 import { PlayerProject } from "./PlayerProject";
+import { TopButtons } from "./TopButtons";
 import { PlayerTicket } from "./PlayerTicket";
 import { ContactPage, FormPage, JoinPage } from "./PlayerForms";
 import { PlayerSubmit, SentCard, type Sent, type SubmitKind } from "./PlayerSubmit";
@@ -30,8 +31,7 @@ export function PlayerPortal({ context, base, onSignIn }: { context: PortalConte
     <header className="pw-top"><div>
       <button type="button" className="pw-brand" onClick={() => go("/")}><ClusterStudioMark className="portal__brand" studioName={context.studioName} studioLogoUrl={context.studioLogoUrl} /></button>
       <nav>
-        {home?.join ? <button type="button" className="pw-pill" aria-current={section === "join" ? "page" : undefined} onClick={() => go("/join")}>Join us</button> : null}
-        {home?.contact ? <button type="button" className="pw-top__link" aria-current={section === "contact" ? "page" : undefined} onClick={() => go("/contact")}>Contact</button> : null}
+        {home ? <TopButtons buttons={home.buttons} path={path} base={base} go={go} /> : null}
         <PortalThemeToggle />
         {context.user ? <span className="pw-muted">{context.user.name}</span> : onSignIn ? <button type="button" className="portal__theme" aria-label="Sign in" title="Sign in" onClick={onSignIn}><ClusterIcon name="user" /></button> : null}
       </nav>

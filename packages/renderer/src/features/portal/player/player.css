@@ -12,8 +12,12 @@
 .pw-top { position: sticky; top: 0; z-index: 20; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; pointer-events: none; }
 .pw-top > div { display: flex; align-items: center; gap: 8px; width: min(1080px, 100%); min-height: 52px; margin: 0 auto; padding: 0 8px 0 18px; border-radius: 999px; background: color-mix(in srgb, var(--pw-card) 86%, transparent); backdrop-filter: saturate(1.5) blur(18px); box-shadow: 0 8px 30px rgb(0 0 0 / .16); pointer-events: auto; }
 .pw-top nav { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.pw .pw-brand { padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.pw .pw-brand { flex: none; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .pw .portal__theme.portal__theme { width: 38px; height: 38px; border-radius: 50%; }
+.pw-buttons { position: relative; display: flex; align-items: center; gap: 6px; }
+.pw .pw-buttons a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--button-text, var(--text)) !important; white-space: nowrap; text-decoration: none; } .pw .pw-pill { --button-text: #04141f; } .pw .pw-buttons .resource-identity-mark { flex: none; width: 18px; height: 18px; font-size: 18px; color: inherit; } .pw-buttons .resource-identity-mark :is(svg, img) { width: 100%; height: 100%; }
+.pw .pw-buttons a[data-icon] { width: 38px; padding: 0; } .pw .pw-buttons a[data-icon] .resource-identity-mark { width: 20px; height: 20px; font-size: 20px; }
+.pw-more { position: absolute; z-index: 30; top: calc(100% + 12px); right: 0; display: grid; gap: 2px; min-width: 190px; padding: 6px; border-radius: 18px; background: var(--pw-card); box-shadow: 0 16px 44px rgb(0 0 0 / .28); } .pw .pw-more a { justify-content: flex-start; min-height: 42px; }
 .pw .pw-pill { min-height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--portal-accent); color: #04141f; font: inherit; font-size: .84rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .pw .pw-top__link { min-height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: .84rem; cursor: pointer; }
 .pw .pw-top__link:hover, .pw .pw-top__link[aria-current] { background: var(--pw-field); }
@@ -216,7 +220,7 @@
   .pw-ask__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .pw .pw-ask__kinds button { min-height: 92px; padding: 14px; font-size: .88rem; }
   .pw .pw-join { grid-template-columns: 84px minmax(0, 1fr) auto; gap: 14px; padding-right: 14px; } .pw-join .pw-cover { height: 84px; } .pw-join strong { font-size: 1.05rem; } .pw-join small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
-@media (max-width: 520px) { .pw-top > div { gap: 2px; padding-left: 14px; } .pw .pw-top__link { padding: 0 8px; } .pw .pw-pill { padding: 0 14px; } .pw-top .portal__theme:last-child:not(:only-child) { display: none; } .pw-row__kind { display: none; } .pw-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .pw-top .portal__brand strong { font-size: .84rem; } .portal .pw-row { gap: 10px; padding: 8px; } }
+@media (max-width: 520px) { .pw-top > div { gap: 2px; padding-left: 14px; } .pw .pw-top__link { padding: 0 8px; } .pw .pw-pill { padding: 0 14px; } .pw-top nav > .portal__theme:last-child:not(:only-child) { display: none; } .pw-row__kind { display: none; } .pw-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .pw-top .portal__brand strong { font-size: .84rem; } .portal .pw-row { gap: 10px; padding: 8px; } }
 @media (prefers-reduced-motion: reduce) { .pw * { transition: none !important; } }
 .pw-follow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; } .pw-follow .pw-error { grid-column: 1 / -1; }
 .pw-follow__note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: .84rem; } .pw-follow__note svg { flex: none; width: 15px; height: 15px; }

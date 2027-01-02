@@ -6,13 +6,14 @@ import { showToast } from "../../core/toasts";
 import { formatRelativeTime } from "../../core/format";
 import { ClusterIcon } from "../../components/ClusterIcon";
 import { ClusterToggle } from "../../components/ClusterToggle";
+import { PortalButtons } from "./PortalButtons";
 import { FaqEditor, PictureField, Row, Section, WordsField } from "./portal-editors";
 
 export type PortalForm = { id: string; key: string; title: string; application: boolean };
 type Named = { id: string; name: string };
 type Block = { id: string; kind: string; label: string; createdAt: string };
-type Part = "home" | "tickets" | "join" | "forms" | "contact";
-const PARTS: Array<[Part, string]> = [["home", "Home"], ["tickets", "Tickets"], ["join", "Join us"], ["forms", "Forms"], ["contact", "Contact"]];
+type Part = "home" | "buttons" | "tickets" | "join" | "forms" | "contact";
+const PARTS: Array<[Part, string]> = [["home", "Home"], ["buttons", "Buttons"], ["tickets", "Tickets"], ["join", "Join us"], ["forms", "Forms"], ["contact", "Contact"]];
 
 /** What the player portal shows and takes. Projects have their own public page in their settings. */
 export function PlayerPortalSetup({ value, coverProblem, forms, url, onChange }: { coverProblem: string | null; value: ClusterPlayerPortalSettings; forms: PortalForm[]; url: string; onChange: (value: ClusterPlayerPortalSettings) => void }) {
@@ -26,6 +27,7 @@ export function PlayerPortalSetup({ value, coverProblem, forms, url, onChange }:
       <Row label="Headline"><input value={value.tagline} maxLength={200} placeholder="What you make, in one line" onChange={(event) => set({ tagline: event.target.value })} /></Row>
       <Row label="Up front" note={projects.length ? undefined : "Turn on a project's public page first"}><select value={value.featuredProjectId || ""} onChange={(event) => set({ featuredProjectId: event.target.value || null })}><option value="">The first project</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.externalName || project.name}</option>)}</select></Row>
       <Row label="Questions" note="About the studio. Projects have their own." wide><FaqEditor value={value.faq} onChange={(faq) => set({ faq })} /></Row></> : null}
+    {part === "buttons" ? <PortalButtons value={value} forms={forms} projects={projects} onChange={(buttons) => set({ buttons })} /> : null}
     {part === "tickets" ? <>
       <Row label="People can send">{([["bug", "Bugs"], ["idea", "Ideas"], ["support", "Support"]] as const).map(([key, label]) => <ClusterToggle key={key} checked={value.types[key]} onCheckedChange={(on) => set({ types: { ...value.types, [key]: on } })} label={label} />)}</Row>
       <Row label="Support needs an email"><ClusterToggle checked={value.requireSupportEmail} onCheckedChange={(requireSupportEmail) => set({ requireSupportEmail })} aria-label="Support needs an email" /></Row>

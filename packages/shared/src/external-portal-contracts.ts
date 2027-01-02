@@ -80,9 +80,24 @@ export type ClusterTicketTypeSwitches = { bug: boolean; idea: boolean; support: 
 export const CLUSTER_CONTACT_REASONS = [{ key: "business", label: "Business" }, { key: "press", label: "Press" }, { key: "creator", label: "Creator" }, { key: "legal", label: "Legal" }, { key: "other", label: "Something else" }] as const;
 export type ClusterContactReasonKey = (typeof CLUSTER_CONTACT_REASONS)[number]["key"];
 export type ClusterTicketRoute = { kind: "user" | "team" | "department"; id: string };
+/** Where a button at the top of the player portal can go. */
+export const CLUSTER_PORTAL_BUTTON_PAGES = { join: "Join us", contact: "Contact", bug: "Report a bug", idea: "Share an idea", support: "Get help" } as const;
+export type ClusterPortalButtonPage = keyof typeof CLUSTER_PORTAL_BUTTON_PAGES;
+export type ClusterPortalButton = {
+  /** Without one, the name of where it goes. */
+  label: string;
+  icon: string | null;
+  look: "filled" | "plain" | "icon";
+  color: string | null;
+  to: ClusterPortalButtonPage | "project" | "form" | "link";
+  /** The project, the form, or the address. */
+  target: string;
+};
+export const CLUSTER_PORTAL_BUTTON_LIMIT = 8;
 /** What the player portal shows and takes. */
 export type ClusterPlayerPortalSettings = ClusterPortalSiteSettings & {
   tagline: string;
+  buttons: ClusterPortalButton[];
   featuredProjectId: string | null;
   faq: ClusterFaqEntry[];
   types: ClusterTicketTypeSwitches;
@@ -122,11 +137,13 @@ export type ClusterProjectPublicPage = {
   checkFirst: boolean;
 };
 
+const PORTAL_BUTTONS: ClusterPortalButton[] = [{ label: "", icon: null, look: "filled", color: null, to: "join", target: "" }, { label: "", icon: null, look: "plain", color: null, to: "contact", target: "" }];
+
 export const CLUSTER_EXTERNAL_PORTAL_DEFAULTS: ClusterExternalPortalSettings = {
   contractor: { enabled: true, host: "", features: ["work", "forms", "files", "time", "announcements"] },
   client: { enabled: false, host: "" },
   player: {
-    enabled: false, host: "", tagline: "", featuredProjectId: null, faq: [], types: { bug: true, idea: true, support: true }, requireSupportEmail: true, follows: true, paused: false, pausedMessage: "", blockedWords: [],
+    enabled: false, host: "", tagline: "", buttons: PORTAL_BUTTONS, featuredProjectId: null, faq: [], types: { bug: true, idea: true, support: true }, requireSupportEmail: true, follows: true, paused: false, pausedMessage: "", blockedWords: [],
     join: { enabled: false, formId: null, outsideOnly: true, coverItemId: null, intro: "", lookingFor: "", nextSteps: "" }, forms: [],
     contact: { enabled: false, replyTime: "", reasons: CLUSTER_CONTACT_REASONS.map(({ key }) => ({ key, enabled: true, route: null })) },
   },
@@ -144,10 +161,24 @@ export function publicWebAddress(value: unknown) {
   try { const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); return ["https:", "http:"].includes(url.protocol) && url.hostname.includes(".") ? url.toString() : ""; } catch { return ""; }
 }
 
+/** A button that has somewhere to go, or nothing. */
+function portalButton(input: any): ClusterPortalButton | null {
+  const page = Object.hasOwn(CLUSTER_PORTAL_BUTTON_PAGES, String(input?.to)), target = input?.to === "link" ? publicWebAddress(input.target) : input?.to === "project" || input?.to === "form" ? ref(input.target) || "" : "";
+  if (!page && !target) return null;
+  return {
+    label: text(input.label, 30), icon: /^[a-z0-9:_-]{1,120}$/i.test(String(input.icon || "")) ? String(input.icon) : null,
+    look: input.look === "plain" || (input.look === "icon" && input.icon) ? input.look : "filled", color: /^#[0-9a-f]{6}$/i.test(String(input.color || "")) ? String(input.color).toLowerCase() : null, to: input.to, target,
+  };
+}
+/** Every form people without an account can fill in: the ones offered, the ones behind a button, and the application. */
+export function playerPortalForms({ forms, buttons, join }: Pick<ClusterPlayerPortalSettings, "forms" | "buttons" | "join">) {
+  return [...new Set([...forms, ...buttons.filter((button) => button.to === "form").map((button) => button.target), ...(join.enabled && join.formId ? [join.formId] : [])])];
+}
+
 function normalizePlayerPortal(input: any): Omit<ClusterPlayerPortalSettings, "enabled" | "host"> {
   const route = (value: any): ClusterTicketRoute | null => ["user", "team", "department"].includes(value?.kind) && ref(value?.id) ? { kind: value.kind, id: ref(value.id)! } : null;
   return {
-    tagline: text(input?.tagline, 200), featuredProjectId: ref(input?.featuredProjectId), faq: faq(input?.faq), types: types(input?.types),
+    tagline: text(input?.tagline, 200), buttons: Array.isArray(input?.buttons) ? list(input.buttons, CLUSTER_PORTAL_BUTTON_LIMIT, portalButton) : PORTAL_BUTTONS.map((button) => ({ ...button })), featuredProjectId: ref(input?.featuredProjectId), faq: faq(input?.faq), types: types(input?.types),
     requireSupportEmail: input?.requireSupportEmail !== false, follows: input?.follows !== false, paused: input?.paused === true, pausedMessage: text(input?.pausedMessage, 300),
     blockedWords: [...new Set(list<string>(input?.blockedWords, 300, (entry) => text(entry, 60).toLowerCase()))],
     join: { enabled: input?.join?.enabled === true, formId: ref(input?.join?.formId), outsideOnly: input?.join?.outsideOnly !== false, coverItemId: ref(input?.join?.coverItemId), intro: text(input?.join?.intro, 2000), lookingFor: text(input?.join?.lookingFor, 4000), nextSteps: text(input?.join?.nextSteps, 2000) },

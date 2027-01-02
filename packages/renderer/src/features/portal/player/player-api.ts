@@ -4,7 +4,9 @@ import { api, ApiError, API_URL } from "../../../core/api";
 export type PublicTicket = { number: number; code: string; kind: string; title: string; status: string; statusLabel: string; tone: string; done: boolean; votes: number; project: { id: string; name: string } | null; createdAt: string; updatedAt: string; stage?: string; repliedAt?: string | null; pending?: boolean };
 export type PublicProject = { id: string; name: string; color: string | null; summary: string; cover: string | null; logo: string | null };
 export type News = { id: string; title: string; body: string; publishedAt: string };
+export type TopButton = { label: string; icon: string | null; look: "filled" | "plain" | "icon"; color: string | null; path: string | null; url: string | null };
 export type PortalHome = {
+  buttons: TopButton[];
   studioName: string; tagline: string; faq: ClusterFaqEntry[]; news: News[]; paused: string | null; types: ClusterTicketTypeSwitches; requireSupportEmail: boolean;
   projects: PublicProject[]; featuredProjectId: string | null; archive: Array<PublicProject & { archivedAt: string }>;
   join: { open: boolean; title: string; cover: string | null; intro: string } | null; forms: Array<{ key: string; title: string; description: string | null }>;
