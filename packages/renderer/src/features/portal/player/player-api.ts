@@ -12,7 +12,7 @@ export type PortalHome = {
   join: { open: boolean; title: string; cover: string | null; intro: string } | null; forms: Array<{ key: string; title: string; description: string | null }>;
   contact: { replyTime: string; reasons: Array<{ key: string; label: string }> } | null;
 };
-export type ProjectPage = PublicProject & { videoUrl: string; screenshots: string[]; buyUrl: string; buyLabel: string; links: Array<{ label: string; url: string }>; faq: ClusterFaqEntry[]; versions: string[]; platforms: string[]; types: ClusterTicketTypeSwitches; news: News[] };
+export type ProjectPage = PublicProject & { videoUrl: string; screenshots: string[]; buyUrl: string; buyLabel: string; links: Array<{ label: string; url: string }>; faq: ClusterFaqEntry[]; versions: string[]; platforms: string[]; types: ClusterTicketTypeSwitches; news: News[]; videos: Array<{ videoId: string; title: string; thumbnailUrl: string | null; publishedAt: string | null }> };
 export type TicketMessage = { id: string; from: "studio" | "you"; body: string; at: string; files: Array<{ id: string; name: string; type: string; state: string; note: string | null; url: string | null }> };
 export type TicketPage = PublicTicket & {
   mine: boolean; public: boolean; visibility: string; chat: boolean; body: string; version: string | null; platform: string | null; voted: boolean; duplicateOf: number | null; canWithdraw: boolean; canFollow: boolean; messages?: TicketMessage[];

@@ -119,8 +119,14 @@ export function registerPlayerRoutes({ app, prisma, chat, tickets, guard, pictur
     if (!row) return notFound(reply);
     const page = normalizeProjectPublicPage(row.publicPage);
     reply.header("Cache-Control", "no-store");
-    return { ...projectView(row), videoUrl: page.videoUrl, screenshots: page.screenshots.map(media), buyUrl: page.buyUrl, buyLabel: page.buyLabel, links: page.links, faq: page.faq, versions: page.versions, platforms: page.platforms, types: page.types, news: await newsFor(row.id) };
+    return { ...projectView(row), videoUrl: page.videoUrl, screenshots: page.screenshots.map(media), buyUrl: page.buyUrl, buyLabel: page.buyLabel, links: page.links, faq: page.faq, versions: page.versions, platforms: page.platforms, types: page.types, news: await newsFor(row.id), videos: await videosAbout(row.id) };
   });
+
+  /** What's public on the channel about this project: its own videos, and those of projects that are about it. */
+  async function videosAbout(projectId: string) {
+    const about = await prisma.project.findMany({ where: { aboutProjectId: projectId }, select: { id: true } });
+    return prisma.youTubeVideo.findMany({ where: { privacyStatus: "public", projectId: { in: [projectId, ...about.map((row: any) => row.id)] } }, orderBy: { publishedAt: "desc" }, take: 12, select: { videoId: true, title: true, thumbnailUrl: true, publishedAt: true } });
+  }
 
   // Pictures the studio put on the portal, made small and without anything hidden in them.
   app.get("/api/portal/public/media/:id", async (request: any, reply: any) => {
