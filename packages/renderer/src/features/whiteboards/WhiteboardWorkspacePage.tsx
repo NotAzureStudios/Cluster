@@ -50,6 +50,7 @@ import type {
 } from "../application/application-models";
 import { createWhiteboardImageElement } from "./whiteboard-media";
 import { arrowHeadPoints, calloutPoints, cloudPath, defaultWhiteboardShapeSize, diamondPoints, eraseWhiteboardElementsAt, parseWhiteboardChart, getElementText, isShapeElement, makeWhiteboardId, moveWhiteboardElement, normalizeWhiteboardBox, pathFromPoints, reflowWhiteboardConnectors, updateWhiteboardElementStyle, whiteboardElementBounds } from "./whiteboard-elements";
+import { drawWhiteboardArea, saveLibraryPicture, thumbnailArea } from "./whiteboard-picture";
 import { buildWhiteboardTemplate, flowTemplateArrow, flowTemplateElement } from "./whiteboard-templates";
 import { boundsIntersectWhiteboardViewport, useWhiteboardViewport } from "./use-whiteboard-viewport";
 import { useWhiteboardMobileTouchNavigation } from "./whiteboard-mobile-touch";
@@ -2235,6 +2236,24 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
     URL.revokeObjectURL(url);
     setStatus("Exported JSON.");
   }
+  /** The frame as a picture in the Library, and with the project's other thumbnails when it's for a channel. */
+  async function saveThumbnail() {
+    if (!svgRef.current) return;
+    setStatus("Making the thumbnail…");
+    try {
+      const { area, frameId } = thumbnailArea(elements, selectedElements, whiteboardContentBounds(elements, canvasWidth, canvasHeight));
+      // Only what's in view is drawn on the board, so bring all of it into view first.
+      focusCanvasBounds(area, 30); await new Promise((resolve) => window.setTimeout(resolve, 450));
+      const blob = await drawWhiteboardArea(svgRef.current, area, { frameId, background: backgroundColor }), name = `${whiteboardName || "Whiteboard"} thumbnail.png`, projectId = activeWhiteboard?.projectId || null;
+      const itemId = await saveLibraryPicture(blob, name, projectId);
+      let added = false;
+      if (itemId && projectId) try {
+        const { options } = await api<{ options: { thumbnails: string[]; thumbnail: string } }>(`/api/projects/${projectId}/video-options`);
+        await api(`/api/projects/${projectId}/video-options`, { method: "PUT", body: JSON.stringify({ ...options, thumbnails: [itemId, ...options.thumbnails].slice(0, 8), thumbnail: options.thumbnail || itemId }) }); added = true;
+      } catch { /* Not this person's to change; the picture is in the Library either way. */ }
+      setStatus(added ? "Thumbnail saved, and added to the project's titles and thumbnails." : "Thumbnail saved to the Library.");
+    } catch (error) { setStatus(error instanceof Error ? error.message : "The thumbnail couldn't be made."); }
+  }
   async function exportPng() {
     if (!svgRef.current) return;
     const serialized = new XMLSerializer().serializeToString(svgRef.current);
@@ -2474,7 +2493,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
     const remoteSelector = whiteboardPresenceIndex.selectorByElementId.get(element.id);
     const common = {
       className: `whiteboard-element ${selectedIds.has(element.id) ? "selected" : ""} ${element.locked ? "is-locked-v300" : ""} ${liveEditor ? "remote-editing-v196" : ""} ${remoteSelector ? "remote-selected-v196" : ""}`,
-      "data-element-type": element.type,
+      "data-element-type": element.type, "data-element-id": element.id,
       onPointerDown: (event: React.PointerEvent<SVGElement>) => handleElementPointerDown(event, element),
       onDoubleClick: () => { if (openWhiteboardElementResource(element)) { setStatus("Opened the linked Cluster resource."); return; } startInlineEdit(element); },
     };
@@ -2625,7 +2644,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
           onDeleteSelection={deleteSelected} onGroup={groupSelected} onUngroup={ungroupSelected} onTogglePresentation={presentationMode ? stopPresentation : startPresentation} onToggleFacilitator={toggleFacilitatorMode}
           onDuplicateWhiteboard={duplicateWhiteboard} onToggleFullscreen={() => setIsWhiteboardFullscreen((value) => !value)} onToggleOutline={() => setShowOutline((value) => !value)}
           onToggleNavigator={() => setShowNavigator((value) => !value)} onToggleCompactToolbar={() => setCompactToolbar((value) => !value)} onToggleAutoSave={() => setAutoSaveEnabled((value) => !value)}
-          onExportPng={exportPng} onExportSvg={exportSvg} onExportJson={exportJson} onClear={clearBoard} onDeleteWhiteboard={deleteWhiteboard}
+          onExportPng={exportPng} onThumbnail={() => void saveThumbnail()} onExportSvg={exportSvg} onExportJson={exportJson} onClear={clearBoard} onDeleteWhiteboard={deleteWhiteboard}
         />
       </>}
       projectName={activeWhiteboardProject?.name}
@@ -2885,7 +2904,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
               </div>
               <div className="tool-field range-field">
                 <label>Font {fontSize}px</label>
-                <ClusterSlider min="10" max="72" value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} aria-label="Font size" />
+                <ClusterSlider min="10" max="240" value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))} aria-label="Font size" />
               </div>
             </div>
             <div className="style-topbar-section-v069 toggles-v069">
@@ -2953,6 +2972,7 @@ export function WhiteboardWorkspacePage({ whiteboards, projects, selectedWhitebo
                 <ClusterButton unstyled type="button" onClick={() => insertWhiteboardTemplate("roadmap")}>Roadmap</ClusterButton>
                 <ClusterButton unstyled type="button" onClick={() => insertWhiteboardTemplate("sequence")}>Sequence</ClusterButton>
                 <ClusterButton unstyled type="button" onClick={() => insertWhiteboardTemplate("er")}>Data model</ClusterButton>
+                <ClusterButton unstyled type="button" onClick={() => insertWhiteboardTemplate("thumbnail")}>Thumbnail</ClusterButton>
               </div>
             </div>
 

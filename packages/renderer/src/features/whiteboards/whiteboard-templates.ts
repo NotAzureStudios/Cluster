@@ -1,6 +1,6 @@
 import type { WhiteboardConnectorElement, WhiteboardElement, WhiteboardShapeElement, WhiteboardShapeType } from "../application/application-models";
 
-export type WhiteboardTemplate = "flow" | "loop" | "system" | "dialogue" | "wireframe" | "mindmap" | "roadmap" | "sequence" | "er";
+export type WhiteboardTemplate = "flow" | "loop" | "system" | "dialogue" | "wireframe" | "mindmap" | "roadmap" | "sequence" | "er" | "thumbnail";
 
 function makeId() {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -18,6 +18,10 @@ export function buildWhiteboardTemplate(template: WhiteboardTemplate, offset: nu
     let next: WhiteboardElement[] = [];
     if (template === "flow") {
       next = [flowTemplateElement("terminator", 120 + offset, 90, 190, 70, "Start", "#2563eb", "#dbeafe"), flowTemplateElement("process", 120 + offset, 210, 190, 80, "Process", "#2563eb", "#eff6ff"), flowTemplateElement("diamond", 120 + offset, 350, 190, 110, "Decision?", "#7c3aed", "#f3e8ff"), flowTemplateElement("process", 430 + offset, 365, 210, 80, "Yes path", "#16a34a", "#dcfce7"), flowTemplateElement("terminator", 120 + offset, 520, 190, 70, "End", "#0f172a", "#e2e8f0"), flowTemplateArrow(215 + offset, 160, 215 + offset, 210), flowTemplateArrow(215 + offset, 290, 215 + offset, 350), flowTemplateArrow(310 + offset, 405, 430 + offset, 405, "Yes"), flowTemplateArrow(215 + offset, 460, 215 + offset, 520, "No")];
+    }
+    if (template === "thumbnail") {
+      const frame = { ...flowTemplateElement("frame", 120 + offset, 90, 1280, 720, "Thumbnail", "#57c1ff", "rgba(87,193,255,0.04)") };
+      next = [frame, { ...flowTemplateElement("box", 120 + offset, 90, 1280, 720, "", "#0f2437", "#0f2437"), strokeWidth: 0 }, { id: makeId(), type: "text", x: 190 + offset, y: 420, text: "YOUR TITLE", stroke: "#ffffff", fontSize: 150 } as WhiteboardElement];
     }
     if (template === "loop") {
       next = [flowTemplateElement("frame", 80 + offset, 80, 650, 410, "Gameplay loop", "#2563eb", "rgba(37,99,235,0.06)"), flowTemplateElement("process", 130 + offset, 160, 170, 82, "Explore", "#2563eb", "#dbeafe"), flowTemplateElement("process", 430 + offset, 160, 170, 82, "Encounter", "#7c3aed", "#f3e8ff"), flowTemplateElement("process", 430 + offset, 330, 170, 82, "Reward", "#16a34a", "#dcfce7"), flowTemplateElement("process", 130 + offset, 330, 170, 82, "Upgrade", "#f97316", "#ffedd5"), flowTemplateArrow(300 + offset, 201, 430 + offset, 201), flowTemplateArrow(515 + offset, 242, 515 + offset, 330), flowTemplateArrow(430 + offset, 371, 300 + offset, 371), flowTemplateArrow(215 + offset, 330, 215 + offset, 242)];

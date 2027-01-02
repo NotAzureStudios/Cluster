@@ -43,13 +43,14 @@ export function WhiteboardMoreMenu({
   onToggleCompactToolbar,
   onToggleAutoSave,
   onExportPng,
+  onThumbnail,
   onExportSvg,
   onExportJson,
   onClear,
   onDeleteWhiteboard,
 }: {
   active: boolean; selectedCount: number; groupCount: number; presentationMode: boolean; facilitatorMode: boolean; frameCount: number; fullscreen: boolean; outline: boolean; navigator: boolean; compactToolbar: boolean; autoSave: boolean; showDetails: boolean; showSavedViews: boolean;
-  onToggleDetails: () => void; onToggleSavedViews: () => void; onCreate: () => void; onDuplicateSelection: () => void; onDeleteSelection: () => void; onGroup: () => void; onUngroup: () => void; onTogglePresentation: () => void; onToggleFacilitator: () => void; onDuplicateWhiteboard: () => void; onToggleFullscreen: () => void; onToggleOutline: () => void; onToggleNavigator: () => void; onToggleCompactToolbar: () => void; onToggleAutoSave: () => void; onExportPng: () => void; onExportSvg: () => void; onExportJson: () => void; onClear: () => void; onDeleteWhiteboard: () => void;
+  onToggleDetails: () => void; onToggleSavedViews: () => void; onCreate: () => void; onDuplicateSelection: () => void; onDeleteSelection: () => void; onThumbnail: () => void; onGroup: () => void; onUngroup: () => void; onTogglePresentation: () => void; onToggleFacilitator: () => void; onDuplicateWhiteboard: () => void; onToggleFullscreen: () => void; onToggleOutline: () => void; onToggleNavigator: () => void; onToggleCompactToolbar: () => void; onToggleAutoSave: () => void; onExportPng: () => void; onExportSvg: () => void; onExportJson: () => void; onClear: () => void; onDeleteWhiteboard: () => void;
 }) {
   return <ClusterActionMenu
     label="Whiteboard actions"
@@ -70,7 +71,8 @@ export function WhiteboardMoreMenu({
       { id: "navigator", label: navigator ? "Hide navigator" : "Show navigator", disabled: !active, onSelect: onToggleNavigator },
       { id: "toolbar", label: compactToolbar ? "Expanded tools" : "Compact tools", disabled: !active, onSelect: onToggleCompactToolbar },
       { id: "autosave", label: autoSave ? "Disable autosave" : "Enable autosave", disabled: !active, onSelect: onToggleAutoSave },
-      { id: "export-png", label: "Export PNG", disabled: !active, separatorBefore: true, onSelect: onExportPng },
+      { id: "thumbnail", label: "Use as a thumbnail", description: "The selected frame, as a 16:9 picture in the Library", disabled: !active, separatorBefore: true, onSelect: onThumbnail },
+      { id: "export-png", label: "Export PNG", disabled: !active, onSelect: onExportPng },
       { id: "export-svg", label: "Export SVG", disabled: !active, onSelect: onExportSvg },
       { id: "export-json", label: "Export JSON", disabled: !active, onSelect: onExportJson },
       { id: "clear", label: "Clear canvas", disabled: !active, danger: true, separatorBefore: true, onSelect: onClear },
