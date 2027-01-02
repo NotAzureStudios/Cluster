@@ -39,7 +39,7 @@
 
 .ns .cluster-settings-row-control-v11 { justify-content: flex-end; }
 .ns-times { display: flex; justify-content: end; gap: var(--space-2); }
-.ns-times input[type="time"] { width: 124px; }
+.ns-times input[type="time"]:not(#_) { width: 124px; flex: none; }
 .ns-sound { display: flex; align-items: center; gap: var(--space-3); }
 .ns-sound input[type="range"] { width: 140px; }
 .ns-on { display: inline-flex; align-items: center; gap: 5px; color: var(--success); font-size: var(--cluster-font-size-sm); font-weight: 600; }

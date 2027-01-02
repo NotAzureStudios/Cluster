@@ -284,6 +284,16 @@ struct NotificationSettingsView: View {
                         DatePicker("At", selection: time("userDigestTime", default: "09:00", snapshot), displayedComponents: .hourAndMinute)
                     }
                 }
+                Section {
+                    let report = DailyReport(snapshot.nested("userDailyReport"))
+                    Toggle("Daily report", isOn: Binding(get: { report.on }, set: { on in save(report) { $0.on = on } }))
+                    if report.on {
+                        DatePicker("At", selection: Binding(get: { Self.date(report.time) }, set: { date in save(report) { $0.time = Self.clock(date) } }), displayedComponents: .hourAndMinute)
+                        Picker("About", selection: Binding(get: { report.parts.count == 1 ? report.parts[0] : "both" }, set: { part in save(report) { $0.parts = part == "both" ? ["channels", "work"] : [part] } })) {
+                            Text("Channels and work").tag("both"); Text("Channels").tag("channels"); Text("Work").tag("work")
+                        }
+                    }
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -336,13 +346,34 @@ struct NotificationSettingsView: View {
     }
 
     private func time(_ key: String, default value: String, _ snapshot: AccountSnapshot) -> Binding<Date> {
-        Binding(get: {
-            let parts = snapshot.text(key, default: value).split(separator: ":").compactMap { Int($0) }
-            return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: .now) ?? .now
-        }, set: { date in
-            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            set(key, String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0))
-        })
+        Binding(get: { Self.date(snapshot.text(key, default: value)) }, set: { set(key, Self.clock($0)) })
+    }
+
+    private static func date(_ clock: String) -> Date {
+        let parts = clock.split(separator: ":").compactMap { Int($0) }
+        return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: .now) ?? .now
+    }
+
+    private static func clock(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// The report arrives by this phone's clock.
+    private struct DailyReport {
+        var on: Bool, time: String, parts: [String]
+        init(_ saved: [String: Any]) {
+            on = saved["on"] as? Bool ?? false
+            time = saved["time"] as? String ?? "09:00"
+            parts = (saved["parts"] as? [Any])?.compactMap { $0 as? String } ?? ["channels", "work"]
+        }
+        var body: [String: Any] { ["on": on, "time": time, "timeZone": TimeZone.current.identifier, "parts": parts] }
+    }
+
+    private func save(_ report: DailyReport, _ change: (inout DailyReport) -> Void) {
+        var next = report
+        change(&next)
+        set("userDailyReport", next.body)
     }
 }
 

@@ -31,8 +31,8 @@
 .nt-card__title b { font-weight: 600; }
 .nt-card[data-unread] .nt-card__title, .nt-card[data-waiting] .nt-card__title { color: var(--text); }
 .nt-card blockquote { display: -webkit-box; margin: 1px 0; padding: 7px 10px; overflow: hidden; border-radius: 4px 11px 11px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); font-size: var(--cluster-font-size-sm); line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.nt-card__words { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: var(--cluster-font-size-xs); line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.nt-card__words[data-open] { display: block; white-space: pre-line; }
+.nt-card__words { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: var(--cluster-font-size-xs); line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.nt-card__words[data-open] { display: block; }
 .nt-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; color: var(--muted); font-size: var(--cluster-font-size-2xs); }
 .nt-card__meta > * + *::before { content: "·"; margin-right: 5px; font-weight: 400; }
 .nt-card__meta svg.cluster-icon-svg { inline-size: 11px; block-size: 11px; margin-right: 3px; vertical-align: -1px; }
@@ -72,6 +72,8 @@
 .nt-card[data-style="compact"] blockquote { display: block; margin: 0; padding: 0; background: none; color: var(--muted); font-size: var(--cluster-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .nt-card[data-style="compact"] .nt-card__words:not([data-open]) { -webkit-line-clamp: 1; }
 .nt-card[data-style="compact"][data-unread]::after { top: 14px; }
+/* Beside "More", so it stays in reach. */
+@media (hover: hover) { .nt-card[data-style="compact"]:has(.nt-card__meta > button) .nt-card__tools { top: 2px; right: 74px; } }
 @media (hover: hover) { .nt-card[data-style="compact"]:not([data-waiting], :hover, :focus-within) .nt-card__actions { display: none; } }
 
 /* ---------- the list ---------- */

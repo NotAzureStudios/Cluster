@@ -93,6 +93,7 @@ const userPreferenceSchema = z
     userDigestCadence: z.enum(["off", "daily", "weekly"]).optional(),
     userDigestTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     userDigestWeekday: z.number().int().min(1).max(7).optional(),
+    userDailyReport: z.object({ on: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), timeZone: z.string().max(80), parts: z.array(z.enum(["channels", "work"])).max(2) }).strict().optional(),
     userUiSoundsEnabled: z.boolean().optional(),
     userUiSoundVolume: z.number().min(0).max(100).optional(),
     userNotificationSoundsEnabled: z.boolean().optional(),

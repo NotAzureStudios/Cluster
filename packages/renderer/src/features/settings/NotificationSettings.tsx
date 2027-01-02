@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CLUSTER_NOTIFICATION_GROUPS, CLUSTER_NOTIFICATION_GROUP_LABELS, notificationGroupDelivery, notificationLayout, type NotificationGroup, type NotificationGroupDelivery, type NotificationLayout } from "@cluster/shared";
+import { CLUSTER_NOTIFICATION_GROUPS, CLUSTER_NOTIFICATION_GROUP_LABELS, clusterDailyReport, notificationGroupDelivery, notificationLayout, type ClusterDailyReport, type NotificationGroup, type NotificationGroupDelivery, type NotificationLayout } from "@cluster/shared";
 import { ClusterButton } from "../../components/ClusterButton";
 import { ClusterIcon, type ClusterIconName } from "../../components/ClusterIcon";
 import { ClusterInput, ClusterNativeSelect } from "../../components/ClusterNativeControls";
@@ -29,6 +29,9 @@ function Picture<T extends string>({ label, value, options, onChange }: { label:
 export function NotificationSettings({ settings, patch, timeZone, desktop }: { settings: Settings; patch: <K extends keyof Settings>(key: K, value: Settings[K]) => void; timeZone?: string | null; desktop: boolean }) {
   const layout = notificationLayout(settings);
   const setLayout = (next: Partial<NotificationLayout>) => patch("notificationLayout", { ...layout, ...next });
+  const report = clusterDailyReport(settings);
+  // The time is a time where this person is, so the zone goes along with it.
+  const setReport = (next: Partial<ClusterDailyReport>) => patch("userDailyReport", { ...report, timeZone: timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", ...next });
   const [permission, setPermission] = useState(() => typeof Notification === "undefined" ? "denied" : Notification.permission);
   function toggle(group: NotificationGroup, channel: keyof NotificationGroupDelivery, on: boolean) {
     patch("notificationGroups", { ...settings.notificationGroups, [group]: { ...notificationGroupDelivery(settings, group), [channel]: on } });
@@ -71,6 +74,11 @@ export function NotificationSettings({ settings, patch, timeZone, desktop }: { s
         <ClusterNativeSelect aria-label="Summary" value={settings.userDigestCadence || "daily"} onChange={(event) => patch("userDigestCadence", event.target.value as Settings["userDigestCadence"])}><option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></ClusterNativeSelect>
         {settings.userDigestCadence === "weekly" ? <ClusterNativeSelect aria-label="Summary day" value={settings.userDigestWeekday || 1} onChange={(event) => patch("userDigestWeekday", Number(event.target.value))}>{DAYS.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}</ClusterNativeSelect> : null}
         {settings.userDigestCadence !== "off" ? <ClusterInput type="time" aria-label="Summary time" value={settings.userDigestTime || "09:00"} onChange={(event) => patch("userDigestTime", event.target.value)} /> : null}
+      </span></ClusterSettingsRow>
+      <ClusterSettingsRow label="Daily report" description="Channel views, comments to answer, and what's due"><span className="ns-times">
+        {report.on ? <><ClusterNativeSelect aria-label="In the report" value={report.parts.length === 1 ? report.parts[0] : "both"} onChange={(event) => setReport({ parts: event.target.value === "both" ? ["channels", "work"] : [event.target.value as "channels" | "work"] })}><option value="both">Channels and work</option><option value="channels">Channels</option><option value="work">Work</option></ClusterNativeSelect>
+          <ClusterInput type="time" aria-label="Report time" value={report.time} onChange={(event) => { if (event.target.value) setReport({ time: event.target.value }); }} /></> : null}
+        <ClusterToggle checked={report.on} onCheckedChange={(on) => setReport({ on })} aria-label="Daily report" />
       </span></ClusterSettingsRow>
     </ClusterSettingsSection>
 

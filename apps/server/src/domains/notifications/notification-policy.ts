@@ -36,14 +36,16 @@ export function evaluateNotificationPolicy(user: any, input: {
   const projectMode: NotificationProjectMode = input.projectId && ["important", "off"].includes(projectModes[input.projectId]) ? projectModes[input.projectId] : "all";
   const important = ["high", "critical"].includes(String(input.priority)) || Boolean(input.requiresAction);
   const addressed = input.group === "needs" || input.group === "messages" || input.group === "system";
-  const show = mandatory || (delivery.show && (addressed || projectMode === "all" || (projectMode === "important" && important)));
+  // Someone asked for their report at this time, so it arrives whatever the group does and through quiet hours.
+  const asked = input.signal === "report";
+  const show = mandatory || asked || (delivery.show && (addressed || projectMode === "all" || (projectMode === "important" && important)));
   const quietHours = notificationQuietHoursActive(user, now);
   const quietBehavior = ["silent", "normal"].includes(String(preferences.notificationQuietHoursBehavior)) ? String(preferences.notificationQuietHoursBehavior) : "critical-only";
   const held = Boolean(notificationsPausedUntil(preferences, now)) || (quietHours && (quietBehavior === "silent" || (quietBehavior === "critical-only" && input.priority !== "critical")));
   return {
     show,
-    popup: mandatory || (show && delivery.popup && !held),
-    phone: mandatory || (show && delivery.phone && !held),
+    popup: mandatory || (asked && !notificationsPausedUntil(preferences, now)) || (show && delivery.popup && !held),
+    phone: mandatory || (asked && !notificationsPausedUntil(preferences, now)) || (show && delivery.phone && !held),
     held,
     projectMode,
     quietHours,
